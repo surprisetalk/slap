@@ -1,6 +1,11 @@
 -- midi.slap: Standard MIDI Files, format 0 and 1, as the events render-midi
 -- plays. Requires strings.slap.
 
+-- md-put: (ev tick status channel a b -- ev).  One event, as midi-events writes it.
+('mp-b let 'mp-a let 'mp-c let 'mp-st let 'mp-t let
+ mp-t 24 shr push mp-t 16 shr 255 band push mp-t 8 shr 255 band push mp-t 255 band push
+  mp-st push mp-c push mp-a 16 shr push mp-a 8 shr 255 band push mp-a 255 band push mp-b push) 'md-put let
+
 -- midi-decode: (bytes -- {'division 'events} ok | msg no).  'division is the
 -- ticks in a quarter note. 'events is a string of 10-byte events, track after
 -- track, each track's ticks counted from the file's start: tick (4 bytes),
@@ -25,10 +30,6 @@
 -- midi-tracks holds a record per event, each several stack slots, so it stops
 -- near the stack's 2,097,152 slots on a very long file. midi-decode does not:
 -- it builds its string without a record per event.
--- md-put: (ev tick status channel a b -- ev).  One event, as midi-events writes it.
-('mp-b let 'mp-a let 'mp-c let 'mp-st let 'mp-t let
- mp-t 24 shr push mp-t 16 shr 255 band push mp-t 8 shr 255 band push mp-t 255 band push
-  mp-st push mp-c push mp-a 16 shr push mp-a 8 shr 255 band push mp-a 255 band push mp-b push) 'md-put let
 ('md-b let md-b len 'md-n let
  -- md-u: (i k -- n).  k bytes from i, big-endian; the caller checked they are there.
  ('mu-k let 'mu-i let mu-i mu-i mu-k plus range 0 ('mu-j let 8 shl mu-j 'md-b nth must bor) fold) 'md-u let
@@ -249,7 +250,8 @@
 
 -- midi-events: (ints -- events).  Five ints an event, tick status channel a
 -- b, as the 10-byte events midi-decode gives: for events a program writes.
-(5 chunks "" ('mv-e let mv-e 0 get must mv-e 1 get must mv-e 2 get must mv-e 3 get must mv-e 4 get must md-put) fold) 'midi-events let
+(dup len 5 mod 0 eq () ("midi-events: expected a multiple of 5 ints (tick status channel a b an event), got " over len int-str cat fail) if
+ 5 chunks "" ('mv-e let mv-e 0 get must mv-e 1 get must mv-e 2 get must mv-e 3 get must mv-e 4 get must md-put) fold) 'midi-events let
 
 -- midi-stretch: ({'format 'division 'tracks} num den -- {'format 'division 'tracks}).
 -- Every tempo (FF 51) times num/den, rounded to nearest: num/den 3/2 makes the

@@ -113,6 +113,7 @@ static uint32_t sym_intern(const char *name) {
         if (strcmp(sym_names[i], name) == 0) return (uint32_t)i;
     if (sym_count >= SYM_MAX) die("more than %d distinct names; SYM_MAX in slap.c sets the limit", SYM_MAX);
     sym_names[sym_count] = strdup(name);
+    if (!sym_names[sym_count]) die("out of memory: %zu bytes for the name '%s'", strlen(name) + 1, name);
     return (uint32_t)sym_count++;
 }
 static const char *sym_name(uint32_t id) { return sym_names[id]; }
@@ -148,7 +149,7 @@ static void print_source_line(FILE *out, int fid, int line, int col) {
 static uint64_t user_loc;
 /* Set while the shell runs a line: an error discards the line instead of ending the process. */
 static jmp_buf *shell_jmp;
-static int dying;
+static int dying, print_max;
 /* The sockets the shell's line opened (fd+1) and closed (-(fd+1)). A kept line closes what it closed
    then; a discarded line closes only what it opened, so each socket on the restored stack stays open. */
 static int *shell_socks, shell_socks_n, shell_socks_cap;
@@ -171,7 +172,7 @@ static void die(const char *fmt, ...) {
     fprintf(stderr, "\n\n    "); vfprintf(stderr, fmt, ap); fprintf(stderr, "\n\n");
     print_source_line(stderr, fid, line, col); va_end(ap);
     if (!dying) { dying = 1; print_stack_summary(stderr); fprintf(stderr, "\n"); }
-    if (shell_jmp) { dying = 0; longjmp(*shell_jmp, 1); }
+    if (shell_jmp) { dying = 0; print_max = 0; longjmp(*shell_jmp, 1); }
     exit(1);
 }
 static void *xalloc(size_t n, const char *what) { void *p = calloc(1, n ? n : 1); if (!p) die("out of memory: %zu bytes for %s", n, what); return p; }
@@ -486,7 +487,7 @@ static void c_stack_check(const char *what) {
 }
 static void val_print(Value *data, int slots, FILE *out);
 /* Error reports show at most this many elements per compound and 200 bytes per string; 0 means all. */
-static int print_max = 0, print_depth = 0;
+static int print_depth = 0;
 /* An error report shows nesting this deep and elides the rest with `...`. */
 #define PRINT_DEPTH_MAX 16
 /* A record prints its keys as elements, so every compound prints n elements. */
@@ -1190,13 +1191,13 @@ static TyItem ty_take(int base, int kind, Token *t, const char *takes) {
     return tyi[--tyi_n];
 }
 static int ty_list(Token *toks, int open, TyNames *nm, int rest, int inherit, int in);
+static int ty_names_rest(Token *toks, int open) {
+    return toks[open].span > 2 && toks[open+1].tag == TOK_SYM && (ty_word_is(&toks[open+2], "rest") || ty_word_is(&toks[open+2], "sealed"));
+}
 /* `[ins] [outs]` as a body type. A side without a named rest runs on rest, or for 0 on one fresh rest.
    inherit: a body type inside runs on its side's rest, as in a program's signature; TYPES' are fresh.
    in: the list holding this body type is one the word takes, so the body's outs are what the word
    takes and its ins what the word gives. A signature's own lists sit in neither (in 0). */
-static int ty_names_rest(Token *toks, int open) {
-    return toks[open].span > 2 && toks[open+1].tag == TOK_SYM && (ty_word_is(&toks[open+2], "rest") || ty_word_is(&toks[open+2], "sealed"));
-}
 static int ty_fn_lists(Token *toks, int ins, int outs, TyNames *nm, int rest, int inherit, int in) {
     if (ty_names_rest(toks, ins) != ty_names_rest(toks, outs))
         TY_DIE(&toks[ty_names_rest(toks, ins) ? outs : ins], "type annotation: one list names its stack rest and the other does not, so they would run on two stacks. Name it in both, as in ['s rest int] ['s rest int], or in neither.");
@@ -2974,7 +2975,7 @@ static uint32_t sym_tick,sym_keydown,sym_keyup,sym_text,sym_mousedown,sym_mouseu
 static void prim_on(Frame *e) {
     (void)e; uint32_t ev=pop_sym(); Value fn_top=speek();
     int fn_s=val_slots(fn_top);
-    /* The checker counts the handlers of one check, and the shell checks each line alone, so only this bounds the shell. */
+    /* The checker counts the handlers in the whole history. A shell line that dies after its `on` keeps the handler and leaves the history, so only this check bounds the shell. */
     if(handler_count>=MAX_HANDLERS) die("on: expected at most %d handlers, received one more. Merge the handlers for one event into one body.", MAX_HANDLERS);
     Value *hb=malloc((size_t)fn_s*sizeof(Value)); if(!hb) die("on: out of memory"); VCPY(hb,&stack[sp-fn_s],fn_s); event_handlers[handler_count].handler_body=hb;
     event_handlers[handler_count].handler_slots=fn_s; sp-=fn_s;

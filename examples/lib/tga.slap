@@ -14,10 +14,7 @@
 (dup 'width at swap dup 'height at swap dup 'depth at swap 'pixels at tga-header) 'tga-encode let
 
 -- ===== tests =====
-[] 0 push 0 push 2 push 0 push 0 push 0 push 0 push 0 push 0 push 0 push 0 push 0 push
-2 push 0 push 2 push 0 push 24 push 0 push
-255 push 0 push 0 push  0 push 255 push 0 push  0 push 0 push 255 push  128 push 128 push 128 push
-'tga-data let
+[0 0 2 0 0 0 0 0 0 0 0 0  2 0 2 0 24 0  255 0 0  0 255 0  0 0 255  128 128 128] 'tga-data let
 tga-data tga-decode must
   dup 'width at 2 eq assert
   dup 'height at 2 eq assert

@@ -21,17 +21,17 @@
 --
 -- A string's payload is where its bytes live: a payload p >= 0 is the record at
 -- p in the token list (the compiler's string literals and names stay there), and
--- p < 0 is the record at -1-p in the machine's string area, which concatenation
+-- p < 0 is the record at -1-p in the strs dict, which concatenation
 -- and tostr fill. Either record is [len bytes...]. Strings are never interned:
 -- `==` on two strings compares bytes.
 --
 -- ===== the one discipline rule =====
 --
--- While the program runs, the stack holds `machine heap`: the machine, one flat
--- int list, and above it the heap, one dict. A dict is one slot, so `dip` over
--- it is O(1), and every machine read or write runs in a dip. Never swap, dip
--- over or let-bind the machine; never let-bind the heap either, since a lookup
--- of a bound dict copies it.
+-- While the program runs, the stack holds `machine heap strs`: the machine, one
+-- flat int list, and above it two dicts, the heap and the runtime strings. A dict
+-- is one slot, so `dip` over it is O(1), and every machine read or write runs in
+-- a dip. Never swap, dip over or let-bind the machine; never let-bind a dict
+-- either, since a lookup of a bound dict copies it.
 
 args len 1 ge args len 2 le and () ("usage: cat examples/lib/strings.slap examples/lua.slap | ./slap prog.lua|cart.p8|tic80.lua [frames]" fail) if
 args 0 get must 'lua-path let

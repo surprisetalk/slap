@@ -38,8 +38,7 @@
  ('pfi let 'pfa let pfi peek {'ok ('pfc let pfc 48 ge pfc 57 le and) 'no (drop 0)} case pfa swap pfi swap)
  ('pgi let 'pga let pgi peek must 48 sub itof 'pgd let pga 10.0 fmul pgd fplus pgi 1 plus) while
  'pfn let swap pfn drop-n) 'parse-float-int let
--- The fraction: the divisor is a fourth item of loop state and is dropped at the
--- end, the same way the recursive version let it fall off the last frame.
+-- The fraction: the divisor is a fourth item of loop state, dropped after the loop.
 ('pff let 'pfv let pfv pff 0
  ('pki let 'pkf let 'pkv let pki peek {'ok ('pkc let pkc 48 ge pkc 57 le and) 'no (drop 0)} case pkv swap pkf swap pki swap)
  ('pli let 'plf let 'plv let pli peek must 48 sub itof 'pld let plv pld plf fdiv fplus plf 10.0 fmul pli 1 plus) while

@@ -1,4 +1,4 @@
--- json.slap: Elm-style JSON decoder library.
+-- json.slap: Elm-style JSON decoder library. Requires strings.slap (int-str, str-join).
 -- Decoders are first-class composable values. Run with jd-run.
 -- Errors are path-annotated strings: "$.a.b[0].c: expected int, got string".
 

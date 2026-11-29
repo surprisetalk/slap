@@ -280,7 +280,7 @@ el rss-items 0 get must rss-item-link none eq assert
 "<html><body>hi</body></html>" rss-parse xerr
   "/html: unknown feed format: html" eq assert
 
--- A channel needs its title, link and description; an item needs none of its fields, and an absent one is none
+-- A channel needs its title and link, and its description may be absent; an item needs none of its fields, and an absent one is none
 "<rss><channel><link>L</link><description>d</description></channel></rss>" rss-parse xerr "/rss/channel: missing <title>" eq assert
 "<rss><channel><title>T</title><description>d</description></channel></rss>" rss-parse xerr "/rss/channel: missing <link>" eq assert
 "<rss><channel><title>T</title><link>L</link></channel></rss>" rss-parse must rss-description none eq assert

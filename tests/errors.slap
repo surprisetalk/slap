@@ -10,6 +10,15 @@
 -- EXPECT: expected a name right after the quote of a symbol literal
 1 ' print
 
+-- EXPECT: never closes
+"abc
+
+-- EXPECT: unknown escape
+"a\qb" drop
+
+-- EXPECT: does not fit in 64 bits
+99999999999999999999 drop
+
 -- ===== Runtime panics =====
 
 -- EXPECT: 'drop' takes 'a copy
@@ -814,15 +823,6 @@ dict "k" 42 box 'x tag insert drop
 -- val_equal recurses once per nesting level
 [] 'n tag 30000 ([] swap push 'n tag) repeat dup eq print
 
--- EXPECT: never closes
-"abc
-
--- EXPECT: unknown escape
-"a\qb" drop
-
--- EXPECT: does not fit in 64 bits
-99999999999999999999 drop
-
 -- EXPECT: outside 0-255
 dict [256] 1 insert drop
 
@@ -1236,12 +1236,12 @@ dict [256] 1 insert drop
 () [dict "a" int insert either] [dict "a" int insert either] effect 'f let 5 'z tag f {'a (drop {'a 1})} case 'a at
 
 -- EXPECT: TYPE ERROR
--- EXPECT: the body needs a copyable value where the signature allows any type.
+-- EXPECT: a type the signature leaves open is dict "z" int insert rec here.
 -- a declared 'a output that is not the 'a input
 (drop {'z 1}) ['a var] ['a var] effect 'f let {'a 1} f 'a at
 
 -- EXPECT: TYPE ERROR
--- EXPECT: the body needs a copyable value where the signature allows any type.
+-- EXPECT: 'ok has two payload types: a type the signature leaves open is
 -- a declared either output whose 'a payload is not the 'a input
 (drop {'z 1} ok) ['a var] [dict "ok" 'a var insert "no" int insert either] effect 'f let {'a 1} f must 'a at
 
@@ -1286,7 +1286,7 @@ dict "k" {'a 1} insert dict-entries nip ('value at) each 0 get must 'zzz at
 (dup 0 eq (drop {'a 1} {'b 2}) (1 sub f swap) if) 'f let 1 f 'b at
 
 -- EXPECT: TYPE ERROR
--- EXPECT: is declared here but never defined
+-- EXPECT: is declared as a word on line 1, so it is defined by a body written before its name
 -- a declared name bound to a body the checker did not see written
 'g [int] [int] effect [(swap drop {'b 1} swap)] first 'g let {'a 1} 5 g drop 'a at
 
@@ -1301,7 +1301,7 @@ dict "k" {'a 1} insert dict-entries nip ('value at) each 0 get must 'zzz at
 [{'b 1}] 0 {'b 1} set must {'a 1} push first 'a at
 
 -- EXPECT: TYPE ERROR
--- EXPECT: the body needs a copyable value where the signature allows any type.
+-- EXPECT: a type the signature leaves open is dict "b" int insert rec here.
 -- a declared output type variable that no input binds
 (drop {'b 1}) ['a var] ['b var] effect 'f let 1 f drop
 
@@ -1349,6 +1349,11 @@ dict "k" {'a 1} insert dict-entries nip ('value at) each 0 get must 'zzz at
 -- EXPECT: the body needs a copyable value where the signature allows any type.
 -- a declared 'a output joined with another input
 (0 (drop) (nip) if) ['a var 'b var] ['a var] effect 'f let {'a 1} {'b 1} f 'a at
+
+-- EXPECT: TYPE ERROR
+-- EXPECT: a type the signature leaves open is 'b var here.
+-- declared outputs that swap the inputs
+(swap) ['a var 'b var] ['a var 'b var] effect 'f let {'b 1} {'a 1} f 'a at
 
 -- EXPECT: TYPE ERROR
 -- EXPECT: one record has 'b and the other has not.
@@ -1462,17 +1467,17 @@ dict "k" {'a 1} insert dict-entries nip ('value at) each 0 get must 'zzz at
 ([{'b 1}]) [] ['x1 var 'list tag] effect 'f let f 0 (drop [{'a 1}]) () if first 'a at
 
 -- EXPECT: TYPE ERROR
--- EXPECT: insert either is not a list.
+-- EXPECT: dict "ok" dict "b" int insert rec insert "_" 'a copy insert either is not a list.
 -- a list of tagged values meets a list of lists
 [{'b 1} ok] [[{'a 1}]] cat 0 get must ('a at) each
 
 -- EXPECT: TYPE ERROR
--- EXPECT: insert either is not a list.
+-- EXPECT: dict "ok" dict "b" int insert rec insert "_" 'a var insert either is not a list.
 -- default's payload and fallback of different types
 {'b 1} ok ok [{'a 1}] default ('a at) each
 
 -- EXPECT: TYPE ERROR
--- EXPECT: insert either is not a list.
+-- EXPECT: dict "ok" dict "b" int insert rec insert "_" 'a var insert either is not a list.
 -- if branches that leave different types
 {'b 1} ok [{'a 1}] 1 (drop) (nip) if ('a at) each
 

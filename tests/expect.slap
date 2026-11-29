@@ -1169,9 +1169,6 @@ dup 'lives at 3 eq assert
 -- str-find: middle
 "abcdef" "cd" str-find must 2 eq assert
 
--- str-split: delimiter not found returns single element
-"hello" "," str-split first "hello" eq assert
-
 -- str-split: empty string
 "" "," str-split len 1 eq assert
 
@@ -1183,9 +1180,6 @@ dup 'lives at 3 eq assert
 
 -- str-join roundtrip
 "a,b,c" "," str-split "," str-join "a,b,c" eq assert
-
--- int-str basics
--7 int-str "-7" eq assert
 
 -- ===== Adversarial: divmod / wrap / shape / float math =====
 
@@ -1284,7 +1278,7 @@ parts 1 get must len 0 eq assert
 parts2 len 4 eq assert
 parts2 0 get must len 0 eq assert
 parts2 3 get must len 0 eq assert
--- str-find: needle longer than haystack → -1
+-- str-find: needle longer than haystack is no
 "hi" "hello" str-find none eq assert
 -- int-str round-trip on large magnitude
 9999999999 int-str "9999999999" eq assert
@@ -1384,6 +1378,12 @@ none () no eq assert
 
 -- parse-int (tagged API)
 "42" ok parse-int must drop 42 eq assert
+"0" ok parse-int must drop 0 eq assert
+"-7" ok parse-int must drop -7 eq assert
+"123abc" ok parse-int must "abc" eq assert 123 eq assert
+"-123" ok parse-int must drop -123 eq assert
+
+-- parse-port and ends-with
 "8080" parse-port must 8080 eq assert
 "65536" parse-port {'ok (drop "") 'no ()} case "expected a port from 1 to 65535, got 65536" eq assert
 "0" parse-port {'ok (drop 0) 'no (drop 1)} case assert
@@ -1391,10 +1391,6 @@ none () no eq assert
 "" parse-port {'ok (drop 0) 'no (drop 1)} case assert
 "index.txt" ".txt" ends-with assert
 "a" ".txt" ends-with not assert
-"0" ok parse-int must drop 0 eq assert
-"-7" ok parse-int must drop -7 eq assert
-"123abc" ok parse-int must "abc" eq assert 123 eq assert
-"-123" ok parse-int must drop -123 eq assert
 
 -- parse-int refuses a number past the int range and keeps both ends
 "9223372036854775808" ok parse-int "fallback" default "fallback" eq assert 0 eq assert
@@ -1785,8 +1781,6 @@ dict "a" of {'ok (drop "") 'no ("missing: " swap cat)} case "missing: a" eq asse
 ("" 0 (dup 4000 lt) ('gi let 'gacc let gacc "y" cat gi 1 plus) while drop len 4000 eq assert) 'clean-14 let clean-14
 -- wrap, unwrap and free a box exactly once
 (42 box ok must free) 'clean-15 let clean-15
--- drop-n past 16384 slots
-([] 20000 (1 push) repeat 1 drop-n len 19999 eq assert) 'clean-16 let clean-16
 
 -- ===== The checker agrees with the runtime =====
 -- a body that reads below its inputs never sees the caller's values

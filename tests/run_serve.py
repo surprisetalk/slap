@@ -315,7 +315,7 @@ with tempfile.TemporaryDirectory() as d:
         threading.Thread(target=tls_server, daemon=True).start()
         paths = ["/len", "/nolen", "/clean", "/r1", "/c0", "/h", "/rel"]
         hg = "".join(f"\"localhost\" {hport} \"{p}\" hg-fetch {{'ok ('hr let hr 'body at hr 'whole at int-str cat) 'no ()}} case print\n" for p in paths)
-        r = subprocess.run(["./slap"], input=(open("examples/lib/strings.slap").read() + open("examples/lib/http.slap").read() + hg).encode(),
+        r = subprocess.run(["./slap"], input=(harness.cat("examples/lib/strings.slap", "examples/lib/http.slap") + hg).encode(),
                            capture_output=True, timeout=30, env=dict(os.environ, SSL_CERT_FILE=os.path.join(d, "ca.pem")))
         ls.close()
         lines = r.stdout.decode(errors="replace").splitlines()

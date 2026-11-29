@@ -32,8 +32,5 @@ LINE "\n" cat tcp-send must drop
       over len 65536 lt and) () while
 'REPLY let
 tcp-close
-REPLY len 0 eq (
-  "/dev/stderr" "kv-client: server closed the connection without replying" "\n" cat write must drop
-  0 assert
-) () if
+REPLY len 0 eq ("kv-client: server closed the connection without replying" fail) () if
 "/dev/stdout" REPLY write must drop

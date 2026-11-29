@@ -5,7 +5,6 @@ slap-sdl
 !/shell.html
 /*.js
 /*.wasm
-.shell_*.html
 tests/.uxn-refs/
 __pycache__/
 plasma.tga

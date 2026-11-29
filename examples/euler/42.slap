@@ -9,8 +9,8 @@
 
 (0 (64 sub plus) fold) 'word-value let
 
--- triangle numbers t1 to t10: enough for the demo words, whose largest value is 72
-1 11 range (dup 1 plus mul 2 div) each 'tris let
+-- triangle numbers t1 to t12 (78): enough for the demo words, whose largest value is 72
+1 13 range (dup 1 plus mul 2 div) each 'tris let
 
 ["SKY" "RUG" "LOG" "A" "AT" "IS" "WE" "IF"
  "HAS" "FOG" "HELLO" "WORLD" "CODE" "MATH" "TEST"]

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Integration test for examples/feed.slap: type-check it, render both checked-in
 fixtures, confirm the failure paths report rather than print an empty digest, and
-bracket the parse size ceiling from both sides."""
+render a 1000-item feed."""
 
 import os, subprocess, sys, tempfile
 

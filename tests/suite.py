@@ -567,6 +567,8 @@ def shell():
         ("tcp-close 1 0 div", "SOCKET"),
         ("tcp-close", "(empty)"),
         ("1 2", "1 2"),
+        # a line after an error prints a long list whole
+        ("drop drop 0 40 range print", "[" + " ".join(map(str, range(40))) + "]\n(empty)"),
     ]
     master, slave = pty.openpty()
     p = subprocess.Popen(
@@ -885,6 +887,15 @@ def steps(slow):
                 " o=$(echo \"{'format 0 'division 96 'tracks [[{'tick 0 'status 255 'type 81 'data [7 161 32]}]]} $r midi-stretch print\""
                 f" | cat {lib('strings', 'midi')} - | ./slap 2>&1) && echo exit-0; echo \"$o\" | grep -m1 'midi-stretch:'; done; }}",
                 lambda o: o.count("midi-stretch: num and den must be 1-1000000; received") == 2 and "exit-0" not in o,
+            ),
+            "midi-events refuses a cut event": (
+                refuses(("strings", "midi"), [("[0 144 0 60 100 1 2 3] midi-events print", "midi-events: expected a multiple of 5 ints (tick status channel a b an event), got 8")]),
+                None,
+            ),
+            # one byte of ROM is enough: the frame count is read before the ROM runs
+            "uxn refuses a frame count that is not digits": (
+                f"printf '\\0' > {SCRATCH}/brk.rom; out=$(./slap --headless {SCRATCH}/brk.rom 1x < examples/uxn.slap 2>&1); test $? -eq 1 && grep -qF 'uxn: expected a frame count of digits as argument 2, got 1x' <<<\"$out\"",
+                None,
             ),
             "utils": ("python3 tests/run_utils.py", None),
             "lua": ("python3 tests/run_lua.py", None),

@@ -23,14 +23,8 @@ BANNER_SRC = harness.cat(*BANNER_LIBS, BANNER)
 PLASMA_SRC = harness.cat(*PLASMA_LIBS, PLASMA)
 
 
-def run(src, *argv, binary=False):
-    return subprocess.run(
-        ["./slap", *argv],
-        input=src.encode() if binary else src,
-        capture_output=True,
-        text=not binary,
-        timeout=60,
-    )
+def run(src, *argv):
+    return subprocess.run(["./slap", *argv], input=src, capture_output=True, text=True, timeout=60)
 
 
 # ===== banner.slap =====

@@ -76,10 +76,7 @@ BAR-H 4 plus 'PAD-Y let
 -- File I/O
 args 'argv let
 argv len 0 gt (argv 0 get must) ("") if 'fpath let
-argv len 0 gt (
-  fpath read must 'fbytes let
-  (fbytes cat) 'before edit
-) () if
+argv len 0 gt (fpath read must 'before into) () if
 
 (
   argv len 0 gt (

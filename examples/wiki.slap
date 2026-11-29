@@ -5,7 +5,7 @@
 -- Defaults: port 8080, pages in examples/wiki-pages (run from the repo root).
 -- Pages are flat .txt files; [PageName] in a page links to /PageName.
 -- Serves one blocking connection at a time, HTTP/1.0, connection-close.
--- Needs strings.slap (crlf, int-str) and parse.slap (parse-int, parse-spaces).
+-- Needs strings.slap and parse.slap.
 
 args len 0 gt (args 0 get must parse-port must) (8080) if 'PORT let
 args len 1 gt (args 1 get must) ("examples/wiki-pages") if 'DIR let
@@ -140,7 +140,7 @@ args len 1 gt (args 1 get must) ("examples/wiki-pages") if 'DIR let
 
 -- ===== http =====
 
--- {'ok n}: n is 0 when the header is absent; 'no when present but not a number.
+-- {'ok n}: n is 0 when the header is absent; 'no when present but not a number from 0 up.
 -- Only the pre-terminator block is scanned, anchored to a line start, so a
 -- "content-length:" in the request target or in another header name cannot match.
 ('cr let cr crlf crlf cat str-find {
@@ -254,8 +254,6 @@ args len 1 gt (args 1 get must) ("examples/wiki-pages") if 'DIR let
 "a/b" valid-name not assert
 "a.b" valid-name not assert
 "a%2E" valid-name not assert
-"index.txt" ".txt" ends-with assert
-"a" ".txt" ends-with not assert
 "index.txt" "ind" starts-with assert
 "see [Home] here" esc br linkify "see <a href='/Home'>Home</a> here" eq assert
 "[a/b] [ok" esc br linkify "[a/b] [ok" eq assert
@@ -272,6 +270,7 @@ treq2 req-complete assert
 "GET /content-length:9 HTTP/1.0" crlf cat crlf cat req-complete assert
 "GET / HTTP/1.0" crlf cat "X-Content-Length: 50" cat crlf cat crlf cat req-complete assert
 "POST /x HTTP/1.0" crlf cat "Content-Length: abc" cat crlf cat crlf cat parse-request {'ok (drop 0) 'no (drop 1)} case assert
+"POST /x HTTP/1.0" crlf cat "Content-Length: -5" cat crlf cat crlf cat "hello" cat parse-request {'ok (drop 0) 'no (drop 1)} case assert
 treq2 parse-request must 'tr2 let
 tr2 0 get must "POST" eq assert
 tr2 1 get must "/edit/X" eq assert
