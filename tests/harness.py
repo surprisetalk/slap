@@ -8,6 +8,14 @@ def die(prefix, msg):
     sys.exit(1)
 
 
+def cat(*paths):
+    out = ""
+    for p in paths:
+        with open(p) as f:
+            out += f.read()
+    return out
+
+
 def make_check(prefix, tail=lambda: ""):
     count = [0]
 

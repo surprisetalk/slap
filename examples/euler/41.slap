@@ -1,7 +1,7 @@
 -- Project Euler #41: Pandigital Prime
 -- Largest n-digit pandigital prime (digits 1..n used exactly once)
 -- Answer: 7652413
--- Note: 8 and 9 digit pandigitals have digit sums divisible by 3, so check 7 first must.
+-- Note: 8 and 9 digit pandigitals have digit sums divisible by 3, so check 7 first.
 
 (
   'ip-n let

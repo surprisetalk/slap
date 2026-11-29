@@ -2,7 +2,7 @@
 -- window and the speakers are audio-app-sdl.slap; this file holds no SDL
 -- word, so its self-test runs in the terminal build:
 --
---   cat examples/lib/{strings,cbor,icn,ufx,ui}.slap examples/audio-app.slap \
+--   cat examples/lib/{strings,cbor,icn,ufx,ui,wav,flac,mp3}.slap examples/audio-app.slap \
 --     | ./slap --headless
 
 -- ===== tracks =====

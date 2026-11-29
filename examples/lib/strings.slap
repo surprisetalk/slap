@@ -1,4 +1,4 @@
--- String helpers. Formerly prelude; cat alongside your program:
+-- String helpers. Cat alongside your program:
 --   cat examples/lib/strings.slap myprog.slap | slap
 
 ([] 13 push 10 push) 'crlf let
@@ -16,8 +16,12 @@
 -- Dies unless the program got exactly n arguments, naming them as usage does.
 ('usage let 'n let args len n eq () ("expected " n int-str cat " argument(s): " cat usage cat fail) if) 'arg-count let
 -- The bytes of the file named by argument i. Dies naming what is missing.
-('i let args i get {'ok ('p let p read {'ok () 'no ('e let "cannot read " e cat fail)} case) 'no (drop "expected a file name as argument" fail)} case) 'arg-bytes let
+('i let args i get {'ok ('p let p read {'ok () 'no ('e let "cannot read " e cat fail)} case) 'no (drop "expected a file name as argument " i int-str cat ", got " cat args len int-str cat " argument(s)" cat fail)} case) 'arg-bytes let
 ('s let "/dev/stdout" s write must drop) 'stdout-write let
+-- ends-with: (str suffix -- int).  1 when the string ends with the suffix.
+('sfx let 'eh let eh len sfx len lt (0) (eh eh len sfx len sub drop-n sfx eq) if) 'ends-with let
+-- say: (str --).  Writes the string and a newline to stdout.
+("\n" cat stdout-write) 'say let
 -- log-line: (name msg --).  Writes "name: msg" and a newline to stderr.
 ('lm let 'ln let "/dev/stderr" ln ": " cat lm cat [] 10 push cat write must drop) 'log-line let
 -- accept-loop: (..s server name (..s client -- ..s continue) -- ..s server).

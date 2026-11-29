@@ -1,6 +1,6 @@
 -- rss.slap: RSS 2.0 + Atom feed parser built on xd-*.
--- Requires parse.slap + xml.slap loaded first.
--- Run tests via: cat examples/lib/parse.slap examples/lib/xml.slap examples/lib/rss.slap | ./slap
+-- Requires strings.slap + xml.slap loaded first.
+-- Run tests via: cat examples/lib/strings.slap examples/lib/xml.slap examples/lib/rss.slap | ./slap
 --
 -- rss-parse: (source-string -- feed-record ok | err no)
 -- Feed record: {'kind "rss"|"atom" 'title 'link 'description 'items [...]}

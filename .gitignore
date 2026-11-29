@@ -15,3 +15,5 @@ slap-asan.dSYM/
 .env.*
 !.env.example
 /state.cbor
+/events.cbor
+/.claude/

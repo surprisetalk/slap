@@ -16,7 +16,7 @@
 -- answers ERR store full. The store and its size are threaded on the stack,
 -- since a lookup of a bound dict copies it.
 
-args len 0 gt (args 0 get must ok parse-int must len 0 eq assert dup 0 gt over 65536 lt and assert) (4321) if 'PORT let
+args len 0 gt (args 0 get must parse-port must) (4321) if 'PORT let
 args len 1 gt (args 1 get must) ("kv.snap") if 'SNAP let
 4096 'LINE-CAP let
 -- SAVE lists the store on the stack, which holds 2097152 slots (STACK_MAX in
@@ -27,7 +27,6 @@ args len 1 gt (args 1 get must) ("kv.snap") if 'SNAP let
 -- pair-bytes: (key value -- n).  The pair's line in the snapshot: key, TAB, value, LF.
 ('pv let 'pk let pk len pv len plus 2 plus) 'pair-bytes let
 ('fb let "the store would hold " fb int-str cat " of " cat STORE-CAP int-str cat " bytes" cat) 'full-text let
-([] 10 push) 'LF let
 ([] 9 push) 'TAB let
 ("kv-server" swap log-line) 'log let
 
@@ -37,11 +36,11 @@ args len 1 gt (args 1 get must) ("kv.snap") if 'SNAP let
 
 ('vk let vk len 1 ge vk len 64 le and vk ('kc let kc 33 ge kc 126 le and) filter len vk len eq and) 'valid-key let
 
-('hs let hs LF str-find {'ok (drop 1) 'no (drop 0)} case) 'has-lf let
+('hs let hs "\n" str-find {'ok (drop 1) 'no (drop 0)} case) 'has-lf let
 
 -- take the bytes before the LF, then drop a single trailing CR (CRLF clients).
 -- An embedded CR is left in place so it surfaces as invalid input, not silently eaten.
-('lh let lh lh LF str-find {'ok (take-n) 'no (drop)} case
+('lh let lh lh "\n" str-find {'ok (take-n) 'no (drop)} case
  dup len 0 gt (dup dup len 1 sub get must 13 eq (dup len 1 sub take-n) () if) () if) 'line-head let
 
 -- no space: the whole line is the head and drop-n clamps the rest to empty
@@ -52,7 +51,7 @@ args len 1 gt (args 1 get must) ("kv.snap") if 'SNAP let
 -- ===== snapshot =====
 
 -- Fallible: returns the write's tagged result so callers choose crash vs report.
-(dict-entries [] (dup 'key at 'fk let 'value at 'fv let fk cat TAB cat fv cat LF cat) fold
+(dict-entries [] (dup 'key at 'fk let 'value at 'fv let fk cat TAB cat fv cat "\n" cat) fold
  SNAP swap write) 'save-snapshot let
 
 -- Each line must be what save-snapshot writes: a valid key, a TAB, a value with
@@ -134,7 +133,7 @@ args len 1 gt (args 1 get must) ("kv.snap") if 'SNAP let
 
 -- A socket stays on the stack: each word that uses it hands it on or closes it.
 ('rtext let
- rtext LF cat tcp-send {'ok (drop) 'no ('sd let "send failed: " sd cat log)} case tcp-close) 'reply-close let
+ rtext "\n" cat tcp-send {'ok (drop) 'no ('sd let "send failed: " sd cat log)} case tcp-close) 'reply-close let
 
 -- stack: store size client -> store size continue?
 -- One rule for every line: its head holds at most LINE-CAP - 1 bytes. Without a
@@ -159,7 +158,7 @@ args len 1 gt (args 1 get must) ("kv.snap") if 'SNAP let
 0 65 range (drop 97) each valid-key not assert
 "SET a b" split-first "a b" eq assert "SET" eq assert
 "PING" split-first len 0 eq assert "PING" eq assert
-"GET x" LF cat "junk" cat line-head "GET x" eq assert
+"GET x" "\n" cat "junk" cat line-head "GET x" eq assert
 "no newline" has-lf not assert
 
 dict 0

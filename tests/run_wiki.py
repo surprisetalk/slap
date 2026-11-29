@@ -20,7 +20,7 @@ def fetch(url, data=None, timeout=5):
 
 
 def main():
-    src = "".join(open(f).read() for f in LIBS + [WIKI])
+    src = harness.cat(*LIBS, WIKI)
 
     with tempfile.TemporaryDirectory() as pages:
         with open(os.path.join(pages, "Home.txt"), "w") as f:

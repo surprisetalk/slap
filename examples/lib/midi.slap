@@ -197,7 +197,7 @@
 -- midi-encode: ({'format 'division 'tracks} -- bytes).  The file midi-tracks
 -- read, written back with delta times and no running status; a track that
 -- lacks an end-of-track event gets one. A record a program built wrong stops
--- the program: "midi-encode: track 1 event 3: 'tick 5 is before the previous tick 9".
+-- the program: "midi-encode: track 1, event 3: 'tick 5 is before the previous tick 9".
 ('ev-n let
  ev-n 128 lt ([ev-n]) (
  ev-n 16384 lt ([ev-n 7 shr 128 bor  ev-n 127 band]) (
@@ -249,10 +249,7 @@
 
 -- midi-events: (ints -- events).  Five ints an event, tick status channel a
 -- b, as the 10-byte events midi-decode gives: for events a program writes.
-(5 chunks "" ('mv-e let mv-e 0 get must mv-e 1 get must mv-e 2 get must mv-e 3 get must mv-e 4 get must
-  'mv-b let 'mv-a let 'mv-c let 'mv-s let 'mv-t let
-  mv-t 24 shr push mv-t 16 shr 255 band push mv-t 8 shr 255 band push mv-t 255 band push
-  mv-s push mv-c push mv-a 16 shr push mv-a 8 shr 255 band push mv-a 255 band push mv-b push) fold) 'midi-events let
+(5 chunks "" ('mv-e let mv-e 0 get must mv-e 1 get must mv-e 2 get must mv-e 3 get must mv-e 4 get must md-put) fold) 'midi-events let
 
 -- midi-stretch: ({'format 'division 'tracks} num den -- {'format 'division 'tracks}).
 -- Every tempo (FF 51) times num/den, rounded to nearest: num/den 3/2 makes the

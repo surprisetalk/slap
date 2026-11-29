@@ -19,20 +19,16 @@
 -- The read ends when the peer closes. No redirects are followed: a 301 is
 -- reported, not chased.
 
-([] 10 push) 'LF let
-('st let "/dev/stdout" st write must drop) 'out let
-('st let "/dev/stdout" st LF cat write must drop) 'say let
-('et let "/dev/stderr" et LF cat write must drop 0 assert) 'die let
 
 1048576 'RESP-CAP let
 
 args len 3 lt (
-  "fetch: usage: HOST PORT PATH [-i|-I] [-s]" LF cat
-  "  e.g. ... | ./slap 127.0.0.1 8080 /index.html -i" cat die) () if
+  "fetch: usage: HOST PORT PATH [-i|-I] [-s]" "\n" cat
+  "  e.g. ... | ./slap 127.0.0.1 8080 /index.html -i" cat fail) () if
 
 args 0 get must 'HOST let
 args 1 get must 'PORT-S let
-PORT-S ok parse-int must len 0 eq assert dup 0 gt over 65536 lt and assert 'PORT let
+PORT-S parse-port must 'PORT let
 args 2 get must 'PATH let
 args 3 drop-n 'FLAGS let
 
@@ -40,7 +36,7 @@ FLAGS "-I" member 'HEAD-ONLY let
 FLAGS "-i" member HEAD-ONLY or 'SHOW-HEAD let
 FLAGS "-s" member 'TLS let
 FLAGS ("-i" eq) filter FLAGS ("-I" eq) filter cat FLAGS ("-s" eq) filter cat len FLAGS len eq not (
-  "fetch: unknown flag; only -i, -I and -s are understood" die) () if
+  "fetch: unknown flag; only -i, -I and -s are understood" fail) () if
 
 -- Host carries the port so a server on anything but 80 still sees the origin it
 -- was reached on. HTTP/1.0, so the server sends no chunked body; Connection:
@@ -56,12 +52,12 @@ REQ tcp-send must drop
 [] 0
 (rot 65536 tcp-recv {'ok () 'no ("fetch: read failed: " swap cat fail)} case 'ch let
  rot rot ch len plus (ch cat) dip
- dup RESP-CAP gt ("fetch: the response is larger than " RESP-CAP int-str cat " bytes" cat die) () if
+ dup RESP-CAP gt ("fetch: the response is larger than " RESP-CAP int-str cat " bytes" cat fail) () if
  ch len 0 gt) () while
 drop 'RESP let
 tcp-close
 
-RESP len 0 eq ("fetch: " HOST cat " closed the connection without replying" cat die) () if
+RESP len 0 eq ("fetch: " HOST cat " closed the connection without replying" cat fail) () if
 
 -- parse-http's one failure is a missing header/body separator. Testing for it
 -- here rather than branching on the tagged result keeps the message specific
@@ -70,7 +66,7 @@ RESP len 0 eq ("fetch: " HOST cat " closed the connection without replying" cat 
 RESP crlf crlf cat str-find {'ok (drop 1) 'no (drop 0)} case not (
   "fetch: " HOST cat ":" cat PORT-S cat PATH cat
   " did not send an HTTP response (no header/body separator in "
-  cat RESP len int-str cat " bytes)" cat die) () if
+  cat RESP len int-str cat " bytes)" cat fail) () if
 
 RESP parse-http must 'R let
 R 'status at 'STATUS let
@@ -79,8 +75,8 @@ R 'body at 'BODY let
 
 SHOW-HEAD (
   "HTTP/1.0 " STATUS int-str cat say
-  HEADERS [] ('h let h 'key at ": " cat h 'value at cat LF cat cat) fold out
-  HEAD-ONLY () (LF out) if
+  HEADERS [] ('h let h 'key at ": " cat h 'value at cat "\n" cat cat) fold stdout-write
+  HEAD-ONLY () ("\n" stdout-write) if
 ) () if
 
-HEAD-ONLY () (BODY out) if
+HEAD-ONLY () (BODY stdout-write) if

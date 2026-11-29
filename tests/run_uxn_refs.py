@@ -5,7 +5,7 @@ Deliberately NOT part of `make test`: it fetches ~90 KB of ROMs and PNGs from
 GitHub, and the suite has to work offline. Run it by hand, or `make test-uxn-refs`.
 Downloads are cached under tests/.uxn-refs/, so only the first run needs network.
 
-    python3 tests/run_uxn_refs.py [--offline] [--write-png] [--frames N] [rom ...]
+    python3 tests/run_uxn_refs.py [--frames N] [rom ...]
     python3 tests/run_uxn_refs.py --sweep    # pin static-vs-animated per ROM
     python3 tests/run_uxn_refs.py --bench    # uxn instructions/sec
 
@@ -86,15 +86,9 @@ SWEEP_SKIP = {"mandelbrot"}
 SWEEP_FRAMES = (1, 120)
 
 
-def fetch(url, path, offline):
+def fetch(url, path):
     if os.path.exists(path) and os.path.getsize(path) > 0:
         return
-    if offline:
-        die(
-            f"--offline, but {path} is not cached yet.",
-            f"  It would come from {url}",
-            "  Run once without --offline to populate tests/.uxn-refs/.",
-        )
     os.makedirs(os.path.dirname(path), exist_ok=True)
     try:
         with urllib.request.urlopen(url, timeout=60) as r:
@@ -103,7 +97,7 @@ def fetch(url, path, offline):
         die(
             f"cannot download {url}: {e}",
             "  This test needs network. It is not part of `make test` for exactly",
-            "  that reason. Use --offline once the cache is populated.",
+            "  that reason. A cached file in tests/.uxn-refs/ needs no network.",
         )
     if not data:
         die(f"{url} returned an empty body.")
@@ -162,21 +156,6 @@ def png_read(path):
         out.append([tuple(line[x * nch : x * nch + 3]) for x in range(w)])
         prev = line
     return w, h, out
-
-
-def png_write(path, grid, pal):
-    h, w = len(grid), len(grid[0])
-    raw = b"".join(b"\x00" + bytes(v for px in row for v in pal[px]) for row in grid)
-
-    def chunk(t, b):
-        return struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b))
-
-    open(path, "wb").write(
-        b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
-        + chunk(b"IDAT", zlib.compress(raw, 9))
-        + chunk(b"IEND", b"")
-    )
 
 
 def patch_geometry(src, w, h):
@@ -246,13 +225,13 @@ def load_dump(text, rom):
     return pal, grid, ins
 
 
-def render(name, w, h, frames, offline):
+def render(name, w, h, frames):
     """Rebuild uxn.slap at w*h, boot the ROM, run `frames` Screen frames.
     Returns (palette, grid, frame-loop instructions, wall seconds)."""
     rom_path = f"{CACHE}/{name}.rom"
-    fetch(ROM_URL.format(name), rom_path, offline)
+    fetch(ROM_URL.format(name), rom_path)
     if name not in BENCH_ONLY:
-        fetch(PNG_URL.format(name), f"{CACHE}/{name}.png", offline)
+        fetch(PNG_URL.format(name), f"{CACHE}/{name}.png")
     # Written under a pid-unique name and renamed into place: the patched source
     # is per-ROM, so two runs at once (make -j test-uxn-refs test-uxn-sweep)
     # would otherwise have one process reading a file the other is half through
@@ -330,9 +309,7 @@ def compare(rom, pal, mine, ref, rw, rh):
 def compare_mode(todo, a):
     failed = 0
     for name, w, h, allow, _ in skip_bench_only(todo, "compared"):
-        pal, mine, ins, secs = render(name, w, h, a.frames, a.offline)
-        if a.write_png:
-            png_write(f"{CACHE}/mine_{name}.png", mine, pal)
+        pal, mine, ins, secs = render(name, w, h, a.frames)
         rw, rh, ref = png_read(f"{CACHE}/{name}.png")
         diffs, unknown = compare(name, pal, mine, ref, rw, rh)
 
@@ -390,7 +367,7 @@ def sweep_mode(todo, a):
         counts = (SWEEP_FRAMES[0], a.frames, SWEEP_FRAMES[1])
         grids, note = {}, []
         for f in counts:
-            pal, grid, ins, secs = render(name, w, h, f, a.offline)
+            pal, grid, ins, secs = render(name, w, h, f)
             grids[f] = [tuple(row) for row in grid]
             note.append(f"{f}:{ins}")
         same = {f: grids[f] == grids[a.frames] for f in counts}
@@ -441,8 +418,8 @@ def bench_mode(todo, a):
     """
     print(f"  {'rom':<17} {'ins/frame':>10} {'frame s':>9} {'ins/sec':>10}")
     for name, w, h, allow, _ in todo:
-        _, _, _, base = render(name, w, h, 0, a.offline)
-        _, _, ins, secs = render(name, w, h, a.frames, a.offline)
+        _, _, _, base = render(name, w, h, 0)
+        _, _, ins, secs = render(name, w, h, a.frames)
         loop, per = max(secs - base, 0.0), ins / a.frames
         # Under a second of frame-loop time the subtraction is mostly process
         # noise, so a rate computed from it would be fiction -- these ROMs paint
@@ -464,12 +441,6 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("roms", nargs="*", help="only these ROMs (default: all nine)")
     ap.add_argument(
-        "--offline", action="store_true", help="use the cache; never touch the network"
-    )
-    ap.add_argument(
-        "--write-png", action="store_true", help="write tests/.uxn-refs/mine_<rom>.png"
-    )
-    ap.add_argument(
         "--frames",
         type=int,
         default=FRAMES,
@@ -483,7 +454,7 @@ def main():
     ap.add_argument(
         "--bench",
         action="store_true",
-        help="report uxn instructions/sec (default: screen, the only ROM here with a real per-frame workload)",
+        help="report uxn instructions/sec (default: screen and drool, the two ROMs with a real per-frame workload)",
     )
     a = ap.parse_args()
 

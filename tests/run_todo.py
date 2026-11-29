@@ -18,7 +18,7 @@ TODO = "examples/todo.slap"
 
 check, count = harness.make_check("todo")
 
-SRC = "".join(open(f).read() for f in LIBS + [TODO])
+SRC = harness.cat(*LIBS, TODO)
 
 
 def run(*argv):

@@ -7,7 +7,7 @@
 -- Serves one blocking connection at a time, HTTP/1.0, connection-close.
 -- Needs strings.slap (crlf, int-str) and parse.slap (parse-int, parse-spaces).
 
-args len 0 gt (args 0 get must ok parse-int must len 0 eq assert dup 0 gt over 65536 lt and assert) (8080) if 'PORT let
+args len 0 gt (args 0 get must parse-port must) (8080) if 'PORT let
 args len 1 gt (args 1 get must) ("examples/wiki-pages") if 'DIR let
 12000 'REQ-CAP let
 
@@ -19,7 +19,6 @@ args len 1 gt (args 1 get must) ("examples/wiki-pages") if 'DIR let
 
 ('pfx let 'ss let ss pfx len take-n pfx eq) 'starts-with let
 
-('sfx let 'eh let eh eh len sfx len sub drop-n sfx eq) 'ends-with let
 
 
 ('pn let DIR "/" cat pn cat ".txt" cat) 'page-path let
@@ -149,7 +148,7 @@ args len 1 gt (args 1 get must) ("examples/wiki-pages") if 'DIR let
    'ok ('che let cr che take-n lower crlf "content-length:" cat str-find {
      'no (drop 0 ok)
      'ok ('clp let cr clp 17 plus drop-n ok parse-spaces parse-int {
-       'ok (drop ok)
+       'ok (drop dup 0 lt (drop "bad Content-Length header" no) (ok) if)
        'no (drop drop "bad Content-Length header" no)
      } case)
    } case)
@@ -256,6 +255,7 @@ args len 1 gt (args 1 get must) ("examples/wiki-pages") if 'DIR let
 "a.b" valid-name not assert
 "a%2E" valid-name not assert
 "index.txt" ".txt" ends-with assert
+"a" ".txt" ends-with not assert
 "index.txt" "ind" starts-with assert
 "see [Home] here" esc br linkify "see <a href='/Home'>Home</a> here" eq assert
 "[a/b] [ok" esc br linkify "[a/b] [ok" eq assert

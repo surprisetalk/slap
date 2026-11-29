@@ -25,7 +25,6 @@
 while
 drop
 'primes let
-primes len 'pcount let
 
 -- Prefix sums
 primes [0] ('p let dup last p plus push) fold 'prefix let

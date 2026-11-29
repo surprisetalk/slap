@@ -19,8 +19,8 @@ FONT = "fonts/atari8.uf1"
 
 check, count = harness.make_check("codec")
 
-BANNER_SRC = "".join(open(f).read() for f in BANNER_LIBS + [BANNER])
-PLASMA_SRC = "".join(open(f).read() for f in PLASMA_LIBS + [PLASMA])
+BANNER_SRC = harness.cat(*BANNER_LIBS, BANNER)
+PLASMA_SRC = harness.cat(*PLASMA_LIBS, PLASMA)
 
 
 def run(src, *argv, binary=False):
@@ -152,5 +152,7 @@ with tempfile.TemporaryDirectory() as d:
 
     r = run(PLASMA_SRC, os.path.join(d, "zero.tga"), "0")
     check("plasma-zero-refused", r.returncode != 0 and "at least 1" in r.stderr)
+    r = run(PLASMA_SRC, os.path.join(d, "abc.tga"), "4x")
+    check("plasma-size-not-a-number", r.returncode != 0 and "plasma: expected a whole number as the size, got 4x" in r.stderr, r.stderr[-300:])
 
 print(f"codec: {count[0]} checks passed")

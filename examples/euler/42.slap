@@ -9,7 +9,7 @@
 
 (0 (64 sub plus) fold) 'word-value let
 
--- precompute triangle numbers up to 60 (covers any 2-3 letter word value)
+-- triangle numbers t1 to t10: enough for the demo words, whose largest value is 72
 1 11 range (dup 1 plus mul 2 div) each 'tris let
 
 ["SKY" "RUG" "LOG" "A" "AT" "IS" "WE" "IF"

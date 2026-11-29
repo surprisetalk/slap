@@ -2,21 +2,6 @@
 -- Sum of 0-9 pandigital numbers with sub-string divisibility property
 -- Answer: 16695334890
 
-(
-  'ip-n let
-  ip-n 2 lt (0) (
-    ip-n 2 eq (1) (
-      ip-n 2 mod 0 eq (0) (
-        3 1
-        (over dup mul ip-n le over and)
-        (swap ip-n over mod 0 eq (nip 0 swap) () if 2 plus swap)
-        while
-        nip
-      ) if
-    ) if
-  ) if
-) 'is-prime let
-
 -- For each level, take total on stack, return updated total
 -- d2 loop: total u8 u9 ua d7 d6 d5 d4 d3 -> total
 (

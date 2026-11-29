@@ -303,7 +303,7 @@
    0 fr-ds 6 shl
    fr-b fr-ca 9 eq (1 plus) () if fr-z fv-sub 'fr-t0 let 'fr-w0 let 'fr-o0 let
    fr-nc 2 eq (fr-t0 (fr-b fr-ca 8 eq fr-ca 10 eq or (1 plus) () if fr-z fv-sub) ([] 0 0) if) ([] 0 1) if 'fr-t1 let 'fr-w1 let 'fr-o1 let
-   'fr-s2 let 'fr-a2 let
+   'fr-s2 let drop
    fr-s2 6 shr fr-s2 63 band 3 shr sub 'fr-q let
    fr-t0 fr-t1 and not fr-q 2 plus fz gt or (fr-n fr-q fz min -1) (
    fr-s fr-q fv-c16 fr-q 'fb nth must 8 shl fr-q 1 plus 'fb nth must bor eq not (fr-n fr-q 2 plus 0) (
@@ -328,7 +328,7 @@
   -- fx-chk: (s -- sn).  The sample number of the frame header at s, or -1 when s holds no header that fits this stream:
   -- a CRC-8 header with the channels and the sample rate of STREAMINFO, a block size within its maximum, and a sample number inside the file.
   ('ck-s let
-   ck-s fv-hd 'ck-b let 'ck-ca let 'ck-z let 'ck-x let 'ck-k let
+   ck-s fv-hd drop 'ck-ca let 'ck-z let drop 'ck-k let
    ck-s 2 plus 'fb nth must 15 band 'ck-rc let
    ck-k 0 eq not (-1) (
    ck-ca 0 eq (1) (ck-ca 8 lt (ck-ca 1 plus) (2) if) if gc eq not (-1) (
@@ -342,7 +342,7 @@
    sk-bs 0 eq ([255 249]) ([255 248]) if 'hs-sync let
    hs-x 0 -1 0
    ('c-sn let 'c-s let 'c-n let 'c-x let c-x c-n c-s c-sn c-s 0 lt c-x hs-hi lt and c-n 4096 lt and) (
-     'b-sn let 'b-s let 'b-n let 'b-x let
+     drop drop 'b-n let 'b-x let
      fb b-x drop-n hs-sync str-find
      {'ok ('b-i let b-x b-i plus 'b-c let
            b-c hs-hi lt not (b-c b-n -1 0) (

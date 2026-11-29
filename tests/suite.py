@@ -34,15 +34,16 @@ def euler(path):
     )
 
 
+SDL_GUARD = "test -x ./slap-sdl || { echo 'no ./slap-sdl: run make slap-sdl' >&2; exit 1; };"
 # fill-rect exists only in slap-sdl. A rect this large takes minutes unless it is clipped before it draws.
 FILL_RECT = (
-    "test -x ./slap-sdl || { echo 'no ./slap-sdl: run make slap-sdl' >&2; exit 1; };"
+    SDL_GUARD +
     ' out=$(echo "0 (drop 0 0 1000000000 1000000000 3 fill-rect \\"drew\\" fail) \'tick on (drop) show" | ./slap-sdl --headless 2>&1);'
     ' test $? -eq 1 && grep -q drew <<<"$out"'
 )
 # A color outside 0-3 dies naming the word and the color, also for a pixel off the canvas.
 BAD_COLOR = (
-    "test -x ./slap-sdl || { echo 'no ./slap-sdl: run make slap-sdl' >&2; exit 1; };"
+    SDL_GUARD +
     " for c in '0 0 4 pixel:pixel: color 4 is not 0-3' '-1 -1 9 pixel:pixel: color 9 is not 0-3'"
     " '4 clear:clear: color 4 is not 0-3' '0 0 1 1 -1 fill-rect:fill-rect: color -1 is not 0-3'; do"
     ' out=$(echo "0 (drop ${c%%:*}) \'tick on (drop) show" | ./slap-sdl --headless 2>&1);'
@@ -52,7 +53,7 @@ BAD_COLOR = (
 # silently at the rate, a second of silence stays mostly queued until an empty pcm clears it. A rate
 # outside 8000-384000, a pcm cut inside a frame and a byte past 255 die, headless too.
 PLAY = (
-    "test -x ./slap-sdl || { echo 'no ./slap-sdl: run make slap-sdl' >&2; exit 1; };"
+    SDL_GUARD +
     " test \"$(echo \"{'rate 44100 'pcm [1 2 3 4]} play queued print\" | ./slap-sdl --headless)\" = 0 || exit 1;"
     " echo \"{'rate 44100 'pcm 0 176400 range (drop 0) each} play queued 100000 gt assert"
     " {'rate 0 'pcm []} play queued 0 eq assert\" | SDL_AUDIODRIVER=dummy SDL_AUDIO_DRIVER=dummy ./slap-sdl || exit 1;"
@@ -65,7 +66,7 @@ PLAY = (
 # A headless run sends 'resize 640 480 once, then runs the tick handlers and the render body
 # each frame until a handler fails.
 HEADLESS = (
-    "test -x ./slap-sdl || { echo 'no ./slap-sdl: run make slap-sdl' >&2; exit 1; };"
+    SDL_GUARD +
     " e=$(mktemp); trap 'rm -f $e' EXIT;"
     ' out=$(echo "0 (swap print print) \'resize on (drop 1 plus dup 3 eq (\\"stop\\" fail) () if) \'tick on (print) show" | ./slap-sdl --headless 2>$e);'
     ' test $? -eq 1 && test "$(tr "\\n" " " <<<"$out")" = "640 480 1 2 " && grep -q stop $e'
@@ -78,7 +79,7 @@ HEADLESS = (
 # calls test-resize with 0 0 at frame 5 and 1920 1080 at frame 10, so a demo that divides by
 # its size dies. The canvas stays 640x480, and pixel and fill-rect clip.
 def drive_demo(files, probe="", args=()):
-    src = "".join(open(f).read() for f in files)
+    src = harness.cat(*files)
     end = re.search(r"\bshow\s*\Z", src)
     head = src[: end.start()] if end else src
     n = head.count("'resize on")
@@ -132,10 +133,9 @@ def midi_wav_ok(path):
     )
 
 
-FEED_LIBS = " ".join(f"examples/lib/{n}.slap" for n in "strings parse http xml rss cbor icn ufx ui".split())
+FEED_LIBS = lib("strings", "parse", "http", "xml", "rss", "cbor", "icn", "ufx", "ui")
 
 
-# A WAV past 64 MiB opens in the audio app and gives its first chunk. The file is sparse, so its 64 MiB of silence costs no disk.
 # Each test file's pcm from the slap decoders, as its length and SHA-256. They were recorded when
 # the C decoders they replaced still ran beside them: flac and wav equal to dr_flac's and dr_wav's
 # pcm byte for byte, mp3 within 1 of minimp3's in every sample. tests/audio/chord holds 5 s of a
@@ -156,7 +156,7 @@ def decoder_gives(fmt, paths):
             out = os.path.join(SCRATCH, f"{fmt}-{os.path.basename(path)}.pcm")
             prog = f'"{path}" read must {fmt}-decode must \'pcm at "{out}" swap write must drop\n'
             r = subprocess.run(
-                ["./slap"], input=open(lib("strings")).read() + open(lib(fmt)).read() + prog,
+                ["./slap"], input=harness.cat(lib("strings"), lib(fmt)) + prog,
                 capture_output=True, text=True, timeout=TIMEOUT,
             )
             if r.returncode:
@@ -169,6 +169,7 @@ def decoder_gives(fmt, paths):
     return check
 
 
+# A WAV past 64 MiB opens in the audio app and gives its first chunk. The file is sparse, so its 64 MiB of silence costs no disk.
 def big_wav():
     path = os.path.join(SCRATCH, "big.wav")
     n = (64 << 20) + 4
@@ -177,7 +178,7 @@ def big_wav():
         f.write(bytes([1, 0, 2, 0]) + (44100).to_bytes(4, "little") + (176400).to_bytes(4, "little") + bytes([4, 0, 16, 0]))
         f.write(b"data" + n.to_bytes(4, "little"))
         f.truncate(44 + n)
-    libs = " ".join(f"examples/lib/{x}.slap" for x in "strings cbor icn ufx ui wav flac mp3".split())
+    libs = lib("strings", "cbor", "icn", "ufx", "ui", "wav", "flac", "mp3")
     r = subprocess.run(
         ["bash", "-o", "pipefail", "-c", f"cat {libs} examples/audio-app.slap - | ./slap"],
         input=f'"{path}" open-track len print next-dec must len print\n',
@@ -273,7 +274,7 @@ FLOCK_OUT = "320 240 0 0 1919 300".split()
 
 # Drawing before show has no canvas to draw on, so it dies.
 NO_CANVAS = (
-    "test -x ./slap-sdl || { echo 'no ./slap-sdl: run make slap-sdl' >&2; exit 1; };"
+    SDL_GUARD +
     " for c in '0 0 1 pixel:pixel: no canvas yet' '1 clear:clear: no canvas yet' '0 0 1 1 1 fill-rect:fill-rect: no canvas yet'; do"
     ' out=$(echo "${c%%:*} 0 (drop) \'tick on (drop) show" | ./slap-sdl --headless 2>&1);'
     ' test $? -eq 1 && grep -qF "${c#*:}" <<<"$out" || exit 1; done'
@@ -743,6 +744,10 @@ def steps(slow):
                             "cbor: ce-bool: expected 0 or 1, got 2",
                         ),
                         (
+                            """"99999" parse-port must print""",
+                            "expected a port from 1 to 65535, got 99999",
+                        ),
+                        (
                             """[104 105 255] 's let s 'str tag ce-value print""",
                             "cbor: ce-str: text is not UTF-8 at byte 2; tag bytes that are not text 'bytes",
                         ),
@@ -823,7 +828,7 @@ def steps(slow):
             ),
             "closed stdout": ("echo '42 print' | ./slap >&-; test $? -eq 1", None),
             "stdout reader quits": (
-                "echo '(1) (1 print) while' | ./slap | head -1 >/dev/null; true",
+                "echo '(1) (1 print) while' | ./slap 2>/dev/null | head -1 >/dev/null; test ${PIPESTATUS[1]} -eq 141",
                 None,
             ),
             # Under --profile `case` is a primitive that takes its clause record as a value; the record's
@@ -1050,7 +1055,10 @@ def steps(slow):
 def run(name, cmd, ok):
     start = time.time()
     if callable(cmd):
-        passed, detail = cmd()
+        try:
+            passed, detail = cmd()
+        except subprocess.TimeoutExpired as e:
+            passed, detail = False, f"timed out after {e.timeout} s"
         return name, cmd.__name__, passed, detail, time.time() - start
     try:
         r = subprocess.run(
@@ -1082,25 +1090,25 @@ def status():
     docs = open("readme.md").read() + open("claude.md").read()
     samples = re.findall(r"```slap\n(.*?)```", open("readme.md").read(), re.S)
     ran = 0
-    for code in samples:
+    for i, code in enumerate(samples):
         # SDL and network samples cannot run here; they must still type-check.
         check = ["--check"] if re.search(r"\b(show|on|tcp-\w+)\b", code) else []
-        src = open(lib("strings")).read() + code
-        ran += (
-            subprocess.run(
-                ["./slap", *check],
-                input=src,
-                capture_output=True,
-                text=True,
-                timeout=TIMEOUT,
-            ).returncode
-            == 0
+        sample = subprocess.run(
+            ["./slap", *check],
+            input=harness.cat(lib("strings")) + code,
+            capture_output=True,
+            text=True,
+            timeout=TIMEOUT,
         )
+        ran += sample.returncode == 0
+        if sample.returncode:
+            print(f"status: readme slap sample {i} failed:\n{code}{sample.stderr[-1000:]}", file=sys.stderr)
     score["Every readme slap sample runs."] = ran / len(samples)
     paths = set(re.findall(r"\b(?:examples|tests|fonts|assets)/[\w./-]*\w\.\w+", docs))
-    score["Every file the docs name exists."] = sum(
-        os.path.exists(p) for p in paths
-    ) / max(len(paths), 1)
+    missing = sorted(p for p in paths if not os.path.exists(p))
+    score["Every file the docs name exists."] = 1 - len(missing) / max(len(paths), 1)
+    if missing:
+        print(f"status: the docs name files that do not exist: {missing}", file=sys.stderr)
     score["The docs cite no slap.c line numbers."] = (
         0.0 if re.search(r"slap\.c:\d", docs) else 1.0
     )
@@ -1145,10 +1153,7 @@ def status():
     with open(feed, "w") as f:
         f.write(harness.big_feed(4100))
     assert os.path.getsize(feed) >= 600_000, os.path.getsize(feed)
-    src = (
-        "".join(open(lib(n)).read() for n in ("strings", "parse", "xml", "rss"))
-        + open("examples/feed.slap").read()
-    )
+    src = harness.cat(*lib("strings", "parse", "xml", "rss").split(), "examples/feed.slap")
     cpu = harness.child_cpu()
     r = subprocess.run(
         ["./slap", feed], input=src, capture_output=True, text=True, timeout=60
@@ -1165,7 +1170,7 @@ def status():
         f.write(b"RIFF" + (n + 36).to_bytes(4, "little") + b"WAVEfmt " + (16).to_bytes(4, "little"))
         f.write(bytes([1, 0, 2, 0]) + (44100).to_bytes(4, "little") + (44100 * 6).to_bytes(4, "little") + bytes([6, 0, 24, 0]))
         f.write(b"data" + n.to_bytes(4, "little") + bytes(range(256)) * (n // 256) + bytes(n % 256))
-    src = open(lib("strings")).read() + open(lib("wav")).read() + f'"{wav}" read must wav-decode must \'pcm at len print\n'
+    src = harness.cat(lib("strings"), lib("wav")) + f'"{wav}" read must wav-decode must \'pcm at len print\n'
     cpu = harness.child_cpu()
     r = subprocess.run(["./slap"], input=src, capture_output=True, text=True, timeout=60)
     os.remove(wav)
@@ -1200,8 +1205,7 @@ def status():
         " pf 2 gt pr 0 eq and (\"probe-done\" fail) () if) 'tick on\n"
     )
     app = open("examples/audio-app-sdl.slap").read().replace("(drop) show", probe + "(drop) show")
-    src = "".join(open(lib(n)).read() for n in "strings cbor icn ufx ui wav flac mp3".split())
-    src += open("examples/audio-app.slap").read() + open(lib("ui-sdl")).read() + app
+    src = harness.cat(*lib("strings", "cbor", "icn", "ufx", "ui", "wav", "flac", "mp3").split(), "examples/audio-app.slap", lib("ui-sdl")) + app
     state = os.path.join(SCRATCH, "realtime-state.cbor")
     if os.path.exists(state):
         os.remove(state)
@@ -1231,7 +1235,7 @@ def status():
     # tested offline in run_serve.py, so status depends on one outside host. A failure prints why.
     try:
         r = subprocess.run(
-            ["./slap"], input=open(lib("strings")).read() + open(lib("http")).read()
+            ["./slap"], input=harness.cat(lib("strings"), lib("http"))
             + "\"example.com\" \"/\" https-get must 'status at print\n",
             capture_output=True, text=True, timeout=60,
         )
@@ -1244,7 +1248,7 @@ def status():
     score["https-get fetches https://example.com with status 200."] = 1.0 if https_ok else 0.0
     # The feed app end to end: fetch a real https feed, press j and enter, and find the item's id in
     # state.cbor. The driver's tick handler ends the headless run.
-    src = "".join(open(f).read() for f in FEED_LIBS.split() + ["examples/feed-app.slap", "examples/lib/ui-sdl.slap", "examples/feed-app-sdl.slap"])
+    src = harness.cat(*FEED_LIBS.split(), "examples/feed-app.slap", "examples/lib/ui-sdl.slap", "examples/feed-app-sdl.slap")
     head = re.sub(r"\bshow\s*\Z", "", src).replace("'keydown on", "'test-keydown let (test-keydown) 'keydown on")
     driver = "('tf let tf 3 eq (106 test-keydown 13 test-keydown) () if tf 6 eq (\"test-done\" fail) () if) 'tick on\nshow\n"
     state = os.path.join(SCRATCH, "feed-state.cbor")

@@ -188,13 +188,16 @@ subprocess.run(
 script = "; ".join(
     f"echo '@@ {n}'; ~/scratch/zepto8/dump ~/scratch/zepto8/fuzz/{n} 2" for n in names
 )
-ref = subprocess.run(
-    ["ssh", PC, script], capture_output=True, timeout=600
-).stdout.decode()
+ref = subprocess.run(["ssh", PC, script], capture_output=True, timeout=600)
 want = {}
-for part in ref.split("@@ ")[1:]:
+for part in ref.stdout.decode().split("@@ ")[1:]:
     name, _, body = part.partition("\n")
     want[name] = body
+if len(want) != len(names):
+    sys.exit(
+        f"fuzz: expected {len(names)} renders from ~/scratch/zepto8/dump on {PC}, got {len(want)} (ssh exit {ref.returncode}): "
+        f"{ref.stderr.decode()[-300:]}. Likely fix: run tests/pico8/zepto8/build.sh there."
+    )
 bad = 0
 for name, r in zip(names, got):
     mine = r.stdout.decode()

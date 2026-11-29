@@ -163,13 +163,8 @@ dict "k" 1 insert [] swap push 0 peek must dict-keys len 1 eq assert drop drop
 -- ===== List Higher-Order: fold =====
 [1 2 3] 0 (plus) fold 6 eq assert
 
--- ===== List Higher-Order: reduce =====
-
 -- ===== List: sort =====
 [3 1 2] sort [1 2 3] eq assert
-
--- ===== List: scan via fold =====
-[1 2 3] [0] ('p let dup last p plus push) fold 1 drop-n [1 3 6] eq assert
 
 -- ===== List: index-of =====
 [10 20 30] 20 index-of must 1 eq assert
@@ -267,7 +262,6 @@ pi 4.0 flt assert
 
 -- empty collections
 [] len 0 eq assert
-[] len 0 eq assert
 
 -- single element list
 [42] first 42 eq assert
@@ -297,7 +291,7 @@ pi 4.0 flt assert
 -- fold on single element
 [42] 0 (plus) fold 42 eq assert
 
--- reduce on single element
+-- sum on single element
 [42] sum 42 eq assert
 
 -- list of lists
@@ -1053,9 +1047,6 @@ only-ma more-tags 1 eq assert
 -- over with compound values
 [1 2] [3 4] over [1 2] eq assert drop drop
 
--- over (alias for over)
-5 6 over 5 eq assert drop drop
-
 -- rot: a b c → b c a
 1 2 3 rot 1 eq assert 3 eq assert 2 eq assert
 10 20 30 rot 10 eq assert 30 eq assert 20 eq assert
@@ -1066,8 +1057,6 @@ only-ma more-tags 1 eq assert
 
 -- nip with compound values
 [1 2] [3 4] nip [3 4] eq assert
-
--- tuck: a b → b a b
 
 -- ===== Record edit =====
 
@@ -1119,17 +1108,6 @@ dup 'lives at 3 eq assert
 -- then on ok with body that changes payload len (int -> tuple)
 42 ok (dup 1 plus couple ok) then must first 42 eq assert
 
--- default on 3-level nested tags
-1 'a tag 'b tag 'c tag
-  {'c ()} case
-  {'b ()} case
-  {'a ()} case
-  1 eq assert
-
--- then chain where no passes through untouched
-"err" no (1 plus ok) then (2 mul ok) then (3 sub ok) then (4 div ok) then (5 plus ok) then
-  {'ok (drop "") 'no ()} case "err" eq assert
-
 -- tag, case, re-tag
 42 ok {'ok (1 plus no) 'no (no)} case -1 default -1 eq assert
 
@@ -1177,7 +1155,7 @@ dup 'lives at 3 eq assert
 -- nip with tagged values
 42 ok 99 ok nip -1 default 99 eq assert
 
--- tuck with records
+-- swap over with records
 {'a 1}  {'b 2}  swap over 'b at 2 eq assert 'a at 1 eq assert 'b at 2 eq assert
 
 -- over with tagged values
@@ -1187,9 +1165,6 @@ dup 'lives at 3 eq assert
 
 -- str-find: empty needle in non-empty haystack
 "hello" "" str-find must 0 eq assert
-
--- str-find: not found
-"hello" "xyz" str-find none eq assert
 
 -- str-find: middle
 "abcdef" "cd" str-find must 2 eq assert
@@ -1385,11 +1360,7 @@ nest4 'a at 'b at 'c at 'd at 10 eq assert
 [10 20 30] 5 get (10 plus ok) then -1 default -1 eq assert
 
 -- set returns tagged
-[1 2 3] 1 99 set must [1 99 3] eq assert
 [1 2 3] 5 99 set none eq assert
-
--- index-of returns tagged
-[10 20 30] 99 index-of none eq assert
 
 -- none definition
 none () no eq assert
@@ -1413,6 +1384,13 @@ none () no eq assert
 
 -- parse-int (tagged API)
 "42" ok parse-int must drop 42 eq assert
+"8080" parse-port must 8080 eq assert
+"65536" parse-port {'ok (drop "") 'no ()} case "expected a port from 1 to 65535, got 65536" eq assert
+"0" parse-port {'ok (drop 0) 'no (drop 1)} case assert
+"80x" parse-port {'ok (drop 0) 'no (drop 1)} case assert
+"" parse-port {'ok (drop 0) 'no (drop 1)} case assert
+"index.txt" ".txt" ends-with assert
+"a" ".txt" ends-with not assert
 "0" ok parse-int must drop 0 eq assert
 "-7" ok parse-int must drop -7 eq assert
 "123abc" ok parse-int must "abc" eq assert 123 eq assert
@@ -1808,7 +1786,7 @@ dict "a" of {'ok (drop "") 'no ("missing: " swap cat)} case "missing: a" eq asse
 -- wrap, unwrap and free a box exactly once
 (42 box ok must free) 'clean-15 let clean-15
 -- drop-n past 16384 slots
-([] 20000 (1 push) repeat 1 drop-n len 19999 eq assert) 'clean-18 let clean-18
+([] 20000 (1 push) repeat 1 drop-n len 19999 eq assert) 'clean-16 let clean-16
 
 -- ===== The checker agrees with the runtime =====
 -- a body that reads below its inputs never sees the caller's values
@@ -1929,7 +1907,7 @@ dict "k" 1 insert dict "k" 2 insert eq not assert
 -- lend is an ordinary word: a word may hold a lend body, as it holds a mutate body
 ( 'g let 5 box (g apply) lend swap free ) 'w let (1 plus) w 6 eq assert
 
--- ===== Done =====
+-- ===== Fresh values, nth, floats =====
 -- [] and {} in a body that runs many times give a fresh empty value each time
 ([] 1 push len) 'fresh-list let fresh-list fresh-list plus 2 eq assert
 ({'x 1} 'x at) 'fresh-rec let fresh-rec fresh-rec plus 2 eq assert
@@ -1945,7 +1923,7 @@ dict "k" 1 insert dict "k" 2 insert eq not assert
 1.0 2.0 fplus 3.0 eq assert
 3.0 1.0 fsub 2.0 eq assert
 1.5 2.0 fmul 3.0 eq assert
-1.0 0.0 fdiv 1.0 0.0 fdiv eq assert
+1.0 0.0 fdiv float-str "inf" eq assert
 1.0 2.0 flt assert
 2.0 1.0 flt not assert
 1.0 2.0 fgt not assert

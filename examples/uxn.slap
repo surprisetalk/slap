@@ -32,9 +32,9 @@
 -- looks like a bug anywhere except where it is.
 --
 -- Deliberately absent, and why:
---   Audio (0x30-0x60)  slap has no audio primitive of any kind. Ports read 0 and
---                      writes are ignored, so audio ROMs run silently instead of
---                      crashing.
+--   Audio (0x30-0x60)  no model of the device (sample, ADSR and volume ports).
+--                      Ports read 0 and writes are ignored, so audio ROMs run
+--                      silently instead of crashing.
 --   File (0xa0-0xb0)   needs per-file cursors and streaming semantics that don't
 --                      fit a flat int list, and would hand an arbitrary ROM
 --                      filesystem write access from inside `make test`.
@@ -54,10 +54,10 @@
 -- darkest entry lands on canvas 0 and the lightest on canvas 3, with ties kept
 -- tied. A red-on-green ROM renders as grey-on-grey with the right contrast.
 --
--- 320x240 logical, drawn at 2x into the top-left 640x480 of the canvas. Screen/width
--- and /height report 320/240 truthfully; writes to them are ignored, since the
--- drawn region has a fixed size. ROMs that assume the 512x320 default get their right and
--- bottom edges clipped, which is honest behaviour on a small screen.
+-- 320x240 logical; uxn-sdl.slap scales it to the largest centred fit in the
+-- window. Screen/width and /height report 320/240; writes to them are ignored,
+-- since the geometry is fixed. ROMs that assume the 512x320 default get their
+-- right and bottom edges clipped.
 --
 -- ===== the one discipline rule =====
 --
@@ -758,7 +758,9 @@ ROM load-rom
 -- not a budget: at 2 frames screen.rom renders the reference image shifted two
 -- pixels, which looks exactly like an off-by-two in Screen/sprite.
 isheadless args len 0 gt and (
-  args len 1 gt (args 1 get must 0 ('c let 10 mul c 48 sub plus) fold) (60) if 'FRAMES let
+  args len 1 gt (args 1 get must 'fa let fa len 0 gt fa ('fd let fd 48 ge fd 57 le and) filter len fa len eq and
+    (fa 0 ('fc let 10 mul fc 48 sub plus) fold)
+    ("uxn: expected a frame count of digits as argument 2, got " fa cat fail) if) (60) if 'FRAMES let
 
   -- A compute-heavy reset vector (mandelbrot draws the whole set before its
   -- first BRK) blows through the interactive step cap. Top it up here, where

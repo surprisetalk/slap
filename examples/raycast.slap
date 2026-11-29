@@ -84,7 +84,7 @@ cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat
 
  mx0 my0 sdx0 sdy0 0 0
  (dup 0 eq) (
-   'hit0 let 'side0 let 'sdy let 'sdx let 'my let 'mx let
+   drop drop 'sdy let 'sdx let 'my let 'mx let
    sdx sdy flt 'stepx let
    stepx (mx sx plus) (mx) if 'nmx let
    stepx (my) (my sy plus) if 'nmy let
@@ -94,7 +94,7 @@ cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat
    nmx nmy off-map (2) (nmy MW mul nmx plus 'MAP nth must 1 eq (1) (0) if) if 'nhit let
    nmx nmy nsdx nsdy nside nhit
  ) while
- 'hitv let 'sidev let 'sdyv let 'sdxv let 'myv let 'mxv let
+ 'hitv let 'sidev let 'sdyv let 'sdxv let drop drop
  inside (0.0) (
    hitv 2 eq (FAR) (sidev 0 eq (sdxv ddx fsub) (sdyv ddy fsub) if) if) if) 'cast let
 

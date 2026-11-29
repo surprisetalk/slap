@@ -78,35 +78,12 @@ args 'argv let
 argv len 0 gt (argv 0 get must) ("") if 'fpath let
 argv len 0 gt (
   fpath read must 'fbytes let
-  (
-    0
-    (dup fbytes len lt) (
-      dup 'fi let
-      (fi 'fbytes nth must push) dip
-      1 plus
-    ) while
-    drop
-  ) 'before edit
+  (fbytes cat) 'before edit
 ) () if
 
 (
   argv len 0 gt (
-    dup 'before at 'sav-bef let
-    dup 'after at 'sav-aft let
-    [] 0
-    (dup sav-bef len lt) (
-      dup 'wi let
-      (wi 'sav-bef nth must push) dip
-      1 plus
-    ) while
-    drop
-    sav-aft len 1 sub
-    (dup 0 ge) (
-      dup 'wj let
-      (wj 'sav-aft nth must push) dip
-      1 sub
-    ) while
-    drop
+    dup 'before at over 'after at reverse cat
     fpath swap write {'ok (drop) 'no ("scratch: cannot save " swap cat print)} case
   ) () if
 ) 'do-save let
@@ -219,23 +196,7 @@ argv len 0 gt (
   my PAD-Y ge (
     dup 'w at PAD-X 2 mul sub 'lw let
     -- Build full text: before + reversed after
-    dup 'before at 'mbef let
-    dup 'after at 'maft let
-    [] 0
-    (dup mbef len lt) (
-      dup 'mfi let
-      (mfi 'mbef nth must push) dip
-      1 plus
-    ) while
-    drop
-    maft len 1 sub
-    (dup 0 ge) (
-      dup 'mfj let
-      (mfj 'maft nth must push) dip
-      1 sub
-    ) while
-    drop
-    'full let
+    dup 'before at over 'after at reverse cat 'full let
     -- Walk text computing positions, find closest index
     -- Walk state record: hx, hy, best, bestd
     {'hx PAD-X 'hy PAD-Y 2 plus 'best 0 'bestd 1000000}
@@ -271,22 +232,8 @@ argv len 0 gt (
       (full len) (ws-end 'best at) if
     'best-pos let
     -- Rebuild gap buffer at best-pos
-    [] 0
-    (dup best-pos lt) (
-      dup 'rbi let
-      (rbi 'full nth must push) dip
-      1 plus
-    ) while
-    drop
-    'before into
-    [] full len 1 sub
-    (dup best-pos ge) (
-      dup 'raj let
-      (raj 'full nth must push) dip
-      1 sub
-    ) while
-    drop
-    'after into
+    full best-pos take-n 'before into
+    full best-pos drop-n reverse 'after into
   ) () if
 ) 'mousedown on
 

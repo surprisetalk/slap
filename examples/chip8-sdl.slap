@@ -9,7 +9,7 @@ blank FONT 80 load-at ROM 512 load-at
 
 -- Two cells after the machine's own state: the canvas size, set by a resize.
 0 push 0 push
-6197 'W-I let  6198 'H-I let
+STATE-N 'W-I let  STATE-N 1 plus 'H-I let
 ('h let 'w let W-I w set must H-I h set must) 'resize on
 
 ('ksym let

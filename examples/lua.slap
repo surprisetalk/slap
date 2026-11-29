@@ -9,7 +9,9 @@
 --
 -- Source -> tokens -> a flat int bytecode list -> a `while` loop that steps it.
 -- Nothing recurses per token or per instruction; the compiler recurses only per
--- nesting level of an expression, and a bound caps that.
+-- nesting level. An expression nests at most 200 levels, and the error names the
+-- Lua line. Blocks and functions nest until slap's recursion limit, whose error
+-- names no Lua line.
 --
 -- A Lua value is one int, payload*8 + tag:
 --   0 nil  1 bool  2 number  3 string  4 table  5 closure  6 builtin  7 cell
@@ -1866,7 +1868,7 @@ IS-TIC (UNSUPPORTED-TIC) (UNSUPPORTED-P8) if 'UNSUPPORTED let
   (drop SP-I mget 'dp let dp 2 sub 'da let da mget 'd1 let dp 1 sub 'db let db mget 'd2 let d1 vpush d2 vpush)  -- DUP2
   ('ja let vpop 0 eq (ja _jump) () if)                                           -- JNIL
 ] 'OPTAB let
-OPTAB len OPS len eq () ("OPTAB and OPS differ in length" fail) if
+OPTAB len OPS len eq () ("lua: expected one OPTAB handler for each name in OPS, got " OPTAB len int-str cat " handlers and " cat OPS len int-str cat " names; add or remove an entry so both match" cat fail) if
 
 (PC-I mget 'pc let
  pc 'code nth must 'op let pc 1 plus 'code nth must 'arg let
@@ -1892,7 +1894,7 @@ BUILTIN-NAMES dict ('b let b 'name at _gkey b 'id at _bval insert) fold
  0 API len range swap ('i let i 'API nth must 'name at _gkey i 8 plus _bval insert) fold
  0 UNSUPPORTED len range swap ('i let i 'UNSUPPORTED nth must _gkey i API len 8 plus plus _bval insert) fold
  -- print writes to stdout in a .lua program and to the screen in a cart.
- IS-TIC () ("print" _gkey IS-CART (API ('name at) each "print" index-of must 8 plus) (1) if _bval insert) if
+ IS-CART IS-TIC or () ("print" _gkey 1 _bval insert) if
 dict
 -- REVIEW: The PRNG starts from srand(0), so every run is the same. Alternative: pico8's clock seed, which makes runs differ and cannot be tested.
 0 _srand

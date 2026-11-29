@@ -255,7 +255,10 @@ for arg, r in COUNT_RUNS:
 # frames the cart's "-- frames: N" line names.
 def cart_diff(path, w=128, h=128):
     r = CART_DIFFS[path].result()
-    want = open(os.path.splitext(path)[0] + ".ref", "rb").read().split(b"\n")
+    ref = os.path.splitext(path)[0] + ".ref"
+    if not os.path.exists(ref):
+        sys.exit(f"lua: expected the render {ref}, found no file. Likely fix: run {os.path.dirname(path)}/refs.sh")
+    want = open(ref, "rb").read().split(b"\n")
     got = r.stdout.split(b"\n")
     if want[: -h - 1] != got[: -h - 1]:
         return r, False, f"printh lines differ: want {want[: -h - 1][:5]} got {got[: -h - 1][:5]}"

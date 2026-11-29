@@ -44,9 +44,9 @@ STATE-N 'CW-I let  STATE-N 1 plus 'CH-I let  STATE-N 2 plus 'FULL-I let
 ('y let 'x let fit 'dh let 'dw let 'oy let 'ox let
   146 x ox dw SCR-W unmap dev2!  148 y oy dh SCR-H unmap dev2!
   144 dev2 60000 run-at) 'mousemove on
-('y let 'x let x drop y drop
+('y let 'x let
   150 1 dev!  144 dev2 60000 run-at) 'mousedown on
-('y let 'x let x drop y drop
+('y let 'x let
   150 0 dev!  144 dev2 60000 run-at) 'mouseup on
 
 -- The tick handler owns the real machine, so the dirty box is reset here; the

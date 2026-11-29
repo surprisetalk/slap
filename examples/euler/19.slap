@@ -1,5 +1,5 @@
 -- Project Euler #19: Counting Sundays
--- How many Sundays fell on the first must of the month from 1 Jan 1901 to 31 Dec 2000?
+-- How many Sundays fell on the first of the month from 1 Jan 1901 to 31 Dec 2000?
 -- Answer: 171
 
 (

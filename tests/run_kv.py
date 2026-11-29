@@ -15,8 +15,8 @@ CLIENT = "examples/kv-client.slap"
 
 
 def protocol(port):
-    server_src = "".join(open(f).read() for f in LIBS + [SERVER])
-    client_src = "".join(open(f).read() for f in LIBS + [CLIENT])
+    server_src = harness.cat(*LIBS, SERVER)
+    client_src = harness.cat(*LIBS, CLIENT)
 
     with tempfile.TemporaryDirectory() as d:
         snap = os.path.join(d, "kv.snap")
@@ -230,7 +230,7 @@ def protocol(port):
 
 
 def snapshots(port):
-    server_src = "".join(open(f).read() for f in LIBS + [SERVER])
+    server_src = harness.cat(*LIBS, SERVER)
 
     with tempfile.TemporaryDirectory() as d:
         snap = os.path.join(d, "kv.snap")

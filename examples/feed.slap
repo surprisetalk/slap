@@ -6,7 +6,6 @@
 -- Default source is examples/feeds/sample.xml. rss-parse normalizes both
 -- formats to one record shape, so nothing below this line knows which it read.
 --
-([] 10 push) 'LF let
 
 args len 0 gt (args 0 get must) ("examples/feeds/sample.xml") if 'SRC let
 64 'SUM-CAP let
@@ -53,10 +52,10 @@ args len 0 gt (args 0 get must) ("examples/feeds/sample.xml") if 'SRC let
 
 -- A field the feed leaves out prints nothing, and so does an empty one: a feed
 -- that omits <pubDate> should look omitted, not blank.
-({'ok ('iv let iv len 0 gt ("    " iv squeeze cat LF cat) ("") if) 'no (drop "")} case) 'field let
+({'ok ('iv let iv len 0 gt ("    " iv squeeze cat "\n" cat) ("") if) 'no (drop "")} case) 'field let
 
 -- item-block: (item -- text).  Everything after the item's number.
-('it let it rss-item-title {'ok (plain squeeze) 'no (drop "")} case LF cat
+('it let it rss-item-title {'ok (plain squeeze) 'no (drop "")} case "\n" cat
   it rss-item-published field cat
   it rss-item-link field cat
   it rss-item-summary (plain clip ok) then field cat) 'item-block let
@@ -78,11 +77,11 @@ PARSED must 'FEED let
 -- with the rendered items, since reading `ITEMS i get` would walk the list for
 -- every item.
 FEED rss-items 'ITEMS let
-"== " FEED rss-title plain squeeze cat " (" cat FEED rss-kind cat ")" cat LF cat
+"== " FEED rss-title plain squeeze cat " (" cat FEED rss-kind cat ")" cat "\n" cat
 FEED rss-link field cat
 FEED rss-description (plain ok) then field cat
-1 ITEMS len 1 plus range (num2 ". " cat LF swap cat) each
+1 ITEMS len 1 plus range (num2 ". " cat "\n" swap cat) each
 ITEMS (item-block) each zip ('p let p 0 get must p 1 get must cat) each
 swap (cat) fold
-LF cat ITEMS len int-str cat " item" cat ITEMS len 1 eq ("") ("s") if cat LF cat
+"\n" cat ITEMS len int-str cat " item" cat ITEMS len 1 eq ("") ("s") if cat "\n" cat
 "/dev/stdout" swap write must drop

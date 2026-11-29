@@ -21,13 +21,13 @@ ATOM = "examples/feeds/sample-atom.xml"
 check, count = harness.make_check("feed")
 
 
-def run(*argv, timeout=20):
+def run(*argv):
     return subprocess.run(
-        ["./slap", *argv], input=SRC, capture_output=True, text=True, timeout=timeout
+        ["./slap", *argv], input=SRC, capture_output=True, text=True, timeout=20
     )
 
 
-SRC = "".join(open(f).read() for f in LIBS + [FEED])
+SRC = harness.cat(*LIBS, FEED)
 
 
 # ---- RSS 2.0 fixture ----

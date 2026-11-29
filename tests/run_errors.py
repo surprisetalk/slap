@@ -28,6 +28,8 @@ def cases(text):
                 sys.exit(f"errors.slap:{n}: an empty EXPECT matches anything")
             cur["expects"].append(text)
         elif s.startswith("-- EXPECT-LINE:") or s.startswith("-- EXPECT-COL:"):
+            if cur is None:
+                sys.exit(f"errors.slap:{n}: {s.split(':')[0]} before any -- EXPECT: line")
             cur["loc"]["line" if "LINE" in s else "col"] = int(s.split(":", 1)[1])
         elif s and not s.startswith("--"):
             if cur is None:

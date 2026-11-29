@@ -1,4 +1,4 @@
--- xml.slap: Elm-style XML decoder library.
+-- xml.slap: Elm-style XML decoder library. Requires strings.slap (int-str, lower).
 -- An element is a record {'name "tag" 'attrs [{'name "n" 'value "v"}...] 'children [node...]}.
 -- A node is `element 'elem tag` or `text 'text tag`.
 -- _xml-parse returns the root `element ok`, or `msg no` for input that is not well-formed.

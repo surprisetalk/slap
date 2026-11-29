@@ -4,7 +4,7 @@ server over a temp directory, drive it with raw sockets for the cases a polite
 client cannot produce, then fetch from it with the repo's own client and compare
 bytes. The client half is the only place parse-http is used as designed."""
 
-import os, random, subprocess, sys, tempfile
+import os, random, socket, ssl, subprocess, sys, tempfile, threading, time
 
 sys.path.insert(0, os.path.dirname(__file__))
 import harness
@@ -13,8 +13,8 @@ LIBS = ["examples/lib/strings.slap", "examples/lib/parse.slap"]
 SERVE = "examples/serve.slap"
 FETCH = "examples/fetch.slap"
 
-SERVE_SRC = "".join(open(f).read() for f in LIBS + [SERVE])
-FETCH_SRC = "".join(open(f).read() for f in LIBS + ["examples/lib/http.slap", FETCH])
+SERVE_SRC = harness.cat(*LIBS, SERVE)
+FETCH_SRC = harness.cat(*LIBS, "examples/lib/http.slap", FETCH)
 
 port = random.randint(20000, 40000)
 
@@ -228,7 +228,6 @@ with tempfile.TemporaryDirectory() as d:
         )
         check("fetch-refused", r.returncode != 0, "a dead port must fail, not hang")
         # a keep-alive server closes only when the request asks it to, so fetch must ask
-        import socket, threading, time
         ka = socket.socket(); ka.bind(("127.0.0.1", 0)); ka.listen(1)
         def keep_alive():
             c, _ = ka.accept()
@@ -250,14 +249,14 @@ with tempfile.TemporaryDirectory() as d:
               f"fetch must send Connection: close; it took {took:.1f} s")
         # tls-connect against a local server whose certificate a test CA signed. Without the CA the
         # certificate is refused; with SSL_CERT_FILE naming it, which OpenSSL honours, it is trusted.
-        def ssl(*argv):
+        def openssl(*argv):
             subprocess.run(["openssl", *argv], capture_output=True, check=True, timeout=20, cwd=d)
         ec = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes"]
-        ssl("req", "-x509", *ec, "-keyout", "ca.key", "-out", "ca.pem", "-days", "1", "-subj", "/CN=slap-test-ca")
-        ssl("req", "-new", *ec, "-keyout", "s.key", "-out", "s.csr", "-subj", "/CN=localhost")
+        openssl("req", "-x509", *ec, "-keyout", "ca.key", "-out", "ca.pem", "-days", "1", "-subj", "/CN=slap-test-ca")
+        openssl("req", "-new", *ec, "-keyout", "s.key", "-out", "s.csr", "-subj", "/CN=localhost")
         with open(os.path.join(d, "ext"), "w") as f:
             f.write("subjectAltName=DNS:localhost,IP:127.0.0.1\n")
-        ssl("x509", "-req", "-in", "s.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial",
+        openssl("x509", "-req", "-in", "s.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial",
             "-out", "s.pem", "-days", "1", "-extfile", "ext")
         tls_port = port + 1
         # -rev sends each line back reversed, so a reply proves both directions went through TLS
@@ -283,8 +282,7 @@ with tempfile.TemporaryDirectory() as d:
             srv.kill(); srv.wait()
         # https-get against a local TLS server that answers by path. Python's SSLSocket.close sends no
         # close_notify; unwrap sends it first. 'whole says whether close_notify or Content-Length vouched.
-        import ssl as pyssl
-        ctx = pyssl.SSLContext(pyssl.PROTOCOL_TLS_SERVER); ctx.load_cert_chain(os.path.join(d, "s.pem"), os.path.join(d, "s.key"))
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.load_cert_chain(os.path.join(d, "s.pem"), os.path.join(d, "s.key"))
         ls = socket.socket(); ls.bind(("127.0.0.1", 0)); ls.listen(8); hport = ls.getsockname()[1]
         def reply(path):
             if path == "/len": return b"200 OK", b"Content-Length: 2\r\n", False

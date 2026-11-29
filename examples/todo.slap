@@ -18,8 +18,6 @@
 -- it cannot read, or that does not decode, is refused and left untouched --
 -- starting empty instead would silently overwrite the list on the next write.
 
-([] 10 push) 'LF let
-('st let "/dev/stdout" st LF cat write must drop) 'say let
 
 args len 0 eq (
   "todo: usage: FILE [list | add TEXT... | done N | undone N | rm N]" fail) () if
@@ -33,8 +31,8 @@ args 2 drop-n 'REST let
 ('what let 'res let
  res {'ok (drop "") 'no ()} case 'msg let
  msg len 0 gt (
-   "todo: " FILE cat " is not a todo file" cat LF cat
-   "  " cat what cat ": " cat msg cat LF cat
+   "todo: " FILE cat " is not a todo file" cat "\n" cat
+   "  " cat what cat ": " cat msg cat "\n" cat
    "  expected {\"items\":[{\"text\":\"...\",\"done\":false}]}" cat fail) () if
  res must) 'or-die let
 

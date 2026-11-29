@@ -131,7 +131,8 @@ static void store_source_lines(const char *src, int fid) {
     free(src_text[fid]); free(src_lines[fid]); /* the shell stores its whole history again for every line */
     src_text[fid] = strdup(src); if (!src_text[fid]) { fprintf(stderr, "slap: out of memory storing %zu bytes of source\n", strlen(src)); exit(1); }
     int count = 1; for (const char *p = src_text[fid]; *p; p++) if (*p == '\n') count++;
-    src_lines[fid] = malloc(count * sizeof(char *)); src_line_count[fid] = 0;
+    src_lines[fid] = malloc((size_t)count * sizeof(char *)); src_line_count[fid] = 0;
+    if (!src_lines[fid]) { fprintf(stderr, "slap: out of memory listing %d lines of source\n", count); exit(1); }
     char *p = src_text[fid];
     while (*p) { src_lines[fid][src_line_count[fid]++] = p; char *nl = strchr(p, '\n'); if (nl) { *nl = '\0'; p = nl + 1; } else break; }
 }
@@ -173,6 +174,7 @@ static void die(const char *fmt, ...) {
     if (shell_jmp) { dying = 0; longjmp(*shell_jmp, 1); }
     exit(1);
 }
+static void *xalloc(size_t n, const char *what) { void *p = calloc(1, n ? n : 1); if (!p) die("out of memory: %zu bytes for %s", n, what); return p; }
 static Value stack[STACK_MAX];
 static int sp = 0;
 static char **cli_args=NULL; static int cli_argc=0;
@@ -282,7 +284,7 @@ static void lex(const char *src, int fid) {
           const char *start = p;
           while (word_char(*p)) LEX_ADVANCE();
           int len = (int)(p - start); char buf[256];
-          if (is_sym && len == 0) die("empty symbol literal");
+          if (is_sym && len == 0) die("expected a name right after the quote of a symbol literal, as in 'name; received a quote with no name. Write the name after the quote, or remove the quote.");
           if (len >= (int)sizeof(buf)) die("a %s is %d characters long; the limit is %d", is_sym ? "symbol" : "word", len, (int)sizeof(buf)-1);
           memcpy(buf, start, len); buf[len] = 0;
           if (!is_sym && strcmp(buf, "true") == 0) { t->tag = TOK_INT; t->as.i = 1; tok_count++; continue; }
@@ -448,7 +450,6 @@ static inline void eval_in(Value *body, int slots, Frame *ee) {
     Frame *f=frame_pool; if(f) frame_pool=f->parent; else f=frame_new(NULL);
     f->parent=ee; f->refs=1; frame_ref(ee); eval_run(body,slots,f); frame_end_run(f);
 }
-static inline void dispatch_word(uint32_t sym, Frame *env);
 /* Primitives by symbol id; the second table holds the fused `X must` variant. */
 static PrimFn prim_fns[SYM_MAX], prim_must_fns[SYM_MAX];
 static int64_t pop_int(void) { return spop().as.i; }
@@ -528,7 +529,7 @@ static void val_print_node(Value *data, int slots, FILE *out) {
     case VAL_TUPLE: { const char *br=top.flags&VF_LIST?"[]":top.flags&VF_REC?"{}":"()"; print_elems(data,slots,(int)top.as.compound.len,br[0],br[1],out); break; }
     case VAL_RECORD: print_elems(data,slots,2*(int)top.as.compound.len,'{','}',out); break;
     case VAL_BOX: fprintf(out, "<box>"); break;
-    case VAL_DICT: { DictData *dd=(DictData*)top.as.box; fprintf(out,"<dict:%d>",dd?dd->len:0); break; }
+    case VAL_DICT: fprintf(out,"<dict:%d>",((DictData*)top.as.box)->len); break;
     case VAL_BYTES: {
         Bytes *p=BYTES(top); int is_str=p->len>0;
         for(int i=0;is_str&&i<p->len;i++) if(p->b[i]<32||p->b[i]>126) is_str=0;
@@ -553,9 +554,6 @@ static int body_reads_names(Value *v, int slots) {
     for (int i = 0; i < slots; i++) if (v[i].tag == VAL_XT && (!prim_fns[v[i].as.xt.sym] || v[i].as.xt.sym == S_NTH)) return 1;
     return 0;
 }
-/* Structural equality, element by element: a record by its keys, whatever order they were written in, a
-   dict by its entries, and a body by its code, and by the frame it closes over when it reads names. A
-   compound's elements are read from its end, where each one's header gives its size. */
 /* A packed list equals a packed or a slot list with the same ints. */
 static int bytes_equal(Value *a, int aslots, Value *b, int bslots) {
     if (a[aslots-1].tag != VAL_BYTES) { Value *t = a; a = b; b = t; int ts = aslots; aslots = bslots; bslots = ts; }
@@ -565,6 +563,9 @@ static int bytes_equal(Value *a, int aslots, Value *b, int bslots) {
     for (int i = 0; i < p->len; i++) if (b[i].tag != VAL_INT || b[i].as.i != p->b[i]) return 0;
     return 1;
 }
+/* Structural equality, element by element: a record by its keys, whatever order they were written in, a
+   dict by its entries, and a body by its code, and by the frame it closes over when it reads names. A
+   compound's elements are read from its end, where each one's header gives its size. */
 static int val_equal(Value *a, int aslots, Value *b, int bslots) {
     c_stack_check("while comparing a deeply nested value");
     Value atop = a[aslots - 1], btop = b[bslots - 1];
@@ -607,10 +608,10 @@ static int val_equal(Value *a, int aslots, Value *b, int bslots) {
     }
     return 0;
 }
-static uint32_t S_LET, S_EFFECT, S_OK, S_NO, S_NONE, S_TAG, S_CASE, S_MUST, S_AT, S_EDIT, S_INTO, S_KEY, S_VALUE, S_ON, S_SHOW, S_WILD;
+static uint32_t S_LET, S_EFFECT, S_OK, S_NO, S_TAG, S_CASE, S_MUST, S_AT, S_EDIT, S_INTO, S_KEY, S_VALUE, S_ON, S_SHOW, S_WILD;
 static void syms_init(void) {
     S_LET=sym_intern("let"); S_EFFECT=sym_intern("effect");
-    S_OK=sym_intern("ok"); S_NO=sym_intern("no"); S_NONE=sym_intern("none"); S_CASE=sym_intern("case"); S_MUST=sym_intern("must");
+    S_OK=sym_intern("ok"); S_NO=sym_intern("no"); S_CASE=sym_intern("case"); S_MUST=sym_intern("must");
     S_TAG=sym_intern("tag");
     S_AT=sym_intern("at"); S_EDIT=sym_intern("edit"); S_INTO=sym_intern("into"); S_KEY=sym_intern("key"); S_VALUE=sym_intern("value"); S_WILD=sym_intern("_");
     S_NTH=sym_intern("nth"); S_ON=sym_intern("on"); S_SHOW=sym_intern("show");
@@ -656,6 +657,8 @@ static int ty_new(int kind, int a, int b, int c) {
     ty[ty_n] = (Ty){(uint8_t)kind, 0, 0, 0, ty_level, a, b, c, 0, 0};
     return ty_n++;
 }
+static int ty_var(void) { return ty_new(K_VAR, 0, 0, 0); }
+static int ty_svar(void) { return ty_new(K_SVAR, 0, 0, 0); }
 static int ty_tag_label(uint32_t tag, int presence) { int t = ty_new(K_LSYM, presence, 0, 0); ty[t].sym = tag; return t; }
 static int ty_str(void) { int t = ty_new(K_LIST, ty_new(K_INT, 0, 0, 0), 0, 0); ty[t].sym = 1; return t; }
 static int ty_isvar(int k) { return k == K_VAR || k == K_SVAR || k == K_RVAR; }
@@ -889,7 +892,7 @@ static int ty_bind(int v, int t) {
     ty[v].link = t; return 0;
 }
 /* t must be copyable: unify it with a variable that asks so. */
-static int ty_need(int t) { int w = ty_new(K_VAR, 0, 0, 0); ty[w].prot = P_COPY; return ty_unify_at(t, w, 0); }
+static int ty_need(int t) { int w = ty_var(); ty[w].prot = P_COPY; return ty_unify_at(t, w, 0); }
 /* A tagged type, or a tag row, is copyable when every payload it may hold is; an open row asks it of the
    tags it gains later. The term's own prot marks it checked, so a recursive type ends. */
 static int ty_copy_parts(int t) {
@@ -1050,7 +1053,7 @@ static int ty_row_take(int r, uint32_t label, int *field, int *rest, int *presen
         *field = f; *presence = p; *rest = ty_new(K_REXT, ty[r].a, ty[r].b, rr); return 0;
     }
     if (ty[r].kind == K_RVAR) {
-        int f = ty_new(K_VAR, 0, 0, 0), rr = ty_new(K_RVAR, 0, 0, 0), p = ty_row_tag ? ty_new(K_VAR, 0, 0, 0) : 0, l = ty_tag_label(label, p);
+        int f = ty_var(), rr = ty_new(K_RVAR, 0, 0, 0), p = ty_row_tag ? ty_var() : 0, l = ty_tag_label(label, p);
         ty[f].level = ty[rr].level = ty[r].level; if (p) ty[p].level = ty[r].level;
         if (ty_bind(r, ty_new(K_REXT, l, f, rr))) return 1;
         *field = f; *rest = rr; *presence = p; return 0;
@@ -1197,7 +1200,7 @@ static int ty_names_rest(Token *toks, int open) {
 static int ty_fn_lists(Token *toks, int ins, int outs, TyNames *nm, int rest, int inherit, int in) {
     if (ty_names_rest(toks, ins) != ty_names_rest(toks, outs))
         TY_DIE(&toks[ty_names_rest(toks, ins) ? outs : ins], "type annotation: one list names its stack rest and the other does not, so they would run on two stacks. Name it in both, as in ['s rest int] ['s rest int], or in neither.");
-    if (!rest) rest = ty_new(K_SVAR, 0, 0, 0);
+    if (!rest) rest = ty_svar();
     int a = ty_list(toks, ins, nm, rest, inherit, !in), b = ty_list(toks, outs, nm, rest, inherit, in);
     return ty_new(K_FN, a, b, 0);
 }
@@ -1421,8 +1424,9 @@ static void ty_undefined(int from) {
 
 /* ---- inference ---- */
 static int ty_cur, ty_errors;
+#define MAX_HANDLERS 16
 /* ty_on_kind: what a handler takes: 0 an int, 1 x and y, 2 w and h, 3 a str. */
-static int ty_on[16], ty_on_line[16], ty_on_kind[16], ty_on_n, ty_shown;
+static int ty_on[MAX_HANDLERS], ty_on_line[MAX_HANDLERS], ty_on_kind[MAX_HANDLERS], ty_on_n, ty_shown;
 static void ty_err(int line, const char *fmt, ...) {
     ty_errors++; int fid = LOC_FID(current_loc); const char *f = src_files[fid];
     va_list ap; va_start(ap, fmt);
@@ -1434,7 +1438,7 @@ static void ty_err(int line, const char *fmt, ...) {
 static void ty_push(int t) { ty_cur = ty_new(K_SCONS, t, ty_cur, 0); }
 static const char *ty_at_word = "this";
 static int ty_pop(void) {
-    int v = ty_new(K_VAR, 0, 0, 0), r = ty_new(K_SVAR, 0, 0, 0);
+    int v = ty_var(), r = ty_svar();
     if (ty_unify(ty_cur, ty_new(K_SCONS, v, r, 0))) { ty_err(LOC_LINE(current_loc), "'%s' takes more values than the stack holds here.", ty_at_word); return v; }
     ty_cur = r; return v;
 }
@@ -1495,7 +1499,7 @@ static int ty_body(Token *toks, int open, int close, int in, int lit) {
     int own = ty_taint_new, taint = ty_taint; ty_taint_new = 0; if (own) ty_taint = 0;
     /* a literal's code starts on an empty stack; sym marks it for messages */
     if (lit) { in = ty_new(K_SNIL, 0, 0, 0); ty[in].sym = 1; }
-    int saved = ty_cur, mark = tyb_n, floor = ty_runs_floor; ty_cur = in ? in : ty_new(K_SVAR, 0, 0, 0); in = ty_cur;
+    int saved = ty_cur, mark = tyb_n, floor = ty_runs_floor; ty_cur = in ? in : ty_svar(); in = ty_cur;
     c_stack_check("while checking nested bodies");
     ty_body_depth++; if (!lit) ty_runs_floor = ty_body_depth;
     ty_range(toks, open + 1, close); ty_body_depth--; ty_runs_floor = floor;
@@ -1526,8 +1530,8 @@ static void ty_define(Token *toks, int open, int close, int sig_ins, int sig_out
     for (int k = 0; k < ty_rec_n; k++) {
         if (ty_rec[k].owner != mark) { ty_rec[keep++] = ty_rec[k]; continue; }
         int inst = bt, tin = ty_tail(ty[bt].a), tout = ty_tail(ty[bt].b);
-        if (ty[tin].kind == K_SVAR && ty[tin].level > ty_level - 1) inst = ty_subst(inst, tin, ty_new(K_SVAR, 0, 0, 0));
-        if (tout != tin && ty[tout].kind == K_SVAR && ty[tout].level > ty_level - 1) inst = ty_subst(inst, tout, ty_new(K_SVAR, 0, 0, 0));
+        if (ty[tin].kind == K_SVAR && ty[tin].level > ty_level - 1) inst = ty_subst(inst, tin, ty_svar());
+        if (tout != tin && ty[tout].kind == K_SVAR && ty[tout].level > ty_level - 1) inst = ty_subst(inst, tout, ty_svar());
         /* A call must not bind the body's own stack rests: that would grow the body's type after inst was made.
            A body with a returning path ties its output rest to its input rest, and the occurs check refuses a call that changes the depth. */
         int ret = ty_find(tin) == ty_find(tout), call = ty_rec[k].call, bad;
@@ -1561,7 +1565,7 @@ static void ty_define(Token *toks, int open, int close, int sig_ins, int sig_out
 static int ty_clause_mark[SYM_MAX], ty_clause_stamp;
 static void ty_case(Token *toks, int open, int close, int line) {
     ty_runs("case", line); ty_at_word = "case";
-    int s = ty_pop(), rest = ty_cur, out = ty_new(K_SVAR, 0, 0, 0), stamp = ++ty_clause_stamp, items = 0, tags = 0, wild = 0;
+    int s = ty_pop(), rest = ty_cur, out = ty_svar(), stamp = ++ty_clause_stamp, items = 0, tags = 0, wild = 0;
     /* the clause tags in clause order, each with a fresh payload: the clauses below walk the row by c */
     int row = 0, last = 0;
     ty_cur = out;
@@ -1573,7 +1577,7 @@ static void ty_case(Token *toks, int open, int close, int line) {
         if (tg == S_WILD) { wild = j; continue; }
         if (ty_clause_mark[tg] == stamp) { ty_err(toks[j].line, "this case has two clauses for '%s.", sym_name(tg)); return; }
         ty_clause_mark[tg] = stamp; tags++;
-        int x = ty_new(K_REXT, ty_tag_label(tg, ty_new(K_VAR, 0, 0, 0)), ty_new(K_VAR, 0, 0, 0), 0);
+        int x = ty_new(K_REXT, ty_tag_label(tg, ty_var()), ty_var(), 0);
         if (last) ty[last].c = x; else row = x;
         last = x;
     }
@@ -1659,8 +1663,8 @@ static void ty_range(Token *toks, int i, int end) {
             if (close + 1 < end && ty_word_is(&toks[close+1], "effect")) { ty_err(line, "a signature is two lists of types, ins then outs, as in `(2 mul) [int] [int] effect`."); i = close + 1; break; }
             /* a list literal: its elements have one type. ty_body may move the pool, so ty is read after it returns. */
             int e0 = ty_errors, fn = ty_body(toks, i, close, 0, 1), out = ty[fn].b;
-            if (ty_errors == e0 && ty_lit_open(out, line)) { ty_push(ty_new(K_VAR, 0, 0, 0)); i = close; break; }
-            int el = ty_new(K_VAR, 0, 0, 0); ty[el].prot = P_COPY;
+            if (ty_errors == e0 && ty_lit_open(out, line)) { ty_push(ty_var()); i = close; break; }
+            int el = ty_var(); ty[el].prot = P_COPY;
             for (int s = ty_find(out), k = 0, hops = -ty_n; ty[s].kind == K_SCONS; s = ty_rest(s, &hops), k++)
                 if (ty_need(ty[s].a)) { ty_err(line, "a list literal holds only values that can be copied: %s.", ty_why); break; }
                 else if (ty_unify(el, ty[s].a)) { ty_err(line, "a list holds values of one type, but element %d from the end is not like the others: %s.", k + 1, ty_why); break; }
@@ -1671,7 +1675,7 @@ static void ty_range(Token *toks, int i, int end) {
             if (close + 1 < end && toks[close+1].tag == TOK_WORD && toks[close+1].as.sym == S_CASE) { ty_case(toks, i, close, line); i = close + 1; break; }
             /* a {...} literal: a record, each value written after its 'key */
             int e0 = ty_errors, fn = ty_body(toks, i, close, 0, 1), out = ty[fn].b, n = 0;
-            if (ty_errors == e0 && ty_lit_open(out, line)) { ty_push(ty_new(K_VAR, 0, 0, 0)); i = close; break; }
+            if (ty_errors == e0 && ty_lit_open(out, line)) { ty_push(ty_var()); i = close; break; }
             for (int s = ty_find(out), hops = -ty_n; ty[s].kind == K_SCONS; s = ty_rest(s, &hops)) {
                 if (n >= ty_items_cap) { ty_items_cap = ty_items_cap ? 2*ty_items_cap : 1024; ty_items = realloc(ty_items, (size_t)ty_items_cap * sizeof(int)); if (!ty_items) die("type checker: out of memory for %d values", ty_items_cap); }
                 ty_items[n++] = ty[s].a; }
@@ -1685,7 +1689,7 @@ static void ty_range(Token *toks, int i, int end) {
                 int l = ty_sym_name(ty_items[0]);
                 if (keys && vals && l >= 0) { ty_err(line, "record literal: key '%s has no value. Give it one, as in {'%s 0}.", sym_name(l), sym_name(l)); rec = -1; } }
             if (rec == 0) ty_err(line, "a {...} literal is a record, so each value follows its 'key, as in {'x 1 'y 2}. For code that pushes values, write a body: (1 2).");
-            if (rec != 1) { ty_push(ty_new(K_VAR, 0, 0, 0)); i = close; break; }
+            if (rec != 1) { ty_push(ty_var()); i = close; break; }
             { int row = ty_new(K_RNIL, 0, 0, 0);
                 for (int k = n - 1; k >= 1; k -= 2) {
                     int l = ty_sym_name(ty_items[k]), twice = 0;
@@ -1709,28 +1713,28 @@ static void ty_range(Token *toks, int i, int end) {
             if (w == S_TAG) {
                 if (i == 0 || toks[i-1].tag != TOK_SYM) { ty_err(line, "tag needs its tag written before it, as in `5 'n tag`."); break; }
                 ty_pop(); int p = ty_pop(); uint32_t tg = toks[i-1].as.sym;
-                if (tg == S_WILD) { ty_err(line, "'_ is the key of case's catch-all clause, so it cannot be a tag."); ty_push(ty_new(K_VAR, 0, 0, 0)); }
+                if (tg == S_WILD) { ty_err(line, "'_ is the key of case's catch-all clause, so it cannot be a tag."); ty_push(ty_var()); }
                 else ty_push(ty_new(K_TAG, ty_new(K_REXT, ty_tag_label(tg, ty_new(K_PRESENT, 0, 0, 0)), p, ty_new(K_RVAR, 0, 0, 0)), 0, 0));
                 break;
             }
             if (w == S_NTH) {
                 int named = i > 0 && toks[i-1].tag == TOK_SYM; ty_pop(); int ix = ty_pop();
-                if (!named) { ty_err(line, "nth needs the list's name written right before it, as in `1 'xs nth`."); ty_push(ty_new(K_VAR, 0, 0, 0)); break; }
+                if (!named) { ty_err(line, "nth needs the list's name written right before it, as in `1 'xs nth`."); ty_push(ty_var()); break; }
                 if (ty_unify(ty_new(K_INT, 0, 0, 0), ix)) ty_err(line, "nth takes an int index: %s.", ty_why);
                 uint32_t nm = toks[i-1].as.sym;
-                int el = ty_new(K_VAR, 0, 0, 0), b = tyb_find(nm);
+                int el = ty_var(), b = tyb_find(nm);
                 if (b < 0 || tyb[b].word) { ty_err(line, "nth reads a list bound to '%s, but '%s is not a bound list here.", sym_name(nm), sym_name(nm)); }
                 else if (ty_unify(ty_new(K_LIST, el, 0, 0), tyb[b].ty)) ty_err(line, "nth reads a list, but '%s is not one: %s.", sym_name(nm), ty_why);
-                { int r = ty_new(K_SVAR, 0, 0, 0), none = ty_new(K_REXT, ty_tag_label(S_NO, ty_new(K_PRESENT, 0, 0, 0)), ty_new(K_FN, r, r, 0), ty_new(K_RNIL, 0, 0, 0));
+                { int r = ty_svar(), none = ty_new(K_REXT, ty_tag_label(S_NO, ty_new(K_PRESENT, 0, 0, 0)), ty_new(K_FN, r, r, 0), ty_new(K_RNIL, 0, 0, 0));
                   ty_push(ty_new(K_TAG, ty_new(K_REXT, ty_tag_label(S_OK, ty_new(K_PRESENT, 0, 0, 0)), el, none), 0, 0)); } break;
             }
-            if (w == S_CASE) { ty_err(line, "case needs its clauses written right before it, as in `x {'ok (…) 'no (…)} case`."); ty_pop(); ty_pop(); ty_push(ty_new(K_VAR, 0, 0, 0)); break; }
+            if (w == S_CASE) { ty_err(line, "case needs its clauses written right before it, as in `x {'ok (…) 'no (…)} case`."); ty_pop(); ty_pop(); ty_push(ty_var()); break; }
             if (w == S_AT || w == S_INTO || w == S_EDIT) {
                 /* the key is the symbol written right before the word */
                 int kt = i - 1;
                 if (kt < 0 || toks[kt].tag != TOK_SYM) {
                     ty_err(line, "'%s' needs its key written right before it, as in `%s'name %s`. For keys that are data, use a dict: `d key of`.", sym_name(w), w == S_EDIT ? "(1 plus) " : "", sym_name(w));
-                    ty_cur = ty_new(K_SVAR, 0, 0, 0); break;
+                    ty_cur = ty_svar(); break;
                 }
                 if (w == S_INTO) {
                     /* into on a closed record without the key: the fix is the literal that builds the record */
@@ -1749,18 +1753,18 @@ static void ty_range(Token *toks, int i, int end) {
                         ty_pop(); ty_pop(); break;
                     }
                 }
-                int key = ty_tag_label(toks[kt].as.sym, 0), s0 = ty_new(K_SVAR, 0, 0, 0), r = ty_new(K_RVAR, 0, 0, 0), v = ty_new(K_VAR, 0, 0, 0), in, out;
+                int key = ty_tag_label(toks[kt].as.sym, 0), s0 = ty_svar(), r = ty_new(K_RVAR, 0, 0, 0), v = ty_var(), in, out;
                 ty[v].prot = P_COPY;
                 int sym = ty_new(K_SYM, 0, 0, 0);
                 if (w == S_AT) {
                     in = ty_new(K_SCONS, sym, ty_new(K_SCONS, ty_new(K_REC, ty_new(K_REXT, key, v, r), 0, 0), s0, 0), 0);
                     out = ty_new(K_SCONS, v, s0, 0);
                 } else if (w == S_INTO) {
-                    int old = ty_new(K_REC, ty_new(K_REXT, key, ty_new(K_VAR, 0, 0, 0), r), 0, 0);
+                    int old = ty_new(K_REC, ty_new(K_REXT, key, ty_var(), r), 0, 0);
                     in = ty_new(K_SCONS, sym, ty_new(K_SCONS, v, ty_new(K_SCONS, old, s0, 0), 0), 0);
                     out = ty_new(K_SCONS, ty_new(K_REC, ty_new(K_REXT, key, v, r), 0, 0), s0, 0);
                 } else {
-                    int u = ty_new(K_VAR, 0, 0, 0), below = ty_new(K_SVAR, 0, 0, 0); ty[below].sealed = 1; ty[u].prot = P_COPY;
+                    int u = ty_var(), below = ty_svar(); ty[below].sealed = 1; ty[u].prot = P_COPY;
                     int body = ty_new(K_FN, ty_new(K_SCONS, v, below, 0), ty_new(K_SCONS, u, below, 0), 0);
                     in = ty_new(K_SCONS, sym, ty_new(K_SCONS, body, ty_new(K_SCONS, ty_new(K_REC, ty_new(K_REXT, key, v, r), 0, 0), s0, 0), 0), 0);
                     out = ty_new(K_SCONS, ty_new(K_REC, ty_new(K_REXT, key, u, r), 0, 0), s0, 0);
@@ -1775,7 +1779,7 @@ static void ty_range(Token *toks, int i, int end) {
                     ty_err(line, "on has no event '%s. The events are 'tick 'keydown 'keyup 'text 'mousedown 'mouseup 'mousemove 'resize.", en); break; }
                 if (ty_body_depth) { ty_err(line, "on registers a handler for the whole program, so it runs at the top level, not inside a body."); break; }
                 if (ty_shown) { ty_err(line, "this handler is registered after show starts the event loop, so it never runs. Register it before show."); break; }
-                if (ty_on_n == 16) die("type checker: more than 16 'on' handlers");
+                if (ty_on_n == MAX_HANDLERS) die("type checker: expected at most %d 'on' handlers, received one more. Merge the handlers for one event into one body.", MAX_HANDLERS);
                 ty_on[ty_on_n] = h; ty_on_line[ty_on_n] = line; ty_on_kind[ty_on_n++] = !strcmp(en, "text") ? 3 : !strcmp(en, "resize") ? 2 : strncmp(en, "mouse", 5) == 0; break;
             }
             if (w == S_SHOW) {
@@ -1794,12 +1798,12 @@ static void ty_range(Token *toks, int i, int end) {
                     if (ty_unify(ty_on[k], ty_new(K_FN, in, below, 0))) ty_err(ty_on_line[k], "this handler must take the event's %s and leave the stack below show as it was: %s.", ty_on_kind[k] == 3 ? "str" : ty_on_kind[k] == 2 ? "w and h" : ty_on_kind[k] ? "x and y" : "int", ty_why);
                 }
                 if (ty_unify(render, ty_new(K_FN, ty_new(K_SCONS, top, below, 0), below, 0))) ty_err(line, "show's render body takes a copy of the top value and leaves the stack as it was: %s.", ty_why);
-                ty_cur = ty_new(K_SVAR, 0, 0, 0); break;
+                ty_cur = ty_svar(); break;
             }
             /* A field may hold a result for must to unwrap; anything else on top means must was written for at or edit. */
             if (w == S_MUST && i > 0 && toks[i-1].tag == TOK_WORD && (toks[i-1].as.sym == S_AT || toks[i-1].as.sym == S_EDIT)) {
                 int st = ty_find(ty_cur);
-                int no = ty_new(K_REXT, ty_tag_label(S_NO, ty_new(K_PRESENT, 0, 0, 0)), ty_new(K_VAR, 0, 0, 0), ty_new(K_RNIL, 0, 0, 0)), res = ty_new(K_TAG, ty_new(K_REXT, ty_tag_label(S_OK, ty_new(K_PRESENT, 0, 0, 0)), ty_new(K_VAR, 0, 0, 0), no), 0, 0);
+                int no = ty_new(K_REXT, ty_tag_label(S_NO, ty_new(K_PRESENT, 0, 0, 0)), ty_var(), ty_new(K_RNIL, 0, 0, 0)), res = ty_new(K_TAG, ty_new(K_REXT, ty_tag_label(S_OK, ty_new(K_PRESENT, 0, 0, 0)), ty_var(), no), 0, 0);
                 if (ty[st].kind == K_SCONS && ty_unify(res, ty[st].a)) {
                     ty_err(line, "%s never fails: the checker proves the record has the key, so it gives %s, and %s. Drop must.", sym_name(toks[i-1].as.sym), toks[i-1].as.sym == S_AT ? "the value" : "the record", ty_why);
                     break; } }
@@ -1810,7 +1814,7 @@ static void ty_range(Token *toks, int i, int end) {
                         ty_rec = realloc(ty_rec, (size_t)ty_rec_cap * sizeof *ty_rec);
                         if (!ty_rec) die("type checker: out of memory for %d recursive calls", ty_rec_cap); }
                     int level = ty_level; ty_level = tyb[b].ty;
-                    int fn = ty_new(K_FN, ty_new(K_SVAR, 0, 0, 0), ty_new(K_SVAR, 0, 0, 0), 0);
+                    int fn = ty_new(K_FN, ty_svar(), ty_svar(), 0);
                     ty_level = level;
                     ty_rec[ty_rec_n].call = fn; ty_rec[ty_rec_n].line = line; ty_rec[ty_rec_n++].owner = b;
                     ty_apply(fn, sym_name(w), line, 1); }
@@ -1931,10 +1935,11 @@ static void pack_top(void) {
     Bytes *p = bytes_alloc(n); for (int i = 0; i < n; i++) p->b[i] = (unsigned char)e[i].as.i; p->len = n;
     sp -= n + 1; stack[sp++] = bytes_value(p);
 }
-/* Element starts of a compound, staged on aux; NULL when every element is one slot. */
+/* st[i] is where element i starts; st[len] is the header slot. */
 static void fill_starts(int *st, const Value *data, int slots, int len) {
     st[len] = slots-1; for (int i = len-1; i >= 0; i--) st[i] = st[i+1] - val_slots(data[st[i+1]-1]);
 }
+/* Element starts of a compound, staged on aux; NULL when every element is one slot. */
 static int *elem_starts(Value *data, int slots, int len) {
     if (slots == len + 1) return NULL;
     int *st = (int*)aux_reserve((int)(((size_t)(len+1)*sizeof(int)+sizeof(Value)-1)/sizeof(Value)));
@@ -2291,11 +2296,7 @@ static void prim_filter(Frame *env) {
     }
     spush(val_compound(VAL_LIST,kept,sp-rb+1)); pack_top();
 }
-static int val_cmp(const Value *va, const Value *vb) {
-    if(va->tag==VAL_INT) return(va->as.i>vb->as.i)-(va->as.i<vb->as.i);
-    return(va->as.f>vb->as.f)-(va->as.f<vb->as.f);
-}
-static int sort_cmp(const void *a,const void *b) { return val_cmp((const Value*)a,(const Value*)b); }
+static int sort_cmp(const void *a,const void *b) { int64_t x=((const Value*)a)->as.i, y=((const Value*)b)->as.i; return (x>y)-(x<y); }
 static void prim_sort(Frame *e){
     (void)e; Value top=speek();
     if(top.tag==VAL_BYTES){ Bytes *p=BYTES(top); int count[256]={0};
@@ -2329,7 +2330,6 @@ static void prim_at(Frame *env) {
     memmove(&stack[base],&stack[base+ref.base],ref.slots*sizeof(Value));
     sp=base+ref.slots;
 }
-#define REC_PREAMBLE Value rec_top=speek();int rec_s=val_slots(rec_top),rec_len=(int)rec_top.as.compound.len,rec_base=sp-rec_s
 /* [rec][value] -> [rec'] with value under key: the value moves over the old field. The checker proves
    the record has the key. */
 static void rec_put(uint32_t key) {
@@ -2345,7 +2345,7 @@ static void rec_put(uint32_t key) {
 }
 static void prim_into(Frame *e) { (void)e; rec_put(pop_sym()); }
 static void prim_edit(Frame *env) {
-    uint32_t key=pop_sym(); POP_BODY(fn); REC_PREAMBLE;
+    uint32_t key=pop_sym(); POP_BODY(fn); Value rec_top=speek(); int rec_s=val_slots(rec_top),rec_len=(int)rec_top.as.compound.len,rec_base=sp-rec_s;
     ElemRef ref=record_field(&stack[rec_base],rec_s,rec_len,key);
     stack_room(ref.slots,"edit");
     deep_copy_values(&stack[sp],&stack[rec_base+ref.base],ref.slots); sp+=ref.slots;
@@ -2353,7 +2353,7 @@ static void prim_edit(Frame *env) {
     rec_put(key);
 }
 typedef struct BoxData { Value *data; int slots; } BoxData;
-static void prim_box(Frame *e){(void)e;Value top=speek();int s=val_slots(top);BoxData *bd=malloc(sizeof(BoxData));bd->data=malloc(s*sizeof(Value));bd->slots=s;VCPY(bd->data,&stack[sp-s],s);sp-=s;Value v;v.tag=VAL_BOX;v.loc=0;v.as.box=bd;spush(v);}
+static void prim_box(Frame *e){(void)e;Value top=speek();int s=val_slots(top);BoxData *bd=xalloc(sizeof(BoxData),"a box");bd->data=xalloc((size_t)s*sizeof(Value),"the values of a box");bd->slots=s;VCPY(bd->data,&stack[sp-s],s);sp-=s;Value v;v.tag=VAL_BOX;v.loc=0;v.as.box=bd;spush(v);}
 static void prim_free(Frame *e){
     (void)e;Value v=spop();
     BoxData *bd=(BoxData*)v.as.box;deep_free_values(bd->data,bd->slots);free(bd->data);free(bd);
@@ -2388,8 +2388,8 @@ static void deep_copy_values(Value *dst, const Value *src, int slots) {
     for(int i=0;i<slots;i++){
         if(dst[i].tag==VAL_TUPLE) frame_ref(dst[i].as.compound.env);
         else if(dst[i].tag==VAL_BOX){
-            BoxData *o=(BoxData*)dst[i].as.box; BoxData *c=malloc(sizeof(BoxData));
-            c->slots=o->slots; c->data=malloc(o->slots*sizeof(Value));
+            BoxData *o=(BoxData*)dst[i].as.box; BoxData *c=xalloc(sizeof(BoxData),"a copy of a box");
+            c->slots=o->slots; c->data=xalloc((size_t)o->slots*sizeof(Value),"the values of a copy of a box");
             deep_copy_values(c->data,o->data,o->slots); dst[i].as.box=c;
         } else if(dst[i].tag==VAL_DICT){
             dst[i].as.box=dict_clone((DictData*)dst[i].as.box);
@@ -2430,7 +2430,7 @@ static int dict_probe(DictData *dd, const char *key, int klen) {
 static void dict_grow(DictData *dd) {
     int old_cap=dd->cap; DictEntry *old=dd->entries;
     dd->cap = old_cap? old_cap*2 : 8;
-    dd->entries = calloc(dd->cap, sizeof(DictEntry));
+    dd->entries = xalloc((size_t)dd->cap*sizeof(DictEntry), "the entries of a dict");
     dd->len = 0;
     for(int i=0;i<old_cap;i++){
         DictEntry *e=&old[i]; if(!e->key) continue;
@@ -2445,8 +2445,8 @@ static void dict_put(DictData *dd, const char *key, int klen, Value *vals, int n
     int i=dict_probe(dd,key,klen);
     DictEntry *e=&dd->entries[i];
     if(e->key){ deep_free_values(e->vals,e->nvals); free(e->vals); }
-    else { e->key=malloc(klen?klen:1); if(klen) memcpy(e->key,key,klen); e->klen=klen; dd->len++; }
-    e->vals=malloc((size_t)nvals*sizeof(Value)); e->nvals=nvals; VCPY(e->vals,vals,nvals);
+    else { e->key=xalloc((size_t)klen,"a dict key"); if(klen) memcpy(e->key,key,klen); e->klen=klen; dd->len++; }
+    e->vals=xalloc((size_t)nvals*sizeof(Value),"a dict value"); e->nvals=nvals; VCPY(e->vals,vals,nvals);
 }
 static DictEntry *dict_get(DictData *dd, const char *key, int klen) {
     int i=dict_probe(dd,key,klen); if(i<0) return NULL;
@@ -2475,12 +2475,12 @@ static int dict_del(DictData *dd, const char *key, int klen) {
 }
 /* Same capacity, so every entry keeps its slot. */
 static DictData *dict_clone(DictData *orig) {
-    DictData *c=calloc(1,sizeof(DictData)); c->cap=orig->cap; c->len=orig->len;
-    if(orig->cap) c->entries=calloc(orig->cap,sizeof(DictEntry));
+    DictData *c=xalloc(sizeof(DictData),"a copy of a dict"); c->cap=orig->cap; c->len=orig->len;
+    if(orig->cap) c->entries=xalloc((size_t)orig->cap*sizeof(DictEntry),"the entries of a copy of a dict");
     for(int i=0;i<orig->cap;i++){
         DictEntry *o=&orig->entries[i],*n=&c->entries[i]; if(!o->key) continue;
-        n->key=malloc(o->klen?o->klen:1); memcpy(n->key,o->key,o->klen); n->klen=o->klen;
-        n->vals=malloc((size_t)o->nvals*sizeof(Value)); n->nvals=o->nvals; deep_copy_values(n->vals,o->vals,o->nvals);
+        n->key=xalloc((size_t)o->klen,"a dict key"); memcpy(n->key,o->key,o->klen); n->klen=o->klen;
+        n->vals=xalloc((size_t)o->nvals*sizeof(Value),"a dict value"); n->nvals=o->nvals; deep_copy_values(n->vals,o->vals,o->nvals);
     }
     return c;
 }
@@ -2489,7 +2489,7 @@ static unsigned char *pop_byte_list_buf(const char *who, int *out_len) {
     if(top.tag==VAL_BYTES){ Bytes *p=BYTES(top); unsigned char *buf=malloc(p->len?(size_t)p->len:1); if(!buf) die("%s: out of memory for %d bytes",who,p->len);
         memcpy(buf,p->b,(size_t)p->len); *out_len=p->len; free(p); return buf; }
     int len=(int)top.as.compound.len;
-    unsigned char *buf=malloc(len?len:1);
+    unsigned char *buf=xalloc((size_t)len,who);
     for(int i=0;i<len;i++){ int64_t c=stack[sp-len+i].as.i;
         if(c<0||c>255) die("%s: byte %d is %lld, outside 0-255",who,i,(long long)c);
         buf[i]=(unsigned char)c; }
@@ -2517,7 +2517,7 @@ static void push_c_string(const char *s) { push_byte_list((const unsigned char*)
 static void push_fail(const char *msg) { push_c_string(msg); push_no(); }
 static void prim_float_str(Frame *e){(void)e;char b[40];float_text(b,sizeof b,pop_float());push_c_string(b);}
 static Value dict_val(DictData *dd){Value v={0};v.tag=VAL_DICT;v.loc=0;v.as.box=dd;return v;}
-static void prim_dict(Frame *e){(void)e;DictData *dd=calloc(1,sizeof(DictData));spush(dict_val(dd));}
+static void prim_dict(Frame *e){(void)e;DictData *dd=xalloc(sizeof(DictData),"a dict");spush(dict_val(dd));}
 static void prim_insert(Frame *e) {
     (void)e; POP_VAL(val); int klen; char *key=(char*)pop_byte_list_buf("insert",&klen);
     Value dv=speek();
@@ -2810,7 +2810,7 @@ static void build_tuple(Token *toks, int start, int end, int tc, Frame *env, int
 }
 static void eval(Token *toks, int count, Frame *env, int run) {
     int base=sp; build_tuple(toks,0,count,count,env,run);
-    int s=val_slots(stack[sp-1]); Value *body=malloc(s*sizeof(Value));
+    int s=val_slots(stack[sp-1]); Value *body=xalloc((size_t)s*sizeof(Value),"the program body");
     VCPY(body,&stack[base],s); sp=base; eval_run(body,s,env);
     /* the body's packed strings are its own: every copy it pushed, bound or stored has clones */
     for(int i=0;i<s;i++) if(body[i].tag==VAL_BYTES) free(body[i].as.box);
@@ -2914,7 +2914,6 @@ static const char *PRELUDE =
 #endif
 static uint8_t *canvas=NULL,*rgb=NULL; static int canvas_w=-1,canvas_h=-1;
 static SDL_Window *sdl_window=NULL; static SDL_Renderer *sdl_renderer=NULL; static SDL_Texture *sdl_texture=NULL;
-#define MAX_HANDLERS 16
 static struct{uint32_t event_sym;Value *handler_body;int handler_slots;} event_handlers[MAX_HANDLERS];
 static int handler_count=0;
 static Value *render_body=NULL; static int render_slots=0;
@@ -2974,7 +2973,9 @@ static void prim_fill_rect(Frame *e){(void)e;int64_t c=pop_color("fill-rect"),h=
 static uint32_t sym_tick,sym_keydown,sym_keyup,sym_text,sym_mousedown,sym_mouseup,sym_mousemove,sym_resize;
 static void prim_on(Frame *e) {
     (void)e; uint32_t ev=pop_sym(); Value fn_top=speek();
-    int fn_s=val_slots(fn_top); if(handler_count>=MAX_HANDLERS) die("on: too many event handlers");
+    int fn_s=val_slots(fn_top);
+    /* The checker counts the handlers of one check, and the shell checks each line alone, so only this bounds the shell. */
+    if(handler_count>=MAX_HANDLERS) die("on: expected at most %d handlers, received one more. Merge the handlers for one event into one body.", MAX_HANDLERS);
     Value *hb=malloc((size_t)fn_s*sizeof(Value)); if(!hb) die("on: out of memory"); VCPY(hb,&stack[sp-fn_s],fn_s); event_handlers[handler_count].handler_body=hb;
     event_handlers[handler_count].handler_slots=fn_s; sp-=fn_s;
     event_handlers[handler_count].event_sym=ev; handler_count++;
@@ -3120,9 +3121,8 @@ static void prim_read(Frame *e) {
    long. tsf counts a voice whose release has faded below hearing as active, so its voice count
    cannot say when to stop; and an attack starts silent, so silence alone cannot either. */
 #define MIDI_TAIL_MS 10000
-/* Each render's loudest sample, in dB relative to full scale. The voices of a loud chord sum past full
-   scale, and an MP3 decoder overshoots a peak at 0 dB.
-   scale each whole render so its loudest sample sits here. It keeps every dynamic the file
+/* Each render is scaled so its loudest sample sits at this level, in dB relative to full scale. The
+   voices of a loud chord sum past full scale. The scale keeps every dynamic the file
    writes, and a quiet work plays as loud as a loud one. Alternative: a compressor. It evens out loud
    and soft inside a work too, but flattens the pp to ff a score asks for, and needs a threshold, a
    ratio, an attack and a release to tune. */
@@ -3780,7 +3780,7 @@ int main(int argc, char **argv) {
 #endif
     file_umask=umask(0); umask(file_umask);
     int check_only=0, profile=0;
-    cli_args=malloc(argc*sizeof(char*)); cli_argc=0;
+    cli_args=xalloc((size_t)argc*sizeof(char*),"the argument list"); cli_argc=0;
     for(int i=1;i<argc;i++){
         if(strcmp(argv[i],"--check")==0) check_only=1;
         else if(strcmp(argv[i],"--headless")==0) headless_mode=1;

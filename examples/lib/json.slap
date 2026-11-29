@@ -475,7 +475,7 @@ jsrc (ok) jd-run must je-value jsrc eq assert
 ([] "a" jd-int jd-field push "b" jd-int jd-field push jd-one-of) 'a-or-b let
 "{\"a\":\"s\",\"b\":true}" a-or-b jd-run jerr "$: oneOf: [0] .a: expected int, got string; [1] .b: expected int, got bool" eq assert
 
--- Valid JSON the old parser refused
+-- Valid JSON in each number form
 "1.5e3" jd-float jd-run 1500.0 ok eq assert
 "25e-1" jd-float jd-run 2.5 ok eq assert
 "\"a\\rb\\tc\"" jd-str jd-run [] 97 push 13 push 98 push 9 push 99 push ok eq assert
