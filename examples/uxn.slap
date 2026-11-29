@@ -1,7 +1,7 @@
 -- uxn.slap: a Uxn/Varvara emulator.
 --
 --   cat examples/uxn.slap examples/uxn-sdl.slap | ./slap-sdl game.rom  -- run a ROM (or no arg: demo)
---   ./slap --headless < examples/uxn.slap                              -- run the opcode self-test, print ok
+--   ./slap --headless < examples/uxn.slap                              -- run the opcode self-test, print uxn-selftest-ok
 --   ./slap --headless game.rom [frames] < examples/uxn.slap
 --       boot a ROM with no window and write the composited canvas to stdout,
 --       one digit (palette index) per pixel after a `UXNDUMP` line, preceded by

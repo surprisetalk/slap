@@ -1,7 +1,7 @@
 -- maze.slap: generate a perfect maze, then solve it.
 --
 --   cat examples/maze.slap examples/maze-sdl.slap | ./slap-sdl  -- draw one; any key builds another
---   ./slap --headless < examples/maze.slap                      -- run the self-test, print ok
+--   ./slap --headless < examples/maze.slap                      -- run the self-test, print maze-selftest-ok
 --
 -- Generation is Aldous-Broder: walk at random, and carve whenever the walk
 -- steps into a cell it has not seen. It is slower than a depth-first carve but

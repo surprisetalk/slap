@@ -1,7 +1,7 @@
 -- chip8.slap: a CHIP-8 emulator.
 --
 --   cat examples/chip8.slap examples/chip8-sdl.slap | ./slap-sdl game.ch8  -- play a ROM (or no arg: demo)
---   ./slap --headless < examples/chip8.slap                               -- run the opcode self-test, print ok
+--   ./slap --headless < examples/chip8.slap                               -- run the opcode self-test, print chip8-selftest-ok
 --
 -- Keypad (CHIP-8 -> keyboard):  1 2 3 C -> 1 2 3 4 ,  4 5 6 D -> Q W E R ,
 --   7 8 9 E -> A S D F ,  A 0 B F -> Z X C V.  Sound timer > 0 flashes a border.
