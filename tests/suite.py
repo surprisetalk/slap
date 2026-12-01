@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run every check in parallel. `suite.py` is `make test`, `suite.py slow` is
-`make test-slow`, and `suite.py status` is `make status`."""
+`make test-slow`, `suite.py push` is `.githooks/pre-push`, and `suite.py status`
+is `make status`."""
 
 import concurrent.futures, glob, hashlib, json, os, random, re, resource, shlex, shutil, socket, subprocess, sys, tempfile, threading, time
 
@@ -34,17 +35,19 @@ def euler(path):
     )
 
 
-SDL_GUARD = "test -x ./slap-sdl || { echo 'no ./slap-sdl: run make slap-sdl' >&2; exit 1; };"
+SDL_GUARD = (
+    "test -x ./slap-sdl || { echo 'no ./slap-sdl: run make slap-sdl' >&2; exit 1; };"
+)
 # fill-rect exists only in slap-sdl. A rect this large takes minutes unless it is clipped before it draws.
 FILL_RECT = (
-    SDL_GUARD +
-    ' out=$(echo "0 (drop 0 0 1000000000 1000000000 3 fill-rect \\"drew\\" fail) \'tick on (drop) show" | ./slap-sdl --headless 2>&1);'
+    SDL_GUARD
+    + ' out=$(echo "0 (drop 0 0 1000000000 1000000000 3 fill-rect \\"drew\\" fail) \'tick on (drop) show" | ./slap-sdl --headless 2>&1);'
     ' test $? -eq 1 && grep -q drew <<<"$out"'
 )
 # A color outside 0-3 dies naming the word and the color, also for a pixel off the canvas.
 BAD_COLOR = (
-    SDL_GUARD +
-    " for c in '0 0 4 pixel:pixel: color 4 is not 0-3' '-1 -1 9 pixel:pixel: color 9 is not 0-3'"
+    SDL_GUARD
+    + " for c in '0 0 4 pixel:pixel: color 4 is not 0-3' '-1 -1 9 pixel:pixel: color 9 is not 0-3'"
     " '4 clear:clear: color 4 is not 0-3' '0 0 1 1 -1 fill-rect:fill-rect: color -1 is not 0-3'; do"
     ' out=$(echo "0 (drop ${c%%:*}) \'tick on (drop) show" | ./slap-sdl --headless 2>&1);'
     ' test $? -eq 1 && grep -qF "${c#*:}" <<<"$out" || exit 1; done'
@@ -53,8 +56,8 @@ BAD_COLOR = (
 # silently at the rate, a second of silence stays mostly queued until an empty pcm clears it. A rate
 # outside 8000-384000, a pcm cut inside a frame and a byte past 255 die, headless too.
 PLAY = (
-    SDL_GUARD +
-    " test \"$(echo \"{'rate 44100 'pcm [1 2 3 4]} play queued print\" | ./slap-sdl --headless)\" = 0 || exit 1;"
+    SDL_GUARD
+    + ' test "$(echo "{\'rate 44100 \'pcm [1 2 3 4]} play queued print" | ./slap-sdl --headless)" = 0 || exit 1;'
     " echo \"{'rate 44100 'pcm 0 176400 range (drop 0) each} play queued 100000 gt assert"
     " {'rate 0 'pcm []} play queued 0 eq assert\" | SDL_AUDIODRIVER=dummy SDL_AUDIO_DRIVER=dummy ./slap-sdl || exit 1;"
     " for c in \"{'rate 4 'pcm [1 2 3 4]}:the rate is 4 Hz; expected 8000 to 384000\""
@@ -66,8 +69,7 @@ PLAY = (
 # A headless run sends 'resize 640 480 once, then runs the tick handlers and the render body
 # each frame until a handler fails.
 HEADLESS = (
-    SDL_GUARD +
-    " e=$(mktemp); trap 'rm -f $e' EXIT;"
+    SDL_GUARD + " e=$(mktemp); trap 'rm -f $e' EXIT;"
     ' out=$(echo "0 (swap print print) \'resize on (drop 1 plus dup 3 eq (\\"stop\\" fail) () if) \'tick on (print) show" | ./slap-sdl --headless 2>$e);'
     ' test $? -eq 1 && test "$(tr "\\n" " " <<<"$out")" = "640 480 1 2 " && grep -q stop $e'
 )
@@ -88,7 +90,15 @@ def drive_demo(files, probe="", args=()):
             None,
             f"{files[-1]} must register one 'resize handler (found {n}) and end with show",
         )
-    for ev in ["resize", "keydown", "keyup", "text", "mousedown", "mouseup", "mousemove"]:
+    for ev in [
+        "resize",
+        "keydown",
+        "keyup",
+        "text",
+        "mousedown",
+        "mouseup",
+        "mousemove",
+    ]:
         if head.count(f"'{ev} on") == 1:
             head = head.replace(f"'{ev} on", f"'test-{ev} let (test-{ev}) '{ev} on")
     driver = (
@@ -125,11 +135,18 @@ def midi_wav_ok(path):
         return False
     n = len(w) - 44
     return (
-        w[:4] == b"RIFF" and w[8:16] == b"WAVEfmt " and w[36:40] == b"data"
+        w[:4] == b"RIFF"
+        and w[8:16] == b"WAVEfmt "
+        and w[36:40] == b"data"
         and int.from_bytes(w[4:8], "little") == len(w) - 8
         and int.from_bytes(w[40:44], "little") == n
-        and w[20:36] == bytes([1, 0, 2, 0]) + (44100).to_bytes(4, "little") + (176400).to_bytes(4, "little") + bytes([4, 0, 16, 0])
-        and n % 4 == 0 and n >= 88200
+        and w[20:36]
+        == bytes([1, 0, 2, 0])
+        + (44100).to_bytes(4, "little")
+        + (176400).to_bytes(4, "little")
+        + bytes([4, 0, 16, 0])
+        and n % 4 == 0
+        and n >= 88200
     )
 
 
@@ -139,14 +156,32 @@ FEED_LIBS = lib("strings", "parse", "http", "xml", "rss", "cbor", "icn", "ufx", 
 # Each test file's pcm from the slap decoders, as its length and SHA-256. They were recorded when
 # the C decoders they replaced still ran beside them: flac and wav equal to dr_flac's and dr_wav's
 # pcm byte for byte, mp3 within 1 of minimp3's in every sample. tests/audio/chord holds 5 s of a
-# chord, out of the audio app's sight; status decodes it, the suite the short files.
+# chord, out of the audio app's sight; the pre-push decodes it, the suite the short files.
 PCM = {
-    "tests/audio/tone.flac": (17640, "42ffdc88e7887b17c7b135d3c547d7572edc054670ea634e7c7966917e65d7a5"),
-    "tests/audio/mono48.flac": (9600, "e2b99e54667f5ceb5d47ae7e7544b3b35058a2e8e83b4466ec38107020a0ef82"),
-    "tests/audio/chord/5s.flac": (882000, "be528153d41fcfc5acd28a3759f15f1822be4f5803f61573cc420f8b5960c5a0"),
-    "tests/audio/tone.mp3": (23040, "735b23b3007cab2d2c059259bb968247752bcc06198755b1bb130884893aa68e"),
-    "tests/audio/chord/5s.mp3": (882000, "8746e71268b0bf7fe300c73100cb5f487973a3967e3c79217bb9ce06f0ad192d"),
-    "tests/audio/tone.wav": (17640, "42ffdc88e7887b17c7b135d3c547d7572edc054670ea634e7c7966917e65d7a5"),
+    "tests/audio/tone.flac": (
+        17640,
+        "42ffdc88e7887b17c7b135d3c547d7572edc054670ea634e7c7966917e65d7a5",
+    ),
+    "tests/audio/mono48.flac": (
+        9600,
+        "e2b99e54667f5ceb5d47ae7e7544b3b35058a2e8e83b4466ec38107020a0ef82",
+    ),
+    "tests/audio/chord/5s.flac": (
+        882000,
+        "be528153d41fcfc5acd28a3759f15f1822be4f5803f61573cc420f8b5960c5a0",
+    ),
+    "tests/audio/tone.mp3": (
+        23040,
+        "735b23b3007cab2d2c059259bb968247752bcc06198755b1bb130884893aa68e",
+    ),
+    "tests/audio/chord/5s.mp3": (
+        882000,
+        "8746e71268b0bf7fe300c73100cb5f487973a3967e3c79217bb9ce06f0ad192d",
+    ),
+    "tests/audio/tone.wav": (
+        17640,
+        "42ffdc88e7887b17c7b135d3c547d7572edc054670ea634e7c7966917e65d7a5",
+    ),
 }
 
 
@@ -156,16 +191,23 @@ def decoder_gives(fmt, paths):
             out = os.path.join(SCRATCH, f"{fmt}-{os.path.basename(path)}.pcm")
             prog = f'"{path}" read must {fmt}-decode must \'pcm at "{out}" swap write must drop\n'
             r = subprocess.run(
-                ["./slap"], input=harness.cat(lib("strings"), lib(fmt)) + prog,
-                capture_output=True, text=True, timeout=TIMEOUT,
+                ["./slap"],
+                input=harness.cat(lib("strings"), lib(fmt)) + prog,
+                capture_output=True,
+                text=True,
+                timeout=TIMEOUT,
             )
             if r.returncode:
                 return False, f"{path}: exit {r.returncode}: {r.stderr[-1000:]}"
             pcm = open(out, "rb").read()
             got = (len(pcm), hashlib.sha256(pcm).hexdigest())
             if got != PCM[path]:
-                return False, f"{path}: expected {PCM[path][0]} bytes of pcm with SHA-256 {PCM[path][1]}, got {got[0]} with {got[1]}"
+                return (
+                    False,
+                    f"{path}: expected {PCM[path][0]} bytes of pcm with SHA-256 {PCM[path][1]}, got {got[0]} with {got[1]}",
+                )
         return True, ""
+
     return check
 
 
@@ -174,18 +216,38 @@ def big_wav():
     path = os.path.join(SCRATCH, "big.wav")
     n = (64 << 20) + 4
     with open(path, "wb") as f:
-        f.write(b"RIFF" + (n + 36).to_bytes(4, "little") + b"WAVEfmt " + (16).to_bytes(4, "little"))
-        f.write(bytes([1, 0, 2, 0]) + (44100).to_bytes(4, "little") + (176400).to_bytes(4, "little") + bytes([4, 0, 16, 0]))
+        f.write(
+            b"RIFF"
+            + (n + 36).to_bytes(4, "little")
+            + b"WAVEfmt "
+            + (16).to_bytes(4, "little")
+        )
+        f.write(
+            bytes([1, 0, 2, 0])
+            + (44100).to_bytes(4, "little")
+            + (176400).to_bytes(4, "little")
+            + bytes([4, 0, 16, 0])
+        )
         f.write(b"data" + n.to_bytes(4, "little"))
         f.truncate(44 + n)
     libs = lib("strings", "cbor", "icn", "ufx", "ui", "wav", "flac", "mp3")
     r = subprocess.run(
-        ["bash", "-o", "pipefail", "-c", f"cat {libs} examples/audio-app.slap - | ./slap"],
+        [
+            "bash",
+            "-o",
+            "pipefail",
+            "-c",
+            f"cat {libs} examples/audio-app.slap - | ./slap",
+        ],
         input=f'"{path}" open-track len print next-dec must len print\n',
-        capture_output=True, text=True, timeout=TIMEOUT,
+        capture_output=True,
+        text=True,
+        timeout=TIMEOUT,
     )
     os.remove(path)
-    return r.returncode == 0 and r.stdout.split() == ["0", "32768"], r.stdout[-2000:] + r.stderr[-2000:]
+    return r.returncode == 0 and r.stdout.split() == ["0", "32768"], r.stdout[
+        -2000:
+    ] + r.stderr[-2000:]
 
 
 def headless_demo(files, ok, probe="", args=()):
@@ -274,13 +336,68 @@ FLOCK_OUT = "320 240 0 0 1919 300".split()
 
 # Drawing before show has no canvas to draw on, so it dies.
 NO_CANVAS = (
-    SDL_GUARD +
-    " for c in '0 0 1 pixel:pixel: no canvas yet' '1 clear:clear: no canvas yet' '0 0 1 1 1 fill-rect:fill-rect: no canvas yet'; do"
+    SDL_GUARD
+    + " for c in '0 0 1 pixel:pixel: no canvas yet' '1 clear:clear: no canvas yet' '0 0 1 1 1 fill-rect:fill-rect: no canvas yet'; do"
     ' out=$(echo "${c%%:*} 0 (drop) \'tick on (drop) show" | ./slap-sdl --headless 2>&1);'
     ' test $? -eq 1 && grep -qF "${c#*:}" <<<"$out" || exit 1; done'
 )
-# Without SDL2, make test leaves out the slap-sdl check and says so; make status fails a condition.
+# Without SDL2, make test only type-checks the SDL demos, and its step "slap-sdl builds" fails.
 HAS_SDL = shutil.which("sdl2-config") is not None
+# make status reads these from .status.json, which .githooks/pre-push writes.
+LIVE = [
+    "https-get fetches https://example.com with status 200.",
+    "The feed app reads a real https feed and saves a read mark.",
+]
+
+
+# SDL and network samples cannot run here; they must still type-check.
+def readme_sample(code):
+    def check():
+        flags = ["--check"] if re.search(r"\b(show|on|tcp-\w+)\b", code) else []
+        r = subprocess.run(
+            ["./slap", *flags],
+            input=harness.cat(lib("strings")) + code,
+            capture_output=True,
+            text=True,
+            timeout=TIMEOUT,
+        )
+        return r.returncode == 0, code + r.stderr[-1000:]
+
+    return check
+
+
+def docs_name_files():
+    docs = open("readme.md").read() + open("claude.md").read()
+    paths = set(re.findall(r"\b(?:examples|tests|fonts|assets)/[\w./-]*\w\.\w+", docs))
+    missing = sorted(p for p in paths if not os.path.exists(p))
+    return not missing, f"the docs name files that do not exist: {missing}"
+
+
+# No -flto, unlike make slap: the warnings of a plain -O3 build.
+def no_warnings():
+    tls = subprocess.run(
+        ["pkg-config", "--cflags", "--libs", "openssl"], capture_output=True, text=True
+    ).stdout.split()
+    r = subprocess.run(
+        [
+            "cc",
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-O3",
+            "-D_POSIX_C_SOURCE=200809L",
+            "-o",
+            os.path.join(SCRATCH, "slap-warn"),
+            "slap.c",
+            "-lm",
+        ]
+        + (tls or ["-lssl", "-lcrypto"]),
+        capture_output=True,
+        text=True,
+        timeout=TIMEOUT,
+    )
+    return r.returncode == 0 and "warning" not in r.stderr, r.stderr[-4000:]
+
 
 DICT = 'dict "k" 1 insert'
 # Each program makes and drops a value 100,000 times. A leak of one dict per pass passes 30 MB.
@@ -568,7 +685,10 @@ def shell():
         ("tcp-close", "(empty)"),
         ("1 2", "1 2"),
         # a line after an error prints a long list whole
-        ("drop drop 0 40 range print", "[" + " ".join(map(str, range(40))) + "]\n(empty)"),
+        (
+            "drop drop 0 40 range print",
+            "[" + " ".join(map(str, range(40))) + "]\n(empty)",
+        ),
     ]
     master, slave = pty.openpty()
     p = subprocess.Popen(
@@ -856,17 +976,25 @@ def steps(slow):
             "codec": ("python3 tests/run_codec.py", None),
             "a WAV past 64 MiB loads": (big_wav, None),
             # each library's own tests run as it loads; here real files give their recorded pcm
-            **{f"{fmt}-decode gives the recorded pcm": (decoder_gives(fmt, [p for p in PCM if p.endswith(fmt) and "/chord/" not in p]), None) for fmt in ("flac", "mp3", "wav")},
+            **{
+                f"{fmt}-decode gives the recorded pcm": (
+                    decoder_gives(
+                        fmt, [p for p in PCM if p.endswith(fmt) and "/chord/" not in p]
+                    ),
+                    None,
+                )
+                for fmt in ("flac", "mp3", "wav")
+            },
             # midi.slap's tests cannot open a font: it loads from any directory. Here a decoded file
             # plays: middle C on Florestan Pizzicato for half a second, then its release.
             "a MIDI file decodes and renders": (
-                f"echo \"[0 192 45  0 144 60 100  131 96 128 60 64] md-smf midi-decode must [{{'channel 0 'font \\\"tests/audio/pizzicato.sf2\\\"}}] render-midi must 'pcm at len print\""
+                f'echo "[0 192 45  0 144 60 100  131 96 128 60 64] md-smf midi-decode must [{{\'channel 0 \'font \\"tests/audio/pizzicato.sf2\\"}}] render-midi must \'pcm at len print"'
                 f" | cat {lib('strings', 'midi')} - | ./slap",
                 lambda o: o.split() == ["94208"],
             ),
             # midi-encode stops a program that built a bad record, and the message names the field
             "midi-encode names the bad field": (
-                "{ for ev in \"144 [60 200]\" \"144 [60 -1]\" \"240 [256]\" \"255 [-1]\"; do"
+                '{ for ev in "144 [60 200]" "144 [60 -1]" "240 [256]" "255 [-1]"; do'
                 " o=$(echo \"{'format 0 'division 96 'tracks [[{'tick 5 'status ${ev%% *} 'type 0 'data ${ev#* }}]]} midi-encode print\""
                 f" | cat {lib('strings', 'midi')} - | ./slap 2>&1) && echo exit-0; echo \"$o\" | grep -m1 'midi-encode: track'; done;"
                 # a sysex that lacks its 247, a tick before the previous tick, an event after the end-of-track
@@ -875,21 +1003,44 @@ def steps(slow):
                 " \"{'tick 0 'status 255 'type 47 'data []} {'tick 0 'status 192 'type 0 'data [1]}\"; do"
                 " o=$(echo \"{'format 0 'division 96 'tracks [[$tr]]} midi-encode print\""
                 f" | cat {lib('strings', 'midi')} - | ./slap 2>&1) && echo exit-0; echo \"$o\" | grep -m1 'midi-encode: track'; done; }}",
-                lambda o: o.count("midi-encode: track 0, event 0: 'data holds a byte") == 4
-                and [l.strip() for l in o.splitlines()].count("midi-encode: track 0, event 0: 'data of status 240 must end with 247; it holds 2 bytes") == 1
-                and [l.strip() for l in o.splitlines()].count("midi-encode: track 0, event 1: 'tick 3 is before the previous tick 5") == 1
-                and [l.strip() for l in o.splitlines()].count("midi-encode: track 0, event 1: an event follows the end-of-track event") == 1
-                and "exit-0" not in o,
+                lambda o: (
+                    o.count("midi-encode: track 0, event 0: 'data holds a byte") == 4
+                    and [l.strip() for l in o.splitlines()].count(
+                        "midi-encode: track 0, event 0: 'data of status 240 must end with 247; it holds 2 bytes"
+                    )
+                    == 1
+                    and [l.strip() for l in o.splitlines()].count(
+                        "midi-encode: track 0, event 1: 'tick 3 is before the previous tick 5"
+                    )
+                    == 1
+                    and [l.strip() for l in o.splitlines()].count(
+                        "midi-encode: track 0, event 1: an event follows the end-of-track event"
+                    )
+                    == 1
+                    and "exit-0" not in o
+                ),
             ),
             # 2^58+1 times 500000 wraps at 64 bits to 500000: a silent wrong tempo unless the ratio is bounded
             "midi-stretch refuses a ratio that overflows": (
-                "{ for r in \"288230376151711745 1\" \"1 288230376151711745\"; do"
+                '{ for r in "288230376151711745 1" "1 288230376151711745"; do'
                 " o=$(echo \"{'format 0 'division 96 'tracks [[{'tick 0 'status 255 'type 81 'data [7 161 32]}]]} $r midi-stretch print\""
                 f" | cat {lib('strings', 'midi')} - | ./slap 2>&1) && echo exit-0; echo \"$o\" | grep -m1 'midi-stretch:'; done; }}",
-                lambda o: o.count("midi-stretch: num and den must be 1-1000000; received") == 2 and "exit-0" not in o,
+                lambda o: (
+                    o.count("midi-stretch: num and den must be 1-1000000; received")
+                    == 2
+                    and "exit-0" not in o
+                ),
             ),
             "midi-events refuses a cut event": (
-                refuses(("strings", "midi"), [("[0 144 0 60 100 1 2 3] midi-events print", "midi-events: expected a multiple of 5 ints (tick status channel a b an event), got 8")]),
+                refuses(
+                    ("strings", "midi"),
+                    [
+                        (
+                            "[0 144 0 60 100 1 2 3] midi-events print",
+                            "midi-events: expected a multiple of 5 ints (tick status channel a b an event), got 8",
+                        )
+                    ],
+                ),
                 None,
             ),
             # one byte of ROM is enough: the frame count is read before the ROM runs
@@ -911,12 +1062,21 @@ def steps(slow):
             None,
         )
     else:
-        print(
-            "suite: warning: sdl2-config is not on PATH, so slap-sdl is not built and the SDL checks"
-            " only type-check the demos. make status fails until SDL2 is installed (brew install sdl2, or"
-            " nix-shell -p SDL2 pkg-config).",
-            file=sys.stderr,
+        out["slap-sdl builds"] = (
+            "echo 'suite: expected sdl2-config on PATH, received none, so slap-sdl is not built and the SDL demos"
+            " only type-check. Fix: brew install sdl2, or nix-shell -p SDL2 pkg-config' >&2; exit 1",
+            None,
         )
+    for i, code in enumerate(
+        re.findall(r"```slap\n(.*?)```", open("readme.md").read(), re.S)
+    ):
+        out[f"readme slap sample {i}"] = (readme_sample(code), None)
+    out["every file the docs name exists"] = (docs_name_files, None)
+    out["the docs cite no slap.c line numbers"] = (
+        "grep -nE 'slap\\.c:[0-9]' readme.md claude.md; test $? -eq 1",
+        None,
+    )
+    out["slap.c compiles with no warnings"] = (no_warnings, None)
     for name in ["icn", "chr", "nmt", "tga", "gly", "ulz"]:
         out[f"lib/{name}"] = (f"./slap < examples/lib/{name}.slap", None)
     for combo in [
@@ -963,7 +1123,20 @@ def steps(slow):
         )
     for n in ["audio", "book", "cal", "clock", "midi"]:
         demos[f"{n}-app"] = (
-            [*lib("strings", "cbor", "icn", "ufx", "ui", *(["midi"] if n == "midi" else []), *(["wav", "flac", "mp3"] if n == "audio" else [])).split(), f"examples/{n}-app.slap", *lib("ui-sdl").split(), f"examples/{n}-app-sdl.slap"],
+            [
+                *lib(
+                    "strings",
+                    "cbor",
+                    "icn",
+                    "ufx",
+                    "ui",
+                    *(["midi"] if n == "midi" else []),
+                    *(["wav", "flac", "mp3"] if n == "audio" else []),
+                ).split(),
+                f"examples/{n}-app.slap",
+                *lib("ui-sdl").split(),
+                f"examples/{n}-app-sdl.slap",
+            ],
             lambda o, n=n: f"{n}-selftest-ok" in o,
         )
     # audio-bad: a FLAC with one flipped byte near its end. Its first chunk fails, and the app pauses and shows why.
@@ -990,7 +1163,13 @@ def steps(slow):
     midi_wav = os.path.join(SCRATCH, "tiny.wav")
     track = bytes([0, 192, 45, 0, 144, 60, 100, 131, 96, 128, 60, 64, 0, 255, 47, 0])
     with open(midi_mid, "wb") as f:
-        f.write(b"MThd" + bytes([0, 0, 0, 6, 0, 0, 0, 1, 1, 224]) + b"MTrk" + len(track).to_bytes(4, "big") + track)
+        f.write(
+            b"MThd"
+            + bytes([0, 0, 0, 6, 0, 0, 0, 1, 1, 224])
+            + b"MTrk"
+            + len(track).to_bytes(4, "big")
+            + track
+        )
     demo_args = {
         "cal-app": [cal_events],
         "book-app": [book_state, "readme.md"],
@@ -1001,35 +1180,48 @@ def steps(slow):
     probes = {
         "book-app": (
             "test-frame 2 eq (32 test-keydown) () if test-frame 14 eq (dup 'at at 'p at print) () if",
-            lambda o: "book-selftest-ok" in o
-            and int(o.split()[-1]) > 0
-            and b"readme.md" in open(book_state, "rb").read(),
+            lambda o: (
+                "book-selftest-ok" in o
+                and int(o.split()[-1]) > 0
+                and b"readme.md" in open(book_state, "rb").read()
+            ),
         ),
         "cal-app": (
             "test-frame 2 eq (110 test-keydown) () if test-frame 3 eq (13 test-keydown) () if"
             ' test-frame 4 eq ("Hi" test-text) () if test-frame 6 eq (13 test-keydown) () if'
             " test-frame 14 eq (dup 'shown at 0 get must 'm at datetime 1 get must sub 12 plus 12 mod print) () if",
-            lambda o: "cal-selftest-ok" in o
-            and o.split()[-1] == "1"
-            and b"Hi" in open(cal_events, "rb").read(),
+            lambda o: (
+                "cal-selftest-ok" in o
+                and o.split()[-1] == "1"
+                and b"Hi" in open(cal_events, "rb").read()
+            ),
         ),
         "audio-app": (
             "test-frame 2 eq (106 test-keydown 13 test-keydown dup 'at at print dup 'run at len print) () if"
             " test-frame 3 eq (32 test-keydown dup 'run at len print) () if"
             " test-frame 4 eq (32 test-keydown dup 'run at len print) () if"
             " test-frame 14 eq (dup 'at at print dup 'run at len print) () if",
-            lambda o: "audio-selftest-ok" in o
-            and o.split()[-6:] == ["1", "1", "0", "1", "0", "0"]
-            and b"mono48.flac" in open(audio_state, "rb").read(),
+            lambda o: (
+                "audio-selftest-ok" in o
+                and o.split()[-6:] == ["1", "1", "0", "1", "0", "0"]
+                and b"mono48.flac" in open(audio_state, "rb").read()
+            ),
         ),
         "audio-bad": (
             "test-frame 2 eq (13 test-keydown) () if"
             " test-frame 14 eq (dup 'err at 0 get must print dup 'run at len print) () if",
-            lambda o: o.split("\n")[-3:-1] == ['"a.flac: flac: cut short: 4096 of 4410 frames"', "0"],
+            lambda o: (
+                o.split("\n")[-3:-1]
+                == ['"a.flac: flac: cut short: 4096 of 4410 frames"', "0"]
+            ),
         ),
         "midi-app": (
             "test-frame 2 eq (98 test-keydown) () if test-frame 14 eq (dup 'status at print) () if",
-            lambda o: "midi-selftest-ok" in o and midi_wav_ok(midi_wav) and b"pizzicato.sf2" in open(midi_state, "rb").read(),
+            lambda o: (
+                "midi-selftest-ok" in o
+                and midi_wav_ok(midi_wav)
+                and b"pizzicato.sf2" in open(midi_state, "rb").read()
+            ),
         ),
         "clock-app": (
             "test-frame 2 eq (32 test-keydown) () if test-frame 14 eq (dup 'shown at len print) () if",
@@ -1042,14 +1234,21 @@ def steps(slow):
         if not HAS_SDL:
             out[name] = (
                 f"cat {' '.join(files)} | ./slap --check"
-                + (f" && cat {' '.join(f for f in files if not f.endswith('-sdl.slap'))} | ./slap --headless" if ok else ""),
+                + (
+                    f" && cat {' '.join(f for f in files if not f.endswith('-sdl.slap'))} | ./slap --headless"
+                    if ok
+                    else ""
+                ),
                 ok,
             )
         elif name == "raycast":
             out[name] = (raycast_keys, None)
         elif name in probes:
             probe, pok = probes[name]
-            out[name] = (headless_demo(files, pok, probe, demo_args.get(name, ())), None)
+            out[name] = (
+                headless_demo(files, pok, probe, demo_args.get(name, ())),
+                None,
+            )
         else:
             out[name] = (headless_demo(files, ok), None)
     # The pool starts steps in this order. The run_*.py scripts and the demos take seconds each, so they go
@@ -1085,86 +1284,26 @@ def run(name, cmd, ok):
     return name, cmd, passed, detail, time.time() - start
 
 
-def status():
-    """Each condition scores 1.0 at the minimum pass and 0.0 at total failure."""
+# NOTE: The CPU budgets and the audio app's real-time run go here, one at a time, not in the
+# suite's pool. child_cpu counts every child of the process, so a parallel step would charge
+# its neighbours' CPU, and the real-time run takes 11 s, past the suite's 10 s. Alternative:
+# run them in the pool with a CPU clock per child. That costs a wrapper per step.
+# Each condition scores 1.0 at the minimum pass. The LIVE ones go to .status.json for make
+# status, and only the others decide the exit code.
+def push():
     score = {}
-    t = time.time()
-    r = subprocess.run([sys.executable, __file__], capture_output=True, text=True)
-    score["make test passes within 10 s."] = (
-        10 / (time.time() - t) if r.returncode == 0 else 0.0
-    )
-    if r.returncode:
-        print(
-            f"status: make test failed:\n{r.stdout[-6000:]}{r.stderr[-2000:]}",
-            file=sys.stderr,
-        )
-    docs = open("readme.md").read() + open("claude.md").read()
-    samples = re.findall(r"```slap\n(.*?)```", open("readme.md").read(), re.S)
-    ran = 0
-    for i, code in enumerate(samples):
-        # SDL and network samples cannot run here; they must still type-check.
-        check = ["--check"] if re.search(r"\b(show|on|tcp-\w+)\b", code) else []
-        sample = subprocess.run(
-            ["./slap", *check],
-            input=harness.cat(lib("strings")) + code,
-            capture_output=True,
-            text=True,
-            timeout=TIMEOUT,
-        )
-        ran += sample.returncode == 0
-        if sample.returncode:
-            print(f"status: readme slap sample {i} failed:\n{code}{sample.stderr[-1000:]}", file=sys.stderr)
-    score["Every readme slap sample runs."] = ran / len(samples)
-    paths = set(re.findall(r"\b(?:examples|tests|fonts|assets)/[\w./-]*\w\.\w+", docs))
-    missing = sorted(p for p in paths if not os.path.exists(p))
-    score["Every file the docs name exists."] = 1 - len(missing) / max(len(paths), 1)
-    if missing:
-        print(f"status: the docs name files that do not exist: {missing}", file=sys.stderr)
-    score["The docs cite no slap.c line numbers."] = (
-        0.0 if re.search(r"slap\.c:\d", docs) else 1.0
-    )
-    r = subprocess.run(
-        [
-            "cc",
-            "-std=c99",
-            "-Wall",
-            "-Wextra",
-            "-O3",
-            "-D_POSIX_C_SOURCE=200809L",
-            "-o",
-            os.path.join(SCRATCH, "slap"),
-            "slap.c",
-            "-lm",
-        ]
-        + (
-            subprocess.run(["pkg-config", "--cflags", "--libs", "openssl"], capture_output=True, text=True).stdout.split()
-            or ["-lssl", "-lcrypto"]
-        ),
-        capture_output=True,
-        text=True,
-    )
-    score["slap.c compiles with no warnings."] = (
-        1.0 if r.returncode == 0 and "warning" not in r.stderr else 0.0
-    )
     sdl = (
         HAS_SDL
         and subprocess.run(["make", "-s", "slap-sdl"], capture_output=True).returncode
         == 0
     )
-    score["slap-sdl builds and draws headless."] = (
-        1.0
-        if sdl
-        and subprocess.run(
-            ["bash", "-c", FILL_RECT], capture_output=True, timeout=TIMEOUT
-        ).returncode
-        == 0
-        else 0.0
-    )
     feed = os.path.join(SCRATCH, "feed.xml")
     with open(feed, "w") as f:
         f.write(harness.big_feed(4100))
     assert os.path.getsize(feed) >= 600_000, os.path.getsize(feed)
-    src = harness.cat(*lib("strings", "parse", "xml", "rss").split(), "examples/feed.slap")
+    src = harness.cat(
+        *lib("strings", "parse", "xml", "rss").split(), "examples/feed.slap"
+    )
     cpu = harness.child_cpu()
     r = subprocess.run(
         ["./slap", feed], input=src, capture_output=True, text=True, timeout=60
@@ -1178,18 +1317,43 @@ def status():
     wav = os.path.join(SCRATCH, "5min.wav")
     n = 44100 * 300 * 6
     with open(wav, "wb") as f:
-        f.write(b"RIFF" + (n + 36).to_bytes(4, "little") + b"WAVEfmt " + (16).to_bytes(4, "little"))
-        f.write(bytes([1, 0, 2, 0]) + (44100).to_bytes(4, "little") + (44100 * 6).to_bytes(4, "little") + bytes([6, 0, 24, 0]))
-        f.write(b"data" + n.to_bytes(4, "little") + bytes(range(256)) * (n // 256) + bytes(n % 256))
-    src = harness.cat(lib("strings"), lib("wav")) + f'"{wav}" read must wav-decode must \'pcm at len print\n'
+        f.write(
+            b"RIFF"
+            + (n + 36).to_bytes(4, "little")
+            + b"WAVEfmt "
+            + (16).to_bytes(4, "little")
+        )
+        f.write(
+            bytes([1, 0, 2, 0])
+            + (44100).to_bytes(4, "little")
+            + (44100 * 6).to_bytes(4, "little")
+            + bytes([6, 0, 24, 0])
+        )
+        f.write(
+            b"data"
+            + n.to_bytes(4, "little")
+            + bytes(range(256)) * (n // 256)
+            + bytes(n % 256)
+        )
+    src = (
+        harness.cat(lib("strings"), lib("wav"))
+        + f'"{wav}" read must wav-decode must \'pcm at len print\n'
+    )
     cpu = harness.child_cpu()
-    r = subprocess.run(["./slap"], input=src, capture_output=True, text=True, timeout=60)
+    r = subprocess.run(
+        ["./slap"], input=src, capture_output=True, text=True, timeout=60
+    )
     os.remove(wav)
     score["wav-decode decodes 5 minutes of 24-bit stereo in under 5 s of CPU."] = (
-        5 / (harness.child_cpu() - cpu) if r.returncode == 0 and r.stdout.split() == [str(44100 * 300 * 4)] else 0.0
+        5 / (harness.child_cpu() - cpu)
+        if r.returncode == 0 and r.stdout.split() == [str(44100 * 300 * 4)]
+        else 0.0
     )
     if r.returncode:
-        print(f"status: wav-decode: exit {r.returncode}: {r.stderr[-500:]}", file=sys.stderr)
+        print(
+            f"pre-push: wav-decode: exit {r.returncode}: {r.stderr[-500:]}",
+            file=sys.stderr,
+        )
     # The audio app decodes a chunk on a display tick while the speakers play, so flac.slap and
     # mp3.slap must stay well ahead of the speakers on a loaded machine: a quarter of real time.
     # The decode must give its recorded pcm too.
@@ -1200,7 +1364,7 @@ def status():
             1.25 / (harness.child_cpu() - cpu) if ok else 0.0
         )
         if not ok:
-            print(f"status: {fmt}-decode: {detail}", file=sys.stderr)
+            print(f"pre-push: {fmt}-decode: {detail}", file=sys.stderr)
     # The audio app in real time: SDL's dummy drivers open no window and drain the queue at the
     # rate. A probe tick handler starts the first track, prints the frame, track, run length,
     # queued bytes and whether the decoder is done each tick, and stops the app with fail when the
@@ -1212,24 +1376,53 @@ def status():
     probe = (
         "('pf let pf 2 eq (play-at) () if dup 'run at len 'pr let dup 'at at 'pa let"
         " pr 0 gt (dup 'run at 0 get must 'done at) (0) if 'pd let"
-        " pf int-str \" \" cat pa int-str cat \" \" cat pr int-str cat \" \" cat queued int-str cat \" \" cat pd int-str cat print"
-        " pf 2 gt pr 0 eq and (\"probe-done\" fail) () if) 'tick on\n"
+        ' pf int-str " " cat pa int-str cat " " cat pr int-str cat " " cat queued int-str cat " " cat pd int-str cat print'
+        ' pf 2 gt pr 0 eq and ("probe-done" fail) () if) \'tick on\n'
     )
-    app = open("examples/audio-app-sdl.slap").read().replace("(drop) show", probe + "(drop) show")
-    src = harness.cat(*lib("strings", "cbor", "icn", "ufx", "ui", "wav", "flac", "mp3").split(), "examples/audio-app.slap", lib("ui-sdl")) + app
+    app = (
+        open("examples/audio-app-sdl.slap")
+        .read()
+        .replace("(drop) show", probe + "(drop) show")
+    )
+    src = (
+        harness.cat(
+            *lib("strings", "cbor", "icn", "ufx", "ui", "wav", "flac", "mp3").split(),
+            "examples/audio-app.slap",
+            lib("ui-sdl"),
+        )
+        + app
+    )
     state = os.path.join(SCRATCH, "realtime-state.cbor")
     if os.path.exists(state):
         os.remove(state)
-    env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
+    env = dict(
+        os.environ,
+        SDL_VIDEODRIVER="dummy",
+        SDL_AUDIODRIVER="dummy",
+        SDL_AUDIO_DRIVER="dummy",
+    )
     cmd = ["./slap-sdl", state, "tests/audio/chord"]
     t = time.time()
     try:
-        r = subprocess.run(cmd, input=src, capture_output=True, text=True, timeout=120, env=env) if sdl else None
+        r = (
+            subprocess.run(
+                cmd, input=src, capture_output=True, text=True, timeout=120, env=env
+            )
+            if sdl
+            else None
+        )
     except subprocess.TimeoutExpired as e:
         r = None
         tail = (e.stderr or b"")[-300:].decode(errors="replace")
-        print(f"status: audio app in real time: {' '.join(cmd)} did not end within {time.time() - t:.0f} s; the probe stops it when the last track ends, about 11 s in. stderr tail {tail!r}", file=sys.stderr)
-    rows = [list(map(int, l.strip('"').split())) for l in (r.stdout.splitlines() if r else []) if l.startswith('"')]
+        print(
+            f"pre-push: audio app in real time: {' '.join(cmd)} did not end within {time.time() - t:.0f} s; the probe stops it when the last track ends, about 11 s in. stderr tail {tail!r}",
+            file=sys.stderr,
+        )
+    rows = [
+        list(map(int, l.strip('"').split()))
+        for l in (r.stdout.splitlines() if r else [])
+        if l.startswith('"')
+    ]
     gaps, filled = [], set()
     for row in rows:
         if row[2] == 1 and row[3] >= 176400:
@@ -1239,43 +1432,80 @@ def status():
     played = {row[1] for row in rows if row[2] == 1}
     # a track that never fills plays chunk by chunk, with a gap between each
     rt_ok = r and "probe-done" in r.stderr and played == filled == {0, 1} and not gaps
-    score["The audio app plays two tracks with no gap inside either."] = 1.0 if rt_ok else 0.0
+    score["The audio app plays two tracks with no gap inside either."] = (
+        1.0 if rt_ok else 0.0
+    )
     if not rt_ok:
-        print(f"status: audio app in real time: sdl {sdl}, tracks played {sorted(played)}, filled {sorted(filled)}, gaps at {gaps[:3]}, stderr {r.stderr[-300:] if r else ''}", file=sys.stderr)
+        print(
+            f"pre-push: audio app in real time: sdl {sdl}, tracks played {sorted(played)}, filled {sorted(filled)}, gaps at {gaps[:3]}, stderr {r.stderr[-300:] if r else ''}",
+            file=sys.stderr,
+        )
     # The network is outside the suite, so tls-connect meets the system's CA store here. Refusals are
-    # tested offline in run_serve.py, so status depends on one outside host. A failure prints why.
+    # tested offline in run_serve.py, so make status depends on one outside host. A failure prints why.
     try:
         r = subprocess.run(
-            ["./slap"], input=harness.cat(lib("strings"), lib("http"))
-            + "\"example.com\" \"/\" https-get must 'status at print\n",
-            capture_output=True, text=True, timeout=60,
+            ["./slap"],
+            input=harness.cat(lib("strings"), lib("http"))
+            + '"example.com" "/" https-get must \'status at print\n',
+            capture_output=True,
+            text=True,
+            timeout=60,
         )
         https_ok = r.returncode == 0 and r.stdout.splitlines()[-1:] == ["200"]
         if not https_ok:
-            print(f"status: https check: exit {r.returncode}, stdout tail {r.stdout[-200:]!r}, stderr {r.stderr[-300:]!r}", file=sys.stderr)
+            print(
+                f"pre-push: https check: exit {r.returncode}, stdout tail {r.stdout[-200:]!r}, stderr {r.stderr[-300:]!r}",
+                file=sys.stderr,
+            )
     except subprocess.TimeoutExpired:
         https_ok = False
-        print("status: https check: no answer within 60 s", file=sys.stderr)
-    score["https-get fetches https://example.com with status 200."] = 1.0 if https_ok else 0.0
+        print("pre-push: https check: no answer within 60 s", file=sys.stderr)
+    score["https-get fetches https://example.com with status 200."] = (
+        1.0 if https_ok else 0.0
+    )
     # The feed app end to end: fetch a real https feed, press j and enter, and find the item's id in
     # state.cbor. The driver's tick handler ends the headless run.
-    src = harness.cat(*FEED_LIBS.split(), "examples/feed-app.slap", "examples/lib/ui-sdl.slap", "examples/feed-app-sdl.slap")
-    head = re.sub(r"\bshow\s*\Z", "", src).replace("'keydown on", "'test-keydown let (test-keydown) 'keydown on")
+    src = harness.cat(
+        *FEED_LIBS.split(),
+        "examples/feed-app.slap",
+        "examples/lib/ui-sdl.slap",
+        "examples/feed-app-sdl.slap",
+    )
+    head = re.sub(r"\bshow\s*\Z", "", src).replace(
+        "'keydown on", "'test-keydown let (test-keydown) 'keydown on"
+    )
     driver = "('tf let tf 3 eq (106 test-keydown 13 test-keydown) () if tf 6 eq (\"test-done\" fail) () if) 'tick on\nshow\n"
     state = os.path.join(SCRATCH, "feed-state.cbor")
     feed_ok = False
     if HAS_SDL:
         try:
             r = subprocess.run(
-                ["./slap-sdl", "--headless", state, "github.com", "/surprisetalk/slap/commits/main.atom"],
-                input=head + driver, capture_output=True, text=True, timeout=60,
+                [
+                    "./slap-sdl",
+                    "--headless",
+                    state,
+                    "github.com",
+                    "/surprisetalk/slap/commits/main.atom",
+                ],
+                input=head + driver,
+                capture_output=True,
+                text=True,
+                timeout=60,
             )
-            feed_ok = "test-done" in r.stderr and os.path.exists(state) and b"tag:github.com" in open(state, "rb").read()
+            feed_ok = (
+                "test-done" in r.stderr
+                and os.path.exists(state)
+                and b"tag:github.com" in open(state, "rb").read()
+            )
             if not feed_ok:
-                print(f"status: feed app: stderr {r.stderr[-300:]!r}", file=sys.stderr)
+                print(
+                    f"pre-push: feed app: stderr {r.stderr[-300:]!r}", file=sys.stderr
+                )
         except subprocess.TimeoutExpired:
-            print("status: feed app: no end within 60 s", file=sys.stderr)
-    score["The feed app reads a real https feed and saves a read mark."] = 1.0 if feed_ok else 0.0
+            print("pre-push: feed app: no end within 60 s", file=sys.stderr)
+    score["The feed app reads a real https feed and saves a read mark."] = (
+        1.0 if feed_ok else 0.0
+    )
     rng = random.Random(1)
     vocab = [
         "apple",
@@ -1310,22 +1540,75 @@ def status():
         1 / (harness.child_cpu() - cpu) if ok else 0.0
     )
     shutil.rmtree(SCRATCH)
+    live = {k: score.pop(k) for k in LIVE}
+    # In a jj repo git's HEAD is @-, and jj push pushes @-.
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=10,
+    ).stdout.strip()
+    with open(".status.json.tmp", "w") as f:
+        json.dump({"commit": head, "at": int(time.time()), "score": live}, f)
+    os.replace(".status.json.tmp", ".status.json")
     # round alone would print a failing 0.996 as 1.0.
     shown = {
-        k: round(v, 2) if v >= 1.0 else min(round(v, 2), 0.99) for k, v in score.items()
+        k: round(v, 2) if v >= 1.0 else min(round(v, 2), 0.99)
+        for k, v in (score | live).items()
     }
     print(json.dumps({k: {"0": v} for k, v in shown.items()}, indent=1))
     if min(score.values()) < 1.0:
         sys.exit(1)
 
 
+# NOTE: A stored grade is stale when it graded a commit other than origin/main, not after a set
+# age. A push is the only event that changes the code it grades. Alternative: fail after N days.
+# Then make status goes red in each quiet week, with no fault to fix.
+def status():
+    main = subprocess.run(
+        ["git", "rev-parse", "refs/remotes/origin/main"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=10,
+    ).stdout.strip()
+    try:
+        with open(".status.json") as f:
+            stored = json.load(f)
+        got = f"a grade of {stored['commit'][:12]} from {(time.time() - stored['at']) / 3600:.1f} h ago"
+    except FileNotFoundError:
+        stored, got = {"commit": None}, "no .status.json"
+    fresh = stored["commit"] == main
+    if not fresh:
+        print(
+            f"status: expected .status.json to grade origin/main {main[:12]}, received {got}."
+            " Fix: jj push, whose .githooks/pre-push stores the grade.",
+            file=sys.stderr,
+        )
+    score = {k: stored["score"][k] if fresh else 0.0 for k in LIVE}
+    for k, v in score.items():
+        if v < 1.0 and fresh:
+            print(
+                f"status: {k} failed in the pre-push of {main[:12]}. Fix: python3 tests/suite.py push prints why.",
+                file=sys.stderr,
+            )
+    print(json.dumps({k: {"0": v} for k, v in score.items()}, indent=1))
+    if min(score.values()) < 1.0:
+        sys.exit(1)
+
+
 def main():
+    if sys.argv[1:] == ["status"]:
+        shutil.rmtree(SCRATCH)
+        return status()
     if not os.access("./slap", os.X_OK):
         sys.exit("suite: no ./slap binary. Run `make slap` from the repo root.")
-    if sys.argv[1:] == ["status"]:
-        return status()
+    if sys.argv[1:] == ["push"]:
+        return push()
+    start = time.time()
     todo = steps(slow=sys.argv[1:] == ["slow"])
-    start, failed, slowest = time.time(), [], ("", 0.0)
+    failed, slowest = [], ("", 0.0)
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         for name, cmd, passed, detail, dur in pool.map(
             lambda kv: run(kv[0], *kv[1]), todo.items()
@@ -1342,6 +1625,13 @@ def main():
     if failed:
         sys.exit(
             f"suite: {len(failed)} of {len(todo)} failed in {took:.1f} s: {', '.join(failed)}"
+        )
+    # NOTE: make test fails past 10 s, so the pre-commit hook holds the limit. Alternative: a
+    # status condition. It ran the whole suite each hour to time it.
+    if not sys.argv[1:] and took > 10:
+        sys.exit(
+            f"suite: expected make test to pass within 10 s, received {took:.1f} s (slowest: {slowest[0]} {slowest[1]:.1f} s)."
+            " Fix: speed up the slowest step, or move it to push() for .githooks/pre-push."
         )
     print(
         f"suite: {len(todo)} checks passed in {took:.1f} s (slowest: {slowest[0]} {slowest[1]:.1f} s)"

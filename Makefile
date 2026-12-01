@@ -38,14 +38,14 @@ slap-wasm: slap.c $(VENDOR) shell.html
 clean:
 	rm -f slap slap-sdl *.wasm *.js
 	@find . -maxdepth 1 -name '*.html' ! -name 'shell.html' -delete
-# slap-sdl only where SDL2 is installed; without it, tests/suite.py warns and make status fails.
+# slap-sdl only where SDL2 is installed; without it, the suite's step "slap-sdl builds" fails.
 test: slap $(if $(shell command -v sdl2-config),slap-sdl)
 	@python3 tests/suite.py
 # Euler problems that take seconds each; the list is SLOW_EULER in tests/suite.py.
 test-slow: slap
 	@python3 tests/suite.py slow
-# Every likely failure mode, scored so that 1.0 is the minimum pass.
-status: slap
+# The network checks that .githooks/pre-push stored, scored so that 1.0 is the minimum pass. It builds nothing.
+status:
 	@python3 tests/suite.py status
 # Outside `test`: the first run downloads ROMs and reference renders from GitHub.
 test-uxn-refs: slap

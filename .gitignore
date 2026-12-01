@@ -15,4 +15,6 @@ slap-asan.dSYM/
 !.env.example
 /state.cbor
 /events.cbor
+/.status.json
+/.status.json.tmp
 /.claude/

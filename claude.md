@@ -16,10 +16,13 @@ A plain run type-checks first too, so `--check` before a run is redundant. A pla
 ## Tests
 
 ```bash
-make test        # tests/suite.py: every check in parallel, a few seconds; builds slap-sdl where SDL2 is installed
-make test-slow   # the Euler problems in SLOW_EULER (tests/suite.py)
-make status      # every likely failure mode, scored; 1.0 is the minimum pass
+make test             # tests/suite.py: every check in parallel; fails past 10 s; builds slap-sdl where SDL2 is installed
+make test-slow        # the Euler problems in SLOW_EULER (tests/suite.py)
+.githooks/pre-push    # suite.py push: CPU budgets and real-time audio fail it; network checks go to .status.json
+make status           # reads .status.json only; red when it graded a commit other than origin/main
 ```
+
+- A check that reads only committed files goes in `steps()`, so the pre-commit hook runs it. A check that times the CPU or the wall clock goes in `push()`. A check that needs the network goes in `push()` and `LIVE`.
 
 - New behaviour gets an assertion in `tests/expect.slap`. expect.slap needs `examples/lib/strings.slap` and `parse.slap` prepended and runs as `./slap hello world <scratch-file>`; suite.py does both.
 - A new error gets a case in `tests/errors.slap`: one or more `-- EXPECT: <text>` lines, optional `-- EXPECT-LINE:`/`-- EXPECT-COL:`, then code up to the next EXPECT. A case fails on exit 0, on a signal, or on a timeout. EXPECT text must appear in the message: the quoted source line does not count, so a case that ends in `"done-x" fail` cannot pass on a type error in that line.

@@ -5,5 +5,5 @@ for tool in gitleaks shellcheck; do command -v "$tool" >/dev/null || { echo "pre
 # gitleaks scans each commit that main@origin lacks, @ included. Alternative: gitleaks dir. It ignores .gitignore, so it scans .env and node_modules.
 ids=$(jj log --no-graph -r 'trunk()..@' -T 'commit_id ++ " "')
 gitleaks git --no-banner --redact -v --log-level warn --log-opts="--no-walk ${ids% }"
-jj file list 'glob:**/*.sh' | xargs shellcheck -x -P SCRIPTDIR .githooks/pre-commit
+jj file list 'glob:**/*.sh' | xargs shellcheck -x -P SCRIPTDIR .githooks/pre-commit .githooks/pre-push
 exec make test

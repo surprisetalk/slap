@@ -1,0 +1,10 @@
+#!/bin/sh
+# Before each `jj push`: the CPU budgets and the audio app's real-time run, which fail the push,
+# then the network checks, which go to .status.json for `make status`. The jj push alias runs this
+# after .githooks/pre-commit, under `timeout 600`, with @ empty, so the working copy is @-.
+# NOTE: No cache of a pass under a hash of the inputs. The checks take about 16 s, and they time
+# the machine and read SDL's and OpenSSL's dylibs, which a hash of the tree misses. Alternative:
+# store a pass under a hash of slap.c and the libraries. It saves 16 s on a push that changes neither.
+set -eu
+make -s slap
+exec python3 tests/suite.py push
