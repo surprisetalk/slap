@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run every case in tests/errors.slap. The file's header gives the format."""
 
-import concurrent.futures, os, re, signal, subprocess, sys
+import concurrent.futures, os, re, resource, signal, subprocess, sys
 
 LOC_RE = re.compile(r"-- (?:TYPE )?ERROR [^:\s]+:(\d+)(?::(\d+))?")
 # A report quotes the source line ("   12| code") and marks it with carets. The
@@ -47,9 +47,8 @@ def check(case, parse_lib):
     code = "\n".join(case["code"]) + "\n"
     src = (parse_lib if NEEDS_PARSE.search(code) else "") + code
     try:
-        # ulimit -t, not preexec_fn: preexec_fn can deadlock a child forked from a thread.
         r = subprocess.run(
-            ["bash", "-c", f"ulimit -t {CPU_LIMIT} && exec ./slap"],
+            ["./slap"],
             input=src,
             capture_output=True,
             text=True,
@@ -80,6 +79,12 @@ def main():
         sys.exit("errors: no ./slap binary. Run `make slap` from the repo root.")
     all_cases = cases(open("tests/errors.slap").read())
     parse_lib = open("examples/lib/parse.slap").read()
+    # Each child inherits the limit and counts its own CPU. A handler, unlike SIG_IGN, resets in the
+    # child, so only this process outlives the signal. preexec_fn can deadlock a child of a thread.
+    signal.signal(signal.SIGXCPU, lambda *_: None)
+    resource.setrlimit(
+        resource.RLIMIT_CPU, (CPU_LIMIT, resource.getrlimit(resource.RLIMIT_CPU)[1])
+    )
     failed = 0
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         for case, why in zip(

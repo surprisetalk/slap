@@ -625,9 +625,9 @@ static void syms_init(void) {
    word works on any stack below what it touches. Levels decide what a word's type generalizes. */
 enum { K_VAR, K_INT, K_FLOAT, K_SYM, K_LIST, K_DICT, K_BOX, K_SOCK, K_FN, K_REC, K_TAG,
        K_SVAR, K_SNIL, K_SCONS, K_RVAR, K_RNIL, K_REXT, K_LSYM, K_PRESENT, K_ABSENT };
-/* Every symbol has the one type K_SYM, and two of them always unify. A K_SYM that a symbol literal made
-   keeps the literal's name plus one in `sym`; `{...}` keys and `on` read it, and `nth` reads its name from
-   the token before it. Record keys are K_LSYM. */
+/* Every symbol has the one type K_SYM, and two of them always unify. A symbol literal's name plus one is
+   the `sym` of its stack cell (K_SCONS); `{...}` keys and `on` read it, and `nth` reads its name from the
+   token before it. Record keys are K_LSYM. */
 /* A row field is the type of its key's value. A closed row (K_RNIL) has no other key. A record has the
    keys its literal names: `into` replaces the value of a key the record has, and never adds one. A tagged
    type (K_TAG) is a row too: each tag the value may carry, with its payload's type as the field. */
@@ -663,9 +663,6 @@ static int ty_svar(void) { return ty_new(K_SVAR, 0, 0, 0); }
 static int ty_tag_label(uint32_t tag, int presence) { int t = ty_new(K_LSYM, presence, 0, 0); ty[t].sym = tag; return t; }
 static int ty_str(void) { int t = ty_new(K_LIST, ty_new(K_INT, 0, 0, 0), 0, 0); ty[t].sym = 1; return t; }
 static int ty_isvar(int k) { return k == K_VAR || k == K_SVAR || k == K_RVAR; }
-/* The name a symbol literal wrote into a K_SYM, or -1. */
-static int ty_find(int t);
-static int ty_sym_name(int t) { t = ty_find(t); return ty[t].kind == K_SYM ? (int)ty[t].sym - 1 : -1; }
 /* A variable links to what it is bound to; a structure links to one it was unified with. */
 static int ty_find(int t) {
     for (int hops = 0; ty[t].link; hops++) {
@@ -984,7 +981,6 @@ static int ty_unify_chain(int a, int b, int depth) {
         if (ty_presence_meet(p, ty_new(K_ABSENT, 0, 0, 0), ty[ty[b].a].sym, depth)) return 1;
         b = ty[b].c; continue; }
     if (ty[a].kind == K_RNIL && ty[b].kind == K_REXT) { int x = a; a = b; b = x; }
-    if (ty[a].kind == K_SYM && ty[b].kind == K_SYM) { if (ty[a].sym != ty[b].sym) ty[a].sym = ty[b].sym = 0; return 0; } /* two names met: the value may be either */
     if (ty[a].kind != ty[b].kind && !(ty[a].kind == K_REXT && ty[b].kind == K_RNIL)) {
         char s1[TY_SHOW_MAX], s2[TY_SHOW_MAX];
         if (ty[a].kind == K_SNIL || ty[b].kind == K_SNIL) ty_depth_why = 1, snprintf(ty_why, sizeof ty_why, "the stack is shorter than this needs");
@@ -1017,6 +1013,8 @@ static int ty_unify_chain(int a, int b, int depth) {
         a = ty[a].c; b = rest; continue;
     }
     default: {
+        /* a stack cell keeps a literal's name only while every cell it meets has the same one */
+        if (ty[a].kind == K_SCONS && ty[a].sym != ty[b].sym) ty[a].sym = ty[b].sym = 0;
         /* once equal, a stands for b: a pair two types share is unified once */
         int na = ty[a].b, nb = ty[b].b, tag = ty_row_tag, pairs = ty_tag_pairs_n;
         if (ty[a].kind == K_TAG) {
@@ -1633,7 +1631,7 @@ static void ty_range(Token *toks, int i, int end) {
         case TOK_INT: ty_push(ty_new(K_INT, 0, 0, 0)); break;
         case TOK_FLOAT: ty_push(ty_new(K_FLOAT, 0, 0, 0)); break;
         case TOK_STRING: ty_push(ty_str()); break;
-        case TOK_SYM: { int y = ty_new(K_SYM, 0, 0, 0); ty[y].sym = t->as.sym + 1; ty_push(y); break; }
+        case TOK_SYM: ty_push(ty_new(K_SYM, 0, 0, 0)); ty[ty_cur].sym = t->as.sym + 1; break;
         case TOK_LPAREN: {
             int close = i + t->span, nm = close + 1, sig_ins = 0, sig_outs = 0;
             /* runs in place, as eval_run decides: `(b) dip`, `(b) pthen`, `(t) (e) if`, `(p) (b) while` */
@@ -1679,25 +1677,25 @@ static void ty_range(Token *toks, int i, int end) {
             if (ty_errors == e0 && ty_lit_open(out, line)) { ty_push(ty_var()); i = close; break; }
             for (int s = ty_find(out), hops = -ty_n; ty[s].kind == K_SCONS; s = ty_rest(s, &hops)) {
                 if (n >= ty_items_cap) { ty_items_cap = ty_items_cap ? 2*ty_items_cap : 1024; ty_items = realloc(ty_items, (size_t)ty_items_cap * sizeof(int)); if (!ty_items) die("type checker: out of memory for %d values", ty_items_cap); }
-                ty_items[n++] = ty[s].a; }
-            for (int k = 0; k < n; k++) if (ty_need(ty_items[k])) { ty_err(line, "a record holds only values that can be copied: %s.", ty_why); break; }
+                ty_items[n++] = s; }
+            for (int k = 0; k < n; k++) if (ty_need(ty[ty_items[k]].a)) { ty_err(line, "a record holds only values that can be copied: %s.", ty_why); break; }
             int rec = n % 2 == 0;
-            for (int k = 1; rec && k < n; k += 2) if (ty[ty_find(ty_items[k])].kind != K_SYM) rec = 0;
+            for (int k = 1; rec && k < n; k += 2) if (ty[ty_find(ty[ty_items[k]].a)].kind != K_SYM) rec = 0;
             /* odd, with a symbol in every key place and a value that is not one: a record missing its last value */
             if (n % 2) { int keys = 1, vals = 0;
-                for (int k = 0; k < n; k += 2) keys &= ty[ty_find(ty_items[k])].kind == K_SYM;
-                for (int k = 1; k < n; k += 2) vals |= ty[ty_find(ty_items[k])].kind != K_SYM;
-                int l = ty_sym_name(ty_items[0]);
+                for (int k = 0; k < n; k += 2) keys &= ty[ty_find(ty[ty_items[k]].a)].kind == K_SYM;
+                for (int k = 1; k < n; k += 2) vals |= ty[ty_find(ty[ty_items[k]].a)].kind != K_SYM;
+                int l = (int)ty[ty_items[0]].sym - 1;
                 if (keys && vals && l >= 0) { ty_err(line, "record literal: key '%s has no value. Give it one, as in {'%s 0}.", sym_name(l), sym_name(l)); rec = -1; } }
             if (rec == 0) ty_err(line, "a {...} literal is a record, so each value follows its 'key, as in {'x 1 'y 2}. For code that pushes values, write a body: (1 2).");
             if (rec != 1) { ty_push(ty_var()); i = close; break; }
             { int row = ty_new(K_RNIL, 0, 0, 0);
                 for (int k = n - 1; k >= 1; k -= 2) {
-                    int l = ty_sym_name(ty_items[k]), twice = 0;
+                    int l = (int)ty[ty_items[k]].sym - 1, twice = 0;
                     if (l < 0) { ty_err(line, "this {...} literal pairs each value with a symbol, so it is a record, but key %d is a symbol this literal computes. Write each key in the literal, as in {'name 1}.", (n - k) / 2 + 1); continue; }
-                    for (int m = 1; m < k; m += 2) if (ty_sym_name(ty_items[m]) == l) twice = 1;
+                    for (int m = 1; m < k; m += 2) if ((int)ty[ty_items[m]].sym - 1 == l) twice = 1;
                     if (twice) { ty_err(line, "this record literal has '%s twice.", sym_name(l)); continue; }
-                    row = ty_new(K_REXT, ty_tag_label((uint32_t)l, 0), ty_items[k-1], row);
+                    row = ty_new(K_REXT, ty_tag_label((uint32_t)l, 0), ty[ty_items[k-1]].a, row);
                 }
                 ty_push(ty_new(K_REC, row, 0, 0)); i = close; break; }
         }
@@ -1773,7 +1771,7 @@ static void ty_range(Token *toks, int i, int end) {
                 ty_apply(ty_new(K_FN, in, out, 0), sym_name(w), line, 0); break;
             }
             if (w == S_ON) {
-                int ev = ty_pop(), h = ty_pop(), l = ty_sym_name(ev);
+                int top = ty_find(ty_cur), l = ty[top].kind == K_SCONS ? (int)ty[top].sym - 1 : -1; ty_pop(); int h = ty_pop();
                 if (l < 0) { ty_err(line, "on needs its event written right before it, as in `(…) 'tick on`."); break; }
                 const char *en = sym_name(l);
                 if (strcmp(en, "tick") && strcmp(en, "keydown") && strcmp(en, "keyup") && strcmp(en, "text") && strcmp(en, "mousedown") && strcmp(en, "mouseup") && strcmp(en, "mousemove") && strcmp(en, "resize")) {
@@ -2259,7 +2257,6 @@ static void prim_range(Frame *e){(void)e;int64_t end=pop_int(),start=pop_int();
     if(n>=(uint64_t)(STACK_MAX-sp)) die("range: %lld to %lld makes %llu ints, but the stack has room for %d more: a list lives on the %d-slot stack. Make a smaller range.",(long long)start,(long long)end,(unsigned long long)n,STACK_MAX-sp-1,STACK_MAX);
     for(int64_t i=start;i<end;i++) stack[sp++]=val_int(i);
     spush(val_compound(VAL_LIST,(int)n,(int)n+1));}
-static void push_string_bytes(const char *buf, int len);
 static void prim_each(Frame *env) {
     POP_BODY(fn);
     POP_VAL(list);
@@ -2458,9 +2455,9 @@ static void dict_free_entry_contents(DictEntry *e) {
     deep_free_values(e->vals,e->nvals);
     free(e->key); free(e->vals); e->key=NULL; e->vals=NULL; e->klen=0; e->nvals=0;
 }
-static int dict_del(DictData *dd, const char *key, int klen) {
-    if(dd->cap==0) return 0;
-    int i=dict_probe(dd,key,klen); if(i<0 || !dd->entries[i].key) return 0;
+static void dict_del(DictData *dd, const char *key, int klen) {
+    if(dd->cap==0) return;
+    int i=dict_probe(dd,key,klen); if(i<0 || !dd->entries[i].key) return;
     dict_free_entry_contents(&dd->entries[i]);
     dd->len--;
     /* rehash tail of probe chain */
@@ -2472,7 +2469,6 @@ static int dict_del(DictData *dd, const char *key, int klen) {
         dd->entries[k]=tmp; dd->len++;
         j=(j+1)&mask;
     }
-    return 1;
 }
 /* Same capacity, so every entry keeps its slot. */
 static DictData *dict_clone(DictData *orig) {
@@ -2513,7 +2509,6 @@ static void push_byte_list(const unsigned char *buf, size_t len) {
     if (len > BYTES_MAX) die("a string of %zu bytes is past the %d-byte limit", len, BYTES_MAX);
     if (len) spush(bytes_of(buf, (int)len)); else spush(val_compound(VAL_LIST, 0, 1));
 }
-static void push_string_bytes(const char *buf, int len) { push_byte_list((const unsigned char*)buf, (size_t)len); }
 static void push_c_string(const char *s) { push_byte_list((const unsigned char*)s, strlen(s)); }
 static void push_fail(const char *msg) { push_c_string(msg); push_no(); }
 static void prim_float_str(Frame *e){(void)e;char b[40];float_text(b,sizeof b,pop_float());push_c_string(b);}
@@ -2531,7 +2526,7 @@ static void prim_of(Frame *e) {
     Value dv=speek();
     DictData *dd=(DictData*)dv.as.box;
     DictEntry *ent=dict_get(dd,key,klen);
-    if(!ent){ push_string_bytes(key,klen); free(key); push_no(); return; }
+    if(!ent){ push_byte_list((const unsigned char*)key,(size_t)klen); free(key); push_no(); return; }
     free(key);
     /* A deep copy: the dict keeps its own boxes and dicts. */
     stack_room(ent->nvals,"of");
@@ -2548,7 +2543,7 @@ static void prim_entries(Frame *e) {
     DictData *dd=(DictData*)dv.as.box;
     int rb=sp, count=0;
     for(int i=0;i<dd->cap;i++){DictEntry *ent=&dd->entries[i]; if(!ent->key) continue;
-        int p0=sp; spush(val_sym(S_KEY)); push_string_bytes(ent->key,ent->klen);
+        int p0=sp; spush(val_sym(S_KEY)); push_byte_list((const unsigned char*)ent->key,(size_t)ent->klen);
         stack_room(ent->nvals+2,"dict-entries"); spush(val_sym(S_VALUE));
         deep_copy_values(&stack[sp],ent->vals,ent->nvals); sp+=ent->nvals;
         spush(val_compound(VAL_RECORD,2,sp-p0+1)); count++;}
@@ -2860,7 +2855,7 @@ static const char *PRELUDE =
     "(0 swap sub) 'neg let\n"
     "(over over lt (nip) (drop) if) 'max let\n"
     "(over over lt (drop) (nip) if) 'min let\n"
-    "(dup 0 lt (neg) (dup drop) if) 'abs let\n"
+    "(dup 0 lt (neg) () if) 'abs let\n"
     "('f let (dup 0 gt) (1 sub (f apply) dip) while drop) 'repeat let\n"
     "(dup mul) 'sqr let\n"
     "(0 get must) 'first let\n"
@@ -3024,7 +3019,8 @@ static void show_dispatch_event(SDL_Event *ev, Frame *env) {
     /* SDL gives typed text as UTF-8 with the keyboard layout and shift applied, which keycodes lack. */
     if(ev->type==SDL_TEXTINPUT)for(int h=0;h<handler_count;h++)if(event_handlers[h].event_sym==sym_text){push_c_string(ev->text.text);eval_body(event_handlers[h].handler_body,event_handlers[h].handler_slots,env);}
     if(ev->type==SDL_MOUSEBUTTONDOWN||ev->type==SDL_MOUSEBUTTONUP||ev->type==SDL_MOUSEMOTION){
-        int sx,sy; SDL_GetMouseState(&sx,&sy);
+        /* the event's own point: SDL_GetMouseState is already past the events still queued */
+        int motion=ev->type==SDL_MOUSEMOTION, sx=motion?ev->motion.x:ev->button.x, sy=motion?ev->motion.y:ev->button.y;
         run_handlers(ev->type==SDL_MOUSEBUTTONDOWN?sym_mousedown:ev->type==SDL_MOUSEBUTTONUP?sym_mouseup:sym_mousemove,2,sx,sy,env);}
 }
 static void show_tick_render(int64_t frame, Frame *env) {
@@ -3798,6 +3794,7 @@ int main(int argc, char **argv) {
     int table_count=tok_count; memcpy(table,tokens,table_count*sizeof(Token));
     current_loc=LOC_PACK(FID_STDIN,0,0);
 #ifndef SLAP_WASM
+    if(isatty(0)&&!check_only&&profile){fprintf(stderr,"slap: --profile expected a program on stdin, received a terminal. Run slap --profile < file.slap\n");return 1;}
     if(isatty(0)&&!check_only) return shell(table,table_count,combined,cpos);
 #endif
 #ifdef SLAP_WASM

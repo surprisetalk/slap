@@ -44,7 +44,7 @@
           document.getElementById("output").textContent += text + "\n";
         },
         printErr: function (text) {
-          if (!text.startsWith("Calling stub")) console.warn(text);
+          if (!text.startsWith("Calling stub")) { console.warn(text); document.getElementById("output").textContent += text + "\n"; }
         },
       };
     </script>
