@@ -51,11 +51,11 @@ false 0 eq assert
 'hello 'hello eq assert
 'hello 'world eq not assert
 
--- ===== Definitions (def auto-executes tuples) =====
+-- ===== A body written before 'name let is a word =====
 (2 mul) 'double let
 5 double 10 eq assert
 
--- ===== Let (pushes value, no auto-exec) =====
+-- ===== let binds any other value; its name pushes it =====
 42 'answer let
 answer 42 eq assert
 
@@ -134,14 +134,9 @@ dict "k" 1 insert [] swap push 0 peek must dict-keys len 1 eq assert drop drop
 [] 300000 (1 push) repeat 'vla2 let 299999 'vla2 nth must 1 eq assert
 [] 300000 (7 push) repeat box ('snap let 0 'snap nth must) lend swap free 7 eq assert
 
--- ===== Frames: the save buffer grows, and gives back what it took =====
--- Recursion is what fills it: each level rebinds a name the level above already
--- put in the same frame, so the old value is staged until the call returns.
--- Eight levels x a ~20000-slot list drives five reallocs (4096 -> 262144), well
--- past anything a fixed array sized off this suite would have allowed.
--- Each level hands DOWN a shorter list and reads its OWN back AFTER the
--- recursive call returns, so the restore is what the length is measuring --
--- reading sbl before recursing would pass no matter what came back.
+-- ===== Frames: each recursion level keeps its own binding =====
+-- Each level hands down a shorter list and reads its own after the recursive
+-- call returns; reading sbl before recursing would prove nothing.
 ('sbn let 'sbl let
    sbn 0 gt
      (sbl 1 drop-n  sbn 1 sub sb-rec drop  sbl len)
@@ -325,7 +320,7 @@ free
 -- while that never executes body
 10 (dup 5 lt) (2 mul) while 10 eq assert
 
--- nested def
+-- nested word
 (
   (10 plus) 'inner let
   5 inner
@@ -411,7 +406,7 @@ outer 15 eq assert
 5 iota [1 2 3 4 5] eq assert
 0 iota [] eq assert
 
--- ===== Adversarial: mutual-style via def =====
+-- ===== Adversarial: mutual recursion =====
 'odd? [int] [int] effect
 (dup 0 eq (drop 1) (1 sub odd?) if) 'even? let
 (dup 0 eq (drop 0) (1 sub even?) if) 'odd? let
@@ -943,7 +938,7 @@ crlf 1 get must 10 eq assert
 x -1 default 42 eq assert
 x (2 mul ok) then -1 default 84 eq assert
 
--- tagged returned from def
+-- tagged returned from a word
 (ok) 'wrap-ok let
 (-1 default) 'unwrap let
 42 wrap-ok unwrap 42 eq assert
@@ -1520,9 +1515,7 @@ dup "a" of must 10 eq assert "b" of must 20 eq assert
 [10 20 30 40 50 60 70 80 90 100] first 10 eq assert
 [10 20 30 40 50 60 70 80 90 100] last 100 eq assert
 
--- ===== apply scoping: body let must not overwrite caller's same-name let =====
--- body is stored as a value, so TC can't detect the shadow; runtime must still
--- restore the outer binding after apply completes (let_scoping_gotcha fix).
+-- ===== A word's let is its own: a caller's later name of the same spelling is separate =====
 ('outer-val let outer-val) 'shadower let
 99 'outer-val let
 42 shadower drop

@@ -33,10 +33,12 @@
 (
   'il-a let 'il-bestab let 'il-bestcnt let 'il-b let
   il-a 1000 lt (
-    il-a il-b count-primes 'il-c let
+    -- a longer run needs a prime at n = il-bestcnt, so most pairs stop at one test
+    il-bestcnt il-bestcnt mul il-a il-bestcnt mul plus il-b plus is-prime
+    (il-a il-b count-primes) (0) if 'il-c let
     il-c il-bestcnt gt
-    (il-b il-c il-a il-b mul il-a 1 plus inner-loop)
-    (il-b il-bestcnt il-bestab il-a 1 plus inner-loop) if
+    (il-b il-c il-a il-b mul il-a 2 plus inner-loop)
+    (il-b il-bestcnt il-bestab il-a 2 plus inner-loop) if
   ) (il-bestcnt il-bestab) if
 ) 'inner-loop let
 
@@ -50,4 +52,6 @@
   ) (ol-bestab) if
 ) 'outer-loop let
 
-0 0 2 outer-loop print
+-- b is the value at n = 0, so it is prime. b = 2 gives an even value at n = 2, a short run. For an odd b
+-- the value at n = 1 is odd only when a is odd, so a steps by 2 from -999.
+0 0 3 outer-loop print

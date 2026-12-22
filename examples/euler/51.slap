@@ -67,7 +67,8 @@
 
   (
     'td-d let 'td-p let
-    td-d 10 ge (0) (
+    -- 8 of the 10 family members are prime, so the smallest has 0, 1 or 2 there
+    td-d 3 ge (0) (
       td-p td-d compute-mult 'td-mult let
       td-mult 0 gt (
         td-p td-mult td-d family-count 8 eq

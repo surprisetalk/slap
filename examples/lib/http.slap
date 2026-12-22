@@ -88,11 +88,11 @@
 -- Some servers turn away a client with no User-Agent, and a feed that moved answers with a redirect.
 -- hg-url reads a Location: an https URL, with an optional port, or an absolute path on the same host.
 ('hs-p let 'hs-s let hs-s hs-p len take-n hs-p eq) 'hg-starts let
--- Blanks around a header value are not part of it, a fragment never goes to the server, and the scheme
+-- parse-http has cut the blanks around the value. A fragment never goes to the server, and the scheme
 -- may be any case. A user, an IPv6 address, a space or a control byte is refused by name.
 ('hp-p let hp-p ('hpc let hpc 33 lt hpc 127 eq or) filter len 0 gt) 'hg-bad-path let
 ('hu-port let 'hu-host let
- ph-trim dup "#" str-find {'ok (take-n) 'no (drop)} case 'hu-loc let
+ dup "#" str-find {'ok (take-n) 'no (drop)} case 'hu-loc let
  hu-loc len 0 eq ("https-get: " hu-host cat " sent a redirect with an empty Location" cat no) (
  hu-loc 8 take-n lower "https://" eq (
    hu-loc 8 drop-n 'hu-rest let
@@ -179,7 +179,7 @@ crlf crlf cat ph-run "status line has no 3-digit code" no eq assert
 "feed.xml" "x" 443 hg-url "https-get: x redirects to feed.xml, which is not an https URL or an absolute path" no eq assert
 "https://e.com:0/a" "x" 443 hg-url "https-get: the redirect to https://e.com:0/a names port 0, outside 1-65535" no eq assert
 "https://e.com:8a/a" "x" 443 hg-url "https-get: the redirect to https://e.com:8a/a has a port that is not a number" no eq assert
-"https://e.com/a  \t" "x" 443 hg-url must 'path at "/a" eq assert
+"HTTP/1.1 301 Moved" crlf cat "Location: \t https://e.com/a  \t" cat crlf cat crlf cat ph-run must 'headers at 0 get must 'value at "x" 443 hg-url must 'path at "/a" eq assert
 "HTTPS://e.com/a?q=1#frag" "x" 443 hg-url must {'host "e.com" 'port 443 'path "/a?q=1"} eq assert
 "https://e.com?x=1" "x" 443 hg-url must {'host "e.com" 'port 443 'path "/?x=1"} eq assert
 "/a b" "x" 443 hg-url "https-get: the redirect to /a b has a space or a control byte in its path" no eq assert

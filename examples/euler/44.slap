@@ -22,7 +22,7 @@
     dup 3 over mul 1 sub mul 2 div 'is-pj let
     is-pk is-pj sub 'is-diff let
     is-pk is-pj plus 'is-psum let
-    is-diff is-pentagonal is-psum is-pentagonal and (
+    is-diff is-pentagonal (is-psum is-pentagonal) (0) if (
       (drop is-diff) dip
     ) () if
     1 plus

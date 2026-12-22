@@ -2,28 +2,15 @@
 -- Sum of numbers < 1M palindromic in both base 10 and base 2
 -- Answer: 872187
 
-(
-  'tdh-n let 'tdh-lst let 'tdh-base let
-  tdh-n 0 gt (tdh-base tdh-lst tdh-n tdh-base mod push tdh-n tdh-base div td-helper) (tdh-lst) if
-) 'td-helper let
-('td-base let 'td-n let td-base [] td-n td-helper) 'to-digits let
+-- rev: (n base -- m).  n with its digits in base reversed.
+('rv-b let 0 swap (dup 0 gt) (dup rv-b div swap rv-b mod rot rv-b mul plus swap) while drop) 'rev let
 
-(
-  'ipc-i let 'ipc-ds let
-  ipc-i ipc-ds len 2 div lt (
-    ipc-ds ipc-i get must ipc-ds ipc-ds len 1 sub ipc-i sub get must eq
-    (ipc-ds ipc-i 1 plus ip-check) (0) if
-  ) (1) if
-) 'ip-check let
-('ip-ds let ip-ds 0 ip-check) 'is-palindrome let
+-- mirror: (h t -- n).  h's decimal digits, then t's reversed: 12 12 gives 1221, 12 1 gives 121.
+('mr-t let 'mr-h let mr-h mr-t (dup 0 gt) (10 div swap 10 mul swap) while drop mr-t 10 rev plus) 'mirror let
 
--- stack: total n
-0 1
-(dup 1000000 lt)
-(
-  dup 10 to-digits is-palindrome (
-    dup 2 to-digits is-palindrome (dup (plus) dip) () if
-  ) () if
-  2 plus
-) while
-drop print
+-- Each palindrome below 1M is a half of 1 to 3 digits and its mirror, with the middle digit once or twice.
+-- An odd number is its own reverse in base 2 when it is a palindrome; an even one starts with 0 there.
+1 1000 range 0 (
+  'h let
+  [h h mirror h h 10 div mirror] (dup 1 band (dup 2 rev eq) (drop 0) if) filter swap (plus) fold
+) fold print

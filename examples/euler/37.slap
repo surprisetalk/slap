@@ -51,9 +51,7 @@
   0 0 11
   (over 11 lt)
   (
-    dup prime?
-    over left-trunc and
-    over right-trunc and (
+    dup prime? (dup right-trunc (dup left-trunc) (0) if) (0) if (
       dup (rot) dip plus rot rot swap inc swap
     ) () if
     2 plus

@@ -147,8 +147,8 @@ args len 1 gt (args 1 get must) ("examples/wiki-pages") if 'DIR let
    'no (drop 0 ok)
    'ok ('che let cr che take-n lower crlf "content-length:" cat str-find {
      'no (drop 0 ok)
-     'ok ('clp let cr clp 17 plus drop-n ok parse-spaces parse-int {
-       'ok (drop dup 0 lt (drop "bad Content-Length header" no) (ok) if)
+     'ok ('clp let cr clp 17 plus drop-n dup crlf str-find {'ok (take-n) 'no (drop)} case ok parse-spaces parse-int {
+       'ok ((dup 32 eq swap 9 eq or not) filter len 0 gt 'junk let dup 0 lt junk or (drop "bad Content-Length header" no) (ok) if)
        'no (drop drop "bad Content-Length header" no)
      } case)
    } case)
@@ -156,7 +156,7 @@ args len 1 gt (args 1 get must) ("examples/wiki-pages") if 'DIR let
 
 ('rr let rr crlf crlf cat str-find {
    'no (drop 0)
-   'ok ('hp let rr len hp 4 plus rr content-length 0 default plus ge)
+   'ok ('hp let rr len hp 4 plus sub rr content-length 0 default ge)
  } case) 'req-complete let
 
 ('pq let pq crlf crlf cat str-find {
@@ -260,6 +260,12 @@ tr1 1 get must "/a" eq assert
 tr1 2 get must "" eq assert
 "POST /edit/X HTTP/1.0" crlf cat "Content-Length: 5" cat crlf cat crlf cat "hello" cat 'treq2 let
 treq2 content-length must 5 eq assert
+-- the largest length does not wrap
+"POST /x HTTP/1.0" crlf cat "Content-Length: 9223372036854775807" cat crlf cat crlf cat "he" cat req-complete not assert
+-- the value is a number alone, on the header's own line
+["Content-Length: 5abc" "Content-Length: 5 6" "Content-Length: -5" "Content-Length:"]
+  ('th let "POST /edit/A HTTP/1.0" crlf cat th cat crlf cat crlf cat "3 cats" cat content-length "bad Content-Length header" no eq) each [1 1 1 1] eq assert
+"POST /edit/A HTTP/1.0" crlf cat "Content-Length: 5 " cat crlf cat crlf cat content-length must 5 eq assert
 treq2 req-complete assert
 -- a "content-length:" in the target or in another header name must not count
 "GET /content-length:9 HTTP/1.0" crlf cat crlf cat req-complete assert

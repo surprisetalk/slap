@@ -1,4 +1,4 @@
--- lua.slap: a Lua interpreter for pico8's dialect, the base of a pico8 cart runner.
+-- lua.slap: a Lua interpreter for pico8's dialect, and a runner for pico8 and tic80 carts.
 --
 --   cat examples/lib/strings.slap examples/lua.slap | ./slap prog.lua
 --
@@ -701,7 +701,7 @@ tix len 1 sub 'SELF-TOK let  tix len 2 sub 'PRINT-TOK let
  init O-FORPREP os ol _cins cat O-FORCHK os ol _cins cat O-JF body len 15 plus ol _cins cat
  O-GETL os ol _cins cat O-DECL vs ov 65536 mul plus ol _cins cat body cat O-FORINC os ol _cins cat O-JF 3 ol _cins cat
  O-JMP 0 body len 21 plus sub ol _cins cat ot3 oc oc2 _ckeep) '_cfornum let
-('oc let 'ot let ot _tl 'ol let ot 1 plus 'ov let ov T-NAME "a name after 'for'" _cskip 'oe let
+('oc let 'ot let ot 1 plus 'ov let ov T-NAME "a name after 'for'" _cskip 'oe let
  oe _tk "=" sy-id eq (ot oc _cfornum) (ot oc _cforin) if) '_cfor let
 
 
@@ -1910,7 +1910,7 @@ lua-run
    bm 1 bi shl band 0 eq (0) (bh 1 plus) if 'bn let ba bn mset bi 1 plus) while drop
  FTOP-I mget 'ft let SP-I ft mset FRAME-FN vpush PC-I TRAMP mset RUN-I 1 mset lua-run
  FRAME-I mget 1 plus 'fr let FRAME-I fr mset) 'lua-frame let
--- With a frame count, the screen goes to stdout: 128 lines of 128 hex digits.
+-- With a frame count, the screen goes to stdout, a hex digit a pixel: 128 lines of 128, or 136 of 240 for tic80.
 -- Without one, `machine heap strs` stays for an SDL shell to drive.
 FRAMES (lua-frame) repeat
 -- lua-screen: ( -- pixels).  A copy of the screen, a palette index per pixel.

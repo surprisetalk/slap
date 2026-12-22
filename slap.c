@@ -149,7 +149,9 @@ static void print_source_line(FILE *out, int fid, int line, int col) {
 static uint64_t user_loc;
 /* Set while the shell runs a line: an error discards the line instead of ending the process. */
 static jmp_buf *shell_jmp;
-static int dying, print_max;
+static int dying;
+/* Error reports show at most this many elements per compound and 200 bytes per string; 0 means all. */
+static int print_max;
 /* The sockets the shell's line opened (fd+1) and closed (-(fd+1)). A kept line closes what it closed
    then; a discarded line closes only what it opened, so each socket on the restored stack stays open. */
 static int *shell_socks, shell_socks_n, shell_socks_cap;
@@ -486,7 +488,6 @@ static void c_stack_check(const char *what) {
             "  as a `while` loop, or flatten the data.", what, used/1024, c_stack_max/1024);
 }
 static void val_print(Value *data, int slots, FILE *out);
-/* Error reports show at most this many elements per compound and 200 bytes per string; 0 means all. */
 static int print_depth = 0;
 /* An error report shows nesting this deep and elides the rest with `...`. */
 #define PRINT_DEPTH_MAX 16
@@ -1607,7 +1608,7 @@ static void ty_case(Token *toks, int open, int close, int line) {
         else if (ty_unify(ty[body].b, out)) ty_err(toks[key].line, "the clause for '%s does not leave what the other clauses leave: %s.", sym_name(tg), ty_why);
     }
 }
-/* Values collected from a stack type, for literals. Nothing between filling and
+/* A literal's stack cells (K_SCONS), top first. Nothing between filling and
    reading it collects again. */
 static int *ty_items, ty_items_cap;
 /* A literal holds what its code leaves above the empty stack it starts on. A stack that ends in a

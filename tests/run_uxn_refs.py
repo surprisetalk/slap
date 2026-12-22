@@ -362,6 +362,9 @@ def sweep_mode(todo, a):
     todo = skip_bench_only(todo, "swept")
     skipped = [n for n, _, _, _, _ in todo if n in SWEEP_SKIP]
     todo = [r for r in todo if r[0] not in SWEEP_SKIP]
+    if not todo:
+        die(f"nothing left to be swept: {', '.join(skipped)} paints from the reset vector only.",
+            "  Name a ROM that runs a frame loop, or run without --sweep.")
     failed = 0
     for name, w, h, allow, motion in todo:
         counts = (SWEEP_FRAMES[0], a.frames, SWEEP_FRAMES[1])

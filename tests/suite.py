@@ -19,9 +19,12 @@ def lib(*names):
 
 
 # A shell command: each program, run after the libraries, exits 1 with its message on stderr.
-def refuses(libs, cases):
+def refuses(files, cases):
     q = shlex.quote
-    run = f'out=$({{ cat {lib(*libs)}; echo "$1"; }} | ./slap 2>&1 >/dev/null); test $? -eq 1 && grep -qF -- "$2" <<<"$out"'
+    run = (
+        f'out=$({{ cat {files}; echo "$1"; }} | ./slap 2>&1 >/dev/null); test $? -eq 1 && grep -qF -- "$2" <<<"$out"'
+        ' || { printf "%s\\n" "$1" "$out" >&2; false; }'
+    )
     return f"w() {{ {run}; }}; " + " && ".join(f"w {q(p)} {q(m)}" for p, m in cases)
 
 
@@ -818,7 +821,8 @@ def steps(slow):
     if missing:
         sys.exit(f"suite: SLOW_EULER names problems with no file: {sorted(missing)}")
     pick = [p for p in euler_files if (int(re.sub(r"\D", "", p)) in SLOW_EULER) == slow]
-    out = {}
+    # The pool starts steps in this order, so the longest single process goes first.
+    out = {} if slow else {"slap.c compiles with no warnings": (no_warnings, None)}
     for p in pick:
         e = euler(p)
         if e is None:
@@ -847,10 +851,10 @@ def steps(slow):
             ),
             "errors": ("python3 tests/run_errors.py", None),
             "steady memory": (steady, None),
-            "chip8 refuses a full call stack, an empty one and a ROM too large": (
-                " && ".join(
-                    f'out=$({{ cat examples/chip8.slap; echo "{p}"; }} | ./slap 2>&1 >/dev/null); test $? -eq 1 && grep -qF "{m}" <<<"$out"'
-                    for p, m in [
+            "chip8 refuses a ROM that leaves the machine": (
+                refuses(
+                    "examples/chip8.slap",
+                    [
                         (
                             "blank 34 0 op2! 17 (cycle) repeat drop",
                             "chip8: 2NNN with a full call stack",
@@ -863,7 +867,31 @@ def steps(slow):
                             "blank [] 3585 (7 push) repeat 512 load-at drop",
                             "chip8: the bytes to load pass the end of memory, address 4096",
                         ),
-                    ]
+                        (
+                            "blank [175 255 241 85] 512 load-at 2 run-n drop",
+                            "chip8: FX55 passes the end of memory, address 4096",
+                        ),
+                        (
+                            "blank [175 255 240 51] 512 load-at 2 run-n drop",
+                            "chip8: FX33 passes the end of memory, address 4096",
+                        ),
+                        (
+                            "blank [175 255 241 101] 512 load-at 2 run-n drop",
+                            "chip8: FX65 passes the end of memory, address 4096",
+                        ),
+                        (
+                            "blank [175 255 208 2] 512 load-at 2 run-n drop",
+                            "chip8: DXYN passes the end of memory, address 4096",
+                        ),
+                        (
+                            "blank [31 255] 512 load-at 2 run-n drop",
+                            "chip8: the PC passes the end of memory, address 4096",
+                        ),
+                        *[
+                            (f"blank {op} op2! cycle drop", "chip8: unknown opcode")
+                            for op in ("0 255", "1 224", "80 17", "128 8", "144 17", "224 0", "240 255")
+                        ],
+                    ],
                 ),
                 None,
             ),
@@ -881,7 +909,7 @@ def steps(slow):
             ),
             "writers refuse": (
                 refuses(
-                    ("strings", "parse", "json", "xml", "rss", "cbor"),
+                    lib("strings", "parse", "json", "xml", "rss", "cbor"),
                     [
                         (
                             """[] {'name "a" 'value 1 je-int} push {'name "a" 'value 2 je-int} push je-obj print""",
@@ -1024,46 +1052,64 @@ def steps(slow):
             ),
             # midi-encode stops a program that built a bad record, and the message names the field
             "midi-encode names the bad field": (
-                '{ for ev in "144 [60 200]" "144 [60 -1]" "240 [256]" "255 [-1]"; do'
-                " o=$(echo \"{'format 0 'division 96 'tracks [[{'tick 5 'status ${ev%% *} 'type 0 'data ${ev#* }}]]} midi-encode print\""
-                f" | cat {lib('strings', 'midi')} - | ./slap 2>&1) && echo exit-0; echo \"$o\" | grep -m1 'midi-encode: track'; done;"
-                # a sysex that lacks its 247, a tick before the previous tick, an event after the end-of-track
-                " for tr in \"{'tick 5 'status 240 'type 0 'data [1 2]}\""
-                " \"{'tick 5 'status 192 'type 0 'data [1]} {'tick 3 'status 192 'type 0 'data [1]}\""
-                " \"{'tick 0 'status 255 'type 47 'data []} {'tick 0 'status 192 'type 0 'data [1]}\"; do"
-                " o=$(echo \"{'format 0 'division 96 'tracks [[$tr]]} midi-encode print\""
-                f" | cat {lib('strings', 'midi')} - | ./slap 2>&1) && echo exit-0; echo \"$o\" | grep -m1 'midi-encode: track'; done; }}",
-                lambda o: (
-                    o.count("midi-encode: track 0, event 0: 'data holds a byte") == 4
-                    and [l.strip() for l in o.splitlines()].count(
-                        "midi-encode: track 0, event 0: 'data of status 240 must end with 247; it holds 2 bytes"
-                    )
-                    == 1
-                    and [l.strip() for l in o.splitlines()].count(
-                        "midi-encode: track 0, event 1: 'tick 3 is before the previous tick 5"
-                    )
-                    == 1
-                    and [l.strip() for l in o.splitlines()].count(
-                        "midi-encode: track 0, event 1: an event follows the end-of-track event"
-                    )
-                    == 1
-                    and "exit-0" not in o
+                refuses(
+                    lib("strings", "midi"),
+                    [
+                        (
+                            f"{{'format 0 'division 96 'tracks [[{track}]]}} midi-encode print",
+                            f"midi-encode: track 0, event {why}",
+                        )
+                        for track, why in [
+                            (
+                                "{'tick 5 'status 144 'type 0 'data [60 200]}",
+                                "0: 'data holds a byte outside 0-127",
+                            ),
+                            (
+                                "{'tick 5 'status 144 'type 0 'data [60 -1]}",
+                                "0: 'data holds a byte outside 0-127",
+                            ),
+                            (
+                                "{'tick 5 'status 240 'type 0 'data [256]}",
+                                "0: 'data holds a byte outside 0-255",
+                            ),
+                            (
+                                "{'tick 5 'status 255 'type 0 'data [-1]}",
+                                "0: 'data holds a byte outside 0-255",
+                            ),
+                            (
+                                "{'tick 5 'status 240 'type 0 'data [1 2]}",
+                                "0: 'data of status 240 must end with 247; it holds 2 bytes",
+                            ),
+                            (
+                                "{'tick 5 'status 192 'type 0 'data [1]} {'tick 3 'status 192 'type 0 'data [1]}",
+                                "1: 'tick 3 is before the previous tick 5",
+                            ),
+                            (
+                                "{'tick 0 'status 255 'type 47 'data []} {'tick 0 'status 192 'type 0 'data [1]}",
+                                "1: an event follows the end-of-track event",
+                            ),
+                        ]
+                    ],
                 ),
+                None,
             ),
             # 2^58+1 times 500000 wraps at 64 bits to 500000: a silent wrong tempo unless the ratio is bounded
             "midi-stretch refuses a ratio that overflows": (
-                '{ for r in "288230376151711745 1" "1 288230376151711745"; do'
-                " o=$(echo \"{'format 0 'division 96 'tracks [[{'tick 0 'status 255 'type 81 'data [7 161 32]}]]} $r midi-stretch print\""
-                f" | cat {lib('strings', 'midi')} - | ./slap 2>&1) && echo exit-0; echo \"$o\" | grep -m1 'midi-stretch:'; done; }}",
-                lambda o: (
-                    o.count("midi-stretch: num and den must be 1-1000000; received")
-                    == 2
-                    and "exit-0" not in o
+                refuses(
+                    lib("strings", "midi"),
+                    [
+                        (
+                            f"{{'format 0 'division 96 'tracks [[{{'tick 0 'status 255 'type 81 'data [7 161 32]}}]]}} {ratio} midi-stretch print",
+                            "midi-stretch: num and den must be 1-1000000; received",
+                        )
+                        for ratio in ("288230376151711745 1", "1 288230376151711745")
+                    ],
                 ),
+                None,
             ),
             "midi-events refuses a cut event": (
                 refuses(
-                    ("strings", "midi"),
+                    lib("strings", "midi"),
                     [
                         (
                             "[0 144 0 60 100 1 2 3] midi-events print",
@@ -1106,7 +1152,6 @@ def steps(slow):
         "grep -nE 'slap\\.c:[0-9]' readme.md claude.md; test $? -eq 1",
         None,
     )
-    out["slap.c compiles with no warnings"] = (no_warnings, None)
     for name in ["icn", "chr", "nmt", "tga", "gly", "ulz"]:
         out[f"lib/{name}"] = (f"./slap < examples/lib/{name}.slap", None)
     for combo in [
