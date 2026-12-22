@@ -370,27 +370,6 @@
    {'ok ('xk let xup xk take-n _x-entity {'ok (cat xup xk 1 plus drop-n cat ok) 'no (swap drop no)} case)
     'no (drop drop "xml: & starts no entity; expected &name; or &#digits;" no)} case) then) fold) 'xml-unescape let
 
--- ========== Pretty-print variant ==========
-
--- _xe-kids-all-text?: (children -- bool).
-(({'elem (drop 1) 'text (drop 0)} case) each 1 index-of {'ok (drop 0) 'no (drop 1)} case) '_xe-kids-all-text? let
-
--- xml-render-pretty: (depth node -- string ending in a newline)
-(swap 'xd let
- {'text (_xe-escape-text)
-     'elem (_xe-open 'nm let 'st let 'kids let
-            [] xd 2 mul (32 push) repeat 'ind let
-            ind st cat
-            kids len 0 eq ("/>" cat) (
-            kids _xe-kids-all-text? (">" cat kids (xml-render) each flatten cat "</" cat nm cat ">" cat) (
-              ">" cat [] 10 push cat
-              kids (xd 1 plus swap xml-render-pretty) each flatten cat
-              ind "</" cat cat nm cat ">" cat) if) if)} case
- [] 10 push cat) 'xml-render-pretty let
-
--- xml-pretty: (node -- string).  Top-level pretty-print; starts at depth 0.
-(0 swap xml-render-pretty) 'xml-pretty let
-
 -- ========== Tests ==========
 
 -- Test helpers: xerr gives a result's error, or "" on success; node-name and
@@ -504,18 +483,6 @@ rendered "<a id=\"1\"><b>hi &amp; bye</b><c/></a>" eq assert
 "p" [] [] "hi" xe-text push xe-elem xml-render "<p>hi</p>" eq assert
 "p" [] {'name "id" 'value "a&b"} push {'name "k" 'value "\"v\""} push [] xe-elem xml-render
   "<p id=\"a&amp;b\" k=\"&quot;v&quot;\"/>" eq assert
-
--- xml-pretty: basic indentation
-"<a><b>hi</b><c/></a>" _xml-parse must 'elem tag xml-pretty
-  "<a>\n  <b>hi</b>\n  <c/>\n</a>\n" eq assert
-
--- xml-pretty: self-close
-"<a/>" _xml-parse must 'elem tag xml-pretty "<a/>\n" eq assert
-
--- xml-pretty: nested
-"<a><b><c>deep</c></b></a>" _xml-parse must 'elem tag xml-pretty
-  "<a>\n  <b>\n    <c>deep</c>\n  </b>\n</a>\n" eq assert
-
 
 -- ========== Malformed input returns 'no, never a crash ==========
 

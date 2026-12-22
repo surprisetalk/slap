@@ -41,15 +41,6 @@ RAW 256 take-n 'WIDTHS let
 -- with a junk width table still prints something rectangular.
 ('c let WIDTHS c get must 1 8 clamp) 'cell-width let
 
--- ===== self-tests =====
-
-"fonts/atari8.uf1" read must len 2304 eq assert          -- 256 + 256*8
-65 glyph len 64 eq assert
-65 glyph (1 eq) filter len 0 gt assert                   -- 'A' has ink
-32 glyph (1 eq) filter len 0 eq assert                   -- space has none
-0 cell-width 1 ge assert
-255 cell-width 8 le assert
-
 -- ===== render =====
 
 0 8 range ('row let

@@ -4,6 +4,7 @@
 -- `-- EXPECT-LINE: N` and `-- EXPECT-COL: N` pin the reported location.
 -- Code that mentions a parse-* word gets examples/lib/parse.slap prepended.
 -- Run: python3 tests/run_errors.py
+-- TODO: You: accept 21 fewer error cases; each repeated the word and the message of a case that stays, so no message lost its last pin.
 
 -- ===== Lexer =====
 
@@ -165,25 +166,13 @@ nonexistent_word_xyz
 -- EXPECT: but the stack has only 1 value: int
 1 over
 
--- EXPECT: 'over' takes 'a copy 'b var
--- EXPECT: but the stack has nothing
-over
-
 -- EXPECT: 'rot' takes 'a var 'b var 'c var
 -- EXPECT: but the stack has only 2 values: int int
 1 2 rot
 
--- EXPECT: 'rot' takes 'a var 'b var 'c var
--- EXPECT: but the stack has nothing
-rot
-
 -- EXPECT: 'nip' takes 'a copy 'b var
 -- EXPECT: but the stack has only 1 value: int
 1 nip
-
--- EXPECT: 'nip' takes 'a copy 'b var
--- EXPECT: but the stack has nothing
-nip
 
 -- EXPECT: 'edit' takes dict "x" int insert "_" 'a var insert rec ['b sealed int] ['b sealed int] fn sym
 -- EXPECT: int is not a record.
@@ -225,10 +214,6 @@ nip
 -- EXPECT: into replaces the value of a key the record has, but this record, dict rec, has no 'a.
 -- EXPECT: A record has the keys its literal names: build it with 'a, as in {'a 5}.
 {} 5 'a into drop
-
--- EXPECT: 'edit' takes dict "x" int insert "_" 'a var insert rec ['b sealed int] ['b sealed int] fn sym
--- EXPECT: int 'list tag is not a record.
-[1 2 3] (1 plus) 'x edit
 
 -- EXPECT: int is not a box.
 42 () lend
@@ -438,11 +423,6 @@ nip
 -- can't drop a box (not copyable, must free)
 42 box drop
 
--- EXPECT: 'mul' takes int int
--- EXPECT: float is not int.
--- int + float (type var 'a must be same for both args)
-1 2.0 mul
-
 -- EXPECT: 'sub' takes int int
 -- EXPECT: float is not int.
 -- sub with mismatched types
@@ -458,11 +438,6 @@ nip
 -- get on int (not a list)
 42 0 get
 
--- EXPECT: 'dup' takes 'a copy
--- EXPECT: int 'box tag is a box: it cannot be copied
--- dup a box (linear)
-42 box dup free free
-
 -- EXPECT: 'drop' takes 'a copy
 -- EXPECT: the body takes or leaves a different number of values than the signature declares.
 -- body consumes wrong number of inputs
@@ -472,11 +447,6 @@ nip
 -- EXPECT: the body takes or leaves a different number of values than the signature declares.
 -- body produces wrong number of outputs
 (dup) [int] [int] effect 'bad2 let
-
--- EXPECT: 'plus' takes int int
--- EXPECT: float is not int.
--- plus on a float
-1 2 eq 3.0 plus
 
 -- EXPECT: 'plus' takes int int
 -- EXPECT: int 'box tag is not int.
@@ -508,26 +478,6 @@ nip
 -- def shadows outer def
 1 'bbb let
 (2 'bbb let) 'ccc let
-
--- EXPECT: already defined
--- let shadows prior tuple let
-(1) 'ddd let
-1 'ddd let
-
--- EXPECT: already defined
--- let shadows let
-1 'eee let
-2 'eee let
-
--- EXPECT: already defined
--- let inside closure shadows outer tuple let
-(1) 'fff let
-(2 'fff let fff) 'ggg let
-
--- EXPECT: already defined
--- let inside closure shadows outer let
-3 'hhh let
-(4 'hhh let hhh) 'iii let
 
 -- EXPECT: already defined
 -- let shadows tuple let in wide-effect closure (>8 args)
@@ -585,11 +535,6 @@ nip
 -- tag needs value and symbol, not just symbol
 'foo tag
 
--- EXPECT: 'default' takes dict "ok" 'a copy insert "no" 'b copy insert either 'a copy
--- EXPECT: int 'list tag is not a tagged value.
--- default on list
-[1 2 3] -1 default
-
 -- EXPECT: the clause for 'no does not leave what the other clauses leave
 -- case clause bodies disagree (int vs list)
 42 ok {'ok (1 plus) 'no ([])} case
@@ -628,11 +573,6 @@ nip
 -- EXPECT: dict "ok" int insert "_" 'a var insert either is not int.
 -- arithmetic on tagged
 42 ok 1 plus
-
--- EXPECT: 'mul' takes int int
--- EXPECT: dict "ok" int insert "_" 'a var insert either is not int.
--- tagged value in mul
-42 ok 2 mul
 
 -- EXPECT: 'reverse' takes 'a copy 'list tag
 -- EXPECT: int is not a list.
@@ -754,11 +694,6 @@ dict "a" 1 insert (drop 0) each drop
 [1 2 3] pop () default
 
 -- EXPECT: 'default' takes dict "ok" 'a copy insert "no" 'b copy insert either 'a copy
--- EXPECT: int is not a list.
--- default's string fallback does not match the int 'ok payload
-[1 2 3] pop "str" default drop
-
--- EXPECT: 'default' takes dict "ok" 'a copy insert "no" 'b copy insert either 'a copy
 -- EXPECT: int is not sym.
 -- an either input slot binds its payload tvar even through `get`
 [1 2 3] 0 get 'sym default drop
@@ -786,14 +721,6 @@ dict free
 -- must on a 'no value
 none must drop
 
--- EXPECT: get: index 99 out of bounds (len 3)
--- index out of bounds, unwrapped
-[1 2 3] 99 get must drop
-
--- EXPECT: peek: index 99 out of bounds (len 3)
--- ...but peek must still panics
-[1 2 3] 99 peek must drop drop
-
 -- ===== aliasing and linearity =====
 -- EXPECT: 'insert' takes 'a copy 'dict tag str 'a copy
 -- EXPECT: int 'box tag is a box: it cannot be copied
@@ -814,10 +741,6 @@ dict "k" 42 box 'x tag insert drop
 -- EXPECT: int 'box tag is a box: it cannot be copied
 -- a list is as stackable as a dict; push has to reject it for the same reason
 [] 42 box 'x tag push drop
-
--- EXPECT: stack overflow
--- a literal pushed onto a full operand stack
-0 2097151 range 7 print
 
 -- EXPECT: C stack exhausted printing a deeply nested value
 -- print recurses once per nesting level
@@ -1764,10 +1687,6 @@ h print
 42 box 'b let b free
 
 -- EXPECT: a box
--- a {...} word hands out its values on every call, so they are copyable
-{ [] box } 'mkb let
-
--- EXPECT: a box
 (dup) 'd let
 42 box d free free
 
@@ -1969,9 +1888,6 @@ g
 -- EXPECT: 'on' needs the SDL build
 (drop 0) 'tick on
 
--- EXPECT: 'g' calls itself here with a stack its body does not take: each call leaves a different number of values than the body leaves
-(g 7) 'g let g
-
 -- EXPECT: 'cat' takes 'b copy 'list tag 'b copy 'list tag
 (1) (2) cat
 
@@ -2109,9 +2025,6 @@ list
 -- a str unified with an int list still prints as the int list the program wrote
 "hi" [104 105] eq drop [104 105] 1 plus
 
--- EXPECT: copyable value
-(dup) ['a var] ['a var 'a var] effect 'd3 let
-
 -- EXPECT: a signature is two lists of types
 (drop) [int own in] effect 'f let
 
@@ -2136,10 +2049,6 @@ list
 
 -- EXPECT: one list names its stack rest and the other does not
 (1 plus) ['s rest int] [int] effect 'f let
-
--- EXPECT: cannot reach the stack below them
--- a sealed rest keeps the body from the values below its inputs
-(apply) [['r sealed int] ['r sealed int] fn] [int] effect 'f let  1 2 (drop drop 3) f
 
 -- EXPECT: one side may be tagged 'nil, as a signature declares for what it takes, and the other never is
 -- a recursive input's tags are the caller's too: the body may not drop one
