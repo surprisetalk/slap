@@ -367,7 +367,7 @@
     -- dr_flac's reader asks for 4096 frames at a time and stops when one ask gives none. A frame it gives up on ends an ask
     -- that already holds frames, and the next ask scans on from there: one retry, then the end. ic counts the frames
     -- in the ask, mod 4096.
-    -- REVIEW: Copy those asks, so a damaged frame in mid-file is skipped once, as dr_flac skipped it. Alternative: end the audio at the first frame that fails. It is simpler, but a file whose frames are not 4096 samples long then gives less audio than read-flac.
+    -- REVIEW: Copy those asks, so a damaged frame in mid-file is skipped once, as dr_flac skipped it. Alternative: end the audio at the first frame that fails. It is simpler, but a file whose frames are not 4096 samples long then gives less audio than dr_flac gave.
     f-d -2 eq (ic -2) (f-d -1 eq (ic 0 eq (ic -1) (0 f-pos) if) (ic f-d plus 4096 mod f-pos) if) if
     'np let 'nic let 'nn let
     nn nic np nn x-lim lt np 0 lt not and) while

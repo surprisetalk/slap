@@ -18,10 +18,7 @@ args len 1 gt (args 1 get must) ("fonts/atari8.uf1") if 'FONT let
 35 'INK let
 32 'BG let
 
-FONT read 'RD let
-RD (drop 1 ok) then 0 default not (
-  "banner: cannot read " FONT cat fail) () if
-RD must 'RAW let
+FONT read {'ok () 'no (drop "banner: cannot read " FONT cat fail)} case 'RAW let
 
 RAW len 256 le (
   "banner: " FONT cat " is " cat RAW len int-str cat " bytes" cat "\n" cat
@@ -42,7 +39,7 @@ RAW 256 take-n 'WIDTHS let
 
 -- Widths are advances and a few are 0 or wider than the cell; clamp so a font
 -- with a junk width table still prints something rectangular.
-('c let WIDTHS c get must 'w let w 1 lt (1) (w 8 gt (8) (w) if) if) 'cell-width let
+('c let WIDTHS c get must 1 8 clamp) 'cell-width let
 
 -- ===== self-tests =====
 

@@ -9,12 +9,8 @@
 --
 -- e.g.  ... | ./slap 127.0.0.1 8080 /index.html -i
 --
--- This is what parse-http is for. It reads a *response*: the number after the
--- first space of the first line is the status, and every "Key: value" line
--- before the blank line becomes a record with 'key and 'value. Hand it a
--- request instead and it reports status 0 and drops the method and the path
--- entirely -- which is why wiki.slap and serve.slap parse requests by hand and
--- only a client can use this primitive as designed.
+-- parse-http reads only a response, so wiki.slap and serve.slap parse requests
+-- by hand.
 --
 -- The read ends when the peer closes. No redirects are followed: a 301 is
 -- reported, not chased.
@@ -59,16 +55,8 @@ tcp-close
 
 RESP len 0 eq ("fetch: " HOST cat " closed the connection without replying" cat fail) () if
 
--- parse-http's one failure is a missing header/body separator. Testing for it
--- here rather than branching on the tagged result keeps the message specific
--- about which host and path misbehaved, and leaves `must` unable to fire.
--- str-find's own result is a bare int, so this `case` copies nothing large.
-RESP crlf crlf cat str-find {'ok (drop 1) 'no (drop 0)} case not (
-  "fetch: " HOST cat ":" cat PORT-S cat PATH cat
-  " did not send an HTTP response (no header/body separator in "
-  cat RESP len int-str cat " bytes)" cat fail) () if
-
-RESP parse-http must 'R let
+RESP parse-http {'ok () 'no ('pe let
+  "fetch: " HOST cat ":" cat PORT-S cat PATH cat " did not send an HTTP response: " cat pe cat fail)} case 'R let
 R 'status at 'STATUS let
 R 'headers at 'HEADERS let
 R 'body at 'BODY let

@@ -123,13 +123,8 @@ args len 1 gt (args 1 get must) ("kv.snap") if 'SNAP let
 
 -- ===== connection =====
 
--- A recv error ends the line like a hang-up, and the log says why.
 -- LINE-CAP + 1 bytes with no LF are too long: the longest line is a head, CR and LF.
-([] (swap 4096 tcp-recv {'ok () 'no ('rr let "recv failed: " rr cat log [])} case 'ch let
-       swap ch cat
-       dup has-lf not
-       ch len 0 gt and
-       over len LINE-CAP le and) () while) 'recv-line let
+("kv-server" LINE-CAP 1 plus (has-lf) recv-until) 'recv-line let
 
 -- A socket stays on the stack: each word that uses it hands it on or closes it.
 ('rtext let

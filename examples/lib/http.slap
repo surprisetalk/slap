@@ -7,7 +7,8 @@
 -- Drops the spaces and tabs at the start of a string.
 -- One fold counts the blanks (a negative count marks the first other byte); one drop-n then cuts them.
 (dup 0 ('ph-b let 'ph-a let ph-a 0 lt (ph-a) (ph-b 32 eq ph-b 9 eq or (ph-a 1 plus) (0 ph-a sub 1 sub) if) if) fold
-  dup 0 lt (0 swap sub 1 sub) () if drop-n) 'ph-trim let
+  dup 0 lt (0 swap sub 1 sub) () if drop-n) 'ph-lead let
+(ph-lead reverse ph-lead reverse) 'ph-trim let
 
 -- Reads the 3-digit code at the start of a status line.
 ('ph-l let ph-l " " str-find {
@@ -61,9 +62,11 @@
     dup len 0 eq (drop hg-r ok) (0 get must 'value at 'hg-cl let
       "https-get: Content-Length is \"" hg-cl cat "\", which does not name the body's " cat hg-bl cat " bytes" cat no) if) if) if) if) 'hg-whole let
 -- hg-mark: (response code -- response ok).  Add 'whole: an end with close_notify (code 0) vouches for the
--- body, and so does a Content-Length, which hg-whole has checked. Each lookup copies one field at a time.
+-- body, and so does a Content-Length that every such header gives right: hg-whole lets a wrong one through
+-- outside 2xx. Each lookup copies one field at a time.
 ('hm-code let 'hm-r let
- hm-code 0 eq hm-r 'headers at ('key at lower "content-length" eq) filter len 0 gt or 'hm-w let
+ hm-r 'headers at ('key at lower "content-length" eq) filter 'hm-cl let hm-r 'body at len int-str 'hm-bl let
+ hm-code 0 eq hm-cl len 0 gt hm-cl ('value at hm-bl eq not) filter len 0 eq and or 'hm-w let
  {'status hm-r 'status at 'headers hm-r 'headers at 'body hm-r 'body at 'whole hm-w} ok) 'hg-mark let
 ('hg-path let 'hg-port let 'hg-host let
  hg-host hg-path cat (dup 13 eq swap 10 eq or) filter len 0 gt ("https-get: the host or the path contains CR or LF" no) (
@@ -89,7 +92,7 @@
 -- may be any case. A user, an IPv6 address, a space or a control byte is refused by name.
 ('hp-p let hp-p ('hpc let hpc 33 lt hpc 127 eq or) filter len 0 gt) 'hg-bad-path let
 ('hu-port let 'hu-host let
- reverse ph-trim reverse ph-trim dup "#" str-find {'ok (take-n) 'no (drop)} case 'hu-loc let
+ ph-trim dup "#" str-find {'ok (take-n) 'no (drop)} case 'hu-loc let
  hu-loc len 0 eq ("https-get: " hu-host cat " sent a redirect with an empty Location" cat no) (
  hu-loc 8 take-n lower "https://" eq (
    hu-loc 8 drop-n 'hu-rest let
@@ -165,6 +168,10 @@ crlf crlf cat ph-run "status line has no 3-digit code" no eq assert
 "HTTP/1.1 200 OK" crlf cat "Transfer-Encoding : chunked" cat crlf cat crlf cat "2" cat ph-run must hg-whole
   "https-get: a header name contains a space or a tab, so its meaning is unclear" no eq assert
 "HTTP/1.1 404 Not Found" crlf cat "Transfer-Encoding: chunked" cat crlf cat crlf cat "9" cat ph-run must hg-whole must 'status at 404 eq assert
+-- blanks around a value are not part of it; a wrong Content-Length vouches for nothing, whatever the status
+"HTTP/1.1 200 OK" crlf cat "Content-Length: 2 " cat crlf cat crlf cat "ab" cat ph-run must hg-whole must 'body at "ab" eq assert
+"HTTP/1.1 404 Not Found" crlf cat "Content-Length: 100" cat crlf cat crlf cat "ab" cat ph-run must hg-whole must 2 hg-mark must 'whole at 0 eq assert
+"HTTP/1.1 404 Not Found" crlf cat "Content-Length: 2" cat crlf cat crlf cat "ab" cat ph-run must hg-whole must 2 hg-mark must 'whole at 1 eq assert
 "https://e.com:8443/a" "x" 443 hg-url must {'host "e.com" 'port 8443 'path "/a"} eq assert
 "https://e.com" "x" 443 hg-url must {'host "e.com" 'port 443 'path "/"} eq assert
 "/b" "x" 9 hg-url must {'host "x" 'port 9 'path "/b"} eq assert

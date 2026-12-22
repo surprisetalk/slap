@@ -81,7 +81,7 @@
 ) 'draw-text-wrap let
 
 -- N from filename last char
-(last 49 sub 1 plus) 'font-n let
+(last 48 sub) 'font-n let
 
 -- Font catalog
 [
@@ -126,10 +126,11 @@ fnames len 'nf let
   key 1073741905 eq ((1 plus nf 1 sub min) 'sel edit  dup 'sel at load-font 'raw into) (
   key 8 eq key 127 eq or (
     dup 'txt at len 0 gt ((dup len 1 sub take-n) 'txt edit) () if
-  ) (
-    key 32 ge key 126 le and ((key push) 'txt edit) () if
-  ) if) if) if
+  ) () if) if) if
 ) 'keydown on
+
+-- Typed text has shift and the layout applied, which keycodes lack.
+('typed let (typed (dup 32 ge swap 126 le and) filter cat) 'txt edit) 'text on
 
 (
   drop
@@ -184,7 +185,6 @@ fnames len 'nf let
 
   -- Cursor
   millis 500 div 2 mod 1 eq (
-    cur-x cur-y ph plus cur-x cur-y sub 1 min 1 0 fill-rect
     cur-x cur-y 1 ph 0 fill-rect
   ) () if
 

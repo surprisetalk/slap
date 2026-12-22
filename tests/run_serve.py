@@ -2,7 +2,7 @@
 """Integration test for examples/serve.slap and examples/fetch.slap: boot the
 server over a temp directory, drive it with raw sockets for the cases a polite
 client cannot produce, then fetch from it with the repo's own client and compare
-bytes. The client half is the only place parse-http is used as designed."""
+bytes."""
 
 import os, random, socket, ssl, subprocess, sys, tempfile, threading, time
 
@@ -247,6 +247,21 @@ with tempfile.TemporaryDirectory() as d:
         took = time.monotonic() - t0
         check("fetch-closes", r.returncode == 0 and r.stdout == b"ok" and took < 5,
               f"fetch must send Connection: close; it took {took:.1f} s")
+        # a reply that is not HTTP: the error names the host, the path and the reason
+        bad = socket.socket(); bad.bind(("127.0.0.1", 0)); bad.listen(1)
+        def junk():
+            c, _ = bad.accept()
+            c.recv(65536)
+            c.sendall(b"junk\r\n\r\n")
+            c.close()
+        threading.Thread(target=junk, daemon=True).start()
+        r = subprocess.run(
+            ["./slap", "127.0.0.1", str(bad.getsockname()[1]), "/x"],
+            input=FETCH_SRC.encode(), capture_output=True, timeout=20,
+        )
+        bad.close()
+        check("fetch-junk", r.returncode == 1 and b"/x did not send an HTTP response: status line has no 3-digit code" in r.stderr,
+              r.stderr.decode()[-600:])
         # tls-connect against a local server whose certificate a test CA signed. Without the CA the
         # certificate is refused; with SSL_CERT_FILE naming it, which OpenSSL honours, it is trusted.
         def openssl(*argv):

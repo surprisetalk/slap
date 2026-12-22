@@ -14,6 +14,10 @@ print('single', "tab\tquote\"", 'nl\\n', "\65\066\x43", [[long
 string]], [[
 skips the first newline]])
 print(2 + 3 .. "", 1 + 2 == 3 and "yes" or "no", 3 > 2 == true)
+-- and/or give one value, so a call on the right leaves one result
+local function two() return 1, 2 end
+print(true and two()) print(false or two()) print("a", false and two())
+local x, y = false and two() local z = 5 print(x, y, z) print(#{true and two()})
 print()
 print(((((((((((1)))))))))))
 print("multi", "args", 3, nil, false)

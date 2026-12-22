@@ -353,7 +353,9 @@ LIVE = [
 # SDL and network samples cannot run here; they must still type-check.
 def readme_sample(code):
     def check():
-        flags = ["--check"] if re.search(r"\b(show|on|tcp-\w+)\b", code) else []
+        flags = ["--check"] if re.search(
+            r"\b(show|on|tcp-\w+)\b", re.sub(r"--.*", "", code)
+        ) else []
         r = subprocess.run(
             ["./slap", *flags],
             input=harness.cat(lib("strings")) + code,
@@ -732,6 +734,14 @@ def shell():
             fails.append(f"stderr lacks {msg!r}")
     if "Bad file descriptor" in err:
         fails.append("a socket closed by a discarded line must stay open")
+    master, slave = pty.openpty()
+    r = subprocess.run(
+        ["./slap", "--profile"], stdin=slave, capture_output=True, text=True, timeout=10
+    )
+    os.close(slave)
+    os.close(master)
+    if r.returncode != 1 or "expected a program on stdin" not in r.stderr:
+        fails.append(f"--profile on a terminal: exit {r.returncode}, {r.stderr!r}")
     return not fails, "\n".join(fails) + "\nstdout: " + out[-600:] + "\nstderr: " + err[
         -1500:
     ]
@@ -837,6 +847,26 @@ def steps(slow):
             ),
             "errors": ("python3 tests/run_errors.py", None),
             "steady memory": (steady, None),
+            "chip8 refuses a full call stack, an empty one and a ROM too large": (
+                " && ".join(
+                    f'out=$({{ cat examples/chip8.slap; echo "{p}"; }} | ./slap 2>&1 >/dev/null); test $? -eq 1 && grep -qF "{m}" <<<"$out"'
+                    for p, m in [
+                        (
+                            "blank 34 0 op2! 17 (cycle) repeat drop",
+                            "chip8: 2NNN with a full call stack",
+                        ),
+                        (
+                            "blank 0 238 op2! cycle drop",
+                            "chip8: 00EE with an empty call stack",
+                        ),
+                        (
+                            "blank [] 3585 (7 push) repeat 512 load-at drop",
+                            "chip8: the bytes to load pass the end of memory, address 4096",
+                        ),
+                    ]
+                ),
+                None,
+            ),
             "write replaces a file whole": (write_replaces, None),
             "shell": (shell, None),
             "profile": (profile, None),
@@ -1227,6 +1257,17 @@ def steps(slow):
             "test-frame 2 eq (32 test-keydown) () if test-frame 14 eq (dup 'shown at len print) () if",
             lambda o: "clock-selftest-ok" in o and o.split()[-1] == "3",
         ),
+        # typed text reaches the preview with its shift applied
+        "fonts": (
+            "test-frame 2 eq (97 test-keydown \"A!\" test-text dup 'txt at 43 drop-n print) () if",
+            lambda o: o.split() == ['"A!"'],
+        ),
+        # Left does not start a game that heads right, and up then left before a step keeps up
+        "snake": (
+            "test-frame 1 eq (1073741904 test-keydown dup 'state at print"
+            " 1073741906 test-keydown 1073741904 test-keydown dup 'dir at print) () if",
+            lambda o: o.split() == ["0", "0"],
+        ),
         "life": (LIFE_PROBE, lambda o: o.split() == LIFE_OUT),
         "flock": (FLOCK_PROBE, lambda o: o.split() == FLOCK_OUT),
     }
@@ -1313,6 +1354,11 @@ def push():
         if r.stdout.rstrip().endswith("4100 items")
         else 0.0
     )
+    if not r.stdout.rstrip().endswith("4100 items"):
+        print(
+            f"pre-push: feed: expected output that ends '4100 items', got exit {r.returncode}, stdout tail {r.stdout[-200:]!r}, stderr {r.stderr[-500:]!r}",
+            file=sys.stderr,
+        )
     # Five minutes of 44.1 kHz 24-bit stereo, the widest WAV under ~/Music, through wav.slap.
     wav = os.path.join(SCRATCH, "5min.wav")
     n = 44100 * 300 * 6
@@ -1344,14 +1390,13 @@ def push():
         ["./slap"], input=src, capture_output=True, text=True, timeout=60
     )
     os.remove(wav)
+    ok = r.returncode == 0 and r.stdout.split() == [str(44100 * 300 * 4)]
     score["wav-decode decodes 5 minutes of 24-bit stereo in under 5 s of CPU."] = (
-        5 / (harness.child_cpu() - cpu)
-        if r.returncode == 0 and r.stdout.split() == [str(44100 * 300 * 4)]
-        else 0.0
+        5 / (harness.child_cpu() - cpu) if ok else 0.0
     )
-    if r.returncode:
+    if not ok:
         print(
-            f"pre-push: wav-decode: exit {r.returncode}: {r.stderr[-500:]}",
+            f"pre-push: wav-decode: expected {44100 * 300 * 4}, got exit {r.returncode}, stdout tail {r.stdout[-200:]!r}, stderr {r.stderr[-500:]!r}",
             file=sys.stderr,
         )
     # The audio app decodes a chunk on a display tick while the speakers play, so flac.slap and

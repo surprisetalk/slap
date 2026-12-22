@@ -445,9 +445,8 @@
 --
 -- Assembled by hand from the uxntal below; the trailing hex column is the
 -- address of each row, and the three `;label` operands (a0 01 3e, a0 01 b2,
--- a0 01 ba) must match the @label offsets noted beside them. `len 194` and the
--- two spot-byte checks in the self-test catch a transcription slip, and the
--- self-test then boots it for real and asserts what it drew.
+-- a0 01 ba) must match the @label offsets noted beside them. The self-test
+-- boots it and asserts what it drew.
 --
 --   |0100 @reset                                              -- 0100
 --       #0ff0 .System/r  DEO2    ( four distinct luminances )

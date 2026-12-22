@@ -179,12 +179,7 @@ args len 1 gt (args 1 get must) ("examples/wiki-pages") if 'DIR let
  } case) 'parse-request let
 
 -- accumulate one request: until headers + declared body arrive, peer closes, or 12k cap
-([]
- (swap 4096 tcp-recv {'ok () 'no ('rr let "recv failed: " rr cat log [])} case 'ch let
-  swap ch cat
-  dup req-complete not
-  ch len 0 gt and
-  over len REQ-CAP lt and) () while) 'recv-http let
+("wiki" REQ-CAP (req-complete) recv-until) 'recv-http let
 
 ('rbody let 'rextra let 'rcode let
  "HTTP/1.0 " rcode 200 eq ("200 OK") (rcode 303 eq ("303 See Other") (rcode 404 eq ("404 Not Found") (rcode 405 eq ("405 Method Not Allowed") (rcode 413 eq ("413 Content Too Large") (rcode 400 eq ("400 Bad Request") (rcode 500 eq ("500 Internal Server Error") ("wiki: no status line for code " rcode int-str cat fail) if) if) if) if) if) if) if cat crlf cat
@@ -217,7 +212,7 @@ args len 1 gt (args 1 get must) ("examples/wiki-pages") if 'DIR let
                   ctype "Location: /" cat rpn cat crlf cat
                   "<p>saved: <a href='/" rpn cat "'>" cat rpn cat "</a></p>" cat "saved" swap layout)
              'no (rpn page-path "Cannot save page " rpn cat server-error)} case
-         ) (413 ctype "<p>Too large: pages are capped at 2000 characters in this demo.</p>" "Too Large" swap layout) if
+         ) (413 ctype "<p>Too large: pages are capped at 2000 bytes in this demo.</p>" "Too Large" swap layout) if
        ) (400 ctype "<p>Expected a form field named 'content'.</p>" "Bad Request" swap layout) if
      ) (bad-name) if
    ) (405 ctype "<p>Method not allowed.</p>" "Not Allowed" swap layout) if

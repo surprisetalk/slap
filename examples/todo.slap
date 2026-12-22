@@ -103,7 +103,7 @@ TEXTS2 len 0 eq (
 ) (
   0 TEXTS2 len range ('i let
     i 1 plus int-str ". " cat
-    DONES2 i get must ("[x] ") ("[ ] ") if cat
-    TEXTS2 i get must cat say
+    i 'DONES2 nth must ("[x] ") ("[ ] ") if cat
+    i 'TEXTS2 nth must cat say
   i) each drop
 ) if

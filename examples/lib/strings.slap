@@ -38,6 +38,14 @@
                     (an ": accept failed 100 times in a row; the last: " cat ae cat fail) if
           nf 1)} case) () while
  drop) 'accept-loop let
+-- recv-until: (sock name cap (buf -- done) -- sock bytes).  Reads until done, a
+-- hang-up or cap bytes. A recv error ends it like a hang-up, and the log says why.
+('dn let 'cp let 'nm let
+ [] (swap 4096 tcp-recv {'ok () 'no ('rr let nm "recv failed: " rr cat log-line [])} case 'ch let
+  swap ch cat
+  dup dn apply not
+  ch len 0 gt and
+  over len cp lt and) () while) 'recv-until let
 -- is-missing: (msg path -- int).  1 when read, write or ls failed with msg
 -- because path names no file: no such file, a file where a directory should
 -- be, or a name too long to exist.

@@ -105,10 +105,6 @@ args len 1 gt (args 1 get must) (".") if 'ROOT let
         200 "text/html; charset=utf-8"
         -- `sort` takes only an int list, so a list of names
         -- cannot be sorted here. Entries come out in whatever order ls gives.
-        -- `en`, not `e`: the prelude binds `e` to 2.718..., and a fold body
-        -- that shadows it hands `esc` a float somewhere down the call chain
-        -- instead of a name. It fails as "fold: expected list, got ?" inside
-        -- esc, nowhere near here.
         "<ul>" entries
           [] ('en let "<li><a href=\"" cat base esc cat en esc cat "\">" cat
                         en esc cat "</a></li>" cat) fold
@@ -143,12 +139,7 @@ args len 1 gt (args 1 get must) (".") if 'ROOT let
 -- is closed after the 405 either way.
 ('rr let rr crlf crlf cat str-find {'ok (drop 1) 'no (drop 0)} case) 'req-complete let
 
-([]
- (swap 4096 tcp-recv {'ok () 'no ('rr let "recv failed: " rr cat log [])} case 'ch let
-  swap ch cat
-  dup req-complete not
-  ch len 0 gt and
-  over len REQ-CAP lt and) () while) 'recv-http let
+("serve" REQ-CAP (req-complete) recv-until) 'recv-http let
 
 -- (request -- [method path] ok | message no). The pair goes in a list because
 -- `ok` tags exactly one value; tagging them separately would leave the method

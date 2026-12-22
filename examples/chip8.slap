@@ -35,6 +35,7 @@
 
 -- write a byte list into memory starting at addr; nth reads the source zero-copy
 ('la let 'lbytes let lbytes len 'lblen let
+ la lblen plus 4096 gt ("chip8: the bytes to load pass the end of memory, address 4096" fail) () if
  0 (dup lblen lt) ('bi let la bi plus bi 'lbytes nth must set must bi 1 plus) while drop) 'load-at let
 
 -- ===== one instruction =====
@@ -58,6 +59,7 @@
    ) (
    nn 238 eq (
      SP-I peek must 1 sub 'rsp let
+     rsp 0 lt ("chip8: 00EE with an empty call stack" fail) () if
      SP-I rsp set must
      STK-I rsp plus peek must 'ret let
      PC-I ret set must
@@ -66,6 +68,7 @@
  hi 1 eq ( PC-I nnn set must ) (
  hi 2 eq (
    SP-I peek must 'csp let
+   csp 15 gt ("chip8: 2NNN with a full call stack, 16 calls deep" fail) () if
    STK-I csp plus pc 2 plus set must
    SP-I csp 1 plus set must
    PC-I nnn set must

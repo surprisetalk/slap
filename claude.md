@@ -17,7 +17,7 @@ A plain run type-checks first too, so `--check` before a run is redundant. A pla
 
 ```bash
 make test             # tests/suite.py: every check in parallel; fails past 10 s; builds slap-sdl where SDL2 is installed
-make test-slow        # the Euler problems in SLOW_EULER (tests/suite.py)
+make test-slow        # the Euler problems in SLOW_EULER and the TCP timeout tests (tests/suite.py)
 .githooks/pre-push    # suite.py push: CPU budgets and real-time audio fail it; network checks go to .status.json
 make status           # reads .status.json only; red when it graded a commit other than origin/main
 ```

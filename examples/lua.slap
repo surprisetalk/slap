@@ -519,7 +519,9 @@ tix len 1 sub 'SELF-TOK let  tix len 2 sub 'PRINT-TOK let
  cu 0 ge (ct 1 plus UNARY-PREC cd 1 plus cc _cexp 'cut let cu 0 ct _tl _cins cat cut) (ct cd cc _cprimary) if
  (dup _tk 'BIN nth must 'cb let cb 0 gt cb 16 div 15 band cl gt and)
  ('bt let bt _tk 'BIN nth must 'bb let bb 256 div 'bo let bb 15 band 'br let
-  bt 1 plus br cd 1 plus cc _cexp 'rt let 'rc let
+  bt 1 plus br cd 1 plus cc _cexp 'rt let 'rc0 let
+  -- `and` and `or` give one value: the no-op jump keeps _clastcall from widening a call on the right.
+  bo O-JFK eq bo O-JTK eq or (rc0 _clastcall) (0) if (rc0 O-JMP 0 bt _tl _cins cat) (rc0) if 'rc let
   bo O-JFK eq bo O-JTK eq or (bo rc len bt _tl _cins cat rc cat) (rc cat bo 0 bt _tl _cins cat) if rt) while) '_cexp let
 
 -- _ctable: (t depth ctx -- code t').  t is at `{`.  NEWT, then a SETTK per

@@ -45,7 +45,7 @@ FRAMES = 60
 
 # name, width, height, pixels allowed to differ, motion.
 # The pixel allowance is 0 everywhere but piano, which draws an audio level
-# meter -- uxn.slap has no Audio device (slap has no audio primitive), so those
+# meter -- uxn.slap does not model the Audio device, so those
 # 22 pixels sit at the wrong level. Raise a number here only with an explanation
 # of what is missing.
 #

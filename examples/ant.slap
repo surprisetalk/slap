@@ -33,7 +33,7 @@
   ay W mul ax plus B plus 'i let
   i peek must 'cell let
 
-  -- turn: white(0)->right, black(1)->left
+  -- turn: black(0)->right, white(1)->left
   cell 0 eq
     (dir 1 plus 4 mod)
     (dir 3 plus 4 mod)

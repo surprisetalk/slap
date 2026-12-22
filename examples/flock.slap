@@ -60,7 +60,7 @@
 
 -- Update one boid
 (
-  'frame let 'i let 'st let
+  'i let 'st let
   st 'xs at 'xsv let  st 'ys at 'ysv let
   st 'vxs at 'vxsv let  st 'vys at 'vysv let
   xsv i get must 'xi let  ysv i get must 'yi let
@@ -121,10 +121,10 @@
 ) 'update-one-boid let
 
 (
-  'frame let 'i let 'st let
+  'i let 'st let
   i N lt (
-    st i frame update-one-boid
-    i 1 plus frame update-boids-loop
+    st i update-one-boid
+    i 1 plus update-boids-loop
   ) (st) if
 ) 'update-boids-loop let
 
@@ -165,7 +165,7 @@
   dup 'frame at 'fr let
 
   fr update-predator
-  0 fr update-boids-loop
+  0 update-boids-loop
 ) 'tick on
 
 -- Draw diamond outline

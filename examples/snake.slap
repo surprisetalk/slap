@@ -36,7 +36,7 @@
   [] hx 2 ge (head 2 sub push) () if
      hx 1 ge (head 1 sub push) () if
      head push 'snk let
-  {'w wd 'cols cs 'rows rs 'frame fr 'state 0 'death-at 0 'snake snk 'dir 1 'food cs rs mul random}
+  {'w wd 'cols cs 'rows rs 'frame fr 'state 0 'death-at 0 'snake snk 'dir 1 'moved 1 'food cs rs mul random}
 ) 'reset let
 
 -- State record on stack: the board is the canvas in 20px cells
@@ -52,18 +52,11 @@
   reset
 ) 'resize on
 
+-- An arrow turns the snake, or starts a new game, unless it points back along the last step.
 (
   key-dir 'kd let
-  kd -1 neq (
-    dup 'state at 0 eq (
-      kd 'dir into (drop 1) 'state edit
-    ) (
-      dup 'state at 1 eq (
-        kd over 'dir at sub abs 2 neq (
-          kd 'dir into
-        ) () if
-      ) () if
-    ) if
+  dup 'state at 2 lt kd -1 neq and  over 'moved at kd sub abs 2 neq and (
+    kd 'dir into (drop 1) 'state edit
   ) () if
 ) 'keydown on
 
@@ -85,6 +78,7 @@
                 hx 1 sub hy
       ) if) if) if
       'ny let 'nx let
+      dr 'moved into
 
       nx 0 lt nx cs ge or ny 0 lt or ny rs ge or (
         frm 'death-at into (drop 2) 'state edit

@@ -197,15 +197,15 @@ CART_DIFFS = {path: slap(path, frames(path)) for path in CARTS_P8 + CARTS_TIC}
 TIC_RUNS = [slap(write("tic-" + name.replace(" ", "-") + ".lua", "-- title: t\n-- script: lua\n" + text + "\n"), "1") for name, text, _ in TIC_ERRORS]
 TIC_RAM_RUN = slap(write("tic-ram.lua", "-- script: lua\nfunction TIC() poke(16320, 7) trace(peek(16320)) trace(peek(16321)) trace(time()) end\n"), "3")
 # The SDL shell, headless: a held left arrow reaches btn(0), and the view the
-# render body draws holds the cart's screen.
+# render body draws holds the cart's screen and the shades its screen palette picks.
 if os.path.exists("./slap-sdl"):
     driver = (
         "('tf let tf 2 eq (1073741904 1 key!) () if"
-        " tf 5 eq (dup 'screen at dup 0 get must print 1 get must print \"test-done\" fail) () if) 'tick on show\n"
+        " tf 5 eq (dup 'screen at dup 0 get must print 1 get must print dup 'shades at 0 get must print \"test-done\" fail) () if) 'tick on show\n"
     )
     sdl = open("examples/lua-sdl.slap").read()
     sdl = sdl[: sdl.rindex(") show")] + ") 'render let\n"
-    btn = write("btn.p8", HEAD + "__lua__\nfunction _draw() cls(1) if btn(0) then pset(0, 0, 8) end end\n")
+    btn = write("btn.p8", HEAD + "__lua__\nfunction _draw() pal(0, 7, 1) cls(1) if btn(0) then pset(0, 0, 8) end end\n")
     SDL_RUN = slap("--headless", btn, cmd="./slap-sdl", input=SRC + sdl.encode() + b"(render)" + driver.encode())
 NEED_CART_RUN = slap(write("frames-need-a-cart.lua", "print(1)"), "3")
 NO_ARG_RUN = slap()
@@ -282,7 +282,7 @@ check("tic80 palette in RAM", r.returncode == 0 and r.stdout.split(b"\n")[:6] ==
 
 if os.path.exists("./slap-sdl"):
     r = SDL_RUN.result()
-    check("lua-sdl headless", r.returncode == 1 and r.stdout == b"8\n1\n" and b"test-done" in r.stderr, f"exit {r.returncode} {r.stdout!r}\n{r.stderr.decode()[-600:]}")
+    check("lua-sdl headless", r.returncode == 1 and r.stdout == b"8\n1\n3\n" and b"test-done" in r.stderr, f"exit {r.returncode} {r.stdout!r}\n{r.stderr.decode()[-600:]}")
 
 r = NEED_CART_RUN.result()
 check("frames need a cart", r.returncode == 1 and b"lua: a frame count needs a .p8 cart" in r.stderr, r.stderr.decode()[-600:])

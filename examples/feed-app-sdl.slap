@@ -20,7 +20,7 @@ args 0 get must 'STATE let
 ('ws-ids let STATE ws-ids state-encode write {'ok (drop) 'no ("feed: " swap cat fail)} case) 'write-state let
 STATE read {
   'ok (state-decode {'ok () 'no ("feed: " STATE cat ": " cat swap cat ". Delete it to start over." cat fail)} case)
-  'no ('se let se "No such file or directory" str-find {'ok (drop [] write-state []) 'no (drop "feed: " se cat fail)} case)
+  'no ('se let se STATE is-missing ([] write-state []) ("feed: " se cat fail) if)
 } case 'READ let
 
 args 1 drop-n 2 chunks [] ('fp let

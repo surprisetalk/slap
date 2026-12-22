@@ -1442,6 +1442,8 @@ none () no eq assert
 "-2.0" ok parse-float must drop -2.0 eq assert
 "42.0rest" ok parse-float must "rest" eq assert 42.0 eq assert
 "100" ok parse-float must drop 100.0 eq assert
+"-.5" ok parse-float must drop -0.5 eq assert
+["abc" "-" "." "-.x"] (ok parse-float {'ok (drop drop 0) 'no (nip "parse-float: expected digit" eq)} case) each [1 1 1 1] eq assert
 
 -- combined pipeline: "42=958"
 "42=958" ok parse-int "=" parse-exact parse-int must drop

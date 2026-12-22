@@ -79,7 +79,7 @@
 ('xs let
   [8364 129 8218 402 8222 8230 8224 8225 710 8240 352 8249 338 141 381 143
    144 8216 8217 8220 8221 8226 8211 8212 732 8482 353 8250 339 157 382 376] 'xt let
-  xs 3 take-n [239 187 191] eq (3) (0) if 'xo let
+  xs 3 take-n [239 187 191] eq (3) (0) if (dup 'xs nth {'ok (_x-ws?) 'no (drop 0)} case) (1 plus) while 'xo let
   xs xo drop-n 5 take-n "<?xml" eq  xo 5 plus 'xs nth {'ok (_x-ws?) 'no (drop 0)} case and (
     xs "?>" str-find {'ok ('xe let xs xe take-n lower) 'no (drop "")} case 'xh let
     xh "iso-8859-1" str-find {'ok (drop 1) 'no (drop 0)} case
@@ -202,9 +202,6 @@
 
   -- ========== Document ==========
 
-  -- _xtrivia: (i -- st).  Skips whitespace and comments.
-  (ok 1 (dup) (drop 0 ('xvi let xvi _xws 'xvj let xvj "<!--" _xat (1 xvj 4 plus "-->" _xpast) (0 xvj ok) if) pthen swap) while drop) '_xtrivia let
-
   -- _xdecl: (i -- i' st).  i is just past "<?xml".  Reads version, encoding and standalone, each once, up to ?>.
   -- The encoding may be UTF-8, US-ASCII, ISO-8859-1, latin1 or windows-1252, in any case; _x-1252 has already recoded the last three.  The state under the loop is a mask of the names seen.
   ('xy0 let
@@ -230,12 +227,14 @@
    drop swap drop) '_xdecl let
 
   -- _xmisc: (i -- st).  Skips white space, comments and processing instructions.
-  (ok 1 (dup) (drop 0 ('xvi let xvi _xws 'xvj let xvj "<!--" _xat (1 xvj 4 plus "-->" _xpast) (xvj "<?" _xat (1 xvj 2 plus "?>" _xpast) (0 xvj ok) if) if) pthen swap) while drop) '_xmisc let
+  (ok 1 (dup) (drop 0 ('xvi let xvi _xws 'xvj let xvj "<!--" _xat (1 xvj 4 plus "-->" _xpast) (
+   xvj "<?xml" _xat xvj 5 plus _xc _x-ws? and (0 "xml: the <?xml declaration must come first" xvj _xpos no) (
+   xvj "<?" _xat (1 xvj 2 plus "?>" _xpast) (0 xvj ok) if) if) if) pthen swap) while drop) '_xmisc let
 
-  -- _xprolog: (i -- st).  A byte-order mark, then trivia, <?xml ...?> and <!DOCTYPE ...>, with processing instructions after trivia.
+  -- _xprolog: (i -- st).  A byte-order mark, white space, <?xml ...?> and <!DOCTYPE ...>, with comments and processing instructions after each of the last two.
   ('xp0 let
    xp0 _xc 239 eq xp0 1 plus _xc 187 eq and xp0 2 plus _xc 191 eq and (xp0 3 plus) (xp0) if
-   _xtrivia
+   _xws ok
    ('xp1 let xp1 "<?xml" _xat xp1 5 plus _xc _x-ws? and (xp1 5 plus _xdecl) (xp1 ok) if) then (_xmisc) then
    ('xp2 let xp2 "<!DOCTYPE" _xat (xp2 9 plus ">" _xpast) (xp2 ok) if) then (_xmisc) then) '_xprolog let
 
@@ -563,6 +562,9 @@ rendered "<a id=\"1\"><b>hi &amp; bye</b><c/></a>" eq assert
   [226 128 156 226 130 172 226 128 157] eq assert
 "<?xml version=\"1.0\" encoding=\"Windows-1252\"?><a>" [140 159 129] cat "</a>" cat _xml-parse must 'children at 0 get must node-text
   [197 146 197 184 194 129] eq assert
+-- White space before the declaration does not hide its encoding; anything else before it is refused
+" <?xml version=\"1.0\" encoding=\"latin1\"?><a>" [233] cat "</a>" cat _xml-parse must 'children at 0 get must node-text [195 169] eq assert
+"<!--c--><?xml version=\"1.0\" encoding=\"latin1\"?><a/>" _xml-parse xerr "xml: the <?xml declaration must come first at byte 8" eq assert
 "<?xml version='1.0' encoding='UTF-16'?><a/>" _xml-parse xerr
   "xml: unsupported encoding \"UTF-16\"; expected UTF-8, US-ASCII, ISO-8859-1, latin1 or windows-1252 at byte 30" eq assert
 "<?xml version=\"1.0\" encoding=UTF-8?><a/>" _xml-parse xerr
