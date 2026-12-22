@@ -1051,7 +1051,6 @@ def steps(slow):
                 lambda o: o.split() == ["94208"],
             ),
             # midi-encode stops a program that built a bad record, and the message names the field
-            # TODO: You: accept that midi-encode takes a sysex without its 247; a file that splits a sysex into packets holds one, and midi-stretch died on it.
             "midi-encode names the bad field": (
                 refuses(
                     lib("strings", "midi"),

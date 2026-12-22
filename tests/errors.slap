@@ -4,7 +4,6 @@
 -- `-- EXPECT-LINE: N` and `-- EXPECT-COL: N` pin the reported location.
 -- Code that mentions a parse-* word gets examples/lib/parse.slap prepended.
 -- Run: python3 tests/run_errors.py
--- TODO: You: accept 21 fewer error cases; each repeated the word and the message of a case that stays, so no message lost its last pin.
 
 -- ===== Lexer =====
 

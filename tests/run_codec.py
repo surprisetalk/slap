@@ -30,7 +30,6 @@ def run(src, *argv):
 # ===== banner.slap =====
 
 r = run(BANNER_SRC, "S", FONT)
-# TODO: You: accept that banner.slap has no self-test; it judged the user's font, so two shipped fonts died. These checks read its output.
 r8 = run(BANNER_SRC, "A", "fonts/acorn8-regular.uf1")
 check("banner-inked-space", r8.returncode == 0, r8.stderr[:300])
 check("banner-exit", r.returncode == 0, r.stderr[:300])
