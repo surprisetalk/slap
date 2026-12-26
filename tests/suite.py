@@ -694,10 +694,15 @@ def shell():
             "drop drop 0 40 range print",
             "[" + " ".join(map(str, range(40))) + "]\n(empty)",
         ),
+        # a socket opened and closed on one line is closed at once, or the fds run out
+        ("0 (dup 99 lt) (1 plus 0 tcp-listen must tcp-close) while", "99"),
     ]
     master, slave = pty.openpty()
     p = subprocess.Popen(
-        ["./slap"], stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+        ["bash", "-c", "ulimit -n 64; exec ./slap"],
+        stdin=slave,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
     )
     os.close(slave)
     # the last line ends without a newline: ^D sends it, and a second ^D ends the input

@@ -152,8 +152,9 @@ static jmp_buf *shell_jmp;
 static int dying;
 /* Error reports show at most this many elements per compound and 200 bytes per string; 0 means all. */
 static int print_max;
-/* The sockets the shell's line opened (fd+1) and closed (-(fd+1)). A kept line closes what it closed
-   then; a discarded line closes only what it opened, so each socket on the restored stack stays open. */
+/* The sockets the shell's line opened and still holds (fd+1), and those of earlier lines it closed
+   (-(fd+1)). A kept line closes the second kind and a discarded line the first, so each socket on the
+   restored stack stays open. */
 static int *shell_socks, shell_socks_n, shell_socks_cap;
 static void shell_sock(int ev) {
     if (shell_socks_n == shell_socks_cap) { shell_socks_cap = shell_socks_cap ? 2*shell_socks_cap : 16;
@@ -295,7 +296,8 @@ static void lex(const char *src, int fid) {
           t->tag = is_sym ? TOK_SYM : TOK_WORD; t->as.sym = sym_intern(buf); tok_count++;
         }
     }
-    if (depth) die("line %d: `%c` is never closed", tokens[open_at[depth-1]].line, "([{"[(tokens[open_at[depth-1]].tag-TOK_LPAREN)/2]);
+    if (depth) { Token *o = &tokens[open_at[depth-1]]; current_loc = LOC_PACK(fid, o->line, o->col);
+        die("line %d: `%c` is never closed", o->line, "([{"[(o->tag-TOK_LPAREN)/2]); }
 }
 static inline Value with_tok(Value v, const Token *t) {
     v.loc = LOC_PACK(t->fid, t->line, t->col);
@@ -1774,6 +1776,7 @@ static void ty_range(Token *toks, int i, int end) {
             if (w == S_ON) {
                 int top = ty_find(ty_cur), l = ty[top].kind == K_SCONS ? (int)ty[top].sym - 1 : -1; ty_pop(); int h = ty_pop();
                 if (l < 0) { ty_err(line, "on needs its event written right before it, as in `(…) 'tick on`."); break; }
+                if (ty_unify(ty_new(K_FN, ty_svar(), ty_svar(), 0), h)) { ty_err(line, "on takes a body as its handler: %s.", ty_why); break; }
                 const char *en = sym_name(l);
                 if (strcmp(en, "tick") && strcmp(en, "keydown") && strcmp(en, "keyup") && strcmp(en, "text") && strcmp(en, "mousedown") && strcmp(en, "mouseup") && strcmp(en, "mousemove") && strcmp(en, "resize")) {
                     ty_err(line, "on has no event '%s. The events are 'tick 'keydown 'keyup 'text 'mousedown 'mouseup 'mousemove 'resize.", en); break; }
@@ -3076,11 +3079,10 @@ static char *pop_string_path(const char *who, int *len) {
 }
 /* A failed read, write or ls gives "path: reason" no, with every byte of the path. */
 static void push_path_fail(const char *path, int len, const char *reason) {
-    int rl = (int)strlen(reason);
-    for (int i = 0; i < len; i++) spush(val_int((unsigned char)path[i]));
-    spush(val_int(':')); spush(val_int(' '));
-    for (int i = 0; i < rl; i++) spush(val_int((unsigned char)reason[i]));
-    spush(val_compound(VAL_LIST, len + 2 + rl, len + 3 + rl)); pack_top(); push_no();
+    size_t rl = strlen(reason), n = (size_t)len + 2 + rl;
+    unsigned char *m = xalloc(n, "a path error");
+    memcpy(m, path, (size_t)len); memcpy(m + len, ": ", 2); memcpy(m + len + 2, reason, rl);
+    push_byte_list(m, n); free(m); push_no();
 }
 /* A C string stops at a NUL, so a path with one cannot name a file. */
 static char *pop_path(const char *who, int *len) {
@@ -3162,13 +3164,6 @@ static int midi_held(tsf *f) {
     for (int i = 0; i < f->voiceNum; i++) if (f->voices[i].playingPreset != -1 && f->voices[i].ampenv.segment < TSF_SEGMENT_RELEASE) return 1;
     return 0;
 }
-/* A string value read in place: a packed one is a Bytes slot, an unpacked one a list of int slots. */
-static char *string_at(Value *v, int slots, int *len) {
-    Value h = v[slots-1]; int n = *len = h.tag == VAL_BYTES ? BYTES(h)->len : (int)h.as.compound.len;
-    char *out = malloc((size_t)n + 1); if (!out) die("out of memory copying a %d-byte string", n);
-    if (h.tag == VAL_BYTES) memcpy(out, BYTES(h)->b, (size_t)n); else for (int i = 0; i < n; i++) out[i] = (char)v[i].as.i;
-    out[n] = 0; return out;
-}
 static void midi_clock(char *out, size_t cap, int64_t frame) { int64_t sec = frame / MIDI_RATE; snprintf(out, cap, "%lld:%02lld", (long long)(sec / 60), (long long)(sec % 60)); }
 static void prim_render_midi(Frame *e) {
     (void)e; Value top = speek(); int ps = val_slots(top), plen = (int)top.as.compound.len, pbase = sp - ps;
@@ -3202,7 +3197,8 @@ static void prim_render_midi(Frame *e) {
         ElemRef fo = record_field(rec, r.slots, rl, k_font);
         if (ch < 0 || ch > 15) snprintf(why, sizeof why, "part %d names channel %lld; a channel is 0 to 15", i, (long long)ch);
         else if (font_of[ch]) snprintf(why, sizeof why, "channel %lld is named by two parts", (long long)ch);
-        else { int fl; font_of[ch] = string_at(&rec[fo.base], fo.slots, &fl);
+        else { int fl; stack_room(fo.slots, "render-midi"); deep_copy_values(&stack[sp], &rec[fo.base], fo.slots); sp += fo.slots;
+            font_of[ch] = pop_string_path("render-midi", &fl);
             if ((int)strlen(font_of[ch]) != fl) snprintf(why, sizeof why, "channel %lld's font path contains a NUL byte", (long long)ch); }
     }
     MidiEvent *me = malloc(n ? (size_t)n * sizeof *me : 1); if (!me) die("render-midi: out of memory for %d events", n);
@@ -3555,7 +3551,15 @@ static void prim_tcp_recv(Frame *e) {
     if (n < 0) { push_fail(errno == EAGAIN || errno == EWOULDBLOCK ? "timed out after 30 s" : strerror(errno)); return; }
     push_byte_list(buf, n); push_ok();
 }
-static void prim_tcp_close(Frame *e) { (void)e; int fd=(int)pop_int(); if(shell_jmp){shell_sock(-(fd+1));return;} if(sock_close(fd)) die("tcp-close: closing socket %d failed: %s", fd, strerror(errno)); }
+static void prim_tcp_close(Frame *e) {
+    (void)e; int fd=(int)pop_int();
+    if(shell_jmp){
+        int k=0; while(k<shell_socks_n && shell_socks[k]!=fd+1) k++;
+        if(k==shell_socks_n){shell_sock(-(fd+1));return;}
+        shell_socks[k]=shell_socks[--shell_socks_n];
+    }
+    if(sock_close(fd)) die("tcp-close: closing socket %d failed: %s", fd, strerror(errno));
+}
 static void prim_tcp_listen(Frame *e) {
     (void)e; int64_t port=pop_port("tcp-listen");
     int fd=socket(AF_INET,SOCK_STREAM,0); if(fd<0){push_fail(strerror(errno));return;}

@@ -826,7 +826,10 @@ dict [256] 1 insert drop
 () 'tick on drop
 
 -- EXPECT: `(` is never closed
-(1 2
+-- EXPECT-LINE: 1
+-- EXPECT-COL: 1
+(1
+2 print
 
 -- EXPECT: `)` closes nothing
 1 2)
@@ -1536,6 +1539,12 @@ dict "k" {'a 1} insert dict-entries nip ('value at) each 0 get must 'zzz at
 
 -- EXPECT: 'edit' needs its key written right before it
 'x 'k let  {'x 1} (1 plus) k edit drop
+
+-- EXPECT: render-midi: byte 0 is 376, outside 0-255
+{'division 96 'events []} [{'channel 0 'font [376 46]}] render-midi must drop
+
+-- EXPECT: on takes a body as its handler
+1 box 'tick on
 
 -- EXPECT: on needs its event written right before it, as in `(…) 'tick on`
 (drop) 5 on

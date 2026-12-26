@@ -811,6 +811,8 @@ crlf 1 get must 10 eq assert
 "a\0b" ls {'ok (drop 0) 'no ("a\0b: contains a NUL byte" eq assert 1)} case 1 eq assert
 "/nonexistent-slap-dir/x" read {'ok (drop "") 'no ()} case "/nonexistent-slap-dir/x: No such file or directory" eq assert
 "." read {'ok (drop "") 'no ()} case ".: Is a directory" eq assert
+-- a path as long as the operand stack still gives 'no
+"a" 0 (dup 21 lt) (1 plus (dup cat) dip) while drop read {'ok (drop 0) 'no (len)} case 2097152 gt assert
 "." "x" write {'ok (drop "") 'no ()} case ".: Is a directory" eq assert
 "/nonexistent-slap-dir" ls {'ok (drop "") 'no ()} case "/nonexistent-slap-dir: No such file or directory" eq assert
 "readme.md" ls {'ok (drop "") 'no ()} case "readme.md: Not a directory" eq assert
