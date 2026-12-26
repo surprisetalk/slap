@@ -1,6 +1,6 @@
 -- feed.slap: RSS 2.0 and Atom feed reader. Prints a plain-text digest.
 --
---   cat examples/lib/strings.slap examples/lib/parse.slap examples/lib/xml.slap \
+--   cat examples/lib/strings.slap examples/lib/xml.slap \
 --       examples/lib/rss.slap examples/feed.slap | ./slap [feed.xml]
 --
 -- Default source is examples/feeds/sample.xml. rss-parse normalizes both

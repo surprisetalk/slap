@@ -432,7 +432,8 @@
  (BUDGET-I cell 1 sub 'n let BUDGET-I n cell! step) while) 'run-more let
 
 ('lim let 'a let
- a 0 eq () (PC-I a cell!  RUN-I 1 cell!  lim run-more) if) 'run-at let
+ HALT-I cell 'h let
+ a 0 eq h 0 neq or (BUDGET-I lim cell!) (PC-I a cell!  RUN-I 1 cell!  lim run-more) if) 'run-at let
 
 -- ===== machine construction =====
 ([] STATE-N (0 push) repeat

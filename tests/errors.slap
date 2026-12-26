@@ -1565,6 +1565,9 @@ dict "k" {'a 1} insert dict-entries nip ('value at) each 0 get must 'zzz at
 -- an error inside a literal is the only one: the literal's count is not blamed on a call
 [ drop ] drop
 
+-- EXPECT: as in {'b 2.0}.
+{'a 1} 2.0 'b into
+
 -- EXPECT: as in {'b …}.
 -- the example value is the token before the key only when it is a value, not a call
 {} 1 2 plus 'b into drop

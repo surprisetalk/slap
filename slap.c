@@ -144,7 +144,8 @@ static void print_source_line(FILE *out, int fid, int line, int col) {
     if (len > 200) { from = c0 > 100 ? c0 - 100 : 0; if (from + 200 < len) to = from + 200; else from = len - 200; }
     fprintf(out, "    %4d| ", line); if (from) fprintf(out, "[%zu bytes cut] ", from);
     fwrite(ln + from, 1, to - from, out); if (to < len) fprintf(out, " [%zu bytes cut]", len - to); fputc('\n', out);
-    if (col > 0) { fprintf(out, "          "); if (from) fprintf(out, "[%zu bytes cut] ", from); for (size_t i = from; i + 1 < (size_t)col; i++) fputc(' ', out); fprintf(out, "^^^\n"); }
+    if (col > 0) { fprintf(out, "          "); if (from) fprintf(out, "[%zu bytes cut] ", from); for (size_t i = from; i + 1 < (size_t)col; i++) if (i >= len || (ln[i] & 0xC0) != 0x80) fputc(i < len && ln[i] == '\t' ? '\t' : ' ', out);
+        fprintf(out, "^^^\n"); }
 }
 static uint64_t user_loc;
 /* Set while the shell runs a line: an error discards the line instead of ending the process. */
@@ -1747,7 +1748,7 @@ static void ty_range(Token *toks, int i, int end) {
                     if (row && ty[row].kind == K_RNIL) {
                         char rs[TY_SHOW_MAX], ex[64] = "…"; Token *vt = kt > 0 ? &toks[kt-1] : 0; ty_print_count = 0; ty_show(rs, sizeof rs, rec, 0);
                         if (vt && vt->tag == TOK_INT) snprintf(ex, sizeof ex, "%lld", (long long)vt->as.i);
-                        else if (vt && vt->tag == TOK_FLOAT) snprintf(ex, sizeof ex, "%g", vt->as.f);
+                        else if (vt && vt->tag == TOK_FLOAT) float_text(ex, sizeof ex, vt->as.f);
                         else if (vt && vt->tag == TOK_WORD && tyb_find(vt->as.sym) >= 0 && !tyb[tyb_find(vt->as.sym)].word) snprintf(ex, sizeof ex, "%s", sym_name(vt->as.sym));
                         else if (vt && vt->tag == TOK_SYM) snprintf(ex, sizeof ex, "'%s", sym_name(vt->as.sym));
                         const char *k = sym_name(toks[kt].as.sym);
@@ -1904,7 +1905,7 @@ static int infer_program(Token *table, int table_n, Token *toks, int count, int 
 /* ---- PRIMITIVES ---- */
 /* The aux stack holds what must step aside while code runs: bodies being
    executed, dip's saved value, case's clauses, each/fold's input. It never
-   moves, so a body executes in place from it. eval_body releases whatever a
+   moves, so a body executes in place from it. eval_run releases whatever a
    primitive staged there when that primitive returns. */
 static Value aux[STACK_MAX];
 static int asp = 0;

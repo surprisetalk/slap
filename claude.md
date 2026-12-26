@@ -17,8 +17,8 @@ A plain run type-checks first too, so `--check` before a run is redundant. A pla
 
 ```bash
 make test             # tests/suite.py: every check in parallel; fails past 10 s; builds slap-sdl where SDL2 is installed
-make test-slow        # the Euler problems in SLOW_EULER and the TCP timeout tests (tests/suite.py)
-.githooks/pre-push    # suite.py push: CPU budgets and real-time audio fail it; network checks go to .status.json
+make test-slow        # the TCP timeout tests (tests/suite.py)
+.githooks/pre-push    # suite.py push: CPU budgets, real-time audio and SLOW_EULER fail it; network checks go to .status.json
 make status           # reads .status.json only; red when it graded a commit other than origin/main
 ```
 
@@ -47,7 +47,7 @@ Architecture, the shell and the fallible-operations table are in readme.md under
 
 - A compound is a flat run of `Value`s on the operand stack with its header last. Primitives move runs in place (`memmove`, `swap_blocks`, `replace_run`). Anything that must step aside while code runs goes on the aux stack (`aux_take`). No C buffer may be sized by data: it overflows the C stack with no message.
 - A list whose elements are all ints in 0-255 may be one `VAL_BYTES` slot (`Bytes`: a heap block with one owner, as a dict). String literals, `read`, `tcp-recv`, `push_byte_list`, and `pack_top` (after `[...]`, `each`, `filter`) make one. Every list word takes either form; a word with no packed path calls `unpack_top` or `unpack_under` first. Equal lists may differ in slots, so equality never compares slot counts of lists. A body that holds a string literal has `VF_BYTES`: each pushed copy clones its strings (`clone_bytes_run`), and a staged body frees them (`staged_free_bytes`). A primitive that pops a packed string frees it, so nothing may restore `sp` over it afterwards (`fail` reads its text in place).
-- The aux stack never moves, so bodies execute from it; `eval_body` releases what a primitive staged when the primitive returns.
+- The aux stack never moves, so bodies execute from it; `eval_run` releases what a primitive staged when the primitive returns.
 - The checker refuses a `let` of a visible name, so a frame never binds a name twice: `frame_bind` always appends, and no binding is written while a word runs from it.
 - Deep-copy (never `VCPY`) when a value is duplicated and its source survives (`dup`, `peek`, `nth`, `of`, `lend`): boxes and dicts are heap objects with one owner.
 - A binding that holds a dict owns it (`Binding.heap`): a lookup deep-copies it, and rebinding, trimming or restoring the binding frees it; a closure's child frame takes it over. The checker refuses a binding of a box or socket. Tagging a linear value keeps it linear.

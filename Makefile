@@ -41,7 +41,7 @@ clean:
 # slap-sdl only where SDL2 is installed; without it, the suite's step "slap-sdl builds" fails.
 test: slap $(if $(shell command -v sdl2-config),slap-sdl)
 	@python3 tests/suite.py
-# Euler problems that take seconds each (SLOW_EULER in tests/suite.py), and the TCP timeout tests.
+# The TCP timeout tests.
 test-slow: slap
 	@python3 tests/suite.py slow
 # The network checks that .githooks/pre-push stored, scored so that 1.0 is the minimum pass. It builds nothing.

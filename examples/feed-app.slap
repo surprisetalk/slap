@@ -2,7 +2,7 @@
 -- feed-app-sdl.slap; this file holds no SDL word, so its self-test runs in the
 -- terminal build:
 --
---   cat examples/lib/{strings,parse,http,xml,rss,cbor,icn,ufx,ui}.slap \
+--   cat examples/lib/{strings,http,xml,rss,cbor,icn,ufx,ui}.slap \
 --       examples/feed-app.slap | ./slap --headless
 
 -- ===== items =====

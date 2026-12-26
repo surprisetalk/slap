@@ -26,7 +26,7 @@
     0
     (dup 8 lt) (
       dup 'row let
-      raw base ti 8 mul plus row plus get must
+      base ti 8 mul plus row plus 'raw nth must
       tx ty row plus dc draw-byte
       1 plus
     ) while
@@ -44,7 +44,7 @@
     dup 'si let
     swap 'cx-cur let
     chars si get must 'ch let
-    raw ch get must 'w let
+    ch 'raw nth must 'w let
     w 0 gt (
       raw n ch cx-cur sy dc draw-char
       cx-cur w plus 1 plus
@@ -149,7 +149,7 @@ argv len 0 gt (fpath read must 'before into) () if
     ) (
       rcy-cur th lt (
         body-font FN rch rcx-cur rcy-cur 0 draw-char
-        rcx-cur body-font rch get must plus 1 plus 'rcx-new let
+        rcx-cur rch 'body-font nth must plus 1 plus 'rcx-new let
         rcx-new PAD-X lw plus gt
           (PAD-X rcy-cur LH plus) (rcx-new rcy-cur) if
       ) (rcx-cur rcy-cur) if
@@ -176,7 +176,7 @@ argv len 0 gt (fpath read must 'before into) () if
     ) (
       rcy-cur th lt (
         body-font FN rch rcx-cur rcy-cur 0 draw-char
-        rcx-cur body-font rch get must plus 1 plus 'rcx-new let
+        rcx-cur rch 'body-font nth must plus 1 plus 'rcx-new let
         rcx-new PAD-X lw plus gt
           (PAD-X rcy-cur LH plus) (rcx-new rcy-cur) if
       ) (rcx-cur rcy-cur) if
@@ -210,7 +210,7 @@ argv len 0 gt (fpath read must 'before into) () if
       hch 10 eq (
         PAD-X 'hx into (LH plus) 'hy edit
       ) (
-        body-font hch get must 'hw let
+        hch 'body-font nth must 'hw let
         hw 0 gt (
           (hw plus 1 plus) 'hx edit
           dup 'hx at PAD-X lw plus gt (

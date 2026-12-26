@@ -108,7 +108,7 @@
  x-d 'rate at 'gr let x-d 'ch at 'gc let x-d 'bps at 'gb let x-d 'total at 'gn let x-d 'fz at 'fz let x-d 'bs at 'sk-bs let x-d 'bm at 'sk-bm let
  -- where a scan for zero bits gives up inside the padding
  fz 262144 plus 'fe let
- -- BIAS makes a prediction positive before the shift: shr is logical
+ -- fk makes a prediction positive before the shift: shr is logical
  1 58 shl 'fk let
  -- fv-u: (i k -- n).  k bytes from i, big-endian.
  ('fu-k let 'fu-i let fu-i fu-i fu-k plus range 0 ('fu-j let 8 shl fu-j 'fb nth must bor) fold) 'fv-u let

@@ -10,7 +10,6 @@ import harness
 
 LIBS = [
     "examples/lib/strings.slap",
-    "examples/lib/parse.slap",
     "examples/lib/xml.slap",
     "examples/lib/rss.slap",
 ]

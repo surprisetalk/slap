@@ -33,7 +33,7 @@
    e "link" xd-text _rss-opt ((_rss-nonempty) then) xd-map apply ('lnk let
    e "description" xd-markup _rss-opt apply ('smy let
    e "pubDate" xd-text _rss-opt apply ('pub let
-   e "guid" xd-text _rss-opt apply ('gid let
+   e "guid" xd-text _rss-opt ((_rss-nonempty) then) xd-map apply ('gid let
    {'title ttl 'link lnk 'summary smy 'published pub 'id gid} ok) then) then) then) then) then)) '_rss2-item let
 
 (('e let
@@ -47,12 +47,9 @@
 
 -- RSS 1.0 (RDF): <rdf:RDF> holds <channel> and the <item>s as siblings.  An item has no pubDate or guid.
 (('e let
-   e "channel" ('c let
-     c "title" xd-markup xd-child apply ('ttl let
-     c "link" xd-text xd-child (_rss-nonempty) xd-map apply ('lnk let
-     c "description" xd-markup _rss-opt apply ('dsc let
-     e "item" _rss2-item xd-children apply ('its let
-     {'kind "rss" 'title ttl 'link lnk 'description dsc 'items its} ok) then) then) then) then) xd-child apply)) '_rdf-feed let
+   e "channel" _rss2-channel xd-child apply ('ch let
+   e "item" _rss2-item xd-children apply ('its let
+   ch its 'items into ok) then) then)) '_rdf-feed let
 
 -- ========== Atom ==========
 
@@ -72,7 +69,7 @@
    e _atom-link apply ('lnk let
    e _atom-summary-dec apply ('smy let
    e _atom-published-dec apply ('pub let
-   e "id" xd-text _rss-opt apply ('gid let
+   e "id" xd-text _rss-opt ((_rss-nonempty) then) xd-map apply ('gid let
    {'title ttl 'link lnk 'summary smy 'published pub 'id gid} ok) then) then) then) then) then)) '_atom-entry let
 
 (('e let
@@ -317,6 +314,10 @@ _t-au rss-items 0 get must rss-item-published "2024-03-01" ok eq assert
 -- An empty <summary> or <published> counts as absent, so the fallback still fires
 "<feed><title>F</title><entry><summary/><content>c</content><published> </published><updated>u</updated></entry></feed>" rss-parse must rss-items 0 get must '_t-ae let
 [_t-ae rss-item-summary _t-ae rss-item-published] ["c" ok "u" ok] eq assert
+
+-- an empty guid or id is absent, so a reader can fall back to the link
+["<rss><channel><title>T</title><link>L</link><item><guid/></item></channel></rss>" "<feed><title>T</title><entry><id> </id></entry></feed>"]
+  (rss-parse must rss-items 0 get must rss-item-id none eq) each [1 1] eq assert
 
 -- rss-to-xml: roundtrip via parse → generate → reparse.
 -- Build a feed record by hand and serialize.

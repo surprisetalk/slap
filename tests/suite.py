@@ -8,8 +8,8 @@ import concurrent.futures, glob, hashlib, json, os, random, re, resource, shlex,
 sys.path.insert(0, os.path.dirname(__file__))
 import harness
 
-# Euler problems that take more than 2 s each. They run under `make test-slow`.
-SLOW_EULER = {12, 14, 23, 25, 34, 47}
+# Euler problems that take about a second of CPU each. push() runs them.
+SLOW_EULER = {14, 23, 25, 34, 47}
 TIMEOUT = 60
 SCRATCH = tempfile.mkdtemp(prefix="slap-suite-")
 
@@ -153,7 +153,7 @@ def midi_wav_ok(path):
     )
 
 
-FEED_LIBS = lib("strings", "parse", "http", "xml", "rss", "cbor", "icn", "ufx", "ui")
+FEED_LIBS = lib("strings", "http", "xml", "rss", "cbor", "icn", "ufx", "ui")
 
 
 # Each test file's pcm from the slap decoders, as its length and SHA-256. They were recorded when
@@ -825,10 +825,9 @@ def steps(slow):
     missing = SLOW_EULER - {int(re.sub(r"\D", "", p)) for p in euler_files}
     if missing:
         sys.exit(f"suite: SLOW_EULER names problems with no file: {sorted(missing)}")
-    pick = [p for p in euler_files if (int(re.sub(r"\D", "", p)) in SLOW_EULER) == slow]
-    # The pool starts steps in this order, so the longest single process goes first.
+    pick = [p for p in euler_files if int(re.sub(r"\D", "", p)) not in SLOW_EULER]
     out = {} if slow else {"slap.c compiles with no warnings": (no_warnings, None)}
-    for p in pick:
+    for p in [] if slow else pick:
         e = euler(p)
         if e is None:
             out[p] = (f"echo '{p} has no -- Answer: line' >&2; false", None)
@@ -1125,6 +1124,16 @@ def steps(slow):
                 f"printf '\\0' > {SCRATCH}/brk.rom; out=$(./slap --headless {SCRATCH}/brk.rom 1x < examples/uxn.slap 2>&1); test $? -eq 1 && grep -qF 'uxn: expected a frame count of digits as argument 2, got 1x' <<<\"$out\"",
                 None,
             ),
+            # a tab and a two-byte character before the error: the caret still sits under div
+            "an error's caret sits under its word": (
+                """out=$(printf '\\t"é" drop 1 0 div\\n' | ./slap 2>&1); test $? -eq 1 && grep -qxF "$(printf '          \\t             ^^^')" <<<"$out\"""",
+                None,
+            ),
+            # The ROM sets a screen vector that draws pixel 0,0, then writes System/state: the vector never runs, so INS is 0
+            "uxn stops for good at System/state": (
+                f"printf '\\xa0\\x01\\x0c\\x80\\x20\\x37\\x80\\x01\\x80\\x0f\\x17\\x00\\x80\\x01\\x80\\x2e\\x17\\x00' > {SCRATCH}/halt.rom; ./slap --headless {SCRATCH}/halt.rom 2 < examples/uxn.slap",
+                lambda out: "INS 0\"" in out and out.split('"UXNDUMP"')[1].split()[0].strip('"[')[0] == "0",
+            ),
             # Screen/pixel fills flipped both ways from x = y = 0xffff: the fill ends at the screen's edge
             "uxn clips a flipped fill to the screen": (
                 f"printf '\\xa0\\xff\\xff\\x80\\x28\\x37\\xa0\\xff\\xff\\x80\\x2a\\x37\\x80\\xb1\\x80\\x2e\\x17\\x00' > {SCRATCH}/flip.rom; ulimit -t 5; ./slap --headless {SCRATCH}/flip.rom 1 < examples/uxn.slap",
@@ -1175,7 +1184,7 @@ def steps(slow):
         ("strings", "cbor"),
         ("strings", "midi"),
         ("strings", "http"),
-        ("strings", "parse", "xml", "rss"),
+        ("strings", "xml", "rss"),
     ]:
         out["lib/" + "+".join(combo)] = (f"cat {lib(*combo)} | ./slap", None)
     # Each section of scale.slap, up to a blank line, is its own step, so the sections run in parallel.
@@ -1398,6 +1407,15 @@ def run(name, cmd, ok):
 # status, and only the others decide the exit code.
 def push():
     score = {}
+    # These finish before the first CPU budget starts, so they may share the pool.
+    slow_euler = [f"examples/euler/{n}.slap" for n in sorted(SLOW_EULER)]
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+        for path, _, passed, detail, _ in pool.map(
+            lambda p: run(p, *euler(p)), slow_euler
+        ):
+            score[f"{path} prints its answer."] = float(passed)
+            if not passed:
+                print(f"pre-push: {path}: {detail[-500:]}", file=sys.stderr)
     sdl = (
         HAS_SDL
         and subprocess.run(["make", "-s", "slap-sdl"], capture_output=True).returncode
@@ -1408,7 +1426,7 @@ def push():
         f.write(harness.big_feed(4100))
     assert os.path.getsize(feed) >= 600_000, os.path.getsize(feed)
     src = harness.cat(
-        *lib("strings", "parse", "xml", "rss").split(), "examples/feed.slap"
+        *lib("strings", "xml", "rss").split(), "examples/feed.slap"
     )
     cpu = harness.child_cpu()
     r = subprocess.run(
