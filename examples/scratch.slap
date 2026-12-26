@@ -261,12 +261,11 @@ argv len 0 gt (fpath read must 'before into) () if
       dup 'after at pop must 'mc let 'after into
       (mc push) 'before edit
     ) () if
-  ) (
-    key 32 ge key 127 lt and (
-      (key push) 'before edit do-save
-    ) () if
-  ) if) if) if) if) if
+  ) () if) if) if) if) if
 ) 'keydown on
+
+-- Typed text has shift and the layout applied, which keycodes lack.
+('typed let (typed (dup 32 ge swap 126 le and) filter cat) 'before edit do-save) 'text on
 
 (
   drop

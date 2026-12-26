@@ -1125,6 +1125,20 @@ def steps(slow):
                 f"printf '\\0' > {SCRATCH}/brk.rom; out=$(./slap --headless {SCRATCH}/brk.rom 1x < examples/uxn.slap 2>&1); test $? -eq 1 && grep -qF 'uxn: expected a frame count of digits as argument 2, got 1x' <<<\"$out\"",
                 None,
             ),
+            # Screen/pixel fills flipped both ways from x = y = 0xffff: the fill ends at the screen's edge
+            "uxn clips a flipped fill to the screen": (
+                f"printf '\\xa0\\xff\\xff\\x80\\x28\\x37\\xa0\\xff\\xff\\x80\\x2a\\x37\\x80\\xb1\\x80\\x2e\\x17\\x00' > {SCRATCH}/flip.rom; ulimit -t 5; ./slap --headless {SCRATCH}/flip.rom 1 < examples/uxn.slap",
+                None,
+            ),
+            # 300 a's, a newline, then "hi" with no newline
+            "uxn prints a long console line and an unfinished one": (
+                f"{{ printf '\\x80\\x61\\x80\\x18\\x17%.0s' {{1..300}}; printf '\\x80\\x0a\\x80\\x18\\x17\\x80\\x68\\x80\\x18\\x17\\x80\\x69\\x80\\x18\\x17\\x00'; }} > {SCRATCH}/con.rom; ./slap --headless {SCRATCH}/con.rom 1 < examples/uxn.slap",
+                lambda out: out.split("INS ")[0].count("a") == 300 and '"hi"' in out,
+            ),
+            "uxn refuses a ROM past the end of memory": (
+                f"printf '%65281s' x > {SCRATCH}/long.rom; out=$(./slap --headless {SCRATCH}/long.rom 1 < examples/uxn.slap 2>&1); test $? -eq 1 && grep -qF 'uxn: expected a ROM of at most 65280 bytes' <<<\"$out\"",
+                None,
+            ),
             "utils": ("python3 tests/run_utils.py", None),
             "lua": ("python3 tests/run_lua.py", None),
         }
@@ -1306,6 +1320,10 @@ def steps(slow):
         # typed text reaches the preview with its shift applied
         "fonts": (
             "test-frame 2 eq (97 test-keydown \"A!\" test-text dup 'txt at 43 drop-n print) () if",
+            lambda o: o.split() == ['"A!"'],
+        ),
+        "scratch": (
+            "test-frame 2 eq (97 test-keydown \"A!\" test-text dup 'before at print) () if",
             lambda o: o.split() == ['"A!"'],
         ),
         # Left does not start a game that heads right, and up then left before a step keeps up

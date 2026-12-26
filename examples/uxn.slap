@@ -186,9 +186,9 @@
    -- stops at x-1. Filling through x instead put one extra pixel column and row
    -- on every flipped quadrant.
  ( w 16 band 0 gt (0) (x) if 'x0 let
-   w 16 band 0 gt (x 1 sub) (SCR-W 1 sub) if 'x1 let
+   w 16 band 0 gt (x SCR-W min 1 sub) (SCR-W 1 sub) if 'x1 let
    w 32 band 0 gt (0) (y) if 'y0 let
-   w 32 band 0 gt (y 1 sub) (SCR-H 1 sub) if 'y1 let
+   w 32 band 0 gt (y SCR-H min 1 sub) (SCR-H 1 sub) if 'y1 let
    SY-I y0 cell!
    (SY-I cell y1 le) (
      SX-I x0 cell!
@@ -286,7 +286,7 @@
    SHADE-I i plus sh cell!
    i 1 plus) while drop) 'shades! let
 
--- ===== console: buffer a line, flush on LF =====
+-- ===== console: buffer a line, flush on LF or when the buffer is full =====
 (CON-N-I cell 'n let
  [] 0 (dup n lt) ('i let (CON-B i plus cell) dip swap push i 1 plus) while drop
  print
@@ -295,8 +295,8 @@
 ('w let
  w 10 eq
  ( con-flush )
- ( CON-N-I cell 'n let
-   n 255 lt ( CON-B n plus w cell!  CON-N-I n 1 plus cell! ) () if ) if) 'con-put let
+ ( CON-N-I cell 256 eq (con-flush) () if
+   CON-N-I cell 'n let  CON-B n plus w cell!  CON-N-I n 1 plus cell! ) if) 'con-put let
 
 -- ===== device i/o =====
 
@@ -439,6 +439,7 @@
  DX0-I SCR-W cell!  DY0-I SCR-H cell!  DX1-I -1 cell!  DY1-I -1 cell!) 'blank let
 
 ('bs let bs len 'n let
+ n 65280 gt ("uxn: expected a ROM of at most 65280 bytes, got a longer one" fail) () if
  0 (dup n lt) ('i let 256 i plus i 'bs nth must mwr i 1 plus) while drop) 'load-rom let
 
 -- ===== demo ROM: an 8x8 blob you steer with the arrow keys =====
@@ -795,6 +796,7 @@ isheadless args len 0 gt and (
   ('n let n 0 eq ([] 48 push)
      ([] n (dup 0 gt) ('m let m 10 mod 48 plus push m 10 div) while drop reverse)
    if) 'dstr let
+  CON-N-I cell 0 gt (con-flush) () if
   "INS " INS-N dstr cat print
   8 dev2 'PR let  10 dev2 'PG let  12 dev2 'PB let
   "PAL " 0 (dup 4 lt) ('i let

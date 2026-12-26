@@ -38,8 +38,9 @@
 ('fc let fc 'at at 'fc-at let fc 'top at 'fc-top let fc 'h at LH div 1 max 'fc-rows let
  fc fc-at fc-top lt (fc-at) (fc-at fc-top fc-rows plus ge (fc-at fc-rows sub 1 plus) (fc-top) if) if 'top into) 'follow let
 
--- relines: (m item -- m).  Wrap the item's summary to the window.
-('rl-it let 'rl-m let rl-m rl-it 'summary at rl-m 'w at 16 sub wrap-text 'lines into) 'relines let
+-- relines: (m item -- m).  Wrap the item's summary to the window, and keep 'scroll on a line.
+('rl-it let 'rl-m let rl-m rl-it 'summary at rl-m 'w at 16 sub wrap-text 'lines into
+ dup 'scroll at over 'lines at len 1 sub min 0 max 'scroll into) 'relines let
 
 -- open: (m item ids -- m).  Show the item, and mark it read, with every other
 -- item that has its id.
@@ -91,6 +92,9 @@ isheadless (
   -- scrolling an item stops at its last line
   st-m1 'lines at len 'st-nl let
   0 st-nl 5 plus range st-m1 (drop 106 feed-key) fold 'scroll at st-nl 1 sub eq assert
+  -- a wider window needs fewer lines, and the scroll follows
+  st-m1 100 'w into st-items 1 get must relines dup 'lines at len 1 sub 'scroll into 100000 'w into st-items 1 get must relines
+  dup 'scroll at swap 'lines at len lt assert
   -- opening item 0 adds its id and marks every item with that id
   [st-id0 st-id1 st-id0] [] st-id1 push feed-model 640 'w into 480 'h into st-items 0 get must [st-id0 st-id1 st-id0] open 'st-m2 let
   st-m2 'read at [] st-id1 push st-id0 push eq assert

@@ -57,6 +57,7 @@ RESP len 0 eq ("fetch: " HOST cat " closed the connection without replying" cat 
 
 RESP parse-http {'ok () 'no ('pe let
   "fetch: " HOST cat ":" cat PORT-S cat PATH cat " did not send an HTTP response: " cat pe cat fail)} case 'R let
+R hg-whole {'ok (drop) 'no ('we let "fetch: " we cat fail)} case
 R 'status at 'STATUS let
 R 'headers at 'HEADERS let
 R 'body at 'BODY let

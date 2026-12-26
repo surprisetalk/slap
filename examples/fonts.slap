@@ -191,7 +191,7 @@ fnames len 'nf let
   -- Separator
   PW 2 plus cur-y ph plus 8 plus pw 1 1 fill-rect
 
-  -- Glyph grid: fixed cell len, 16 columns
+  -- Glyph grid: fixed cell size, 16 columns
   pn 8 mul 2 plus 'gw let
   16 'cols let
   cur-y ph plus 16 plus 'gy0 let
