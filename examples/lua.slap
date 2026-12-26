@@ -301,7 +301,7 @@ FRAMES 0 lt FRAMES 32767 gt or ("lua: the frame count must be 1 to 5 digits up t
  "function lshr(a, n) return __num(a) >>> __num(n) end"
  "function rotl(a, n) return __num(a) <<> __num(n) end"
  "function rotr(a, n) return __num(a) >>< __num(n) end"
- "function count(c) local cnt, max = 0, #c for i = 1, max do if (c[i] != nil) cnt += 1 end return cnt end"
+ "function count(c, v) local cnt, max = 0, #c for i = 1, max do if (v == nil and c[i] != nil or v != nil and c[i] == v) cnt += 1 end return cnt end"
  "function add(c, x, i) if c != nil then i = i and mid(1, i \\ 1, #c + 1) or #c + 1"
  "  for j = #c, i, -1 do c[j + 1] = c[j] end c[i] = x return x end end"
  "function del(c, v) if c != nil then local max = #c for i = 1, max do if c[i] == v then"
@@ -1371,8 +1371,7 @@ DPAL-B 16 plus 'TPAL-B let  TPAL-B 48 plus 'TSIDE-B let
 
 -- _p8str: (v -- bytes).  tostr's text for one value.
 ('tv let tv 7 band 'tt let
- tt 0 eq ("[nil]") (tt 1 eq (tv 9 eq ("true") ("false") if) (tt 2 eq (tv _raw _numstr) (tt 3 eq (tv _sbytes) (
-   "[" tv _tname cat "]" cat) if) if) if) if) '_p8str let
+ tt 0 eq ("[nil]") (tt 4 lt (tv _tostr) ("[" tv _tname cat "]" cat) if) if) '_p8str let
 ('h4 let [] h4 12 shr 15 band push h4 8 shr 15 band push h4 4 shr 15 band push h4 15 band push ("0123456789abcdef" swap get must) each) '_hex4 let
 -- _sbtn: (i -- held frames)
 ('bi let BTNH-B bi plus 'ba let ba mget) '_sbtn let
@@ -1487,7 +1486,7 @@ DPAL-B 16 plus 'TPAL-B let  TPAL-B 48 plus 'TSIDE-B let
      fl 1 eq fl 0 eq or (0) (fl 9 eq (1) (fl _int0) if) if 'flags let
      v _isnum flags 0 gt and (v _raw 4294967295 band 'b let
        flags 3 band 3 eq ("0x" b 16 shr _hex4 cat b 65535 band _hex4 cat) (
-       flags 2 band 2 eq (b 2147483648 plus 4294967295 band 2147483648 sub int-str) (
+       flags 2 band 2 eq (b _wrap int-str) (
          "0x" b 16 shr _hex4 cat "." cat b 65535 band _hex4 cat) if) if) (v _p8str) if) if _snew 'r let nf r _ret1)}
   {'name "tonum" 'body ('nn let 'nf let nf nn 0 _arg 'v let nf nn 1 _ia 'fl let
    v _isnum (nf v _ret1) (v 7 band 1 eq (v 9 eq (65536) (0) if _num 'r let nf r _ret1) (
@@ -1697,7 +1696,7 @@ DPAL-B 16 plus 'TPAL-B let  TPAL-B 48 plus 'TSIDE-B let
    x1 y1 x2 y2 x3 y3 c _tic-tri nf 0 _ret0)}
   -- time() is in milliseconds, 1000/60 a frame, from the first frame; the 16.16 number wraps at 32768 ms.
   {'name "time" 'body ('nn let 'nf let TICK-I mget 1 sub 65536000 mul 60 div _wrap _num 'r let nf r _ret1)}
-  {'name "trace" 'body ('nn let 'nf let nf nn 0 _arg _p8str "\n" cat stdout-write nf 0 _ret0)}
+  {'name "trace" 'body ('nn let 'nf let nf nn 0 _arg _tostr "\n" cat stdout-write nf 0 _ret0)}
   -- No input reaches a cart: every button is up.
   {'name "btn" 'body ('nn let 'nf let nn 0 eq (0 _inum) (1) if 'r let nf r _ret1)}
   {'name "btnp" 'body ('nn let 'nf let nn 0 eq (0 _inum) (1) if 'r let nf r _ret1)}

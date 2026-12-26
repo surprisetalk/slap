@@ -75,6 +75,7 @@ PICO8 = [
     ("sub of a number", "print(sub(12345, 2, 3))", "23\n"),
     ("rotate assignment", "local x = 1 x <<>= 1 x >><= 1 print(x)", "1\n"),
     ("prelude tables", "local t = {} add(t, 1) add(t, 2) add(t, 3, 1) del(t, 2) deli(t) foreach(t, print) print(#t, count(t), mid(5, 1, 3), mid(nil, 2, 1))", "3\n1\t1\t3\t1\n"),
+    ("count of a value", "print(count({1, 2, 2}, 2), count({1, nil, 3}), count({1, false}, false))", "2\t2\t1\n"),
     ("foreach deletes", "local t = {1, 2, 3, 4} foreach(t, function(v) print(v) if v == 2 then del(t, v) end end)", "1\n2\n3\n4\n"),
     ("huge sprite", "spr(0, 0, 0, 2000, 2000) sspr(0, 0, 8, 8, 0, 0, 30000, 30000) print('drawn')", "drawn\n"),
     ("division edges", "print(1 / 0 == 0x7fff.ffff, -1 / 0 == 0x8000.0001, 7 / 2, -7 / 2, tostr(-1 / 3, 1))", "true\ttrue\t3.5\t-3.5\t0xffff.aaab\n"),
@@ -195,7 +196,7 @@ CARTS_P8 = sorted(glob.glob("tests/pico8/*.p8"))
 CARTS_TIC = sorted(glob.glob("tests/tic80/*.lua"))
 CART_DIFFS = {path: slap(path, frames(path)) for path in CARTS_P8 + CARTS_TIC}
 TIC_RUNS = [slap(write("tic-" + name.replace(" ", "-") + ".lua", "-- title: t\n-- script: lua\n" + text + "\n"), "1") for name, text, _ in TIC_ERRORS]
-TIC_RAM_RUN = slap(write("tic-ram.lua", "-- script: lua\nfunction TIC() poke(16320, 7) trace(peek(16320)) trace(peek(16321)) trace(time()) end\n"), "3")
+TIC_RAM_RUN = slap(write("tic-ram.lua", "-- script: lua\nfunction TIC() poke(16320, 7) trace(peek(16320)) trace(peek(16321)) trace(time()) trace(nil) end\n"), "3")
 # The SDL shell, headless: a held left arrow reaches btn(0), and the view the
 # render body draws holds the cart's screen and the shades its screen palette picks.
 if os.path.exists("./slap-sdl"):
@@ -278,7 +279,7 @@ for (name, text, want), r in zip(TIC_ERRORS, TIC_RUNS):
     check(f"tic80 {name}", r.returncode == 1 and want in err, f"exit {r.returncode}\nwant {want!r}\n{err[-600:]}")
 # The palette lives in RAM at 0x3FC0 and a poke changes it; trace prints one line per call.
 r = TIC_RAM_RUN.result()
-check("tic80 palette in RAM", r.returncode == 0 and r.stdout.split(b"\n")[:6] == [b"7", b"28", b"0", b"7", b"28", b"16.6667"], r.stdout[:200] + r.stderr[-600:])
+check("tic80 palette in RAM", r.returncode == 0 and r.stdout.split(b"\n")[:8] == [b"7", b"28", b"0", b"nil", b"7", b"28", b"16.6667", b"nil"], r.stdout[:200] + r.stderr[-600:])
 
 if os.path.exists("./slap-sdl"):
     r = SDL_RUN.result()
