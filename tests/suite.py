@@ -3,7 +3,7 @@
 `make test-slow`, `suite.py push` is `.githooks/pre-push`, and `suite.py status`
 is `make status`."""
 
-import concurrent.futures, glob, hashlib, json, os, random, re, resource, shlex, shutil, socket, subprocess, sys, tempfile, threading, time
+import concurrent.futures, glob, hashlib, json, os, random, re, resource, shlex, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 
 sys.path.insert(0, os.path.dirname(__file__))
 import harness
@@ -1124,6 +1124,11 @@ def steps(slow):
                 """out=$(printf '\\t"é" drop 1 0 div\\n' | ./slap 2>&1); test $? -eq 1 && grep -qxF "$(printf '          \\t             ^^^')" <<<"$out\"""",
                 None,
             ),
+            # a long line is cut to 200 bytes around the error, here between the two bytes of an é: the lines still match
+            "a cut line's caret sits under its word": (
+                """out=$({ printf '"'; printf 'é%.0s' {1..150}; printf '" drop 1 0 div \\n'; } | ./slap 2>&1); test $? -eq 1 && python3 -c 'import sys; l = sys.stdin.buffer.read().decode(errors="replace").splitlines(); i = next(i for i, x in enumerate(l) if "^^^" in x); sys.exit(l[i].index("^^^") != l[i-1].index("div"))' <<<"$out\"""",
+                None,
+            ),
             # The ROM sets a screen vector that draws pixel 0,0, then writes System/state: the vector never runs, so INS is 0
             "uxn stops for good at System/state": (
                 f"printf '\\xa0\\x01\\x0c\\x80\\x20\\x37\\x80\\x01\\x80\\x0f\\x17\\x00\\x80\\x01\\x80\\x2e\\x17\\x00' > {SCRATCH}/halt.rom; ./slap --headless {SCRATCH}/halt.rom 2 < examples/uxn.slap",
@@ -1132,7 +1137,7 @@ def steps(slow):
             # Screen/pixel fills flipped both ways from x = y = 0xffff: the fill ends at the screen's edge
             "uxn clips a flipped fill to the screen": (
                 f"printf '\\xa0\\xff\\xff\\x80\\x28\\x37\\xa0\\xff\\xff\\x80\\x2a\\x37\\x80\\xb1\\x80\\x2e\\x17\\x00' > {SCRATCH}/flip.rom; ulimit -t 5; ./slap --headless {SCRATCH}/flip.rom 1 < examples/uxn.slap",
-                None,
+                lambda out: out.split('"UXNDUMP"')[1].count("1") == 320 * 240,
             ),
             # 300 a's, a newline, then "hi" with no newline
             "uxn prints a long console line and an unfinished one": (
@@ -1384,16 +1389,22 @@ def run(name, cmd, ok):
             passed, detail = False, f"timed out after {e.timeout} s"
         return name, cmd.__name__, passed, detail, time.time() - start
     try:
-        r = subprocess.run(
-            # The timeout kills only bash; the CPU limit ends a ./slap that it leaves spinning.
-            ["bash", "-o", "pipefail", "-c", f"ulimit -t {TIMEOUT}; {cmd}"],
-            capture_output=True,
+        # NOTE: Each step leads its own process group, so a timeout ends every ./slap in it. Alternative:
+        # subprocess.run. It kills only bash and leaves a hung ./slap running; its cost is that here
+        # Ctrl-C does not reach a step, which then runs to its end.
+        p = subprocess.Popen(
+            ["bash", "-o", "pipefail", "-c", cmd],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=TIMEOUT,
+            start_new_session=True,
         )
-        passed = r.returncode == 0 and (ok is None or ok(r.stdout))
-        detail = r.stdout[-2000:] + r.stderr[-4000:]
+        out, err = p.communicate(timeout=TIMEOUT)
+        passed = p.returncode == 0 and (ok is None or ok(out))
+        detail = out[-2000:] + err[-4000:]
     except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.communicate()
         passed, detail = False, f"timed out after {TIMEOUT} s"
     return name, cmd, passed, detail, time.time() - start
 

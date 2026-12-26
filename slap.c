@@ -141,7 +141,8 @@ static void print_source_line(FILE *out, int fid, int line, int col) {
     if (line==0) return;
     if (fid<0||fid>=SRC_MAX||!src_lines[fid]||line<1||line>src_line_count[fid]) { fprintf(out,"    (source unavailable)\n"); return; }
     const char *ln = src_lines[fid][line - 1]; size_t len = strlen(ln), from = 0, to = len, c0 = col > 0 ? (size_t)col - 1 : 0;
-    if (len > 200) { from = c0 > 100 ? c0 - 100 : 0; if (from + 200 < len) to = from + 200; else from = len - 200; }
+    if (len > 200) { from = c0 > 100 ? c0 - 100 : 0; if (from + 200 < len) to = from + 200; else from = len - 200;
+        while (from < len && (ln[from] & 0xC0) == 0x80) from++; }
     fprintf(out, "    %4d| ", line); if (from) fprintf(out, "[%zu bytes cut] ", from);
     fwrite(ln + from, 1, to - from, out); if (to < len) fprintf(out, " [%zu bytes cut]", len - to); fputc('\n', out);
     if (col > 0) { fprintf(out, "          "); if (from) fprintf(out, "[%zu bytes cut] ", from); for (size_t i = from; i + 1 < (size_t)col; i++) if (i >= len || (ln[i] & 0xC0) != 0x80) fputc(i < len && ln[i] == '\t' ? '\t' : ' ', out);
@@ -1777,10 +1778,10 @@ static void ty_range(Token *toks, int i, int end) {
             if (w == S_ON) {
                 int top = ty_find(ty_cur), l = ty[top].kind == K_SCONS ? (int)ty[top].sym - 1 : -1; ty_pop(); int h = ty_pop();
                 if (l < 0) { ty_err(line, "on needs its event written right before it, as in `(…) 'tick on`."); break; }
-                if (ty_unify(ty_new(K_FN, ty_svar(), ty_svar(), 0), h)) { ty_err(line, "on takes a body as its handler: %s.", ty_why); break; }
                 const char *en = sym_name(l);
                 if (strcmp(en, "tick") && strcmp(en, "keydown") && strcmp(en, "keyup") && strcmp(en, "text") && strcmp(en, "mousedown") && strcmp(en, "mouseup") && strcmp(en, "mousemove") && strcmp(en, "resize")) {
                     ty_err(line, "on has no event '%s. The events are 'tick 'keydown 'keyup 'text 'mousedown 'mouseup 'mousemove 'resize.", en); break; }
+                if (ty_unify(ty_new(K_FN, ty_svar(), ty_svar(), 0), h)) { ty_err(line, "on takes a body as its handler: %s.", ty_why); break; }
                 if (ty_body_depth) { ty_err(line, "on registers a handler for the whole program, so it runs at the top level, not inside a body."); break; }
                 if (ty_shown) { ty_err(line, "this handler is registered after show starts the event loop, so it never runs. Register it before show."); break; }
                 if (ty_on_n == MAX_HANDLERS) die("type checker: expected at most %d 'on' handlers, received one more. Merge the handlers for one event into one body.", MAX_HANDLERS);

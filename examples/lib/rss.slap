@@ -36,20 +36,20 @@
    e "guid" xd-text _rss-opt ((_rss-nonempty) then) xd-map apply ('gid let
    {'title ttl 'link lnk 'summary smy 'published pub 'id gid} ok) then) then) then) then) then)) '_rss2-item let
 
-(('e let
+-- _rss-channel: (items-dec -- dec).  The channel's own fields, with the items that items-dec reads.
+('its-dec let ('e let
    e "title" xd-markup xd-child apply ('ttl let
    e "link" xd-text xd-child (_rss-nonempty) xd-map apply ('lnk let
    e "description" xd-markup _rss-opt apply ('dsc let
-   e "item" _rss2-item xd-children apply ('its let
-   {'kind "rss" 'title ttl 'link lnk 'description dsc 'items its} ok) then) then) then) then)) '_rss2-channel let
+   e its-dec apply ('its let
+   {'kind "rss" 'title ttl 'link lnk 'description dsc 'items its} ok) then) then) then) then)) '_rss-channel let
 
-("channel" _rss2-channel xd-child) '_rss2-feed let
+("channel" "item" _rss2-item xd-children _rss-channel xd-child) '_rss2-feed let
 
 -- RSS 1.0 (RDF): <rdf:RDF> holds <channel> and the <item>s as siblings.  An item has no pubDate or guid.
 (('e let
-   e "channel" _rss2-channel xd-child apply ('ch let
    e "item" _rss2-item xd-children apply ('its let
-   ch its 'items into ok) then) then)) '_rdf-feed let
+   e "channel" its xd-succeed _rss-channel xd-child apply) then)) '_rdf-feed let
 
 -- ========== Atom ==========
 
@@ -314,6 +314,9 @@ _t-au rss-items 0 get must rss-item-published "2024-03-01" ok eq assert
 -- An empty <summary> or <published> counts as absent, so the fallback still fires
 "<feed><title>F</title><entry><summary/><content>c</content><published> </published><updated>u</updated></entry></feed>" rss-parse must rss-items 0 get must '_t-ae let
 [_t-ae rss-item-summary _t-ae rss-item-published] ["c" ok "u" ok] eq assert
+
+-- an <item> inside an RDF channel is not RSS 1.0, so it is ignored, readable or not
+"<rdf:RDF><channel><title>T</title><link>L</link><item><link><a>x</a></link></item></channel><item><title>I</title></item></rdf:RDF>" rss-parse must rss-items (rss-item-title) each ["I" ok] eq assert
 
 -- an empty guid or id is absent, so a reader can fall back to the link
 ["<rss><channel><title>T</title><link>L</link><item><guid/></item></channel></rss>" "<feed><title>T</title><entry><id> </id></entry></feed>"]

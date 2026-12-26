@@ -48,11 +48,9 @@
 -- without close_notify, -1 failed with msg. hg-fetch takes the port, for the tests.
 -- A response is a packed string, a byte per byte; 16 MiB bounds what a server can make it hold.
 16777216 'HG-CAP let
--- The body is whole when it matches Content-Length. HTTP/1.0 asked for no chunked body, so
--- Transfer-Encoding is refused rather than handed over as framing. A reply outside 2xx passes as it
--- is, so the caller reports its status rather than its framing.
-('hg-r let hg-r 'body at len int-str 'hg-bl let hg-r 'headers at 'hg-hs let hg-r 'status at 'hg-st let
- hg-st 200 lt hg-st 299 gt or (hg-r ok) (
+-- hg-framed: (response -- response ok | msg no).  The body is whole when it matches Content-Length.
+-- HTTP/1.0 asked for no chunked body, so Transfer-Encoding is refused rather than handed over as framing.
+('hg-r let hg-r 'body at len int-str 'hg-bl let hg-r 'headers at 'hg-hs let
  hg-hs ('key at (dup 32 eq swap 9 eq or) filter len 0 gt) filter len 0 gt
  ("a header name contains a space or a tab, so its meaning is unclear" no)
  (hg-hs ('key at lower "transfer-encoding" eq) filter len 0 gt
@@ -60,7 +58,9 @@
   -- every Content-Length must be the body's length in plain digits; two that disagree are refused too
   (hg-hs ('key at lower "content-length" eq) filter ('value at hg-bl eq not) filter
     dup len 0 eq (drop hg-r ok) (0 get must 'value at 'hg-cl let
-      "Content-Length is \"" hg-cl cat "\", which does not name the body's " cat hg-bl cat " bytes" cat no) if) if) if) if) 'hg-whole let
+      "Content-Length is \"" hg-cl cat "\", which does not name the body's " cat hg-bl cat " bytes" cat no) if) if) if) 'hg-framed let
+-- A reply outside 2xx passes as it is, so https-get's caller reports its status rather than its framing.
+(dup 'status at dup 200 lt swap 299 gt or (ok) (hg-framed) if) 'hg-whole let
 -- hg-mark: (response code -- response ok).  Add 'whole: an end with close_notify (code 0) vouches for the
 -- body, and so does a Content-Length that every such header gives right: hg-whole lets a wrong one through
 -- outside 2xx. Each lookup copies one field at a time.

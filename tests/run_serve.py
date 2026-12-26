@@ -247,21 +247,22 @@ with tempfile.TemporaryDirectory() as d:
         took = time.monotonic() - t0
         check("fetch-closes", r.returncode == 0 and r.stdout == b"ok" and took < 5,
               f"fetch must send Connection: close; it took {took:.1f} s")
-        # a body shorter than its Content-Length is an error, not a short page
-        cut = socket.socket(); cut.bind(("127.0.0.1", 0)); cut.listen(1)
-        def cut_off():
-            c, _ = cut.accept()
-            c.recv(65536)
-            c.sendall(b"HTTP/1.0 200 OK\r\nContent-Length: 100\r\n\r\ncut off")
-            c.close()
-        threading.Thread(target=cut_off, daemon=True).start()
-        r = subprocess.run(
-            ["./slap", "127.0.0.1", str(cut.getsockname()[1]), "/"],
-            input=FETCH_SRC.encode(), capture_output=True, timeout=20,
-        )
-        cut.close()
-        check("fetch-cut-body", r.returncode == 1 and r.stdout == b"" and b"does not name the body's 7 bytes" in r.stderr,
-              f"exit {r.returncode} {r.stdout!r} {r.stderr[-300:]!r}")
+        # a body shorter than its Content-Length is an error whatever the status, not a short page
+        for status in [b"200 OK", b"404 Not Found"]:
+            cut = socket.socket(); cut.bind(("127.0.0.1", 0)); cut.listen(1)
+            def cut_off():
+                c, _ = cut.accept()
+                c.recv(65536)
+                c.sendall(b"HTTP/1.0 " + status + b"\r\nContent-Length: 100\r\n\r\ncut off")
+                c.close()
+            threading.Thread(target=cut_off, daemon=True).start()
+            r = subprocess.run(
+                ["./slap", "127.0.0.1", str(cut.getsockname()[1]), "/"],
+                input=FETCH_SRC.encode(), capture_output=True, timeout=20,
+            )
+            cut.close()
+            check("fetch-cut-body", r.returncode == 1 and r.stdout == b"" and b"does not name the body's 7 bytes" in r.stderr,
+                  f"{status}: exit {r.returncode} {r.stdout!r} {r.stderr[-300:]!r}")
         # a reply that is not HTTP: the error names the host, the path and the reason
         bad = socket.socket(); bad.bind(("127.0.0.1", 0)); bad.listen(1)
         def junk():
