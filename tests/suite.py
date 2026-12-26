@@ -405,8 +405,9 @@ def no_warnings():
 
 
 DICT = 'dict "k" 1 insert'
-# Each program makes and drops a value 100,000 times. A leak of one dict per pass passes 30 MB.
-# The box program runs 1,000,000 passes: a box's own header is 16 bytes.
+# Each loop makes and drops a value 100,000 times. A leak of one dict per pass passes 30 MB.
+# The box program runs 1,000,000 passes: a box's own header is 16 bytes. The last program cuts a
+# 16 KB string into 2-byte chunks: chunks that each kept the string they were cut from would hold 67 MB.
 STEADY = [
     "('x let (x)) 'mk let 0 (dup 100000 lt) (dup mk drop 1 plus) while 100000 eq assert",
     "('x let x 'a tag {'a (x plus)} case) 'f let 0 100000 (drop 5 f) repeat drop",
@@ -1147,6 +1148,10 @@ def steps(slow):
         }
     )
     if HAS_SDL:
+        out["scratch refuses a file that is not ASCII"] = (
+            f"printf 'caf\\xc3\\xa9' > {SCRATCH}/u.txt; out=$(./slap-sdl --headless {SCRATCH}/u.txt < examples/scratch.slap 2>&1); test $? -eq 1 && grep -qF 'u.txt: expected ASCII text, received a byte past 127' <<<\"$out\"",
+            None,
+        )
         out["fill-rect clips a huge rect"] = (FILL_RECT, None)
         out["a color outside 0-3 dies"] = (BAD_COLOR, None)
         out["play replaces what plays, and a bad rate or frame dies"] = (PLAY, None)
