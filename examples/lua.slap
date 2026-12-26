@@ -1694,8 +1694,8 @@ DPAL-B 16 plus 'TPAL-B let  TPAL-B 48 plus 'TSIDE-B let
    nf nn 0 _tic-float 'x1 let nf nn 1 _tic-float 'y1 let nf nn 2 _tic-float 'x2 let nf nn 3 _tic-float 'y2 let
    nf nn 4 _tic-float 'x3 let nf nn 5 _tic-float 'y3 let nf nn 6 _tic-int 15 band 'c let
    x1 y1 x2 y2 x3 y3 c _tic-tri nf 0 _ret0)}
-  -- time() is in milliseconds, 1000/60 a frame, from the first frame; the 16.16 number wraps at 32768 ms.
-  {'name "time" 'body ('nn let 'nf let TICK-I mget 1 sub 65536000 mul 60 div _wrap _num 'r let nf r _ret1)}
+  -- time() is in milliseconds, 1000/60 a frame, from the first frame, and 0 before it; the 16.16 number wraps at 32768 ms.
+  {'name "time" 'body ('nn let 'nf let TICK-I mget 1 sub 0 max 65536000 mul 60 div _wrap _num 'r let nf r _ret1)}
   {'name "trace" 'body ('nn let 'nf let nf nn 0 _arg _tostr "\n" cat stdout-write nf 0 _ret0)}
   -- No input reaches a cart: every button is up.
   {'name "btn" 'body ('nn let 'nf let nn 0 eq (0 _inum) (1) if 'r let nf r _ret1)}
