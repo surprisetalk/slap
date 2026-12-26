@@ -4,8 +4,8 @@
 --
 -- rss-parse: (source-string -- feed-record ok | err no)
 -- Feed record: {'kind "rss"|"atom" 'title 'link 'description 'items [...]}
--- Item record: {'title 'link 'summary 'published 'id 'attrs}
--- Every field but 'kind, the feed's 'title, 'items and 'attrs is `value ok`, or none when the
+-- Item record: {'title 'link 'summary 'published 'id}
+-- Every field but 'kind, the feed's 'title and 'items is `value ok`, or none when the
 -- feed leaves it out.  Titles, 'description and 'summary hold markup, the element's inner XML
 -- (xd-markup): AT&amp;T stays AT&amp;T.  'link, 'published and 'id hold text (xd-text).
 -- An RSS channel needs <title> and <link>, and an Atom feed needs <title>.  RSS 1.0 (<rdf:RDF>) reads as "rss".
@@ -34,8 +34,7 @@
    e "description" xd-markup _rss-opt apply ('smy let
    e "pubDate" xd-text _rss-opt apply ('pub let
    e "guid" xd-text _rss-opt apply ('gid let
-   e xd-attrs apply ('atl let
-   {'title ttl 'link lnk 'summary smy 'published pub 'id gid 'attrs atl} ok) then) then) then) then) then) then)) '_rss2-item let
+   {'title ttl 'link lnk 'summary smy 'published pub 'id gid} ok) then) then) then) then) then)) '_rss2-item let
 
 (('e let
    e "title" xd-markup xd-child apply ('ttl let
@@ -74,8 +73,7 @@
    e _atom-summary-dec apply ('smy let
    e _atom-published-dec apply ('pub let
    e "id" xd-text _rss-opt apply ('gid let
-   e xd-attrs apply ('atl let
-   {'title ttl 'link lnk 'summary smy 'published pub 'id gid 'attrs atl} ok) then) then) then) then) then) then)) '_atom-entry let
+   {'title ttl 'link lnk 'summary smy 'published pub 'id gid} ok) then) then) then) then) then)) '_atom-entry let
 
 (('e let
    e "title" xd-markup xd-child apply ('ttl let
@@ -107,7 +105,6 @@
 ('summary at) 'rss-item-summary let
 ('published at) 'rss-item-published let
 ('id at) 'rss-item-id let
-('attrs at) 'rss-item-attrs let
 
 -- ========== Generation (rss-to-xml) ==========
 -- Each element is written from markup.  _rss-kids reads the markup back as XML, so a field
@@ -321,22 +318,11 @@ _t-au rss-items 0 get must rss-item-published "2024-03-01" ok eq assert
 "<feed><title>F</title><entry><summary/><content>c</content><published> </published><updated>u</updated></entry></feed>" rss-parse must rss-items 0 get must '_t-ae let
 [_t-ae rss-item-summary _t-ae rss-item-published] ["c" ok "u" ok] eq assert
 
--- Item attrs exposed (podcast enclosure pattern)
-(
-"<rss><channel><title>Pod</title><link>L</link><description>d</description>
-  <item isPermaLink=\"true\"><title>Ep1</title><guid>ep1</guid></item>
-</channel></rss>") '_rss-pod-sample let
-_rss-pod-sample rss-parse must '_t-pod let
-_t-pod rss-items 0 get must rss-item-attrs '_t-pod-attrs let
-_t-pod-attrs len 1 eq assert
-_t-pod-attrs 0 get must 'name at "isPermaLink" eq assert
-_t-pod-attrs 0 get must 'value at "true" eq assert
-
 -- rss-to-xml: roundtrip via parse → generate → reparse.
 -- Build a feed record by hand and serialize.
 {'kind "rss" 'title "My &amp; Feed" 'link "http://example.com" ok 'description "A <i>feed</i>" ok
  'items [{'title "Post 1" ok 'link "http://a/1" ok 'summary "body 1" ok
-          'published "Mon, 01 Jan 2024" ok 'id "http://a/1" ok 'attrs []}]}
+          'published "Mon, 01 Jan 2024" ok 'id "http://a/1" ok}]}
 '_t-built-feed let
 
 _t-built-feed rss-to-xml must '_t-xml-out let
@@ -352,7 +338,7 @@ _t-rt rss-items 0 get must rss-item-link "http://a/1" ok eq assert
 -- Atom output roundtrip: build an atom feed, serialize, reparse.
 {'kind "atom" 'title "Atom Feed" 'link "http://example.com" ok 'description "Atom desc" ok
  'items [{'title "Atom Post" ok 'link "http://a/1" ok 'summary "atom body" ok
-          'published "2024-01-01T00:00:00Z" ok 'id "urn:uuid:1" ok 'attrs []}]}
+          'published "2024-01-01T00:00:00Z" ok 'id "urn:uuid:1" ok}]}
 '_t-atom-feed let
 
 _t-atom-feed rss-to-xml must '_t-atom-xml let
@@ -366,7 +352,7 @@ _t-art rss-items 0 get must rss-item-id "urn:uuid:1" ok eq assert
 
 -- rss-to-xml writes no element for an absent field.  RSS needs a channel link,
 -- so an absent one is written empty, which reads back as none.
-{'title "I" ok 'link none 'summary none 'published none 'id none 'attrs []} '_t-bare-item let
+{'title "I" ok 'link none 'summary none 'published none 'id none} '_t-bare-item let
 {'kind "rss" 'title "T" 'link none 'description "d" ok 'items [_t-bare-item]} rss-to-xml must
   "<rss version=\"2.0\"><channel><title>T</title><link/><description>d</description><item><title>I</title></item></channel></rss>" eq assert
 {'kind "atom" 'title "T" 'link none 'description none 'items [_t-bare-item]} rss-to-xml must

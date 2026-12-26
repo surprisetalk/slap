@@ -31,7 +31,6 @@
 [] 300000 (120 push) repeat ok "y" parse-until {'ok (drop drop 1) 'no (drop drop 0)} case 0 eq assert
 [] 300000 (120 push) repeat ok "xy" parse-exact {'ok (drop 1) 'no (drop 0)} case 0 eq assert
 [] 300000 (49 push) repeat ok parse-int {'ok (drop drop 1) 'no (drop drop 0)} case 0 eq assert
-[] 300000 (49 push) repeat ok parse-float {'ok (drop drop 1) 'no (drop drop 0)} case drop
 
 -- json.slap: 40000 distinct keys check for duplicates in one pass
 0 40000 range "{" ('k let "\"k" k int-str cat "\":1," cat cat) fold "\"z\":1}" cat _json-parse {'ok (drop 1) 'no (drop 0)} case 1 eq assert

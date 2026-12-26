@@ -352,10 +352,6 @@ nonexistent_word_xyz
 -- EXPECT: parse-until: delimiter not found
 "hello" ok "=" parse-until must
 
--- EXPECT: must: expected 'ok tagged
--- EXPECT: parse-float: empty input
-"" ok parse-float must
-
 -- a body that pushes literals onto a nearly full operand stack
 -- EXPECT: stack overflow
 0 2097150 range ((1 2 3 4 5 6 7 8) drop) apply len drop

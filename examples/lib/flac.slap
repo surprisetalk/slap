@@ -394,10 +394,11 @@
        fd-d fx-end {'ok (drop {'rate fd-d 'rate at 'pcm fd-c} ok) 'no (no)} case)
   'no (nip no)} case) 'flac-decode let
 (dup 'p at 0 lt (dup fx-end) (8192 0 fx dup len 0 eq (drop dup fx-end) (ok) if) if) 'flac-next let
+-- 2^60 is past any file's end, and the pcm offset of a larger frame would wrap.
 ('fs-t let 'fs-d let
  fs-t 0 le (fs-d dup 'f0 at 'p into 0 'ic into 0 'at into 0 'skip into) (
  fs-d 'total at 0 eq not fs-t fs-d 'total at ge and
-  (fs-d fs-d 'total at 'at into -1 'p into 0 'skip into) (fs-d fs-t 1 fx drop) if) if) 'flac-seek let
+  (fs-d fs-d 'total at 'at into -1 'p into 0 'skip into) (fs-d fs-t 1152921504606846976 min 1 fx drop) if) if) 'flac-seek let
 
 -- ===== tests =====
 (flac-decode {'ok (drop "") 'no ()} case) 'ft-err let
@@ -482,6 +483,7 @@ ft-r1 flac-open must flac-next must len 32768 eq assert flac-next must len 32768
 ft-r1 flac-open must 19999 flac-seek flac-next must ft-x 79996 drop-n eq assert flac-next must "" eq assert drop drop
 ft-r2 4096 ft-from assert
 ft-r1 flac-open must 99999 flac-seek flac-next must "" eq assert -5 flac-seek flac-next must 16 take-n ft-x 16 take-n eq assert drop drop
+ft-r1 ft-t0 flac-open must 4611686018427392000 flac-seek flac-next must "" eq assert drop drop
 "ID3" [4 0 0 0 0 0 5 1 2 3 4 5] cat ft-r1 cat 15000 ft-from assert
 -- ft-s0: (bytes --).  The chunk after a seek to 0 is the chunk of a file that was never seeked.
 ('s0-b let s0-b flac-open must flac-next must 's0-u let drop drop s0-b flac-open must 0 flac-seek flac-next must s0-u eq assert drop drop) 'ft-s0 let

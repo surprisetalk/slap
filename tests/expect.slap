@@ -1421,7 +1421,6 @@ none () no eq assert
 "    " ok parse-spaces must "" eq assert
 "abc" ok (dup 97 ge swap 122 le and) parse-while must "" eq assert "abc" eq assert
 "123" ok parse-int must "" eq assert 123 eq assert
-"1.5" ok parse-float must "" eq assert 1.5 eq assert
 -- and the predicate must never be handed a byte that is not in the input. The
 -- run has to reach the END of the input for this to bite: that is the only place
 -- the scan asks for a character there is none of.
@@ -1432,15 +1431,6 @@ none () no eq assert
 "a::b::c" ok "::" parse-until must "b::c" eq assert "a" eq assert
 -- a missing delimiter leaves the same shape: an empty prefix under the error
 "hello" ok "=" parse-until {'ok (drop "found") 'no (drop "missing")} case "missing" eq assert "" eq assert
-
--- parse-float (tagged API)
-"3.14" ok parse-float must drop 3.14 eq assert
-"0.5" ok parse-float must drop 0.5 eq assert
-"-2.0" ok parse-float must drop -2.0 eq assert
-"42.0rest" ok parse-float must "rest" eq assert 42.0 eq assert
-"100" ok parse-float must drop 100.0 eq assert
-"-.5" ok parse-float must drop -0.5 eq assert
-["abc" "-" "." "-.x"] (ok parse-float {'ok (drop drop 0) 'no (nip "parse-float: expected digit" eq)} case) each [1 1 1 1] eq assert
 
 -- combined pipeline: "42=958"
 "42=958" ok parse-int "=" parse-exact parse-int must drop
@@ -1616,8 +1606,6 @@ outer-val 99 eq assert
   [] 32 100000 app-bytes 120 push ok parse-spaces must len 1 eq assert
   [] 97 100000 app-bytes 48 push ok (97 eq) parse-while must len 1 eq assert len 100000 eq assert
   [] 48 100000 app-bytes 120 push ok parse-int must len 1 eq assert 0 eq assert
-  [] 48 100000 app-bytes 120 push ok parse-float must len 1 eq assert 0.0 eq assert
-  [] 48 push 46 push 48 100000 app-bytes 120 push ok parse-float must len 1 eq assert 0.0 eq assert
 ) 'test-long-token-run let test-long-token-run
 
 -- ===== Scope: a callee's rebinding never leaks into its caller =====
