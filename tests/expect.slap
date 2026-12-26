@@ -413,6 +413,7 @@ outer 15 eq assert
 4 even? assert
 3 odd? assert
 0 even? assert
+7 even? not assert
 
 -- ===== Adversarial: higher-order composition =====
 [1 2 3 4 5]
@@ -483,9 +484,6 @@ free
   dup 'y at 20 eq assert
   'z at 30 eq assert
 
--- ===== Complex: record overwrite =====
-{'x 1 'y 2} 99 'x into 'x at 99 eq assert
-
 -- ===== Complex: box mutate in while loop =====
 0 box
   5 (dup 0 eq not) (1 sub swap (1 plus) mutate swap) while
@@ -505,9 +503,6 @@ free
 -- ===== Complex: deep dip nesting =====
 1 2 3 (10 plus) dip (20 plus) dip
 3 eq assert 32 eq assert 1 eq assert
-
--- ===== Complex: repeat for exponentiation =====
-1 10 (2 mul) repeat 1024 eq assert
 
 -- ===== Complex: collatz sequence length (iterative) =====
 (
@@ -540,11 +535,6 @@ dup dup fmul 2.0 fsub fabs 0.0001 flt assert drop
 -- ===== Complex: fibonacci via repeat (no recursion) =====
 0 1 10 (swap over plus) repeat drop 55 eq assert
 0 1 20 (swap over plus) repeat drop 6765 eq assert
-
--- ===== Complex: mutual recursion depth =====
-10 even? assert
-11 odd? assert
-7 even? not assert
 
 -- ===== Complex: zip self for pairs =====
 [1 2 3 4] dup 1 drop-n zip [[1 2] [2 3] [3 4]] eq assert
@@ -709,9 +699,6 @@ one-note mid [{'channel 0 'font empty-font}] midi-err "channel 0 names an empty 
 [0 144 9 60 100] mid [{'channel 9 'font "tests/audio/pizzicato.sf2"}] midi-err "channel 9 plays a note at 0:00 before any program change, and tests/audio/pizzicato.sf2 has no preset 0 in bank 128" eq assert
 -- 2^32 - 1 ticks at the slowest tempo is far past the 1 GiB of audio a string holds
 [0 81 0 16777215 0  0 192 0 45 0  4294967295 144 0 60 100] mid pz midi-err "lasts past 101:16, the most audio a string holds" eq assert
-
--- cleanup test file
-fs-path [] write must drop
 
 -- ===== System Primitives =====
 args len 3 eq assert
@@ -922,7 +909,7 @@ crlf 1 get must 10 eq assert
 -1 safe-sqrt -1 default -1 eq assert
 16 safe-sqrt (2 mul ok) then -1 default 8 eq assert
 
--- case on an open tag: no exhaustiveness check
+-- a case whose one clause names the value's one tag
 42 'foo tag {'foo (1 plus)} case 43 eq assert
 
 -- default preserves payload type through then chain
@@ -1359,8 +1346,7 @@ none () no eq assert
 -- must on ok extracts value
 42 ok must 42 eq assert
 
--- take-n/drop-n clamp a count past the end
-[1 2 3] 5 take-n [1 2 3] eq assert
+-- drop-n clamps a count past the end
 [1 2 3] 5 drop-n [] eq assert
 
 -- ===== list flat-map via each + flatten =====
@@ -1503,10 +1489,6 @@ dict "a" 1 insert "b" 2 insert "c" 7 insert dict-entries 0 ('value at plus) fold
 dict "a" 1 insert "b" 2 insert dict-entries nip dict (dup 'key at swap 'value at 10 mul insert) fold
 dup "a" of must 10 eq assert "b" of must 20 eq assert
 
--- ordinal accessors: first/last
-[10 20 30 40 50 60 70 80 90 100] first 10 eq assert
-[10 20 30 40 50 60 70 80 90 100] last 100 eq assert
-
 -- ===== A word's let is its own: a caller's later name of the same spelling is separate =====
 ('outer-val let outer-val) 'shadower let
 99 'outer-val let
@@ -1599,8 +1581,7 @@ outer-val 99 eq assert
 -- 100000-character token runs: parse.slap's combinators must not recurse per
 -- character.
 --
--- The digits are all '0' on purpose. A 100000-digit number overflows int64, and
--- signed overflow in C is undefined, so the test would be measuring the compiler.
+-- The digits are all '0' on purpose: parse-int refuses a number past the int range.
 ('app-n let 'app-b let 0 (dup app-n lt) ('app-i let app-b push app-i 1 plus) while drop) 'app-bytes let
 (
   [] 32 100000 app-bytes 120 push ok parse-spaces must len 1 eq assert

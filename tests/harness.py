@@ -55,6 +55,7 @@ def boot(prefix, argv, src, port, preexec_fn=None):
             return p
         except OSError:
             time.sleep(0.01)
+    kill(p)
     die(
         prefix,
         f"server still not listening on port {port} after 500 tries 0.01 s apart",

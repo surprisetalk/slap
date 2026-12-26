@@ -74,7 +74,7 @@ ROMS = [
 
 # ROMs with allow=None have no reference PNG: skip the download and every mode
 # that needs something to compare against.
-BENCH_ONLY = {"drool"}
+BENCH_ONLY = {name for name, _, _, allow, _ in ROMS if allow is None}
 
 # mandelbrot draws the whole set from its reset vector and installs no Screen
 # vector, so it costs ~5.5 minutes and retires 0 frame-loop instructions at any

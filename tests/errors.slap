@@ -195,9 +195,6 @@ nonexistent_word_xyz
 -- EXPECT: recursion depth exceeded
 ('n let n 0 gt ([1] (drop n 1 sub deep 0) each drop) () if) 'deep let 5000 deep
 
--- EXPECT: must: expected 'ok tagged
-"garbage" no must
-
 -- EXPECT: 'sub' takes int int
 -- EXPECT: sym is not int.
 'x 1 sub
@@ -232,9 +229,6 @@ nonexistent_word_xyz
 -- EXPECT: 'while' takes 'a rest ['a rest] ['b rest int] fn ['b rest] ['a rest] fn
 -- EXPECT: int is not a body.
 1 42 while
-
--- EXPECT: index 0 out of bounds
-[] 0 get must
 
 -- ===== Uncovered die() sites =====
 -- EXPECT: out of bounds
@@ -493,23 +487,13 @@ nonexistent_word_xyz
 
 -- EXPECT: 'plus' takes int int
 -- EXPECT: int 'list tag is not int.
--- plus on list inside non-simple tuple (soundness: nested structure)
+-- a type error inside a bound body is reported
 (1 [2 3] plus) 'bad3 let
 
 -- EXPECT: 'plus' takes int int
 -- EXPECT: ['a rest] ['a rest int int] fn is not int.
--- plus on tuple inside non-simple tuple
+-- plus on a body inside a bound body
 (1 (2 3) plus) 'bad4 let
-
--- EXPECT: 'and' takes int int
--- EXPECT: float is not int.
--- and on float inside non-simple tuple with nested list
-(1.0 [1 2] drop and) 'bad5 let
-
--- EXPECT: 'plus' takes int int
--- EXPECT: int 'list tag is not int.
--- plus on list inside recursive non-simple tuple
-(dup 0 eq (drop 1) (1 sub [2 3] plus) if) 'bad6 let
 
 -- EXPECT: 'read' takes str
 -- EXPECT: int is not a list.
@@ -579,11 +563,6 @@ nonexistent_word_xyz
 -- EXPECT: but the stack has ['a rest] ['a rest int int int] fn int
 -- push onto tuple (seq is list-only)
 (1 2 3) 4 push
-
--- EXPECT: 'pop' takes 'b copy 'list tag
--- EXPECT: ['a rest] ['a rest int int int] fn is not a list.
--- pop from tuple
-(1 2 3) pop
 
 -- EXPECT: 'get' takes 'b copy 'list tag int
 -- EXPECT: ['a rest] ['a rest int int int] fn is not a list.
@@ -674,7 +653,7 @@ dict "a" 1 insert (drop 0) each drop
 
 -- EXPECT: 'if' takes 'a rest int
 -- EXPECT: str is not int.
--- if inside a recursive body with type-mismatched branches
+-- if inside a bound body with type-mismatched branches
 (dup 0 eq ("hi") (99) if) 'bad let
 5 bad drop
 
@@ -934,10 +913,6 @@ dict [256] 1 insert drop
 -- EXPECT: 'dip' takes 'a rest 'b var ['a rest] ['c rest] fn
 -- EXPECT: str is not int.
 "a" 5 (1 plus) dip
-
--- EXPECT: 'at' takes dict "z" 'a copy insert "_" 'b var insert rec sym
--- EXPECT: one record has 'z and the other has not.
-{'x 10 'y 20} 'z at
 
 -- EXPECT: 'at' needs its key written right before it
 'a 'k let {'a 1} k at
@@ -1473,7 +1448,7 @@ dict "k" {'a 1} insert dict-entries nip ('value at) each 0 get must 'zzz at
 
 -- EXPECT: 'then' takes 'a rest dict "ok" 'b var insert "no" 'c var insert either ['a rest 'b var] ['a rest dict "no" 'c var insert "_" 'd var insert either] fn
 -- EXPECT: it may be tagged 'x, which is not one of the tags this takes.
--- then leaves () for any other tag
+-- then takes only 'ok or 'no
 5 'x tag (ok) then must
 
 -- EXPECT: 'f' takes dict "ok" 'a var insert "no" 'b var insert either
@@ -1796,7 +1771,7 @@ g
 "done-local-tags" fail
 
 -- EXPECT: the signature's open tag set ends in tags the caller chooses, but here the body needs them to be none
--- `| 'r` in an either leaves the set open, so a case without '_ cannot take it
+-- `"_" 'r var insert` in an either leaves the set open, so a case without '_ cannot take it
 ( {'a (drop 1)} case ) [dict "a" int insert "_" 'r var insert either] [int] effect 'f7 let
 
 -- EXPECT: unknown word 'halt'

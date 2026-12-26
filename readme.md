@@ -228,7 +228,7 @@ A body passed as an input is a value: `apply` runs it, and the name passes it on
 
 -- mutation (pop/get/set return tagged; must unwraps or panics on no)
 [] 10 push 20 push            -- [10 20]
-[10 20 30] pop must             -- 30 [10 20]
+[10 20 30] pop must             -- [10 20] 30
 [10 20 30] 1 get must           -- 20            (consumes the list)
 [10 20 30] 1 peek must          -- 20, with [10 20 30] still under it
 [10 20 30] 1 99 set must        -- [10 99 30]

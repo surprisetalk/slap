@@ -1359,7 +1359,8 @@ def run(name, cmd, ok):
         return name, cmd.__name__, passed, detail, time.time() - start
     try:
         r = subprocess.run(
-            ["bash", "-o", "pipefail", "-c", cmd],
+            # The timeout kills only bash; the CPU limit ends a ./slap that it leaves spinning.
+            ["bash", "-o", "pipefail", "-c", f"ulimit -t {TIMEOUT}; {cmd}"],
             capture_output=True,
             text=True,
             timeout=TIMEOUT,

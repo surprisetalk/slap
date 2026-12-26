@@ -8,7 +8,6 @@ LOC_RE = re.compile(r"-- (?:TYPE )?ERROR [^:\s]+:(\d+)(?::(\d+))?")
 # quote holds the case's own code, so a marker such as "done-fp1" fail would
 # match a type error on that line: EXPECT text must come from the message.
 QUOTE_RE = re.compile(r"^\s*\d+\| |^\s*\^+\s*$")
-NEEDS_PARSE = re.compile(r"parse-(int|float|exact|spaces|while|until)\b")
 # A case gets CPU seconds, so a busy machine does not fail it. The wall limit
 # only stops a case that blocks, which uses no CPU.
 CPU_LIMIT = 5
@@ -45,7 +44,7 @@ def cases(text):
 
 def check(case, parse_lib):
     code = "\n".join(case["code"]) + "\n"
-    src = (parse_lib if NEEDS_PARSE.search(code) else "") + code
+    src = (parse_lib if "parse-" in code else "") + code
     try:
         r = subprocess.run(
             ["./slap"],
