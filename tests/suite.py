@@ -31,7 +31,7 @@ def refuses(files, cases):
 def euler(path):
     m = re.search(r"^-- Answer: (\S+)", open(path).read(), re.M)
     if not m:
-        return None
+        return f"echo '{path} has no -- Answer: line' >&2; false", None
     return (
         f"cat {lib('strings')} {path} | ./slap",
         lambda out, want=m.group(1): out.strip().splitlines()[-1:] == [want],
@@ -819,6 +819,18 @@ def connect_blackhole():
 
 
 def steps(slow):
+    if slow:
+        return {
+            "tcp-recv on a silent peer gives 'no within 35 s": (recv_silent_peer, None),
+            "tcp-send to a peer that reads a trickle gives 'no after 30 s": (
+                send_trickle_peer,
+                None,
+            ),
+            "tcp-connect to a blackhole gives 'no within 15 s": (
+                connect_blackhole,
+                None,
+            ),
+        }
     euler_files = sorted(
         glob.glob("examples/euler/*.slap"), key=lambda p: int(re.sub(r"\D", "", p))
     )
@@ -826,27 +838,9 @@ def steps(slow):
     if missing:
         sys.exit(f"suite: SLOW_EULER names problems with no file: {sorted(missing)}")
     pick = [p for p in euler_files if int(re.sub(r"\D", "", p)) not in SLOW_EULER]
-    out = {} if slow else {"slap.c compiles with no warnings": (no_warnings, None)}
-    for p in [] if slow else pick:
-        e = euler(p)
-        if e is None:
-            out[p] = (f"echo '{p} has no -- Answer: line' >&2; false", None)
-        else:
-            out[p] = e
-    if slow:
-        out["tcp-recv on a silent peer gives 'no within 35 s"] = (
-            recv_silent_peer,
-            None,
-        )
-        out["tcp-send to a peer that reads a trickle gives 'no after 30 s"] = (
-            send_trickle_peer,
-            None,
-        )
-        out["tcp-connect to a blackhole gives 'no within 15 s"] = (
-            connect_blackhole,
-            None,
-        )
-        return out
+    out = {"slap.c compiles with no warnings": (no_warnings, None)}
+    for p in pick:
+        out[p] = euler(p)
     out.update(
         {
             "expect.slap": (

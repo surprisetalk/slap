@@ -139,8 +139,9 @@ argv len 0 gt (fpath read must 'before into) () if
   tw PAD-X 2 mul sub 'lw let
 
   -- Before cursor: stack carries rcx, rcy, ri
+  bef len 'nb let
   PAD-X PAD-Y 2 plus 0
-  (dup bef len lt) (
+  (dup nb lt) (
     dup 'ri let
     rot 'rcx-cur let swap 'rcy-cur let
     ri 'bef nth must 'rch let
@@ -197,8 +198,9 @@ argv len 0 gt (fpath read must 'before into) () if
     -- Walk text computing positions, find closest index
     -- Walk state record: hx, hy, best, bestd
     {'hx PAD-X 'hy PAD-Y 2 plus 'best 0 'bestd 1000000}
+    full len 'nf let
     0
-    (dup full len lt) (
+    (dup nf lt) (
       dup 'hi let
       swap 'ws let
       hi 'full nth must 'hch let

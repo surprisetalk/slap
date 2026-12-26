@@ -10,7 +10,7 @@
 
 -- xml.slap: 30000 children, a 30000-byte text, and nesting at the limit
 "<a>" 30000 ("<b/>" cat) repeat "</a>" cat "b" xd-tag xd-children xd-run {'ok (len) 'no (drop -1)} case 30000 eq assert
-"<a>" 30000 (120 push) repeat "</a>" cat xd-raw-text xd-run {'ok (len) 'no (drop -1)} case 30000 eq assert
+"<a>" 30000 (120 push) repeat "</a>" cat xd-text xd-run {'ok (len) 'no (drop -1)} case 30000 eq assert
 [] 256 ("<a>" cat) repeat 256 ("</a>" cat) repeat _xml-parse {'ok (drop 1) 'no (drop 0)} case assert
 
 -- zip walks each list once, even when elements span several slots

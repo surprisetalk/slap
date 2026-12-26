@@ -275,7 +275,6 @@
 -- step in front; xd-run adds the root's name.
 
 (('children at _x-collect-text {'ok (_x-trim ok) 'no (drop "/text(): element has non-text children" no)} case)) 'xd-text let
-(('children at _x-collect-text {'ok (ok) 'no (drop "/text(): element has non-text children" no)} case)) 'xd-raw-text let
 (('name at ok)) 'xd-tag let
 
 -- xd-attr: (name -- dec).
@@ -412,7 +411,6 @@ nks 1 get must node-name "c" eq assert
 
 "<a>42</a>" xd-text xd-run "42" ok eq assert
 "<a>  42  </a>" xd-text xd-run "42" ok eq assert
-"<a>  42  </a>" xd-raw-text xd-run "  42  " ok eq assert
 
 "<item/>" xd-tag xd-run "item" ok eq assert
 

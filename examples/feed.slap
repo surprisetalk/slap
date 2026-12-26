@@ -28,10 +28,9 @@ args len 0 gt (args 0 get must) ("examples/feeds/sample.xml") if 'SRC let
 -- every run of whitespace to one space, then trim both ends. Pairing the string
 -- with itself shifted by one is how each byte gets to see its predecessor.
 --
--- Cut to TEXT-CAP first: collapsing runs only shortens a string, so cutting
--- before is the same as cutting after for anything that reaches the screen.
+-- A caller cuts to TEXT-CAP first, except for a link: a cut link is broken.
 ('sq-in let
- sq-in TEXT-CAP cut
+ sq-in
  [] ('c let c 33 lt (32) (c) if push) fold 'norm let
  norm [] 32 push norm cat zip
    (dup 0 get must 32 eq swap 1 get must 32 eq and not) filter
@@ -40,7 +39,7 @@ args len 0 gt (args 0 get must) ("examples/feeds/sample.xml") if 'SRC let
  dup len 0 gt (dup dup len 1 sub get must 32 eq (dup len 1 sub take-n) () if) () if
 ) 'squeeze let
 
-('cl let cl squeeze 'cs let
+('cl let cl TEXT-CAP cut squeeze 'cs let
  cs len SUM-CAP gt (cs SUM-CAP cut "..." cat) (cs) if) 'clip let
 
 ('n let n int-str dup len 2 lt (" " swap cat) () if) 'num2 let
@@ -55,8 +54,8 @@ args len 0 gt (args 0 get must) ("examples/feeds/sample.xml") if 'SRC let
 ({'ok ('iv let iv len 0 gt ("    " iv squeeze cat "\n" cat) ("") if) 'no (drop "")} case) 'field let
 
 -- item-block: (item -- text).  Everything after the item's number.
-('it let it rss-item-title {'ok (plain squeeze) 'no (drop "")} case "\n" cat
-  it rss-item-published field cat
+('it let it rss-item-title {'ok (plain TEXT-CAP cut squeeze) 'no (drop "")} case "\n" cat
+  it rss-item-published (TEXT-CAP cut ok) then field cat
   it rss-item-link field cat
   it rss-item-summary (plain clip ok) then field cat) 'item-block let
 
@@ -77,9 +76,9 @@ PARSED must 'FEED let
 -- with the rendered items, since reading `ITEMS i get` would walk the list for
 -- every item.
 FEED rss-items 'ITEMS let
-"== " FEED rss-title plain squeeze cat " (" cat FEED rss-kind cat ")" cat "\n" cat
+"== " FEED rss-title plain TEXT-CAP cut squeeze cat " (" cat FEED rss-kind cat ")" cat "\n" cat
 FEED rss-link field cat
-FEED rss-description (plain ok) then field cat
+FEED rss-description (plain TEXT-CAP cut ok) then field cat
 1 ITEMS len 1 plus range (num2 ". " cat "\n" swap cat) each
 ITEMS (item-block) each zip ('p let p 0 get must p 1 get must cat) each
 swap (cat) fold

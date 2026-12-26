@@ -130,11 +130,12 @@ with tempfile.TemporaryDirectory() as d:
     # two-byte character; both cut before it.
     utf8 = os.path.join(d, "utf8.xml")
     title, desc = "a" + "é" * 300, "a" + "é" * 100
+    link = "http://e.com/?q=" + "a" * 600 + "END"
     with open(utf8, "w", encoding="utf-8") as f:
         f.write(
             '<?xml version="1.0"?><rss version="2.0"><channel><title>T</title>'
             "<link>http://e.com</link><description>d</description>"
-            f"<item><title>{title}</title><description>{desc}</description></item></channel></rss>"
+            f"<item><title>{title}</title><link>{link}</link><description>{desc}</description></item></channel></rss>"
         )
     r = subprocess.run(
         ["./slap", utf8], input=SRC.encode(), capture_output=True, timeout=20
@@ -145,6 +146,7 @@ with tempfile.TemporaryDirectory() as d:
         out = f"invalid UTF-8: {e}"
     check("utf8-exit-0", r.returncode == 0, r.stderr[:300])
     check("utf8-text-cut", " 1. a" + "é" * 255 + "\n" in out, repr(out[:80]))
+    check("a long link prints whole", f"    {link}\n" in out, repr(out[:80]))
     check("utf8-summary-cut", "    a" + "é" * 31 + "...\n" in out, repr(out[-120:]))
 
     # 3- and 4-byte characters, a cut on a character start, and stray
