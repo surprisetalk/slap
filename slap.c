@@ -3712,6 +3712,8 @@ static int shell(Token *table, int table_count, Token *combined, int prelude_n) 
     char *line = NULL, *hist = strdup(""); size_t lcap = 0, hlen = 0; int hist_toks = 0, failed = 0;
     if (!hist) die("shell: out of memory");
     ty_shell = 1;
+    /* A copy of the stack as the last kept line left it. */
+    int sp0 = 0; Value *snap = NULL;
     for (;;) {
         fputs("> ", stdout); fflush(stdout);
         ssize_t n = getline(&line, &lcap, stdin);
@@ -3722,9 +3724,8 @@ static int shell(Token *table, int table_count, Token *combined, int prelude_n) 
         int nl = n == 0 || line[n-1] != '\n';
         char *src = malloc(hlen + (size_t)n + 2); if (!src) die("shell: out of memory for %zu bytes of input", hlen + (size_t)n);
         memcpy(src, hist, hlen); memcpy(src + hlen, line, (size_t)n); if (nl) src[hlen + (size_t)n] = '\n'; src[hlen + (size_t)n + (size_t)nl] = 0;
-        int sp0 = sp, binds0 = global_frame->bind_count;
-        Value *snap = malloc((size_t)(sp0 ? sp0 : 1) * sizeof(Value)); if (!snap) die("shell: out of memory copying the stack");
-        deep_copy_values(snap, stack, sp0);
+        int binds0 = global_frame->bind_count;
+        Value *volatile next = NULL;
         volatile int ok = 0, died = 0, toks = 0; jmp_buf jb; shell_socks_n = 0;
 #ifdef SLAP_SDL
         int handlers0 = handler_count;
@@ -3741,31 +3742,35 @@ static int shell(Token *table, int table_count, Token *combined, int prelude_n) 
                 refuse_missing_words(&combined[prelude_n + hist_toks], toks - hist_toks);
                 current_loc = LOC_PACK(FID_STDIN, 0, 0);
                 eval(&combined[prelude_n + hist_toks], toks - hist_toks, global_frame, 1);
+                /* A stack nested too deep to copy could not come back after a later line, so it fails this one. */
+                next = malloc((size_t)(sp + 1) * sizeof(Value)); if (!next) die("shell: out of memory copying the stack");
+                deep_copy_values(next, stack, sp);
                 ok = 1;
             }
         } else died = 1;
         shell_jmp = NULL;
         if (ok) {
             for (int k = 0; k < shell_socks_n; k++) if (shell_socks[k] < 0 && sock_close(-shell_socks[k] - 1)) die("tcp-close: closing socket %d failed: %s", -shell_socks[k] - 1, strerror(errno));
-            deep_free_values(snap, sp0); free(snap); free(hist); hist = src; hlen = strlen(src); hist_toks = toks;
+            deep_free_values(snap, sp0); free(snap); snap = next; sp0 = sp; free(hist); hist = src; hlen = strlen(src); hist_toks = toks;
         } else {
             if (died) {
                 /* What the line left on the stack and the aux stack is dropped unfreed: after an error it may be half moved. */
                 for (int k = 0; k < shell_socks_n; k++) if (shell_socks[k] > 0) sock_close(shell_socks[k] - 1);
                 asp = 0; staged_n = 0; eval_depth = 0; user_loc = 0;
-                VCPY(stack, snap, sp0); sp = sp0;
+                free(next); VCPY(stack, snap, sp0); sp = sp0; deep_copy_values(snap, stack, sp0);
                 frame_trim(global_frame, binds0);
 #ifdef SLAP_SDL
                 while (handler_count > handlers0) free(event_handlers[--handler_count].handler_body);
 #endif
-            } else deep_free_values(snap, sp0);
-            free(snap); free(src);
+            }
+            free(src);
             char *h = realloc(hist, hlen + 2); if (!h) die("shell: out of memory");
             hist = h; hist[hlen++] = '\n'; hist[hlen] = 0; store_source_lines(hist, FID_STDIN);
         }
         failed = !ok;
-        /* Showing a value nested past the C stack dies; the shell goes on. */
-        if (!setjmp(jb)) { shell_jmp = &jb; shell_show_stack(); } else failed = 1;
+        /* Showing a value nested past the C stack dies; the shell goes on. No one word is to blame. */
+        current_loc = LOC_PACK(FID_STDIN, 0, 0);
+        if (!setjmp(jb)) { shell_jmp = &jb; shell_show_stack(); } else { failed = 1; putchar('\n'); }
         shell_jmp = NULL; fflush(stdout);
     }
     putchar('\n');

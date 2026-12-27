@@ -700,6 +700,9 @@ def shell():
         # a value nested too deep to show is an error, and the shell goes on
         ("drop 0 100000 range 1 'n tag (drop 'c tag) fold", "TOO DEEP"),
         ("drop 1", "1"),
+        # nor can a stack nested too deep to copy come back after a later line, so its line fails
+        ("0 'n tag 600 (dict \"k\" rot insert 'd tag) repeat", "1"),
+        ("2", "1 2"),
     ]
     master, slave = pty.openpty()
     p = subprocess.Popen(
@@ -719,7 +722,8 @@ def shell():
     finally:
         os.close(master)
     out, err = out.decode(), err.decode()
-    shown = out.split("> ")
+    # a prompt starts a line; "<dict:1> " holds the same two characters
+    shown = ("\n" + out).split("\n> ")
     got = [x.rstrip("\n") for x in shown[1:-1]]
     fails = []
     if p.returncode != 0 or shown[0] != "" or shown[-1] != "\n":
@@ -741,7 +745,9 @@ def shell():
         "unknown word 'y'",
         "<stdin>:10:",
         "<stdin>:16:",
+        "-- ERROR <stdin> -",
         "C stack exhausted printing a deeply nested value",
+        "so this value cannot be copied",
     ]:
         if msg not in err:
             fails.append(f"stderr lacks {msg!r}")
@@ -924,8 +930,12 @@ def steps(slow):
             ),
             "writers refuse": (
                 refuses(
-                    lib("strings", "parse", "json", "xml", "rss", "cbor"),
+                    lib("strings", "parse", "json", "xml", "rss", "cbor", "gly"),
                     [
+                        (
+                            """{'width 1 'height 6 'pixels [1 1 1 1 1 1]} gly-encode print""",
+                            "gly: gly-encode: the height is not a multiple of 4",
+                        ),
                         (
                             """[] {'name "a" 'value 1 je-int} push {'name "a" 'value 2 je-int} push je-obj print""",
                             'json: je-obj: duplicate key "a"',

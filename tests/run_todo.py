@@ -116,6 +116,7 @@ with tempfile.TemporaryDirectory() as d:
         (("done",), "needs exactly one item number"),
         (("done", "1", "2"), "needs exactly one item number"),
         (("add",), "needs some text"),
+        (("list", "junk"), "list takes no argument"),
         (("frobnicate",), "unknown command"),
     ]:
         bad, err = fails(*argv)
