@@ -8,8 +8,7 @@
   (dup do-p mod 0 eq) (do-p div) while
 ) 'divide-out let
 
--- check-factor: n count p -> n count p divisible?
--- Check if n is divisible by p (need to reach n which is 3rd element)
+-- check-factor: n count p -> n' count' p. When p divides n, divide it out of n and count it.
 (
   'chk-p let 'chk-c let 'chk-n let
   chk-n chk-p mod 0 eq (

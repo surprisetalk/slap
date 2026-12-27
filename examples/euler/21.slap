@@ -31,8 +31,8 @@
 0 2
 (dup 10000 lt)
 (
-  dup (check-amicable) dip swap
-  swap (plus) dip
+  dup (check-amicable) dip
+  (plus) dip
   1 plus
 ) while
 drop print

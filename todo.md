@@ -35,8 +35,8 @@
       plays the WAV. midi bounces now and becomes an editor later. Decided:
       audio stays audio-only; TinySoundFont, settings inside the .mid, fonts
       outside the repo, a font per part, render a whole movement (BWV 582's
-      12 min take 4.1 s at most); stream in chunks only past 10 s, which
-      needs `play` to append. Far off, synthesize in slap.
+      12 min take 4.1 s at most); stream in chunks only past 10 s.
+      Far off, synthesize in slap.
   1. Per part, store settings as the standard events at tick 0 of the
      part's track, which every player obeys: bank select CC0/CC32 and
      program change (preset), CC7 (gain), CC10 (pan), CC91 (reverb send,
