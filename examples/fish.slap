@@ -11,15 +11,17 @@
 (
   'rh let 'rw let
   rw 1 max 'cw let  rh 1 max 'ch let
-  (('f let f cw random 'x into ch random 'y into) each) 'fish edit
-  cw 'w into ch 'h into
+  dup 'ripples at 'frp let  dup 'rnext at 'frn let
+  dup 'mx at 'fmx let  dup 'my at 'fmy let  dup 'frame at 'ffr let
+  'fish at ('f let
+    {'i f 'i at 'sz f 'sz at 'bx f 'bx at 'by f 'by at 'vx f 'vx at 'vy f 'vy at 'x cw random 'y ch random}) each 'ffs let
+  {'w cw 'h ch 'fish ffs 'ripples frp 'rnext frn 'mx fmx 'my fmy 'frame ffr}
 ) 'fit let
 
 -- State: record with the fish, the ripples, the mouse and the canvas size.
 -- 'bx and 'by are a fish's idle drift. A ripple slot with age -1 is free. The mouse is -1 -1 until it moves.
-{'w 0 'h 0
- 'fish 0 N range ('i let
-   {'i i 'sz 3 random 2 plus 'bx 5 random 2 sub 'by 5 random 2 sub 'x 0 'y 0 'vx 25 random 12 sub 'vy 25 random 12 sub}) each
+{'fish 0 N range ('i let
+   {'i i 'sz 3 random 2 plus 'bx 5 random 2 sub 'by 5 random 2 sub 'vx 25 random 12 sub 'vy 25 random 12 sub}) each
  'ripples 0 NR range (drop {'x 0 'y 0 'age -1}) each
  'rnext 0 'mx -1 'my -1 'frame 0} 640 480 fit
 

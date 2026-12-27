@@ -15,18 +15,18 @@
   dup 'mouse at 'fmouse let
   fmouse {'at (dup 'x at 0 cw 1 sub clamp swap 'y at 0 ch 1 sub clamp) 'none (drop cw 2 div ch 2 div)} case
   'fmy let 'fmx let
-  (('b let b
-    cw random 'x into ch random 'y into cw random 'x1 into ch random 'y1 into
-    cw random 'x2 into ch random 'y2 into cw random 'x3 into ch random 'y3 into) each) 'boids edit
-  -100 'px into -100 'py into 0 'ptimer into -100 'ppx into -100 'ppy into
-  cw 'w into ch 'h into fmx 'mx into fmy 'my into
+  dup 'frame at 'ffr let
+  'boids at ('b let
+    {'sz b 'sz at 'vx b 'vx at 'vy b 'vy at 'x cw random 'y ch random
+     'x1 cw random 'y1 ch random 'x2 cw random 'y2 ch random 'x3 cw random 'y3 ch random}) each 'fbs let
+  {'w cw 'h ch 'boids fbs 'px -100 'py -100 'ptimer 0 'ppx -100 'ppy -100
+   'mx fmx 'my fmy 'mouse fmouse 'frame ffr}
 ) 'fit let
 
 -- State: record with the boids, the predator, the mouse and the canvas size.
 -- A boid's trail is its last three places: x1 y1, x2 y2 and x3 y3.
-{'boids 0 N range (drop
-   {'sz 3 random 1 plus 'x 0 'y 0 'vx 25 random 12 sub 'vy 25 random 12 sub 'x1 0 'y1 0 'x2 0 'y2 0 'x3 0 'y3 0}) each
- 'px 0 'py 0 'ptimer 0 'ppx 0 'ppy 0 'w 0 'h 0 'mx 0 'my 0 'mouse {} 'none tag 'frame 0} 640 480 fit
+{'boids 0 N range (drop {'sz 3 random 1 plus 'vx 25 random 12 sub 'vy 25 random 12 sub}) each
+ 'mouse {} 'none tag 'frame 0} 640 480 fit
 
 (fit) 'resize on
 
@@ -35,8 +35,44 @@
   (drop mmx) 'mx edit (drop mmy) 'my edit {'x mmx 'y mmy} 'at tag 'mouse into
 ) 'mousemove on
 
--- (model -- model).  Move every boid; each reads where the others were at the start of the tick.
 (
+  'frame let 'st let
+  st 'ptimer at 0 gt (
+    st 'px at 'cpx let  st 'py at 'cpy let
+
+    -- Compute velocity toward flock center
+    st 'boids at 0 ('b let b 'x at plus) fold N div cpx sub 6 div -8 8 clamp 'npvx let
+    st 'boids at 0 ('b let b 'y at plus) fold N div cpy sub 6 div -8 8 clamp 'npvy let
+
+    st
+    (drop cpx) 'ppx edit (drop cpy) 'ppy edit
+    (1 sub) 'ptimer edit
+    (drop cpx npvx plus) 'px edit (drop cpy npvy plus) 'py edit
+  ) (
+    frame 500 mod 0 eq frame 0 gt and (
+      st 'w at 'pw let  st 'h at 'ph let
+      4 random
+      {(dup 0 eq) (drop -30 ph random)
+      (dup 1 eq) (drop pw 30 plus ph random)
+      (dup 2 eq) (drop pw random -30)
+      (drop pw random ph 30 plus
+      )} if
+      'spy let 'spx let
+      st
+      (drop 540) 'ptimer edit
+      (drop spx) 'px edit (drop spy) 'py edit
+      (drop spx) 'ppx edit (drop spy) 'ppy edit
+    ) (st) if
+  ) if
+) 'update-predator let
+
+(
+  drop
+  (1 plus) 'frame edit
+  dup 'frame at 'fr let
+
+  fr update-predator
+  -- Move every boid; each reads where the others were at the start of the tick
   'st let
   st 'mx at 'mxv let  st 'my at 'myv let  st 'w at 'w let  st 'h at 'h let
   st 'px at 'pxv let  st 'py at 'pyv let  st 'ptimer at 'ptv let
@@ -82,46 +118,6 @@
     {'sz b 'sz at 'vx vxn 'vy vyn
      'x xi vxn 4 div plus w wrap 'y yi vyn 4 div plus h wrap
      'x1 xi 'y1 yi 'x2 b 'x1 at 'y2 b 'y1 at 'x3 b 'x2 at 'y3 b 'y2 at}) each) 'boids edit
-) 'update-boids let
-
-(
-  'frame let 'st let
-  st 'ptimer at 0 gt (
-    st 'px at 'cpx let  st 'py at 'cpy let
-
-    -- Compute velocity toward flock center
-    st 'boids at 0 ('b let b 'x at plus) fold N div cpx sub 6 div -8 8 clamp 'npvx let
-    st 'boids at 0 ('b let b 'y at plus) fold N div cpy sub 6 div -8 8 clamp 'npvy let
-
-    st
-    (drop cpx) 'ppx edit (drop cpy) 'ppy edit
-    (1 sub) 'ptimer edit
-    (drop cpx npvx plus) 'px edit (drop cpy npvy plus) 'py edit
-  ) (
-    frame 500 mod 0 eq frame 0 gt and (
-      st 'w at 'pw let  st 'h at 'ph let
-      4 random
-      {(dup 0 eq) (drop -30 ph random)
-      (dup 1 eq) (drop pw 30 plus ph random)
-      (dup 2 eq) (drop pw random -30)
-      (drop pw random ph 30 plus
-      )} if
-      'spy let 'spx let
-      st
-      (drop 540) 'ptimer edit
-      (drop spx) 'px edit (drop spy) 'py edit
-      (drop spx) 'ppx edit (drop spy) 'ppy edit
-    ) (st) if
-  ) if
-) 'update-predator let
-
-(
-  drop
-  (1 plus) 'frame edit
-  dup 'frame at 'fr let
-
-  fr update-predator
-  update-boids
 ) 'tick on
 
 -- Draw diamond outline
@@ -140,7 +136,7 @@
   dr neg dr dx dy dc draw-diamond-cd
 ) 'draw-diamond let
 
--- Draw boids
+-- Draw a boid's body line
 (
   'bc let 'sdy let 'sdx let 'by let 'bx let 'sz let 'k let
   k sz 2 plus lt (
@@ -148,27 +144,6 @@
     k 1 plus sz bx by sdx sdy bc draw-boid-body
   ) () if
 ) 'draw-boid-body let
-
-(
-  'b let
-  b 'vx at 'vx let  b 'vy at 'vy let
-  vx abs vy abs plus 'spd let
-  spd 8 gt (3) (spd 3 gt (2) (1) if) if 'bc let
-  vx sign 'sdx let  vy sign 'sdy let
-  b 'sz at 'sz let  b 'x at 'bx let  b 'y at 'by let
-
-  -- Head pixel
-  bx by bc pixel
-
-  -- Body line
-  1 sz bx by sdx sdy bc draw-boid-body
-
-  -- Wing pixels for larger boids
-  sz 2 gt (
-    bx sdy sub by sdx plus bc pixel
-    bx sdy plus by sdx sub bc pixel
-  ) () if
-) 'draw-boid let
 
 (
   drop
@@ -214,5 +189,24 @@
     tx ty 2 pixel  b 'sz at 1 gt (tx 1 plus ty 2 pixel) () if 0) each drop
 
   -- Boids
-  st 'boids at (draw-boid 0) each drop
+  st 'boids at (
+    'b let
+    b 'vx at 'vx let  b 'vy at 'vy let
+    vx abs vy abs plus 'spd let
+    spd 8 gt (3) (spd 3 gt (2) (1) if) if 'bc let
+    vx sign 'sdx let  vy sign 'sdy let
+    b 'sz at 'sz let  b 'x at 'bx let  b 'y at 'by let
+
+    -- Head pixel
+    bx by bc pixel
+
+    -- Body line
+    1 sz bx by sdx sdy bc draw-boid-body
+
+    -- Wing pixels for larger boids
+    sz 2 gt (
+      bx sdy sub by sdx plus bc pixel
+      bx sdy plus by sdx sub bc pixel
+    ) () if
+    0) each drop
 ) show
