@@ -293,6 +293,7 @@ static void lex(const char *src, int fid) {
           if (is_sym && len == 0) die("expected a name right after the quote of a symbol literal, as in 'name; received a quote with no name. Write the name after the quote, or remove the quote.");
           if (len >= (int)sizeof(buf)) die("a %s is %d characters long; the limit is %d", is_sym ? "symbol" : "word", len, (int)sizeof(buf)-1);
           memcpy(buf, start, len); buf[len] = 0;
+          if (!strncmp(buf, "\xef\xbb\xbf", 3)) die("line %d: expected plain UTF-8, received a byte order mark (the bytes EF BB BF), which no editor shows. Save the file as UTF-8 without a byte order mark.", t->line);
           if (!is_sym && strcmp(buf, "true") == 0) { t->tag = TOK_INT; t->as.i = 1; tok_count++; continue; }
           if (!is_sym && strcmp(buf, "false") == 0) { t->tag = TOK_INT; t->as.i = 0; tok_count++; continue; }
           t->tag = is_sym ? TOK_SYM : TOK_WORD; t->as.sym = sym_intern(buf); tok_count++;
@@ -645,7 +646,8 @@ enum { K_VAR, K_INT, K_FLOAT, K_SYM, K_LIST, K_DICT, K_BOX, K_SOCK, K_FN, K_REC,
    may hold one; the stack carries it from the word that makes it to the word that frees it. */
 /* P_NOFN: holds no body (ty_no_body). */
 enum { P_COPY = 1, P_NOFN = 2 };
-/* rigid: a signature's variable while a body is checked against it. sealed: the stack below a body
+/* rigid: a signature's variable while a body is checked against it, or a stack cell whose name a {...}
+   literal took as a key. sealed: the stack below a body
    that must not reach it (`each`, `edit`); instances keep it. */
 typedef struct { uint8_t kind, prot, rigid, sealed; int level, a, b, c, link; uint32_t sym; } Ty;
 #define GENERIC 0x3fffffff
@@ -1019,7 +1021,12 @@ static int ty_unify_chain(int a, int b, int depth) {
     }
     default: {
         /* a stack cell keeps a literal's name only while every cell it meets has the same one */
-        if (ty[a].kind == K_SCONS && ty[a].sym != ty[b].sym) ty[a].sym = ty[b].sym = 0;
+        if (ty[a].kind == K_SCONS) {
+            int key = ty[a].rigid ? a : b, taken = ty[key].rigid;
+            if (ty[a].sym != ty[b].sym) {
+                if (taken) { snprintf(ty_why, sizeof ty_why, "a {...} literal took '%s as a key here, so no other symbol can take its place", sym_name(ty[key].sym - 1)); return 1; }
+                ty[a].sym = ty[b].sym = 0; }
+            ty[a].rigid = ty[b].rigid = (uint8_t)taken; }
         /* once equal, a stands for b: a pair two types share is unified once */
         int na = ty[a].b, nb = ty[b].b, tag = ty_row_tag, pairs = ty_tag_pairs_n;
         if (ty[a].kind == K_TAG) {
@@ -1114,7 +1121,7 @@ static int ty_copy(int t, int v, int w, int stamp, int depth) {
         if (ty_reaches(t, v)) { r = ty_new(K_TAG, 0, 0, 0); ty_mark[t] = stamp; ty_to[t] = r; int a = ty_copy(ty[t].a, v, w, stamp, depth + 1); ty[r].a = a; }
     } else if (ty[t].a || ty[t].b || ty[t].c) {
         int a = ty[t].a ? ty_copy(ty[t].a, v, w, stamp, depth + 1) : 0, b = ty[t].b ? ty_copy(ty[t].b, v, w, stamp, depth + 1) : 0, c = ty[t].c ? ty_copy(ty[t].c, v, w, stamp, depth + 1) : 0;
-        if (a != ty[t].a || b != ty[t].b || c != ty[t].c) { r = ty_new(ty[t].kind, a, b, c); ty[r].sym = ty[t].sym; }
+        if (a != ty[t].a || b != ty[t].b || c != ty[t].c) { r = ty_new(ty[t].kind, a, b, c); ty[r].sym = ty[t].sym; ty[r].rigid = ty[t].rigid; }
     }
     ty_mark[t] = stamp; ty_to[t] = r; return r;
 }
@@ -1699,6 +1706,7 @@ static void ty_range(Token *toks, int i, int end) {
                 for (int k = n - 1; k >= 1; k -= 2) {
                     int l = (int)ty[ty_items[k]].sym - 1, twice = 0;
                     if (l < 0) { ty_err(line, "this {...} literal pairs each value with a symbol, so it is a record, but key %d is a symbol this literal computes. Write each key in the literal, as in {'name 1}.", (n - k) / 2 + 1); continue; }
+                    ty[ty_items[k]].rigid = 1;
                     for (int m = 1; m < k; m += 2) if ((int)ty[ty_items[m]].sym - 1 == l) twice = 1;
                     if (twice) { ty_err(line, "this record literal has '%s twice.", sym_name(l)); continue; }
                     row = ty_new(K_REXT, ty_tag_label((uint32_t)l, 0), ty[ty_items[k-1]].a, row);

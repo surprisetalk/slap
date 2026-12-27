@@ -47,6 +47,9 @@
           if (!text.startsWith("Calling stub")) { console.warn(text); document.getElementById("output").textContent += text + "\n"; }
         },
       };
+      // The browser's own stack can overflow before slap's depth limits stop a program.
+      window.addEventListener("error", function (e) { Module.printErr(e.message); });
+      window.addEventListener("unhandledrejection", function (e) { Module.printErr(String(e.reason)); });
     </script>
     {{{ SCRIPT }}}
   </body>

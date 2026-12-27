@@ -1087,6 +1087,10 @@ def steps(slow):
                 "echo '0 950000 range 0 950000 range ((0 250000 range 0 250000 range swap len print len print) dip) dip len print len print' | ./slap",
                 lambda out: out == "250000\n250000\n950000\n950000\n",
             ),
+            "a byte order mark is named": (
+                "out=$(printf '1 print\\n\\xef\\xbb\\xbf2 print\\n' | ./slap 2>&1); test $? -eq 1 && grep -qF 'received a byte order mark' <<<\"$out\"",
+                None,
+            ),
             "a 3 MB string literal is one value": (
                 "python3 -c \"print('\\\"' + 'a' * 3000000 + '\\\" len print')\" | ./slap",
                 lambda out: out.strip() == "3000000",
