@@ -270,8 +270,8 @@
 -- Keys are plain strings (encoded via je-str); values are already JSON fragments.
 -- A repeated key dies, since jd-run refuses it.
 ('pairs let
-  pairs dict ('jq let 'jqd let jq 'name at 'jqk let
-    jqd jqk of {'ok ("json: je-obj: duplicate key \"" jqk cat "\"; the parser refuses it" cat fail) 'no (0 insert)} case) fold drop
+  pairs dict ('jq let jq 'name at 'jqk let
+    jqk of {'ok (drop "json: je-obj: duplicate key \"" jqk cat "\"; the parser refuses it" cat fail) 'no (drop)} case jqk 0 insert) fold drop
   pairs ('kv let kv 'name at je-str ":" cat kv 'value at cat) each "," str-join "{" swap cat 125 push) 'je-obj let
 
 -- je-value: (jv -- json-string).  Writes back the values the parser reads, in

@@ -115,7 +115,7 @@
 (swap ok ('f let (f 'markup at {'ok ('m let 'ks let f 'name at 'n let
     "<" n cat ">" cat m cat "</" cat n cat ">" cat _xml-parse
     {'ok ('elem tag ks swap push ok)
-     'no ('e let "rss-to-xml: <" n cat "> must hold XML markup, as rss-parse gives it; escape plain text with xe-text xml-render. In <" cat n cat ">…</" cat n cat ">, where the markup starts at byte " cat n len 2 plus int-str cat ": " cat e cat no)} case)
+     'no ('e let "rss-to-xml: <" n cat "> must hold XML markup, as rss-parse gives it; escape plain text with xe-text xml-render. In <" cat n cat ">...</" cat n cat ">, where the markup starts at byte " cat n len 2 plus int-str cat ": " cat e cat no)} case)
    'no (drop ok)} case) then) fold) '_rss-kids let
 
 -- _atom-link-elem: (href-str -- link-element).  <link href="..." rel="alternate"/>.
@@ -368,7 +368,7 @@ _t-art rss-items 0 get must rss-item-id "urn:uuid:1" ok eq assert
 
 -- rss-to-xml refuses what the format cannot hold or what is not markup
 {'kind "atom" 'title "AT&T" 'link none 'description none 'items []} rss-to-xml xerr
-  "rss-to-xml: <title> must hold XML markup, as rss-parse gives it; escape plain text with xe-text xml-render. In <title>…</title>, where the markup starts at byte 7: xml: unterminated entity at byte 9" eq assert
+  "rss-to-xml: <title> must hold XML markup, as rss-parse gives it; escape plain text with xe-text xml-render. In <title>...</title>, where the markup starts at byte 7: xml: unterminated entity at byte 9" eq assert
 
 -- rss-to-xml accepts the kind "rss" or "atom" only.
 ["Atom" "RSS" "" "feed"] ('k let

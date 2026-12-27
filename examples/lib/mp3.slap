@@ -432,10 +432,11 @@
  -- m3-be: (i n -- int).  n bytes from i, big-endian.
  ('be-n let 'be-i let 0 be-n range (be-i plus 'wb nth must) each 0 (swap 8 shl swap bor) fold) 'm3-be let
  -- The stream ends before an ID3v1 tag, and before an APE tag in front of that.
- -- dr_mp3 reads the APE tag's size from the footer's reserved bytes (offset 24), not its size field, so this does too.
+ -- An APE footer's size (offset 12) counts the items and the footer; bit 31 of its flags (offset 20) says
+ -- a 32-byte header comes before them.
  wn 128 gt (wn 128 sub 3 m3-at "TAG" eq) (0) if 128 mul wn swap sub 'we1 let
  we1 32 gt (we1 32 sub 8 m3-at "APETAGEX" eq) (0) if
-   (we1 32 sub 24 plus 4 m3-le 'ape-n let 32 ape-n plus we1 lt (we1 32 sub ape-n sub) (we1) if) (we1) if 'we let
+   (we1 20 sub 4 m3-le we1 9 sub 'wb nth must 128 band 0 neq (32) (0) if plus 'ape-n let ape-n we1 lt (we1 ape-n sub) (we1) if) (we1) if 'we let
  -- an ID3v2 tag at the start is skipped
  0 3 m3-at "ID3" eq
    (6 'wb nth must 127 band 21 shl 7 'wb nth must 127 band 14 shl bor 8 'wb nth must 127 band 7 shl bor 9 'wb nth must 127 band bor
@@ -1014,7 +1015,7 @@ mt-g 32000 2304 388419004 mt-is drop
 -- the mode extension 3, intensity and mid/side stereo, set in the frame after the Info frame
 mt-a 576 take-n 291 peek must 207 band 48 bor 'ib-v let 291 ib-v set must 32000 47 2957104693 mt-is drop
 -- tags around the stream do not change it: ID3v2 in front, APE and ID3v1 behind
-"ID3" [3 0 0 0 0 2 44] cat 300 mt-z cat mt-b 288 take-n cat 64 mt-z cat "APETAGEX" cat [208 7 0 0 0 0 0 0 1 0 0 0 0 0 0 160 64 0 0 0 0 0 0 0] cat "TAG" cat 125 mt-z cat mt-pcm mt-b1 eq assert
+"ID3" [3 0 0 0 0 2 44] cat 300 mt-z cat mt-b 288 take-n cat 64 mt-z cat "APETAGEX" cat [208 7 0 0 64 0 0 0 1 0 0 0 0 0 0 160 0 0 0 0 0 0 0 0] cat "TAG" cat 125 mt-z cat mt-pcm mt-b1 eq assert
 -- bytes before the first header are skipped, and the Info frame behind them plays as audio
 0 100 range (drop 85) each mt-a 576 take-n cat 32000 2304 2929211667 mt-is drop
 -- a frame cut short at the end does not hide the frames before it

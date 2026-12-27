@@ -1,7 +1,9 @@
 -- xml.slap: Elm-style XML decoder library. Requires strings.slap (int-str, lower).
 -- An element is a record {'name "tag" 'attrs [{'name "n" 'value "v"}...] 'children [node...]}.
 -- A node is `element 'elem tag` or `text 'text tag`.
--- _xml-parse returns the root `element ok`, or `msg no` for input that is not well-formed.
+-- _xml-parse returns the root `element ok`, or `msg no` for input it cannot read. It is no validator:
+-- it refuses non-ASCII names and a DOCTYPE with an internal subset, keeps CR LF as it is, and reads some
+-- input that XML forbids (`<` in an attribute, `--` in a comment, control bytes).
 -- Decoders (xd-*) are first-class composable values. Run with xd-run.
 -- Errors are XPath-ish strings: "/rss/channel/item[2]: missing <title>".
 
@@ -327,9 +329,11 @@
 
 -- ========== Encoder (xml-render) ==========
 
--- Escape & < > in text, and " too in an attribute value.
+-- Escape & < > in text. An attribute value escapes " too, and TAB, LF and CR, which a reader turns
+-- into spaces. A CR in text stays raw, so xd-markup still trims it, and a reader sees it as LF.
 ([] ('c let c 38 eq ("&amp;" cat) (c 60 eq ("&lt;" cat) (c 62 eq ("&gt;" cat) (c push) if) if) if) fold) '_xe-escape-text let
-([] ('c let c 38 eq ("&amp;" cat) (c 60 eq ("&lt;" cat) (c 62 eq ("&gt;" cat) (c 34 eq ("&quot;" cat) (c push) if) if) if) if) fold) '_xe-escape-attr let
+([] ('c let c 38 eq ("&amp;" cat) (c 60 eq ("&lt;" cat) (c 62 eq ("&gt;" cat) (c 34 eq ("&quot;" cat) (
+  c 9 eq ("&#9;" cat) (c 10 eq ("&#10;" cat) (c 13 eq ("&#13;" cat) (c push) if) if) if) if) if) if) if) fold) '_xe-escape-attr let
 
 -- _xe-render-attrs: (attrs -- string).  ` name="value"` for each {'name 'value} record.
 ([] ('xp let " " cat xp 'name at cat "=\"" cat xp 'value at _xe-escape-attr cat "\"" cat) fold) '_xe-render-attrs let
@@ -340,9 +344,9 @@
 -- _xe-open: (element -- children start-tag name).  "<name attrs", without its end.  A name the parser refuses, or a repeated attribute name, dies.
 (dup 'name at 'nm let dup 'attrs at 'ats let 'children at
   nm _xe-name? not ("xml: element name \"" nm cat "\" is not an XML name; expected a letter, _ or : then letters, digits, - . _ or :" cat fail) () if
-  ats dict ('xa let 'xd let xa 'name at 'xn let
+  ats dict ('xa let xa 'name at 'xn let
     xn _xe-name? not ("xml: attribute name \"" xn cat "\" in <" cat nm cat "> is not an XML name; expected a letter, _ or : then letters, digits, - . _ or :" cat fail) () if
-    xd xn of {'ok ("xml: duplicate attribute \"" xn cat "\" in <" cat nm cat ">; the parser refuses it" cat fail) 'no (0 insert)} case) fold drop
+    xn of {'ok (drop "xml: duplicate attribute \"" xn cat "\" in <" cat nm cat ">; the parser refuses it" cat fail) 'no (drop)} case xn 0 insert) fold drop
   "<" nm cat ats _xe-render-attrs cat nm) '_xe-open let
 
 -- xml-render: (node -- xml-string).
@@ -474,6 +478,7 @@ rendered "<a id=\"1\"><b>hi &amp; bye</b><c/></a>" eq assert
 "p" [] [] "hi" xe-text push xe-elem xml-render "<p>hi</p>" eq assert
 "p" [] {'name "id" 'value "a&b"} push {'name "k" 'value "\"v\""} push [] xe-elem xml-render
   "<p id=\"a&amp;b\" k=\"&quot;v&quot;\"/>" eq assert
+"<a k=\"x&#10;y&#9;z&#13;\"/>" dup _xml-parse must 'elem tag xml-render eq assert
 
 -- ========== Malformed input returns 'no, never a crash ==========
 
