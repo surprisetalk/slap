@@ -169,7 +169,7 @@ CARTS = [
     ("no lua", "__gfx__\n", "lua: the cart has no __lua__ section"),
     ("cart error line", "__lua__\nx = 1\nx = x + nil\n", "lua: line 5: attempt to perform arithmetic on a nil value"),
     ("glyph", '__lua__\n-- ❎ in a comment is fine\nprint("❎")\n', "lua: line 5: a cart string holds a non-ASCII character"),
-    ("glyph in a long string", "__lua__\nprint([[❎]])\n", "lua: line 4: a cart string holds a non-ASCII character"),
+    ("glyph in a long string", "__lua__\nprint([[\nab\n❎\n]])\n", "lua: line 6: a cart string holds a non-ASCII character"),
     ("frame loop error", "__lua__\n_update = 5\n", "lua: the frame loop's line 2: attempt to call a number value"),
 ]
 TIC_ERRORS = [

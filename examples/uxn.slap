@@ -332,7 +332,8 @@
  q 15 eq ( w 0 neq (RUN-I 0 cell!  HALT-I w cell!) () if ) (
  q 4 eq  ( WSP-I w cell! ) (
  q 5 eq  ( RSP-I w cell! ) (
- q 7 gt q 14 lt and ( shades! ) (
+ -- a new palette changes every pixel
+ q 7 gt q 14 lt and ( shades!  0 0 mark  SCR-W 1 sub SCR-H 1 sub mark ) (
  q 24 eq ( w con-put ) (
  q 25 eq ( w con-put ) (
  q 46 eq ( w screen-pixel ) (
@@ -608,6 +609,7 @@ isheadless args len 0 eq and (
     SHADE-I 1 plus cell 3 eq assert                                    -- entry 1 (white) -> lightest
   [128 255 128 8 23 128 255 128 10 23 128 255 128 12 23 0] run
     SHADE-I 0 plus cell 3 eq assert                                    -- a high byte alone repaints
+    DX0-I cell 0 eq assert DX1-I cell SCR-W 1 sub eq assert            -- the whole screen
   [128 66 128 4 23 128 4 22 0] run 0 wat 66 eq assert                  -- DEI reads back the wst pointer
 
   -- --- Screen device ---

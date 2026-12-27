@@ -16,6 +16,8 @@ args len 1 gt (args 1 get must) ("examples/wiki-pages") if 'DIR let
 ('wc let wc 65 ge wc 90 le and wc 97 ge wc 122 le and or wc 48 ge wc 57 le and or wc 95 eq or wc 45 eq or) 'word-char let
 
 ('vs let vs len 1 ge vs len 64 le and vs (word-char) filter len vs len eq and) 'valid-name let
+-- page-name: (name -- int).  /index is the page list, so no page has that name.
+('pn let pn valid-name pn "index" eq not and) 'page-name let
 
 ('pfx let 'ss let ss pfx len take-n pfx eq) 'starts-with let
 
@@ -133,7 +135,7 @@ args len 1 gt (args 1 get must) ("examples/wiki-pages") if 'DIR let
 (DIR ls {
    'ok ((".txt" ends-with) filter
         ('sfn let sfn sfn len 4 sub take-n) each
-        (valid-name) filter
+        (page-name) filter
         [] ('ip let "<li><a href='/" ip cat "'>" cat ip cat "</a></li>" cat cat) fold 'lis let
         200 ctype "<ul>" lis cat "</ul>" cat "index" swap layout)
    'no (DIR "Cannot list the pages" server-error)} case) 'index-page let
@@ -196,14 +198,14 @@ args len 1 gt (args 1 get must) ("examples/wiki-pages") if 'DIR let
    rp "/" eq ("Home" view-page) (
    rp "/index" eq (index-page) (
    rp "/edit/" starts-with (
-     rp 6 drop-n 'ren let ren valid-name ren "index" eq not and (ren edit-page) (bad-name) if
+     rp 6 drop-n 'ren let ren page-name (ren edit-page) (bad-name) if
    ) (
    rp "/" starts-with rp len 1 gt and (
      rp 1 drop-n 'rgn let rgn valid-name (rgn view-page) (bad-name) if
    ) (bad-name) if) if) if) if
  ) (
    rm "POST" eq rp "/edit/" starts-with and (
-     rp 6 drop-n 'rpn let rpn valid-name rpn "index" eq not and (
+     rp 6 drop-n 'rpn let rpn page-name (
        rb "content=" starts-with (
          rb 8 drop-n url-decode (13 neq) filter 'rcontent let
          rcontent len 2000 le (

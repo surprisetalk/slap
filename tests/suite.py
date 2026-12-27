@@ -703,6 +703,9 @@ def shell():
         # nor can a stack nested too deep to copy come back after a later line, so its line fails
         ("0 'n tag 600 (dict \"k\" rot insert 'd tag) repeat", "1"),
         ("0 'n tag 600 (dict \"k\" rot insert 'd tag) repeat 'z let 1 0 div", "1"),
+        # a closure copies whatever it binds, so the line that drops it frees the deep value
+        ("0 'n tag 600 (dict \"k\" rot insert 'd tag) repeat ('d let (1)) apply", "1 (1)"),
+        ("drop", "1"),
         ("2", "1 2"),
     ]
     master, slave = pty.openpty()

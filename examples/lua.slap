@@ -188,7 +188,9 @@ lua-bytes 16 take-n "pico-8 cartridge" eq 'IS-CART let
    c _ldigit c 46 eq i 1 plus _lc _ldigit and or (i ln _lnum) (
    c 34 eq c 39 eq or (i ln _lstr) (
    c 91 eq (i _lopen) (-1) if 'sv let
-   sv 0 ge (i sv plus 2 plus ln sv _llong 'lb let lb 0 (max) fold ln _lascii [] T-STR push ln push lb len push lb cat) (
+   sv 0 ge (i sv plus 2 plus ln sv _llong 'lb let
+     -- ln' less the newlines in the string is the line its first byte is on
+     dup lb (10 eq) filter len sub lb swap ('gc let 'gl let gc gl _lascii gc 10 eq (gl 1 plus) (gl) if) fold drop [] T-STR push ln push lb len push lb cat) (
    c 91 eq i 1 plus _lc 61 eq and ("expected [ after [= to start a long string" ln _lfail) (
      i ln _lsym) if) if) if) if) if) if) if) if) if
    'r let 'ln2 let 'i2 let r cat i2 ln2) while

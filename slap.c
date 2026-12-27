@@ -406,29 +406,29 @@ static inline __attribute__((always_inline)) void frame_bind(Frame *f, uint32_t 
         } else if (b->vals[i].tag == VAL_DICT || b->vals[i].tag == VAL_BYTES) b->heap = 1;
     }
 }
-/* A run that made names is over, or a closure over f is gone. A frame at zero waits on `pending`, linked
+/* A run that made names is over, or a closure over f is gone. A frame at zero waits on frames_waiting, linked
    through its parent field, and one loop trims the waiting frames: a trim in place would recurse through
    binding_release once per link of a closure chain. */
 /* More frames than memory holds: only a cycle in the frame graph reaches it. */
 #define FRAME_CHAIN_MAX 1000000000L
+static Frame *frames_waiting; static int frames_busy;
 static void frame_drop(Frame *f) {
-    static Frame *pending; static int busy;
     for (long hops = 0; f && f != global_frame; hops++) {
         if (hops > FRAME_CHAIN_MAX) die("frame_drop: expected a chain of parent frames to reach the global frame, but it ran past %ld links.\n"
                                         "  The frames form a cycle, which is an interpreter bug. Report the program.", hops);
         if (--f->refs > 0) break;
-        Frame *p = f->parent; f->parent = pending; pending = f; f = p;
+        Frame *p = f->parent; f->parent = frames_waiting; frames_waiting = f; f = p;
     }
-    if (busy || !pending) return;
-    busy = 1;
-    for (long trimmed = 1; pending; trimmed++) {
+    if (frames_busy || !frames_waiting) return;
+    frames_busy = 1;
+    for (long trimmed = 1; frames_waiting; trimmed++) {
         if (trimmed > FRAME_CHAIN_MAX) die("frame_drop: expected each frame to wait once to be freed, but %ld frames waited in one call.\n"
                                            "  A frame waited twice, which is an interpreter bug. Report the program.", trimmed);
-        Frame *g = pending; pending = g->parent;
+        Frame *g = frames_waiting; frames_waiting = g->parent;
         frame_trim(g, 0);
         g->parent = frame_pool; frame_pool = g;
     }
-    busy = 0;
+    frames_busy = 0;
 }
 /* A run's frame that only the run holds goes straight back to the pool. Keep it noinline: inlined,
    it makes clang lay out eval_run's hot loop worse, and zoom.slap slows. */
@@ -3751,12 +3751,15 @@ static int shell(Token *table, int table_count, Token *combined, int prelude_n) 
         shell_jmp = NULL;
         if (ok) {
             for (int k = 0; k < shell_socks_n; k++) if (shell_socks[k] < 0 && sock_close(-shell_socks[k] - 1)) die("tcp-close: closing socket %d failed: %s", -shell_socks[k] - 1, strerror(errno));
-            deep_free_values(snap, sp0); free(snap); snap = next; sp0 = sp; free(hist); hist = src; hlen = strlen(src); hist_toks = toks;
+            /* The last closure over a value nested too deep to free may be in the old copy. The line stands; the copy leaks. */
+            current_loc = LOC_PACK(FID_STDIN, 0, 0);
+            if (!setjmp(jb)) { shell_jmp = &jb; deep_free_values(snap, sp0); } else { died = 1; frames_waiting = NULL; frames_busy = 0; }
+            shell_jmp = NULL; free(snap); snap = next; sp0 = sp; free(hist); hist = src; hlen = strlen(src); hist_toks = toks;
         } else {
             if (died) {
                 /* What the line left on the stack and the aux stack is dropped unfreed: after an error it may be half moved. */
                 for (int k = 0; k < shell_socks_n; k++) if (shell_socks[k] > 0) sock_close(shell_socks[k] - 1);
-                asp = 0; staged_n = 0; eval_depth = 0; user_loc = 0;
+                asp = 0; staged_n = 0; eval_depth = 0; user_loc = 0; frames_waiting = NULL; frames_busy = 0;
                 free(next); VCPY(stack, snap, sp0); sp = sp0; deep_copy_values(snap, stack, sp0);
                 /* Like the stack, the line's bindings are dropped unfreed: freeing one nested too deep dies. */
                 for (int k = binds0; k < global_frame->bind_count; k++) global_frame->bindings[k].tuples = global_frame->bindings[k].heap = 0;
@@ -3769,7 +3772,7 @@ static int shell(Token *table, int table_count, Token *combined, int prelude_n) 
             char *h = realloc(hist, hlen + 2); if (!h) die("shell: out of memory");
             hist = h; hist[hlen++] = '\n'; hist[hlen] = 0; store_source_lines(hist, FID_STDIN);
         }
-        failed = !ok;
+        failed = !ok || died;
         /* Showing a value nested past the C stack dies; the shell goes on. No one word is to blame. */
         current_loc = LOC_PACK(FID_STDIN, 0, 0);
         if (!setjmp(jb)) { shell_jmp = &jb; shell_show_stack(); } else { failed = 1; putchar('\n'); }
