@@ -49,9 +49,8 @@ args len 0 gt (args 0 get must) ("examples/feeds/sample.xml") if 'SRC let
 -- xml-render, so each entity in it decodes.
 (xml-unescape must) 'plain let
 
--- A field the feed leaves out prints nothing, and so does an empty one: a feed
--- that omits <pubDate> should look omitted, not blank.
-({'ok ('iv let iv len 0 gt ("    " iv squeeze cat "\n" cat) ("") if) 'no (drop "")} case) 'field let
+-- A field the feed leaves out prints nothing: a feed that omits <pubDate> should look omitted, not blank.
+({'ok ('iv let "    " iv squeeze cat "\n" cat) 'no (drop "")} case) 'field let
 
 -- item-block: (item -- text).  Everything after the item's number.
 ('it let it rss-item-title {'ok (plain TEXT-CAP cut squeeze) 'no (drop "")} case "\n" cat

@@ -6,7 +6,7 @@
 -- Feed record: {'kind "rss"|"atom" 'title 'link 'description 'items [...]}
 -- Item record: {'title 'link 'summary 'published 'id}
 -- Every field but 'kind, the feed's 'title and 'items is `value ok`, or none when the
--- feed leaves it out.  Titles, 'description and 'summary hold markup, the element's inner XML
+-- feed leaves it out or empty.  Titles, 'description and 'summary hold markup, the element's inner XML
 -- (xd-markup): AT&amp;T stays AT&amp;T.  'link, 'published and 'id hold text (xd-text).
 -- An RSS channel needs <title> and <link>, and an Atom feed needs <title>.  RSS 1.0 (<rdf:RDF>) reads as "rss".
 

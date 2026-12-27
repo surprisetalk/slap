@@ -267,6 +267,8 @@ static void lex(const char *src, int fid) {
             LEX_ADVANCE(); if (b) b[len] = 0;
             t->tag = TOK_STRING; t->as.str.b = b; t->as.str.len = len; tok_count++; continue;
         }
+        for (const char *q = p; word_char(*q); q++) if (!strncmp(q, "\xef\xbb\xbf", 3))
+            die("line %d: expected plain UTF-8, received a byte order mark (the bytes EF BB BF), which no editor shows. Save the file as UTF-8 without a byte order mark.", t->line);
         if (isdigit((unsigned char)*p) || (*p == '-' && isdigit((unsigned char)p[1]))) {
             const char *start = p; if (*p == '-') LEX_ADVANCE();
             while (isdigit((unsigned char)*p)) LEX_ADVANCE();
@@ -293,7 +295,6 @@ static void lex(const char *src, int fid) {
           if (is_sym && len == 0) die("expected a name right after the quote of a symbol literal, as in 'name; received a quote with no name. Write the name after the quote, or remove the quote.");
           if (len >= (int)sizeof(buf)) die("a %s is %d characters long; the limit is %d", is_sym ? "symbol" : "word", len, (int)sizeof(buf)-1);
           memcpy(buf, start, len); buf[len] = 0;
-          if (strstr(buf, "\xef\xbb\xbf")) die("line %d: expected plain UTF-8, received a byte order mark (the bytes EF BB BF), which no editor shows. Save the file as UTF-8 without a byte order mark.", t->line);
           if (!is_sym && strcmp(buf, "true") == 0) { t->tag = TOK_INT; t->as.i = 1; tok_count++; continue; }
           if (!is_sym && strcmp(buf, "false") == 0) { t->tag = TOK_INT; t->as.i = 0; tok_count++; continue; }
           t->tag = is_sym ? TOK_SYM : TOK_WORD; t->as.sym = sym_intern(buf); tok_count++;
