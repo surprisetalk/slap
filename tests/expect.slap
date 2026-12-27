@@ -83,7 +83,7 @@ answer 42 eq assert
 [] 10 push 20 push [10 20] eq assert
 [10 20 30] pop must 30 eq assert [10 20] eq assert
 
--- ===== Lists: get / set =====
+-- ===== Lists: get / put =====
 [10 20 30] 1 get must 20 eq assert
 [10 20 30] 99 1 put must [10 99 30] eq assert
 
@@ -1323,7 +1323,7 @@ nest4 'a at 'b at 'c at 'd at 10 eq assert
 [10 20 30] 0 get (10 plus ok) then -1 default 20 eq assert
 [10 20 30] 5 get (10 plus ok) then -1 default -1 eq assert
 
--- set returns tagged
+-- put returns tagged
 [1 2 3] 99 5 put none eq assert
 
 -- none definition
@@ -1600,7 +1600,7 @@ scope-outer 100 eq assert
 -- a box holding a dict: mutate hands the body the contents, lend a copy
 (dict box ("k" 1 insert) mutate ("k" of must swap drop) lend 1 eq assert free) 'box-dict-mutate let box-dict-mutate
 (dict "a" 1 insert box (dict-keys len swap drop) lend drop ("a" of must swap drop) lend 1 eq assert free) 'box-dict-lend let box-dict-lend
--- set out of bounds consumes the list
+-- put out of bounds consumes the list
 (1 [1 2 3] 99 5 put [] default drop 1 eq assert) 'set-miss let set-miss
 
 -- ===== String literals are UTF-8 bytes, like everything read from a file =====
@@ -1828,7 +1828,7 @@ dict "k" 1 insert dict "k" 2 insert eq not assert
 ('n let (n plus)) 'mk-add-eq let 1 mk-add-eq 2 mk-add-eq eq not assert
 (1 plus) (1 plus) eq assert
 -- closures that read different lists by name are unequal
-('xs let (xs 0 get must)) 'mk-nth let [1] mk-nth 'a-nth let [2] mk-nth 'b-nth let a-nth b-nth eq not assert
+('xs let (xs 0 get must)) 'mk-get let [1] mk-get 'a-get let [2] mk-get 'b-get let a-get b-get eq not assert
 
 -- lend is an ordinary word: a word may hold a lend body, as it holds a mutate body
 ( 'g let 5 box (g apply) lend swap free ) 'w let (1 plus) w 6 eq assert

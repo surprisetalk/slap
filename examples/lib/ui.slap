@@ -33,13 +33,11 @@ over len push 'OFF let 'RUNS let
 
 -- wrap-text: (str maxw -- lines).  Greedy: a word joins the line while it fits; a
 -- word wider than the line gets a line of its own.
-('wr-max let ascii " " str-split (len 0 gt) filter 'wr-ws let wr-ws len 'wr-n let
- [] "" 0 (dup wr-n lt) ('wr-i let 'wr-cur let
-   wr-ws wr-i get must 'wr-w let
+('wr-max let ascii " " str-split (len 0 gt) filter {'lines [] 'cur ""} ('wr-w let
+   dup 'cur at 'wr-cur let
    wr-cur len 0 eq (wr-w) (wr-cur " " cat wr-w cat) if 'wr-try let
-   wr-try text-width wr-max le wr-cur len 0 eq or (wr-try) (wr-cur push wr-w) if
-   wr-i 1 plus) while drop
- dup len 0 gt (push) (drop) if) 'wrap-text let
+   wr-try text-width wr-max le wr-cur len 0 eq or (wr-try) ((wr-cur push) 'lines edit wr-w) if 'cur into) fold
+ dup 'cur at 'wr-last let 'lines at wr-last len 0 gt (wr-last push) () if) 'wrap-text let
 
 isheadless (
   OFF len 257 eq assert
