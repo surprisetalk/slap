@@ -145,11 +145,11 @@
     frame 500 mod 0 eq frame 0 gt and (
       st 'w at 'pw let  st 'h at 'ph let
       4 random
-      dup 0 eq (drop -30 ph random) (
-      dup 1 eq (drop pw 30 plus ph random) (
-      dup 2 eq (drop pw random -30) (
-      drop pw random ph 30 plus
-      ) if) if) if
+      {(dup 0 eq) (drop -30 ph random)
+      (dup 1 eq) (drop pw 30 plus ph random)
+      (dup 2 eq) (drop pw random -30)
+      (drop pw random ph 30 plus
+      )} if
       'spy let 'spx let
       st
       (drop 540) 'ptimer edit

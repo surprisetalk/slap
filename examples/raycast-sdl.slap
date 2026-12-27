@@ -10,8 +10,8 @@
 
 -- SDL keycodes: ASCII for letters; arrows 1073741906 up, 1073741905 down,
 -- 1073741904 left, 1073741903 right. A key outside the table gives -1.
-('k let k 119 eq k 1073741906 eq or (0) (k 115 eq k 1073741905 eq or (1) (k 97 eq (2) (k 100 eq (3)
- (k 1073741904 eq (4) (k 1073741903 eq (5) (-1) if) if) if) if) if) if) 'key-slot let
+('k let {(k 119 eq k 1073741906 eq or) (0) (k 115 eq k 1073741905 eq or) (1) (k 97 eq) (2) (k 100 eq) (3)
+ (k 1073741904 eq) (4) (k 1073741903 eq) (5) (-1)} if) 'key-slot let
 ('v let key-slot 'i let i 0 lt () (i v set must) if) 'set-key let
 
 ('rh let 'rw let rw 'w into rh 'h into) 'resize on

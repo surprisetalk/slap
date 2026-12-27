@@ -19,11 +19,11 @@ args 2 long {'ok (1 at) 'no (drop ".")} case 'ROOT let
 
 
 ('es let es [] ('ec let
-  ec 38 eq ("&amp;" cat) (
-  ec 60 eq ("&lt;" cat) (
-  ec 62 eq ("&gt;" cat) (
-  ec 34 eq ("&quot;" cat) (
-  ec push) if) if) if) if) fold) 'esc let
+  {(ec 38 eq) ("&amp;" cat)
+  (ec 60 eq) ("&lt;" cat)
+  (ec 62 eq) ("&gt;" cat)
+  (ec 34 eq) ("&quot;" cat)
+  (ec push)} if) fold) 'esc let
 
 ('hx let hx 48 ge hx 57 le and hx 65 ge hx 70 le and or hx 97 ge hx 102 le and or) 'is-hex let
 ('hv let hv 57 le (hv 48 sub) (hv 90 le (hv 55 sub) (hv 87 sub) if) if) 'hex-val let
@@ -59,21 +59,21 @@ args 2 long {'ok (1 at) 'no (drop ".")} case 'ROOT let
        p ".." str-find {'ok (drop 0) 'no (drop 1)} case and) 'safe-path let
 
 ('n let n lower 'ln let
- ln ".html" ends-with ("text/html; charset=utf-8") (
- ln ".htm"  ends-with ("text/html; charset=utf-8") (
- ln ".css"  ends-with ("text/css; charset=utf-8") (
- ln ".js"   ends-with ("text/javascript; charset=utf-8") (
- ln ".json" ends-with ("application/json") (
- ln ".xml"  ends-with ("application/xml") (
- ln ".svg"  ends-with ("image/svg+xml") (
- ln ".png"  ends-with ("image/png") (
- ln ".gif"  ends-with ("image/gif") (
- ln ".jpg"  ends-with ("image/jpeg") (
- ln ".tga"  ends-with ("image/x-targa") (
- ln ".txt"  ends-with ("text/plain; charset=utf-8") (
- ln ".md"   ends-with ("text/plain; charset=utf-8") (
- ln ".slap" ends-with ("text/plain; charset=utf-8") (
- "application/octet-stream") if) if) if) if) if) if) if) if) if) if) if) if) if) if) 'mime let
+ {(ln ".html" ends-with) ("text/html; charset=utf-8")
+ (ln ".htm"  ends-with) ("text/html; charset=utf-8")
+ (ln ".css"  ends-with) ("text/css; charset=utf-8")
+ (ln ".js"   ends-with) ("text/javascript; charset=utf-8")
+ (ln ".json" ends-with) ("application/json")
+ (ln ".xml"  ends-with) ("application/xml")
+ (ln ".svg"  ends-with) ("image/svg+xml")
+ (ln ".png"  ends-with) ("image/png")
+ (ln ".gif"  ends-with) ("image/gif")
+ (ln ".jpg"  ends-with) ("image/jpeg")
+ (ln ".tga"  ends-with) ("image/x-targa")
+ (ln ".txt"  ends-with) ("text/plain; charset=utf-8")
+ (ln ".md"   ends-with) ("text/plain; charset=utf-8")
+ (ln ".slap" ends-with) ("text/plain; charset=utf-8")
+ ("application/octet-stream")} if) 'mime let
 
 -- ===== html =====
 
@@ -116,14 +116,14 @@ args 2 long {'ok (1 at) 'no (drop ".")} case 'ROOT let
 -- ===== http =====
 
 ('rcode let
- rcode 200 eq ("200 OK") (
- rcode 400 eq ("400 Bad Request") (
- rcode 403 eq ("403 Forbidden") (
- rcode 404 eq ("404 Not Found") (
- rcode 405 eq ("405 Method Not Allowed") (
- rcode 413 eq ("413 Content Too Large") (
- rcode 500 eq ("500 Internal Server Error") (
- "serve: no status line for code " rcode int-str cat fail) if) if) if) if) if) if) if) 'status-line let
+ {(rcode 200 eq) ("200 OK")
+ (rcode 400 eq) ("400 Bad Request")
+ (rcode 403 eq) ("403 Forbidden")
+ (rcode 404 eq) ("404 Not Found")
+ (rcode 405 eq) ("405 Method Not Allowed")
+ (rcode 413 eq) ("413 Content Too Large")
+ (rcode 500 eq) ("500 Internal Server Error")
+ ("serve: no status line for code " rcode int-str cat fail)} if) 'status-line let
 
 -- HEAD must report the Content-Length the body would have had, so the length is
 -- computed from the real body and only the body itself is withheld.

@@ -72,19 +72,19 @@ RAW "items" (ok) jd-list jd-field jd-run must 'ITEMS let
  {'obj ((dup 'key at "done" eq (flag 'bool tag 'value into) () if) each 'obj tag) '_ ()} case 'it let
  ITEMS i it set must) 'set-done let
 
-CMD "list" eq (REST len 0 eq not ("todo: list takes no argument" fail) () if ITEMS) (
-CMD "add" eq (
+{(CMD "list" eq) (REST len 0 eq not ("todo: list takes no argument" fail) () if ITEMS)
+(CMD "add" eq) (
   REST len 0 eq ("todo: add needs some text -- try: add buy milk" fail) () if
   ITEMS [] {'key "text" 'value REST " " str-join 'str tag} push
-           {'key "done" 'value 0 'bool tag} push 'obj tag push) (
-CMD "done" eq ("done" one-idx 1 sub 1 set-done) (
-CMD "undone" eq ("undone" one-idx 1 sub 0 set-done) (
-CMD "rm" eq (
+           {'key "done" 'value 0 'bool tag} push 'obj tag push)
+(CMD "done" eq) ("done" one-idx 1 sub 1 set-done)
+(CMD "undone" eq) ("undone" one-idx 1 sub 0 set-done)
+(CMD "rm" eq) (
   "rm" one-idx 'i let
-  ITEMS i 1 sub take-n ITEMS i drop-n cat) (
-  "todo: unknown command " CMD cat
+  ITEMS i 1 sub take-n ITEMS i drop-n cat)
+  ("todo: unknown command " CMD cat
   "; try list, add, done, undone, rm" cat fail
-) if) if) if) if) if
+)} if
 'ITEMS2 let
 
 -- A command writes the document back with only "items" changed, then lists

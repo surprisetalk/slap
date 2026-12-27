@@ -245,31 +245,31 @@ argv len 0 gt (
 -- Input
 (
   'key let
-  key 8 eq (
+  {(key 8 eq) (
     dup 'before at len 0 gt (
       dup 'before at pop drop 'before into do-save
     ) () if
-  ) (
-  key 13 eq (
+  )
+  (key 13 eq) (
     (10 push) 'before edit do-save
-  ) (
-  key 127 eq (
+  )
+  (key 127 eq) (
     dup 'after at len 0 gt (
       dup 'after at pop drop 'after into do-save
     ) () if
-  ) (
-  key 1073741904 eq (
+  )
+  (key 1073741904 eq) (
     dup 'before at len 0 gt (
       dup 'before at pop must 'mc let 'before into
       (mc push) 'after edit
     ) () if
-  ) (
-  key 1073741903 eq (
+  )
+  (key 1073741903 eq) (
     dup 'after at len 0 gt (
       dup 'after at pop must 'mc let 'after into
       (mc push) 'before edit
     ) () if
-  ) () if) if) if) if) if
+  ) ()} if
 ) 'keydown on
 
 -- Typed text has shift and the layout applied, which keycodes lack.

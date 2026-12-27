@@ -122,11 +122,11 @@ fnames len 'nf let
 
 (
   'key let
-  key 1073741906 eq ((1 sub 0 max) 'sel edit  dup 'sel at load-font 'raw into) (
-  key 1073741905 eq ((1 plus nf 1 sub min) 'sel edit  dup 'sel at load-font 'raw into) (
-  key 8 eq key 127 eq or (
+  {(key 1073741906 eq) ((1 sub 0 max) 'sel edit  dup 'sel at load-font 'raw into)
+  (key 1073741905 eq) ((1 plus nf 1 sub min) 'sel edit  dup 'sel at load-font 'raw into)
+  (key 8 eq key 127 eq or) (
     dup 'txt at len 0 gt ((dup len 1 sub take-n) 'txt edit) () if
-  ) () if) if) if
+  ) ()} if
 ) 'keydown on
 
 -- Typed text has shift and the layout applied, which keycodes lack.

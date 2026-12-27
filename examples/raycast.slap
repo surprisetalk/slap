@@ -95,8 +95,8 @@ cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat
    nmx nmy nsdx nsdy nside nhit
  ) while
  'hitv let 'sidev let 'sdyv let 'sdxv let drop drop
- inside (0.0) (
-   hitv 2 eq (FAR) (sidev 0 eq (sdxv ddx fsub) (sdyv ddy fsub) if) if) if) 'cast let
+ {(inside) (0.0)
+   (hitv 2 eq) (FAR) (sidev 0 eq) (sdxv ddx fsub) (sdyv ddy fsub)} if) 'cast let
 
 -- ===== player =====
 

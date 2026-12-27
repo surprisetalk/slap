@@ -98,11 +98,11 @@ args 2 long {'ok (1 at) 'no (drop "kv.snap")} case 'SNAP let
 -- handle-cmd: (store size line -- store size reply continue?).  Each branch leaves
 -- its reply and the store's new size.
 ('cl let 'sz let cl split-first 'line-rest let upper 'cmd let
- ["PING" "KEYS" "SAVE" "SHUTDOWN"] (cmd eq) filter len 0 gt line-rest len 0 gt and ("ERR " cmd cat " takes no argument" cat sz) (
- cmd "PING" eq ("PONG" sz) (
- cmd "GET" eq (
-   line-rest valid-key (line-rest of {'ok ('gv let "VALUE " gv cat) 'no (drop "NIL")} case) (bad-key) if sz) (
- cmd "SET" eq (
+ {(["PING" "KEYS" "SAVE" "SHUTDOWN"] (cmd eq) filter len 0 gt line-rest len 0 gt and) ("ERR " cmd cat " takes no argument" cat sz)
+ (cmd "PING" eq) ("PONG" sz)
+ (cmd "GET" eq) (
+   line-rest valid-key (line-rest of {'ok ('gv let "VALUE " gv cat) 'no (drop "NIL")} case) (bad-key) if sz)
+ (cmd "SET" eq) (
    line-rest split-first 'sval let 'skey let
    skey valid-key (
      sval (32 lt) filter len 0 gt (
@@ -110,15 +110,14 @@ args 2 long {'ok (1 at) 'no (drop "kv.snap")} case 'SNAP let
      ) (
        skey pair-size sz swap sub skey sval pair-bytes plus 'nsz let
        nsz STORE-CAP gt ("ERR store full: " nsz full-text cat sz)
-                        (skey sval insert "OK" nsz) if) if) (bad-key sz) if) (
- cmd "DEL" eq (
-   line-rest valid-key (line-rest pair-size sz swap sub 'nsz let line-rest remove "OK" nsz) (bad-key sz) if) (
- cmd "KEYS" eq (dict-keys "KEYS" (" " swap cat cat) fold sz) (
- cmd "SAVE" eq (save-snapshot {'ok (drop "OK") 'no ('se let "ERR save failed: " se cat)} case sz) (
- cmd "SHUTDOWN" eq (save-snapshot {'ok (drop "BYE") 'no ('se let "ERR save failed: " se cat "; still running" cat)} case sz) (
- cmd len 0 eq ("ERR empty command; try PING" sz)
-              ("ERR unknown command: " cmd cat "; try SET GET DEL KEYS SAVE PING SHUTDOWN" cat sz) if
- ) if) if) if) if) if) if) if) if
+                        (skey sval insert "OK" nsz) if) if) (bad-key sz) if)
+ (cmd "DEL" eq) (
+   line-rest valid-key (line-rest pair-size sz swap sub 'nsz let line-rest remove "OK" nsz) (bad-key sz) if)
+ (cmd "KEYS" eq) (dict-keys "KEYS" (" " swap cat cat) fold sz)
+ (cmd "SAVE" eq) (save-snapshot {'ok (drop "OK") 'no ('se let "ERR save failed: " se cat)} case sz)
+ (cmd "SHUTDOWN" eq) (save-snapshot {'ok (drop "BYE") 'no ('se let "ERR save failed: " se cat "; still running" cat)} case sz)
+ (cmd len 0 eq) ("ERR empty command; try PING" sz)
+              ("ERR unknown command: " cmd cat "; try SET GET DEL KEYS SAVE PING SHUTDOWN" cat sz)} if
  -- only SHUTDOWN copies its reply: KEYS can answer with most of a megabyte
  swap cmd "SHUTDOWN" eq (dup "BYE" eq not) (1) if) 'handle-cmd let
 

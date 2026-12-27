@@ -33,21 +33,21 @@
 
 -- _x-utf8: (codepoint -- bytes ok | msg no)
 ('cp let
- cp 1 lt cp 1114111 gt or cp 55296 ge cp 57343 le and or ("xml: numeric entity is not a character" no) (
- cp 128 lt ([] cp push ok) (
- cp 2048 lt ([] 192 cp 6 shr bor push 128 cp 63 band bor push ok) (
- cp 65536 lt ([] 224 cp 12 shr bor push 128 cp 6 shr 63 band bor push 128 cp 63 band bor push ok) (
-   [] 240 cp 18 shr bor push 128 cp 12 shr 63 band bor push 128 cp 6 shr 63 band bor push 128 cp 63 band bor push ok
- ) if) if) if) if) '_x-utf8 let
+ {(cp 1 lt cp 1114111 gt or cp 55296 ge cp 57343 le and or) ("xml: numeric entity is not a character" no)
+ (cp 128 lt) ([] cp push ok)
+ (cp 2048 lt) ([] 192 cp 6 shr bor push 128 cp 63 band bor push ok)
+ (cp 65536 lt) ([] 224 cp 12 shr bor push 128 cp 6 shr 63 band bor push 128 cp 63 band bor push ok)
+   ([] 240 cp 18 shr bor push 128 cp 12 shr 63 band bor push 128 cp 6 shr 63 band bor push 128 cp 63 band bor push ok
+ )} if) '_x-utf8 let
 
 -- _x-num-entity: (digits base -- codepoint ok | msg no).  A bad digit poisons the fold with -1.
 ('xbase let 'xds let
  xds len 0 eq ("xml: empty numeric entity" no) (
  xds len 8 gt ("xml: numeric entity longer than 8 digits" no) (
    xds 0 ('xd let 'xacc let
-     xd 48 ge xd 57 le and (xd 48 sub) (
-     xbase 16 eq xd 97 ge xd 102 le and and (xd 87 sub) (
-     xbase 16 eq xd 65 ge xd 70 le and and (xd 55 sub) (-1) if) if) if 'xdv let
+     {(xd 48 ge xd 57 le and) (xd 48 sub)
+     (xbase 16 eq xd 97 ge xd 102 le and and) (xd 87 sub)
+     (xbase 16 eq xd 65 ge xd 70 le and and) (xd 55 sub) (-1)} if 'xdv let
      xacc 0 lt xdv 0 lt or xdv xbase ge or (-1) (xacc xbase mul xdv plus) if) fold
    dup 0 lt (drop "xml: bad digit in a numeric entity" no) (ok) if) if) if) '_x-num-entity let
 
@@ -58,12 +58,12 @@
    xn 1 long {'ok (0 at 'xh let xh 120 eq xh 88 eq or) 'no (drop 0)} case
    (xn 1 drop-n 16) (xn 10) if _x-num-entity (_x-utf8) then
  ) (
-   xb "amp" eq ([] 38 push ok) (
-   xb "lt" eq ([] 60 push ok) (
-   xb "gt" eq ([] 62 push ok) (
-   xb "quot" eq ([] 34 push ok) (
-   xb "apos" eq ([] 39 push ok) (
-     "xml: unknown entity &" xb cat ";" cat no) if) if) if) if) if) if) 'no (drop "xml: empty entity &;" no)} case) '_x-entity let
+   {(xb "amp" eq) ([] 38 push ok)
+   (xb "lt" eq) ([] 60 push ok)
+   (xb "gt" eq) ([] 62 push ok)
+   (xb "quot" eq) ([] 34 push ok)
+   (xb "apos" eq) ([] 39 push ok)
+     ("xml: unknown entity &" xb cat ";" cat no)} if) if) 'no (drop "xml: empty entity &;" no)} case) '_x-entity let
 
 -- ========== Parser ==========
 -- _xml-parse binds the source as '_xin and every step reads it by index with
@@ -147,9 +147,9 @@
    xq 34 eq xq 39 eq or not ([] "xml: attribute value must be quoted" xai _xhere no) (
      [] xai 1 plus ok 1
      (dup) (drop 0 ('xaj let xaj _xc 'xac let
-         xac 0 lt (0 "xml: unterminated attribute value" xaj _xpos no) (
-         xac xq eq (0 xaj 1 plus ok) (
-         xac 38 eq (xaj 1 plus _xentity (cat) dip 1 swap) (xac push 1 xaj 1 plus ok) if) if) if) pthen swap) while
+         {(xac 0 lt) (0 "xml: unterminated attribute value" xaj _xpos no)
+         (xac xq eq) (0 xaj 1 plus ok)
+         (xac 38 eq) (xaj 1 plus _xentity (cat) dip 1 swap) (xac push 1 xaj 1 plus ok)} if) pthen swap) while
      drop) if) '_xattr-val let
 
   -- _xattrs: (i -- attrs st).  attrs is a list of {'name 'value} records; stops at / or >.
@@ -186,18 +186,18 @@
        xrj _xc 62 eq (
          [] xrj 1 plus ok 1
          (dup) (drop 0 ('xhi let
-             xhi _xc 0 lt (0 "xml: unexpected end of input inside <" xen cat ">" cat xhi _xpos no) (
-             xhi _xc 60 eq not (xhi _xtext swap 'text tag swap (push) dip 1 swap) (
-             xhi "<!--" _xat (1 xhi 4 plus "-->" _xpast) (
-             xhi "<![CDATA[" _xat (xhi 9 plus _xcdata swap 'text tag swap (push) dip 1 swap) (
-             xhi "<?" _xat (1 xhi 2 plus "?>" _xpast) (
-             xhi "</" _xat (
+             {(xhi _xc 0 lt) (0 "xml: unexpected end of input inside <" xen cat ">" cat xhi _xpos no)
+             (xhi _xc 60 eq not) (xhi _xtext swap 'text tag swap (push) dip 1 swap)
+             (xhi "<!--" _xat) (1 xhi 4 plus "-->" _xpast)
+             (xhi "<![CDATA[" _xat) (xhi 9 plus _xcdata swap 'text tag swap (push) dip 1 swap)
+             (xhi "<?" _xat) (1 xhi 2 plus "?>" _xpast)
+             (xhi "</" _xat) (
                xhi 2 plus _xname swap 'xct let
                (_xws 'xck let xct xen eq not ("xml: expected </" xen cat "> but found </" cat xct cat ">" cat xhi _xpos no) (
                   xck _xc 62 eq (xck 1 plus ok) ("xml: expected > to close </" xct cat ">" cat xck _xhere no) if) if) then
-               0 swap) (
-             xhi xed 1 plus _xelem swap 'elem tag swap (push) dip 1 swap
-             ) if) if) if) if) if) if) pthen swap) while
+               0 swap)
+             (xhi xed 1 plus _xelem swap 'elem tag swap (push) dip 1 swap
+             )} if) pthen swap) while
          drop) ([] "xml: expected > or /> after <" xen cat xrj _xhere no) if) if) pthen swap 'xek let
      {'name xen 'attrs xea 'children xek} swap) if) if) '_xelem let
 
@@ -212,7 +212,7 @@
      xyj "?>" _xat (xym 0 xyj 2 plus ok) (
      xyj _xc _x-name-start? not (xym 0 "xml: expected version, encoding, standalone or ?> in the declaration" xyj _xhere no) (
        xyj _xname swap 'xyn let must 'xyk let
-       xyn "version" eq (1) (xyn "encoding" eq (2) (xyn "standalone" eq (4) (0) if) if) if 'xyb let
+       {(xyn "version" eq) (1) (xyn "encoding" eq) (2) (xyn "standalone" eq) (4) (0)} if 'xyb let
        xyb 0 eq (xym 0 "xml: unknown attribute \"" xyn cat "\" in the declaration; expected version, encoding or standalone" cat xyj _xpos no) (
        xym xyb band 0 eq not (xym 0 "xml: duplicate " xyn cat " in the declaration" cat xyj _xpos no) (
        xyk _xws 'xye let
@@ -228,9 +228,9 @@
    drop swap drop) '_xdecl let
 
   -- _xmisc: (i -- st).  Skips white space, comments and processing instructions.
-  (ok 1 (dup) (drop 0 ('xvi let xvi _xws 'xvj let xvj "<!--" _xat (1 xvj 4 plus "-->" _xpast) (
-   xvj "<?xml" _xat xvj 5 plus _xc _x-ws? and (0 "xml: the <?xml declaration must come first" xvj _xpos no) (
-   xvj "<?" _xat (1 xvj 2 plus "?>" _xpast) (0 xvj ok) if) if) if) pthen swap) while drop) '_xmisc let
+  (ok 1 (dup) (drop 0 ('xvi let xvi _xws 'xvj let {(xvj "<!--" _xat) (1 xvj 4 plus "-->" _xpast)
+   (xvj "<?xml" _xat xvj 5 plus _xc _x-ws? and) (0 "xml: the <?xml declaration must come first" xvj _xpos no)
+   (xvj "<?" _xat) (1 xvj 2 plus "?>" _xpast) (0 xvj ok)} if) pthen swap) while drop) '_xmisc let
 
   -- _xprolog: (i -- st).  A byte-order mark, white space, <?xml ...?> and <!DOCTYPE ...>, with comments and processing instructions after each of the last two.
   ('xp0 let
@@ -331,9 +331,9 @@
 
 -- Escape & < > in text. An attribute value escapes " too, and TAB, LF and CR, which a reader turns
 -- into spaces. A CR in text stays raw, so xd-markup still trims it, and a reader sees it as LF.
-([] ('c let c 38 eq ("&amp;" cat) (c 60 eq ("&lt;" cat) (c 62 eq ("&gt;" cat) (c push) if) if) if) fold) '_xe-escape-text let
-([] ('c let c 38 eq ("&amp;" cat) (c 60 eq ("&lt;" cat) (c 62 eq ("&gt;" cat) (c 34 eq ("&quot;" cat) (
-  c 9 eq ("&#9;" cat) (c 10 eq ("&#10;" cat) (c 13 eq ("&#13;" cat) (c push) if) if) if) if) if) if) if) fold) '_xe-escape-attr let
+([] ('c let {(c 38 eq) ("&amp;" cat) (c 60 eq) ("&lt;" cat) (c 62 eq) ("&gt;" cat) (c push)} if) fold) '_xe-escape-text let
+([] ('c let {(c 38 eq) ("&amp;" cat) (c 60 eq) ("&lt;" cat) (c 62 eq) ("&gt;" cat) (c 34 eq) ("&quot;" cat)
+  (c 9 eq) ("&#9;" cat) (c 10 eq) ("&#10;" cat) (c 13 eq) ("&#13;" cat) (c push)} if) fold) '_xe-escape-attr let
 
 -- _xe-render-attrs: (attrs -- string).  ` name="value"` for each {'name 'value} record.
 ([] ('xp let " " cat xp 'name at cat "=\"" cat xp 'value at _xe-escape-attr cat "\"" cat) fold) '_xe-render-attrs let

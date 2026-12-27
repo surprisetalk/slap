@@ -31,17 +31,17 @@
 
   -- _jhex4: (i -- n).  The four hex digits at i, or -1 if any is not a hex digit.
   ('jhi let 0 4 range 0 ('jhk let 'jha let jhi jhk plus _jc 'jhc let
-     jhc 48 ge jhc 57 le and (jhc 48 sub) (jhc 97 ge jhc 102 le and (jhc 87 sub) (
-     jhc 65 ge jhc 70 le and (jhc 55 sub) (-1) if) if) if 'jhv let
+     {(jhc 48 ge jhc 57 le and) (jhc 48 sub) (jhc 97 ge jhc 102 le and) (jhc 87 sub)
+     (jhc 65 ge jhc 70 le and) (jhc 55 sub) (-1)} if 'jhv let
      jha 0 lt jhv 0 lt or (-1) (jha 16 mul jhv plus) if) fold) '_jhex4 let
 
   -- _jutf8: (codepoint -- bytes).  The codepoint is a Unicode scalar value.
   ('cp let
-   cp 128 lt ([] cp push) (
-   cp 2048 lt ([] 192 cp 6 shr bor push 128 cp 63 band bor push) (
-   cp 65536 lt ([] 224 cp 12 shr bor push 128 cp 6 shr 63 band bor push 128 cp 63 band bor push) (
-     [] 240 cp 18 shr bor push 128 cp 12 shr 63 band bor push 128 cp 6 shr 63 band bor push 128 cp 63 band bor push
-   ) if) if) if) '_jutf8 let
+   {(cp 128 lt) ([] cp push)
+   (cp 2048 lt) ([] 192 cp 6 shr bor push 128 cp 63 band bor push)
+   (cp 65536 lt) ([] 224 cp 12 shr bor push 128 cp 6 shr 63 band bor push 128 cp 63 band bor push)
+     ([] 240 cp 18 shr bor push 128 cp 12 shr 63 band bor push 128 cp 6 shr 63 band bor push 128 cp 63 band bor push
+   )} if) '_jutf8 let
 
   -- _jstr: (i -- s st).  i is at the opening quote.  Loop state: bytes, index,
   -- and 0 while scanning, 1 at the closing quote, 2 at the end of input, 3 on an
@@ -51,31 +51,31 @@
   ('jsi let [] jsi 1 plus 0
    (dup 0 eq)
    (drop 'ji let ji _jc 'jc let
-     jc 0 lt (ji 2) (
-     jc 34 eq (ji 1 plus 1) (
-     jc 92 eq (
+     {(jc 0 lt) (ji 2)
+     (jc 34 eq) (ji 1 plus 1)
+     (jc 92 eq) (
        ji 1 plus _jc 'je let
        je 117 eq (
          ji 2 plus _jhex4 'jh let
-         jh 0 lt (ji 4) (
-         jh 55296 ge jh 56319 le and (
+         {(jh 0 lt) (ji 4)
+         (jh 55296 ge jh 56319 le and) (
            ji 6 plus _jc 92 eq ji 7 plus _jc 117 eq and (ji 8 plus _jhex4) (-1) if 'jl let
            jl 56320 ge jl 57343 le and (
              jh 55296 sub 10 shl jl 56320 sub bor 65536 plus _jutf8 cat ji 12 plus 0) (ji 4) if
-         ) (
-         jh 56320 ge jh 57343 le and (ji 4) (jh _jutf8 cat ji 6 plus 0) if) if) if
+         )
+         (jh 56320 ge jh 57343 le and) (ji 4) (jh _jutf8 cat ji 6 plus 0)} if
        ) (
-       je 110 eq (10) (je 116 eq (9) (je 114 eq (13) (je 98 eq (8) (je 102 eq (12) (
-       je 34 eq (34) (je 92 eq (92) (je 47 eq (47) (-1) if) if) if) if) if) if) if) if 'jb let
+       {(je 110 eq) (10) (je 116 eq) (9) (je 114 eq) (13) (je 98 eq) (8) (je 102 eq) (12)
+       (je 34 eq) (34) (je 92 eq) (92) (je 47 eq) (47) (-1)} if 'jb let
        je 0 lt (ji 2) (jb 0 lt (ji 3) (jb push ji 2 plus 0) if) if) if
-     ) (
-     jc 32 lt (ji 5) (jc push ji 1 plus 0) if) if) if) if)
+     )
+     (jc 32 lt) (ji 5) (jc push ji 1 plus 0)} if)
    while
    'jst let 'ji let
-   jst 1 eq (ji ok) (
-   jst 2 eq ("json: unterminated string" ji _jpos no) (
-   jst 3 eq ("json: unknown escape in string" ji _jpos no) (
-   jst 4 eq ("json: bad \\u escape in string" ji _jpos no) ("json: control byte in a string; escape it as \\u00XX" ji _jat no) if) if) if) if) '_jstr let
+   {(jst 1 eq) (ji ok)
+   (jst 2 eq) ("json: unterminated string" ji _jpos no)
+   (jst 3 eq) ("json: unknown escape in string" ji _jpos no)
+   (jst 4 eq) ("json: bad \\u escape in string" ji _jpos no) ("json: control byte in a string; escape it as \\u00XX" ji _jat no)} if) '_jstr let
 
   -- _jdigits: (n i -- n' i').  Folds the decimal digits at i into n.
   ((dup _jc 'jd let jd 48 ge jd 57 le and) ('jdi let 10 mul jdi _jc 48 sub plus jdi 1 plus) while) '_jdigits let
@@ -105,10 +105,10 @@
    jni _jc 45 eq (-1 jni 1 plus) (1 jni) if 'jn1 let 'jsg let
    0 jn1 _jdigits 'jn2 let 'jint let
    jn2 _jc 'jc let
-   jn2 jn1 eq ({} 'null tag "json: expected a digit" jn2 _jat no) (
-   jn2 jn1 sub 18 gt ({} 'null tag "json: number has more than 18 digits before the point" jn1 _jpos no) (
-   jn2 jn1 sub 1 gt jn1 _jc 48 eq and ({} 'null tag "json: leading zero in a number" jn1 _jpos no) (
-   jc 46 eq jc 101 eq or jc 69 eq or (
+   {(jn2 jn1 eq) ({} 'null tag "json: expected a digit" jn2 _jat no)
+   (jn2 jn1 sub 18 gt) ({} 'null tag "json: number has more than 18 digits before the point" jn1 _jpos no)
+   (jn2 jn1 sub 1 gt jn1 _jc 48 eq and) ({} 'null tag "json: leading zero in a number" jn1 _jpos no)
+   (jc 46 eq jc 101 eq or jc 69 eq or) (
      jint 0 jn2 jc 46 eq (1 plus
        (dup _jc 'jd let jd 48 ge jd 57 le and)
        ('jfi let 'jfs let 'jfm let jfi _jc 48 sub 'jfd let
@@ -124,23 +124,23 @@
            jv _jfin jv 0.0 eq not and (jv 'float tag jxi ok) ({} 'null tag "json: number past the float range" jni _jpos no) if
          ) ({} 'null tag "json: number past the float range" jni _jpos no) if) if)
        'no ('jm2 let drop {} 'null tag jm2 no)} case) if
-   ) (jint jsg mul 'int tag jn2 ok) if) if) if) if) '_jnum let
+   ) (jint jsg mul 'int tag jn2 ok)} if) '_jnum let
 
   -- _jarr-next: (i -- more st).  Reads the separator after an array element.
   (_jws 'jak let jak _jc 'jac let
-   jac 44 eq (1 jak 1 plus ok) (
-   jac 93 eq (0 jak 1 plus ok) (
-   jac 0 lt (0 "json: unexpected end of input in an array" jak _jat no) (
-     0 "json: expected , or ] in an array" jak _jat no) if) if) if) '_jarr-next let
+   {(jac 44 eq) (1 jak 1 plus ok)
+   (jac 93 eq) (0 jak 1 plus ok)
+   (jac 0 lt) (0 "json: unexpected end of input in an array" jak _jat no)
+     (0 "json: expected , or ] in an array" jak _jat no)} if) '_jarr-next let
 
   -- Object parts.  _jkey: (i -- s st), _jcolon: (i -- st), _jobj-next: (i -- more st).
   (_jws 'jki let jki _jc 34 eq (jki _jstr) ("" "json: expected \" to start an object key" jki _jat no) if) '_jkey let
   (_jws 'jci let jci _jc 58 eq (jci 1 plus ok) ("json: expected : after an object key" jci _jat no) if) '_jcolon let
   (_jws 'jek let jek _jc 'jec let
-   jec 44 eq (1 jek 1 plus ok) (
-   jec 125 eq (0 jek 1 plus ok) (
-   jec 0 lt (0 "json: unexpected end of input in an object" jek _jat no) (
-     0 "json: expected , or } in an object" jek _jat no) if) if) if) '_jobj-next let
+   {(jec 44 eq) (1 jek 1 plus ok)
+   (jec 125 eq) (0 jek 1 plus ok)
+   (jec 0 lt) (0 "json: unexpected end of input in an object" jek _jat no)
+     (0 "json: expected , or } in an object" jek _jat no)} if) '_jobj-next let
 
   -- _jv-at: (i depth -- jv st).  One value at i.  An array or object reads each
   -- element with _jv-at one level deeper; nesting past 256 is refused before it
@@ -148,16 +148,16 @@
   -- refused.  An object entry is
   -- {'key str 'value jv}.
   ('jd let _jws 'ji let ji _jc 'jc let
-   jd 255 gt jc 91 eq jc 123 eq or and ({} 'null tag "json: nested deeper than 256" ji _jpos no) (
-   jc 0 lt ({} 'null tag "json: unexpected end of input; expected a value" ji _jat no) (
-   jc 34 eq (ji _jstr swap 'str tag swap) (
-   jc 91 eq (
+   {(jd 255 gt jc 91 eq jc 123 eq or and) ({} 'null tag "json: nested deeper than 256" ji _jpos no)
+   (jc 0 lt) ({} 'null tag "json: unexpected end of input; expected a value" ji _jat no)
+   (jc 34 eq) (ji _jstr swap 'str tag swap)
+   (jc 91 eq) (
      ji 1 plus _jws 'jai let
      jai _jc 93 eq ([] 'arr tag jai 1 plus ok) (
        [] jai ok 1
        (dup) (drop {} 'null tag (jd 1 plus _jv-at) pthen (push) dip 0 (_jarr-next) pthen swap) while
-       drop swap 'arr tag swap) if) (
-   jc 123 eq (
+       drop swap 'arr tag swap) if)
+   (jc 123 eq) (
      ji 1 plus _jws 'joi let
      joi _jc 125 eq ([] 'obj tag joi 1 plus ok) (
        [] dict joi ok 1
@@ -168,13 +168,13 @@
          (_jcolon) then {} 'null tag (jd 1 plus _jv-at) pthen swap 'jv let
          (({'key jk 'value jv} push) dip) dip
          0 (_jobj-next) pthen swap) while
-       drop swap drop swap 'obj tag swap) if) (
-   jc 116 eq (1 'bool tag ji "true" _jlit) (
-   jc 102 eq (0 'bool tag ji "false" _jlit) (
-   jc 110 eq ({} 'null tag ji "null" _jlit) (
-   jc 45 eq jc 48 ge jc 57 le and or (ji _jnum) (
-     {} 'null tag "json: expected a value: { [ \" - a digit true false or null" ji _jat no
-   ) if) if) if) if) if) if) if) if) if) '_jv-at let
+       drop swap drop swap 'obj tag swap) if)
+   (jc 116 eq) (1 'bool tag ji "true" _jlit)
+   (jc 102 eq) (0 'bool tag ji "false" _jlit)
+   (jc 110 eq) ({} 'null tag ji "null" _jlit)
+   (jc 45 eq jc 48 ge jc 57 le and or) (ji _jnum)
+     ({} 'null tag "json: expected a value: { [ \" - a digit true false or null" ji _jat no
+   )} if) '_jv-at let
 
   -- _jend: (i -- st).  Only whitespace may follow the value.
   (_jws 'jti let jti _jc 0 lt (0 ok) ("json: expected the end of input after the value" jti _jat no) if) '_jend let
@@ -253,13 +253,13 @@
 ('c let c 10 lt (c 48 plus) (c 87 plus) if) '_je-hex let
 ('s let
   s [] 34 push ('c let
-    c 92 eq ("\\\\" cat) (
-    c 34 eq ("\\\"" cat) (
-    c 10 eq ("\\n" cat) (
-    c 13 eq ("\\r" cat) (
-    c 9 eq ("\\t" cat) (
-    c 32 lt ("\\u00" cat c 16 div _je-hex push c 16 mod _je-hex push) (
-      c push) if) if) if) if) if) if) fold 34 push) 'je-str let
+    {(c 92 eq) ("\\\\" cat)
+    (c 34 eq) ("\\\"" cat)
+    (c 10 eq) ("\\n" cat)
+    (c 13 eq) ("\\r" cat)
+    (c 9 eq) ("\\t" cat)
+    (c 32 lt) ("\\u00" cat c 16 div _je-hex push c 16 mod _je-hex push)
+      (c push)} if) fold 34 push) 'je-str let
 
 (int-str) 'je-int let
 

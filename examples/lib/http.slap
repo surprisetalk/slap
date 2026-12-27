@@ -93,8 +93,8 @@
 ('hp-p let hp-p ('hpc let hpc 33 lt hpc 127 eq or) filter len 0 gt) 'hg-bad-path let
 ('hu-port let 'hu-host let
  dup "#" str-find {'ok (take-n) 'no (drop)} case 'hu-loc let
- hu-loc len 0 eq ("https-get: " hu-host cat " sent a redirect with an empty Location" cat no) (
- hu-loc 8 take-n lower "https://" eq (
+ {(hu-loc len 0 eq) ("https-get: " hu-host cat " sent a redirect with an empty Location" cat no)
+ (hu-loc 8 take-n lower "https://" eq) (
    hu-loc 8 drop-n 'hu-rest let
    hu-rest ('hc let hc 47 eq hc 63 eq or) each 1 index-of {'ok () 'no (drop hu-rest len)} case 'hu-slash let
    hu-rest hu-slash take-n 'hu-auth let hu-rest hu-slash drop-n 'hu-p0 let
@@ -111,12 +111,12 @@
             ("https-get: the redirect to " hu-loc cat " names port " cat hu-ps cat ", outside 1-65535" cat no) if)
          ("https-get: the redirect to " hu-loc cat " has a port that is not a number" cat no) if)
      'no (drop {'host hu-auth 'port 443 'path hu-path} ok)} case) if) if)
- (hu-loc "/" hg-starts hu-loc "//" hg-starts not and (
+ (hu-loc "/" hg-starts hu-loc "//" hg-starts not and) (
     hu-loc hg-bad-path ("https-get: the redirect to " hu-loc cat " has a space or a control byte in its path" cat no)
       ({'host hu-host 'port hu-port 'path hu-loc} ok) if)
-  (hu-loc 7 take-n lower "http://" eq
+  (hu-loc 7 take-n lower "http://" eq)
     ("https-get: " hu-host cat " redirects to " cat hu-loc cat ", which drops TLS" cat no)
-    ("https-get: " hu-host cat " redirects to " cat hu-loc cat ", which is not an https URL or an absolute path" cat no) if) if) if) if) 'hg-url let
+    ("https-get: " hu-host cat " redirects to " cat hu-loc cat ", which is not an https URL or an absolute path" cat no)} if) 'hg-url let
 ('hl-hops let 'hl-path let 'hl-port let 'hl-host let
  hl-host hl-port hl-path hg-once {
   'ok ('hl-r let hl-r 'status at 'hl-st let

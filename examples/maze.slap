@@ -50,10 +50,10 @@ CELLS 1 sub 'TARGET let
 
 -- the four neighbours of (cx, cy), by index 0..3
 ('k let 'cy let 'cx let
- k 0 eq (cx cy 1 sub) (
- k 1 eq (cx cy 1 plus) (
- k 2 eq (cx 1 plus cy) (
-         cx 1 sub cy) if) if) if) 'neighbour let
+ {(k 0 eq) (cx cy 1 sub)
+ (k 1 eq) (cx cy 1 plus)
+ (k 2 eq) (cx 1 plus cy)
+         (cx 1 sub cy)} if) 'neighbour let
 
 -- ===== generation =====
 

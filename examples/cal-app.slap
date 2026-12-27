@@ -65,18 +65,18 @@
 -- the chosen day; x deletes the day's last event.
 -- A fold body that looked up the model would copy every event per event.
 ('ck-t let 'ck-k let 'ck-m let ck-m 'y at 'ck-y let ck-m 'm at 'ck-mo let ck-m 'd at 'ck-d let ck-m
- ck-k 13 eq ("" 'typing tag 'mode into) (
- ck-k 120 eq (dup 'events at reverse {'out [] 'done 0} ('xe let 'xa let
+ {(ck-k 13 eq) ("" 'typing tag 'mode into)
+ (ck-k 120 eq) (dup 'events at reverse {'out [] 'done 0} ('xe let 'xa let
      xa 'done at 0 eq xe 'y at ck-y eq and xe 'm at ck-mo eq and xe 'd at ck-d eq and
        (xa 1 'done into) (xa xa 'out at xe push 'out into) if) fold
-   'out at reverse 'events into) (
- ck-k 104 eq ck-k 1073741904 eq or (-1 by-days) (
- ck-k 108 eq ck-k 1073741903 eq or (1 by-days) (
- ck-k 106 eq ck-k 1073741905 eq or (7 by-days) (
- ck-k 107 eq ck-k 1073741906 eq or (-7 by-days) (
- ck-k 110 eq (1 by-months) (
- ck-k 112 eq (-1 by-months) (
- ck-k 116 eq (ck-t 0 at ck-t 1 at ck-t 2 at go) () if) if) if) if) if) if) if) if) if) 'grid-key let
+   'out at reverse 'events into)
+ (ck-k 104 eq ck-k 1073741904 eq or) (-1 by-days)
+ (ck-k 108 eq ck-k 1073741903 eq or) (1 by-days)
+ (ck-k 106 eq ck-k 1073741905 eq or) (7 by-days)
+ (ck-k 107 eq ck-k 1073741906 eq or) (-7 by-days)
+ (ck-k 110 eq) (1 by-months)
+ (ck-k 112 eq) (-1 by-months)
+ (ck-k 116 eq) (ck-t 0 at ck-t 1 at ck-t 2 at go) ()} if) 'grid-key let
 
 -- backspace: (str -- str).  Drop the last UTF-8 character: its continuation
 -- bytes (0x80-0xBF), then its lead byte.
@@ -87,10 +87,10 @@
 -- it has text, backspace deletes a character, and escape drops the event.
 ('ky-t let 'ky-k let 'ky-m let ky-m 'mode at {
   'typing ('ky-dr let ky-m
-    ky-k 13 eq (ky-dr len 0 gt (dup 'events at {'y ky-m 'y at 'm ky-m 'm at 'd ky-m 'd at 'text ky-dr} push 'events into) () if
-      0 'grid tag 'mode into) (
-    ky-k 27 eq (0 'grid tag 'mode into) (
-    ky-k 8 eq (ky-dr backspace 'typing tag 'mode into) () if) if) if)
+    {(ky-k 13 eq) (ky-dr len 0 gt (dup 'events at {'y ky-m 'y at 'm ky-m 'm at 'd ky-m 'd at 'text ky-dr} push 'events into) () if
+      0 'grid tag 'mode into)
+    (ky-k 27 eq) (0 'grid tag 'mode into)
+    (ky-k 8 eq) (ky-dr backspace 'typing tag 'mode into) ()} if)
   'grid (drop ky-m ky-k ky-t grid-key)} case) 'cal-key let
 
 -- cal-text: (m str -- m).  Typed text joins the new event; in the grid it does

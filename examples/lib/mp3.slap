@@ -470,9 +470,9 @@
  ('mf-fb let 'mf-mb let 'mf-p let
   0 0 -1 (dup -1 eq) (drop 'mf-n let 'mf-i let
     mf-p mf-i plus 'mf-q let mf-q mf-fb m3-fb mf-q m3-pad plus mf-i plus 'mf-i2 let
-    mf-i2 4 plus mf-mb gt
+    {(mf-i2 4 plus mf-mb gt)
       (mf-n 0 gt)
-      (mf-p mf-p mf-i2 plus m3-cmp not (0) (mf-n 9 ge (1) (-1) if) if) if
+      (mf-p mf-p mf-i2 plus m3-cmp not) (0) (mf-n 9 ge) (1) (-1)} if
     'mf-r let mf-i2 mf-n 1 plus mf-r) while 'mf-res let drop drop mf-res) 'm3-match let
  -- m3-free: (q i mb -- fb fap ffb).  Look for the next header a frame away, for a header with a free bitrate.
  ('fs-mb let 'fs-i let 'fs-q let
@@ -508,7 +508,7 @@
   sy-mb 4 gt sy-hp 0 ge and (
     sy-hp sy-p m3-cmp (
       sy-p sy-ffb m3-fb sy-p m3-pad plus 'sy-fs let
-      sy-fs sy-mb eq (sy-fs) (sy-fs 4 plus sy-mb gt (0) (sy-p sy-p sy-fs plus m3-cmp (sy-fs) (0) if) if) if) (0) if) (0) if 'sy-fs0 let
+      {(sy-fs sy-mb eq) (sy-fs) (sy-fs 4 plus sy-mb gt) (0) (sy-p sy-p sy-fs plus m3-cmp) (sy-fs) (0)} if) (0) if) (0) if 'sy-fs0 let
   sy-fs0 0 neq (0 sy-fs0 sy-ffb 0) (
     sy-p sy-mb m3-find 'sy-ffb2 let 'sy-f let 'sy-i let
     sy-f 0 eq sy-i sy-f plus sy-mb gt or (sy-mb 0 0 1) (sy-i sy-f sy-ffb2 1) if) if) 'm3-sync let
@@ -785,13 +785,13 @@
       xg-a3 xg-c3 xg-fl 8 band 0 neq (4 xg-skip) () if 'xg-c4 let 'xg-a4 let
       xg-a4 xg-fs xg-c4 xg-p sub 1 plus ge and 'xg-a5 let
       xg-s xg-frames 'frames into 'xg-s1 let
-      xg-a5 0 eq (xg-s1 0) (
-        xg-c4 'wb nth must 0 eq (xg-s1 1) (
-          xg-fs xg-c4 xg-p sub 36 plus lt (xg-s1 0) (
-            xg-c4 21 plus 'xg-lc let
+      {(xg-a5 0 eq) (xg-s1 0)
+        (xg-c4 'wb nth must 0 eq) (xg-s1 1)
+          (xg-fs xg-c4 xg-p sub 36 plus lt) (xg-s1 0)
+            (xg-c4 21 plus 'xg-lc let
             xg-lc 'wb nth must 4 shl xg-lc 1 plus 'wb nth must 4 shr bor 529 plus 'xg-dl let
             xg-lc 1 plus 'wb nth must 15 band 8 shl xg-lc 2 plus 'wb nth must bor 529 sub 0 max 'xg-pd let
-            xg-s1 xg-dl 'delay into xg-pd 'pad into 1) if) if) if) if) if) 'm3-xing let
+            xg-s1 xg-dl 'delay into xg-pd 'pad into 1)} if) if) if) 'm3-xing let
 
  -- m3-hzp: (p -- hz).  The sample rate of the frame at p.
  ('hz-p let hz-p 1 plus 'wb nth must 'hz-1 let hz-p 2 plus 'wb nth must 2 shr 3 band 'm3-hz nth must hz-1 8 band 0 eq hz-1 16 band 0 eq plus shr) 'm3-hzp let
@@ -830,14 +830,14 @@
        (dr-s0 dr-fp m3-lay 'err into 0)
        (dr-s0 dr-fp dr-fs plus 'p into dr-fp 'hp into dr-fp dr-fs m3-frame 'dr-pcm let 'dr-ok let 'dr-s1 let
         dr-fp 3 plus 'wb nth must 192 band 192 eq (1) (2) if 'dr-ch let
-        dr-ok 0 eq (dr-s1 1) (
-          dr-s1 'first at 0 neq dr-s1 'nch at dr-ch neq and
-          (dr-s1 "mp3: the frame at byte " dr-fp int-str cat " has " cat dr-ch int-str cat " channel" cat dr-ch 1 neq ("s") ("") if cat "; the first frame has " cat dr-s1 'nch at int-str cat " and a stream keeps its channel count" cat 'err into 0) (
-          dr-s1 'first at 0 eq
+        {(dr-ok 0 eq) (dr-s1 1)
+          (dr-s1 'first at 0 neq dr-s1 'nch at dr-ch neq and)
+          (dr-s1 "mp3: the frame at byte " dr-fp int-str cat " has " cat dr-ch int-str cat " channel" cat dr-ch 1 neq ("s") ("") if cat "; the first frame has " cat dr-s1 'nch at int-str cat " and a stream keeps its channel count" cat 'err into 0)
+          (dr-s1 'first at 0 eq)
             (dr-s1 1 'first into dr-ch 'nch into dr-fp m3-hzp 'rate into dr-fp 1 plus 'wb nth must 8 band 0 neq (1152) (576) if 'spf into
              dr-s 'p at dr-i dr-fs plus m3-xing 'dr-tag let 'dr-s2 let
              dr-tag 1 eq (dr-s2 -1 'hp into 1) (dr-s2 dr-pcm m3-emit 1) if)
-            (dr-s1 dr-pcm m3-emit 1) if) if) if) if) if
+            (dr-s1 dr-pcm m3-emit 1)} if) if) if
    -- the limits: the string a result holds, the wanted bytes, the bound
    'lm-go let 'lm-s let
    lm-s 'n at 'lm-n let
@@ -892,9 +892,9 @@
      dup 'p at 'p0 into "" ok) if) if) if)
   (go-mode 1 eq
    ([] go-s 0 'n into go-arg 4 mul -1 m3-loop 'lp-s let 'lp-out let
-    lp-s 'err at len 0 neq (lp-s lp-s 'err at no) (
-     lp-s 'first at 0 eq (lp-s m3-none no) (
-      lp-out len 0 eq lp-s m3-emp and (lp-s dup m3-hna no) (lp-s lp-out ok) if) if) if)
+    {(lp-s 'err at len 0 neq) (lp-s lp-s 'err at no)
+     (lp-s 'first at 0 eq) (lp-s m3-none no)
+      (lp-out len 0 eq lp-s m3-emp and) (lp-s dup m3-hna no) (lp-s lp-out ok)} if)
    (go-s go-arg m3-seek "" ok) if) if
  'go-res let 'go-sf let wb0 go-sf go-res) 'm3-go let
 

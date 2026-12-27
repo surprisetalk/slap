@@ -297,34 +297,34 @@
 -- at TOS and `dt` is the only safe place to put it -- a bare list on the stack
 -- would sit between the machine and every subsequent `cell`.
 ('q let datetime 'dt let
- q 192 eq (dt 0 at 8 shr) (
- q 193 eq (dt 0 at 255 band) (
- q 200 eq (dt 7 at 8 shr) (
- q 201 eq (dt 7 at 255 band) (
- q 202 eq (dt 8 at) (
- q 193 sub 'dt nth must ) if) if) if) if) if) 'dt-port let
+ {(q 192 eq) (dt 0 at 8 shr)
+ (q 193 eq) (dt 0 at 255 band)
+ (q 200 eq) (dt 7 at 8 shr)
+ (q 201 eq) (dt 7 at 255 band)
+ (q 202 eq) (dt 8 at)
+ (q 193 sub 'dt nth must )} if) 'dt-port let
 
 ('p let p 255 band 'q let
- q 4 eq (WSP-I cell) (
- q 5 eq (RSP-I cell) (
- q 34 eq (SCR-W 8 shr) (
- q 35 eq (SCR-W 255 band) (
- q 36 eq (SCR-H 8 shr) (
- q 37 eq (SCR-H 255 band) (
- q 191 gt q 203 lt and (q dt-port) (
- DEV-B q plus cell ) if) if) if) if) if) if) if) 'dei let
+ {(q 4 eq) (WSP-I cell)
+ (q 5 eq) (RSP-I cell)
+ (q 34 eq) (SCR-W 8 shr)
+ (q 35 eq) (SCR-W 255 band)
+ (q 36 eq) (SCR-H 8 shr)
+ (q 37 eq) (SCR-H 255 band)
+ (q 191 gt q 203 lt and) (q dt-port)
+ (DEV-B q plus cell )} if) 'dei let
 
 ('v let 'p let p 255 band 'q let v 255 band 'w let
  q w dev!
- q 15 eq ( w 0 neq (RUN-I 0 cell!  HALT-I w cell!) () if ) (
- q 4 eq  ( WSP-I w cell! ) (
- q 5 eq  ( RSP-I w cell! ) (
+ {(q 15 eq) ( w 0 neq (RUN-I 0 cell!  HALT-I w cell!) () if )
+ (q 4 eq)  ( WSP-I w cell! )
+ (q 5 eq)  ( RSP-I w cell! )
  -- a new palette changes every pixel
- q 7 gt q 14 lt and ( shades!  0 0 mark  SCR-W 1 sub SCR-H 1 sub mark ) (
- q 24 eq ( "/dev/stdout" [w] write must drop  CON-OPEN-I w 10 neq cell! ) (
- q 25 eq ( "/dev/stderr" [w] write must drop ) (
- q 46 eq ( w screen-pixel ) (
- q 47 eq ( w screen-sprite ) ( ) if) if) if) if) if) if) if) if) 'deo let
+ (q 7 gt q 14 lt and) ( shades!  0 0 mark  SCR-W 1 sub SCR-H 1 sub mark )
+ (q 24 eq) ( "/dev/stdout" [w] write must drop  CON-OPEN-I w 10 neq cell! )
+ (q 25 eq) ( "/dev/stderr" [w] write must drop )
+ (q 46 eq) ( w screen-pixel )
+ (q 47 eq) ( w screen-sprite ) ( )} if) 'deo let
 
 -- ===== the opcode table =====
 -- One body per base opcode. Short, keep and return all fall out of the helpers,
@@ -378,19 +378,18 @@
 -- rather than modifiers, so this sets the stack cells itself instead of relying
 -- on step's modal decode.
 ('ins let
- ins 128 band 0 gt
+ {(ins 128 band 0 gt)
  ( ins 64 band 0 gt (1) (0) if 'r let
    SRCB-I WST-B r 256 mul plus cell!
    SRCP-I WSP-I r plus cell!
    ins 32 band 0 gt (fetch2 push2) (fetch1 push1) if )
- ( SRCB-I WST-B cell!  SRCP-I WSP-I cell!  POPP-I WSP-I cell!
+ (SRCB-I WST-B cell!  SRCP-I WSP-I cell!  POPP-I WSP-I cell!
    DSTB-I RST-B cell!  DSTP-I RSP-I cell!
-   ins 0 eq  ( RUN-I 0 cell! ) (
-   ins 32 eq ( pop1 0 eq (jskip) (jrel) if ) (
-   ins 64 eq ( jrel ) (
-              SRCB-I RST-B cell!  SRCP-I RSP-I cell!
-              PC-I cell 2 plus 65535 band push2  jrel ) if) if) if
- ) if) 'immediate let
+   ins 0 eq)  ( RUN-I 0 cell! )
+   (ins 32 eq) ( pop1 0 eq (jskip) (jrel) if )
+   (ins 64 eq) ( jrel )
+              (SRCB-I RST-B cell!  SRCP-I RSP-I cell!
+              PC-I cell 2 plus 65535 band push2  jrel )} if) 'immediate let
 
 -- ===== one instruction =====
 (PC-I cell 'pc let

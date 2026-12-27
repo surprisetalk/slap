@@ -19,12 +19,12 @@
 
 -- Map SDL arrow key to direction, -1 if unknown
 (
-  dup 1073741906 eq (drop 0) (
-  dup 1073741905 eq (drop 2) (
-  dup 1073741904 eq (drop 3) (
-  dup 1073741903 eq (drop 1) (
-  drop -1
-  ) if) if) if) if
+  {(dup 1073741906 eq) (drop 0)
+  (dup 1073741905 eq) (drop 2)
+  (dup 1073741904 eq) (drop 3)
+  (dup 1073741903 eq) (drop 1)
+  (drop -1
+  )} if
 ) 'key-dir let
 
 -- New game: three cells ending at the board's center, food anywhere on the board.
@@ -72,11 +72,11 @@
       head cs pos-x 'hx let
       head cs pos-y 'hy let
       dup 'dir at 'dr let
-      dr 0 eq (hx hy 1 sub) (
-      dr 1 eq (hx 1 plus hy) (
-      dr 2 eq (hx hy 1 plus) (
-                hx 1 sub hy
-      ) if) if) if
+      {(dr 0 eq) (hx hy 1 sub)
+      (dr 1 eq) (hx 1 plus hy)
+      (dr 2 eq) (hx hy 1 plus)
+                (hx 1 sub hy
+      )} if
       'ny let 'nx let
       dr 'moved into
 

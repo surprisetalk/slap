@@ -56,14 +56,13 @@
 ('fk-k let 'fk-m let
  fk-k 106 eq fk-k 1073741905 eq or 'fk-down let
  fk-k 107 eq fk-k 1073741906 eq or 'fk-up let
- fk-m 'view at 'list eq (
+ {(fk-m 'view at 'list eq) (
    fk-down (fk-m fk-m 'at at 1 plus fk-m 'n at 1 sub min 0 max 'at into 1 'dirty into)
    (fk-up (fk-m fk-m 'at at 1 sub 0 max 'at into 1 'dirty into) (fk-m) if) if follow
- ) (
-   fk-k 27 eq (fk-m 'list 'view into [] 'lines into 1 'dirty into)
-   (fk-down (fk-m fk-m 'scroll at 1 plus fk-m 'lines at len 1 sub min 0 max 'scroll into 1 'dirty into)
-   (fk-up (fk-m fk-m 'scroll at 1 sub 0 max 'scroll into 1 'dirty into) (fk-m) if) if) if
- ) if) 'feed-key let
+ )
+   (fk-k 27 eq) (fk-m 'list 'view into [] 'lines into 1 'dirty into)
+   (fk-down) (fk-m fk-m 'scroll at 1 plus fk-m 'lines at len 1 sub min 0 max 'scroll into 1 'dirty into)
+   (fk-up) (fk-m fk-m 'scroll at 1 sub 0 max 'scroll into 1 'dirty into) (fk-m)} if) 'feed-key let
 (dup 13 eq swap 1073741912 eq or) 'enter-key let
 
 -- ===== state.cbor =====

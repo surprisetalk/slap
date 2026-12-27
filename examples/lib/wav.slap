@@ -60,31 +60,31 @@
       (wk-p wk-fp wk-fl -2 wk-p) (wk-next wk-q wk-n wk-dp wk-dl) if) (
   wk-next wk-fp wk-fl wk-dp wk-dl) if) if) while
  'w-dl let 'w-dp let 'w-fl let 'w-fp let drop
- w-dp -1 eq ("wav: no data chunk" no) (
- w-dp -2 eq (w-dl 4 plus 4 wv-u 'w-bn let "wav: the fmt chunk at byte " w-dl int-str cat
-   w-bn 16 lt (" says " w-bn int-str cat " bytes; it holds at least 16" cat) (
-   w-dl 8 plus w-bn plus wn gt (" says " w-bn int-str cat " bytes, but " cat wn w-dl 8 plus sub int-str cat " remain" cat) (
-   w-bn 18 lt (" says 17 bytes; past 16 it holds at least 18, two naming its extension's size") (
-   " says its extension holds " w-dl 24 plus 2 wv-u int-str cat " bytes, but " cat w-bn 18 sub int-str cat " remain in it" cat) if) if) if cat no) (
- w-fp 0 lt ("wav: no fmt chunk before the data chunk" no) (
- w-fp 2 wv-u 'w-tag let w-fp 2 plus 2 wv-u 'w-c let w-fp 4 plus 4 wv-u 'w-rate let w-fp 14 plus 2 wv-u 'w-bits let
+ {(w-dp -1 eq) ("wav: no data chunk" no)
+ (w-dp -2 eq) (w-dl 4 plus 4 wv-u 'w-bn let "wav: the fmt chunk at byte " w-dl int-str cat
+   {(w-bn 16 lt) (" says " w-bn int-str cat " bytes; it holds at least 16" cat)
+   (w-dl 8 plus w-bn plus wn gt) (" says " w-bn int-str cat " bytes, but " cat wn w-dl 8 plus sub int-str cat " remain" cat)
+   (w-bn 18 lt) (" says 17 bytes; past 16 it holds at least 18, two naming its extension's size")
+   (" says its extension holds " w-dl 24 plus 2 wv-u int-str cat " bytes, but " cat w-bn 18 sub int-str cat " remain in it" cat)} if cat no)
+ (w-fp 0 lt) ("wav: no fmt chunk before the data chunk" no)
+ (w-fp 2 wv-u 'w-tag let w-fp 2 plus 2 wv-u 'w-c let w-fp 4 plus 4 wv-u 'w-rate let w-fp 14 plus 2 wv-u 'w-bits let
  w-tag 65534 eq w-fl 40 lt w-fl 40 lt (0) (w-fp 16 plus 2 wv-u) if 22 eq not or and
    ("wav: a WAVE_FORMAT_EXTENSIBLE fmt chunk holds 40 bytes, 22 of them its extension, but this one holds " w-fl int-str cat
      w-fl 18 lt ("") (", " w-fp 16 plus 2 wv-u int-str cat " of them its extension" cat) if cat no) (
  -- an extensible format names its own in the first two bytes of its GUID
  w-tag 65534 eq (w-fp 24 plus 2 wv-u) (w-tag) if 'w-f let
- w-rate 0 eq w-rate 384000 gt or ("wav: " w-rate int-str cat " Hz; a WAV holds 1 to 384000" cat no) (
- w-fp 12 plus 2 wv-u 0 eq ("wav: block align 0; a frame holds at least one byte" no) (
- w-c 1 eq w-c 2 eq or not ("wav: " w-c int-str cat " channels; wav-decode reads mono or stereo" cat no) (
- w-f 1 eq w-f 3 eq or not ("wav: format " w-f int-str cat " is not PCM (1) or float (3)" cat no) (
- w-f 1 eq w-bits 8 eq w-bits 16 eq or w-bits 24 eq or w-bits 32 eq or and
- w-f 3 eq w-bits 32 eq w-bits 64 eq or and or not
-   ("wav: " w-bits int-str cat "-bit " cat w-f 1 eq ("PCM; wav-decode reads 8, 16, 24 or 32 bits") ("float; wav-decode reads 32 or 64 bits") if cat no) (
- w-bits 8 div 'w-k let w-c w-k mul 'w-fb let
+ {(w-rate 0 eq w-rate 384000 gt or) ("wav: " w-rate int-str cat " Hz; a WAV holds 1 to 384000" cat no)
+ (w-fp 12 plus 2 wv-u 0 eq) ("wav: block align 0; a frame holds at least one byte" no)
+ (w-c 1 eq w-c 2 eq or not) ("wav: " w-c int-str cat " channels; wav-decode reads mono or stereo" cat no)
+ (w-f 1 eq w-f 3 eq or not) ("wav: format " w-f int-str cat " is not PCM (1) or float (3)" cat no)
+ (w-f 1 eq w-bits 8 eq w-bits 16 eq or w-bits 24 eq or w-bits 32 eq or and
+ w-f 3 eq w-bits 32 eq w-bits 64 eq or and or not)
+   ("wav: " w-bits int-str cat "-bit " cat w-f 1 eq ("PCM; wav-decode reads 8, 16, 24 or 32 bits") ("float; wav-decode reads 32 or 64 bits") if cat no)
+ (w-bits 8 div 'w-k let w-c w-k mul 'w-fb let
  w-dl wn w-dp sub min w-fb div 'w-n let
  w-n 0 eq ("wav: holds no audio" no) (
  w-n 4 mul 1073741824 gt ("wav: decodes to " w-n 4 mul int-str cat " bytes of audio; a string holds 1073741824" cat no) (
- {'rate w-rate 'dp w-dp 'k w-k 'f w-f 'c w-c 'n w-n 'at 0} ok) if) if) if) if) if) if) if) if) if) if) if) if) if) 'wav-open let
+ {'rate w-rate 'dp w-dp 'k w-k 'f w-f 'c w-c 'n w-n 'at 0} ok) if) if)} if) if)} if) if) if) 'wav-open let
 -- wv-take: (bytes dec k -- bytes dec chunk).  The next k frames or fewer.
 ('wn-k let 'wn-d let 'wb let
  ('wu-k let 'wu-i let wu-i wu-i wu-k plus range reverse 0 ('wu-j let 8 shl wu-j 'wb nth must bor) fold) 'wv-u let

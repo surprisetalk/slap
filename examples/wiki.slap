@@ -26,11 +26,11 @@ args 2 long {'ok (1 at) 'no (drop "examples/wiki-pages")} case 'DIR let
 ('pn let DIR "/" cat pn cat ".txt" cat) 'page-path let
 
 ('es let es [] ('ec let
-  ec 38 eq ("&amp;" cat) (
-  ec 60 eq ("&lt;" cat) (
-  ec 62 eq ("&gt;" cat) (
-  ec 34 eq ("&quot;" cat) (
-  ec push) if) if) if) if) fold) 'esc let
+  {(ec 38 eq) ("&amp;" cat)
+  (ec 60 eq) ("&lt;" cat)
+  (ec 62 eq) ("&gt;" cat)
+  (ec 34 eq) ("&quot;" cat)
+  (ec push)} if) fold) 'esc let
 
 ('bs let bs [] ('bc let
   bc 10 eq ("<br>" cat) (
@@ -181,7 +181,7 @@ args 2 long {'ok (1 at) 'no (drop "examples/wiki-pages")} case 'DIR let
 ("wiki" REQ-CAP (req-complete) recv-until) 'recv-http let
 
 ('rbody let 'rextra let 'rcode let
- "HTTP/1.0 " rcode 200 eq ("200 OK") (rcode 303 eq ("303 See Other") (rcode 404 eq ("404 Not Found") (rcode 405 eq ("405 Method Not Allowed") (rcode 413 eq ("413 Content Too Large") (rcode 400 eq ("400 Bad Request") (rcode 500 eq ("500 Internal Server Error") ("wiki: no status line for code " rcode int-str cat fail) if) if) if) if) if) if) if cat crlf cat
+ "HTTP/1.0 " {(rcode 200 eq) ("200 OK") (rcode 303 eq) ("303 See Other") (rcode 404 eq) ("404 Not Found") (rcode 405 eq) ("405 Method Not Allowed") (rcode 413 eq) ("413 Content Too Large") (rcode 400 eq) ("400 Bad Request") (rcode 500 eq) ("500 Internal Server Error") ("wiki: no status line for code " rcode int-str cat fail)} if cat crlf cat
  rextra cat
  "Content-Length: " cat rbody len int-str cat crlf cat
  "Connection: close" cat crlf cat crlf cat
@@ -192,14 +192,14 @@ args 2 long {'ok (1 at) 'no (drop "examples/wiki-pages")} case 'DIR let
 
 ('rb let 'rp let 'rm let
  rm "GET" eq (
-   rp "/" eq ("Home" view-page) (
-   rp "/index" eq (index-page) (
-   rp "/edit/" starts-with (
+   {(rp "/" eq) ("Home" view-page)
+   (rp "/index" eq) (index-page)
+   (rp "/edit/" starts-with) (
      rp 6 drop-n 'ren let ren page-name (ren edit-page) (bad-name) if
-   ) (
-   rp "/" starts-with rp len 1 gt and (
+   )
+   (rp "/" starts-with rp len 1 gt and) (
      rp 1 drop-n 'rgn let rgn valid-name (rgn view-page) (bad-name) if
-   ) (bad-name) if) if) if) if
+   ) (bad-name)} if
  ) (
    rm "POST" eq rp "/edit/" starts-with and (
      rp 6 drop-n 'rpn let rpn page-name (

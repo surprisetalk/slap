@@ -76,12 +76,12 @@
 -- goes to the start. The last page does not turn on.
 ('bk-k let 'bk-ps let 'bk-m let bk-m 'w at bk-m 'h at book-layout 'bk-l let
  bk-l 'cw at bk-l 's at div 'bk-max let
- bk-k 32 eq bk-k 108 eq or bk-k 106 eq or bk-k 1073741903 eq or bk-k 1073741905 eq or bk-k 1073741902 eq or (
+ {(bk-k 32 eq bk-k 108 eq or bk-k 106 eq or bk-k 1073741903 eq or bk-k 1073741905 eq or bk-k 1073741902 eq or) (
    bk-ps bk-m 'at at bk-l 'rows at bk-max page 'next at 'bk-n let
-   bk-n 'p at bk-ps len lt (bk-m bk-n 'at into) (bk-m) if) (
- bk-k 98 eq bk-k 104 eq or bk-k 107 eq or bk-k 1073741904 eq or bk-k 1073741906 eq or bk-k 1073741899 eq or (
-   bk-m bk-ps bk-m 'at at bk-l 'rows at bk-max page-back 'at into) (
- bk-k 103 eq (bk-m {'p 0 'w 0} 'at into) (bk-m) if) if) if) 'book-key let
+   bk-n 'p at bk-ps len lt (bk-m bk-n 'at into) (bk-m) if)
+ (bk-k 98 eq bk-k 104 eq or bk-k 107 eq or bk-k 1073741904 eq or bk-k 1073741906 eq or bk-k 1073741899 eq or) (
+   bk-m bk-ps bk-m 'at at bk-l 'rows at bk-max page-back 'at into)
+ (bk-k 103 eq) (bk-m {'p 0 'w 0} 'at into) (bk-m)} if) 'book-key let
 
 -- ===== state.cbor =====
 -- {"last": path, "books": [{"path": str, "p": int, "w": int}, ...]}, a CBOR

@@ -10,11 +10,9 @@
 ) 'ip-loop let
 (
   'ip-n let
-  ip-n 2 lt (0) (
-    ip-n 2 eq (1) (
-      ip-n 2 mod 0 eq (0) (ip-n 3 ip-loop) if
-    ) if
-  ) if
+  {(ip-n 2 lt) (0)
+    (ip-n 2 eq) (1)
+      (ip-n 2 mod 0 eq) (0) (ip-n 3 ip-loop)} if
 ) 'is-prime let
 
 (

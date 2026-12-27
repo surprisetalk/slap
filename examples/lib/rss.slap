@@ -82,11 +82,11 @@
 -- ========== Dispatch on root tag ==========
 
 ('root-tag let
-  root-tag "rss" eq (_rss2-feed) (
-  root-tag "feed" eq (_atom-feed) (
-  root-tag "rdf:RDF" eq (_rdf-feed) (
-    "unknown feed format: " root-tag cat xd-fail
-  ) if) if) if) '_rss-dispatch let
+  {(root-tag "rss" eq) (_rss2-feed)
+  (root-tag "feed" eq) (_atom-feed)
+  (root-tag "rdf:RDF" eq) (_rdf-feed)
+    ("unknown feed format: " root-tag cat xd-fail
+  )} if) '_rss-dispatch let
 
 -- rss-parse: (source -- feed-record ok | err no)
 (xd-tag (_rss-dispatch) xd-and-then xd-run) 'rss-parse let

@@ -57,20 +57,20 @@
       id-p 8 plus 'fb nth must 127 band 7 shl bor id-p 9 plus 'fb nth must 127 band bor
       id-p 5 plus 'fb nth must 16 band 0 eq (0) (10) if plus id-p plus 10 plus) if) while
   'o-p let
-  o-p 4 plus fz gt (o-p fz gt ("flac: an ID3v2 tag ends at byte " o-p int-str cat ", but the file holds " cat fz int-str cat " bytes" cat no)
-    ("flac: the file holds " fz int-str cat " bytes, but fLaC starts at byte " cat o-p int-str cat no) if) (
-  o-p fv-id "fLaC" eq not (
+  {(o-p 4 plus fz gt) (o-p fz gt ("flac: an ID3v2 tag ends at byte " o-p int-str cat ", but the file holds " cat fz int-str cat " bytes" cat no)
+    ("flac: the file holds " fz int-str cat " bytes, but fLaC starts at byte " cat o-p int-str cat no) if)
+  (o-p fv-id "fLaC" eq not) (
     o-p fv-id "OggS" eq ("flac: an Ogg FLAC file; flac-decode reads native FLAC" no)
-      ("flac: not a FLAC file: it starts " o-p fv-id cat ", not fLaC" cat no) if) (
-  o-p 8 plus fz gt ("flac: the file ends at byte " fz int-str cat ", before the STREAMINFO block header at byte " cat o-p 4 plus int-str cat no) (
-  o-p 4 plus 'fb nth must 'o-h let o-p 5 plus 3 fv-u 'o-z let
+      ("flac: not a FLAC file: it starts " o-p fv-id cat ", not fLaC" cat no) if)
+  (o-p 8 plus fz gt) ("flac: the file ends at byte " fz int-str cat ", before the STREAMINFO block header at byte " cat o-p 4 plus int-str cat no)
+  (o-p 4 plus 'fb nth must 'o-h let o-p 5 plus 3 fv-u 'o-z let
   o-h 127 band 0 eq not o-z 34 eq not or
     ("flac: the first metadata block is type " o-h 127 band int-str cat " of " cat o-z int-str cat " bytes; a FLAC file starts with STREAMINFO, type 0 of 34 bytes" cat no) (
   o-p 42 plus fz gt ("flac: STREAMINFO holds 34 bytes, but " fz o-p 8 plus sub int-str cat " remain" cat no) (
   o-p 18 plus 8 fv-u 'o-i let
   o-i 41 shr 7 band 1 plus 'o-c let
   o-c 2 gt ("flac: " o-c int-str cat " channels; flac-decode reads mono or stereo" cat no) (
-  {'mp o-p 42 plus 'last o-h 128 band 'rate o-i 44 shr 1048575 band 'ch o-c 'bps o-i 36 shr 31 band 1 plus 'total o-i 68719476735 band} ok) if) if) if) if) if) if) 'fv-open let
+  {'mp o-p 42 plus 'last o-h 128 band 'rate o-i 44 shr 1048575 band 'ch o-c 'bps o-i 36 shr 31 band 1 plus 'total o-i 68719476735 band} ok) if) if) if)} if) 'fv-open let
  fv-open (
   'g-r let
   g-r 'rate at 'gr let g-r 'ch at 'gc let g-r 'bps at 'gb let g-r 'total at 'gn let
@@ -99,9 +99,9 @@
  fb swap) 'flac-open let
 -- fx-end: (dec -- res).  "" ok at the end of a whole file, or why the file is refused.
 ('en-d let en-d 'p at 'en-p let en-d 'at at 'en-n let en-d 'total at 'en-t let
- en-p -2 eq ("flac: decodes to more than 1073741824 bytes of audio, the most a string holds" no) (
- en-t 0 eq not en-n en-t lt and ("flac: cut short: " en-n int-str cat " of " cat en-t int-str cat " frames" cat no) (
- en-n 0 eq ("flac: holds no audio" no) ("" ok) if) if) if) 'fx-end let
+ {(en-p -2 eq) ("flac: decodes to more than 1073741824 bytes of audio, the most a string holds" no)
+ (en-t 0 eq not en-n en-t lt and) ("flac: cut short: " en-n int-str cat " of " cat en-t int-str cat " frames" cat no)
+ (en-n 0 eq) ("flac: holds no audio" no) ("" ok)} if) 'fx-end let
 -- fx: (bytes dec k mode -- bytes dec chunk).  Mode 0 decodes whole frames until the chunk holds k sample frames, after the dec's skip, or the
 -- file ends. Mode 1 points dec at the frame that holds sample frame k, with the sample frames before k to skip, and the chunk is "".
 ('x-m let 'x-k let 'x-d let 'fb let
@@ -127,9 +127,9 @@
    hv-l 1 eq hv-l 8 eq or (1 hv-s 5 plus 0 0 0) (
    hv-s 4 plus hv-l 0 eq (1) (hv-l) if plus 'hv-p let
    hv-p fz gt (2 fz 0 0 0) (
-   hv-bc 6 eq (hv-p 'fb nth must 1 plus hv-p 1 plus) (
-   hv-bc 7 eq (hv-p 2 fv-u 1 plus hv-p 2 plus) (
-   hv-bc 1 eq (192 hv-p) (hv-bc 6 lt (576 hv-bc 2 sub shl hv-p) (256 hv-bc 8 sub shl hv-p) if) if) if) if 'hv-q let 'hv-z let
+   {(hv-bc 6 eq) (hv-p 'fb nth must 1 plus hv-p 1 plus)
+   (hv-bc 7 eq) (hv-p 2 fv-u 1 plus hv-p 2 plus)
+   (hv-bc 1 eq) (192 hv-p) (hv-bc 6 lt) (576 hv-bc 2 sub shl hv-p) (256 hv-bc 8 sub shl hv-p)} if 'hv-q let 'hv-z let
    hv-z 65536 eq hv-q fz gt or (2 hv-q 0 0 0) (
    hv-rc 15 eq (1 hv-q 0 0 0) (
    hv-q hv-rc 12 eq (1 plus) (hv-rc 13 eq hv-rc 14 eq or (2 plus) () if) if 'hv-r let
@@ -275,8 +275,8 @@
    8 fv-rd 'sf-h let
    sf-h 128 band 0 eq not ([] 0 0) (
    sf-h 1 shr 63 band 'sf-t let
-   sf-t 0 eq (0 0) (sf-t 1 eq (1 0) (sf-t 32 band 0 eq not (3 sf-t 31 band 1 plus) (
-     sf-t 8 band 0 eq not (sf-t 7 band 'sf-x let sf-x 4 gt (4 0) (2 sf-x) if) (4 0) if) if) if) if 'sf-o let 'sf-ky let
+   {(sf-t 0 eq) (0 0) (sf-t 1 eq) (1 0) (sf-t 32 band 0 eq not) (3 sf-t 31 band 1 plus)
+     (sf-t 8 band 0 eq not) (sf-t 7 band 'sf-x let sf-x 4 gt (4 0) (2 sf-x) if) (4 0)} if 'sf-o let 'sf-ky let
    sf-ky 4 eq ([] 0 0) (
    sf-h 1 band (fv-uz 1 plus) (0) if 'sf-w let
    sf-b sf-w sub 'sf-q let
@@ -304,10 +304,10 @@
    fr-nc 2 eq (fr-t0 (fr-b fr-ca 8 eq fr-ca 10 eq or (1 plus) () if fr-z fv-sub) ([] 0 0) if) ([] 0 1) if 'fr-t1 let 'fr-w1 let 'fr-o1 let
    'fr-s2 let drop
    fr-s2 6 shr fr-s2 63 band 3 shr sub 'fr-q let
-   fr-t0 fr-t1 and not fr-q 2 plus fz gt or (fr-n fr-q fz min -1) (
-   fr-s fr-q fv-c16 fr-q 'fb nth must 8 shl fr-q 1 plus 'fb nth must bor eq not (fr-n fr-q 2 plus 0) (
-   fr-n fr-z 4 mul plus 1073741824 gt (fr-n -2 -2) (
-   fr-w0 0 gt (fr-o0 (fr-w0 shl) each) (fr-o0) if 'fr-x0 let
+   {(fr-t0 fr-t1 and not fr-q 2 plus fz gt or) (fr-n fr-q fz min -1)
+   (fr-s fr-q fv-c16 fr-q 'fb nth must 8 shl fr-q 1 plus 'fb nth must bor eq not) (fr-n fr-q 2 plus 0)
+   (fr-n fr-z 4 mul plus 1073741824 gt) (fr-n -2 -2)
+   (fr-w0 0 gt (fr-o0 (fr-w0 shl) each) (fr-o0) if 'fr-x0 let
    fr-w1 0 gt (fr-o1 (fr-w1 shl) each) (fr-o1) if 'fr-x1 let
    -- one pass over the samples: the channels, then 16 bits of each as two bytes, low first. At 16 bits per sample nothing shifts.
    -- REVIEW: Branch on the channel layout in each sample of one fold. Alternative: one loop per layout. It saves 3 ops a sample and costs four copies of the byte code.
@@ -319,7 +319,7 @@
          fr-ca 8 eq ('o-y let dup o-y sub) ('o-y let o-y plus o-y) if) if) () if) if
      fr-b 16 eq () (16 shl fr-b shr 65535 band swap 16 shl fr-b shr 65535 band swap) if
      'o-r let 'o-l let
-     o-l 255 band push o-l 8 shr 255 band push o-r 255 band push o-r 8 shr 255 band push) fold cat fr-n fr-z 4 mul plus fr-q 2 plus fr-z) if) if) if) if) 'fv-fr let
+     o-l 255 band push o-l 8 shr 255 band push o-r 255 band push o-r 8 shr 255 band push) fold cat fr-n fr-z 4 mul plus fr-q 2 plus fr-z)} if) if) 'fv-fr let
   -- fx-sn: (s -- n).  The sample number of the frame header at s: its UTF-8 number, times the block size when that is fixed.
   ('sn-s let sn-s 4 plus 'fb nth must 'sn-b let sn-b 255 bxor 'fq-lz nth must 'sn-l let
    sn-l 0 eq (sn-b) (sn-s 5 plus sn-s 4 plus sn-l plus range sn-b 1 7 sn-l sub shl 1 sub band ('sn-x let 6 shl sn-x 'fb nth must 63 band bor) fold) if
@@ -329,12 +329,12 @@
   ('ck-s let
    ck-s fv-hd drop 'ck-ca let 'ck-z let drop 'ck-k let
    ck-s 2 plus 'fb nth must 15 band 'ck-rc let
-   ck-k 0 eq not (-1) (
-   ck-ca 0 eq (1) (ck-ca 8 lt (ck-ca 1 plus) (2) if) if gc eq not (-1) (
-   ck-z sk-bm gt (-1) (
-   ck-rc 0 eq ck-rc 11 gt or (1) ([0 88200 176400 192000 8000 16000 22050 24000 32000 44100 48000 96000] ck-rc get must gr eq) if not (-1) (
-   ck-s fx-sn 'ck-n let
-   gn 0 eq not ck-n gn ge and (-1) (ck-n) if) if) if) if) if) 'fx-chk let
+   {(ck-k 0 eq not) (-1)
+   (ck-ca 0 eq (1) (ck-ca 8 lt (ck-ca 1 plus) (2) if) if gc eq not) (-1)
+   (ck-z sk-bm gt) (-1)
+   (ck-rc 0 eq ck-rc 11 gt or (1) ([0 88200 176400 192000 8000 16000 22050 24000 32000 44100 48000 96000] ck-rc get must gr eq) if not) (-1)
+   (ck-s fx-sn 'ck-n let
+   gn 0 eq not ck-n gn ge and (-1) (ck-n) if)} if) 'fx-chk let
   -- fx-hs: (x hi -- s sn).  The first frame header that starts at x or after and before hi, or -1.
   -- a scan gives up after 4096 sync codes that are no header
   ('hs-hi let 'hs-x let
