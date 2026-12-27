@@ -789,7 +789,6 @@ isheadless args len 0 gt and (
   -- once and idles reports a near-zero rate, which is the honest reading --
   -- it is not a benchmark of anything.
   0 0 (dup FRAMES lt) ('i let 'fins let
-     DX0-I SCR-W cell!  DY0-I SCR-H cell!  DX1-I -1 cell!  DY1-I -1 cell!
      32 dev2 2000000 run-at
      BUDGET-I cell 'rem let
      fins 2000000 plus rem sub

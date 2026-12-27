@@ -54,9 +54,8 @@ args len 1 gt (args 1 get must) (".") if 'ROOT let
         pc 48 ge pc 57 le and or
         pc 45 eq or pc 46 eq or pc 47 eq or pc 95 eq or) 'path-char let
 
-('p let p len 1 ge
-       p len 512 le and
-       p 0 get must 47 eq and
+('p let p len 512 le
+       p 1 take-n "/" eq and
        p (path-char) filter len p len eq and
        p ".." str-find {'ok (drop 0) 'no (drop 1)} case and) 'safe-path let
 
@@ -182,6 +181,7 @@ args len 1 gt (args 1 get must) (".") if 'ROOT let
 "/a/b" safe-path assert
 "/" safe-path assert
 "/a_b-c.d/e" safe-path assert
+"" safe-path not assert                           -- `GET ?x` asks for an empty path
 "a/b" safe-path not assert                        -- must start at the root
 "/../etc/passwd" safe-path not assert
 "/a/../../etc" safe-path not assert

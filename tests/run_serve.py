@@ -169,6 +169,7 @@ with tempfile.TemporaryDirectory() as d:
         # ---- malformed and hostile ----
         check("no-request-line", b"400" in raw(b"\r\n\r\n"), "empty request line")
         check("one-token", b"400" in raw(b"JUNK\r\n\r\n"))
+        check("empty-path", b"403" in raw(b"GET ?x HTTP/1.0\r\n\r\n"))
         check("garbage", b"400" in raw(b"\x00\x01\x02\r\n\r\n"))
         r = raw(b"GET /a.txt HTTP/1.0\r\nX-Pad: " + b"x" * 9000 + b"\r\n\r\n")
         check("oversize-413", b"413" in r, repr(r[:80]))

@@ -481,7 +481,7 @@
       fs-q fs-q fs-k plus m3-cmp (
         fs-k fs-q m3-pad sub 'fs-fb let
         fs-fb fs-q fs-k plus m3-pad plus 'fs-nx let
-        fs-i fs-k plus fs-nx plus 4 plus fs-mb gt  fs-q fs-q fs-k plus fs-nx plus m3-cmp not  or
+        fs-i fs-k plus fs-nx plus 4 plus fs-mb gt  fs-q fs-q fs-k plus fs-nx plus m3-cmp not  or  fs-fb 0 eq or
           (fs-ffb fs-k 1 plus 0) (fs-fb fs-k fs-fb) if) (fs-ffb fs-k 1 plus 0) if) if) while
   'fs-fbr let 'fs-kr let 'fs-ffbr let
   fs-fbr -1 eq (0 fs-q m3-pad fs-ffbr) (fs-fbr fs-kr fs-ffbr) if) 'm3-free let
@@ -1023,6 +1023,8 @@ mt-b 32000 2304 3350373602 mt-is drop
 -- junk that is no tag after the last frame hides it from a short file; a gap does not
 mt-b 288 take-n 128 mt-z cat "mp3: not an MP3 stream: no header repeats at its frame length in the 416 bytes from byte 0" mt-no
 mt-b 100 take-n mt-b 150 drop-n cat "mp3: not an MP3 stream: no header repeats at its frame length in the 338 bytes from byte 0" mt-no
+-- four free-format layer I headers with padding: a frame of size 0 is no frame
+[255 255 2 0] dup cat dup cat "mp3: not an MP3 stream: no header repeats at its frame length in the 16 bytes from byte 0" mt-no
 -- a file too short or without a run of headers
 "" "mp3: not an MP3 stream: 0 bytes; the ID3 check alone reads 10" mt-no
 20 mt-z "mp3: not an MP3 stream: no header repeats at its frame length in the 20 bytes from byte 0" mt-no
