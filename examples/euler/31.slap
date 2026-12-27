@@ -10,7 +10,7 @@
 (
   'uw-j let 'uw-w let 'uw-coin let
   uw-w uw-j get must uw-w uw-j uw-coin sub get must plus 'uw-v let
-  uw-w uw-j uw-v set must uw-j 1 plus
+  uw-w uw-v uw-j put must uw-j 1 plus
 ) 'uw-step let
 
 -- update-ways: w coin -> w'

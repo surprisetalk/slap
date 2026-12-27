@@ -37,8 +37,8 @@
  d-x 0 lt (d-v neg) (d-v) if) if) if) 'wv-f64 let
 ('wb let wb len 'wn let
  -- wv-u: (i k -- n).  k bytes from i, little-endian; the caller checked they are there.
- ('wu-k let 'wu-i let wu-i wu-i wu-k plus range reverse 0 ('wu-j let 8 shl wu-j 'wb nth must bor) fold) 'wv-u let
- (dup 4 plus range ('wb nth must) each) 'wv-id let
+ ('wu-k let 'wu-i let wu-i wu-i wu-k plus range reverse 0 ('wu-j let 8 shl wb wu-j get must bor) fold) 'wv-u let
+ (dup 4 plus range (wb swap get must) each) 'wv-id let
  wb
  wn 12 lt ("wav: " wn int-str cat " bytes; the RIFF header alone holds 12" cat no) (
  0 wv-id "RIFF" eq 8 wv-id "WAVE" eq and not ("wav: not a WAV file: it starts " 0 wv-id cat " ... " cat 8 wv-id cat ", not RIFF ... WAVE" cat no) (
@@ -87,13 +87,13 @@
  {'rate w-rate 'dp w-dp 'k w-k 'f w-f 'c w-c 'n w-n 'at 0} ok) if) if)} if) if)} if) if) if) 'wav-open let
 -- wv-take: (bytes dec k -- bytes dec chunk).  The next k frames or fewer.
 ('wn-k let 'wn-d let 'wb let
- ('wu-k let 'wu-i let wu-i wu-i wu-k plus range reverse 0 ('wu-j let 8 shl wu-j 'wb nth must bor) fold) 'wv-u let
+ ('wu-k let 'wu-i let wu-i wu-i wu-k plus range reverse 0 ('wu-j let 8 shl wb wu-j get must bor) fold) 'wv-u let
  wn-d 'k at 'w-k let wn-d 'f at 'w-f let wn-d 'c at 'w-c let w-c w-k mul 'w-fb let
  wn-d 'at at 'w-at let w-at wn-k plus wn-d 'n at min 'w-to let
  wn-d 'dp at w-at w-fb mul plus 'w-from let wn-d 'dp at w-to w-fb mul plus 'w-end let
  -- wv-px: (out i -- out).  The 8-bit or float sample at byte i as two bytes, low first.
  ('px-i let
-  w-k 1 eq (0 push px-i 'wb nth must 128 bxor push) (
+  w-k 1 eq (0 push wb px-i get must 128 bxor push) (
   w-k 4 eq (px-i 4 wv-u wv-f32) (px-i 8 wv-u wv-f64) if 'px-v let px-v 255 band push px-v 8 shr 255 band push) if) 'wv-px let
  -- the right channel's sample is w-r bytes after the left's; mono plays it twice
  w-c 2 eq (w-k) (0) if 'w-r let
@@ -101,8 +101,8 @@
  -- PCM keeps the top two bytes of each sample, w-k minus 2 bytes into it: one loop, with no test per sample
  w-f 1 eq w-k 1 gt and (
    w-k 2 sub 'w-o let
-   [] w-from w-o plus (dup w-end lt) ('fr-j let fr-j 'wb nth must push fr-j 1 plus 'wb nth must push
-     fr-j w-r plus 'wb nth must push fr-j w-r plus 1 plus 'wb nth must push fr-j w-fb plus) while drop) (
+   [] w-from w-o plus (dup w-end lt) ('fr-j let wb fr-j get must push wb fr-j 1 plus get must push
+     wb fr-j w-r plus get must push wb fr-j w-r plus 1 plus get must push fr-j w-fb plus) while drop) (
    [] w-from (dup w-end lt) ('fr-i let fr-i wv-px fr-i w-r plus wv-px fr-i w-fb plus) while drop) if ok) 'wv-take let
 (8192 wv-take) 'wav-next let
 ('sk-f let 'sk-d let sk-d 0 sk-f max sk-d 'n at min 'at into) 'wav-seek let

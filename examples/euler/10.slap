@@ -4,7 +4,7 @@
 --
 -- Odd-only Sieve of Eratosthenes: arr[k] represents 2k+1. Size 1,000,000
 -- covers odd numbers up to 1,999,999. Mark composites during `mutate`
--- (set only, no reads), then `lend` and sum via O(1) `nth` reads.
+-- (writes only, no reads), then `lend` and sum via O(1) reads.
 
 [0] 999999 (1 push) repeat box                 -- 1 is not prime
 
@@ -16,7 +16,7 @@
     i 2 mul 1 plus 'p let                         -- p = 2i+1
     i i 1 plus mul 2 mul                          -- initial j = 2*i*(i+1)
     (dup 1000000 lt)
-    (dup (0 set must) dip p plus) while
+    (dup (0 swap put must) dip p plus) while
     drop
     i 1 plus
   ) while
@@ -29,7 +29,7 @@
   (dup 1000000 lt)
   (
     'k let
-    k 'data nth must 1 eq (k 2 mul 1 plus plus) () if
+    data k get must 1 eq (k 2 mul 1 plus plus) () if
     k 1 plus
   ) while
   drop

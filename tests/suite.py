@@ -1135,10 +1135,6 @@ def steps(slow):
                 "out=$(echo '\"x\" 20 (dup cat) repeat 1 0 div' | ./slap 2>&1); test $? -eq 1 && grep -q '1048376 more bytes' <<<\"$out\" && test ${#out} -lt 2000",
                 None,
             ),
-            "old-order nth is one error": (
-                "out=$(printf \"[1 2] 'xs let\\n'xs 1 nth must print\\n\" | ./slap 2>&1); test $? -eq 1 && grep -q 'nth needs the list' <<<\"$out\" && ! grep -q 'int index' <<<\"$out\"",
-                None,
-            ),
             "unreadable stdin": (
                 "out=$(./slap < / 2>&1); test $? -eq 1 && grep -q 'cannot read the program' <<<\"$out\"",
                 None,

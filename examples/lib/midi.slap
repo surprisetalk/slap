@@ -32,27 +32,27 @@
 -- it builds its string without a record per event.
 ('md-b let md-b len 'md-n let
  -- md-u: (i k -- n).  k bytes from i, big-endian; the caller checked they are there.
- ('mu-k let 'mu-i let mu-i mu-i mu-k plus range 0 ('mu-j let 8 shl mu-j 'md-b nth must bor) fold) 'md-u let
- (dup 4 plus range ('md-b nth must) each) 'md-id let
+ ('mu-k let 'mu-i let mu-i mu-i mu-k plus range 0 ('mu-j let 8 shl md-b mu-j get must bor) fold) 'md-u let
+ (dup 4 plus range (md-b swap get must) each) 'md-id let
  -- md-vlq: (i end -- n j ok).  A variable-length number from i: seven bits a
  -- byte, the high bit set on all but the last, at most four bytes before end.
  ('vq-end let 'vq-i let
   -- the state is n j k fin: fin is 0 while reading, 1 when done, 2 when cut short or too long
   0 vq-i 0 0 (dup 0 eq) (drop 'vq-k let 'vq-j let 'vq-n let
     vq-j vq-end ge vq-k 4 ge or (vq-n vq-j vq-k 2) (
-      vq-j 'md-b nth must 'vq-b let
+      md-b vq-j get must 'vq-b let
       vq-n 7 shl vq-b 127 band bor vq-j 1 plus vq-k 1 plus vq-b 128 lt (1) (0) if) if) while
   'vq-fin let drop vq-fin 1 eq) 'md-vlq let
  (int-str) 'md-s let
  -- md-sl: (i k -- bytes).  k bytes from i; the caller checked they are there.
- (over plus range ('md-b nth must) each) 'md-sl let
+ (over plus range (md-b swap get must) each) 'md-sl let
  -- md-rec: (tick status type data -- event).
  ('mr-d let 'mr-y let 'mr-s let 'mr-t let {'tick mr-t 'status mr-s 'type mr-y 'data mr-d}) 'md-rec let
  -- md-event: (ev i tick run end -- ev i run done err).  The event whose
  -- status byte, or first data byte under running status, is at i. err is []
  -- or [msg]; done is 1 after the end-of-track event.
  ('me-end let 'me-run let 'me-t let 'me-i let
-  me-i 'md-b nth must 'me-s let
+  md-b me-i get must 'me-s let
   me-s 128 lt (me-run me-i) (me-s me-i 1 plus) if 'me-j let 'me-st let
   {(me-s 128 lt me-run 0 eq and) (me-i me-run 0 ["midi: a data byte at byte " me-i md-s cat " has no running status" cat])
   (me-st 240 lt) (
@@ -60,7 +60,7 @@
     me-st 240 band 'me-ty let me-st 15 band 'me-ch let
     me-ty 192 eq me-ty 208 eq or (1) (2) if 'me-k let
     me-j me-k plus me-end gt (me-i me-st 0 ["midi: the event at byte " me-i md-s cat " runs past its track" cat]) (
-    me-j 'md-b nth must 'me-a let me-k 2 eq (me-j 1 plus 'md-b nth must) (0) if 'me-d let
+    md-b me-j get must 'me-a let me-k 2 eq (md-b me-j 1 plus get must) (0) if 'me-d let
     me-a 127 gt me-d 127 gt or (me-i me-st 0 ["midi: the event at byte " me-i md-s cat " holds a data byte past 127" cat]) (
       me-t me-st 0 me-k 2 eq ([me-a me-d]) ([me-a]) if md-rec push
       me-j me-k plus me-st 0 []) if) if)
@@ -72,7 +72,7 @@
   me-lj me-end md-vlq 'me-ok let 'me-dj let 'me-len let
   me-ok not (me-i 0 0 ["midi: the length at byte " me-lj md-s cat " runs past its track or past 4 bytes" cat]) (
   me-dj me-len plus me-end gt (me-i 0 0 ["midi: the event at byte " me-i md-s cat " says " cat me-len md-s cat " bytes, but " cat me-end me-dj sub md-s cat " remain in its track" cat]) (
-  me-st 255 eq (me-j 'md-b nth must) (0) if 'me-mt let
+  me-st 255 eq (md-b me-j get must) (0) if 'me-mt let
   me-mt 127 gt (me-i 0 0 ["midi: the event at byte " me-i md-s cat " holds a meta type past 127" cat]) (
   me-t me-st me-mt me-dj me-len md-sl md-rec 'me-rec let
   me-st 255 eq me-mt 47 eq and (
@@ -117,15 +117,15 @@
 
 ('md-b let md-b len 'md-n let
  -- md-u: (i k -- n).  k bytes from i, big-endian; the caller checked they are there.
- ('mu-k let 'mu-i let mu-i mu-i mu-k plus range 0 ('mu-j let 8 shl mu-j 'md-b nth must bor) fold) 'md-u let
- (dup 4 plus range ('md-b nth must) each) 'md-id let
+ ('mu-k let 'mu-i let mu-i mu-i mu-k plus range 0 ('mu-j let 8 shl md-b mu-j get must bor) fold) 'md-u let
+ (dup 4 plus range (md-b swap get must) each) 'md-id let
  -- md-vlq: (i end -- n j ok).  A variable-length number from i: seven bits a
  -- byte, the high bit set on all but the last, at most four bytes before end.
  ('vq-end let 'vq-i let
   -- the state is n j k fin: fin is 0 while reading, 1 when done, 2 when cut short or too long
   0 vq-i 0 0 (dup 0 eq) (drop 'vq-k let 'vq-j let 'vq-n let
     vq-j vq-end ge vq-k 4 ge or (vq-n vq-j vq-k 2) (
-      vq-j 'md-b nth must 'vq-b let
+      md-b vq-j get must 'vq-b let
       vq-n 7 shl vq-b 127 band bor vq-j 1 plus vq-k 1 plus vq-b 128 lt (1) (0) if) if) while
   'vq-fin let drop vq-fin 1 eq) 'md-vlq let
  (int-str) 'md-s let
@@ -133,7 +133,7 @@
  -- status byte, or first data byte under running status, is at i. err is []
  -- or [msg]; done is 1 after the end-of-track event.
  ('me-end let 'me-run let 'me-t let 'me-i let
-  me-i 'md-b nth must 'me-s let
+  md-b me-i get must 'me-s let
   me-s 128 lt (me-run me-i) (me-s me-i 1 plus) if 'me-j let 'me-st let
   {(me-s 128 lt me-run 0 eq and) (me-i me-run 0 ["midi: a data byte at byte " me-i md-s cat " has no running status" cat])
   (me-st 240 lt) (
@@ -141,7 +141,7 @@
     me-st 240 band 'me-ty let me-st 15 band 'me-ch let
     me-ty 192 eq me-ty 208 eq or (1) (2) if 'me-k let
     me-j me-k plus me-end gt (me-i me-st 0 ["midi: the event at byte " me-i md-s cat " runs past its track" cat]) (
-    me-j 'md-b nth must 'me-a let me-k 2 eq (me-j 1 plus 'md-b nth must) (0) if 'me-d let
+    md-b me-j get must 'me-a let me-k 2 eq (md-b me-j 1 plus get must) (0) if 'me-d let
     me-a 127 gt me-d 127 gt or (me-i me-st 0 ["midi: the event at byte " me-i md-s cat " holds a data byte past 127" cat]) (
       me-ty 128 eq me-ty 144 eq or me-ty 176 eq or (me-t me-ty me-ch me-a me-d md-put) () if
       me-ty 192 eq (me-t 192 me-ch me-a 0 md-put) () if
@@ -155,7 +155,7 @@
   me-lj me-end md-vlq 'me-ok let 'me-dj let 'me-len let
   me-ok not (me-i 0 0 ["midi: the length at byte " me-lj md-s cat " runs past its track or past 4 bytes" cat]) (
   me-dj me-len plus me-end gt (me-i 0 0 ["midi: the event at byte " me-i md-s cat " says " cat me-len md-s cat " bytes, but " cat me-end me-dj sub md-s cat " remain in its track" cat]) (
-  me-st 255 eq (me-j 'md-b nth must) (0) if 'me-mt let
+  me-st 255 eq (md-b me-j get must) (0) if 'me-mt let
   me-st 255 eq me-mt 47 eq and (
     me-dj me-len plus me-end eq (me-end 0 1 []) (me-i 0 0 ["midi: the track goes on after its end-of-track event at byte " me-i md-s cat] ) if) (
   me-st 255 eq me-mt 81 eq and (
@@ -252,7 +252,7 @@
 -- b, as the 10-byte events midi-decode gives: for events a program writes.
 (dup len 5 mod 0 eq () ("midi-events: expected a multiple of 5 ints (tick status channel a b an event), got " over len int-str cat fail) if
  'mv-l let 0 mv-l len 5 div range "" (5 mul 'mv-i let
-  mv-i 'mv-l nth must mv-i 1 plus 'mv-l nth must mv-i 2 plus 'mv-l nth must mv-i 3 plus 'mv-l nth must mv-i 4 plus 'mv-l nth must md-put) fold) 'midi-events let
+  mv-l mv-i get must mv-l mv-i 1 plus get must mv-l mv-i 2 plus get must mv-l mv-i 3 plus get must mv-l mv-i 4 plus get must md-put) fold) 'midi-events let
 
 -- midi-stretch: ({'format 'division 'tracks} num den -- {'format 'division 'tracks}).
 -- Every tempo (FF 51) times num/den, rounded to nearest: num/den 3/2 makes the
@@ -275,7 +275,7 @@
   [mt-w 16 shr mt-w 8 shr 255 band mt-w 255 band]) 'ms-t let
  ms-tr 0 (('mi-e let mi-e 'tick at 0 eq mi-e 'status at 255 eq and mi-e 'type at 81 eq and) filter len plus) fold 0 eq 'ms-ins let
  0 ms-tr len range ('ms-k let
-   ms-k 'ms-tr nth must ('me-e let
+   ms-tr ms-k get must ('me-e let
      me-e 'status at 255 eq me-e 'type at 81 eq and (
        me-e 'data at 'me-d let
        me-d len 3 eq not

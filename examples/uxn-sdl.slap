@@ -55,7 +55,7 @@ STATE-N 11 plus 'QH-I let  STATE-N 12 plus 'QT-I let  STATE-N 13 plus 'MOVE-I le
 -- that tracks ctrl.
 -- A held button repeats, and its vector runs each time; a repeat that finds an event waiting is dropped.
 ('k let KEY-SDL k index-of {
-   'ok ('i let i 'KEY-BIT nth must 'bit let
+   'ok ('i let KEY-BIT i get must 'bit let
         BTN-I cell 'b let QH-I cell 'h let QT-I cell 'n let
         b bit band 0 neq h n lt and () (BTN-I b bit bor cell!  128 0 input!) if
         k 13 eq (13 type!) () if)
@@ -65,7 +65,7 @@ STATE-N 11 plus 'QH-I let  STATE-N 12 plus 'QT-I let  STATE-N 13 plus 'MOVE-I le
 (key-down) 'keydown on
 ('s let s len 1 eq (s 0 get must type!) () if) 'text on
 ('k let KEY-SDL k index-of {
-   'ok ('i let i 'KEY-BIT nth must 'bit let
+   'ok ('i let KEY-BIT i get must 'bit let
         BTN-I cell 'b let BTN-I b bit bnot band cell!  128 0 input!)
    'no (drop)
  } case) 'key-up let
@@ -98,8 +98,8 @@ STATE-N 11 plus 'QH-I let  STATE-N 12 plus 'QT-I let  STATE-N 13 plus 'MOVE-I le
 -- discarded.
 -- The canvas persists between frames, so only the changed rectangle is redrawn;
 -- a resize clears the canvas, so it marks the whole screen changed. Source
--- pixel x fills canvas columns [ox + x*dw/SCR-W, ox + (x+1)*dw/SCR-W). nth
--- reads the bound machine in place, so the loops can count on the stack.
+-- pixel x fills canvas columns [ox + x*dw/SCR-W, ox + (x+1)*dw/SCR-W). A
+-- lookup of the bound machine copies nothing, so the loops can count on the stack.
 ( fit 'dh let 'dw let 'oy let 'ox let
   RX0-I cell 'x0 let RY0-I cell 'y0 let RX1-I cell 'x1 let RY1-I cell 'y1 let
   'm let
@@ -108,10 +108,10 @@ STATE-N 11 plus 'QH-I let  STATE-N 12 plus 'QT-I let  STATE-N 13 plus 'MOVE-I le
     oy y 1 plus dh mul SCR-H div plus ya sub 'yh let
     x0 (dup x1 le) ('x let
       y SCR-W mul x plus 'k let
-      FG-B k plus 'm nth must 'fg let
-      fg 0 neq (fg) (BG-B k plus 'm nth must) if 'ci let
+      m FG-B k plus get must 'fg let
+      fg 0 neq (fg) (m BG-B k plus get must) if 'ci let
       ox x dw mul SCR-W div plus 'xa let
       ox x 1 plus dw mul SCR-W div plus xa sub 'xw let
-      xa ya xw yh SHADE-I ci plus 'm nth must fill-rect
+      xa ya xw yh m SHADE-I ci plus get must fill-rect
       x 1 plus) while drop
     y 1 plus) while drop) show

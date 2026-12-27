@@ -6,7 +6,7 @@
 -- Tagged shapes: n 'int | f 'float | s 'str | 0/1 'bool | {} 'null
 --                list 'arr | list-of-{'key str 'value jv} 'obj
 -- _json-parse binds the input as '_jin and every step reads it by index with
--- `nth`, so no token copies or cuts the input and nothing recurses per byte.
+-- `get`, so no token copies or cuts the input and nothing recurses per byte.
 -- A step's state is `i ok`, or `msg no` from the first failure; `then` and
 -- `pthen` carry a failure past the steps after it.
 
@@ -14,7 +14,7 @@
 -- input it binds as '_jin by name, not a caller's.
 ('_jin let
   -- _jc: (i -- c).  The byte at i, or -1 past the end.
-  ('_jin nth {'ok () 'no (drop -1)} case) '_jc let
+  (_jin swap get {'ok () 'no (drop -1)} case) '_jc let
 
   -- _jpos: (msg i -- msg').  Appends " at byte i".  _jat: (msg i -- msg').  Also appends the byte found there.
   (int-str " at byte " swap cat cat) '_jpos let
@@ -26,7 +26,7 @@
 
   -- _jlit: (i lit -- st).  Matches lit at i.
   ('jl let 'ji let
-   0 (dup jl len lt (dup 'jk let ji jk plus _jc jk 'jl nth must eq) (0) if) (1 plus) while
+   0 (dup jl len lt (dup 'jk let ji jk plus _jc jl jk get must eq) (0) if) (1 plus) while
    dup jl len eq (ji plus ok) ('jk let "json: expected " jl cat ji jk plus _jat no) if) '_jlit let
 
   -- _jhex4: (i -- n).  The four hex digits at i, or -1 if any is not a hex digit.
@@ -213,7 +213,7 @@
 -- jd-field: (key dec -- dec').  The first entry with the key wins.
 ('d let 'k let ({'obj ('es let
    es ('key at) each k index-of
-   {'ok ('i let i 'es nth must 'value at d apply {'ok (ok) 'no ("." k cat swap cat no)} case)
+   {'ok ('i let es i get must 'value at d apply {'ok (ok) 'no ("." k cat swap cat no)} case)
        'no (drop ": missing field \"" k cat "\"" cat no)} case)
    '_ ("object" _jwant nip)} case)) 'jd-field let
 

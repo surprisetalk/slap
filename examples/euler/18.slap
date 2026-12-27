@@ -22,7 +22,7 @@ box
 -- upd-tri: box left-idx right-idx cur-idx -> box
 (
   'ci let 'ri let 'li let
-  ('t let t li get must t ri get must max t ci get must plus 'v let t ci v set must) mutate
+  ('t let t li get must t ri get must max t ci get must plus 'v let t v ci put must) mutate
 ) 'upd-tri let
 
 -- DP: bottom-up. stack: box r

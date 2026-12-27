@@ -20,7 +20,7 @@
 -- lookup would copy them all.
 ('ww-cap let 'ww-max let 'ww-ws let ww-ws len 'ww-n let
  [] "" 0 0 (dup ww-n lt) ('ww-i let 'ww-c let 'ww-cur let
-   ww-i 'ww-ws nth must 'ww-w let
+   ww-ws ww-i get must 'ww-w let
    ww-cur len 0 eq (ww-w) (ww-cur " " cat ww-w cat) if 'ww-try let
    ww-try text-width ww-max le ww-c 0 eq or (ww-try ww-c 1 plus ww-i 1 plus) (
      {'text ww-cur 'n ww-c} push
@@ -35,7 +35,7 @@
  {'lines [] 'p pg-at 'p at 'w pg-at 'w at}
  (dup 'lines at len pg-rows lt over 'p at pg-np lt and) ('pa let
    pg-rows pa 'lines at len sub 'room let
-   pa 'p at 'pg-ps nth must 'pw let
+   pg-ps pa 'p at get must 'pw let
    pw pa 'w at drop-n pg-max room wrap-words 'took let
    pa pa 'lines at took ('text at) each cat 'lines into
    pa 'w at took 0 ('n at plus) fold plus pw len ge (pa 'p at 1 plus 'p into 0 'w into)
@@ -49,8 +49,8 @@
  -- 'lines holds the starts of the lines before place, as places, nearest last
  {'lines [] 'p pb-at 'p at 'w pb-at 'w at}
  (dup 'bc let bc 'lines at len pb-rows lt bc 'p at 0 gt bc 'w at 0 gt or and) ('bb let
-   bb 'w at 0 gt (bb 'p at bb 'w at) (bb 'p at 1 sub dup 'pb-ps nth must len) if 'bn let 'bq let
-   bq 'pb-ps nth must bn take-n pb-max bn 1 plus wrap-words
+   bb 'w at 0 gt (bb 'p at bb 'w at) (bb 'p at 1 sub dup pb-ps swap get must len) if 'bn let 'bq let
+   pb-ps bq get must bn take-n pb-max bn 1 plus wrap-words
    {'i 0 'out []} ('bwl let 'bwa let {'i bwa 'i at bwl 'n at plus 'out bwa 'out at {'p bq 'w bwa 'i at} push}) fold
    'out at bb 'lines at cat 'bl let {'lines bl 'p bq 'w 0}) while
  'lines at dup len pb-rows sub 0 max drop-n

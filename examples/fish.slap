@@ -46,7 +46,7 @@
   -- Spawn ripple from mouse
   frame 12 mod 0 eq mxv -1 neq and (
     dup 'rnext at 'rn let
-    (rn {'x mxv 'y myv 'age 0} set must) 'ripples edit
+    ({'x mxv 'y myv 'age 0} rn put must) 'ripples edit
     (drop rn 1 plus NR mod) 'rnext edit
   ) () if
 

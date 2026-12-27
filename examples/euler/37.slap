@@ -3,7 +3,7 @@
 -- Answer: 748317
 --
 -- All 11 truncatable primes are < 10^6. Sieve once, then every primality
--- check (including during left/right truncation walks) is an O(1) nth.
+-- check (including during left/right truncation walks) is one O(1) read.
 
 [0 0] 999998 (1 push) repeat box
 
@@ -14,7 +14,7 @@
     'i let
     i i mul
     (dup 1000000 lt)
-    (dup (0 set must) dip i plus) while
+    (dup (0 swap put must) dip i plus) while
     drop
     i 1 plus
   ) while
@@ -23,7 +23,7 @@
 
 (
   'data let
-  ('data nth must 1 eq) 'prime? let
+  (data swap get must 1 eq) 'prime? let
 
   (
     'ltn let

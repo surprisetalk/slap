@@ -22,10 +22,10 @@
 -- (machine bytes addr -- machine).  Write the bytes to memory from addr on.
 ('la let 'lbytes let
  la lbytes len plus 4096 gt ("chip8: the bytes to load pass the end of memory, address 4096" fail) () if
- (lbytes la la lbytes len plus range zip swap ('ba let ba 1 at ba 0 at set must) fold) 'mem edit) 'load-at let
+ (lbytes la la lbytes len plus range zip swap ('ba let ba 0 at ba 1 at put must) fold) 'mem edit) 'load-at let
 
 -- (machine value reg -- machine)
-('r let 'e let (r e set must) 'v edit) 'to-v let
+('r let 'e let (e r put must) 'v edit) 'to-v let
 
 -- (machine -- machine).  Skip the next instruction.
 ((2 plus) 'pc edit) 'skip let
@@ -89,7 +89,7 @@
        spr 7 bit sub shr 1 band 1 eq px 64 lt and py 32 lt and (
          py 64 mul px plus 'di let
          dup 'disp at di get must 'old let
-         (di old 1 bxor set must) 'disp edit
+         (old 1 bxor di put must) 'disp edit
          old 1 eq (1 15 to-v) () if
        ) () if
        bit inc) while drop
@@ -105,11 +105,11 @@
    (nn 41 eq) (80 vx 15 band 5 mul plus 'i into)
    (nn 51 eq) (
      ir 3 plus 4096 gt ("chip8: FX33 passes the end of memory, address 4096" fail) () if
-     (ir vx 100 div set must  ir 1 plus vx 10 div 10 mod set must  ir 2 plus vx 10 mod set must) 'mem edit)
+     (vx 100 div ir put must  vx 10 div 10 mod ir 1 plus put must  vx 10 mod ir 2 plus put must) 'mem edit)
    (nn 85 eq) (
      ir x plus 1 plus 4096 gt ("chip8: FX55 passes the end of memory, address 4096" fail) () if
      dup 'v at 'vs let
-     (0 (dup x le) ('k let ir k plus k 'vs nth must set must k inc) while drop) 'mem edit
+     (0 (dup x le) ('k let vs k get must ir k plus put must k inc) while drop) 'mem edit
      ir x plus 1 plus 'i into)
    (nn 101 eq) (
      ir x plus 1 plus 4096 gt ("chip8: FX65 passes the end of memory, address 4096" fail) () if
@@ -122,7 +122,7 @@
 -- ===== test helpers (also harmless in play mode) =====
 
 ('r let dup 'v at r get must) 'rv let                    -- read register: state r rv -> state val
-('v let 'a let (a v set must) 'mem edit) 'sm let          -- set memory:    state addr val sm
+('v let 'a let (v a put must) 'mem edit) 'sm let          -- set memory:    state addr val sm
 ('lo let 'hi let 512 hi sm 513 lo sm) 'op2! let           -- place opcode at 512: state hi lo op2!
 (dup 'pc at) 'rpc let                                    -- read PC:       state rpc -> state pc
 ('ncy let ncy (cycle) repeat) 'run-n let                 -- run count cycles
@@ -202,7 +202,7 @@ isheadless (
   blank 240 10 op2! cycle rpc 512 eq assert drop                            -- FX0A blocks (no key)
   blank (1 7 into) 'keys edit 240 10 op2! cycle 0 rv 7 eq assert rpc 514 eq assert drop  -- FX0A resolves
 
-  blank (100 1 set must) 'disp edit 0 224 op2! cycle 'disp at 100 get must 0 eq assert    -- 00E0 CLS
+  blank (1 100 put must) 'disp edit 0 224 op2! cycle 'disp at 100 get must 0 eq assert    -- 00E0 CLS
 
   -- DXYN: draw a full row, check span and no collision
   blank 1700 255 sm 1700 'i into 0 0 to-v 0 1 to-v 208 17 op2! cycle

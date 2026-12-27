@@ -46,7 +46,7 @@
 -- item that has its id.
 ('om-ids let 'om-it let 'om let om 'marks at 'om-marks let om-it 'id at 'oid let
  om om-it relines
- 0 om 'n at range ('omi let omi 'om-marks nth must omi 'om-ids nth must oid eq or) each 'marks into
+ 0 om 'n at range ('omi let om-marks omi get must om-ids omi get must oid eq or) each 'marks into
  dup 'read at oid member (dup 'read at) (dup 'read at oid push) if 'read into
  'item 'view into 0 'scroll into 1 'dirty into) 'open let
 

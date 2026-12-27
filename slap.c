@@ -332,8 +332,6 @@ static void lex(const char *src, int fid) {
           if (is_sym && len == 0) die("expected a name right after the quote of a symbol literal, as in 'name; received a quote with no name. Write the name after the quote, or remove the quote.");
           if (len >= (int)sizeof(buf)) die("a %s is %d characters long; the limit is %d", is_sym ? "symbol" : "word", len, (int)sizeof(buf)-1);
           memcpy(buf, start, len); buf[len] = 0;
-          if (!is_sym && strcmp(buf, "true") == 0) { t->tag = TOK_INT; t->as.i = 1; tok_count++; continue; }
-          if (!is_sym && strcmp(buf, "false") == 0) { t->tag = TOK_INT; t->as.i = 0; tok_count++; continue; }
           t->tag = is_sym ? TOK_SYM : TOK_WORD; t->as.sym = sym_intern(buf); tok_count++;
         }
     }
@@ -592,10 +590,10 @@ static void print_stack_summary(FILE *out) {
     if(pos>0){int rem=0;while(pos>0){pos-=val_slots(stack[pos-1]);rem++;}fprintf(out,"      ... %d more\n",rem);}
 }
 static DictEntry *dict_get(DictData *dd, const char *key, int klen);
-static uint32_t S_NTH, S_HOLE;
-/* A body that looks a name up at runtime: a word that is not a primitive, or `nth`, which reads the name written before it. */
+static uint32_t S_HOLE;
+/* A body that looks a name up at runtime: a word that is not a primitive. */
 static int body_reads_names(Value *v, int slots) {
-    for (int i = 0; i < slots; i++) if (v[i].tag == VAL_XT && (!prim_fns[v[i].as.xt.sym] || v[i].as.xt.sym == S_NTH)) return 1;
+    for (int i = 0; i < slots; i++) if (v[i].tag == VAL_XT && !prim_fns[v[i].as.xt.sym]) return 1;
     return 0;
 }
 /* Two lists of numbers, packed or empty, whatever kind of block each has. */
@@ -657,7 +655,7 @@ static void syms_init(void) {
     S_OK=sym_intern("ok"); S_NO=sym_intern("no"); S_CASE=sym_intern("case"); S_MUST=sym_intern("must");
     S_TAG=sym_intern("tag");
     S_AT=sym_intern("at"); S_EDIT=sym_intern("edit"); S_INTO=sym_intern("into"); S_KEY=sym_intern("key"); S_VALUE=sym_intern("value"); S_WILD=sym_intern("_");
-    S_NTH=sym_intern("nth"); S_HOLE=sym_intern("..."); S_ON=sym_intern("on"); S_SHOW=sym_intern("show"); S_LONG=sym_intern("long"); S_RANGE=sym_intern("range"); S_IF=sym_intern("if"); S_DUP=sym_intern("dup"); S_OVER=sym_intern("over");
+    S_HOLE=sym_intern("..."); S_ON=sym_intern("on"); S_SHOW=sym_intern("show"); S_LONG=sym_intern("long"); S_RANGE=sym_intern("range"); S_IF=sym_intern("if"); S_DUP=sym_intern("dup"); S_OVER=sym_intern("over");
 }
 /* ---- TYPE CHECKER ---- */
 /* ==== TYPES: inference by unification ====
@@ -669,8 +667,7 @@ enum { K_VAR, K_INT, K_FLOAT, K_SYM, K_LIST, K_DICT, K_BOX, K_SOCK, K_FN, K_REC,
        K_SVAR, K_SNIL, K_SCONS, K_RVAR, K_RNIL, K_REXT, K_LSYM, K_PRESENT, K_ABSENT, K_LEN };
 /* Every symbol has the one type K_SYM, and two of them always unify, but not their cells once a literal has
    read a name (Ty.rigid). A symbol literal's name plus one is
-   the `sym` of its stack cell (K_SCONS); `{...}` keys and `on` read it, and `nth` reads its name from the
-   token before it. Record keys are K_LSYM. */
+   the `sym` of its stack cell (K_SCONS); `{...}` keys and `on` read it. Record keys are K_LSYM. */
 /* A row field is the type of its key's value. A closed row (K_RNIL) has no other key. A record has the
    keys its literal names: `into` replaces the value of a key the record has, and never adds one. A tagged
    type (K_TAG) is a row too: each tag the value may carry, with its payload's type as the field. */
@@ -1225,7 +1222,7 @@ static const char *TYPES =
     "'filter ['s rest 'a var 'list tag ['r sealed 'a var] ['r sealed int] fn] ['s rest 'a var 'list tag]\n"
     "'len ['a var 'list tag] [int] 'push ['a var 'list tag 'n long 'a var] ['a var 'list tag 'n long] 'pop ['a var 'list tag] ['a var 'list tag dict \"ok\" 'a var insert \"no\" [] [] fn insert either]\n"
     "'get ['a var 'list tag int] [dict \"ok\" 'a var insert \"no\" [] [] fn insert either] 'peek ['a var 'list tag 'n long int] ['a var 'list tag 'n long dict \"ok\" 'a var insert \"no\" [] [] fn insert either]\n"
-    "'set ['a var 'list tag 'n long int 'a var] [dict \"ok\" 'a var 'list tag 'n long insert \"no\" [] [] fn insert either] 'cat ['a var 'list tag 'n long 'a var 'list tag] ['a var 'list tag 'n long] 'reverse ['a var 'list tag 'n long] ['a var 'list tag 'n long]\n"
+    "'put ['a var 'list tag 'n long 'a var int] [dict \"ok\" 'a var 'list tag 'n long insert \"no\" [] [] fn insert either] 'cat ['a var 'list tag 'n long 'a var 'list tag] ['a var 'list tag 'n long] 'reverse ['a var 'list tag 'n long] ['a var 'list tag 'n long]\n"
     "'take-n ['a var 'list tag int] ['a var 'list tag] 'drop-n ['a var 'list tag int] ['a var 'list tag] 'range [int int] [int 'list tag] 'sort [int 'list tag 'n long] [int 'list tag 'n long]\n"
     "'index-of ['a var 'list tag 'a var] [dict \"ok\" int insert \"no\" [] [] fn insert either] 'zip ['a var 'list tag 'a var 'list tag] ['a var 'list tag 2 long 'list tag]\n"
     "'utf8-check [str] [dict \"ok\" int insert \"no\" int insert either]\n"
@@ -1532,7 +1529,7 @@ static void ty_runs(const char *who, int line) {
 static int ty_redefined(uint32_t sym, int line, int define) {
     if (ty_in_prelude) return 0;
     /* words the runtime reads as forms, not bindings */
-    if (sym == S_LET || sym == S_EFFECT || sym == S_TAG || sym == S_CASE || sym == S_NTH
+    if (sym == S_LET || sym == S_EFFECT || sym == S_TAG || sym == S_CASE
         || sym == S_ON || sym == S_SHOW || sym == S_AT || sym == S_INTO || sym == S_EDIT || sym == S_LONG) { ty_err(line, "'%s' is already defined: it is a built-in word. Pick another name.", sym_name(sym)); return 1; }
     int b = tyb_find(sym);
     if (b >= 0 && tyb[b].declared && (!define || tyb[b].depth != ty_body_depth)) {
@@ -1871,17 +1868,6 @@ static void ty_range(Token *toks, int i, int end) {
                 else ty_push(ty_new(K_TAG, ty_new(K_REXT, ty_tag_label(tg, ty_new(K_PRESENT, 0, 0, 0)), p, ty_new(K_RVAR, 0, 0, 0)), 0, 0));
                 break;
             }
-            if (w == S_NTH) {
-                int named = i > 0 && toks[i-1].tag == TOK_SYM; ty_pop(); int ix = ty_pop();
-                if (!named) { ty_err(line, "nth needs the list's name written right before it, as in `1 'xs nth`."); ty_push(ty_var()); break; }
-                if (ty_unify(ty_new(K_INT, 0, 0, 0), ix)) ty_err(line, "nth takes an int index: %s.", ty_why);
-                uint32_t nm = toks[i-1].as.sym;
-                int el = ty_var(), b = tyb_find(nm);
-                if (b < 0 || tyb[b].word) { ty_err(line, "nth reads a list bound to '%s, but '%s is not a bound list here.", sym_name(nm), sym_name(nm)); }
-                else if (ty_unify(ty_list_of(el, LEN_ANY), ty_use(tyb[b].ty))) ty_err(line, "nth reads a list, but '%s is not one: %s.", sym_name(nm), ty_why);
-                { int r = ty_svar(), none = ty_new(K_REXT, ty_tag_label(S_NO, ty_new(K_PRESENT, 0, 0, 0)), ty_new(K_FN, r, r, 0), ty_new(K_RNIL, 0, 0, 0));
-                  ty_push(ty_new(K_TAG, ty_new(K_REXT, ty_tag_label(S_OK, ty_new(K_PRESENT, 0, 0, 0)), el, none), 0, 0)); } break;
-            }
             if (w == S_CASE) { ty_err(line, "case needs its clauses written right before it, as in `x {'ok (…) 'no (…)} case`."); ty_pop(); ty_pop(); ty_push(ty_var()); break; }
             if (w == S_AT || w == S_INTO || w == S_EDIT) {
                 /* the key is the symbol written right before the word */
@@ -1898,7 +1884,7 @@ static void ty_range(Token *toks, int i, int end) {
                     ty_apply(ty_new(K_FN, ty_new(K_SCONS, ty_new(K_INT, 0, 0, 0), in, 0), out, 0), sym_name(w), line, 0); break;
                 }
                 if (kt < 0 || toks[kt].tag != TOK_SYM) {
-                    ty_err(line, "'%s' needs its key written right before it, as in `%s'name %s` for a record or `%s3 %s` for a list. For keys that are data, use a dict, `d key of`; for an index the program computes, use %s.", sym_name(w), w == S_EDIT ? "(1 plus) " : "", sym_name(w), w == S_EDIT ? "(1 plus) " : "", sym_name(w), w == S_AT ? "get" : "set");
+                    ty_err(line, "'%s' needs its key written right before it, as in `%s'name %s` for a record or `%s3 %s` for a list. For keys that are data, use a dict, `d key of`; for an index the program computes, use %s.", sym_name(w), w == S_EDIT ? "(1 plus) " : "", sym_name(w), w == S_EDIT ? "(1 plus) " : "", sym_name(w), w == S_AT ? "get" : "put");
                     ty_cur = ty_svar(); break;
                 }
                 if (w == S_INTO) {
@@ -2348,20 +2334,20 @@ static void replace_run(int old_base,int os,int vs){
     memmove(&stack[old_base],&stack[old_base+os],(size_t)(rest+vs)*sizeof(Value)); sp-=os;
     swap_blocks(old_base,rest,vs);
 }
-static inline void prim_set_impl(Frame *e, int tagged) {
-    (void)e; POP_VAL(v); int64_t idx=pop_int(); Value top=speek();
+static inline void prim_put_impl(Frame *e, int tagged) {
+    (void)e; int64_t idx=pop_int(); POP_VAL(v); Value top=speek();
     if(top.tag==VAL_PACK){ Pack *p=PACK(top);
-        if(idx<0||idx>=p->len){ int len=p->len; pack_drop(p); sp--; if(tagged) push_none(); else die("set: index %lld out of bounds (len %d)",(long long)idx,len); return; }
+        if(idx<0||idx>=p->len){ int len=p->len; pack_drop(p); sp--; if(tagged) push_none(); else die("put: index %lld out of bounds (len %d)",(long long)idx,len); return; }
         stack[sp-1]=pack_value(pack_put(pack_room(&stack[sp-1],p->len),idx,v_top)); if(tagged) push_ok(); return; }
     int s=val_slots(top),len=(int)top.as.compound.len,base=sp-s;
     ElemRef old=compound_elem(&stack[base],s,len,idx);
-    if(old.base<0) { deep_free_values(v_buf,v_s); deep_free_values(&stack[base],s); sp=base; if(tagged) push_none(); else die("set: index %lld out of bounds (len %d)",(long long)idx,len); return; }
+    if(old.base<0) { deep_free_values(v_buf,v_s); deep_free_values(&stack[base],s); sp=base; if(tagged) push_none(); else die("put: index %lld out of bounds (len %d)",(long long)idx,len); return; }
     if(old.slots==v_s){ deep_free_values(&stack[base+old.base],v_s); VCPY(&stack[base+old.base],v_buf,v_s); if(tagged) push_ok(); return; }
     SPUSH(v_buf,v_s); replace_run(base+old.base,old.slots,v_s);
     stack[sp-1].as.compound.slots=(uint32_t)(s-old.slots+v_s); stack[sp-1].loc=0;
     if(tagged) push_ok();
 }
-MUST_PAIR(set)
+MUST_PAIR(put)
 static void prim_concat(Frame *e) {
     (void)e;
     Value t2=stack[sp-1];
@@ -2381,24 +2367,6 @@ static void prim_concat(Frame *e) {
     t2.as.compound.len+=t1.as.compound.len; t2.as.compound.slots=(uint32_t)(val_slots(t1)+s2-1); t2.loc=0;
     stack[sp-1]=t2;
 }
-static inline void prim_nth_impl(Frame *env, int tagged) {
-    uint32_t sym=pop_sym(); int64_t idx=pop_int();
-    Binding *b=frame_lookup(env,sym);
-    Value *data=b->vals; int s=b->slots;
-    Value top=data[s-1];
-    if(top.tag==VAL_PACK){ Pack *p=PACK(top);
-        if(idx<0||idx>=p->len){ if(tagged) push_none(); else die("nth: index %lld out of bounds (len %d)",(long long)idx,p->len); return; }
-        spush(pack_get(p,idx)); if(tagged) push_ok(); return; }
-    int len=(int)top.as.compound.len;
-    ElemRef ref=compound_elem(data,s,len,idx);
-    if(ref.base<0) { if(tagged) push_none(); else die("nth: index %lld out of bounds (len %d)",(long long)idx,len); return; }
-    /* A deep copy: the binding keeps its own boxes and dicts. */
-    stack_room(ref.slots,"nth");
-    if(ref.slots==1&&data[ref.base].tag<=VAL_SYM) stack[sp++]=data[ref.base];
-    else { deep_copy_values(&stack[sp],&data[ref.base],ref.slots); sp+=ref.slots; }
-    if(tagged) push_ok();
-}
-MUST_PAIR(nth)
 static void prim_slice_n(int take) {
     int64_t n=pop_int(); Value top=speek();
     const char *label=take?"take-n":"drop-n";
@@ -2927,7 +2895,7 @@ static int inline_ok(uint32_t s, int depth) {
     for (int k = 0; k < n; k++) {
         if (v[k].tag <= VAL_SYM) continue;
         if (v[k].tag == VAL_TUPLE) { if (v[k].flags & (VF_BINDS | VF_LIST | VF_REC | VF_PACK | VF_COND)) return 0; continue; }
-        if (v[k].tag != VAL_XT || v[k].as.xt.sym == S_LET || v[k].as.xt.sym == S_NTH) return 0;
+        if (v[k].tag != VAL_XT || v[k].as.xt.sym == S_LET) return 0;
         if (!v[k].as.xt.fn && !inline_ok(v[k].as.xt.sym, depth + 1)) return 0;
     }
     return 1;
@@ -3862,7 +3830,7 @@ static void register_prims(void) {
         R(itof,itof),R(ftoi,ftoi),{"float-str",prim_float_str,NULL},{"float-bits",prim_float_bits,NULL},{"bits-float",prim_bits_float,NULL},R(fsqrt,fsqrt),
         R(ffloor,ffloor),R(fround,fround),R(fexp,fexp),R(flog,flog),R(fpow,fpow),R(fatan2,fatan2),
         R(len,size),R(push,push_op),M("pop",pop),
-        M("get",get),M("long",long),M("peek",peek),M("nth",nth),M("set",set),R(cat,concat),
+        M("get",get),M("long",long),M("peek",peek),M("put",put),R(cat,concat),
         R(reverse,reverse),R(zip,zip),{"take-n",prim_take_n,NULL},{"drop-n",prim_drop_n,NULL},R(range,range),
         R(fold,fold),R(each,each),R(filter,filter),R(sort,sort),M("index-of",indexof),
         R(at,at),R(into,into),R(edit,edit),

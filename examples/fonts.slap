@@ -14,7 +14,7 @@
   b   1 band 0 neq (px 7 plus py dc pixel) () if
 ) 'draw-byte let
 
--- Draw one character from raw font bytes; nth reads raw by name, so no per-byte copy
+-- Draw one character from raw font bytes
 (
   'dc let 'gy let 'gx let 'ch let 'n let 'raw let
   ch n n mul 8 mul mul 256 plus 'base let
@@ -26,7 +26,7 @@
     0
     (dup 8 lt) (
       dup 'row let
-      base ti 8 mul plus row plus 'raw nth must
+      raw base ti 8 mul plus row plus get must
       tx ty row plus dc draw-byte
       1 plus
     ) while
@@ -41,7 +41,7 @@
   'dc let 'sy let 'sx let 'chars let 'n let 'raw let
   chars sx (
     'ch let 'cx-cur let
-    ch 'raw nth must 'w let
+    raw ch get must 'w let
     w 0 gt (
       raw n ch cx-cur sy dc draw-char
       cx-cur w plus 1 plus
@@ -58,7 +58,7 @@
     dup 'si let
     rot 'cx-cur let swap 'cy-cur let
     chars si get must 'ch let
-    ch 'raw nth must 'w let
+    raw ch get must 'w let
     w 0 gt (
       cx-cur w plus sx maxw plus gt
         (sx cy-cur rh 2 plus plus) (cx-cur cy-cur) if
@@ -105,7 +105,7 @@ fnames len 'nf let
 
 -- Each font file is read once: the label font here, the selected font on selection
 "fonts/chicago12.uf2" read must 'lf let
-('s let "fonts/" s 'fnames nth must cat read must) 'load-font let
+('s let "fonts/" fnames s get must cat read must) 'load-font let
 
 -- State: record on stack, modified by keydown, read by show.
 -- w and h are the canvas size, 640x480 until show's first resize.
@@ -149,7 +149,7 @@ fnames len 'nf let
     dup 'li let
     li 16 mul 16 plus lscr sub 'ly let
     ly 14 ge ly 16 plus ch le and (
-      li 'fnames nth must dup len 4 sub take-n 'dn let
+      fnames li get must dup len 4 sub take-n 'dn let
       li sel-v eq (
         0 ly PW 16 0 fill-rect
         lf 2 dn 4 ly 1 plus 3 draw-text
@@ -166,10 +166,10 @@ fnames len 'nf let
 
   -- Divider (full height, over headers)
   PW 0 1 ch 1 fill-rect
-  sel-v 'fnames nth must dup len 4 sub take-n 'sdn let
+  fnames sel-v get must dup len 4 sub take-n 'sdn let
   lf 2 sdn PW 8 plus 0 3 draw-text
 
-  sel-v 'fnames nth must font-n 'pn let
+  fnames sel-v get must font-n 'pn let
   pn 8 mul 'ph let
   cw PW sub 16 sub 'pw let
 

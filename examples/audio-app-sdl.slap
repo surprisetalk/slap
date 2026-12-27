@@ -41,13 +41,13 @@ START-MS 0 lt ("audio: " STATE cat " places " cat STATE0 'track at cat " at " ca
 -- is written at startup too, so a path that cannot be written stops the app
 -- before the first track.
 ('kp-ms let 'kp-m let
- STATE {'dir DIR 'track kp-m 'at at 'TRACKS nth must 'ms kp-ms} state-encode write {'ok (drop) 'no ("audio: " swap cat fail)} case
+ STATE {'dir DIR 'track TRACKS kp-m 'at at get must 'ms kp-ms} state-encode write {'ok (drop) 'no ("audio: " swap cat fail)} case
  kp-m kp-ms 'saved into) 'keep let
 
 -- play-at: (bytes dec m -- bytes dec m).  Open m's track, seek to its 'ms and
 -- empty the queue; the ticks then queue its chunks. A track that does not open
 -- shows its message and stays paused. An empty pcm empties play's queue.
-('pa-m let drop drop DIR "/" cat pa-m 'at at 'TRACKS nth must cat open-track
+('pa-m let drop drop DIR "/" cat TRACKS pa-m 'at at get must cat open-track
  dup len 0 eq (drop dec-rate 'pa-r let dec-total 'pa-t let
     pa-r pa-m 'ms at seek-frame seek-dec {'rate 44100 'pcm ""} play
     pa-m pa-r pa-t audio-started)
@@ -82,7 +82,7 @@ START-MS 0 lt ("audio: " STATE cat " places " cat STATE0 'track at cat " at " ca
   'ok ('pu-p let pu-p len 0 eq (pu-m run-done) (
     pu-m 'run at 0 get must 'rate at 'pu-r let
     {'rate pu-r 'pcm pu-p} play pu-m pu-p len run-add) if)
-  'no ('pu-e let pu-m pause [pu-m 'at at 'TRACKS nth must ": " cat pu-e cat] 'err into)} case) 'pump let
+  'no ('pu-e let pu-m pause [TRACKS pu-m 'at at get must ": " cat pu-e cat] 'err into)} case) 'pump let
 
 -- step: (bytes dec m -- bytes dec m).  While playing: a track ends when its
 -- decoder is done and play has nothing queued; else a chunk is decoded when

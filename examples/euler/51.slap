@@ -5,7 +5,7 @@
 -- Simplification: we only replace *all* instances of a digit, not arbitrary
 -- subsets — this is sufficient to find 121313.
 --
--- Sieve 0..10^6 once; every is-prime check is O(1) nth.
+-- Sieve 0..10^6 once; every is-prime check is one O(1) read.
 
 [0 0] 999998 (1 push) repeat box
 
@@ -16,7 +16,7 @@
     'i let
     i i mul
     (dup 1000000 lt)
-    (dup (0 set must) dip i plus) while
+    (dup (0 swap put must) dip i plus) while
     drop
     i 1 plus
   ) while
@@ -25,7 +25,7 @@
 
 (
   'data let
-  ('data nth must 1 eq) 'is-prime let
+  (data swap get must 1 eq) 'is-prime let
 
   ('p let 1 p (10 mul) repeat) 'pow-10 let
 

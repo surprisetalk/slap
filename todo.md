@@ -101,6 +101,14 @@
   4. Show tic80 carts in lua-sdl.slap.
   5. Then duskos and decker.
 
+- [ ] You run a program that reads bound lists by index, and `xs i get` costs
+      no copy and no count.
+  1. Time lua.slap's pico8 carts and utils/sort.slap against the commit
+     before `nth` went: about 1.25 and 1.3 times the CPU.
+  2. In build_tuple, fuse a name, its index code and `get`, as VF_AT fuses
+     `xs 'k at`: read the element in the binding. The index code runs first,
+     so prove it cannot reach the list below it.
+
 - [ ] You read one copy of the decoder combinators.
   1. json, cbor and xml each define the same map, one-of, succeed and fail
      (`jd-`, `cd-`, `xd-`); json and xml share and-then. Put one copy in

@@ -41,7 +41,7 @@ EVENTS read {
  dv 'items at draft cat 'lines let
  lines len 0 gt (dh 3 mul 4 div) (dh) if 'gh let
  dw 7 div 1 max 'cw let gh 8 div 1 max 'ch let dw cw 7 mul sub 2 div 'ox let
- dm 'MONTHS nth must " " cat dy int-str cat 'title let
+ MONTHS dm get must " " cat dy int-str cat 'title let
  cw 3 mul 4 div 24 div  ch 3 mul 4 div 16 div min  dw 9 mul 10 div title text-width div min 1 max 's let
  ch 16 s mul sub 2 div 'oy let
  title 0 dw oy 3 s centred

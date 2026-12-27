@@ -8,7 +8,7 @@
 -- ========== Internal parser: bytes -> tagged value ==========
 -- Tagged shapes: n 'int | f 'float | s 'str (text) | bs 'bytes | 0/1 'bool | {} 'null
 --                list 'list | list-of-{'key str 'value cv} 'map
--- _cbor-parse binds the input as '_cin and every step reads it by index with `nth`,
+-- _cbor-parse binds the input as '_cin and every step reads it by index with `get`,
 -- so no step copies or cuts the input and nothing recurses per byte.
 -- A step's state is `i ok`, or `msg no` from the first failure.
 
@@ -25,7 +25,7 @@
 ('_cin let
   _cin len '_cn let
   -- _cc: (i -- c).  The byte at i, or -1 past the end.
-  ('_cin nth {'ok () 'no (drop -1)} case) '_cc let
+  (_cin swap get {'ok () 'no (drop -1)} case) '_cc let
 
   -- _cpos: (msg i -- msg').  Appends " at byte i".  _cat: (msg i -- msg').  Also appends the byte found there.
   (int-str " at byte " swap cat cat) '_cpos let
@@ -137,7 +137,7 @@
 -- cd-field: (key dec -- dec').
 ('d let 'k let ({'map ('es let
    es ('key at) each k index-of
-   {'ok ('i let i 'es nth must 'value at d apply {'ok (ok) 'no ("." k cat swap cat no)} case)
+   {'ok ('i let es i get must 'value at d apply {'ok (ok) 'no ("." k cat swap cat no)} case)
        'no (drop ": missing field \"" k cat "\"" cat no)} case)
    '_ ("map" _cwant nip)} case)) 'cd-field let
 
@@ -221,7 +221,7 @@
 
 -- _hx: (hex -- bytes).  Lowercase hex digits.
 ('hc let hc 58 lt (hc 48 sub) (hc 87 sub) if) '_hxd let
-('hs let hs len 2 div 0 swap range [] ('hk let hk 2 mul 'hj let hj 'hs nth must _hxd 16 mul hj 1 plus 'hs nth must _hxd plus push) fold) '_hx let
+('hs let hs len 2 div 0 swap range [] ('hk let hk 2 mul 'hj let hs hj get must _hxd 16 mul hs hj 1 plus get must _hxd plus push) fold) '_hx let
 
 -- cerr: (result -- msg).  The error, or "" on success.
 ({'ok (drop "") 'no ()} case) 'cerr let

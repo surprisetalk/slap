@@ -10,7 +10,7 @@ args 1 long {'ok (0 at read must) 'no (drop DEMO-ROM)} case 'ROM let
 ('h let 'w let w 'w into h 'h into) 'resize on
 
 ('held let KEYMAP-SDL swap index-of {
-  'ok ('kix let ((KEYMAP-C8 kix get must held set must) 'keys edit) 'chip edit)
+  'ok ('kix let ((held KEYMAP-C8 kix get must put must) 'keys edit) 'chip edit)
   'no (drop)
 } case) 'set-key let
 (1 set-key) 'keydown on

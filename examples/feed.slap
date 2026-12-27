@@ -18,8 +18,8 @@ args 1 long {'ok (0 at) 'no (drop "examples/feeds/sample.xml")} case 'SRC let
 -- part of a character, and the cut stays at n.
 ('n let 'u let
  u len n gt (
-   n (dup dup n 3 sub gt swap 0 gt and (dup 'u nth must 192 band 128 eq) (0) if) (1 sub) while 'k let
-   k 'u nth must 'b let
+   n (dup dup n 3 sub gt swap 0 gt and (dup u swap get must 192 band 128 eq) (0) if) (1 sub) while 'k let
+   u k get must 'b let
    -- the character's length from its first byte; 0 for a continuation byte
    {(b 128 lt) (1) (b 224 band 192 eq) (2) (b 240 band 224 eq) (3) (b 248 band 240 eq) (4) (0)} if
    n k sub gt (u k take-n) (u n take-n) if) (u) if) 'cut let

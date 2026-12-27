@@ -8,8 +8,8 @@
 -- ===== tracks =====
 -- str-lt: (a b -- int).  1 when a sorts before b, byte by byte.
 ('sl-b let 'sl-a let sl-a len sl-b len min 'sl-n let
- 0 (dup sl-n lt (dup 'sl-a nth must over 'sl-b nth must eq) (0) if) (1 plus) while 'sl-i let
- sl-i sl-n lt (sl-i 'sl-a nth must sl-i 'sl-b nth must lt) (sl-a len sl-b len lt) if) 'str-lt let
+ 0 (dup sl-n lt (dup sl-a swap get must over sl-b swap get must eq) (0) if) (1 plus) while 'sl-i let
+ sl-i sl-n lt (sl-a sl-i get must sl-b sl-i get must lt) (sl-a len sl-b len lt) if) 'str-lt let
 
 -- sort-strs: (strs -- strs).  An insertion sort: quadratic, but a
 -- directory of tracks holds tens of names, not thousands.
@@ -117,7 +117,7 @@
    mv-m 'total at 1 long {'ok (0 at clock " / " swap cat) 'no (drop "")} case cat)} case 'mv-status let
  {'w mv-w 'h mv-h 'status mv-status
   'rows mv-top mv-top mv-rows plus mv-tr len min range ('vr-i let
-    {'text vr-i 'mv-tr nth must 'sel vr-i mv-m 'sel at eq 'at vr-i mv-m 'at at eq}) each})'audio-view let
+    {'text mv-tr vr-i get must 'sel vr-i mv-m 'sel at eq 'at vr-i mv-m 'at at eq}) each})'audio-view let
 
 -- ===== state.cbor =====
 -- {"dir": path, "track": name, "ms": int}, a CBOR map: the directory played
@@ -140,7 +140,7 @@ isheadless (
   "tests/audio/tone.flac" open-track drop next-dec must ts-v1 eq assert next-dec must "" eq assert drop drop
   -- a FLAC with one flipped byte near its end gives a chunk, then refuses
   "tests/audio/tone.flac" read must 'ts-b let
-  ts-b ts-b len 8 sub ts-b ts-b len 8 sub get must 255 bxor set must flac-open must 'flac tag next-dec drop next-dec 'ts-c let drop drop
+  ts-b ts-b ts-b len 8 sub get must 255 bxor ts-b len 8 sub put must flac-open must 'flac tag next-dec drop next-dec 'ts-c let drop drop
   ts-c {'ok (drop "") 'no ()} case "flac: cut short: 4096 of 4410 frames" eq assert
   "tests/audio/tone.mp3" open-track drop dec-rate 44100 eq assert next-dec must len "tests/audio/tone.mp3" read must mp3-decode must 'pcm at len eq assert drop drop
   "tests/audio/mono48.flac" open-track drop dec-rate 48000 eq assert dec-total 2400 eq assert next-dec must "tests/audio/mono48.flac" read must flac-decode must 'pcm at eq assert drop drop

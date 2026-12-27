@@ -55,11 +55,11 @@
 
 -- m3-pow43: (x -- float).  x^(4/3) for a count x: a table up to 128, then minimp3's interpolation.
 ('pw-x let
- pw-x 129 lt (pw-x 'm3-p43 nth must) (
+ pw-x 129 lt (m3-p43 pw-x get must) (
   pw-x 1024 lt (pw-x 3 shl 16.0) (pw-x 256.0) if 'pw-m let 'pw-y let
   pw-y pw-y plus 64 band 'pw-s let
   pw-y 63 band pw-s sub itof pw-y pw-y 63 band sub pw-s plus itof fdiv 'pw-f let
-  pw-y pw-s plus 6 shr 'm3-p43 nth must pw-f 0.2222222222222222 fmul 1.3333333333333333 fplus pw-f fmul 1.0 fplus fmul pw-m fmul) if) 'm3-pow43 let
+  m3-p43 pw-y pw-s plus 6 shr get must pw-f 0.2222222222222222 fmul 1.3333333333333333 fplus pw-f fmul 1.0 fplus fmul pw-m fmul) if) 'm3-pow43 let
 
 -- m3-ldexp: (y q -- float).  y times 2^(-q/4).
 ('lx-q let 'lx-y let lx-y 2.0 0 lx-q sub itof 4.0 fdiv fpow fmul) 'm3-ldexp let
@@ -178,7 +178,7 @@
 
 -- m3-imds: (g ov -- out ov').  One short band: 18 spectrum values and 9 saved values in; 18 samples and 9 saved values out.
 ('is-o let 'is-g let
- ('sb-s let 0 6 range (3 mul sb-s plus 'is-g nth must) each) 'is-sub let
+ ('sb-s let 0 6 range (3 mul sb-s plus is-g swap get must) each) 'is-sub let
  0 is-sub is-o 6 drop-n m3-imd12 'is-r1 let
  1 is-sub is-r1 6 drop-n m3-imd12 'is-r2 let
  2 is-sub is-r2 6 drop-n m3-imd12 'is-r3 let
@@ -271,12 +271,12 @@
 -- REVIEW: Write the 32 samples of a slot as straight-line code with the window's constants in it. Alternative: loop over the 16 terms with the constants in tables. It costs about 3500 words of source, and the dot products run about twice as fast, since a term is 7 words and no binding.
 -- A slot's samples: m = 0 and 16 pair the rows of one column (sl-b, from the slot's own row), and the rest dot 16 rows 32 apart (sl-a, from row 2p, column 2g + s) with the window's constants.
 ('sy-q let 'sy-x let
- [] 0 (dup 18 lt) ('sy-t let 0 32 range (18 mul sy-t plus 'sy-x nth must) each m3-dct32 cat sy-t 1 plus) while drop
+ [] 0 (dup 18 lt) ('sy-t let 0 32 range (18 mul sy-t plus sy-x swap get must) each m3-dct32 cat sy-t 1 plus) while drop
  m3-z576 32 take-n cat 'sy-y let
  -- the saved rows 0 to 13, then row 14 with the first slot's low subbands, then the 18 new rows
  sy-q 448 take-n
- 0 32 range ('i-i let i-i 1 band 1 eq i-i 30 lt and (i-i 1 shr 1 plus 'sy-y nth must) (448 i-i plus 'sy-q nth must) if) each cat
- m3-hmap ('sy-y nth must) each cat 'sy-h let
+ 0 32 range ('i-i let i-i 1 band 1 eq i-i 30 lt and (sy-y i-i 1 shr 1 plus get must) (sy-q 448 i-i plus get must) if) each cat
+ m3-hmap (sy-y swap get must) each cat 'sy-h let
  [] 0 (dup 18 lt) ('sl-i let
   sy-h sl-i 1 shr 6 shl sl-i 1 band plus drop-n 509 long must 'sl-a let
   sy-h sl-i 5 shl drop-n 480 long must 'sl-b let
@@ -320,9 +320,9 @@
 -- m3-reorder: (x off sfb -- x').  Short blocks send their 3 windows in runs; from x[off] on, put the windows' values side by side per frequency.
 ('ro-sfb let 'ro-off let 'ro-x let
  ro-x ro-off drop-n m3-z576 cat 'ro-src let
- [] 0 0 (over 3 mul 'ro-sfb nth must 0 neq) ('ro-o let 'ro-j let
-   ro-j 3 mul 'ro-sfb nth must 'ro-len let
-   0 ro-len range ('i-i let [ro-o i-i plus 'ro-src nth must  ro-o ro-len plus i-i plus 'ro-src nth must  ro-o ro-len 2 mul plus i-i plus 'ro-src nth must]) each flatten cat
+ [] 0 0 (over 3 mul ro-sfb swap get must 0 neq) ('ro-o let 'ro-j let
+   ro-sfb ro-j 3 mul get must 'ro-len let
+   0 ro-len range ('i-i let [ro-src ro-o i-i plus get must  ro-src ro-o ro-len plus i-i plus get must  ro-src ro-o ro-len 2 mul plus i-i plus get must]) each flatten cat
    ro-j 1 plus ro-o ro-len 3 mul plus) while drop drop 'ro-new let
  ro-x ro-off take-n ro-new cat ro-x ro-off ro-new len plus drop-n cat 576 take-n) 'm3-reorder let
 
@@ -331,23 +331,23 @@
  aa-nb 0 gt
   (aa-x 10 take-n 0 (dup aa-nb lt) ('aa-e let
      aa-e 18 mul 18 plus 'aa-b let
-     [aa-b 7 plus 'aa-x nth must 0.00369997 fmul aa-b 8 sub 'aa-x nth must 0.99999316 fmul fplus
-   aa-b 6 plus 'aa-x nth must 0.01419856 fmul aa-b 7 sub 'aa-x nth must 0.99989920 fmul fplus
-   aa-b 5 plus 'aa-x nth must 0.04096558 fmul aa-b 6 sub 'aa-x nth must 0.99916056 fmul fplus
-   aa-b 4 plus 'aa-x nth must 0.09457419 fmul aa-b 5 sub 'aa-x nth must 0.99551782 fmul fplus
-   aa-b 3 plus 'aa-x nth must 0.18191320 fmul aa-b 4 sub 'aa-x nth must 0.98331459 fmul fplus
-   aa-b 2 plus 'aa-x nth must 0.31337745 fmul aa-b 3 sub 'aa-x nth must 0.94962865 fmul fplus
-   aa-b 1 plus 'aa-x nth must 0.47173197 fmul aa-b 2 sub 'aa-x nth must 0.88174200 fmul fplus
-   aa-b 0 plus 'aa-x nth must 0.51449576 fmul aa-b 1 sub 'aa-x nth must 0.85749293 fmul fplus
-   aa-b 0 plus 'aa-x nth must 0.85749293 fmul aa-b 1 sub 'aa-x nth must 0.51449576 fmul fsub
-   aa-b 1 plus 'aa-x nth must 0.88174200 fmul aa-b 2 sub 'aa-x nth must 0.47173197 fmul fsub
-   aa-b 2 plus 'aa-x nth must 0.94962865 fmul aa-b 3 sub 'aa-x nth must 0.31337745 fmul fsub
-   aa-b 3 plus 'aa-x nth must 0.98331459 fmul aa-b 4 sub 'aa-x nth must 0.18191320 fmul fsub
-   aa-b 4 plus 'aa-x nth must 0.99551782 fmul aa-b 5 sub 'aa-x nth must 0.09457419 fmul fsub
-   aa-b 5 plus 'aa-x nth must 0.99916056 fmul aa-b 6 sub 'aa-x nth must 0.04096558 fmul fsub
-   aa-b 6 plus 'aa-x nth must 0.99989920 fmul aa-b 7 sub 'aa-x nth must 0.01419856 fmul fsub
-   aa-b 7 plus 'aa-x nth must 0.99999316 fmul aa-b 8 sub 'aa-x nth must 0.00369997 fmul fsub] cat
-     aa-e 1 plus aa-nb lt ([aa-b 8 plus 'aa-x nth must aa-b 9 plus 'aa-x nth must] cat) () if
+     [aa-x aa-b 7 plus get must 0.00369997 fmul aa-x aa-b 8 sub get must 0.99999316 fmul fplus
+   aa-x aa-b 6 plus get must 0.01419856 fmul aa-x aa-b 7 sub get must 0.99989920 fmul fplus
+   aa-x aa-b 5 plus get must 0.04096558 fmul aa-x aa-b 6 sub get must 0.99916056 fmul fplus
+   aa-x aa-b 4 plus get must 0.09457419 fmul aa-x aa-b 5 sub get must 0.99551782 fmul fplus
+   aa-x aa-b 3 plus get must 0.18191320 fmul aa-x aa-b 4 sub get must 0.98331459 fmul fplus
+   aa-x aa-b 2 plus get must 0.31337745 fmul aa-x aa-b 3 sub get must 0.94962865 fmul fplus
+   aa-x aa-b 1 plus get must 0.47173197 fmul aa-x aa-b 2 sub get must 0.88174200 fmul fplus
+   aa-x aa-b 0 plus get must 0.51449576 fmul aa-x aa-b 1 sub get must 0.85749293 fmul fplus
+   aa-x aa-b 0 plus get must 0.85749293 fmul aa-x aa-b 1 sub get must 0.51449576 fmul fsub
+   aa-x aa-b 1 plus get must 0.88174200 fmul aa-x aa-b 2 sub get must 0.47173197 fmul fsub
+   aa-x aa-b 2 plus get must 0.94962865 fmul aa-x aa-b 3 sub get must 0.31337745 fmul fsub
+   aa-x aa-b 3 plus get must 0.98331459 fmul aa-x aa-b 4 sub get must 0.18191320 fmul fsub
+   aa-x aa-b 4 plus get must 0.99551782 fmul aa-x aa-b 5 sub get must 0.09457419 fmul fsub
+   aa-x aa-b 5 plus get must 0.99916056 fmul aa-x aa-b 6 sub get must 0.04096558 fmul fsub
+   aa-x aa-b 6 plus get must 0.99989920 fmul aa-x aa-b 7 sub get must 0.01419856 fmul fsub
+   aa-x aa-b 7 plus get must 0.99999316 fmul aa-x aa-b 8 sub get must 0.00369997 fmul fsub] cat
+     aa-e 1 plus aa-nb lt ([aa-x aa-b 8 plus get must aa-x aa-b 9 plus get must] cat) () if
      aa-e 1 plus) while drop
    aa-x aa-nb 18 mul 8 plus drop-n cat)
   (aa-x) if) 'm3-antialias let
@@ -375,25 +375,24 @@
  st-ns 0 neq (3) (1) if 'st-mb let
  -- the highest band of each of the three windows that has a nonzero right value
  [-1 -1 -1] 0 0 (over st-n lt) ('st-o let 'st-i let
-   st-i 'st-sfb nth must 'st-w let
+   st-sfb st-i get must 'st-w let
    st-r st-o drop-n st-w take-n (dup 0.0 fgt swap 0.0 flt or) each 0 (or) fold
-   (st-i 3 mod st-i set must) () if
+   (st-i st-i 3 mod put must) () if
    st-i 1 plus st-o st-w plus) while drop drop 'st-mx0 let
  st-nl 0 neq (st-mx0 0 at st-mx0 1 at max st-mx0 2 at max 'st-top let [st-top st-top st-top]) (st-mx0) if 'st-mx let
  -- the top bands take the default position, or the one three bands down
  st-ist0 0 (dup st-mb lt) ('st-k let
    st-n st-mb sub st-k plus 'st-itop let
-   st-itop
-   st-k 'st-mx nth must st-itop st-mb sub ge (st-m1 0 neq (3) (0) if) (st-itop st-mb sub 'st-ist0 nth must) if
-   set must st-k 1 plus) while drop 'st-ist let
+   st-mx st-k get must st-itop st-mb sub ge (st-m1 0 neq (3) (0) if) (st-ist0 st-itop st-mb sub get must) if
+   st-itop put must st-k 1 plus) while drop 'st-ist let
  st-m1 0 neq (7) (64) if 'st-maxpos let
  st-tms 0 neq (1.41421356) (1.0) if 'st-s let
- [] [] 0 0 (over 'st-sfb nth must 0 neq) ('st-o let 'st-i let
-   st-i 'st-sfb nth must 'st-w let
+ [] [] 0 0 (over st-sfb swap get must 0 neq) ('st-o let 'st-i let
+   st-sfb st-i get must 'st-w let
    st-l st-o drop-n st-w take-n 'st-lw let st-r st-o drop-n st-w take-n 'st-rw let
-   st-i 'st-ist nth must 'st-pos let
-   st-i 3 mod 'st-mx nth must st-i lt st-pos st-maxpos lt and
-   (st-m1 0 neq (st-pos 2 mul 'm3-pan nth must st-s fmul st-pos 2 mul 1 plus 'm3-pan nth must st-s fmul) (
+   st-ist st-i get must 'st-pos let
+   st-mx st-i 3 mod get must st-i lt st-pos st-maxpos lt and
+   (st-m1 0 neq (m3-pan st-pos 2 mul get must st-s fmul m3-pan st-pos 2 mul 1 plus get must st-s fmul) (
      1.0 st-pos 1 plus 1 shr st-msh shl m3-ldexp 'st-kr let
      st-pos 1 band 1 eq (st-kr st-s fmul 1.0 st-s fmul) (1.0 st-s fmul st-kr st-s fmul) if) if 'st-b let 'st-a let
     st-lw (st-a fmul) each
@@ -425,17 +424,17 @@
  go-mode 0 eq (wb0 len) (go-s 'wn at) if 'wn let
  wb0 0 32 range (drop 0) each cat 'wb let
  -- m3-at: (i n -- bytes).  n bytes of the file from i.
- ('at-n let 'at-i let at-i at-i at-n plus range ('wb nth must) each) 'm3-at let
+ ('at-n let 'at-i let at-i at-i at-n plus range (wb swap get must) each) 'm3-at let
  -- m3-le: (i n -- int).  n bytes from i, little-endian.
- ('le-n let 'le-i let 0 le-n range (le-i plus 'wb nth must) each reverse 0 (swap 8 shl swap bor) fold) 'm3-le let
+ ('le-n let 'le-i let 0 le-n range (le-i plus wb swap get must) each reverse 0 (swap 8 shl swap bor) fold) 'm3-le let
  -- m3-be: (i n -- int).  n bytes from i, big-endian.
- ('be-n let 'be-i let 0 be-n range (be-i plus 'wb nth must) each 0 (swap 8 shl swap bor) fold) 'm3-be let
+ ('be-n let 'be-i let 0 be-n range (be-i plus wb swap get must) each 0 (swap 8 shl swap bor) fold) 'm3-be let
  -- The stream ends before an ID3v1 tag, and before an APE tag in front of that.
  -- An APE footer's size (offset 12) counts the items and the footer; bit 31 of its flags (offset 20) says
  -- a 32-byte header comes before them.
  wn 128 gt (wn 128 sub 3 m3-at "TAG" eq) (0) if 128 mul wn swap sub 'we1 let
  we1 32 gt (we1 32 sub 8 m3-at "APETAGEX" eq) (0) if
-   (we1 20 sub 4 m3-le we1 9 sub 'wb nth must 128 band 0 neq (32) (0) if plus 'ape-n let ape-n we1 lt (we1 ape-n sub) (we1) if) (we1) if 'we let
+   (we1 20 sub 4 m3-le wb we1 9 sub get must 128 band 0 neq (32) (0) if plus 'ape-n let ape-n we1 lt (we1 ape-n sub) (we1) if) (we1) if 'we let
  -- an ID3v2 tag at the start is skipped
  0 3 m3-at "ID3" eq
    (wb 10 long must 'wb-h let
@@ -444,26 +443,26 @@
 
  -- m3-hv: (p -- int).  Four bytes at p are a valid header.
  ('hv-p let
-  hv-p 'wb nth must 255 eq
-  hv-p 1 plus 'wb nth must 'hv-1 let hv-1 240 band 240 eq hv-1 254 band 226 eq or and
+  wb hv-p get must 255 eq
+  wb hv-p 1 plus get must 'hv-1 let hv-1 240 band 240 eq hv-1 254 band 226 eq or and
   hv-1 1 shr 3 band 0 neq and
-  hv-p 2 plus 'wb nth must 'hv-2 let hv-2 4 shr 15 neq and
+  wb hv-p 2 plus get must 'hv-2 let hv-2 4 shr 15 neq and
   hv-2 2 shr 3 band 3 neq and) 'm3-hv let
  -- m3-cmp: (a b -- int).  b is a valid header of the stream a belongs to.
  ('cm-b let 'cm-a let
   cm-b m3-hv
-  cm-a 1 plus 'wb nth must cm-b 1 plus 'wb nth must bxor 254 band 0 eq and
-  cm-a 2 plus 'wb nth must cm-b 2 plus 'wb nth must bxor 12 band 0 eq and
-  cm-a 2 plus 'wb nth must 240 band 0 eq cm-b 2 plus 'wb nth must 240 band 0 eq eq and) 'm3-cmp let
+  wb cm-a 1 plus get must wb cm-b 1 plus get must bxor 254 band 0 eq and
+  wb cm-a 2 plus get must wb cm-b 2 plus get must bxor 12 band 0 eq and
+  wb cm-a 2 plus get must 240 band 0 eq wb cm-b 2 plus get must 240 band 0 eq eq and) 'm3-cmp let
  -- m3-pad: (p -- n).  The padding bytes of the frame at p.
- ('hp-p let hp-p 2 plus 'wb nth must 2 band 0 neq (hp-p 1 plus 'wb nth must 6 band 6 eq (4) (1) if) (0) if) 'm3-pad let
+ ('hp-p let wb hp-p 2 plus get must 2 band 0 neq (wb hp-p 1 plus get must 6 band 6 eq (4) (1) if) (0) if) 'm3-pad let
  -- m3-fb: (p ffb -- n).  The frame's bytes without padding; ffb when its bitrate is free.
  ('fb-f let 'fb-p let
-  fb-p 1 plus 'wb nth must 'fb-1 let fb-p 2 plus 'wb nth must 'fb-2 let
+  wb fb-p 1 plus get must 'fb-1 let wb fb-p 2 plus get must 'fb-2 let
   fb-1 1 shr 3 band 'fb-l let
   fb-l 3 eq (384) (fb-1 14 band 2 eq (576) (1152) if) if
-  fb-1 8 band 0 neq (45) (0) if fb-l 1 sub 15 mul plus fb-2 4 shr plus 'm3-halfrate nth must 2 mul mul 125 mul
-  fb-2 2 shr 3 band 'm3-hz nth must fb-1 8 band 0 eq fb-1 16 band 0 eq plus shr div
+  fb-1 8 band 0 neq (45) (0) if fb-l 1 sub 15 mul plus fb-2 4 shr plus m3-halfrate swap get must 2 mul mul 125 mul
+  m3-hz fb-2 2 shr 3 band get must fb-1 8 band 0 eq fb-1 16 band 0 eq plus shr div
   fb-l 3 eq (dup 3 band sub) () if
   dup 0 eq (drop fb-f) () if) 'm3-fb let
  -- m3-match: (p mb fb -- int).  Up to 10 more headers follow p, a frame apart.
@@ -516,13 +515,13 @@
  -- rb: (ap n -- ap' v).  n bits at the absolute bit position ap, the position after them and the value.
  ('rb-n let 'rb-p let
   rb-p 3 shr 'rb-i let
-  rb-i 'wb nth must 16 shl rb-i 1 plus 'wb nth must 8 shl bor rb-i 2 plus 'wb nth must bor
+  wb rb-i get must 16 shl wb rb-i 1 plus get must 8 shl bor wb rb-i 2 plus get must bor
   24 rb-p 7 band sub rb-n sub shr 1 rb-n shl 1 sub band 'rb-v let
   rb-p rb-n plus rb-v) 'rb let
 
  -- m3-side: (p -- mdb grs bits).  The side information of the layer III frame at p: the main data begin (-1 when the frame is refused), the granule records and the bits the side information ends at, counted from the first byte after the header.
  ('sd-p let
-  sd-p 1 plus 'wb nth must 'sd-h1 let sd-p 2 plus 'wb nth must 'sd-h2 let sd-p 3 plus 'wb nth must 'sd-h3 let
+  wb sd-p 1 plus get must 'sd-h1 let wb sd-p 2 plus get must 'sd-h2 let wb sd-p 3 plus get must 'sd-h3 let
   sd-h1 8 band 0 neq 'sd-m1 let
   sd-h3 192 band 192 eq 'sd-mono let
   sd-mono (1) (2) if 'sd-nch let
@@ -563,7 +562,7 @@
  -- m3-frame: (S p fs -- S' ok pcm).  Decode the layer III frame at p, fs bytes long: the new decoder state, whether it gave audio, and the audio as bytes.
  ('fr-fs let 'fr-p let 'fr-s let
   fr-p m3-side 'fr-pos let 'fr-grs let 'fr-mdb let
-  fr-p 1 plus 'wb nth must 'fr-h1 let fr-p 2 plus 'wb nth must 'fr-h2 let fr-p 3 plus 'wb nth must 'fr-h3 let
+  wb fr-p 1 plus get must 'fr-h1 let wb fr-p 2 plus get must 'fr-h2 let wb fr-p 3 plus get must 'fr-h3 let
   fr-h1 8 band 0 neq 'fr-m1 let
   fr-h3 192 band 192 eq (1) (2) if 'fr-nch let
   fr-h3 16 band 0 neq 'fr-ist let
@@ -581,12 +580,12 @@
    fr-rsv fr-rn fr-have sub drop-n fr-p 4 plus fr-pos 8 div plus fr-fbm m3-at cat 'fr-md let
    fr-have fr-fbm plus 8 mul 'fr-mlim let
    fr-md 0 4 range (drop 0) each cat 'fr-md2 let
-   0 fr-md2 len 2 sub range ('i-i let i-i 'fr-md2 nth must 16 shl i-i 1 plus 'fr-md2 nth must 8 shl bor i-i 2 plus 'fr-md2 nth must bor) each 'fr-m24 let
+   0 fr-md2 len 2 sub range ('i-i let fr-md2 i-i get must 16 shl fr-md2 i-i 1 plus get must 8 shl bor fr-md2 i-i 2 plus get must bor) each 'fr-m24 let
    fr-m24 len 1 sub 'fr-m24n let
 
    -- fr-pk: (p w -- v).  w bits at bit p of the main data.
    ('pk-w let 'pk-p let
-    pk-p 3 shr fr-m24n min 'fr-m24 nth must 24 pk-p 7 band sub pk-w sub shr 1 pk-w shl 1 sub band) 'fr-pk let
+    fr-m24 pk-p 3 shr fr-m24n min get must 24 pk-p 7 band sub pk-w sub shr 1 pk-w shl 1 sub band) 'fr-pk let
    -- fr-bits: (p n -- v).  As fr-pk, 0 past the end of the main data.
    ('b-n let 'b-p let b-p b-n plus fr-mlim gt (0) (b-p b-n fr-pk) if) 'fr-bits let
    -- fr-rd: (p bits cnt -- p' list).  cnt fields of the given width.
@@ -600,26 +599,26 @@
     sf-ss 1 plus 'sf-sh let
     sf-ns 0 neq (1) (0) if sf-nl 0 eq (1) (0) if plus 28 mul 'sf-row let
     fr-m1
-      (sf-comp 'm3-scfc nth must 'sf-part let
+      (m3-scfc sf-comp get must 'sf-part let
        [sf-part 2 shr sf-part 2 shr sf-part 3 band sf-part 3 band] sf-row sf-scfsi1)
       (fr-ist sf-ch 0 neq and (1) (0) if 'sf-i2 let
        sf-comp sf-i2 shr sf-i2 12 mul
        (over 0 ge) ('sf-k let 'sf-sfc let
-          sf-k 'm3-mod nth must sf-k 1 plus 'm3-mod nth must mul sf-k 2 plus 'm3-mod nth must mul sf-k 3 plus 'm3-mod nth must mul 'sf-mp let
+          m3-mod sf-k get must m3-mod sf-k 1 plus get must mul m3-mod sf-k 2 plus get must mul m3-mod sf-k 3 plus get must mul 'sf-mp let
           sf-sfc sf-mp sub sf-k 4 plus) while 'sf-kf let 'sf-sfcf let
        sf-kf 4 sub 'sf-kl let
-       sf-kl 'm3-mod nth must 'sf-m0 let sf-kl 1 plus 'm3-mod nth must 'sf-m1b let sf-kl 2 plus 'm3-mod nth must 'sf-m2 let sf-kl 3 plus 'm3-mod nth must 'sf-m3 let
+       m3-mod sf-kl get must 'sf-m0 let m3-mod sf-kl 1 plus get must 'sf-m1b let m3-mod sf-kl 2 plus get must 'sf-m2 let m3-mod sf-kl 3 plus get must 'sf-m3 let
        sf-sfcf sf-m0 sf-m1b mul sf-m2 mul sf-m3 mul plus 'sf-sl let
        [sf-sl sf-m1b sf-m2 mul sf-m3 mul div sf-m0 mod  sf-sl sf-m2 sf-m3 mul div sf-m1b mod  sf-sl sf-m3 div sf-m2 mod  sf-sl sf-m3 mod]
        sf-row sf-kf plus -16) if
     'sf-fl0 let 'sf-off let 'sf-sizes let
     [] [] sf-bp sf-fl0 0 (dup 4 lt) ('sf-gi let 'sf-fl let 'sf-p let 'sf-n let 'sf-a let
-       sf-gi sf-off plus 'm3-parts nth must 'sf-cnt let
+       m3-parts sf-gi sf-off plus get must 'sf-cnt let
        sf-cnt 0 eq (sf-a sf-n sf-p sf-fl 4) (
          sf-a len 'sf-pos let
          sf-fl 8 band 0 neq
            (sf-ist sf-pos drop-n sf-cnt take-n 'sf-grpa let sf-a sf-grpa cat sf-n sf-grpa cat sf-p)
-           (sf-gi 'sf-sizes nth must 'sf-bits let
+           (sf-sizes sf-gi get must 'sf-bits let
             sf-bits 0 eq
               (0 sf-cnt range (drop 0) each 'sf-grpb let sf-a sf-grpb cat sf-n sf-grpb cat sf-p)
               (sf-p sf-bits sf-cnt fr-rd 'sf-grpc let 'sf-p2 let
@@ -630,9 +629,9 @@
     sf-iscf0 m3-zi cat 45 take-n 'sf-iscf1 let
     sf-ns 0 neq
       (sf-iscf1 0 45 range zip ('j-v let j-v 1 at 'j-j let j-v 0 at j-j sf-nl ge j-j sf-nl sf-ns plus lt and
-         (j-j sf-nl sub 3 mod 'sf-sbg nth must 3 sf-sh sub shl plus 255 band) () if) each)
+         (sf-sbg j-j sf-nl sub 3 mod get must 3 sf-sh sub shl plus 255 band) () if) each)
       (sf-pre 0 neq
-        (sf-iscf1 0 45 range zip ('j-v let j-v 1 at 'j-j let j-v 0 at j-j 11 ge j-j 21 lt and (j-j 11 sub 'm3-preamp nth must plus 255 band) () if) each)
+        (sf-iscf1 0 45 range zip ('j-v let j-v 1 at 'j-j let j-v 0 at j-j 11 ge j-j 21 lt and (m3-preamp j-j 11 sub get must plus 255 band) () if) each)
         (sf-iscf1) if) if 'sf-iscf let
     fr-ms (2) (0) if 'sf-ms2 let
     2048.0 44 sf-gain 214 sub sf-ms2 sub sub m3-ldexp 'sf-g let
@@ -647,13 +646,13 @@
        vl-p vl-lb plus 'vl-p2 let
        vl-p2 1 plus vl-x m3-pow43 vl-one fmul vl-p2 1 fr-pk 0 neq (fneg) () if)
       (vl-lsb 0 eq (vl-p 0.0) (
-         vl-p 1 plus vl-lsb 'm3-p43 nth must vl-one fmul vl-p 1 fr-pk 0 neq (fneg) () if) if) if) 'fr-val let
+         vl-p 1 plus m3-p43 vl-lsb get must vl-one fmul vl-p 1 fr-pk 0 neq (fneg) () if) if) if) 'fr-val let
    -- fr-pair: (dst p cb lb one -- dst' p').  Decode one pair of big values and push it on dst.
    ('pr-one let 'pr-lb let 'pr-cb let 'pr-p let 'pr-dst let
-    pr-p 5 pr-cb pr-p 5 fr-pk plus 'm3-tabs nth must
+    pr-p 5 pr-cb pr-p 5 fr-pk plus m3-tabs swap get must
     (dup 0 lt) ('pr-l let 'pr-w let 'pr-q let
        pr-q pr-w plus 'pr-q2 let pr-l 7 band 'pr-w2 let
-       pr-q2 pr-w2 pr-cb pr-q2 pr-w2 fr-pk plus 7 pr-l sub 3 shr plus 'm3-tabs nth must) while
+       pr-q2 pr-w2 pr-cb pr-q2 pr-w2 fr-pk plus 7 pr-l sub 3 shr plus m3-tabs swap get must) while
     'pr-leaf let drop 'pr-p1 let
     pr-p1 pr-leaf 8 shr plus pr-leaf 15 band pr-lb pr-one fr-val 'pr-v0 let
     pr-leaf 4 shr 15 band pr-lb pr-one fr-val 'pr-v1 let
@@ -672,17 +671,17 @@
     ('rl-one let 'rl-b let 'rl-np let
      rl-np 1 sub 'rl-n1 let
      rl-n1 0 eq
-       (rl-b 'hf-sfb nth must 2 div 'rl-n2 let
-        rl-n2 0 eq (0 rl-b rl-one 1) (rl-n2 rl-b 1 plus rl-b 'hf-scf nth must 0) if)
+       (hf-sfb rl-b get must 2 div 'rl-n2 let
+        rl-n2 0 eq (0 rl-b rl-one 1) (rl-n2 rl-b 1 plus hf-scf rl-b get must 0) if)
        (rl-n1 rl-b rl-one 0) if) 'hf-reload let
     -- the big values: dst p one b remaining
     [] hf-bp 0.0 0 hf-gr 'big at (dup 0 gt) ('hf-bc let 'hf-b let 'hf-one0 let 'hf-p let
-       hf-b 'hf-sfb nth must 2 div 'hf-np let
+       hf-sfb hf-b get must 2 div 'hf-np let
        hf-np 0 eq (hf-p hf-one0 hf-b) (
          hf-bc hf-np min 'hf-pairs let
-         hf-b 'hf-scf nth must 'hf-one let
+         hf-scf hf-b get must 'hf-one let
          hf-b hf-e0 lt (hf-tsel 0 at) (hf-b hf-e1 lt (hf-tsel 1 at) (hf-tsel 2 at) if) if 'hf-t let
-         hf-t 'm3-tabindex nth must 'hf-cb let hf-t 'm3-linbits nth must 'hf-lb let
+         m3-tabindex hf-t get must 'hf-cb let m3-linbits hf-t get must 'hf-lb let
          hf-p 0 (dup hf-pairs lt) ('hf-k let hf-cb hf-lb hf-one fr-pair hf-k 1 plus) while drop
          hf-one hf-b 1 plus) if
        hf-np 0 eq (0) (hf-bc hf-np sub) if) while
@@ -690,8 +689,8 @@
     -- the count1 quads: dst p np b one go
     hf-pf 1 hf-bcf sub hf-bf hf-onef 1 (dup 0 neq) (drop 'hq-one let 'hq-b let 'hq-np let 'hq-p let
        dup len 576 lt (
-         hq-p 4 fr-pk hf-co plus 'm3-c1 nth must 'hq-l0 let
-         hq-l0 8 band 0 eq (hf-co hq-l0 3 shr plus hq-p 4 plus hq-l0 3 band fr-pk plus 'm3-c1 nth must) (hq-l0) if 'hq-leaf let
+         hq-p 4 fr-pk hf-co plus m3-c1 swap get must 'hq-l0 let
+         hq-l0 8 band 0 eq (hf-co hq-l0 3 shr plus hq-p 4 plus hq-l0 3 band fr-pk plus m3-c1 swap get must) (hq-l0) if 'hq-leaf let
          hq-p hq-leaf 7 band plus 'hq-p1 let
          hq-p1 hf-lim gt (hq-p1 hq-np hq-b hq-one 0) (
            hq-np hq-b hq-one hf-reload 'hq-s1 let 'hq-one1 let 'hq-b1 let 'hq-np1 let
@@ -713,7 +712,7 @@
     -- gn-chan: (G ch -- G' xr).  Scale factors and values of one channel.
     ('ch-ch let 'ch-g let
      ch-g 'bp at 'ch-bp let
-     gn-base ch-ch plus 'fr-grs nth must 'ch-gr let
+     fr-grs gn-base ch-ch plus get must 'ch-gr let
      ch-bp ch-gr 'p23 at plus 'ch-lim let
      ch-g 'ist at ch-ch 39 mul drop-n 39 take-n 'ch-ist0 let
      ch-bp ch-gr ch-ch ch-ist0 fr-scf 'ch-ist1 let 'ch-scf let 'ch-bp2 let
@@ -722,8 +721,8 @@
      ch-g ch-lim 'bp into ch-ist2 'ist into ch-xr) 'gn-chan let
     gn-g 0 gn-chan 'gn-xr0 let 'gn-g1 let
     fr-nch 2 eq (gn-g1 1 gn-chan) (gn-g1 m3-z576) if 'gn-xr1 let 'gn-g2 let
-    gn-base 'fr-grs nth must 'gn-gr0 let
-    gn-base fr-nch 1 sub plus 'fr-grs nth must 'gn-gr1 let
+    fr-grs gn-base get must 'gn-gr0 let
+    fr-grs gn-base fr-nch 1 sub plus get must 'gn-gr1 let
     gn-g2 'ist at 39 drop-n 39 take-n 'gn-ist1 let
     fr-ist
       (gn-xr0 gn-xr1 gn-ist1 gn-gr0 'sfb at gn-gr0 'nl at gn-gr0 'ns at fr-m1 fr-tms gn-gr1 'comp at 1 band m3-stereo)
@@ -746,8 +745,8 @@
     'gn-g3 let
     0 576 range gn-g3 'pcm at
       ('pc-i let
-       pc-i 'gn-s0 nth must 'pc-l let
-       pc-i 'gn-s1x nth must 'pc-r let
+       gn-s0 pc-i get must 'pc-l let
+       gn-s1x pc-i get must 'pc-r let
        pc-l 255 band push pc-l 8 shr 255 band push pc-r 255 band push pc-r 8 shr 255 band push) fold
     gn-g3 swap 'pcm into) 'fr-gran let
 
@@ -777,7 +776,7 @@
   xg-fs xg-beg xg-p sub 8 plus lt (xg-s 0) (
     xg-beg 4 m3-at 'xg-id let
     xg-id "Xing" eq xg-id "Info" eq or not (xg-s 0) (
-      xg-beg 7 plus 'wb nth must 'xg-fl let
+      wb xg-beg 7 plus get must 'xg-fl let
       1 xg-beg 8 plus xg-fl 1 band 0 neq (4 xg-skip) () if 'xg-c1 let 'xg-a1 let
       xg-a1 xg-fl 1 band 0 neq and (xg-c1 4 sub 4 m3-be) (-1) if 'xg-frames let
       xg-a1 xg-c1 xg-fl 2 band 0 neq (4 xg-skip) () if 'xg-c2 let 'xg-a2 let
@@ -786,18 +785,18 @@
       xg-a4 xg-fs xg-c4 xg-p sub 1 plus ge and 'xg-a5 let
       xg-s xg-frames 'frames into 'xg-s1 let
       {(xg-a5 0 eq) (xg-s1 0)
-        (xg-c4 'wb nth must 0 eq) (xg-s1 1)
+        (wb xg-c4 get must 0 eq) (xg-s1 1)
           (xg-fs xg-c4 xg-p sub 36 plus lt) (xg-s1 0)
             (xg-c4 21 plus 'xg-lc let
-            xg-lc 'wb nth must 4 shl xg-lc 1 plus 'wb nth must 4 shr bor 529 plus 'xg-dl let
-            xg-lc 1 plus 'wb nth must 15 band 8 shl xg-lc 2 plus 'wb nth must bor 529 sub 0 max 'xg-pd let
+            wb xg-lc get must 4 shl wb xg-lc 1 plus get must 4 shr bor 529 plus 'xg-dl let
+            wb xg-lc 1 plus get must 15 band 8 shl wb xg-lc 2 plus get must bor 529 sub 0 max 'xg-pd let
             xg-s1 xg-dl 'delay into xg-pd 'pad into 1)} if) if) if) 'm3-xing let
 
  -- m3-hzp: (p -- hz).  The sample rate of the frame at p.
- ('hz-p let hz-p 1 plus 'wb nth must 'hz-1 let hz-p 2 plus 'wb nth must 2 shr 3 band 'm3-hz nth must hz-1 8 band 0 eq hz-1 16 band 0 eq plus shr) 'm3-hzp let
+ ('hz-p let wb hz-p 1 plus get must 'hz-1 let m3-hz wb hz-p 2 plus get must 2 shr 3 band get must hz-1 8 band 0 eq hz-1 16 band 0 eq plus shr) 'm3-hzp let
 
  -- m3-lay: (fp -- msg).  The refusal for the frame at fp when it is not layer 3.
- ('ly-p let "mp3: layer " 4 ly-p 1 plus 'wb nth must 1 shr 3 band sub int-str cat " frame at byte " cat ly-p int-str cat "; mp3-decode reads layer 3" cat) 'm3-lay let
+ ('ly-p let "mp3: layer " 4 wb ly-p 1 plus get must 1 shr 3 band sub int-str cat " frame at byte " cat ly-p int-str cat "; mp3-decode reads layer 3" cat) 'm3-lay let
  -- m3-none: (-- msg).  The refusal when no frame is played.
  ("mp3: not an MP3 stream: no header repeats at its frame length in the " we ws sub 0 max int-str cat " bytes from byte " cat ws int-str cat) 'm3-none let
  -- m3-main: (fp fs -- bytes).  The main data of the frame at fp, which is fs bytes long.
@@ -826,15 +825,15 @@
    dr-ffb 'ffb into 'dr-s0 let
    dr-fs 0 eq (dr-s0 we 'p into 0) (
      dr-s 'p at dr-i plus 'dr-fp let
-     dr-fp 1 plus 'wb nth must 1 shr 3 band 1 neq
+     wb dr-fp 1 plus get must 1 shr 3 band 1 neq
        (dr-s0 dr-fp m3-lay 'err into 0)
        (dr-s0 dr-fp dr-fs plus 'p into dr-fp 'hp into dr-fp dr-fs m3-frame 'dr-pcm let 'dr-ok let 'dr-s1 let
-        dr-fp 3 plus 'wb nth must 192 band 192 eq (1) (2) if 'dr-ch let
+        wb dr-fp 3 plus get must 192 band 192 eq (1) (2) if 'dr-ch let
         {(dr-ok 0 eq) (dr-s1 1)
           (dr-s1 'first at 0 neq dr-s1 'nch at dr-ch neq and)
           (dr-s1 "mp3: the frame at byte " dr-fp int-str cat " has " cat dr-ch int-str cat " channel" cat dr-ch 1 neq ("s") ("") if cat "; the first frame has " cat dr-s1 'nch at int-str cat " and a stream keeps its channel count" cat 'err into 0)
           (dr-s1 'first at 0 eq)
-            (dr-s1 1 'first into dr-ch 'nch into dr-fp m3-hzp 'rate into dr-fp 1 plus 'wb nth must 8 band 0 neq (1152) (576) if 'spf into
+            (dr-s1 1 'first into dr-ch 'nch into dr-fp m3-hzp 'rate into wb dr-fp 1 plus get must 8 band 0 neq (1152) (576) if 'spf into
              dr-s 'p at dr-i dr-fs plus m3-xing 'dr-tag let 'dr-s2 let
              dr-tag 1 eq (dr-s2 -1 'hp into 1) (dr-s2 dr-pcm m3-emit 1) if)
             (dr-s1 dr-pcm m3-emit 1)} if) if) if
@@ -856,7 +855,7 @@
   (dup 0 neq) (drop 'wk-r let 'wk-k let 'wk-ffb let 'wk-hp let 'wk-p let
     wk-p wk-hp wk-ffb m3-sync 'wk-reset let 'wk-ffb2 let 'wk-fs let 'wk-i let
     wk-p wk-i plus 'wk-fp let
-    wk-fs 0 eq wk-fp 1 plus 'wb nth must 1 shr 3 band 1 neq or
+    wk-fs 0 eq wb wk-fp 1 plus get must 1 shr 3 band 1 neq or
       (wk-p wk-hp wk-ffb wk-k wk-r 0)
       (wk-fp push wk-fs push wk-ffb2 push wk-fp wk-fs plus wk-fp wk-ffb2 wk-k 1 plus wk-reset 1 eq (wk-k) (wk-r) if wk-k sk-n lt) if) while
   drop 'sk-r let 'sk-k let drop drop drop 'sk-l let
@@ -867,10 +866,10 @@
      sk-a 0 eq
        (sk-s sk-s 'p0 at 'p into -1 'hp into 0 'ffb into)
        (sk-a 1 sub 3 mul 'sk-b let
-        sk-b 'sk-l nth must sk-b 1 plus 'sk-l nth must plus 'sk-pe let
-        sk-s sk-pe 'p into sk-b 'sk-l nth must 'hp into sk-b 2 plus 'sk-l nth must 'ffb into) if
+        sk-l sk-b get must sk-l sk-b 1 plus get must plus 'sk-pe let
+        sk-s sk-pe 'p into sk-l sk-b get must 'hp into sk-l sk-b 2 plus get must 'ffb into) if
      -- the reservoir: the main data of the frames before it, 511 bytes at most
-     sk-a 1 sub [] (over sk-r ge over len 511 lt and) (swap 'rg-j let rg-j 3 mul 'sk-l nth must rg-j 3 mul 1 plus 'sk-l nth must m3-main swap cat rg-j 1 sub swap) while swap drop
+     sk-a 1 sub [] (over sk-r ge over len 511 lt and) (swap 'rg-j let sk-l rg-j 3 mul get must sk-l rg-j 3 mul 1 plus get must m3-main swap cat rg-j 1 sub swap) while swap drop
      dup len 511 sub 0 max drop-n 'rsv into
      m3-new 'ov at 'ov into m3-new 'q at 'q into m3-new 'ist at 'ist into
      sk-a sk-spf mul 'at into 4611686018427387904 'from into 0 'n into
@@ -885,9 +884,9 @@
    ws -1 0 m3-sync drop 'op-ffb let 'op-fs let 'op-i let
    op-fs 0 eq (go-s m3-none no) (
     ws op-i plus 'op-fp let
-    op-fp 1 plus 'wb nth must 1 shr 3 band 1 neq (go-s op-fp m3-lay no) (
-     op-s op-fp 3 plus 'wb nth must 192 band 192 eq (1) (2) if 'nch into op-fp m3-hzp 'rate into
-       op-fp 1 plus 'wb nth must 8 band 0 neq (1152) (576) if 'spf into wn 'wn into ws op-i op-fs plus m3-xing
+    wb op-fp 1 plus get must 1 shr 3 band 1 neq (go-s op-fp m3-lay no) (
+     op-s wb op-fp 3 plus get must 192 band 192 eq (1) (2) if 'nch into op-fp m3-hzp 'rate into
+       wb op-fp 1 plus get must 8 band 0 neq (1152) (576) if 'spf into wn 'wn into ws op-i op-fs plus m3-xing
      (op-fp op-fs plus 'p into -1 'hp into op-ffb 'ffb into 1 'first into) () if
      dup 'p at 'p0 into "" ok) if) if) if)
   (go-mode 1 eq
@@ -1035,7 +1034,7 @@ mt-b 144 take-n mt-a 288 drop-n 576 take-n cat "mp3: the frame at byte 144 has 2
 -- an Info frame alone holds no audio
 mt-a 288 take-n "mp3: holds no audio: expected at least 1 sample after the delay and padding are cut, received 0 of 2304 samples per channel (delay 1105, padding 303); the stream holds only an Info frame or its LAME tag cuts all of it" mt-no
 -- the same frame with its frame count flagged absent names the samples that decoded
-mt-a 288 take-n 43 14 set must "mp3: holds no audio: expected more than 0 samples per channel (the delay that is cut) in the frames that decode, received 0" mt-no
+mt-a 288 take-n 14 43 put must "mp3: holds no audio: expected more than 0 samples per channel (the delay that is cut) in the frames that decode, received 0" mt-no
 -- the stream and its Info frame cut after the Info frame: mp3-open succeeds, and the first chunk and a seek then refuse it as mp3-decode does
 mt-a 288 take-n 'mt-i let
 mt-i mt-err 'mt-m let

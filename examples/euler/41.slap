@@ -24,7 +24,7 @@
 (
   'lsw-j let 'lsw-i let 'lsw-l let
   lsw-l lsw-i get must 'lsw-tmp let
-  lsw-l lsw-i lsw-l lsw-j get must set must lsw-j lsw-tmp set must
+  lsw-l lsw-l lsw-j get must lsw-i put must lsw-tmp lsw-j put must
 ) 'list-swap let
 
 -- prev-perm-apply: perm i -> new-perm

@@ -16,7 +16,7 @@
 -- A gap of a quarter line goes above each other line. A glyph cell is 16
 -- pixels high.
 ('dl let 'dh let 'dw let 0 clear
- 0 'dl nth must 'd0 let dw 9 mul 10 div 'dfit let
+ dl 0 get must 'd0 let dw 9 mul 10 div 'dfit let
  dfit d0 text-width 1 max div dh 2 div 16 div min 1 max 'ds0 let
  dl 1 drop-n 'drest let
  drest ds0 3 div (text-width 1 max dfit swap div min) fold 1 max 'ds1 let

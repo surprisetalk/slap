@@ -10,7 +10,7 @@
   (
     'p let
     p peek must 0 eq (
-      p (dup 200000 lt) ('m let m peek must inc 'c let m c set must m p plus) while drop
+      p (dup 200000 lt) ('m let m peek must inc 'c let c m put must m p plus) while drop
     ) () if
     p 1 plus
   ) while

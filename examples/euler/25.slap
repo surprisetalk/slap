@@ -8,7 +8,7 @@
   (dup b len lt)
   (
     'i let 'out let 'carry let
-    i 'b nth must i 'a nth 0 default plus carry plus 'v let
+    b i get must a i get 0 default plus carry plus 'v let
     v 1000000000 div  out v 1000000000 mod push  i 1 plus
   ) while
   drop swap 'c let c 0 gt (c push) () if

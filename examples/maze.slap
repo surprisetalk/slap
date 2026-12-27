@@ -11,19 +11,19 @@
 -- spanning trees uniformly, so no direction is favoured.
 --
 -- The whole machine is one flat int list threaded on the stack, read with
--- `peek` and written with `set`, both O(1), so nothing here ever copies it.
+-- `peek` and written with `put`, both O(1), so nothing here ever copies it.
 -- Three sections, back to back:
 --   [0, GN)          grid: 1 wall, 0 open, 2 on the solution path
 --   [GN, GN+CELLS)   BFS distance from the start cell, -1 for not yet reached
 --   TRASH            one scratch cell, explained below
 --
--- The scratch cell is what makes this type-check. `peek` and `set` consume the
+-- The scratch cell is what makes this type-check. `peek` and `put` consume the
 -- state and hand it back, so a branch that reads the maze and a branch that
 -- does not have different stack effects, and `if` rejects the pair. Rather than
 -- branch around the access, every read and write happens unconditionally and
 -- the *index* is chosen: the real cell when the operation applies, TRASH when
 -- it does not. A write to TRASH is discarded and a read of it is masked off by
--- the guard that would have skipped it. Every `peek`/`set` below is on the
+-- the guard that would have skipped it. Every `peek`/`put` below is on the
 -- straight line for that reason.
 --
 -- `random` cannot be seeded, so the self-test checks properties rather than a
@@ -68,8 +68,8 @@ CELLS 1 sub 'TARGET let
    ni peek must 1 eq okn and 'fresh let
    fresh (ni) (TRASH) if 'wc let
    fresh (cx cy nx ny wall-at) (TRASH) if 'ww let
-   wc 0 set must
-   ww 0 set must
+   0 wc put must
+   0 ww put must
    okn (ny CW mul nx plus) (cur) if 'nc let
    nc fresh (nv 1 plus) (nv) if
  ) while
@@ -88,7 +88,7 @@ CELLS 1 sub 'TARGET let
  open0 (GN ny CW mul nx plus plus) (TRASH) if 'di let
  di peek must -1 eq open0 and 'fresh let
  fresh (di) (TRASH) if 'wj let
- wj d 1 plus set must
+ d 1 plus wj put must
  fresh (1) (chg) if) 'relax let
 
 -- One sweep: every cell at distance d pushes its open neighbours to d+1.
@@ -135,26 +135,26 @@ CELLS 1 sub 'TARGET let
    'c let
    c CW mod 'cx let c CW div 'cy let
    GN c plus peek must 'd let
-   cx cy cell-at 2 set must
+   2 cx cy cell-at put must
    -- Unrolled rather than an `each` over the four directions: an `each` body
    -- cannot reach the state underneath it, and probing needs a `peek`.
    cx cy cx cy 0 neighbour d -1 probe 'b0 let
    cx cy cx cy 1 neighbour d b0 probe 'b1 let
    cx cy cx cy 2 neighbour d b1 probe 'b2 let
    cx cy cx cy 3 neighbour d b2 probe 'prev let
-   cx cy prev CW mod prev CW div wall-at 2 set must
+   2 cx cy prev CW mod prev CW div wall-at put must
    prev
  ) while
  'lastc let
- lastc CW mod lastc CW div cell-at 2 set must) 'mark-path let
+ 2 lastc CW mod lastc CW div cell-at put must) 'mark-path let
 
 -- a fresh maze: carved, solved, and with the solution marked
 (0 GN range (drop 1) each
  0 CELLS range (drop -1) each cat
  [] 0 push cat
- 0 0 cell-at 0 set must
+ 0 0 0 cell-at put must
  carve
- GN 0 set must
+ 0 GN put must
  solve
  mark-path) 'build let
 

@@ -50,7 +50,7 @@ Architecture, the shell and the fallible-operations table are in readme.md under
 - A list's length in its type is a promise the runtime relies on: `at`, `into` and `edit` with a literal index never check it. A primitive in `TYPES` may link an output's length to an input's (`'n long`) only when the output is never shorter. After a change to lengths in the checker, fuzz it on an ASan build that checks each index.
 - The aux stack never moves, so bodies execute from it; `eval_run` releases what a primitive staged when the primitive returns.
 - The checker refuses a `let` of a visible name, so a frame never binds a name twice: `frame_bind` always appends, and no binding is written while a word runs from it.
-- Deep-copy (never `VCPY`) when a value is duplicated and its source survives (`dup`, `peek`, `nth`, `of`, `lend`): boxes and dicts are heap objects with one owner, and a list's block counts its holders.
+- Deep-copy (never `VCPY`) when a value is duplicated and its source survives (`dup`, `peek`, `of`, `lend`): boxes and dicts are heap objects with one owner, and a list's block counts its holders.
 - A binding that holds a dict owns it (`Binding.heap`): a lookup deep-copies it, and rebinding, trimming or restoring the binding frees it; a closure's child frame takes it over. The checker refuses a binding of a box or socket. Tagging a linear value keeps it linear.
 - parse.slap's combinators scan with an index and cut once; recursing per character exhausts the C stack.
 - `drop-n`/`take-n` copy what they keep, and a lookup of a bound list of anything but numbers copies it, so a library loop that does either per element is O(n²). Cut once after a search. A write copies a list of numbers that a name or another value still holds, so do not `let` a list and then write it in a loop.
@@ -59,4 +59,4 @@ Architecture, the shell and the fallible-operations table are in readme.md under
 - Every runtime failure exits nonzero with a message naming what was expected and what arrived. Never clamp, default, or skip to keep running.
 - The runtime trusts the checker: it never checks what the checker proves (types, stack depth, record keys, a literal index, case coverage, a body's output count). A check that only catches a checker bug does not belong in a primitive.
 - A library returns `'no` for input it cannot read. `must` stays only after a check of the same condition, or on a structure the program built.
-- Reading element `i` of a list whose elements span several slots walks the list, so a loop of `nth`/`get` over records or tagged values is O(n²). Use `each`, `filter`, `fold` or `index-of`.
+- Reading element `i` of a list whose elements span several slots walks the list, so a loop of `get` over records or tagged values is O(n²). Use `each`, `filter`, `fold` or `index-of`.

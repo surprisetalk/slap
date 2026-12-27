@@ -17,7 +17,7 @@
 --   0 nil  1 bool  2 number  3 string  4 table  5 closure  6 builtin  7 cell
 -- nil is 0, false is 1, true is 9. A number's payload is pico8's signed 16.16
 -- fixed point, so 1 is 65536*8+2. Tagged slap values lose here: they span
--- several slots, so `nth` over a list of them walks the list.
+-- several slots, so `get` over a list of them walks the list.
 --
 -- A string's payload is its key in the strs dict: the source's literals and names
 -- are there from the start, keyed by token number, and concatenation and tostr
@@ -40,7 +40,7 @@ lua-bytes 16 take-n "pico-8 cartridge" eq 'IS-CART let
 "\n" lua-bytes cat "\n-- script: lua" str-find {'ok (drop 1) 'no (drop 0)} case IS-CART not and 'IS-TIC let
 
 -- ===== tokens =====
--- A token is a record in one flat int list, so `nth` reads it in O(1):
+-- A token is a record in one flat int list, so `get` reads it in O(1):
 --   name [1 line len bytes...]   number [2 line raw]   string [3 line len bytes...]
 --   end of input [4 line]        keyword or symbol [id line]
 -- A keyword's id is 10 plus its index in KW, a symbol's 40 plus its index in SY.
@@ -75,7 +75,7 @@ lua-bytes 16 take-n "pico-8 cartridge" eq 'IS-CART let
 ('_lstart let '_lsrc let
   _lsrc len '_ln let
   -- _lc: (i -- c).  The byte at i, or -1 past the end.
-  ('_lsrc nth {'ok () 'no (drop -1)} case) '_lc let
+  (_lsrc swap get {'ok () 'no (drop -1)} case) '_lc let
   ('c let c 97 ge c 122 le and c 65 ge c 90 le and or c 95 eq or) '_lalpha let
   ('c let c 48 ge c 57 le and) '_ldigit let
   (dup _lalpha swap _ldigit or) '_lalnum let
@@ -104,11 +104,11 @@ lua-bytes 16 take-n "pico-8 cartridge" eq 'IS-CART let
    while drop rot) '_llong let
 
   -- _lmatch: (i s -- 1 or 0).  Does s appear at i?
-  ('ms let 'mi let 0 ms len range 1 ('k let mi k plus _lc k 'ms nth must eq and) fold) '_lmatch let
+  ('ms let 'mi let 0 ms len range 1 ('k let mi k plus _lc ms k get must eq and) fold) '_lmatch let
   -- _lsym: (i ln -- i' ln' rec)
-  ('sln let 'si let si _lc 'sc0 let sc0 0 ge sc0 128 lt and (sc0 'SYS nth must sc0 'SYN nth must) (0 0) if 'sn9 let 'ss9 let
-   ss9 (dup ss9 sn9 plus lt (si over 'SY nth must _lmatch not) (0) if) (1 plus) while 'sk let
-   sk ss9 sn9 plus lt (si sk 'SY nth must len plus sln [] sk 40 plus push sln push) (
+  ('sln let 'si let si _lc 'sc0 let sc0 0 ge sc0 128 lt and (SYS sc0 get must SYN sc0 get must) (0 0) if 'sn9 let 'ss9 let
+   ss9 (dup ss9 sn9 plus lt (si over SY swap get must _lmatch not) (0) if) (1 plus) while 'sk let
+   sk ss9 sn9 plus lt (si SY sk get must len plus sln [] sk 40 plus push sln push) (
      "unexpected character " si _lc int-str cat sln _lfail) if) '_lsym let
 
   -- _lname: (i ln -- i' ln' rec)
@@ -195,12 +195,12 @@ lua-bytes 16 take-n "pico-8 cartridge" eq 'IS-CART let
    'r let 'ln2 let 'i2 let r cat i2 ln2) while
   'eln let drop [] T-EOF push eln push cat) 'lua-lex let
 
--- lua-index: (toks -- tix).  The base of each token record, so token t is at `t 'tix nth`.
+-- lua-index: (toks -- tix).  The base of each token record, so token t is at `tix t get`.
 ('xt let xt len 'xn let
  [] 0 (dup xn lt)
  ('xb let xb push
-  xb 'xt nth must 'xk let
-  xk T-NAME eq xk T-STR eq or (xb 2 plus 'xt nth must 3 plus) (xk T-NUM eq (3) (2) if) if xb plus) while drop) 'lua-index let
+  xt xb get must 'xk let
+  xk T-NAME eq xk T-STR eq or (xt xb 2 plus get must 3 plus) (xk T-NUM eq (3) (2) if) if xb plus) while drop) 'lua-index let
 
 -- ===== bytecode =====
 -- An instruction is three ints, [op arg line]; jumps are relative, so a compiled
@@ -229,7 +229,7 @@ lua-bytes 16 take-n "pico-8 cartridge" eq 'IS-CART let
 -- BIN[kind] packs a binary operator as op*256 + left*16 + right, its op and
 -- Lua's precedences; 0 is no binary operator.  UN[kind] is a unary op, or -1.
 -- `and` and `or` compile to JFK and JTK around their right side.
-('rp let 'lp let 'bo let 'bk let bk bo 256 mul lp 16 mul plus rp plus set must) '_bin! let
+('rp let 'lp let 'bo let 'bk let bo 256 mul lp 16 mul plus rp plus bk put must) '_bin! let
 0 100 range (drop 0) each
  "or" kw-id O-JTK 1 1 _bin!  "and" kw-id O-JFK 2 2 _bin!
  "<" sy-id "LT" op-id 3 3 _bin!  ">" sy-id "GT" op-id 3 3 _bin!  "<=" sy-id "LE" op-id 3 3 _bin!
@@ -246,7 +246,7 @@ lua-bytes 16 take-n "pico-8 cartridge" eq 'IS-CART let
  "^" sy-id "POW" op-id 14 13 _bin!
 'BIN let
 12 'UNARY-PREC let
-('uo let 'uk let uk uo set must) '_un! let
+('uo let 'uk let uo uk put must) '_un! let
 0 100 range (drop -1) each
  "not" kw-id "NOT" op-id _un!  "-" sy-id "NEG" op-id _un!  "#" sy-id "LEN" op-id _un!  "~" sy-id "BNOT" op-id _un!
 'UN let
@@ -266,10 +266,10 @@ lua-bytes 16 take-n "pico-8 cartridge" eq 'IS-CART let
  -- _crows: (name rows width digits -- values).  Hex rows, `digits` per value; empty rows at the end do not count.
  ('rd let 'rw let 'rr let 'rn let rn _cpart (dup len 0 gt (dup len 1 sub peek must len 0 eq) (0) if) (pop must drop) while 'rl let 'r0 let
   rl len rr gt ("lua: cart line " r0 rr plus int-str cat ": " cat rn cat " has more than " cat rr int-str cat " rows" cat fail) () if
-  0 rl len range [] ('ri let 'acc let ri 'rl nth must 'row let
+  0 rl len range [] ('ri let 'acc let rl ri get must 'row let
     row len rw eq not ("lua: cart line " r0 ri plus int-str cat ": a " cat rn cat " row has " cat row len int-str cat " digits, not " cat rw int-str cat fail) () if
     0 rw rd div range acc ('rk let 'acc2 let
-      0 rd range 0 ('rj let 'racc let rk rd mul rj plus 'row nth must _hexv 'rv let
+      0 rd range 0 ('rj let 'racc let row rk rd mul rj plus get must _hexv 'rv let
         rv 0 lt ("lua: cart line " r0 ri plus int-str cat ": " cat rn cat " has a digit that is not hex" cat fail) () if
         racc 16 mul rv plus) fold 'rval let acc2 rval push) fold) fold
   0 rr rl len sub rw rd div mul range (drop 0) each cat) '_crows let
@@ -339,12 +339,12 @@ tix len 1 sub 'SELF-TOK let  tix len 2 sub 'PRINT-TOK let
 -- Each compile word takes a token index and leaves `code t'`: the code it
 -- compiled, then the index past it.  It dies on code it cannot compile,
 -- naming the line.
-('tix nth must) '_tb let
-(_tb 'toks nth must) '_tk let
-(_tb 1 plus 'toks nth must) '_tl let
-(_tb 2 plus 'toks nth must) '_ta let
+(tix swap get must) '_tb let
+(_tb toks swap get must) '_tk let
+(_tb 1 plus toks swap get must) '_tl let
+(_tb 2 plus toks swap get must) '_ta let
 -- _tbytes: (t -- bytes).  A name's or string's text.
-(_tb 'tsb let 0 tsb 2 plus 'toks nth must range (tsb 3 plus plus 'toks nth must) each) '_tbytes let
+(_tb 'tsb let 0 toks tsb 2 plus get must range (tsb 3 plus plus toks swap get must) each) '_tbytes let
 -- _tstr: (t -- v).  A name or string token as a Lua string: t is its key in strs.
 (8 mul 3 plus) '_tstr let
 -- _tdesc: (t -- str).  The token, as an error message names it.
@@ -353,7 +353,7 @@ tix len 1 sub 'SELF-TOK let  tix len 2 sub 'PRINT-TOK let
  (dk T-NUM eq) ("a number")
  (dk T-STR eq) ("a string")
  (dk T-EOF eq) ("the end of the input")
- (dk 40 lt (dk 10 sub 'KW nth must) (dk 40 sub 'SY nth must) if "'" swap cat "'" cat)} if) '_tdesc let
+ (dk 40 lt (KW dk 10 sub get must) (SY dk 40 sub get must) if "'" swap cat "'" cat)} if) '_tdesc let
 ('ln let "lua: " ln _lwhere cat ": " cat swap cat fail) '_cfail-at let
 -- _cwant: (what t -- ).  Dies with "expected what, found <token>".
 ('wt let "expected " swap cat ", found " cat wt _tdesc cat wt _tl _cfail-at) '_cwant let
@@ -364,18 +364,18 @@ tix len 1 sub 'SELF-TOK let  tix len 2 sub 'PRINT-TOK let
 -- _crep: (op n line -- code).  The instruction [op 0 line], n times.
 ('rl let 'rn let 'ro let [] rn (ro 0 rl _cins cat) repeat) '_crep let
 -- _clastcall: (code -- 1 or 0).  Does the code end in a call?
-('cc let cc len 3 lt (0) (cc len 3 sub 'cc nth must O-CALL eq) if) '_clastcall let
+('cc let cc len 3 lt (0) (cc cc len 3 sub get must O-CALL eq) if) '_clastcall let
 -- _cnres: (code n -- code).  The call that ends the code leaves n results, or all for -1; CALL's byte holds 254 at most.
-('sn let 'scc let sn 254 gt ("a call expects more than 254 results" scc len 1 sub 'scc nth must _cfail-at) () if
- scc len 2 sub 'si let scc si si 'scc nth must 256 div 256 mul sn 1 plus plus set must) '_cnres let
+('sn let 'scc let sn 254 gt ("a call expects more than 254 results" scc scc len 1 sub get must _cfail-at) () if
+ scc len 2 sub 'si let scc scc si get must 256 div 256 mul sn 1 plus plus si put must) '_cnres let
 -- _clast: (code -- op).  The last instruction's op, or -1.  _cdroplast: (code -- code).  Without it.
-('lq let lq len 3 lt (-1) (lq len 3 sub 'lq nth must) if) '_clast let
+('lq let lq len 3 lt (-1) (lq lq len 3 sub get must) if) '_clast let
 (dup len 3 sub take-n) '_cdroplast let
 -- _cresolve: (body after -- body).  Each break in the loop body jumps to the
 -- loop's end, `after` ints past the body.  Inner loops resolved their own.
 ('rx let 'rb let rb len 'rn let rb 0
  (dup rn lt)
- ('rp let rp peek must O-BREAK eq (rp O-JMP set must rp 1 plus rn rx plus rp 3 plus sub set must) () if rp 3 plus) while drop) '_cresolve let
+ ('rp let rp peek must O-BREAK eq (O-JMP rp put must rn rx plus rp 3 plus sub rp 1 plus put must) () if rp 3 plus) while drop) '_cresolve let
 
 -- A compile context is a flat int list, [nl loop lvl na one] and then a triple
 -- [name-token slot level] per local in scope, innermost last.  nl is the most
@@ -395,34 +395,34 @@ tix len 1 sub 'SELF-TOK let  tix len 2 sub 'PRINT-TOK let
 -- its CLOSURE, and the scans skip it: it was finished on its own.
 0 'C-NL let  1 'C-LOOP let  2 'C-LVL let  3 'C-NA let  4 'C-ONE let  5 'C-SCOPE let
 -- _teq: (t1 t2 -- 1 or 0).  Do two name tokens spell one name?
-('eb let 'ea let ea _tb 'ba let eb _tb 'bb let ba 2 plus 'toks nth must 'la let
- bb 2 plus 'toks nth must la eq (0 la range 1 ('k let ba 3 plus k plus 'toks nth must bb 3 plus k plus 'toks nth must eq and) fold) (0) if) '_teq let
+('eb let 'ea let ea _tb 'ba let eb _tb 'bb let toks ba 2 plus get must 'la let
+ toks bb 2 plus get must la eq (0 la range 1 ('k let toks ba 3 plus k plus get must toks bb 3 plus k plus get must eq and) fold) (0) if) '_teq let
 -- _clookup: (t ctx -- slot level token), the local the name at t means, or -1 -1 0 for a global.
 ('lc let 'lt0 let lc len 3 sub
- (dup C-SCOPE ge (dup 'lc nth must 'le9 let le9 0 gt (le9 lt0 _teq) (0) if not) (0) if) (3 sub) while 'li let
- li C-SCOPE ge (li 1 plus 'lc nth must li 2 plus 'lc nth must li 'lc nth must) (-1 -1 0) if) '_clookup let
+ (dup C-SCOPE ge (dup lc swap get must 'le9 let le9 0 gt (le9 lt0 _teq) (0) if not) (0) if) (3 sub) while 'li let
+ li C-SCOPE ge (lc li 1 plus get must lc li 2 plus get must lc li get must) (-1 -1 0) if) '_clookup let
 -- _cfindtok: (ctx token -- slot level).  The local that token declared.
-('ft2 let 'fc2 let fc2 len 3 sub (dup 'fc2 nth must ft2 eq not) (3 sub) while 'fi2 let
- fi2 1 plus 'fc2 nth must fi2 2 plus 'fc2 nth must) '_cfindtok let
+('ft2 let 'fc2 let fc2 len 3 sub (dup fc2 swap get must ft2 eq not) (3 sub) while 'fi2 let
+ fc2 fi2 1 plus get must fc2 fi2 2 plus get must) '_cfindtok let
 -- _cdeclare: (ctx t -- ctx' slot).  A new local named by token t.
-('dt let 'dc let C-NA 'dc nth must 'ds let
- dc dt push ds push C-LVL 'dc nth must push
- C-NA ds 1 plus set must C-NL C-NL 'dc nth must ds 1 plus max set must ds) '_cdeclare let
+('dt let 'dc let dc C-NA get must 'ds let
+ dc dt push ds push dc C-LVL get must push
+ ds 1 plus C-NA put must dc C-NL get must ds 1 plus max C-NL put must ds) '_cdeclare let
 -- _ckeep: (ctx inner -- ctx).  Back to ctx's scope, keeping the slots inner needed.
-('ki let C-NL C-NL 'ki nth must set must) '_ckeep let
+('ki let ki C-NL get must C-NL put must) '_ckeep let
 -- _cvar: (t ctx get -- code).  Reads (get 1) or writes (get 0) the name at t.
 ('vg let 'vc let 'vt let vt vc _clookup 'vtk let 'vlv let 'vsl let
  vsl 0 lt (vg (O-GETG) (O-SETG) if vt _tstr vt _tl _cins) (
- vlv C-LVL 'vc nth must eq (vg (O-GETL) (O-SETL) if vsl vtk 65536 mul plus vt _tl _cins) (
+ vlv vc C-LVL get must eq (vg (O-GETL) (O-SETL) if vsl vtk 65536 mul plus vt _tl _cins) (
    vg (O-GETU) (O-SETU) if vtk 65536 mul vt _tl _cins) if) if) '_cvar let
 
 -- _cscan: (code ops -- tokens).  The tokens the instructions with those ops
 -- name, each once, in order; nested functions skipped.
 ('so let 'sc let sc len 'sn let [] 0
  (dup sn lt)
- ('sp let sp 'sc nth must 'sop let
-  sop O-FUNC eq (sp 3 plus sp 1 plus 'sc nth must plus) (
-    so sop index-of {'ok (drop sp 1 plus 'sc nth must 65536 div 'stk let dup stk index-of {'ok (drop) 'no (drop stk push)} case) 'no (drop)} case
+ ('sp let sc sp get must 'sop let
+  sop O-FUNC eq (sp 3 plus sc sp 1 plus get must plus) (
+    so sop index-of {'ok (drop sc sp 1 plus get must 65536 div 'stk let dup stk index-of {'ok (drop) 'no (drop stk push)} case) 'no (drop)} case
     sp 3 plus) if) while drop) '_cscan let
 -- _crewrite: (code ups capt -- code).  Locals in capt become cells; outer
 -- locals become indices into ups; slots lose their tokens.
@@ -431,20 +431,20 @@ tix len 1 sub 'SELF-TOK let  tix len 2 sub 'PRINT-TOK let
  ('wp let wp peek must 'wop let wp 1 plus peek must 'warg let
   warg 65536 div 'wtk let warg 65536 mod 'wsl let wtk 0 gt wc wtk index-of {'ok (drop 1) 'no (drop 0)} case and 'wcap let
   {(wop O-FUNC eq) (wp 3 plus warg plus)
-  (wop O-GETL eq) (wp wcap (O-GETLC) (O-GETL) if set must wp 1 plus wsl set must wp 3 plus)
-  (wop O-SETL eq) (wp wcap (O-SETLC) (O-SETL) if set must wp 1 plus wsl set must wp 3 plus)
-  (wop O-DECL eq) (wp wcap (O-DECLC) (O-SETL) if set must wp 1 plus wsl set must wp 3 plus)
-  (wop O-PARAM eq) (wp wcap (O-BOXL) (O-JMP) if set must wp 1 plus wcap (wsl) (0) if set must wp 3 plus)
-  (wop O-CAPTL eq) (wp 1 plus wsl set must wp 3 plus)
-  (wop O-GETU eq wop O-SETU eq or wop O-CAPTU eq or) (wp 1 plus wu wtk index-of must set must wp 3 plus)
+  (wop O-GETL eq) (wcap (O-GETLC) (O-GETL) if wp put must wsl wp 1 plus put must wp 3 plus)
+  (wop O-SETL eq) (wcap (O-SETLC) (O-SETL) if wp put must wsl wp 1 plus put must wp 3 plus)
+  (wop O-DECL eq) (wcap (O-DECLC) (O-SETL) if wp put must wsl wp 1 plus put must wp 3 plus)
+  (wop O-PARAM eq) (wcap (O-BOXL) (O-JMP) if wp put must wcap (wsl) (0) if wp 1 plus put must wp 3 plus)
+  (wop O-CAPTL eq) (wsl wp 1 plus put must wp 3 plus)
+  (wop O-GETU eq wop O-SETU eq or wop O-CAPTU eq or) (wu wtk index-of must wp 1 plus put must wp 3 plus)
     (wp 3 plus)} if) while drop) '_crewrite let
 -- _cfin: (code -- code ups).  Finishes a function's code; ups are the outer locals it uses.
 ('fz let fz [O-GETU O-SETU O-CAPTU] _cscan 'fu let fz [O-CAPTL] _cscan 'fcap let
- fu len 254 gt ("a function uses more than 254 outer locals" fz 2 'fz nth must _cfail-at) () if
+ fu len 254 gt ("a function uses more than 254 outer locals" fz fz 2 get must _cfail-at) () if
  fz fu fcap _crewrite fu) '_cfin let
 
 -- CMPD[kind] is the op of a compound assignment such as +=, or 0.
-('co let 'ck let ck co set must) '_cmpd! let
+('co let 'ck let co ck put must) '_cmpd! let
 0 100 range (drop 0) each
  "+=" sy-id "ADD" op-id _cmpd!  "-=" sy-id "SUB" op-id _cmpd!  "*=" sy-id "MUL" op-id _cmpd!
  "/=" sy-id "DIV" op-id _cmpd!  "%=" sy-id "MOD" op-id _cmpd!  "\\=" sy-id "IDIV" op-id _cmpd!
@@ -519,10 +519,10 @@ tix len 1 sub 'SELF-TOK let  tix len 2 sub 'PRINT-TOK let
 -- level, so depth bounds the C stack.
 ('cc let 'cd let 'cl let 'ct let
  cd 200 gt ("an expression nests deeper than 200 levels" ct _tl _cfail-at) () if
- ct _tk 'UN nth must 'cu let
+ UN ct _tk get must 'cu let
  cu 0 ge (ct 1 plus UNARY-PREC cd 1 plus cc _cexp 'cut let cu 0 ct _tl _cins cat cut) (ct cd cc _cprimary) if
- (dup _tk 'BIN nth must 'cb let cb 0 gt cb 16 div 15 band cl gt and)
- ('bt let bt _tk 'BIN nth must 'bb let bb 256 div 'bo let bb 15 band 'br let
+ (dup _tk BIN swap get must 'cb let cb 0 gt cb 16 div 15 band cl gt and)
+ ('bt let BIN bt _tk get must 'bb let bb 256 div 'bo let bb 15 band 'br let
   bt 1 plus br cd 1 plus cc _cexp 'rt let 'rc0 let
   -- `and` and `or` give one value: the no-op jump keeps _clastcall from widening a call on the right.
   bo O-JFK eq bo O-JTK eq or (rc0 _clastcall) (0) if (rc0 O-JMP 0 bt _tl _cins cat) (rc0) if 'rc let
@@ -555,7 +555,7 @@ tix len 1 sub 'SELF-TOK let  tix len 2 sub 'PRINT-TOK let
 -- function uses, in its order.
 ('fself let 'fc let 'ft let
  ft "(" sy-id "'(' to start the parameters" _cskip 'fp let
- [0 0] C-LVL 'fc nth must 1 plus push 0 push 0 push fc C-SCOPE drop-n cat 'fc00 let
+ [0 0] fc C-LVL get must 1 plus push 0 push 0 push fc C-SCOPE drop-n cat 'fc00 let
  fself (fc00 SELF-TOK _cdeclare drop) (fc00) if 'fc0 let
  fp _tk T-NAME eq (
    fc0 fp _cdeclare drop fp 1 plus fself 1 plus
@@ -566,10 +566,10 @@ tix len 1 sub 'SELF-TOK let  tix len 2 sub 'PRINT-TOK let
  fp3 ")" sy-id "')' to close the parameters" _cskip fc1 _cblock 'fc2 let 'fb let 'body let
  fb "end" kw-id "'end' to close the function" _cskip 'fe let
  fc1 len np 3 mul sub 'pb let
- 0 np range [] ('k let pb k 3 mul plus 'pe let O-PARAM pe 1 plus 'fc1 nth must pe 'fc1 nth must 65536 mul plus ft _tl _cins cat) fold
+ 0 np range [] ('k let pb k 3 mul plus 'pe let O-PARAM fc1 pe 1 plus get must fc1 pe get must 65536 mul plus ft _tl _cins cat) fold
  body cat O-RET 0 fb _tl _cins cat _cfin 'fups let 'full let
- [] np push C-NL 'fc2 nth must push fups len push full cat 'fcode let
- C-LVL 'fc nth must 'flv let
+ [] np push fc2 C-NL get must push fups len push full cat 'fcode let
+ fc C-LVL get must 'flv let
  O-FUNC fcode len ft _tl _cins fcode cat O-CLOSURE 0 fcode len 3 plus sub ft _tl _cins cat
  fups [] ('fk let fc fk _cfindtok 'dlv let 'dsl let
    dlv flv eq (O-CAPTL dsl fk 65536 mul plus) (O-CAPTU fk 65536 mul) if ft _tl _cins cat) fold cat fe) '_cfunc let
@@ -583,9 +583,9 @@ tix len 1 sub 'SELF-TOK let  tix len 2 sub 'PRINT-TOK let
  ats [] ('x let x _clast O-GETT eq (x _cdroplast) ([]) if cat) fold ar cat
  [] 0 an 1 sub
  (dup 0 ge)
- ('aj let 'ap let aj 'ats nth must 'ax let ax _clast 'axo let
+ ('aj let 'ap let ats aj get must 'ax let ax _clast 'axo let
   axo O-GETT eq (an 1 eq (O-SETT 0 al _cins) (O-SETTD aj ap plus al _cins) if cat ap 2 plus) (
-    axo O-GETL eq (O-SETL) (axo O-GETG eq (O-SETG) (O-SETU) if) if 1 'ax nth must al _cins cat ap) if
+    axo O-GETL eq (O-SETL) (axo O-GETG eq (O-SETG) (O-SETU) if) if ax 1 get must al _cins cat ap) if
   aj 1 sub) while drop 'atp let
  cat an 1 eq () (O-POP atp al _crep cat) if) '_cassign let
 -- _ctarget: (code t -- ).  Dies unless the code reads a name or a field.
@@ -604,12 +604,12 @@ tix len 1 sub 'SELF-TOK let  tix len 2 sub 'PRINT-TOK let
  ('bc2 let 'bt2 let bt2 bc2 _cstat 'bc3 let 'bt3 let cat bt3 bc3) while) '_cstats let
 ('kc let 'kt let kt kc _cstats 'kc2 let kc kc2 _ckeep) '_cblock let
 -- _cline: (t ctx line -- code t' ctx').  pico8's one-line bodies: statements while they start on that line.
-('ll let 'lc let 'lt5 let [] lt5 lc C-ONE ll set must
+('ll let 'lc let 'lt5 let [] lt5 lc ll C-ONE put must
  (over 'lt9 let lt9 _tk _cbend not lt9 _tl ll eq and)
  ('lc2 let 'lt2 let lt2 lc2 _cstat 'lc3 let 'lt3 let cat lt3 lc3) while 'lc4 let lc lc4 _ckeep) '_cline let
 
 -- In a one-line body, the line's end also ends the block.
-('rc let 'rt let rt 1 plus _tk 'rk let C-ONE 'rc nth must 'rone let
+('rc let 'rt let rt 1 plus _tk 'rk let rc C-ONE get must 'rone let
  ('et let et _tk _cbend rone 0 gt et _tl rone eq not and or) '_rend let
  rt 1 plus _rend rk ";" sy-id eq or ([] rt 1 plus) (rt 1 plus rc -1 0 _cexplist 'rt2 let drop drop rt2) if 'rt3 let 'rcode let
  rt3 _tk ";" sy-id eq (rt3 1 plus) (rt3) if 'rt4 let
@@ -628,8 +628,8 @@ tix len 1 sub 'SELF-TOK let  tix len 2 sub 'PRINT-TOK let
    'tn let 'names let names len 'nn let
    tn _tk "<" sy-id eq ("local attributes (<const>, <close>) are not supported" tn _tl _cfail-at) () if
    tn _tk "=" sy-id eq (tn 1 plus lc nn 0 _cexplist 'lt3 let drop drop lt3) (O-PUSHK nn tn _tl _crep tn) if 'lt4 let 'lcode let
-   C-NA 'lc nth must 'ls0 let
-   lcode 0 nn range reverse [] ('k let O-DECL ls0 k plus k 'names nth must 65536 mul plus l1 _tl _cins cat) fold cat lt4
+   lc C-NA get must 'ls0 let
+   lcode 0 nn range reverse [] ('k let O-DECL ls0 k plus names k get must 65536 mul plus l1 _tl _cins cat) fold cat lt4
    names lc (_cdeclare drop) fold) if) '_clocal let
 
 -- function a.b.c:m(...): the target reads a.b.c.m; with `:` the function takes self.
@@ -644,7 +644,7 @@ tix len 1 sub 'SELF-TOK let  tix len 2 sub 'PRINT-TOK let
 
 -- while: cond JF body JMP; a break jumps past the JMP.
 ('wc let 'wt let wt _tl 'wl let wt 1 plus 0 0 wc _cexp 'wt2 let 'cond let
- wc C-LOOP 1 set must 'wcl let
+ wc 1 C-LOOP put must 'wcl let
  wt2 _tk "do" kw-id eq (
    wt2 1 plus wcl _cblock 'wc2 let "end" kw-id "'end' to close 'while'" _cskip wc2) (
    wt 1 plus _tk "(" sy-id eq not ("'do' after the condition" wt2 _cwant) () if
@@ -653,7 +653,7 @@ tix len 1 sub 'SELF-TOK let  tix len 2 sub 'PRINT-TOK let
  wt3 wc wc3 _ckeep) '_cwhile let
 
 -- repeat: body cond JF back; until sees the body's locals.
-('pc let 'pt let pt _tl 'pl let pt 1 plus pc C-LOOP 1 set must _cstats 'pc2 let 'pt2 let 'body let
+('pc let 'pt let pt _tl 'pl let pt 1 plus pc 1 C-LOOP put must _cstats 'pc2 let 'pt2 let 'body let
  pt2 "until" kw-id "'until' to close 'repeat'" _cskip 0 0 pc2 _cexp 'pt3 let 'cond let
  body cond len 3 plus _cresolve cond cat O-JF 0 body len cond len plus 3 plus sub pl _cins cat pt3 pc pc2 _ckeep) '_crepeat let
 
@@ -686,11 +686,11 @@ tix len 1 sub 'SELF-TOK let  tix len 2 sub 'PRINT-TOK let
  gn 254 gt ("a for has more than 254 names" gl _cfail-at) () if
  g5 "in" kw-id "'=' or 'in' after the for's names" _cskip gc 3 0 _cexplist 'g6 let drop drop 'ginit let
  g6 _tk "do" kw-id eq not ("'do' after the for's expressions" g6 _cwant) () if
- gc C-LOOP 1 set must 0 _cdeclare 'gf let 0 _cdeclare 'gs let 0 _cdeclare 'gcs let
+ gc 1 C-LOOP put must 0 _cdeclare 'gf let 0 _cdeclare 'gs let 0 _cdeclare 'gcs let
  gnames swap ('gk let gk _cdeclare drop) fold 'gc1 let
- C-NA 'gc1 nth must gn sub 'gv0 let gv0 g1 65536 mul plus 'ga0 let
+ gc1 C-NA get must gn sub 'gv0 let gv0 g1 65536 mul plus 'ga0 let
  g6 1 plus gc1 _cblock 'gc2 let "end" kw-id "'end' to close 'for'" _cskip 'gt4 let 3 _cresolve 'body let
- 0 gn range reverse [] ('k let O-DECL gv0 k plus k 'gnames nth must 65536 mul plus gl _cins cat) fold 'gdecls let
+ 0 gn range reverse [] ('k let O-DECL gv0 k plus gnames k get must 65536 mul plus gl _cins cat) fold 'gdecls let
  ginit O-DECL gcs gl _cins cat O-DECL gs gl _cins cat O-DECL gf gl _cins cat
  O-GETL gf gl _cins cat O-GETL gs gl _cins cat O-GETL gcs gl _cins cat O-CALL 4 256 mul gn 1 plus plus gl _cins cat
  gdecls cat O-GETL ga0 gl _cins cat O-SETL gcs gl _cins cat O-GETL ga0 gl _cins cat O-JNIL body len 3 plus gl _cins cat
@@ -700,7 +700,7 @@ tix len 1 sub 'SELF-TOK let  tix len 2 sub 'PRINT-TOK let
  oe 1 plus 0 0 oc _cexp "," sy-id "',' after the for's start" _cskip 0 0 oc _cexp 'o2 let cat
  o2 _tk "," sy-id eq (o2 1 plus 0 0 oc _cexp 'o3 let cat o3) (O-PUSHK 65536 _num ol _cins cat o2) if 'ot2 let 'init let
  ot2 _tk "do" kw-id eq not ("'do' after the for's bounds" ot2 _cwant) () if
- oc C-LOOP 1 set must 0 _cdeclare 'os let 0 _cdeclare drop 0 _cdeclare drop ov _cdeclare 'vs let 'oc1 let
+ oc 1 C-LOOP put must 0 _cdeclare 'os let 0 _cdeclare drop 0 _cdeclare drop ov _cdeclare 'vs let 'oc1 let
  ot2 1 plus oc1 _cblock 'oc2 let "end" kw-id "'end' to close 'for'" _cskip 'ot3 let 9 _cresolve 'body let
  init O-FORPREP os ol _cins cat O-FORCHK os ol _cins cat O-JF body len 15 plus ol _cins cat
  O-GETL os ol _cins cat O-DECL vs ov 65536 mul plus ol _cins cat body cat O-FORINC os ol _cins cat O-JF 3 ol _cins cat
@@ -718,7 +718,7 @@ tix len 1 sub 'SELF-TOK let  tix len 2 sub 'PRINT-TOK let
    'a4 let 'ts let ts len 'tn let
    a4 "=" sy-id "'=' in the assignment" _cskip ec tn 0 _cexplist 'a5 let drop drop 'arhs let
    ts arhs el _cassign a5 ec) (
- ek 'CMPD nth must 'co let co 0 gt (
+ CMPD ek get must 'co let co 0 gt (
    ecode et _ctarget
    et2 1 plus 0 0 ec _cexp 'a6 let 'aexp let
    ecode _clast O-GETT eq (
@@ -731,7 +731,7 @@ tix len 1 sub 'SELF-TOK let  tix len 2 sub 'PRINT-TOK let
  (sk "local" kw-id eq) (st sc _clocal)
  (sk "function" kw-id eq) (st sc _cfuncstat)
  (sk "return" kw-id eq) (st sc _creturn)
- (sk "break" kw-id eq) (C-LOOP 'sc nth must 0 eq ("break outside a loop" sl _cfail-at) () if O-BREAK 0 sl _cins st 1 plus sc)
+ (sk "break" kw-id eq) (sc C-LOOP get must 0 eq ("break outside a loop" sl _cfail-at) () if O-BREAK 0 sl _cins st 1 plus sc)
  (sk "do" kw-id eq) (st 1 plus sc _cblock 'dc let "end" kw-id "'end' to close 'do'" _cskip dc)
  (sk "while" kw-id eq) (st sc _cwhile)
  (sk "repeat" kw-id eq) (st sc _crepeat)
@@ -756,7 +756,7 @@ mcode pcode cat O-RET 0 mt _tl _cins cat _cfin len 0 eq () ("the main chunk uses
 chunk len 'TRAMP let
 chunk O-CALL 1 0 _cins cat O-RET 0 0 _cins cat 'code let
 code len 16777216 ge ("lua: the program compiles to more than 16777216 ints" fail) () if
-C-NL 'mc nth must C-NL 'postc nth must max 'MAIN-NL let
+mc C-NL get must postc C-NL get must max 'MAIN-NL let
 
 -- ===== machine =====
 0 'PC-I let     -- index of the next instruction in code
@@ -814,11 +814,11 @@ DPAL-B 16 plus 'TPAL-B let  TPAL-B 48 plus 'TSIDE-B let
 -- The stack is `machine heap strs` from here on: heap is a dict of ints (globals,
 -- and later tables), strs a dict of every string's bytes, keyed by its payload.
 ('ma let ((ma peek must) dip) dip rot) 'mget let
-('mw let 'ma let ((ma mw set must) dip) dip) 'mset let
+('mw let 'ma let ((mw ma put must) dip) dip) 'mset let
 ('n let [] n 24 shr 255 band push n 16 shr 255 band push n 8 shr 255 band push n 255 band push) '_ikey let
 
 -- _rfail: (msg -- ).  Dies naming the line of the instruction that runs.
-('rm let PC-I mget 1 sub 'code nth must 'rl let "lua: " rl _lwhere cat ": " cat rm cat fail) '_rfail let
+('rm let PC-I mget 1 sub code swap get must 'rl let "lua: " rl _lwhere cat ": " cat rm cat fail) '_rfail let
 
 ('pv let SP-I mget 'ps let ps STK-B STK-N plus ge ("stack overflow: more than 16384 values" _rfail) () if
  ps pv mset SP-I ps 1 plus mset) 'vpush let
@@ -863,8 +863,8 @@ DPAL-B 16 plus 'TPAL-B let  TPAL-B 48 plus 'TSIDE-B let
 ('eb let 'ea let ea _sbytes 'ex let eb _sbytes 'ey let ex ey eq) '_streq let
 -- _strcmp: (a b -- -1, 0 or 1).  Compares bytes, as Lua's < on strings does.
 ('cb let 'ca let ca _sbytes 'cx let cb _sbytes 'cy let cx len 'cxn let cy len 'cyn let
- 0 (dup cxn lt over cyn lt and (dup 'cx nth must over 'cy nth must eq) (0) if) (1 plus) while 'ck let
- {(ck cxn lt ck cyn lt and) (ck 'cx nth must ck 'cy nth must lt (-1) (1) if)
+ 0 (dup cxn lt over cyn lt and (dup cx swap get must over cy swap get must eq) (0) if) (1 plus) while 'ck let
+ {(ck cxn lt ck cyn lt and) (cx ck get must cy ck get must lt (-1) (1) if)
    (cxn cyn lt) (-1) (cyn cxn lt) (1) (0)} if) '_strcmp let
 
 -- _hkey: (tid v -- key).  A heap key: kind 0, the table id, then the Lua key:
@@ -928,7 +928,7 @@ DPAL-B 16 plus 'TPAL-B let  TPAL-B 48 plus 'TSIDE-B let
 -- _tonum: (bytes -- raw 1), or 0 0 for text that is not a number: an optional
 -- -, then decimal digits or 0x and hex digits, then an optional point and fraction.
 ('tb let tb len 'tl let
- ('ti let ti tl lt (ti 'tb nth must) (-1) if) '_tc let
+ ('ti let ti tl lt (tb ti get must) (-1) if) '_tc let
  0 _tc 45 eq (1 1) (0 0) if 'p0 let 'isneg let
  p0 _tc 48 eq p0 1 plus _tc 'c1 let c1 120 eq c1 88 eq or and (16 p0 2 plus) (10 p0) if 'p1 let 'base let
  0 p1 (dup _tc base _tdig 0 ge) ('pp let pp _tc base _tdig 'd let dup 1099511627776 lt (base mul d plus) () if pp 1 plus) while 'p2 let 'ip let
@@ -941,8 +941,8 @@ DPAL-B 16 plus 'TPAL-B let  TPAL-B 48 plus 'TSIDE-B let
 -- _strtol10: (bytes -- n).  C's strtol in base 10: an optional -, then the digits up to the first other byte.
 ('lb let lb len 'lbn let lb 1 long {'ok (0 at 45 eq) 'no (drop 0)} case 'lneg let
  0 lneg (1) (0) if
- (dup lbn lt (dup 'lb nth must 10 _tdig 0 ge) (0) if)
- ('lp let dup 1099511627776 lt (10 mul lp 'lb nth must 48 sub plus) () if lp 1 plus) while drop lneg (0 swap sub) () if) '_strtol10 let
+ (dup lbn lt (dup lb swap get must 10 _tdig 0 ge) (0) if)
+ ('lp let dup 1099511627776 lt (10 mul lb lp get must 48 sub plus) () if lp 1 plus) while drop lneg (0 swap sub) () if) '_strtol10 let
 -- _arith: (v -- raw).  An arithmetic operand: a number, or a string that reads as one, as Lua 5.2 coerces it.
 ('av let av _isnum (av _raw) (av _isstr (av _sbytes _tonum 'aok let 'ar let aok (ar) ("attempt to perform arithmetic on a string value" _rfail) if) (
    "attempt to perform arithmetic on a " av _tname cat " value" cat _rfail) if) if) '_arith let
@@ -1288,11 +1288,11 @@ DPAL-B 16 plus 'TPAL-B let  TPAL-B 48 plus 'TSIDE-B let
 
 -- sin: pico8's table of sin(x)-4x, the angle reduced to a quarter turn.
 ('sx let sx 16384 band 0 eq (sx) (-1 sx bxor) if 16383 band 2 plus 'sa let
- sa 2 shr 4 shl sa 2 shr 'SINTAB nth must plus 'sr let sx 32768 band 0 eq (0 sr sub) (sr) if) '_sin let
+ sa 2 shr 4 shl SINTAB sa 2 shr get must plus 'sr let sx 32768 band 0 eq (0 sr sub) (sr) if) '_sin let
 ('ay let 'ax let 16384 'ab0 let
  ax 0 eq (ab0) (
    ay abs 16 shl ax abs div 'q let
-   q 65536 gt (ab0 4294967296 q div 5 shr 'ATANTAB nth must sub) (q 5 shr 'ATANTAB nth must) if) if 'ab1 let
+   q 65536 gt (ab0 ATANTAB 4294967296 q div 5 shr get must sub) (ATANTAB q 5 shr get must) if) if 'ab1 let
  ax 0 lt (32768 ab1 sub) (ab1) if 'ab2 let
  ay 0 gt (0 ab2 sub 65535 band) (ab2) if 'ab3 let
  ax 0 eq not ay -2147483648 eq and (0 ab3 sub 65535 band) (ab3) if) '_atan2 let
@@ -1355,7 +1355,7 @@ DPAL-B 16 plus 'TPAL-B let  TPAL-B 48 plus 'TSIDE-B let
 ('gc let 'gy let 'gx let 'gch let gch 128 lt (gch) (2 gch mul 128 sub) if 'off let
  off 32 mod 4 mul 'fx0 let off 32 div 6 mul 'fy0 let gch 128 lt (4) (8) if 'gw let
  0 (dup 5 lt) ('dy let
-   0 (dup gw lt) ('dx let fy0 dy plus 4 mul fx0 dx plus 32 div plus 'FONT nth must 31 fx0 dx plus 32 mod sub shr 1 band
+   0 (dup gw lt) ('dx let FONT fy0 dy plus 4 mul fx0 dx plus 32 div plus get must 31 fx0 dx plus 32 mod sub shr 1 band
      (gx dx plus gy dy plus gc _px) () if dx 1 plus) while drop
    dy 1 plus) while drop) '_glyph let
 -- _print: (bytes x y c coords -- endx).  Draws text from x, y; \n starts a line.
@@ -1363,7 +1363,7 @@ DPAL-B 16 plus 'TPAL-B let  TPAL-B 48 plus 'TSIDE-B let
 ('pco let 'pcc let 'py let 'px let 'pb let pb len 'pn let _cam 'ky let 'kx let
  px py 0 0
  (dup pn lt)
- ('pk9 let 'ph let 'cy let 'cx let pk9 'pb nth must 'ch let
+ ('pk9 let 'ph let 'cy let 'cx let pb pk9 get must 'ch let
   {(ch 10 eq) (px cy 6 plus 6)
   (ch 13 eq) (px cy ph)
   (ch 9 eq) (cx 16 plus cx 16 mod sub cy ph)
@@ -1515,7 +1515,7 @@ DPAL-B 16 plus 'TPAL-B let  TPAL-B 48 plus 'TSIDE-B let
    _snew 'r let nf r _ret1)}
   {'name "ord" 'body ('nn let 'nf let nf nn 0 _arg 'sv let
    sv _isstr (sv _sbytes) ([]) if 'sb let nf nn 1 _has (nf nn 1 _ia) (1) if 'i let nf nn 2 _has (nf nn 2 _ia) (1) if 'n let
-   SP-I nf mset 0 (dup n lt) ('k let i k plus 'p let p 1 ge p sb len le and (p 1 sub 'sb nth must _inum vpush) () if k 1 plus) while drop
+   SP-I nf mset 0 (dup n lt) ('k let i k plus 'p let p 1 ge p sb len le and (sb p 1 sub get must _inum vpush) () if k 1 plus) while drop
    0 n range (i plus 'p let p 1 ge p sb len le and) filter len)}
   {'name "printh" 'body ('nn let 'nf let nf nn 0 _arg _p8str "\n" cat stdout-write nf 0 _ret0)}
   {'name "sfx" 'body ('nn let 'nf let nf 0 _ret0)}
@@ -1753,10 +1753,10 @@ IS-TIC (UNSUPPORTED-TIC) (UNSUPPORTED-P8) if 'UNSUPPORTED let
  cx 2 div 'ck let cx 1 band (MRET-I mget ck plus) (ck) if 'cn let
  SP-I mget cn sub 1 sub 'cf let cf mget 'fv let
  fv 7 band 6 eq (
-   fv 6 sub 8 div 1 sub 'bid let cf cn bid 'BUILTINS nth must apply 'bn2 let cf bn2 cr _results) (
+   fv 6 sub 8 div 1 sub 'bid let cf cn BUILTINS bid get must apply 'bn2 let cf bn2 cr _results) (
  fv 7 band 5 eq (
    fv 5 sub 8 div 'fpay let fpay PROTO-SPAN mod 'fa let fpay PROTO-SPAN div 'fcl let
-   fa 'code nth must 'np let fa 1 plus 'code nth must 'nl let
+   code fa get must 'np let code fa 1 plus get must 'nl let
    CSP-I mget 'cp let cp CS-B CS-W CS-MAX mul plus ge ("stack overflow: more than 1000 nested calls" _rfail) () if
    PC-I mget 'rpc let BASE-I mget 'rbase let FTOP-I mget 'rftop let CLOS-I mget 'rcl let
    cp rpc mset cp 1 plus rbase mset cp 2 plus rftop mset cp 3 plus cf mset cp 4 plus cr 1 plus mset cp 5 plus rcl mset
@@ -1776,12 +1776,12 @@ IS-TIC (UNSUPPORTED-TIC) (UNSUPPORTED-P8) if 'UNSUPPORTED let
    PC-I rpc mset BASE-I rbase mset FTOP-I rftop mset CLOS-I rcl mset) if) '_ret let
 
 -- CLOSURE: arg is the header's offset; one descriptor per outer local follows.
-('cl let PC-I mget 'cpc let cpc cl plus 'fa let fa 2 plus 'code nth must 'nu let
+('cl let PC-I mget 'cpc let cpc cl plus 'fa let code fa 2 plus get must 'nu let
  nu 0 eq (fa) (
    CLOSN-I mget 1 plus 'cid let cid MAX-CLOS gt ("more than 1000000 closures made" _rfail) () if CLOSN-I cid mset
    UI-I 0 mset
    (UI-I mget nu lt)
-   (UI-I mget 'ui let cpc ui 3 mul plus 'dp let dp 'code nth must 'dop let dp 1 plus 'code nth must 'darg let
+   (UI-I mget 'ui let cpc ui 3 mul plus 'dp let code dp get must 'dop let code dp 1 plus get must 'darg let
     dop O-CAPTL eq (BASE-I mget darg plus 'dsl let dsl mget) (CLOS-I mget 'pcl let pcl darg _upkey hget) if 'cell let
     cid ui _upkey cell hset UI-I ui 1 plus mset) while
    PC-I cpc nu 3 mul plus mset
@@ -1881,28 +1881,28 @@ IS-TIC (UNSUPPORTED-TIC) (UNSUPPORTED-P8) if 'UNSUPPORTED let
 OPTAB len OPS len eq () ("lua: expected one OPTAB handler for each name in OPS, got " OPTAB len int-str cat " handlers and " cat OPS len int-str cat " names; add or remove an entry so both match" cat fail) if
 
 (PC-I mget 'pc let
- pc 'code nth must 'op let pc 1 plus 'code nth must 'arg let
+ code pc get must 'op let code pc 1 plus get must 'arg let
  PC-I pc 3 plus mset
  STEPS-I mget 'ns let ns MAX-STEPS ge ("ran more than 20000000 instructions" _rfail) () if
  STEPS-I ns 1 plus mset
- arg op 'OPTAB nth must apply) 'step let
+ arg OPTAB op get must apply) 'step let
 
 MAIN-NL STK-N gt ("lua: the main chunk needs more than 16384 local slots" fail) () if
 CART 'gfx at 'CGFX let
 CART 'map at 'CMAP let
 CART 'flags at 'CFLAGS let
 0 SCREEN-B SCREEN-N plus range (drop 0) each CGFX cat CMAP cat CFLAGS cat [16] 1 16 range cat cat TPAL cat 0 272 range (drop 0) each cat
- 0 16 range swap ('i let SPAL-B i plus i set must) fold
- BASE-I STK-B set must FTOP-I STK-B MAIN-NL plus set must SP-I STK-B MAIN-NL plus set must
- CSP-I CS-B set must RUN-I 1 set must TABN-I GLOBALS set must
- COLOR-I 6 set must CLIPX1-I 128 set must CLIPY1-I 128 set must
+ 0 16 range swap ('i let i SPAL-B i plus put must) fold
+ STK-B BASE-I put must STK-B MAIN-NL plus FTOP-I put must STK-B MAIN-NL plus SP-I put must
+ CS-B CSP-I put must 1 RUN-I put must GLOBALS TABN-I put must
+ 6 COLOR-I put must 128 CLIPX1-I put must 128 CLIPY1-I put must
 -- _gkey: (name -- key).  The heap key of a global: GLOBALS' entry for that string, as _hkey makes it.
 -- _bval: (id -- v).  A builtin's value.
 ([0] GLOBALS _t3 cat [3] cat swap cat) '_gkey let
 (8 mul 6 plus) '_bval let
 BUILTIN-NAMES dict ('b let b 'name at _gkey b 'id at _bval insert) fold
- 0 API len range swap ('i let i 'API nth must 'name at _gkey i 8 plus _bval insert) fold
- 0 UNSUPPORTED len range swap ('i let i 'UNSUPPORTED nth must _gkey i API len 8 plus plus _bval insert) fold
+ 0 API len range swap ('i let API i get must 'name at _gkey i 8 plus _bval insert) fold
+ 0 UNSUPPORTED len range swap ('i let UNSUPPORTED i get must _gkey i API len 8 plus plus _bval insert) fold
  -- print writes to stdout in a .lua program and to the screen in a cart.
  IS-CART IS-TIC or () ("print" _gkey 1 _bval insert) if
 dict 0 tix len range (_tk 'k let k T-NAME eq k T-STR eq or) filter swap ('t let t _ikey t _tbytes insert) fold

@@ -16,7 +16,7 @@
     while
     'm let 'k let
     m peek must k plus 'c let
-    n c set must
+    c n put must
     c blen gt (n c) (best blen) if
     n 1 plus
   ) while

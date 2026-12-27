@@ -79,13 +79,12 @@ args 2 long {'ok (1 at) 'no (drop "kv.snap")} case 'SNAP let
    'no ('re let re SNAP is-missing (0) ("cannot read snapshot " re cat fail) if)
    'ok ('sr let
         sr len 'sn let
-        sn 0 gt (sn 1 sub 'sr nth must 10 eq not) (0) if (
+        sn 0 gt (sr sn 1 sub get must 10 eq not) (0) if (
           "refusing to load corrupt snapshot " SNAP cat " -- the last line has no newline" cat fail) () if
-        -- The loop reads the text by index with nth, since a lookup of sr would
-        -- copy all of it. stack: store, its size, the index of the next line, its number
+        -- stack: store, its size, the index of the next line, its number
         0 0 1 (over sn lt) ('ln let 'p let
-          p (dup 'sr nth must 10 eq not) (1 plus) while 'e let
-          p e range ('i let i 'sr nth must) each ln load-line
+          p (dup sr swap get must 10 eq not) (1 plus) while 'e let
+          p e range ('i let sr i get must) each ln load-line
           e 1 plus ln 1 plus) while
         drop drop)
  } case) 'load-snapshot let

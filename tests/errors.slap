@@ -102,7 +102,7 @@ nonexistent_word_xyz
 5 int-str
 
 -- EXPECT: index 5 out of bounds
-[1 2 3] 5 99 set must
+[1 2 3] 99 5 put must
 
 -- EXPECT: 'mutate' takes 'a copy 'box tag ['b sealed 'a copy] ['b sealed 'c copy] fn
 -- EXPECT: but the stack has only 1 value: int
@@ -569,10 +569,10 @@ nonexistent_word_xyz
 -- get on tuple (seq is list-only)
 (1 2 3) 0 get
 
--- EXPECT: 'set' takes 'b copy 'list tag int 'b copy
+-- EXPECT: 'put' takes 'b copy 'list tag 'b copy int
 -- EXPECT: but the stack has ['a rest] ['a rest int int int] fn int int
--- set on tuple
-(1 2 3) 0 99 set
+-- put on tuple
+(1 2 3) 99 0 put
 
 -- EXPECT: 'lt' takes int int
 -- EXPECT: sym is not int.
@@ -646,10 +646,10 @@ dict "a" 1 insert (drop 0) each drop
 -- into record would smuggle box past linearity
 {'b 0} 42 box 'b into drop
 
--- EXPECT: 'set' takes 'a copy 'list tag int 'a copy
+-- EXPECT: 'put' takes 'a copy 'list tag 'a copy int
 -- EXPECT: int 'box tag is a box: it cannot be copied
--- set would place box into list slot
-[1 2 3] 0 42 box set drop
+-- put would place box into list slot
+[1 2 3] 42 box 0 put drop
 
 -- EXPECT: 'if' takes 'a rest int
 -- EXPECT: str is not int.
@@ -1160,8 +1160,8 @@ dict "k" {'a 1} insert dict-entries nip ('value at) each 0 get must 'zzz at
 
 -- EXPECT: TYPE ERROR
 -- EXPECT: one record has 'a and the other has not.
--- nth of a bound list whose elements lack the key
-[{'b 1}] 'nl let 0 'nl nth must 'a at
+-- get of a bound list whose elements lack the key
+[{'b 1}] 'nl let nl 0 get must 'a at
 
 -- EXPECT: TYPE ERROR
 -- EXPECT: one record has 'a and the other has not.
@@ -1190,8 +1190,8 @@ dict "k" {'a 1} insert dict-entries nip ('value at) each 0 get must 'zzz at
 
 -- EXPECT: TYPE ERROR
 -- EXPECT: one record has 'a and the other has not.
--- the list set gives keeps its records' keys
-[{'b 1}] 0 {'b 1} set must {'a 1} push first 'a at
+-- the list put gives keeps its records' keys
+[{'b 1}] {'b 1} 0 put must {'a 1} push first 'a at
 
 -- EXPECT: TYPE ERROR
 -- EXPECT: a type the signature leaves open is dict "b" int insert rec here.
@@ -1679,14 +1679,9 @@ d "k" of must 1 eq assert
 42 box ok {'ok (free 1) 'no (drop 2)} case 1 eq assert
 "done-box" fail
 
--- EXPECT: nth takes an int index: str is not int.
-[1 2] 'xs let
-"a" 'xs nth must print
-
 -- EXPECT: the clause for 'no gets its payload
--- nth's 'no payload is (), as get's is
-[1 2] 'xs let
-7 'xs nth {'ok (print) 'no (1 plus print)} case
+-- get's 'no payload is ()
+[1 2] 7 get {'ok (print) 'no (1 plus print)} case
 
 -- EXPECT: declared
 -- a declared word's definition takes the declared signature, not a second one
@@ -1909,14 +1904,6 @@ dict len
 -- the empty list is [], not a word
 list
 
--- EXPECT: nth needs the list's name written right before it
-[1 2] 'xs let
-'xs 1 nth must print
-
--- EXPECT: nth needs the list's name written right before it
-[1 2] 'xs let
-'xs 'k let 1 k nth must print
-
 -- EXPECT: int is not float
 1 2 fsub print
 
@@ -1933,9 +1920,6 @@ list
 [1.5 2.5] sort print
 
 -- ===== Messages read in one direction, with one name per variable =====
-
--- EXPECT: nth reads a list, but 'xs is not one: int is not a list.
-5 'xs let 1 'xs nth must print
 
 -- EXPECT: a [...] or {...} literal starts from an empty stack
 -- EXPECT: 'drop' takes 'a copy
@@ -2069,7 +2053,7 @@ g print
 
 -- one int past 255 makes the whole string a list of ints, which must fit too
 -- EXPECT: a list of 134217729 numbers is past the limit of 134217728
-0 27 range "a" (drop dup cat) fold 97 push 5 300 set must len print
+0 27 range "a" (drop dup cat) fold 97 push 300 5 put must len print
 
 -- a string of 128 MiB takes 1 GiB as ints, the most a list holds
 -- EXPECT: a list of 134217729 numbers is past the limit of 134217728

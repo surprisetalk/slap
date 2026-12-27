@@ -17,7 +17,7 @@ IS-CART FRAMES 0 eq and () ("lua-sdl: give a .p8 cart and no frame count" fail) 
 ('c let c 16 shr 299 mul c 8 shr 255 band 587 mul plus c 255 band 114 mul plus) each 'LUM let
 LUM ('l let LUM 16 take-n (l lt) filter len 4 mul 16 div 3 min) each 'SHADE let
 -- lua-shades: the shade of each of the 16 screen colours, through the screen palette.
-(((dup SPAL-B drop-n 16 take-n) dip) dip rot ('c let c 15 band c 128 band 0 eq (0) (16) if plus 'SHADE nth must) each) 'lua-shades let
+(((dup SPAL-B drop-n 16 take-n) dip) dip rot ('c let c 15 band c 128 band 0 eq (0) (16) if plus SHADE swap get must) each) 'lua-shades let
 
 -- The view on top of the stack: the last frame's screen, its shades and the canvas size.
 lua-screen 'scr0 let lua-shades 'sh0 let {'screen scr0 'shades sh0 'w 640 'h 480}
@@ -40,7 +40,7 @@ lua-screen 'scr0 let lua-shades 'sh0 let {'screen scr0 'shades sh0 'w 640 'h 480
  v 'screen at 'px let v 'shades at 'sh let
  0 clear
  0 (dup 128 lt) ('y let
-   0 (dup 128 lt) ('x0 let y 128 mul x0 plus 'px nth must 'sh nth must 'c let
-     x0 (dup 128 lt (y 128 mul over plus 'px nth must 'sh nth must c eq) (0) if) (1 plus) while 'x1 let
+   0 (dup 128 lt) ('x0 let sh px y 128 mul x0 plus get must get must 'c let
+     x0 (dup 128 lt (y 128 mul over plus px swap get must sh swap get must c eq) (0) if) (1 plus) while 'x1 let
      ox x0 s mul plus oy y s mul plus x1 x0 sub s mul s c fill-rect x1) while drop
    y 1 plus) while drop) show

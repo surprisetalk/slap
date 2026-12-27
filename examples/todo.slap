@@ -69,7 +69,7 @@ RAW "items" (ok) jd-list jd-field jd-run must 'ITEMS let
 ('flag let 'i let
  ITEMS i get must
  {'obj ((dup 'key at "done" eq (flag 'bool tag 'value into) () if) each 'obj tag) '_ ()} case 'it let
- ITEMS i it set must) 'set-done let
+ ITEMS it i put must) 'set-done let
 
 {(CMD "list" eq) (REST len 0 eq not ("todo: list takes no argument" fail) () if ITEMS)
 (CMD "add" eq) (
@@ -100,7 +100,7 @@ TEXTS2 len 0 eq (
 ) (
   0 TEXTS2 len range ('i let
     i 1 plus int-str ". " cat
-    i 'DONES2 nth must ("[x] ") ("[ ] ") if cat
-    i 'TEXTS2 nth must cat say
+    DONES2 i get must ("[x] ") ("[ ] ") if cat
+    TEXTS2 i get must cat say
   i) each drop
 ) if

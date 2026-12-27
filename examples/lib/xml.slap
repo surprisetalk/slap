@@ -67,7 +67,7 @@
 
 -- ========== Parser ==========
 -- _xml-parse binds the source as '_xin and every step reads it by index with
--- `nth`, so no token copies the input and nothing recurses per byte. A step's
+-- `get`, so no token copies the input and nothing recurses per byte. A step's
 -- state is `i ok`, or `msg no` from the first failure; `then` and `pthen`
 -- carry a failure past the steps after it.
 
@@ -80,14 +80,14 @@
 ('xs let
   [8364 129 8218 402 8222 8230 8224 8225 710 8240 352 8249 338 141 381 143
    144 8216 8217 8220 8221 8226 8211 8212 732 8482 353 8250 339 157 382 376] 'xt let
-  xs 3 take-n [239 187 191] eq (3) (0) if (dup 'xs nth {'ok (_x-ws?) 'no (drop 0)} case) (1 plus) while 'xo let
-  xs xo drop-n 5 take-n "<?xml" eq  xo 5 plus 'xs nth {'ok (_x-ws?) 'no (drop 0)} case and (
+  xs 3 take-n [239 187 191] eq (3) (0) if (dup xs swap get {'ok (_x-ws?) 'no (drop 0)} case) (1 plus) while 'xo let
+  xs xo drop-n 5 take-n "<?xml" eq  xs xo 5 plus get {'ok (_x-ws?) 'no (drop 0)} case and (
     xs "?>" str-find {'ok ('xe let xs xe take-n lower) 'no (drop "")} case 'xh let
     xh "iso-8859-1" str-find {'ok (drop 1) 'no (drop 0)} case
     xh "latin1" str-find {'ok (drop 1) 'no (drop 0)} case or
     xh "windows-1252" str-find {'ok (drop 1) 'no (drop 0)} case or
     (xs xo drop-n xs xo take-n ('xb let xb 128 lt (xb push) (
-       xb 160 lt (xb 128 sub 'xt nth must) (xb) if 'xc let
+       xb 160 lt (xt xb 128 sub get must) (xb) if 'xc let
        xc 2048 lt (xc 6 shr 192 bor push) (xc 12 shr 224 bor push xc 6 shr 63 band 128 bor push) if
        xc 63 band 128 bor push) if) fold) (xs) if
   ) (xs) if) '_x-1252 let
@@ -96,7 +96,7 @@
 -- input it binds as '_xin by name, not a caller's.
 (_x-1252 '_xin let
   -- _xc: (i -- c).  The byte at i, or -1 past the end.
-  ('_xin nth {'ok () 'no (drop -1)} case) '_xc let
+  (_xin swap get {'ok () 'no (drop -1)} case) '_xc let
 
   -- _xpos: (msg i -- msg').  Appends " at byte i".  _xhere: (msg i -- msg').  Also appends the byte found there.
   (int-str " at byte " swap cat cat) '_xpos let
@@ -108,7 +108,7 @@
 
   -- _xat: (i lit -- bool).  Does lit start at i?
   ('xl let 'xi let
-   0 (dup xl len lt (dup dup xi plus _xc swap 'xl nth must eq) (0) if) (1 plus) while
+   0 (dup xl len lt (dup dup xi plus _xc swap xl swap get must eq) (0) if) (1 plus) while
    xl len eq) '_xat let
 
   -- _xpast: (i lit -- st).  The index just past the next lit at or after i.
@@ -122,7 +122,7 @@
   -- _xname: (i -- name st)
   ('xni let xni _xc 'xc0 let
    xc0 _x-name-start? not ([] "xml: expected a name" xni _xhere no) (
-     xni (dup '_xin nth {'ok ('_x-nc nth {'ok () 'no (drop 0)} case) 'no (drop 0)} case) (1 plus) while 'xne let xni xne _xslice xne ok) if) '_xname let
+     xni (dup _xin swap get {'ok (_x-nc swap get {'ok () 'no (drop 0)} case) 'no (drop 0)} case) (1 plus) while 'xne let xni xne _xslice xne ok) if) '_xname let
 
   -- _xentity: (i -- bytes st).  i is just past '&'.  A body past 32 bytes is unterminated.
   ('xei let
@@ -249,14 +249,14 @@
 
 -- _x-trim: (s -- s').  Drops leading and trailing whitespace.
 ('xs let
- 0 (dup 'xs nth {'ok (_x-ws?) 'no (drop 0)} case) (1 plus) while 'xa let
- xs len (dup 0 gt (dup 1 sub 'xs nth {'ok (_x-ws?) 'no (drop 0)} case) (0) if) (1 sub) while 'xz let
+ 0 (dup xs swap get {'ok (_x-ws?) 'no (drop 0)} case) (1 plus) while 'xa let
+ xs len (dup 0 gt (dup 1 sub xs swap get {'ok (_x-ws?) 'no (drop 0)} case) (0) if) (1 sub) while 'xz let
  xs xz take-n xa drop-n) '_x-trim let
 
 -- _x-find-attr: (attrs name -- value ok | none).
 ('xfn let 'xfa let
  xfa ('name at) each xfn index-of
- {'ok ('xfk let xfk 'xfa nth must 'value at ok) 'no (drop none)} case) '_x-find-attr let
+ {'ok ('xfk let xfa xfk get must 'value at ok) 'no (drop none)} case) '_x-find-attr let
 
 -- _x-elems: (children keep -- elements).  The element children whose name keep
 -- accepts: (name -- bool).
