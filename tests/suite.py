@@ -843,6 +843,23 @@ def uxn_sdl():
             "tf 1 eq (65 type!) () if tf 2 eq (122 key-down) () if",
             "q0",
         ),
+        # a click and two keys inside one slow Screen vector all arrive, in order: the Mouse vector prints
+        # its state, the Controller vector its button and key
+        (
+            "burst",
+            "a0 01 1a 80 80 37 a0 01 13 80 90 37 a0 01 25 80 20 37 00 80 96 16 80 18 17 00"
+            " 80 82 16 80 18 17 80 83 16 80 18 17 00 a0 80 00 a0 00 01 39 26 1d 20 ff f7 22 00",
+            "tf 1 eq (1 click! 0 click! 65 type! 66 type! 122 key-down 122 key-up) () if",
+            "\x01\x00\x00A\x00B\x01\x00\x00\x00",
+        ),
+        # moves that wait join into one, but never into a click: the Mouse vector prints x and its state
+        (
+            "drag",
+            "a0 01 0d 80 90 37 a0 01 20 80 20 37 00 80 93 16 80 30 18 80 18 17 80 96 16 80 30 18 80 18 17 00"
+            " a0 80 00 a0 00 01 39 26 1d 20 ff f7 22 00",
+            "tf 1 eq (2 0 move! 4 0 move! 6 0 move! 1 click! 8 0 move! 10 0 move!) () if",
+            "303151",
+        ),
         # a line with no newline still shows
         ("console", "80 68 80 18 17 80 69 80 18 17 00", "", "hi"),
     ]
@@ -1112,7 +1129,7 @@ def steps(slow):
                 lambda out: out == "250000\n250000\n950000\n950000\n",
             ),
             "a byte order mark is named": (
-                "out=$(printf '1 print\\n\\xef\\xbb\\xbf2 print\\n' | ./slap 2>&1); test $? -eq 1 && grep -qF 'received a byte order mark' <<<\"$out\"",
+                "out=$(printf '1 print\\xef\\xbb\\xbf2 print\\n' | ./slap 2>&1); test $? -eq 1 && grep -qF 'received a byte order mark' <<<\"$out\"",
                 None,
             ),
             "a 3 MB string literal is one value": (

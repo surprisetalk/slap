@@ -4,13 +4,15 @@
 --
 --   cat examples/uxn.slap examples/uxn-sdl.slap | ./slap-sdl game.rom
 
--- Ten cells after the machine's own state: the canvas size, a redraw-all flag
--- that a resize sets, the rectangle render draws, whether the Controller and the
--- Mouse vector wait for an unfinished one, and the key the Controller vector gets.
-0 push 0 push 0 push 0 push 0 push 0 push 0 push 0 push 0 push 0 push
+-- Fourteen cells after the machine's own state: the canvas size, a redraw-all flag
+-- that a resize sets, the rectangle render draws, the buttons, mouse position and
+-- mouse state now, where the event queue's head and tail are, counted from Q-B, and
+-- whether the event at its tail is a mouse move.
+14 (0 push) repeat
 STATE-N 'CW-I let  STATE-N 1 plus 'CH-I let  STATE-N 2 plus 'FULL-I let
 STATE-N 3 plus 'RX0-I let  STATE-N 4 plus 'RY0-I let  STATE-N 5 plus 'RX1-I let  STATE-N 6 plus 'RY1-I let
-STATE-N 7 plus 'KEYW-I let  STATE-N 8 plus 'MOUSEW-I let  STATE-N 9 plus 'KEYC-I let
+STATE-N 7 plus 'BTN-I let  STATE-N 8 plus 'MX-I let  STATE-N 9 plus 'MY-I let  STATE-N 10 plus 'MS-I let
+STATE-N 11 plus 'QH-I let  STATE-N 12 plus 'QT-I let  STATE-N 13 plus 'MOVE-I let  STATE-N 14 plus 'Q-B let
 
 -- machine -- machine ox oy dw dh: the aspect-preserving fit of the screen in the canvas
 (CW-I cell 'cw let CH-I cell 'ch let
@@ -29,25 +31,30 @@ STATE-N 7 plus 'KEYW-I let  STATE-N 8 plus 'MOUSEW-I let  STATE-N 9 plus 'KEYC-I
 [1073741906 1073741905 1073741904 1073741903 122 120 1073742049 13] 'KEY-SDL let
 [16         32          64          128         1   2   4          8] 'KEY-BIT let
 
--- NOTE: An event that comes while a vector is unfinished sets its ports, and its vector runs once at
--- the next tick that finds no vector running. Alternative: a queue of events. It also keeps each key and
--- click of a burst during a slow vector, where this keeps the last, but costs a ring of cells.
--- control! and mouse!: (machine -- machine).  Run the Controller or Mouse vector now, or mark it to run later.
--- Controller/key holds the typed byte from the vector's start to its end, so one that waits stays in KEYC-I.
-(RUN-I cell 0 eq (
-   KEYC-I cell 'kc let KEYC-I 0 cell!  KEYW-I 0 cell!  131 kc dev!  128 dev2 60000 run-at
-   RUN-I cell 0 eq (131 0 dev!) () if) (KEYW-I 1 cell!) if) 'control! let
-(RUN-I cell 0 eq (MOUSEW-I 0 cell!  144 dev2 60000 run-at) (MOUSEW-I 1 cell!) if) 'mouse! let
--- type!: (machine c -- machine).  One typed byte reaches Controller/key.
-('c let KEYC-I c cell!  control!) 'type! let
+-- NOTE: An event that comes while a vector is unfinished waits in a queue, since a Varvara vector runs to
+-- its end. Alternative: keep only the newest state. It needs no queue, but a click or a tap inside one slow
+-- vector vanishes.
+-- An event is six cells at the machine's end: its vector's port, then Controller/button and key, then Mouse/x, y and state.
+-- deliver: (machine -- machine).  Runs the waiting events' vectors in order, until one is unfinished.
+((RUN-I cell 'r let QH-I cell 'h let QT-I cell 'n let r 0 eq h n lt and) (
+   QH-I cell 'h let QH-I h 6 plus cell!  Q-B h plus 'e let
+   e cell 'port let e 1 plus cell 'b let e 2 plus cell 'c let e 3 plus cell 'x let e 4 plus cell 'y let e 5 plus cell 's let
+   130 b dev!  131 c dev!  146 x dev2!  148 y dev2!  150 s dev!
+   port dev2 60000 run-at  RUN-I cell 0 eq (131 0 dev!) () if) while
+ QT-I cell 'n let QH-I cell n eq (n (pop must drop) repeat  QH-I 0 cell!  QT-I 0 cell!) () if) 'deliver let
+-- input!: (machine port c -- machine).  One event for the vector at port, with the byte c in Controller/key.
+('c let 'port let BTN-I cell 'b let MX-I cell 'x let MY-I cell 'y let MS-I cell 's let
+ port push b push c push x push y push s push  QT-I cell 'n let QT-I n 6 plus cell!  MOVE-I 0 cell!  deliver) 'input! let
+-- type!: (machine c -- machine).  One typed byte.  click!: (machine s -- machine).  The mouse state becomes s.
+('c let 128 c input!) 'type! let
+('s let MS-I s cell!  144 0 input!) 'click! let
 
--- NOTE: Keydown types only control keys (backspace, tab, escape); 'text brings the rest with shift and
+-- NOTE: Keydown types only control keys (backspace, tab, enter, escape); 'text brings the rest with shift and
 -- layout applied. Alternative: also type letters held with ctrl, which send no 'text; it needs a cell
 -- that tracks ctrl.
 ('k let KEY-SDL k index-of {
    'ok ('i let i 'KEY-BIT nth must 'bit let
-        130 dev 'b let 130 b bit bor dev!
-        control!
+        BTN-I cell 'b let BTN-I b bit bor cell!  128 0 input!
         k 13 eq (13 type!) () if)
    'no (drop k 0 gt k 32 lt k 127 eq or and (k type!) () if)
  } case) 'key-down let
@@ -56,27 +63,26 @@ STATE-N 7 plus 'KEYW-I let  STATE-N 8 plus 'MOUSEW-I let  STATE-N 9 plus 'KEYC-I
 ('s let s len 1 eq (s 0 get must type!) () if) 'text on
 ('k let KEY-SDL k index-of {
    'ok ('i let i 'KEY-BIT nth must 'bit let
-        130 dev 'b let 130 b bit bnot band 255 band dev!
-        control!)
+        BTN-I cell 'b let BTN-I b bit bnot band cell!  128 0 input!)
    'no (drop)
- } case) 'keyup on
+ } case) 'key-up let
+(key-up) 'keyup on
 
+-- A move that follows a waiting move replaces it, so moves never pile up behind a slow vector.
 ('y let 'x let fit 'dh let 'dw let 'oy let 'ox let
-  146 x ox dw SCR-W unmap dev2!  148 y oy dh SCR-H unmap dev2!
-  mouse!) 'mousemove on
-('y let 'x let
-  150 1 dev!  mouse!) 'mousedown on
-('y let 'x let
-  150 0 dev!  mouse!) 'mouseup on
+  x ox dw SCR-W unmap 'mox let MX-I mox cell!  y oy dh SCR-H unmap 'moy let MY-I moy cell!
+  QH-I cell 'h let QT-I cell 'n let MOVE-I cell 'mv let Q-B n plus 'end let
+  h n lt mv and (end 3 sub mox cell!  end 2 sub moy cell!) (144 0 input!  MOVE-I 1 cell!) if) 'move! let
+(move!) 'mousemove on
+(drop drop 1 click!) 'mousedown on
+(drop drop 0 click!) 'mouseup on
 
 -- The render body only ever sees a copy of the machine and cannot clear the dirty
 -- box. So each tick hands the box to render and empties it for the next, and
 -- what a key or the mouse draws between ticks is in it. A vector that ran out of
 -- steps goes on before the Screen vector starts again.
 (drop
-  60000 run-more  RUN-I cell 0 eq (131 0 dev!) () if
-  KEYW-I cell (control!) () if
-  MOUSEW-I cell (mouse!) () if
+  60000 run-more  RUN-I cell 0 eq (131 0 dev!) () if  deliver
   RUN-I cell 0 eq (32 dev2 60000 run-at) () if
   FULL-I cell 0 neq (
     DX0-I 0 cell!  DY0-I 0 cell!  DX1-I SCR-W 1 sub cell!  DY1-I SCR-H 1 sub cell!
