@@ -1,80 +1,43 @@
 -- Langton's ant
 -- Run with: ./slap-sdl < examples/ant.slap
 
--- Model is a flat list: W, H, ax, ay, dir, steps, S, then W*H cells row by row.
--- A resize starts a new grid of canvas / S cells, with the ant at the center.
--- S is the smallest cell size from 4 that keeps the grid at 500000 cells or fewer.
--- Show copies the model onto the stack, so a larger grid overflows it.
-0 'I-W let
-1 'I-H let
-2 'I-AX let
-3 'I-AY let
-4 'I-DIR let
-5 'I-STEPS let
-6 'I-S let
-7 'B let
+-- The model is a record: a grid of w by h cells of S pixels, held row by row in 'cells (0 black, 1 white),
+-- and the ant's place, direction and step count.
+4 'S let
 
--- Draw s by s block at grid (gx, gy) with color c
+-- Draw the block at grid (gx, gy) with color c
+('c let S mul 'py let S mul 'px let px py S S c fill-rect) 'draw-block let
+
+-- One ant step: model -> model
 (
-  's let 'c let 'gy let 'gx let
-  gx s mul gy s mul s s c fill-rect
-) 'draw-block let
-
--- One ant step: grid on stack -> updated grid
-(
-  I-W peek must 'W let
-  I-H peek must 'H let
-  I-AX peek must 'ax let
-  I-AY peek must 'ay let
-  I-DIR peek must 'dir let
-  I-S peek must 'S let
-
-  -- read the cell at the ant position
-  ay W mul ax plus B plus 'i let
-  i peek must 'cell let
+  dup 'w at 'w let dup 'h at 'h let dup 'x at 'x let dup 'y at 'y let
+  y w mul x plus 'i let
+  dup 'cells at i get must 'cell let
 
   -- turn: black(0)->right, white(1)->left
-  cell 0 eq
-    (dir 1 plus 4 mod)
-    (dir 3 plus 4 mod)
-  if 'newdir let
+  dup 'dir at cell 0 eq (1) (3) if plus 4 mod 'dir let
 
-  -- flip cell and update grid
-  i 1 cell sub set must
-
-  -- draw flipped cell to canvas
-  ax ay 1 cell sub 0 eq (0) (3) if S draw-block
+  -- flip the cell, in the grid and on the canvas
+  (i 1 cell sub set must) 'cells edit
+  x y cell 0 eq (3) (0) if draw-block
 
   -- move forward
-  ax [0 1 0 -1] newdir get must plus W plus W mod 'nax let
-  ay [-1 0 1 0] newdir get must plus H plus H mod 'nay let
-
-  -- update state
-  I-AX nax set must I-AY nay set must I-DIR newdir set must
-  I-STEPS peek must 1 plus 'ns let
-  I-STEPS ns set must
+  x [0 1 0 -1] dir get must plus w plus w mod 'x into
+  y [-1 0 1 0] dir get must plus h plus h mod 'y into
+  dir 'dir into (inc) 'steps edit
 ) 'ant-step let
 
-[]
+-- (width height -- model).  An all-black grid for a canvas of that many pixels, with the ant at the center.
+('h let 'w let w S div 1 max 'gw let h S div 1 max 'gh let
+ {'w gw 'h gh 'x gw 2 div 'y gh 2 div 'dir 0 'steps 0 'cells [] gw gh mul (0 push) repeat}) 'new-model let
 
--- New all-0 grid at the new canvas size, as the canvas starts
-('h let 'w let drop
-  4 (dup 's let w s div 1 max h s div 1 max mul 500000 gt) (1 plus) while 'S let
-  w S div 1 max 'gw let
-  h S div 1 max 'gh let
-  [] gw push gh push gw 2 div push gh 2 div push 0 push 0 push S push
-  gw gh mul (0 push) repeat
-) 'resize on
+640 480 new-model
+
+-- A resize starts a new grid, as the canvas starts
+('h let 'w let drop w h new-model) 'resize on
 
 -- Step 40 times per tick
 (drop 40 (ant-step) repeat) 'tick on
 
 -- Render: draw ant marker
-(
-  'm let
-  I-AX 'm nth must 'ax let
-  I-AY 'm nth must 'ay let
-  I-STEPS 'm nth must 'steps let
-  I-S 'm nth must 'S let
-  ax ay steps 10 div 2 mod 1 plus S draw-block
-) show
+('m let m 'x at m 'y at m 'steps at 10 div 2 mod 1 plus draw-block) show

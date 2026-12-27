@@ -262,34 +262,33 @@ def headless_demo(files, ok, probe="", args=()):
     return check
 
 
-# raycast: each key sets only its own flag (state slots 3 to 8: forward, back, left, right,
-# turn left, turn right), the left arrow turns (slot 2), and two runs start facing different
-# directions.
+# raycast: each key sets only its own flag ('keys: forward, back, left, right, turn left, turn
+# right), the left arrow turns, and two runs start facing different directions.
 RAYCAST_KEYS = {
-    119: 3,
-    1073741906: 3,
-    115: 4,
-    1073741905: 4,
-    97: 5,
-    100: 6,
-    1073741904: 7,
-    1073741903: 8,
+    119: 0,
+    1073741906: 0,
+    115: 1,
+    1073741905: 1,
+    97: 2,
+    100: 3,
+    1073741904: 4,
+    1073741903: 5,
 }
-RAYCAST_FLAGS = " ".join(f"{i} peek must print" for i in range(3, 9))
+RAYCAST_FLAGS = " ".join(f"dup {i} at print" for i in range(6))
 RAYCAST_PROBE = (
-    "test-frame 0 eq (dup 'st at 2 peek must print drop) () if"
+    "test-frame 0 eq (dup 'ang at print) () if"
     + "".join(
-        f" test-frame {f} eq ({k} test-keydown dup 'st at {RAYCAST_FLAGS} drop {k} test-keyup) () if"
+        f" test-frame {f} eq ({k} test-keydown dup 'keys at {RAYCAST_FLAGS} drop {k} test-keyup) () if"
         for f, k in enumerate(RAYCAST_KEYS, 1)
     )
     + " test-frame 9 eq (1073741904 test-keydown) () if"
-    + " test-frame 10 eq (dup 'st at 2 peek must print drop 1073741904 test-keyup) () if"
+    + " test-frame 10 eq (dup 'ang at print 1073741904 test-keyup) () if"
 )
 
 
 def raycast_keys():
     want = [
-        ["1.0" if i == slot else "0.0" for i in range(3, 9)]
+        ["1.0" if i == slot else "0.0" for i in range(6)]
         for slot in RAYCAST_KEYS.values()
     ]
     starts = []
@@ -315,13 +314,13 @@ def raycast_keys():
 # on the next frame, a generation runs on every third tick, and a 1920x1080 canvas holds
 # 213x120 cells (slots 0 and 1).
 LIFE_PROBE = (
-    "test-frame 1 eq (10 10 test-mousedown 7 peek must print 6 peek must print) () if"
-    " test-frame 2 eq (7 peek must print 6 peek must print) () if"
-    " test-frame 3 eq (7 peek must print 10 10 test-mouseup) () if"
-    " test-frame 4 eq (7 peek must print 6 peek must print) () if"
-    " test-frame 11 eq (7 peek must print 6 peek must print 0 peek must print 1 peek must print) () if"
-    " test-frame 12 eq (7 peek must print) () if"
-    " test-frame 13 eq (7 peek must print) () if"
+    "test-frame 1 eq (10 10 test-mousedown dup 'drawn at print dup 'frame at print) () if"
+    " test-frame 2 eq (dup 'drawn at print dup 'frame at print) () if"
+    " test-frame 3 eq (dup 'drawn at print 10 10 test-mouseup) () if"
+    " test-frame 4 eq (dup 'drawn at print dup 'frame at print) () if"
+    " test-frame 11 eq (dup 'drawn at print dup 'frame at print dup 'w at print dup 'h at print) () if"
+    " test-frame 12 eq (dup 'drawn at print) () if"
+    " test-frame 13 eq (dup 'drawn at print) () if"
 )
 LIFE_OUT = "2 1 2 2 2 4 4 11 11 213 120 12 12".split()
 
