@@ -26,14 +26,21 @@ STATE-N 'CW-I let  STATE-N 1 plus 'CH-I let  STATE-N 2 plus 'FULL-I let
 [1073741906 1073741905 1073741904 1073741903 122 120 1073742049 13] 'KEY-SDL let
 [16         32          64          128         1   2   4          8] 'KEY-BIT let
 
+-- type!: (machine c -- machine).  One typed byte reaches Controller/key.
+('c let 131 c dev!  128 dev2 60000 run-at  131 0 dev!) 'type! let
+
+-- NOTE: Keydown types only control keys (backspace, tab, escape); 'text brings the rest with shift and
+-- layout applied. Alternative: also type letters held with ctrl, which send no 'text; it needs a cell
+-- that tracks ctrl.
 ('k let KEY-SDL k index-of {
    'ok ('i let i 'KEY-BIT nth must 'bit let
         130 dev 'b let 130 b bit bor dev!
         128 dev2 60000 run-at)
-   'no (drop k 0 gt (131 k 255 band dev!  128 dev2 60000 run-at  131 0 dev!) () if)
+   'no (drop k 0 gt k 32 lt k 127 eq or and (k type!) () if)
  } case) 'key-down let
 
 (key-down) 'keydown on
+('s let s len 1 eq (s 0 get must type!) () if) 'text on
 ('k let KEY-SDL k index-of {
    'ok ('i let i 'KEY-BIT nth must 'bit let
         130 dev 'b let 130 b bit bnot band 255 band dev!

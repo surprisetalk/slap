@@ -25,12 +25,14 @@ LINE (32 lt) filter len 0 gt (
 
 "127.0.0.1" PORT tcp-connect must
 LINE "\n" cat tcp-send must drop
+-- a KEYS reply holds at most kv-server's STORE-CAP, 1000000 bytes, and a few more
 [] (swap 4096 tcp-recv {'ok () 'no ("kv-client: read failed: " swap cat fail)} case 'ch let
       swap ch cat
       dup has-lf not
       ch len 0 gt and
-      over len 65536 lt and) () while
+      over len 1048576 lt and) () while
 'REPLY let
 tcp-close
 REPLY len 0 eq ("kv-client: server closed the connection without replying" fail) () if
+REPLY has-lf not ("kv-client: the reply was cut off before its newline, after " REPLY len int-str cat " bytes" cat fail) () if
 "/dev/stdout" REPLY write must drop

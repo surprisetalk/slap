@@ -146,6 +146,9 @@ lua-bytes 16 take-n "pico-8 cartridge" eq 'IS-CART let
    un 65536 mul uf plus 2147483648 plus 4294967295 band 2147483648 sub 'uv let
    ue uln [] T-NUM push uln push uv push) '_lnum let
 
+  -- _lascii: (c ln -- ).  A .p8 file holds pico8's glyphs as UTF-8, which reads as several wrong characters.
+  ('al let 127 gt IS-CART and ("a cart string holds a non-ASCII character; pico8's glyphs are not supported, write chr(n)" al _lfail) () if) '_lascii let
+
   -- _lstr: (i ln -- i' ln' rec).  i is at the quote.  As in Lua, a backslash
   -- before a newline keeps the newline, and \z skips the white space after it.
   ('qln let 'qi let qi _lc 'qq let
@@ -168,7 +171,7 @@ lua-bytes 16 take-n "pico-8 cartridge" eq 'IS-CART let
        qe _ldigit (0 qj 1 plus 10 3 _ldigits drop 'qn let 'qv let qv 255 gt ("escape \\" qv int-str cat " is past 255" cat qln _lfail) () if qv qn) (
          "unknown escape \\" [] qe push cat qln _lfail) if) if) if) if) if) if) if) if) if) if 'qk let 'qb let
        qb push qk ql 0) if) if) (
-     qc push qj 1 plus ql 0) if) if) if)
+     qc ql _lascii qc push qj 1 plus ql 0) if) if) if)
    while drop 'qend2 let 'qend let 'qbytes let
    qend qend2 [] T-STR push qln push qbytes len push qbytes cat) '_lstr let
 
@@ -185,7 +188,7 @@ lua-bytes 16 take-n "pico-8 cartridge" eq 'IS-CART let
    c _ldigit c 46 eq i 1 plus _lc _ldigit and or (i ln _lnum) (
    c 34 eq c 39 eq or (i ln _lstr) (
    c 91 eq (i _lopen) (-1) if 'sv let
-   sv 0 ge (i sv plus 2 plus ln sv _llong 'lb let [] T-STR push ln push lb len push lb cat) (
+   sv 0 ge (i sv plus 2 plus ln sv _llong 'lb let lb 0 (max) fold ln _lascii [] T-STR push ln push lb len push lb cat) (
    c 91 eq i 1 plus _lc 61 eq and ("expected [ after [= to start a long string" ln _lfail) (
      i ln _lsym) if) if) if) if) if) if) if) if) if
    'r let 'ln2 let 'i2 let r cat i2 ln2) while

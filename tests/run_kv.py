@@ -223,8 +223,30 @@ def protocol(port):
                 )
                 check("survives-failed-shutdown", client("ping") == "PONG\n")
                 os.chmod(snap, 0o644)
+
+            # a KEYS reply far past 64 KiB arrives whole
+            harness.kill(proc)
+            names = [f"key{i:06}" for i in range(10000)]
+            with open(snap, "w") as f:
+                f.writelines(f"{k}\tv\n" for k in names)
+            proc = harness.boot("kv", [str(port), snap], server_src, port)
+            many = client("keys")
+            check("many-keys", sorted(many[5:].split()) == names, f"{len(many)} bytes")
         finally:
             harness.kill(proc)
+
+        # a server that dies in the middle of a reply is an error, not a short answer
+        with socket.create_server(("127.0.0.1", 0)) as srv:
+            p = subprocess.Popen(["./slap", str(srv.getsockname()[1]), "get", "a"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            p.stdin.write(client_src)
+            p.stdin.close()
+            srv.settimeout(10)
+            conn, _ = srv.accept()
+            with conn:
+                conn.recv(4096)
+                conn.sendall(b"VALUE ab")
+            err = p.stderr.read()
+            check("cut-reply", p.wait(10) == 1 and "cut off before its newline, after 8 bytes" in err, err[-300:])
 
     print(f"kv: {count[0]} protocol checks passed")
 

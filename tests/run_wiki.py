@@ -69,6 +69,14 @@ def main():
             code, body = fetch(base + "/TestPage")
             check("re-post-updates", "rewritten" in body and "Hello" not in body)
 
+            # a browser drops the one newline after <textarea>, so the page's own first newline needs another
+            fetch(base + "/edit/TestPage", data=b"content=%0D%0Arewritten")
+            code, body = fetch(base + "/edit/TestPage")
+            check("edit-keeps-first-newline", "rows=20>\n\nrewritten</textarea>" in body, body[-300:])
+            # /index is the page list, so no page may take the name
+            code, body = fetch(base + "/edit/index", data=b"content=mine")
+            check("index-name-taken", code == 400 and not os.path.exists(os.path.join(pages, "index.txt")), f"(code {code})")
+
             code, body = fetch(base + "/index")
             check(
                 "index-lists", "/Home" in body and "/TestPage" in body, f"(code {code})"

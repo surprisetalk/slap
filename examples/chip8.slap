@@ -38,6 +38,10 @@
  la lblen plus 4096 gt ("chip8: the bytes to load pass the end of memory, address 4096" fail) () if
  0 (dup lblen lt) ('bi let la bi plus bi 'lbytes nth must set must bi 1 plus) while drop) 'load-at let
 
+-- bad-op: (pc op -- ).  Dies naming both in hex.
+('hn let [12 8 4 0] (hn swap shr 15 band "0123456789abcdef" swap get must) each) 'hex4 let
+(swap "chip8: unknown opcode 0x" rot hex4 cat " at address 0x" cat swap hex4 cat fail) 'bad-op let
+
 -- ===== one instruction =====
 
 (PC-I peek must 'pc let
@@ -64,7 +68,7 @@
      SP-I rsp set must
      STK-I rsp plus peek must 'ret let
      PC-I ret set must
-   ) ("chip8: unknown opcode" fail) if) if
+   ) (pc op bad-op) if) if
  ) (
  hi 1 eq ( PC-I nnn set must ) (
  hi 2 eq (
@@ -76,7 +80,7 @@
  ) (
  hi 3 eq ( vx nn eq (PC-I pc 4 plus set must) () if ) (
  hi 4 eq ( vx nn neq (PC-I pc 4 plus set must) () if ) (
- hi 5 eq ( n 0 eq (vx vy eq (PC-I pc 4 plus set must) () if) ("chip8: unknown opcode" fail) if ) (
+ hi 5 eq ( n 0 eq (vx vy eq (PC-I pc 4 plus set must) () if) (pc op bad-op) if ) (
  hi 6 eq ( V-I x plus nn set must ) (
  hi 7 eq ( V-I x plus vx nn plus 255 band set must ) (
  hi 8 eq (
@@ -104,9 +108,9 @@
    n 14 eq (
      V-I x plus vy 1 shl 255 band set must
      V-I 15 plus vy 7 shr 1 band set must
-   ) ("chip8: unknown opcode" fail) if) if) if) if) if) if) if) if) if
+   ) (pc op bad-op) if) if) if) if) if) if) if) if) if
  ) (
- hi 9 eq ( n 0 eq (vx vy neq (PC-I pc 4 plus set must) () if) ("chip8: unknown opcode" fail) if ) (
+ hi 9 eq ( n 0 eq (vx vy neq (PC-I pc 4 plus set must) () if) (pc op bad-op) if ) (
  hi 10 eq ( IDX-I nnn set must ) (
  hi 11 eq ( V-I peek must 'v0 let  PC-I nnn v0 plus set must ) (
  hi 12 eq ( V-I x plus 256 random nn band set must ) (
@@ -133,7 +137,7 @@
  hi 14 eq (
    KEY-I vx 15 band plus peek must 'pressed let
    nn 158 eq ( pressed 1 eq (PC-I pc 4 plus set must) () if ) (
-   nn 161 eq ( pressed 1 eq not (PC-I pc 4 plus set must) () if ) ("chip8: unknown opcode" fail) if) if
+   nn 161 eq ( pressed 1 eq not (PC-I pc 4 plus set must) () if ) (pc op bad-op) if) if
  ) (
  hi 15 eq (
    nn 7 eq ( DT-I peek must 'dtr let  V-I x plus dtr set must ) (
@@ -168,7 +172,7 @@
      is6 x plus 1 plus 4096 gt ("chip8: FX65 passes the end of memory, address 4096" fail) () if
      0 (dup x 1 plus lt) ('gi let is6 gi plus peek must 'mv let  V-I gi plus mv set must  gi 1 plus) while drop
      IDX-I is6 x plus 1 plus set must
-   ) ("chip8: unknown opcode" fail) if) if) if) if) if) if) if) if) if
+   ) (pc op bad-op) if) if) if) if) if) if) if) if) if
  ) () if) if) if) if) if) if) if) if) if) if) if) if) if) if) if) if
 ) 'cycle let
 

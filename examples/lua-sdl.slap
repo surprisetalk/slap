@@ -1,5 +1,5 @@
 -- lua-sdl.slap: the SDL shell for lua.slap's pico8 carts.  It runs a frame per
--- tick, feeds the arrow keys and z/x to btn, and draws the screen scaled to the
+-- tick, or per two ticks for a cart without _update60 (30 fps), feeds the arrow keys and z/x to btn, and draws the screen scaled to the
 -- largest whole-number fit in the window.
 --
 --   cat examples/lib/strings.slap examples/lua.slap examples/lua-sdl.slap | ./slap-sdl cart.p8
@@ -32,7 +32,7 @@ lua-screen 'scr0 let lua-shades 'sh0 let {'screen scr0 'shades sh0 'w 640 'h 480
 (1 key!) 'keydown on
 (0 key!) 'keyup on
 
-(drop 'v let lua-frame lua-screen 'scr let lua-shades 'sh let {'screen scr 'shades sh 'w v 'w at 'h v 'h at}) 'tick on
+('tf let 'v let "_update60" _gkey hget 0 eq tf 2 mod 1 eq and () (lua-frame) if lua-screen 'scr let lua-shades 'sh let {'screen scr 'shades sh 'w v 'w at 'h v 'h at}) 'tick on
 
 -- Each row draws as runs of one shade, scaled by the largest whole factor that fits.
 ('v let v 'w at v 'h at min 128 div 1 max 's let

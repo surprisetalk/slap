@@ -289,7 +289,7 @@
 -- ===== console: buffer a line, flush on LF or when the buffer is full =====
 (CON-N-I cell 'n let
  [] 0 (dup n lt) ('i let (CON-B i plus cell) dip swap push i 1 plus) while drop
- print
+ 'cb let "/dev/stdout" cb "\n" cat write must drop
  CON-N-I 0 cell!) 'con-flush let
 
 ('w let
@@ -360,8 +360,10 @@
     PC-I n cell! )                                                      -- 0d JCN
   ( popx 'q let PC-I cell push2d q jdst 'n let PC-I n cell! )           -- 0e JSR
   ( popx 'q let q pushxd )                                              -- 0f STH
-  ( pop1 'q let q mrdx pushx )                                          -- 10 LDZ
-  ( pop1 'q let popx 'v let q v mwrx )                                  -- 11 STZ
+  ( pop1 'q let M2-I cell
+      (q mrd 8 shl 'h let q 1 plus 255 band mrd h bor) (q mrd) if pushx ) -- 10 LDZ
+  ( pop1 'q let popx 'v let M2-I cell
+      (q v 8 shr mwr  q 1 plus 255 band v 255 band mwr) (q v mwr) if )  -- 11 STZ
   ( pop1 'q let PC-I cell q sign8 plus 65535 band mrdx pushx )          -- 12 LDR
   ( pop1 'q let popx 'v let PC-I cell q sign8 plus 65535 band v mwrx )  -- 13 STR
   ( pop2 'q let q mrdx pushx )                                          -- 14 LDA

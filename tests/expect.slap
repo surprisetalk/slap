@@ -1943,4 +1943,7 @@ dict "k" 1 insert dict "k" 2 insert eq not assert
 5 7 (1 plus) dd 7 eq assert 6 eq assert
 0 3 (1 plus) rr 3 eq assert
 
+-- an in-place body at the top level may bind a closure after an earlier body
+('n let (n plus)) 'adder-t let 0 (dup 3 lt) (dup adder-t 'add-t let 10 add-t apply over 10 plus eq assert 1 plus) while drop
+
 "All tests passed!" print

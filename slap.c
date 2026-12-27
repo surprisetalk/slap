@@ -1495,12 +1495,13 @@ static int ty_subst(int t, int v, int w) { return ty_copy(t, v, w, ++ty_stamp, 0
 /* The line where the body being checked first pushed a body as a value, or 0: from there its frame
    may be kept by a closure, so a let there may not bind a value that holds a body (ty_no_body). An
    in-place body (if, while, dip, pthen, case clauses) is part of the body around it; any other body
-   starts its own count (ty_taint_new). The top level's frame is never freed. */
+   starts its own count (ty_taint_new). The top level's frame is never freed, so an in-place body there
+   starts its own count too. */
 static int ty_taint, ty_taint_new;
 /* in: the stack a signature says the body takes, or 0 for any. lit: a [...] or {...} literal's code, which
    runs where it is written. */
 static int ty_body(Token *toks, int open, int close, int in, int lit) {
-    int own = ty_taint_new, taint = ty_taint; ty_taint_new = 0; if (own) ty_taint = 0;
+    int own = ty_taint_new || !ty_body_depth, taint = ty_taint; ty_taint_new = 0; if (own) ty_taint = 0;
     /* a literal's code starts on an empty stack; sym marks it for messages */
     if (lit) { in = ty_new(K_SNIL, 0, 0, 0); ty[in].sym = 1; }
     int saved = ty_cur, mark = tyb_n, floor = ty_runs_floor; ty_cur = in ? in : ty_svar(); in = ty_cur;
@@ -1827,9 +1828,10 @@ static void ty_range(Token *toks, int i, int end) {
                 break;
             }
             if (ty_builtin[w]) { ty_apply(ty_builtin[w], sym_name(w), line, 0); break; }
-            { int later = 0;
-              for (int j = i + 1; j + 1 < ty_tok_end && !later; j++) if (toks[j].tag == TOK_SYM && toks[j].as.sym == w && toks[j+1].tag == TOK_WORD && toks[j+1].as.sym == S_LET) later = toks[j].line;
-              if (later) ty_err(line, "unknown word '%s': it is defined later, on line %d. A word used before its definition needs `'%s [ins] [outs] effect` before its first use.", sym_name(w), later, sym_name(w));
+            { int later = 0, word = 0;
+              for (int j = i + 1; j + 1 < ty_tok_end && !later; j++) if (toks[j].tag == TOK_SYM && toks[j].as.sym == w && toks[j+1].tag == TOK_WORD && toks[j+1].as.sym == S_LET) later = toks[j].line, word = toks[j-1].tag == TOK_RPAREN || ty_word_is(&toks[j-1], "effect");
+              if (later && !word) ty_err(line, "unknown word '%s': it is bound later, on line %d. Bind it before this use.", sym_name(w), later);
+              else if (later) ty_err(line, "unknown word '%s': it is defined later, on line %d. A word used before its definition needs `'%s [ins] [outs] effect` before its first use.", sym_name(w), later, sym_name(w));
               else { const char *libs = lib_defining(sym_name(w));
                   if (*libs) ty_err(line, "unknown word '%s': %s defines it; cat that file before the file that uses it.", sym_name(w), libs);
                   else ty_err(line, "unknown word '%s'.", sym_name(w)); } }
@@ -2976,8 +2978,6 @@ static uint32_t sym_tick,sym_keydown,sym_keyup,sym_text,sym_mousedown,sym_mouseu
 static void prim_on(Frame *e) {
     (void)e; uint32_t ev=pop_sym(); Value fn_top=speek();
     int fn_s=val_slots(fn_top);
-    /* The checker counts the handlers in the whole history. A shell line that dies after its `on` keeps the handler and leaves the history, so only this check bounds the shell. */
-    if(handler_count>=MAX_HANDLERS) die("on: expected at most %d handlers, received one more. Merge the handlers for one event into one body.", MAX_HANDLERS);
     Value *hb=malloc((size_t)fn_s*sizeof(Value)); if(!hb) die("on: out of memory"); VCPY(hb,&stack[sp-fn_s],fn_s); event_handlers[handler_count].handler_body=hb;
     event_handlers[handler_count].handler_slots=fn_s; sp-=fn_s;
     event_handlers[handler_count].event_sym=ev; handler_count++;
@@ -3704,7 +3704,7 @@ static void shell_show_stack(void) {
 }
 /* The shell: reads a line at a time from a terminal, checks it after the lines it accepted before,
    runs it, and prints the stack. A line that fails to check or to run is discarded: the stack, the
-   global bindings and the sockets on the stack go back to what they were before it; files and
+   global bindings, the `on` handlers and the sockets on the stack go back to what they were before it; files and
    network I/O it did stay done. Names are never bound twice, so a line only adds global bindings,
    and trimming the frame undoes it. A discarded line stays in the history as an empty line, so
    messages give line numbers as typed. Returns the last line's exit status. */
@@ -3726,6 +3726,9 @@ static int shell(Token *table, int table_count, Token *combined, int prelude_n) 
         Value *snap = malloc((size_t)(sp0 ? sp0 : 1) * sizeof(Value)); if (!snap) die("shell: out of memory copying the stack");
         deep_copy_values(snap, stack, sp0);
         volatile int ok = 0, died = 0, toks = 0; jmp_buf jb; shell_socks_n = 0;
+#ifdef SLAP_SDL
+        int handlers0 = handler_count;
+#endif
         if (bad) fprintf(stderr, "shell: %s\n", bad);
         else if (!setjmp(jb)) {
             shell_jmp = &jb;
@@ -3752,13 +3755,18 @@ static int shell(Token *table, int table_count, Token *combined, int prelude_n) 
                 asp = 0; staged_n = 0; eval_depth = 0; user_loc = 0;
                 VCPY(stack, snap, sp0); sp = sp0;
                 frame_trim(global_frame, binds0);
+#ifdef SLAP_SDL
+                while (handler_count > handlers0) free(event_handlers[--handler_count].handler_body);
+#endif
             } else deep_free_values(snap, sp0);
             free(snap); free(src);
             char *h = realloc(hist, hlen + 2); if (!h) die("shell: out of memory");
             hist = h; hist[hlen++] = '\n'; hist[hlen] = 0; store_source_lines(hist, FID_STDIN);
         }
         failed = !ok;
-        shell_show_stack(); fflush(stdout);
+        /* Showing a value nested past the C stack dies; the shell goes on. */
+        if (!setjmp(jb)) { shell_jmp = &jb; shell_show_stack(); } else failed = 1;
+        shell_jmp = NULL; fflush(stdout);
     }
     putchar('\n');
     return failed;
@@ -3785,13 +3793,14 @@ int main(int argc, char **argv) {
     file_umask=umask(0); umask(file_umask);
     int check_only=0, profile=0;
     cli_args=xalloc((size_t)argc*sizeof(char*),"the argument list"); cli_argc=0;
-    for(int i=1;i<argc;i++){
-        if(strcmp(argv[i],"--check")==0) check_only=1;
-        else if(strcmp(argv[i],"--headless")==0) headless_mode=1;
-        else if(strcmp(argv[i],"--profile")==0) profile=1;
-        else if(argv[i][0]=='-'&&argv[i][1]=='-'){fprintf(stderr,"unknown flag: %s\nusage: slap [--check] [--headless] [--profile] [args...] < file.slap\n",argv[i]);free(cli_args);return 1;}
-        else cli_args[cli_argc++]=argv[i];
+    /* A flag stands before the program's own arguments, which may start with -- too. */
+    int arg=1; for(;arg<argc&&argv[arg][0]=='-'&&argv[arg][1]=='-';arg++){
+        if(strcmp(argv[arg],"--check")==0) check_only=1;
+        else if(strcmp(argv[arg],"--headless")==0) headless_mode=1;
+        else if(strcmp(argv[arg],"--profile")==0) profile=1;
+        else {fprintf(stderr,"unknown flag: %s\nusage: slap [--check] [--headless] [--profile] [args...] < file.slap\n",argv[arg]);free(cli_args);return 1;}
     }
+    while(arg<argc) cli_args[cli_argc++]=argv[arg++];
     prof_on=profile; syms_init(); register_prims();
     global_frame=frame_new(NULL);
     store_source_lines(PRELUDE, FID_PRELUDE);

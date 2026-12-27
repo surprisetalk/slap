@@ -697,6 +697,9 @@ def shell():
         ),
         # a socket opened and closed on one line is closed at once, or the fds run out
         ("0 (dup 99 lt) (1 plus 0 tcp-listen must tcp-close) while", "99"),
+        # a value nested too deep to show is an error, and the shell goes on
+        ("drop 0 100000 range 1 'n tag (drop 'c tag) fold", "TOO DEEP"),
+        ("drop 1", "1"),
     ]
     master, slave = pty.openpty()
     p = subprocess.Popen(
@@ -727,7 +730,7 @@ def shell():
     for i, (line, w) in enumerate(steps):
         g = got[i] if i < len(got) else "(nothing)"
         want = "<box>" if w is None else sock if w == "SOCKET" else w
-        if g != want or (w == "SOCKET" and not g.isdigit()):
+        if (g != want and w != "TOO DEEP") or (w == "SOCKET" and not g.isdigit()):
             fails.append(f"after {line!r} the stack is {g!r}, expected {want!r}")
     # each error names the line as typed, counting discarded lines
     for msg in [
@@ -738,6 +741,7 @@ def shell():
         "unknown word 'y'",
         "<stdin>:10:",
         "<stdin>:16:",
+        "C stack exhausted printing a deeply nested value",
     ]:
         if msg not in err:
             fails.append(f"stderr lacks {msg!r}")
@@ -754,6 +758,18 @@ def shell():
     return not fails, "\n".join(fails) + "\nstdout: " + out[-600:] + "\nstderr: " + err[
         -1500:
     ]
+
+
+# A discarded line's handlers go with it: the line leaves the history the checker reads.
+def shell_handlers():
+    import pty
+
+    master, slave = pty.openpty()
+    os.write(master, b"(drop 1 plus) 'tick on 1 0 div\n\"abc\" (print 1 0 div print) show\n\x04")
+    r = subprocess.run(["./slap-sdl", "--headless"], stdin=slave, capture_output=True, text=True, timeout=10)
+    os.close(slave)
+    os.close(master)
+    return r.stdout.startswith('> (empty)\n> "abc"\n'), r.stdout[-600:] + r.stderr[-600:]
 
 
 def recv_silent_peer():
@@ -887,8 +903,8 @@ def steps(slow):
                             "chip8: the PC passes the end of memory, address 4096",
                         ),
                         *[
-                            (f"blank {op} op2! cycle drop", "chip8: unknown opcode")
-                            for op in ("0 255", "1 224", "80 17", "128 8", "144 17", "224 0", "240 255")
+                            (f"blank {a} {b} op2! cycle drop", f"chip8: unknown opcode 0x{a:02x}{b:02x} at address 0x0200")
+                            for a, b in ((0, 255), (1, 224), (80, 17), (128, 8), (144, 17), (224, 0), (240, 255))
                         ],
                     ],
                 ),
@@ -1142,7 +1158,16 @@ def steps(slow):
             # 300 a's, a newline, then "hi" with no newline
             "uxn prints a long console line and an unfinished one": (
                 f"{{ printf '\\x80\\x61\\x80\\x18\\x17%.0s' {{1..300}}; printf '\\x80\\x0a\\x80\\x18\\x17\\x80\\x68\\x80\\x18\\x17\\x80\\x69\\x80\\x18\\x17\\x00'; }} > {SCRATCH}/con.rom; ./slap --headless {SCRATCH}/con.rom 1 < examples/uxn.slap",
-                lambda out: out.split("INS ")[0].count("a") == 300 and '"hi"' in out,
+                lambda out: out.split("INS ")[0].count("a") == 300 and "\nhi\n" in out,
+            ),
+            # STZ2 at 0xff puts B at 0x00, not over the ROM at 0x100: prints LDZ 00, then LDZ2 ff low byte first
+            "uxn wraps LDZ2 and STZ2 inside the zero page": (
+                f"printf '\\xa0\\x41\\x42\\x80\\xff\\x31\\x80\\x00\\x10\\x80\\x18\\x17\\x80\\xff\\x30\\x80\\x18\\x17\\x80\\x18\\x17\\x00' > {SCRATCH}/zp.rom; ./slap --headless {SCRATCH}/zp.rom 1 < examples/uxn.slap",
+                lambda out: out.startswith("BBA\n"),
+            ),
+            "a flag after the program's arguments is an argument": (
+                "echo 'args print' | ./slap x --check --foo",
+                lambda out: out == '["x" "--check" "--foo"]\n',
             ),
             "uxn refuses a ROM past the end of memory": (
                 f"printf '%65281s' x > {SCRATCH}/long.rom; out=$(./slap --headless {SCRATCH}/long.rom 1 < examples/uxn.slap 2>&1); test $? -eq 1 && grep -qF 'uxn: expected a ROM of at most 65280 bytes' <<<\"$out\"",
@@ -1157,6 +1182,7 @@ def steps(slow):
             f"printf 'caf\\xc3\\xa9' > {SCRATCH}/u.txt; out=$(./slap-sdl --headless {SCRATCH}/u.txt < examples/scratch.slap 2>&1); test $? -eq 1 && grep -qF 'u.txt: expected ASCII text, received a byte past 127' <<<\"$out\"",
             None,
         )
+        out["the SDL shell drops a discarded line's handlers"] = (shell_handlers, None)
         out["fill-rect clips a huge rect"] = (FILL_RECT, None)
         out["a color outside 0-3 dies"] = (BAD_COLOR, None)
         out["play replaces what plays, and a bad rate or frame dies"] = (PLAY, None)

@@ -93,7 +93,7 @@ args len 1 gt (args 1 get must) ("examples/wiki-pages") if 'DIR let
  "<p><a href='/'>Home</a> | <a href='/index'>index</a></p><h1>" cat ltitle cat "</h1>" cat
  lbody cat) 'layout let
 
-(400 ctype "<p>Invalid page name: 1-64 letters, digits, dash, underscore.</p>" "Bad Request" swap layout) 'bad-name let
+(400 ctype "<p>Invalid page name: 1-64 letters, digits, dash, underscore. The name index is taken by the page list.</p>" "Bad Request" swap layout) 'bad-name let
 ("wiki" swap log-line) 'log let
 -- server-error: (msg fspath what -- code type body).  A read, write or ls of
 -- fspath failed with msg for a reason other than a missing page, such as
@@ -116,9 +116,9 @@ args len 1 gt (args 1 get must) ("examples/wiki-pages") if 'DIR let
         vn swap layout) (ve vn page-path "Cannot read page " vn cat server-error) if)
  } case) 'view-page let
 
--- edit-form: (name text -- code type body).
+-- edit-form: (name text -- code type body).  A browser drops one newline right after <textarea>.
 ('etext let 'fname let 200 ctype
- "<form method=POST action='/edit/" fname cat "'><textarea name=content rows=20>" cat
+ "<form method=POST action='/edit/" fname cat "'><textarea name=content rows=20>\n" cat
  etext esc cat
  "</textarea><p><button>save</button></p></form>" cat
  "edit " fname cat swap layout) 'edit-form let
@@ -196,14 +196,14 @@ args len 1 gt (args 1 get must) ("examples/wiki-pages") if 'DIR let
    rp "/" eq ("Home" view-page) (
    rp "/index" eq (index-page) (
    rp "/edit/" starts-with (
-     rp 6 drop-n 'ren let ren valid-name (ren edit-page) (bad-name) if
+     rp 6 drop-n 'ren let ren valid-name ren "index" eq not and (ren edit-page) (bad-name) if
    ) (
    rp "/" starts-with rp len 1 gt and (
      rp 1 drop-n 'rgn let rgn valid-name (rgn view-page) (bad-name) if
    ) (bad-name) if) if) if) if
  ) (
    rm "POST" eq rp "/edit/" starts-with and (
-     rp 6 drop-n 'rpn let rpn valid-name (
+     rp 6 drop-n 'rpn let rpn valid-name rpn "index" eq not and (
        rb "content=" starts-with (
          rb 8 drop-n url-decode (13 neq) filter 'rcontent let
          rcontent len 2000 le (
