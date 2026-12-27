@@ -14,11 +14,11 @@
 (dup 10 lt ("0" swap int-str cat) (int-str) if) 'two let
 
 -- clock-time: (datetime -- str), as "09:05:00".  A leap second shows as 60.
-('ct let 3 'ct nth must two ":" cat 4 'ct nth must two cat ":" cat 5 'ct nth must two cat) 'clock-time let
+('ct let ct 3 at two ":" cat ct 4 at two cat ":" cat ct 5 at two cat) 'clock-time let
 
 -- clock-date: (datetime -- str), as "Friday 23 October 2026".
-('cd let 6 'cd nth must 'DAYS nth must " " cat 2 'cd nth must int-str cat " " cat
- 1 'cd nth must 'MONTHS nth must cat " " cat 0 'cd nth must int-str cat) 'clock-date let
+('cd let cd 6 at 'DAYS nth must " " cat cd 2 at int-str cat " " cat
+ cd 1 at 'MONTHS nth must cat " " cat cd 0 at int-str cat) 'clock-date let
 
 -- ===== stopwatch =====
 -- A stopwatch is 'stopped with the milliseconds it counted, or 'running with

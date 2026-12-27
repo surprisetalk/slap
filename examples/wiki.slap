@@ -7,8 +7,8 @@
 -- Serves one blocking connection at a time, HTTP/1.0, connection-close.
 -- Needs strings.slap and parse.slap.
 
-args len 0 gt (args 0 get must parse-port must) (8080) if 'PORT let
-args len 1 gt (args 1 get must) ("examples/wiki-pages") if 'DIR let
+args 1 long {'ok (0 at parse-port must) 'no (drop 8080)} case 'PORT let
+args 2 long {'ok (1 at) 'no (drop "examples/wiki-pages")} case 'DIR let
 12000 'REQ-CAP let
 
 -- ===== pure helpers =====
@@ -49,12 +49,11 @@ args len 1 gt (args 1 get must) ("examples/wiki-pages") if 'DIR let
      1 drop-n swap 32 push swap
    ) (
      uc 37 eq (
-       dup len 3 ge (
-         dup 1 get must 'h1 let dup 2 get must 'h2 let
+       3 long {'ok (dup 1 at 'h1 let dup 2 at 'h2 let
          h1 is-hex h2 is-hex and (
            3 drop-n swap h1 hex-val 16 mul h2 hex-val plus push swap
          ) (1 drop-n swap uc push swap) if
-       ) (1 drop-n swap uc push swap) if
+       ) 'no (1 drop-n swap uc push swap)} case
      ) (1 drop-n swap uc push swap) if
    ) if
  ) while
@@ -166,18 +165,16 @@ args len 1 gt (args 1 get must) ("examples/wiki-pages") if 'DIR let
    'ok ('phe let
         pq phe take-n 'phead let
         phead crlf str-find {'ok ('plp let phead plp take-n) 'no (drop phead)} case
-        " " str-split 'pparts let
-        pparts len 2 lt (
-          "bad request: malformed request line" no
-        ) (
-          pq content-length {
+        " " str-split 2 long {
+          'no (drop "bad request: malformed request line" no)
+          'ok ('pparts let pq content-length {
             'no (no)
-            'ok ('pcl let
-                 pparts 1 get must dup "?" str-find {'ok (take-n) 'no (drop)} case 'pp let
-                 pq phe 4 plus drop-n pcl take-n 'pb let
-                 [] pparts 0 get must push pp push pb push ok)
-          } case
-        ) if)
+            'ok ('pcl let {
+                 'method pparts 0 at
+                 'path pparts 1 at dup "?" str-find {'ok (take-n) 'no (drop)} case
+                 'body pq phe 4 plus drop-n pcl take-n} ok)
+          } case)
+        } case)
  } case) 'parse-request let
 
 -- accumulate one request: until headers + declared body arrive, peer closes, or 12k cap
@@ -229,9 +226,9 @@ args len 1 gt (args 1 get must) ("examples/wiki-pages") if 'DIR let
    ) (
      rq parse-request {
        'ok ('prr let
-            prr 0 get must 'hm let prr 1 get must 'hp2 let
+            prr 'method at 'hm let prr 'path at 'hp2 let
             hm " " cat hp2 cat print
-            hm hp2 prr 2 get must route respond tcp-close)
+            hm hp2 prr 'body at route respond tcp-close)
        'no ('bmsg let 400 ctype "<p>" bmsg cat "</p>" cat "Bad Request" swap layout respond tcp-close)
      } case
    ) if
@@ -257,9 +254,9 @@ args len 1 gt (args 1 get must) ("examples/wiki-pages") if 'DIR let
 "GET /a?q=1 HTTP/1.0" crlf cat crlf cat 'treq1 let
 treq1 req-complete assert
 treq1 parse-request must 'tr1 let
-tr1 0 get must "GET" eq assert
-tr1 1 get must "/a" eq assert
-tr1 2 get must "" eq assert
+tr1 'method at "GET" eq assert
+tr1 'path at "/a" eq assert
+tr1 'body at "" eq assert
 "POST /edit/X HTTP/1.0" crlf cat "Content-Length: 5" cat crlf cat crlf cat "hello" cat 'treq2 let
 treq2 content-length must 5 eq assert
 -- the largest length does not wrap
@@ -275,9 +272,9 @@ treq2 req-complete assert
 "POST /x HTTP/1.0" crlf cat "Content-Length: abc" cat crlf cat crlf cat parse-request {'ok (drop 0) 'no (drop 1)} case assert
 "POST /x HTTP/1.0" crlf cat "Content-Length: -5" cat crlf cat crlf cat "hello" cat parse-request {'ok (drop 0) 'no (drop 1)} case assert
 treq2 parse-request must 'tr2 let
-tr2 0 get must "POST" eq assert
-tr2 1 get must "/edit/X" eq assert
-tr2 2 get must "hello" eq assert
+tr2 'method at "POST" eq assert
+tr2 'path at "/edit/X" eq assert
+tr2 'body at "hello" eq assert
 "POST /x HTTP/1.0" crlf cat "Content-Length: 5" cat crlf cat crlf cat "he" cat req-complete not assert
 "junk" parse-request {'ok (drop 0) 'no (drop 1)} case assert
 

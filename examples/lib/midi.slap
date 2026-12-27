@@ -111,9 +111,9 @@
      cb-q md-n gt (cb-p cb-k ["midi: the chunk at byte " cb-p md-s cat " says " cat cb-l md-s cat " bytes, but " cat md-n cb-p 8 plus sub md-s cat " remain" cat]) (
      cb-p md-id "MTrk" eq (cb-p 8 plus cb-q cb-k md-track 'cb-te let push cb-q cb-k 1 plus cb-te) (cb-q cb-k []) if) if) if) while
    'dk-e let 'dk-k let drop 'md-ev let
-   dk-e len 0 gt (dk-e 0 get must no) (
+   dk-e 1 long {'ok (0 at no) 'no (drop
    dk-k md-nt eq not ("midi: the header says " md-nt md-s cat " tracks, but the file holds " cat dk-k md-s cat no) (
-   {'format md-fmt 'division md-div 'tracks md-ev} ok) if) if) if) if) if) if) if) if) if) 'midi-tracks let
+   {'format md-fmt 'division md-div 'tracks md-ev} ok) if)} case) if) if) if) if) if) if) if) 'midi-tracks let
 
 ('md-b let md-b len 'md-n let
  -- md-u: (i k -- n).  k bytes from i, big-endian; the caller checked they are there.
@@ -192,9 +192,9 @@
      cb-q md-n gt (cb-p cb-k ["midi: the chunk at byte " cb-p md-s cat " says " cat cb-l md-s cat " bytes, but " cat md-n cb-p 8 plus sub md-s cat " remain" cat]) (
      cb-p md-id "MTrk" eq (cb-p 8 plus cb-q cb-k md-track 'cb-te let cb-q cb-k 1 plus cb-te) (cb-q cb-k []) if) if) if) while
    'dk-e let 'dk-k let drop 'md-ev let
-   dk-e len 0 gt (dk-e 0 get must no) (
+   dk-e 1 long {'ok (0 at no) 'no (drop
    dk-k md-nt eq not ("midi: the header says " md-nt md-s cat " tracks, but the file holds " cat dk-k md-s cat no) (
-   {'division md-div 'events md-ev} ok) if) if) if) if) if) if) if) if) if) 'midi-decode let
+   {'division md-div 'events md-ev} ok) if)} case) if) if) if) if) if) if) if) 'midi-decode let
 
 -- midi-encode: ({'format 'division 'tracks} -- bytes).  The file midi-tracks
 -- read, written back with delta times and no running status; a track that

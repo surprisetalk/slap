@@ -11,8 +11,8 @@
 --
 -- Needs strings.slap and parse.slap.
 
-args len 0 gt (args 0 get must parse-port must) (8080) if 'PORT let
-args len 1 gt (args 1 get must) (".") if 'ROOT let
+args 1 long {'ok (0 at parse-port must) 'no (drop 8080)} case 'PORT let
+args 2 long {'ok (1 at) 'no (drop ".")} case 'ROOT let
 8192 'REQ-CAP let
 
 -- ===== pure helpers =====
@@ -34,12 +34,11 @@ args len 1 gt (args 1 get must) (".") if 'ROOT let
  (dup len 0 gt) (
    dup 0 get must 'uc let
    uc 37 eq (
-     dup len 3 ge (
-       dup 1 get must 'h1 let dup 2 get must 'h2 let
+     3 long {'ok (dup 1 at 'h1 let dup 2 at 'h2 let
        h1 is-hex h2 is-hex and (
          3 drop-n swap h1 hex-val 16 mul h2 hex-val plus push swap
        ) (1 drop-n swap uc push swap) if
-     ) (1 drop-n swap uc push swap) if
+     ) 'no (1 drop-n swap uc push swap)} case
    ) (1 drop-n swap uc push swap) if
  ) while
  drop) 'url-decode let
@@ -143,20 +142,14 @@ args len 1 gt (args 1 get must) (".") if 'ROOT let
 
 ("serve" REQ-CAP (req-complete) recv-until) 'recv-http let
 
--- (request -- [method path] ok | message no). The pair goes in a list because
--- `ok` tags exactly one value; tagging them separately would leave the method
--- loose under the tag. The query string is dropped.
+-- (request -- {'method 'path} ok | message no).  The query string is dropped.
 ('pq let pq crlf str-find {
    'no (drop "bad request: no request line" no)
    'ok ('plp let
-        pq plp take-n " " str-split 'parts let
-        parts len 2 lt (
-          "bad request: malformed request line" no
-        ) (
-          [] parts 0 get must push
-               parts 1 get must dup "?" str-find {'ok (take-n) 'no (drop)} case push
-          ok
-        ) if)
+        pq plp take-n " " str-split 2 long {
+          'no (drop "bad request: malformed request line" no)
+          'ok ('parts let {'method parts 0 at 'path parts 1 at dup "?" str-find {'ok (take-n) 'no (drop)} case} ok)
+        } case)
  } case) 'parse-request let
 
 -- ===== routing =====
@@ -202,11 +195,11 @@ args len 1 gt (args 1 get must) (".") if 'ROOT let
 "a<b" esc "a&lt;b" eq assert
 
 "GET /a?q=1 HTTP/1.1" crlf cat crlf cat parse-request must 'tr let
-tr 0 get must "GET" eq assert
-tr 1 get must "/a" eq assert          -- the query string is dropped
+tr 'method at "GET" eq assert
+tr 'path at "/a" eq assert          -- the query string is dropped
 "HEAD /x HTTP/1.0" crlf cat crlf cat parse-request must 'tr2 let
-tr2 0 get must "HEAD" eq assert
-tr2 1 get must "/x" eq assert
+tr2 'method at "HEAD" eq assert
+tr2 'path at "/x" eq assert
 "junk" crlf cat crlf cat parse-request {'ok (drop 0) 'no (drop 1)} case assert
 "nolinebreak" parse-request {'ok (drop 0) 'no (drop 1)} case assert
 "GET / HTTP/1.0" crlf cat crlf cat req-complete assert
@@ -225,7 +218,7 @@ tr2 1 get must "/x" eq assert
      rq parse-request {
        'no ('bmsg let 400 "text/html; charset=utf-8"
             "<p>" bmsg cat "</p>" cat "400" swap layout 0 respond tcp-close)
-       'ok ('pr let pr 0 get must 'rm let pr 1 get must 'rp let
+       'ok ('pr let pr 'method at 'rm let pr 'path at 'rp let
             rm " " cat rp cat print
             rm "GET" eq rm "HEAD" eq or (
               rp rm "HEAD" eq serve-path respond tcp-close

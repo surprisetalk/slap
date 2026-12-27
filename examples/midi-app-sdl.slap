@@ -20,8 +20,8 @@ STATE read {
   'ok (state-decode {'ok () 'no ("midi: " STATE cat ": " cat swap cat ". Fix or delete it." cat fail)} case)
   'no ('rd-err let rd-err STATE is-missing ({'mid "" 'font ""}) ("midi: " rd-err cat fail) if)
 } case 'STATE0 let
-args len 2 ge (args 1 get must) (STATE0 'mid at) if 'MID let
-args len 3 eq (args 2 get must) (STATE0 'font at) if 'SF2 let
+args 2 long {'ok (1 at) 'no (drop STATE0 'mid at)} case 'MID let
+args 3 long {'ok (2 at) 'no (drop STATE0 'font at)} case 'SF2 let
 MID len 0 eq ("midi: no file named, and " STATE cat " names none opened before. Usage: ./slap-sdl STATE.cbor [FILE.mid [FONT.sf2]]" cat fail) () if
 STATE {'mid MID 'font SF2} state-encode write {'ok (drop) 'no ("midi: " swap cat fail)} case
 
@@ -43,6 +43,6 @@ MODEL0
 ('kk let 'km let km kk 98 eq (dup 'mid at over 'font at bounce-status 'status into) () if) 'keydown on
 ('tf let 'tm let
  [tm midi-view] 'tv let
- tv tm 'shown at eq (tm) (0 'tv nth must draw tm tv 'shown into) if) 'tick on
+ tv tm 'shown at eq (tm) (tv 0 at draw tm tv 'shown into) if) 'tick on
 
 (drop) show

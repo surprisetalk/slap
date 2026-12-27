@@ -284,7 +284,7 @@ isheadless (
 
   -- keypad mapping the SDL handlers rely on: '4' (52) -> CHIP-8 key 0xC; unknown key ignored
   KEYMAP-SDL 52 index-of must 3 eq assert
-  KEYMAP-C8 3 get must 12 eq assert
+  KEYMAP-C8 3 at 12 eq assert
   KEYMAP-SDL 999 index-of none eq assert
 
   -- the timers stop at 0

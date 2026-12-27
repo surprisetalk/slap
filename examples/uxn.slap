@@ -297,11 +297,11 @@
 -- at TOS and `dt` is the only safe place to put it -- a bare list on the stack
 -- would sit between the machine and every subsequent `cell`.
 ('q let datetime 'dt let
- q 192 eq (0 'dt nth must 8 shr) (
- q 193 eq (0 'dt nth must 255 band) (
- q 200 eq (7 'dt nth must 8 shr) (
- q 201 eq (7 'dt nth must 255 band) (
- q 202 eq (8 'dt nth must) (
+ q 192 eq (dt 0 at 8 shr) (
+ q 193 eq (dt 0 at 255 band) (
+ q 200 eq (dt 7 at 8 shr) (
+ q 201 eq (dt 7 at 255 band) (
+ q 202 eq (dt 8 at) (
  q 193 sub 'dt nth must ) if) if) if) if) if) 'dt-port let
 
 ('p let p 255 band 'q let
@@ -690,12 +690,12 @@ isheadless args len 0 eq and (
   -- would fail whenever the clock happens to tick mid-test, which is a flaky
   -- test rather than a bug in the device.
   datetime 'dtn let
-  [128 192 54 0] run  ws2 0 'dtn nth must eq assert     -- 0xc0 year, a short
-  [128 194 22 0] run  0 wat 1 'dtn nth must eq assert   -- 0xc2 month, 0-11
-  [128 195 22 0] run  0 wat 2 'dtn nth must eq assert   -- 0xc3 day, 1-31
-  [128 199 22 0] run  0 wat 6 'dtn nth must eq assert   -- 0xc7 day of week, 0=Sunday
-  [128 200 54 0] run  ws2 7 'dtn nth must eq assert     -- 0xc8 day of year, a short
-  [128 202 22 0] run  0 wat 8 'dtn nth must eq assert   -- 0xca isdst
+  [128 192 54 0] run  ws2 dtn 0 at eq assert     -- 0xc0 year, a short
+  [128 194 22 0] run  0 wat dtn 1 at eq assert   -- 0xc2 month, 0-11
+  [128 195 22 0] run  0 wat dtn 2 at eq assert   -- 0xc3 day, 1-31
+  [128 199 22 0] run  0 wat dtn 6 at eq assert   -- 0xc7 day of week, 0=Sunday
+  [128 200 54 0] run  ws2 dtn 7 at eq assert     -- 0xc8 day of year, a short
+  [128 202 22 0] run  0 wat dtn 8 at eq assert   -- 0xca isdst
   -- The three that do move are range-checked instead.
   [128 196 22 0] run  0 wat 24 lt assert                -- 0xc4 hour
   [128 197 22 0] run  0 wat 60 lt assert                -- 0xc5 minute
@@ -707,7 +707,7 @@ isheadless args len 0 eq and (
   -- Datetime is read-only. The write lands in the device page like any other,
   -- but the read still comes from the clock and ignores it.
   [128 99 128 194 23 128 194 22 0] run
-    0 wat 1 'dtn nth must eq assert
+    0 wat dtn 1 at eq assert
     194 gd 99 eq assert                                 -- the write did land
 
   -- --- the demo ROM actually boots ---
@@ -731,7 +731,7 @@ isheadless args len 0 eq and (
 
 -- ===== the ROM =====
 
-args len 0 gt (args 0 get must read must) (DEMO-ROM) if 'ROM let
+args 1 long {'ok (0 at read must) 'no (drop DEMO-ROM)} case 'ROM let
 ROM load-rom
 256 2000000 run-at
 
@@ -750,9 +750,9 @@ ROM load-rom
 -- not a budget: at 2 frames screen.rom renders the reference image shifted two
 -- pixels, which looks exactly like an off-by-two in Screen/sprite.
 isheadless args len 0 gt and (
-  args len 1 gt (args 1 get must 'fa let fa len 0 gt fa ('fd let fd 48 ge fd 57 le and) filter len fa len eq and
+  args 2 long {'ok (1 at 'fa let fa len 0 gt fa ('fd let fd 48 ge fd 57 le and) filter len fa len eq and
     (fa 0 ('fc let 10 mul fc 48 sub plus) fold)
-    ("uxn: expected a frame count of digits as argument 2, got " fa cat fail) if) (60) if 'FRAMES let
+    ("uxn: expected a frame count of digits as argument 2, got " fa cat fail) if) 'no (drop 60)} case 'FRAMES let
 
   -- A compute-heavy reset vector (mandelbrot draws the whole set before its
   -- first BRK) blows through the interactive step cap. Top it up here, where

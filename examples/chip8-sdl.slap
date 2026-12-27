@@ -3,7 +3,7 @@
 --
 --   cat examples/chip8.slap examples/chip8-sdl.slap | ./slap-sdl game.ch8
 
-args len 0 gt (args 0 get must read must) (DEMO-ROM) if 'ROM let
+args 1 long {'ok (0 at read must) 'no (drop DEMO-ROM)} case 'ROM let
 
 blank FONT 80 load-at ROM 512 load-at
 

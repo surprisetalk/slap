@@ -182,8 +182,9 @@ static Value speek(void) { return stack[sp - 1]; }
 /* On a tuple header, or on a `{clauses} case` record built when the program is read: its run holds a
    string literal, whose block each pushed copy counts. */
 #define VF_PACK 8u
-/* On a word in a body: `'k at` or `3 at` comes next. After dup, over or a bound value's name, eval_run reads the
-   part in place. The words stay in the body, so a program sees no difference. */
+/* On a word in a body: `'k at` or `3 at` comes next, or a name for the 3. After dup, over or a bound value's name, eval_run reads the
+   part in place. The words stay in the body, so a program sees no difference. A marked dup or over has no fn, so
+   eval_run tests the mark only where it looks up a name. */
 #define VF_AT 16u
 /* On a tuple header: the tests and branches of `{...} if`, which runs them where they are written. */
 #define VF_COND 32u
@@ -648,13 +649,13 @@ static int val_equal(Value *a, int aslots, Value *b, int bslots) {
     }
     return 0;
 }
-static uint32_t S_LET, S_EFFECT, S_OK, S_NO, S_TAG, S_CASE, S_MUST, S_AT, S_EDIT, S_INTO, S_KEY, S_VALUE, S_ON, S_SHOW, S_WILD, S_LONG, S_RANGE, S_IF;
+static uint32_t S_LET, S_EFFECT, S_OK, S_NO, S_TAG, S_CASE, S_MUST, S_AT, S_EDIT, S_INTO, S_KEY, S_VALUE, S_ON, S_SHOW, S_WILD, S_LONG, S_RANGE, S_IF, S_DUP, S_OVER;
 static void syms_init(void) {
     S_LET=sym_intern("let"); S_EFFECT=sym_intern("effect");
     S_OK=sym_intern("ok"); S_NO=sym_intern("no"); S_CASE=sym_intern("case"); S_MUST=sym_intern("must");
     S_TAG=sym_intern("tag");
     S_AT=sym_intern("at"); S_EDIT=sym_intern("edit"); S_INTO=sym_intern("into"); S_KEY=sym_intern("key"); S_VALUE=sym_intern("value"); S_WILD=sym_intern("_");
-    S_NTH=sym_intern("nth"); S_HOLE=sym_intern("..."); S_ON=sym_intern("on"); S_SHOW=sym_intern("show"); S_LONG=sym_intern("long"); S_RANGE=sym_intern("range"); S_IF=sym_intern("if");
+    S_NTH=sym_intern("nth"); S_HOLE=sym_intern("..."); S_ON=sym_intern("on"); S_SHOW=sym_intern("show"); S_LONG=sym_intern("long"); S_RANGE=sym_intern("range"); S_IF=sym_intern("if"); S_DUP=sym_intern("dup"); S_OVER=sym_intern("over");
 }
 /* ---- TYPE CHECKER ---- */
 /* ==== TYPES: inference by unification ====
@@ -1223,7 +1224,7 @@ static const char *TYPES =
     "'get ['a var 'list tag int] [dict \"ok\" 'a var insert \"no\" [] [] fn insert either] 'peek ['a var 'list tag 'n long int] ['a var 'list tag 'n long dict \"ok\" 'a var insert \"no\" [] [] fn insert either]\n"
     "'set ['a var 'list tag 'n long int 'a var] [dict \"ok\" 'a var 'list tag 'n long insert \"no\" [] [] fn insert either] 'cat ['a var 'list tag 'n long 'a var 'list tag] ['a var 'list tag 'n long] 'reverse ['a var 'list tag 'n long] ['a var 'list tag 'n long]\n"
     "'take-n ['a var 'list tag int] ['a var 'list tag] 'drop-n ['a var 'list tag int] ['a var 'list tag] 'range [int int] [int 'list tag] 'sort [int 'list tag 'n long] [int 'list tag 'n long]\n"
-    "'index-of ['a var 'list tag 'a var] [dict \"ok\" int insert \"no\" [] [] fn insert either] 'zip ['a var 'list tag 'a var 'list tag] ['a var 'list tag 'list tag]\n"
+    "'index-of ['a var 'list tag 'a var] [dict \"ok\" int insert \"no\" [] [] fn insert either] 'zip ['a var 'list tag 'a var 'list tag] ['a var 'list tag 2 long 'list tag]\n"
     "'utf8-check [str] [dict \"ok\" int insert \"no\" int insert either]\n"
     "'str-find [str str] [dict \"ok\" int insert \"no\" [] [] fn insert either] 'str-split [str str] [str 'list tag 1 long]\n"
     "'must [dict \"ok\" 'a var insert \"no\" 'b var insert either] ['a var] 'fail ['a rest str] ['b rest]\n"
@@ -1524,7 +1525,7 @@ static int ty_redefined(uint32_t sym, int line, int define) {
     if (ty_in_prelude) return 0;
     /* words the runtime reads as forms, not bindings */
     if (sym == S_LET || sym == S_EFFECT || sym == S_TAG || sym == S_CASE || sym == S_NTH
-        || sym == S_ON || sym == S_SHOW || sym == S_AT || sym == S_INTO || sym == S_EDIT) { ty_err(line, "'%s' is already defined: it is a built-in word. Pick another name.", sym_name(sym)); return 1; }
+        || sym == S_ON || sym == S_SHOW || sym == S_AT || sym == S_INTO || sym == S_EDIT || sym == S_LONG) { ty_err(line, "'%s' is already defined: it is a built-in word. Pick another name.", sym_name(sym)); return 1; }
     int b = tyb_find(sym);
     if (b >= 0 && tyb[b].declared && (!define || tyb[b].depth != ty_body_depth)) {
         ty_err(line, "'%s' is declared as a word on line %d, so it is defined by a body written before its name in the same scope: `(...) '%s let`.", sym_name(sym), tyb[b].line, sym_name(sym)); return 1; }
@@ -1975,7 +1976,7 @@ static void ty_range(Token *toks, int i, int end) {
                 int st = ty_find(ty_cur);
                 int no = ty_new(K_REXT, ty_tag_label(S_NO, ty_new(K_PRESENT, 0, 0, 0)), ty_var(), ty_new(K_RNIL, 0, 0, 0)), res = ty_new(K_TAG, ty_new(K_REXT, ty_tag_label(S_OK, ty_new(K_PRESENT, 0, 0, 0)), ty_var(), no), 0, 0);
                 if (ty[st].kind == K_SCONS && ty_unify(res, ty[st].a)) {
-                    ty_err(line, "%s never fails: the checker proves the record has the key, so it gives %s, and %s. Drop must.", sym_name(toks[i-1].as.sym), toks[i-1].as.sym == S_AT ? "the value" : "the record", ty_why);
+                    ty_err(line, "%s never fails: the checker proves the part is there, so it gives %s, and %s. Drop must.", sym_name(toks[i-1].as.sym), toks[i-1].as.sym == S_AT ? "the value" : "the whole", ty_why);
                     break; } }
             int b = tyb_find(w);
             if (b >= 0) {
@@ -2300,6 +2301,11 @@ static inline void prim_pop_impl(Frame *e, int tagged) {
     if(tagged) push_ok();
 }
 MUST_PAIR(pop)
+static inline void prim_long_impl(Frame *e, int tagged) {
+    (void)e; int64_t need=pop_int(); int len=list_len(speek());
+    if(len>=need) { if(tagged) push_ok(); } else if(tagged) spush(val_compound(VAL_TAGGED,S_NO,val_slots(stack[sp-1])+1)); else die("long: expected at least %lld element%s, the list has %d",(long long)need,need==1?"":"s",len);
+}
+MUST_PAIR(long)
 static inline void prim_get_impl(Frame *e, int tagged) {
     (void)e; int64_t idx=pop_int(); Value top=speek();
     if(top.tag==VAL_PACK){ Pack *p=PACK(top); int len=p->len;
@@ -2824,9 +2830,10 @@ __attribute__((noinline)) static void staged_free_packs(Value *h) {
    main allocates it, with slot 0 NULL. */
 static int body_starts_n = 1, body_starts_cap;
 /* The word before `key at`, and the read, in one step; 0 when the name is a word, which runs first. */
-__attribute__((noinline)) static int at_run(uint32_t sym, PrimFn fn, Value key, Frame *ee) {
-    if(!fn){ Binding *b=frame_lookup(ee,sym); if(b->word) return 0; at_copy(b->vals,b->slots,key); return 1; }
-    int end=sp; if(fn==prim_over) end-=val_slots(stack[sp-1]);
+__attribute__((noinline)) static int at_run(uint32_t sym, Value key, Frame *ee) {
+    if(key.tag==VAL_XT) key=frame_lookup(ee,key.as.xt.sym)->vals[0];
+    if(sym!=S_DUP&&sym!=S_OVER){ Binding *b=frame_lookup(ee,sym); if(b->word) return 0; at_copy(b->vals,b->slots,key); return 1; }
+    int end=sp; if(sym==S_OVER) end-=val_slots(stack[sp-1]);
     int s=val_slots(stack[end-1]); at_copy(&stack[end-s],s,key); return 1;
 }
 static void eval_run(Value *body, int slots, Frame *ee) {
@@ -2843,7 +2850,6 @@ static void eval_run(Value *body, int slots, Frame *ee) {
         }
         if(ep->loc) current_loc=ep->loc;
         if(ep->tag==VAL_XT){
-            if(ep->flags&VF_AT && at_run(ep->as.xt.sym,ep->as.xt.fn,body[st?st[k+1]:k+1],ee)){ k+=2; continue; }
             int a1=asp,s0=staged_n;
             if(ep->as.xt.fn) ep->as.xt.fn(ee);
             else if(ep->as.xt.sym==S_LET){
@@ -2853,6 +2859,7 @@ static void eval_run(Value *body, int slots, Frame *ee) {
                 int word = stack[sp-1].tag==VAL_TUPLE && k>=2 && body[st?st[k-1]-1:k-2].tag==VAL_TUPLE;
                 sp-=ds; frame_bind(ee,n,&stack[sp],ds,word);
             }
+            else if(ep->flags&VF_AT && at_run(ep->as.xt.sym,body[st?st[k+1]:k+1],ee)){ k+=2; continue; }
             else if(__builtin_expect(prof_on,0)) prof_dispatch(ep->as.xt.sym,ee);
             else dispatch_word(ep->as.xt.sym,ee);
             /* the bodies the primitive took are used up */
@@ -2951,8 +2958,8 @@ static void build_tuple(Token *toks, int start, int end, int tc, Frame *env, int
                 if(prim_must_fns[s] && j+1<end && toks[j+1].tag==TOK_WORD && toks[j+1].as.sym==S_MUST){spush(with_tok(val_xt(s,prim_must_fns[s]),tt));ec++;j++;break;}
                 if(prof_on){spush(with_tok(val_xt(s,NULL),tt));ec++;break;}
                 PrimFn pf=prim_fns[s];
-                if((!pf||pf==prim_dup||pf==prim_over)&&s!=S_LET&&j+2<end&&(toks[j+1].tag==TOK_SYM||toks[j+1].tag==TOK_INT)&&toks[j+2].tag==TOK_WORD&&toks[j+2].as.sym==S_AT&&!inline_ok(s,0)){
-                    spush(with_tok(val_xt(s,pf),tt)); stack[sp-1].flags=VF_AT; ec++; break; }
+                if((!pf||pf==prim_dup||pf==prim_over)&&s!=S_LET&&j+2<end&&toks[j+1].span==0&&toks[j+2].tag==TOK_WORD&&toks[j+2].as.sym==S_AT&&!inline_ok(s,0)){
+                    spush(with_tok(val_xt(s,NULL),tt)); stack[sp-1].flags=VF_AT; ec++; break; }
                 if(run&&inline_ok(s,0)){ec+=inline_emit(s,LOC_PACK(tt->fid,tt->line,tt->col));break;}
                 spush(with_tok(val_xt(s,prim_fns[s]),tt));ec++;
             }
@@ -3076,7 +3083,6 @@ static const char *PRELUDE =
     "('fb let {'ok () 'no (drop fb)} case) 'default let\n"
     "(over over div rot rot mod swap) 'divmod let\n"
     "(-1 bxor) 'bnot let\n"
-    "('long-n let dup len long-n lt (no) (ok) if) 'long let\n"
     "(dict-entries ('key at) each) 'dict-keys let\n"
     "('wr-m let wr-m mod dup 0 eq not over 0 lt wr-m 0 lt eq not and (wr-m plus) () if) 'wrap let\n"
     "([] ('dd-x let dup dd-x member (dd-x drop) (dd-x push) if) fold) 'dedup let\n"
@@ -3848,7 +3854,7 @@ static void register_prims(void) {
         R(itof,itof),R(ftoi,ftoi),{"float-str",prim_float_str,NULL},{"float-bits",prim_float_bits,NULL},{"bits-float",prim_bits_float,NULL},R(fsqrt,fsqrt),
         R(ffloor,ffloor),R(fround,fround),R(fexp,fexp),R(flog,flog),R(fpow,fpow),R(fatan2,fatan2),
         R(len,size),R(push,push_op),M("pop",pop),
-        M("get",get),M("peek",peek),M("nth",nth),M("set",set),R(cat,concat),
+        M("get",get),M("long",long),M("peek",peek),M("nth",nth),M("set",set),R(cat,concat),
         R(reverse,reverse),R(zip,zip),{"take-n",prim_take_n,NULL},{"drop-n",prim_drop_n,NULL},R(range,range),
         R(fold,fold),R(each,each),R(filter,filter),R(sort,sort),M("index-of",indexof),
         R(at,at),R(into,into),R(edit,edit),

@@ -281,7 +281,7 @@ lua-bytes 16 take-n "pico-8 cartridge" eq 'IS-CART let
 -- ===== the program =====
 IS-CART (lua-bytes lua-cart) ({'lua lua-bytes 'gfx 0 16384 range (drop 0) each 'flags 0 256 range (drop 0) each 'map 0 4096 range (drop 0) each}) if 'CART let
 args len 2 eq IS-CART not and IS-TIC not and ("lua: a frame count needs a .p8 cart or a tic80 cart (a .lua file with a line `-- script: lua`)" fail) () if
-args len 2 eq (args 1 get must) ("0") if 'FARG let
+args 2 long {'ok (1 at) 'no (drop "0")} case 'FARG let
 FARG ('c let c 48 lt c 57 gt or) filter len 0 eq FARG len 1 ge and FARG len 5 le and
  (FARG 0 ('c let 10 mul c 48 sub plus) fold) (-1) if 'FRAMES let
 FRAMES 0 lt FRAMES 32767 gt or ("lua: the frame count must be 1 to 5 digits up to 32767, got \"" FARG cat "\"" cat fail) () if
@@ -886,7 +886,7 @@ DPAL-B 16 plus 'TPAL-B let  TPAL-B 48 plus 'TSIDE-B let
 ('ti0 let [] ti0 16 shr 255 band push ti0 8 shr 255 band push ti0 255 band push) '_t3 let
 (4 sub 8 div) '_tid let
 ('tg let tg 7 band 4 eq not ("attempt to index a " tg _tname cat " value" cat _rfail) () if tg _tid) '_tcheck let
-('lk0 let 'lt0 let lt0 lk0 _hkey 0 4 set must) '_lkey let
+('lk0 let 'lt0 let lt0 lk0 _hkey 4 0 into) '_lkey let
 -- _tset: (id k v -- )
 ('sv3 let 'sk3 let 'st3 let
  sk3 0 eq ("table index is nil" _rfail) () if

@@ -73,8 +73,8 @@
 
 -- m3-dct39: (9 floats -- 9 floats).  minimp3's 9-point DCT-III.
 ('d9-y let
- 0 'd9-y nth must 'd9-0 let 1 'd9-y nth must 'd9-1 let 2 'd9-y nth must 'd9-2 let 3 'd9-y nth must 'd9-3 let 4 'd9-y nth must 'd9-4 let
- 5 'd9-y nth must 'd9-5 let 6 'd9-y nth must 'd9-6 let 7 'd9-y nth must 'd9-7 let 8 'd9-y nth must 'd9-8 let
+ d9-y 0 at 'd9-0 let d9-y 1 at 'd9-1 let d9-y 2 at 'd9-2 let d9-y 3 at 'd9-3 let d9-y 4 at 'd9-4 let
+ d9-y 5 at 'd9-5 let d9-y 6 at 'd9-6 let d9-y 7 at 'd9-7 let d9-y 8 at 'd9-8 let
  d9-0 d9-6 0.5 fmul fplus 'd9-t0 let
  d9-0 d9-6 fsub 'd9-s0 let
  d9-4 d9-2 fplus 0.93969262 fmul 'd9-t4 let
@@ -99,61 +99,61 @@
 
 -- REVIEW: Write m3-imd36, m3-dct32 and m3-antialias with literal indices and constants, as m3-synth. Alternative: loops over index tables. They cost 2000 words of source, and the three run 2 to 3 times faster, since a loop body that binds a name makes a frame for each pass.
 -- m3-imd36: (g ov w -- out ov').  One long band: 18 spectrum values, the 9 saved values and a window in; 18 samples and 9 saved values out.
-('im-w let 'im-o let 'im-g let
- [0 'im-g nth must fneg
-  1 'im-g nth must 2 'im-g nth must fplus
-  3 'im-g nth must 4 'im-g nth must fplus fneg
-  5 'im-g nth must 6 'im-g nth must fplus
-  7 'im-g nth must 8 'im-g nth must fplus fneg
-  9 'im-g nth must 10 'im-g nth must fplus
-  11 'im-g nth must 12 'im-g nth must fplus fneg
-  13 'im-g nth must 14 'im-g nth must fplus
-  15 'im-g nth must 16 'im-g nth must fplus fneg] m3-dct39 'im-c let
- [17 'im-g nth must
-  16 'im-g nth must 15 'im-g nth must fsub
-  13 'im-g nth must 14 'im-g nth must fsub
-  12 'im-g nth must 11 'im-g nth must fsub
-  9 'im-g nth must 10 'im-g nth must fsub
-  8 'im-g nth must 7 'im-g nth must fsub
-  5 'im-g nth must 6 'im-g nth must fsub
-  4 'im-g nth must 3 'im-g nth must fsub
-  1 'im-g nth must 2 'im-g nth must fsub] m3-dct39 'im-s0 let
- [0 'im-c nth must 0.67559021 fmul 0 'im-s0 nth must 0.73727734 fmul fplus
-  1 'im-c nth must 0.60876143 fmul 1 'im-s0 nth must 0.79335334 fmul fsub
-  2 'im-c nth must 0.53729961 fmul 2 'im-s0 nth must 0.84339145 fmul fplus
-  3 'im-c nth must 0.46174861 fmul 3 'im-s0 nth must 0.88701083 fmul fsub
-  4 'im-c nth must 0.38268343 fmul 4 'im-s0 nth must 0.92387953 fmul fplus
-  5 'im-c nth must 0.30070580 fmul 5 'im-s0 nth must 0.95371695 fmul fsub
-  6 'im-c nth must 0.21643961 fmul 6 'im-s0 nth must 0.97629601 fmul fplus
-  7 'im-c nth must 0.13052619 fmul 7 'im-s0 nth must 0.99144486 fmul fsub
-  8 'im-c nth must 0.04361938 fmul 8 'im-s0 nth must 0.99904822 fmul fplus] 'im-sum let
- [0 'im-o nth must 0 'im-w nth must fmul 0 'im-sum nth must 9 'im-w nth must fmul fsub
-  1 'im-o nth must 1 'im-w nth must fmul 1 'im-sum nth must 10 'im-w nth must fmul fsub
-  2 'im-o nth must 2 'im-w nth must fmul 2 'im-sum nth must 11 'im-w nth must fmul fsub
-  3 'im-o nth must 3 'im-w nth must fmul 3 'im-sum nth must 12 'im-w nth must fmul fsub
-  4 'im-o nth must 4 'im-w nth must fmul 4 'im-sum nth must 13 'im-w nth must fmul fsub
-  5 'im-o nth must 5 'im-w nth must fmul 5 'im-sum nth must 14 'im-w nth must fmul fsub
-  6 'im-o nth must 6 'im-w nth must fmul 6 'im-sum nth must 15 'im-w nth must fmul fsub
-  7 'im-o nth must 7 'im-w nth must fmul 7 'im-sum nth must 16 'im-w nth must fmul fsub
-  8 'im-o nth must 8 'im-w nth must fmul 8 'im-sum nth must 17 'im-w nth must fmul fsub
-  8 'im-o nth must 17 'im-w nth must fmul 8 'im-sum nth must 8 'im-w nth must fmul fplus
-  7 'im-o nth must 16 'im-w nth must fmul 7 'im-sum nth must 7 'im-w nth must fmul fplus
-  6 'im-o nth must 15 'im-w nth must fmul 6 'im-sum nth must 6 'im-w nth must fmul fplus
-  5 'im-o nth must 14 'im-w nth must fmul 5 'im-sum nth must 5 'im-w nth must fmul fplus
-  4 'im-o nth must 13 'im-w nth must fmul 4 'im-sum nth must 4 'im-w nth must fmul fplus
-  3 'im-o nth must 12 'im-w nth must fmul 3 'im-sum nth must 3 'im-w nth must fmul fplus
-  2 'im-o nth must 11 'im-w nth must fmul 2 'im-sum nth must 2 'im-w nth must fmul fplus
-  1 'im-o nth must 10 'im-w nth must fmul 1 'im-sum nth must 1 'im-w nth must fmul fplus
-  0 'im-o nth must 9 'im-w nth must fmul 0 'im-sum nth must 0 'im-w nth must fmul fplus]
- [0 'im-c nth must 0.73727734 fmul 0 'im-s0 nth must 0.67559021 fmul fsub
-  1 'im-c nth must 0.79335334 fmul 1 'im-s0 nth must 0.60876143 fmul fplus
-  2 'im-c nth must 0.84339145 fmul 2 'im-s0 nth must 0.53729961 fmul fsub
-  3 'im-c nth must 0.88701083 fmul 3 'im-s0 nth must 0.46174861 fmul fplus
-  4 'im-c nth must 0.92387953 fmul 4 'im-s0 nth must 0.38268343 fmul fsub
-  5 'im-c nth must 0.95371695 fmul 5 'im-s0 nth must 0.30070580 fmul fplus
-  6 'im-c nth must 0.97629601 fmul 6 'im-s0 nth must 0.21643961 fmul fsub
-  7 'im-c nth must 0.99144486 fmul 7 'im-s0 nth must 0.13052619 fmul fplus
-  8 'im-c nth must 0.99904822 fmul 8 'im-s0 nth must 0.04361938 fmul fsub]) 'm3-imd36 let
+('im-w let 9 long must 'im-o let 18 long must 'im-g let
+ [im-g 0 at fneg
+  im-g 1 at im-g 2 at fplus
+  im-g 3 at im-g 4 at fplus fneg
+  im-g 5 at im-g 6 at fplus
+  im-g 7 at im-g 8 at fplus fneg
+  im-g 9 at im-g 10 at fplus
+  im-g 11 at im-g 12 at fplus fneg
+  im-g 13 at im-g 14 at fplus
+  im-g 15 at im-g 16 at fplus fneg] m3-dct39 'im-c let
+ [im-g 17 at
+  im-g 16 at im-g 15 at fsub
+  im-g 13 at im-g 14 at fsub
+  im-g 12 at im-g 11 at fsub
+  im-g 9 at im-g 10 at fsub
+  im-g 8 at im-g 7 at fsub
+  im-g 5 at im-g 6 at fsub
+  im-g 4 at im-g 3 at fsub
+  im-g 1 at im-g 2 at fsub] m3-dct39 'im-s0 let
+ [im-c 0 at 0.67559021 fmul im-s0 0 at 0.73727734 fmul fplus
+  im-c 1 at 0.60876143 fmul im-s0 1 at 0.79335334 fmul fsub
+  im-c 2 at 0.53729961 fmul im-s0 2 at 0.84339145 fmul fplus
+  im-c 3 at 0.46174861 fmul im-s0 3 at 0.88701083 fmul fsub
+  im-c 4 at 0.38268343 fmul im-s0 4 at 0.92387953 fmul fplus
+  im-c 5 at 0.30070580 fmul im-s0 5 at 0.95371695 fmul fsub
+  im-c 6 at 0.21643961 fmul im-s0 6 at 0.97629601 fmul fplus
+  im-c 7 at 0.13052619 fmul im-s0 7 at 0.99144486 fmul fsub
+  im-c 8 at 0.04361938 fmul im-s0 8 at 0.99904822 fmul fplus] 'im-sum let
+ [im-o 0 at im-w 0 at fmul im-sum 0 at im-w 9 at fmul fsub
+  im-o 1 at im-w 1 at fmul im-sum 1 at im-w 10 at fmul fsub
+  im-o 2 at im-w 2 at fmul im-sum 2 at im-w 11 at fmul fsub
+  im-o 3 at im-w 3 at fmul im-sum 3 at im-w 12 at fmul fsub
+  im-o 4 at im-w 4 at fmul im-sum 4 at im-w 13 at fmul fsub
+  im-o 5 at im-w 5 at fmul im-sum 5 at im-w 14 at fmul fsub
+  im-o 6 at im-w 6 at fmul im-sum 6 at im-w 15 at fmul fsub
+  im-o 7 at im-w 7 at fmul im-sum 7 at im-w 16 at fmul fsub
+  im-o 8 at im-w 8 at fmul im-sum 8 at im-w 17 at fmul fsub
+  im-o 8 at im-w 17 at fmul im-sum 8 at im-w 8 at fmul fplus
+  im-o 7 at im-w 16 at fmul im-sum 7 at im-w 7 at fmul fplus
+  im-o 6 at im-w 15 at fmul im-sum 6 at im-w 6 at fmul fplus
+  im-o 5 at im-w 14 at fmul im-sum 5 at im-w 5 at fmul fplus
+  im-o 4 at im-w 13 at fmul im-sum 4 at im-w 4 at fmul fplus
+  im-o 3 at im-w 12 at fmul im-sum 3 at im-w 3 at fmul fplus
+  im-o 2 at im-w 11 at fmul im-sum 2 at im-w 2 at fmul fplus
+  im-o 1 at im-w 10 at fmul im-sum 1 at im-w 1 at fmul fplus
+  im-o 0 at im-w 9 at fmul im-sum 0 at im-w 0 at fmul fplus]
+ [im-c 0 at 0.73727734 fmul im-s0 0 at 0.67559021 fmul fsub
+  im-c 1 at 0.79335334 fmul im-s0 1 at 0.60876143 fmul fplus
+  im-c 2 at 0.84339145 fmul im-s0 2 at 0.53729961 fmul fsub
+  im-c 3 at 0.88701083 fmul im-s0 3 at 0.46174861 fmul fplus
+  im-c 4 at 0.92387953 fmul im-s0 4 at 0.38268343 fmul fsub
+  im-c 5 at 0.95371695 fmul im-s0 5 at 0.30070580 fmul fplus
+  im-c 6 at 0.97629601 fmul im-s0 6 at 0.21643961 fmul fsub
+  im-c 7 at 0.99144486 fmul im-s0 7 at 0.13052619 fmul fplus
+  im-c 8 at 0.99904822 fmul im-s0 8 at 0.04361938 fmul fsub]) 'm3-imd36 let
 
 -- m3-idct3: (x0 x1 x2 -- 3 floats), minimp3's 3-point DCT-III.
 ('i3-x2 let 'i3-x1 let 'i3-x0 let
@@ -165,7 +165,7 @@
  ('tx-i let tx-i 'i2-t nth must) 'i2-tx let
  0 i2-tx fneg  2 i2-tx 1 i2-tx fplus  4 i2-tx 3 i2-tx fplus m3-idct3 'i2-c let
  5 i2-tx  4 i2-tx 3 i2-tx fsub  2 i2-tx 1 i2-tx fsub m3-idct3 'i2-s0 let
- [0 'i2-s0 nth must  1 'i2-s0 nth must fneg  2 'i2-s0 nth must] 'i2-s let
+ [i2-s0 0 at  i2-s0 1 at fneg  i2-s0 2 at] 'i2-s let
  0 3 range ('i-i let
    i-i 'i2-c nth must 3 i-i plus 'm3-twid3 nth must fmul i-i 'i2-s nth must i-i 'm3-twid3 nth must fmul fplus) each 'i2-sum let
  0 3 range ('i-i let
@@ -186,8 +186,8 @@
 
 -- m3-d8: (8 floats -- 8 floats).  minimp3's 8-point butterfly inside its 32-point DCT-II.
 ('d8-q let
- 0 'd8-q nth must 'd8-e0 let 1 'd8-q nth must 'd8-e1 let 2 'd8-q nth must 'd8-e2 let 3 'd8-q nth must 'd8-e3 let
- 4 'd8-q nth must 'd8-e4 let 5 'd8-q nth must 'd8-e5 let 6 'd8-q nth must 'd8-e6 let 7 'd8-q nth must 'd8-e7 let
+ d8-q 0 at 'd8-e0 let d8-q 1 at 'd8-e1 let d8-q 2 at 'd8-e2 let d8-q 3 at 'd8-e3 let
+ d8-q 4 at 'd8-e4 let d8-q 5 at 'd8-e5 let d8-q 6 at 'd8-e6 let d8-q 7 at 'd8-e7 let
  d8-e0 d8-e7 fsub 'd8-xt let d8-e0 d8-e7 fplus 'd8-f0 let
  d8-e1 d8-e6 fsub 'd8-f7 let d8-e1 d8-e6 fplus 'd8-f1 let
  d8-e2 d8-e5 fsub 'd8-f6 let d8-e2 d8-e5 fplus 'd8-f2 let
@@ -213,58 +213,58 @@
 
 -- m3-dct32: (32 floats -- 32 floats).  minimp3's 32-point DCT-II over the subbands of one time slot.
 ('dc-x let
- [0 'dc-x nth must 31 'dc-x nth must fplus 15 'dc-x nth must 16 'dc-x nth must fplus over over fplus rot rot fsub 0.50241929 fmul
-  0 'dc-x nth must 31 'dc-x nth must fsub 0.50060302 fmul 15 'dc-x nth must 16 'dc-x nth must fsub 10.19000816 fmul over over fplus rot rot fsub 0.50241929 fmul
-  1 'dc-x nth must 30 'dc-x nth must fplus 14 'dc-x nth must 17 'dc-x nth must fplus over over fplus rot rot fsub 0.52249861 fmul
-  1 'dc-x nth must 30 'dc-x nth must fsub 0.50547093 fmul 14 'dc-x nth must 17 'dc-x nth must fsub 3.40760851 fmul over over fplus rot rot fsub 0.52249861 fmul
-  2 'dc-x nth must 29 'dc-x nth must fplus 13 'dc-x nth must 18 'dc-x nth must fplus over over fplus rot rot fsub 0.56694406 fmul
-  2 'dc-x nth must 29 'dc-x nth must fsub 0.51544732 fmul 13 'dc-x nth must 18 'dc-x nth must fsub 2.05778098 fmul over over fplus rot rot fsub 0.56694406 fmul
-  3 'dc-x nth must 28 'dc-x nth must fplus 12 'dc-x nth must 19 'dc-x nth must fplus over over fplus rot rot fsub 0.64682180 fmul
-  3 'dc-x nth must 28 'dc-x nth must fsub 0.53104258 fmul 12 'dc-x nth must 19 'dc-x nth must fsub 1.48416460 fmul over over fplus rot rot fsub 0.64682180 fmul
-  4 'dc-x nth must 27 'dc-x nth must fplus 11 'dc-x nth must 20 'dc-x nth must fplus over over fplus rot rot fsub 0.78815460 fmul
-  4 'dc-x nth must 27 'dc-x nth must fsub 0.55310392 fmul 11 'dc-x nth must 20 'dc-x nth must fsub 1.16943991 fmul over over fplus rot rot fsub 0.78815460 fmul
-  5 'dc-x nth must 26 'dc-x nth must fplus 10 'dc-x nth must 21 'dc-x nth must fplus over over fplus rot rot fsub 1.06067765 fmul
-  5 'dc-x nth must 26 'dc-x nth must fsub 0.58293498 fmul 10 'dc-x nth must 21 'dc-x nth must fsub 0.97256821 fmul over over fplus rot rot fsub 1.06067765 fmul
-  6 'dc-x nth must 25 'dc-x nth must fplus 9 'dc-x nth must 22 'dc-x nth must fplus over over fplus rot rot fsub 1.72244716 fmul
-  6 'dc-x nth must 25 'dc-x nth must fsub 0.62250412 fmul 9 'dc-x nth must 22 'dc-x nth must fsub 0.83934963 fmul over over fplus rot rot fsub 1.72244716 fmul
-  7 'dc-x nth must 24 'dc-x nth must fplus 8 'dc-x nth must 23 'dc-x nth must fplus over over fplus rot rot fsub 5.10114861 fmul
-  7 'dc-x nth must 24 'dc-x nth must fsub 0.67480832 fmul 8 'dc-x nth must 23 'dc-x nth must fsub 0.74453628 fmul over over fplus rot rot fsub 5.10114861 fmul] 'dc-f let
- [0 'dc-f nth must 4 'dc-f nth must 8 'dc-f nth must 12 'dc-f nth must 16 'dc-f nth must 20 'dc-f nth must 24 'dc-f nth must 28 'dc-f nth must] m3-d8 'dc-r0 let
- [1 'dc-f nth must 5 'dc-f nth must 9 'dc-f nth must 13 'dc-f nth must 17 'dc-f nth must 21 'dc-f nth must 25 'dc-f nth must 29 'dc-f nth must] m3-d8 'dc-r1 let
- [2 'dc-f nth must 6 'dc-f nth must 10 'dc-f nth must 14 'dc-f nth must 18 'dc-f nth must 22 'dc-f nth must 26 'dc-f nth must 30 'dc-f nth must] m3-d8 'dc-r2 let
- [3 'dc-f nth must 7 'dc-f nth must 11 'dc-f nth must 15 'dc-f nth must 19 'dc-f nth must 23 'dc-f nth must 27 'dc-f nth must 31 'dc-f nth must] m3-d8 'dc-r3 let
- [0 'dc-r0 nth must
-  0 'dc-r2 nth must 0 'dc-r3 nth must fplus 1 'dc-r3 nth must fplus
-  0 'dc-r1 nth must 1 'dc-r1 nth must fplus
-  1 'dc-r2 nth must 0 'dc-r3 nth must fplus 1 'dc-r3 nth must fplus
-  1 'dc-r0 nth must
-  1 'dc-r2 nth must 1 'dc-r3 nth must fplus 2 'dc-r3 nth must fplus
-  1 'dc-r1 nth must 2 'dc-r1 nth must fplus
-  2 'dc-r2 nth must 1 'dc-r3 nth must fplus 2 'dc-r3 nth must fplus
-  2 'dc-r0 nth must
-  2 'dc-r2 nth must 2 'dc-r3 nth must fplus 3 'dc-r3 nth must fplus
-  2 'dc-r1 nth must 3 'dc-r1 nth must fplus
-  3 'dc-r2 nth must 2 'dc-r3 nth must fplus 3 'dc-r3 nth must fplus
-  3 'dc-r0 nth must
-  3 'dc-r2 nth must 3 'dc-r3 nth must fplus 4 'dc-r3 nth must fplus
-  3 'dc-r1 nth must 4 'dc-r1 nth must fplus
-  4 'dc-r2 nth must 3 'dc-r3 nth must fplus 4 'dc-r3 nth must fplus
-  4 'dc-r0 nth must
-  4 'dc-r2 nth must 4 'dc-r3 nth must fplus 5 'dc-r3 nth must fplus
-  4 'dc-r1 nth must 5 'dc-r1 nth must fplus
-  5 'dc-r2 nth must 4 'dc-r3 nth must fplus 5 'dc-r3 nth must fplus
-  5 'dc-r0 nth must
-  5 'dc-r2 nth must 5 'dc-r3 nth must fplus 6 'dc-r3 nth must fplus
-  5 'dc-r1 nth must 6 'dc-r1 nth must fplus
-  6 'dc-r2 nth must 5 'dc-r3 nth must fplus 6 'dc-r3 nth must fplus
-  6 'dc-r0 nth must
-  6 'dc-r2 nth must 6 'dc-r3 nth must fplus 7 'dc-r3 nth must fplus
-  6 'dc-r1 nth must 7 'dc-r1 nth must fplus
-  7 'dc-r2 nth must 6 'dc-r3 nth must fplus 7 'dc-r3 nth must fplus
-  7 'dc-r0 nth must
-  7 'dc-r2 nth must 7 'dc-r3 nth must fplus
-  7 'dc-r1 nth must
-  7 'dc-r3 nth must]) 'm3-dct32 let
+ [dc-x 0 at dc-x 31 at fplus dc-x 15 at dc-x 16 at fplus over over fplus rot rot fsub 0.50241929 fmul
+  dc-x 0 at dc-x 31 at fsub 0.50060302 fmul dc-x 15 at dc-x 16 at fsub 10.19000816 fmul over over fplus rot rot fsub 0.50241929 fmul
+  dc-x 1 at dc-x 30 at fplus dc-x 14 at dc-x 17 at fplus over over fplus rot rot fsub 0.52249861 fmul
+  dc-x 1 at dc-x 30 at fsub 0.50547093 fmul dc-x 14 at dc-x 17 at fsub 3.40760851 fmul over over fplus rot rot fsub 0.52249861 fmul
+  dc-x 2 at dc-x 29 at fplus dc-x 13 at dc-x 18 at fplus over over fplus rot rot fsub 0.56694406 fmul
+  dc-x 2 at dc-x 29 at fsub 0.51544732 fmul dc-x 13 at dc-x 18 at fsub 2.05778098 fmul over over fplus rot rot fsub 0.56694406 fmul
+  dc-x 3 at dc-x 28 at fplus dc-x 12 at dc-x 19 at fplus over over fplus rot rot fsub 0.64682180 fmul
+  dc-x 3 at dc-x 28 at fsub 0.53104258 fmul dc-x 12 at dc-x 19 at fsub 1.48416460 fmul over over fplus rot rot fsub 0.64682180 fmul
+  dc-x 4 at dc-x 27 at fplus dc-x 11 at dc-x 20 at fplus over over fplus rot rot fsub 0.78815460 fmul
+  dc-x 4 at dc-x 27 at fsub 0.55310392 fmul dc-x 11 at dc-x 20 at fsub 1.16943991 fmul over over fplus rot rot fsub 0.78815460 fmul
+  dc-x 5 at dc-x 26 at fplus dc-x 10 at dc-x 21 at fplus over over fplus rot rot fsub 1.06067765 fmul
+  dc-x 5 at dc-x 26 at fsub 0.58293498 fmul dc-x 10 at dc-x 21 at fsub 0.97256821 fmul over over fplus rot rot fsub 1.06067765 fmul
+  dc-x 6 at dc-x 25 at fplus dc-x 9 at dc-x 22 at fplus over over fplus rot rot fsub 1.72244716 fmul
+  dc-x 6 at dc-x 25 at fsub 0.62250412 fmul dc-x 9 at dc-x 22 at fsub 0.83934963 fmul over over fplus rot rot fsub 1.72244716 fmul
+  dc-x 7 at dc-x 24 at fplus dc-x 8 at dc-x 23 at fplus over over fplus rot rot fsub 5.10114861 fmul
+  dc-x 7 at dc-x 24 at fsub 0.67480832 fmul dc-x 8 at dc-x 23 at fsub 0.74453628 fmul over over fplus rot rot fsub 5.10114861 fmul] 'dc-f let
+ [dc-f 0 at dc-f 4 at dc-f 8 at dc-f 12 at dc-f 16 at dc-f 20 at dc-f 24 at dc-f 28 at] m3-d8 'dc-r0 let
+ [dc-f 1 at dc-f 5 at dc-f 9 at dc-f 13 at dc-f 17 at dc-f 21 at dc-f 25 at dc-f 29 at] m3-d8 'dc-r1 let
+ [dc-f 2 at dc-f 6 at dc-f 10 at dc-f 14 at dc-f 18 at dc-f 22 at dc-f 26 at dc-f 30 at] m3-d8 'dc-r2 let
+ [dc-f 3 at dc-f 7 at dc-f 11 at dc-f 15 at dc-f 19 at dc-f 23 at dc-f 27 at dc-f 31 at] m3-d8 'dc-r3 let
+ [dc-r0 0 at
+  dc-r2 0 at dc-r3 0 at fplus dc-r3 1 at fplus
+  dc-r1 0 at dc-r1 1 at fplus
+  dc-r2 1 at dc-r3 0 at fplus dc-r3 1 at fplus
+  dc-r0 1 at
+  dc-r2 1 at dc-r3 1 at fplus dc-r3 2 at fplus
+  dc-r1 1 at dc-r1 2 at fplus
+  dc-r2 2 at dc-r3 1 at fplus dc-r3 2 at fplus
+  dc-r0 2 at
+  dc-r2 2 at dc-r3 2 at fplus dc-r3 3 at fplus
+  dc-r1 2 at dc-r1 3 at fplus
+  dc-r2 3 at dc-r3 2 at fplus dc-r3 3 at fplus
+  dc-r0 3 at
+  dc-r2 3 at dc-r3 3 at fplus dc-r3 4 at fplus
+  dc-r1 3 at dc-r1 4 at fplus
+  dc-r2 4 at dc-r3 3 at fplus dc-r3 4 at fplus
+  dc-r0 4 at
+  dc-r2 4 at dc-r3 4 at fplus dc-r3 5 at fplus
+  dc-r1 4 at dc-r1 5 at fplus
+  dc-r2 5 at dc-r3 4 at fplus dc-r3 5 at fplus
+  dc-r0 5 at
+  dc-r2 5 at dc-r3 5 at fplus dc-r3 6 at fplus
+  dc-r1 5 at dc-r1 6 at fplus
+  dc-r2 6 at dc-r3 5 at fplus dc-r3 6 at fplus
+  dc-r0 6 at
+  dc-r2 6 at dc-r3 6 at fplus dc-r3 7 at fplus
+  dc-r1 6 at dc-r1 7 at fplus
+  dc-r2 7 at dc-r3 6 at fplus dc-r3 7 at fplus
+  dc-r0 7 at
+  dc-r2 7 at dc-r3 7 at fplus
+  dc-r1 7 at
+  dc-r3 7 at]) 'm3-dct32 let
 
 -- m3-synth: (xr q -- samples q').  The polyphase filter for one channel of one granule: 576 spectrum values and 480 saved values in; 576 samples and 480 saved values out.
 -- REVIEW: Write the 32 samples of a slot as straight-line code with the window's constants in it. Alternative: loop over the 16 terms with the constants in tables. It costs about 3500 words of source, and the dot products run about twice as fast, since a term is 7 words and no binding.
@@ -277,40 +277,40 @@
  0 32 range ('i-i let i-i 1 band 1 eq i-i 30 lt and (i-i 1 shr 1 plus 'sy-y nth must) (448 i-i plus 'sy-q nth must) if) each cat
  m3-hmap ('sy-y nth must) each cat 'sy-h let
  [] 0 (dup 18 lt) ('sl-i let
-  sy-h sl-i 1 shr 6 shl sl-i 1 band plus drop-n 'sl-a let
-  sy-h sl-i 5 shl drop-n 'sl-b let
-  [478 'sl-b nth must 30 'sl-b nth must fsub 29.0 fmul 62 'sl-b nth must 446 'sl-b nth must fplus 213.0 fmul fplus 414 'sl-b nth must 94 'sl-b nth must fsub 459.0 fmul fplus 126 'sl-b nth must 382 'sl-b nth must fplus 2037.0 fmul fplus 350 'sl-b nth must 158 'sl-b nth must fsub 5153.0 fmul fplus 190 'sl-b nth must 318 'sl-b nth must fplus 6574.0 fmul fplus 286 'sl-b nth must 222 'sl-b nth must fsub 37489.0 fmul fplus 254 'sl-b nth must 75038.0 fmul fplus m3-pcm0
-   28 'sl-a nth must -26.0 fmul 60 'sl-a nth must 208.0 fmul fplus 92 'sl-a nth must -401.0 fmul fplus 124 'sl-a nth must 2063.0 fmul fplus 156 'sl-a nth must -4788.0 fmul fplus 188 'sl-a nth must 7134.0 fmul fplus 220 'sl-a nth must -35640.0 fmul fplus 252 'sl-a nth must 74992.0 fmul fplus 284 'sl-a nth must 39336.0 fmul fplus 316 'sl-a nth must 5959.0 fmul fplus 348 'sl-a nth must 5517.0 fmul fplus 380 'sl-a nth must 2000.0 fmul fplus 412 'sl-a nth must 519.0 fmul fplus 444 'sl-a nth must 218.0 fmul fplus 476 'sl-a nth must 31.0 fmul fplus 508 'sl-a nth must -1.0 fmul fplus m3-pcm
-   26 'sl-a nth must -24.0 fmul 58 'sl-a nth must 202.0 fmul fplus 90 'sl-a nth must -347.0 fmul fplus 122 'sl-a nth must 2080.0 fmul fplus 154 'sl-a nth must -4425.0 fmul fplus 186 'sl-a nth must 7640.0 fmul fplus 218 'sl-a nth must -33791.0 fmul fplus 250 'sl-a nth must 74856.0 fmul fplus 282 'sl-a nth must 41176.0 fmul fplus 314 'sl-a nth must 5288.0 fmul fplus 346 'sl-a nth must 5879.0 fmul fplus 378 'sl-a nth must 1952.0 fmul fplus 410 'sl-a nth must 581.0 fmul fplus 442 'sl-a nth must 222.0 fmul fplus 474 'sl-a nth must 35.0 fmul fplus 506 'sl-a nth must -1.0 fmul fplus m3-pcm
-   24 'sl-a nth must -21.0 fmul 56 'sl-a nth must 196.0 fmul fplus 88 'sl-a nth must -294.0 fmul fplus 120 'sl-a nth must 2087.0 fmul fplus 152 'sl-a nth must -4063.0 fmul fplus 184 'sl-a nth must 8092.0 fmul fplus 216 'sl-a nth must -31947.0 fmul fplus 248 'sl-a nth must 74630.0 fmul fplus 280 'sl-a nth must 43006.0 fmul fplus 312 'sl-a nth must 4561.0 fmul fplus 344 'sl-a nth must 6237.0 fmul fplus 376 'sl-a nth must 1893.0 fmul fplus 408 'sl-a nth must 645.0 fmul fplus 440 'sl-a nth must 225.0 fmul fplus 472 'sl-a nth must 38.0 fmul fplus 504 'sl-a nth must -1.0 fmul fplus m3-pcm
-   22 'sl-a nth must -19.0 fmul 54 'sl-a nth must 190.0 fmul fplus 86 'sl-a nth must -244.0 fmul fplus 118 'sl-a nth must 2085.0 fmul fplus 150 'sl-a nth must -3705.0 fmul fplus 182 'sl-a nth must 8492.0 fmul fplus 214 'sl-a nth must -30112.0 fmul fplus 246 'sl-a nth must 74313.0 fmul fplus 278 'sl-a nth must 44821.0 fmul fplus 310 'sl-a nth must 3776.0 fmul fplus 342 'sl-a nth must 6589.0 fmul fplus 374 'sl-a nth must 1822.0 fmul fplus 406 'sl-a nth must 711.0 fmul fplus 438 'sl-a nth must 227.0 fmul fplus 470 'sl-a nth must 41.0 fmul fplus 502 'sl-a nth must -1.0 fmul fplus m3-pcm
-   20 'sl-a nth must -17.0 fmul 52 'sl-a nth must 183.0 fmul fplus 84 'sl-a nth must -197.0 fmul fplus 116 'sl-a nth must 2075.0 fmul fplus 148 'sl-a nth must -3351.0 fmul fplus 180 'sl-a nth must 8840.0 fmul fplus 212 'sl-a nth must -28289.0 fmul fplus 244 'sl-a nth must 73908.0 fmul fplus 276 'sl-a nth must 46617.0 fmul fplus 308 'sl-a nth must 2935.0 fmul fplus 340 'sl-a nth must 6935.0 fmul fplus 372 'sl-a nth must 1739.0 fmul fplus 404 'sl-a nth must 779.0 fmul fplus 436 'sl-a nth must 228.0 fmul fplus 468 'sl-a nth must 45.0 fmul fplus 500 'sl-a nth must -1.0 fmul fplus m3-pcm
-   18 'sl-a nth must -16.0 fmul 50 'sl-a nth must 176.0 fmul fplus 82 'sl-a nth must -153.0 fmul fplus 114 'sl-a nth must 2057.0 fmul fplus 146 'sl-a nth must -3004.0 fmul fplus 178 'sl-a nth must 9139.0 fmul fplus 210 'sl-a nth must -26482.0 fmul fplus 242 'sl-a nth must 73415.0 fmul fplus 274 'sl-a nth must 48390.0 fmul fplus 306 'sl-a nth must 2037.0 fmul fplus 338 'sl-a nth must 7271.0 fmul fplus 370 'sl-a nth must 1644.0 fmul fplus 402 'sl-a nth must 848.0 fmul fplus 434 'sl-a nth must 228.0 fmul fplus 466 'sl-a nth must 49.0 fmul fplus 498 'sl-a nth must -1.0 fmul fplus m3-pcm
-   16 'sl-a nth must -14.0 fmul 48 'sl-a nth must 169.0 fmul fplus 80 'sl-a nth must -111.0 fmul fplus 112 'sl-a nth must 2032.0 fmul fplus 144 'sl-a nth must -2663.0 fmul fplus 176 'sl-a nth must 9389.0 fmul fplus 208 'sl-a nth must -24694.0 fmul fplus 240 'sl-a nth must 72835.0 fmul fplus 272 'sl-a nth must 50137.0 fmul fplus 304 'sl-a nth must 1082.0 fmul fplus 336 'sl-a nth must 7597.0 fmul fplus 368 'sl-a nth must 1535.0 fmul fplus 400 'sl-a nth must 919.0 fmul fplus 432 'sl-a nth must 227.0 fmul fplus 464 'sl-a nth must 53.0 fmul fplus 496 'sl-a nth must -2.0 fmul fplus m3-pcm
-   14 'sl-a nth must -13.0 fmul 46 'sl-a nth must 161.0 fmul fplus 78 'sl-a nth must -72.0 fmul fplus 110 'sl-a nth must 2001.0 fmul fplus 142 'sl-a nth must -2330.0 fmul fplus 174 'sl-a nth must 9592.0 fmul fplus 206 'sl-a nth must -22929.0 fmul fplus 238 'sl-a nth must 72169.0 fmul fplus 270 'sl-a nth must 51853.0 fmul fplus 302 'sl-a nth must 70.0 fmul fplus 334 'sl-a nth must 7910.0 fmul fplus 366 'sl-a nth must 1414.0 fmul fplus 398 'sl-a nth must 991.0 fmul fplus 430 'sl-a nth must 224.0 fmul fplus 462 'sl-a nth must 58.0 fmul fplus 494 'sl-a nth must -2.0 fmul fplus m3-pcm
-   12 'sl-a nth must -11.0 fmul 44 'sl-a nth must 154.0 fmul fplus 76 'sl-a nth must -36.0 fmul fplus 108 'sl-a nth must 1962.0 fmul fplus 140 'sl-a nth must -2006.0 fmul fplus 172 'sl-a nth must 9750.0 fmul fplus 204 'sl-a nth must -21189.0 fmul fplus 236 'sl-a nth must 71420.0 fmul fplus 268 'sl-a nth must 53534.0 fmul fplus 300 'sl-a nth must -998.0 fmul fplus 332 'sl-a nth must 8209.0 fmul fplus 364 'sl-a nth must 1280.0 fmul fplus 396 'sl-a nth must 1064.0 fmul fplus 428 'sl-a nth must 221.0 fmul fplus 460 'sl-a nth must 63.0 fmul fplus 492 'sl-a nth must -2.0 fmul fplus m3-pcm
-   10 'sl-a nth must -10.0 fmul 42 'sl-a nth must 147.0 fmul fplus 74 'sl-a nth must -2.0 fmul fplus 106 'sl-a nth must 1919.0 fmul fplus 138 'sl-a nth must -1692.0 fmul fplus 170 'sl-a nth must 9863.0 fmul fplus 202 'sl-a nth must -19478.0 fmul fplus 234 'sl-a nth must 70590.0 fmul fplus 266 'sl-a nth must 55178.0 fmul fplus 298 'sl-a nth must -2122.0 fmul fplus 330 'sl-a nth must 8491.0 fmul fplus 362 'sl-a nth must 1131.0 fmul fplus 394 'sl-a nth must 1137.0 fmul fplus 426 'sl-a nth must 215.0 fmul fplus 458 'sl-a nth must 68.0 fmul fplus 490 'sl-a nth must -2.0 fmul fplus m3-pcm
-   8 'sl-a nth must -9.0 fmul 40 'sl-a nth must 139.0 fmul fplus 72 'sl-a nth must 29.0 fmul fplus 104 'sl-a nth must 1870.0 fmul fplus 136 'sl-a nth must -1388.0 fmul fplus 168 'sl-a nth must 9935.0 fmul fplus 200 'sl-a nth must -17799.0 fmul fplus 232 'sl-a nth must 69679.0 fmul fplus 264 'sl-a nth must 56778.0 fmul fplus 296 'sl-a nth must -3300.0 fmul fplus 328 'sl-a nth must 8755.0 fmul fplus 360 'sl-a nth must 970.0 fmul fplus 392 'sl-a nth must 1210.0 fmul fplus 424 'sl-a nth must 208.0 fmul fplus 456 'sl-a nth must 73.0 fmul fplus 488 'sl-a nth must -3.0 fmul fplus m3-pcm
-   6 'sl-a nth must -8.0 fmul 38 'sl-a nth must 132.0 fmul fplus 70 'sl-a nth must 57.0 fmul fplus 102 'sl-a nth must 1817.0 fmul fplus 134 'sl-a nth must -1095.0 fmul fplus 166 'sl-a nth must 9966.0 fmul fplus 198 'sl-a nth must -16155.0 fmul fplus 230 'sl-a nth must 68692.0 fmul fplus 262 'sl-a nth must 58333.0 fmul fplus 294 'sl-a nth must -4533.0 fmul fplus 326 'sl-a nth must 8998.0 fmul fplus 358 'sl-a nth must 794.0 fmul fplus 390 'sl-a nth must 1283.0 fmul fplus 422 'sl-a nth must 200.0 fmul fplus 454 'sl-a nth must 79.0 fmul fplus 486 'sl-a nth must -3.0 fmul fplus m3-pcm
-   4 'sl-a nth must -7.0 fmul 36 'sl-a nth must 125.0 fmul fplus 68 'sl-a nth must 83.0 fmul fplus 100 'sl-a nth must 1759.0 fmul fplus 132 'sl-a nth must -814.0 fmul fplus 164 'sl-a nth must 9959.0 fmul fplus 196 'sl-a nth must -14548.0 fmul fplus 228 'sl-a nth must 67629.0 fmul fplus 260 'sl-a nth must 59838.0 fmul fplus 292 'sl-a nth must -5818.0 fmul fplus 324 'sl-a nth must 9219.0 fmul fplus 356 'sl-a nth must 605.0 fmul fplus 388 'sl-a nth must 1356.0 fmul fplus 420 'sl-a nth must 189.0 fmul fplus 452 'sl-a nth must 85.0 fmul fplus 484 'sl-a nth must -4.0 fmul fplus m3-pcm
-   2 'sl-a nth must -7.0 fmul 34 'sl-a nth must 117.0 fmul fplus 66 'sl-a nth must 106.0 fmul fplus 98 'sl-a nth must 1698.0 fmul fplus 130 'sl-a nth must -545.0 fmul fplus 162 'sl-a nth must 9916.0 fmul fplus 194 'sl-a nth must -12980.0 fmul fplus 226 'sl-a nth must 66494.0 fmul fplus 258 'sl-a nth must 61289.0 fmul fplus 290 'sl-a nth must -7154.0 fmul fplus 322 'sl-a nth must 9416.0 fmul fplus 354 'sl-a nth must 402.0 fmul fplus 386 'sl-a nth must 1428.0 fmul fplus 418 'sl-a nth must 177.0 fmul fplus 450 'sl-a nth must 91.0 fmul fplus 482 'sl-a nth must -4.0 fmul fplus m3-pcm
-   0 'sl-a nth must -6.0 fmul 32 'sl-a nth must 111.0 fmul fplus 64 'sl-a nth must 127.0 fmul fplus 96 'sl-a nth must 1634.0 fmul fplus 128 'sl-a nth must -288.0 fmul fplus 160 'sl-a nth must 9838.0 fmul fplus 192 'sl-a nth must -11455.0 fmul fplus 224 'sl-a nth must 65290.0 fmul fplus 256 'sl-a nth must 62684.0 fmul fplus 288 'sl-a nth must -8540.0 fmul fplus 320 'sl-a nth must 9585.0 fmul fplus 352 'sl-a nth must 185.0 fmul fplus 384 'sl-a nth must 1498.0 fmul fplus 416 'sl-a nth must 163.0 fmul fplus 448 'sl-a nth must 97.0 fmul fplus 480 'sl-a nth must -5.0 fmul fplus m3-pcm
-   479 'sl-b nth must 104.0 fmul 415 'sl-b nth must 1567.0 fmul fplus 351 'sl-b nth must 9727.0 fmul fplus 287 'sl-b nth must 64019.0 fmul fplus 223 'sl-b nth must -9975.0 fmul fplus 159 'sl-b nth must -45.0 fmul fplus 95 'sl-b nth must 146.0 fmul fplus 31 'sl-b nth must -5.0 fmul fplus m3-pcm0
-   0 'sl-a nth must -5.0 fmul 32 'sl-a nth must -97.0 fmul fplus 64 'sl-a nth must 163.0 fmul fplus 96 'sl-a nth must -1498.0 fmul fplus 128 'sl-a nth must 185.0 fmul fplus 160 'sl-a nth must -9585.0 fmul fplus 192 'sl-a nth must -8540.0 fmul fplus 224 'sl-a nth must -62684.0 fmul fplus 256 'sl-a nth must 65290.0 fmul fplus 288 'sl-a nth must 11455.0 fmul fplus 320 'sl-a nth must 9838.0 fmul fplus 352 'sl-a nth must 288.0 fmul fplus 384 'sl-a nth must 1634.0 fmul fplus 416 'sl-a nth must -127.0 fmul fplus 448 'sl-a nth must 111.0 fmul fplus 480 'sl-a nth must 6.0 fmul fplus m3-pcm
-   2 'sl-a nth must -4.0 fmul 34 'sl-a nth must -91.0 fmul fplus 66 'sl-a nth must 177.0 fmul fplus 98 'sl-a nth must -1428.0 fmul fplus 130 'sl-a nth must 402.0 fmul fplus 162 'sl-a nth must -9416.0 fmul fplus 194 'sl-a nth must -7154.0 fmul fplus 226 'sl-a nth must -61289.0 fmul fplus 258 'sl-a nth must 66494.0 fmul fplus 290 'sl-a nth must 12980.0 fmul fplus 322 'sl-a nth must 9916.0 fmul fplus 354 'sl-a nth must 545.0 fmul fplus 386 'sl-a nth must 1698.0 fmul fplus 418 'sl-a nth must -106.0 fmul fplus 450 'sl-a nth must 117.0 fmul fplus 482 'sl-a nth must 7.0 fmul fplus m3-pcm
-   4 'sl-a nth must -4.0 fmul 36 'sl-a nth must -85.0 fmul fplus 68 'sl-a nth must 189.0 fmul fplus 100 'sl-a nth must -1356.0 fmul fplus 132 'sl-a nth must 605.0 fmul fplus 164 'sl-a nth must -9219.0 fmul fplus 196 'sl-a nth must -5818.0 fmul fplus 228 'sl-a nth must -59838.0 fmul fplus 260 'sl-a nth must 67629.0 fmul fplus 292 'sl-a nth must 14548.0 fmul fplus 324 'sl-a nth must 9959.0 fmul fplus 356 'sl-a nth must 814.0 fmul fplus 388 'sl-a nth must 1759.0 fmul fplus 420 'sl-a nth must -83.0 fmul fplus 452 'sl-a nth must 125.0 fmul fplus 484 'sl-a nth must 7.0 fmul fplus m3-pcm
-   6 'sl-a nth must -3.0 fmul 38 'sl-a nth must -79.0 fmul fplus 70 'sl-a nth must 200.0 fmul fplus 102 'sl-a nth must -1283.0 fmul fplus 134 'sl-a nth must 794.0 fmul fplus 166 'sl-a nth must -8998.0 fmul fplus 198 'sl-a nth must -4533.0 fmul fplus 230 'sl-a nth must -58333.0 fmul fplus 262 'sl-a nth must 68692.0 fmul fplus 294 'sl-a nth must 16155.0 fmul fplus 326 'sl-a nth must 9966.0 fmul fplus 358 'sl-a nth must 1095.0 fmul fplus 390 'sl-a nth must 1817.0 fmul fplus 422 'sl-a nth must -57.0 fmul fplus 454 'sl-a nth must 132.0 fmul fplus 486 'sl-a nth must 8.0 fmul fplus m3-pcm
-   8 'sl-a nth must -3.0 fmul 40 'sl-a nth must -73.0 fmul fplus 72 'sl-a nth must 208.0 fmul fplus 104 'sl-a nth must -1210.0 fmul fplus 136 'sl-a nth must 970.0 fmul fplus 168 'sl-a nth must -8755.0 fmul fplus 200 'sl-a nth must -3300.0 fmul fplus 232 'sl-a nth must -56778.0 fmul fplus 264 'sl-a nth must 69679.0 fmul fplus 296 'sl-a nth must 17799.0 fmul fplus 328 'sl-a nth must 9935.0 fmul fplus 360 'sl-a nth must 1388.0 fmul fplus 392 'sl-a nth must 1870.0 fmul fplus 424 'sl-a nth must -29.0 fmul fplus 456 'sl-a nth must 139.0 fmul fplus 488 'sl-a nth must 9.0 fmul fplus m3-pcm
-   10 'sl-a nth must -2.0 fmul 42 'sl-a nth must -68.0 fmul fplus 74 'sl-a nth must 215.0 fmul fplus 106 'sl-a nth must -1137.0 fmul fplus 138 'sl-a nth must 1131.0 fmul fplus 170 'sl-a nth must -8491.0 fmul fplus 202 'sl-a nth must -2122.0 fmul fplus 234 'sl-a nth must -55178.0 fmul fplus 266 'sl-a nth must 70590.0 fmul fplus 298 'sl-a nth must 19478.0 fmul fplus 330 'sl-a nth must 9863.0 fmul fplus 362 'sl-a nth must 1692.0 fmul fplus 394 'sl-a nth must 1919.0 fmul fplus 426 'sl-a nth must 2.0 fmul fplus 458 'sl-a nth must 147.0 fmul fplus 490 'sl-a nth must 10.0 fmul fplus m3-pcm
-   12 'sl-a nth must -2.0 fmul 44 'sl-a nth must -63.0 fmul fplus 76 'sl-a nth must 221.0 fmul fplus 108 'sl-a nth must -1064.0 fmul fplus 140 'sl-a nth must 1280.0 fmul fplus 172 'sl-a nth must -8209.0 fmul fplus 204 'sl-a nth must -998.0 fmul fplus 236 'sl-a nth must -53534.0 fmul fplus 268 'sl-a nth must 71420.0 fmul fplus 300 'sl-a nth must 21189.0 fmul fplus 332 'sl-a nth must 9750.0 fmul fplus 364 'sl-a nth must 2006.0 fmul fplus 396 'sl-a nth must 1962.0 fmul fplus 428 'sl-a nth must 36.0 fmul fplus 460 'sl-a nth must 154.0 fmul fplus 492 'sl-a nth must 11.0 fmul fplus m3-pcm
-   14 'sl-a nth must -2.0 fmul 46 'sl-a nth must -58.0 fmul fplus 78 'sl-a nth must 224.0 fmul fplus 110 'sl-a nth must -991.0 fmul fplus 142 'sl-a nth must 1414.0 fmul fplus 174 'sl-a nth must -7910.0 fmul fplus 206 'sl-a nth must 70.0 fmul fplus 238 'sl-a nth must -51853.0 fmul fplus 270 'sl-a nth must 72169.0 fmul fplus 302 'sl-a nth must 22929.0 fmul fplus 334 'sl-a nth must 9592.0 fmul fplus 366 'sl-a nth must 2330.0 fmul fplus 398 'sl-a nth must 2001.0 fmul fplus 430 'sl-a nth must 72.0 fmul fplus 462 'sl-a nth must 161.0 fmul fplus 494 'sl-a nth must 13.0 fmul fplus m3-pcm
-   16 'sl-a nth must -2.0 fmul 48 'sl-a nth must -53.0 fmul fplus 80 'sl-a nth must 227.0 fmul fplus 112 'sl-a nth must -919.0 fmul fplus 144 'sl-a nth must 1535.0 fmul fplus 176 'sl-a nth must -7597.0 fmul fplus 208 'sl-a nth must 1082.0 fmul fplus 240 'sl-a nth must -50137.0 fmul fplus 272 'sl-a nth must 72835.0 fmul fplus 304 'sl-a nth must 24694.0 fmul fplus 336 'sl-a nth must 9389.0 fmul fplus 368 'sl-a nth must 2663.0 fmul fplus 400 'sl-a nth must 2032.0 fmul fplus 432 'sl-a nth must 111.0 fmul fplus 464 'sl-a nth must 169.0 fmul fplus 496 'sl-a nth must 14.0 fmul fplus m3-pcm
-   18 'sl-a nth must -1.0 fmul 50 'sl-a nth must -49.0 fmul fplus 82 'sl-a nth must 228.0 fmul fplus 114 'sl-a nth must -848.0 fmul fplus 146 'sl-a nth must 1644.0 fmul fplus 178 'sl-a nth must -7271.0 fmul fplus 210 'sl-a nth must 2037.0 fmul fplus 242 'sl-a nth must -48390.0 fmul fplus 274 'sl-a nth must 73415.0 fmul fplus 306 'sl-a nth must 26482.0 fmul fplus 338 'sl-a nth must 9139.0 fmul fplus 370 'sl-a nth must 3004.0 fmul fplus 402 'sl-a nth must 2057.0 fmul fplus 434 'sl-a nth must 153.0 fmul fplus 466 'sl-a nth must 176.0 fmul fplus 498 'sl-a nth must 16.0 fmul fplus m3-pcm
-   20 'sl-a nth must -1.0 fmul 52 'sl-a nth must -45.0 fmul fplus 84 'sl-a nth must 228.0 fmul fplus 116 'sl-a nth must -779.0 fmul fplus 148 'sl-a nth must 1739.0 fmul fplus 180 'sl-a nth must -6935.0 fmul fplus 212 'sl-a nth must 2935.0 fmul fplus 244 'sl-a nth must -46617.0 fmul fplus 276 'sl-a nth must 73908.0 fmul fplus 308 'sl-a nth must 28289.0 fmul fplus 340 'sl-a nth must 8840.0 fmul fplus 372 'sl-a nth must 3351.0 fmul fplus 404 'sl-a nth must 2075.0 fmul fplus 436 'sl-a nth must 197.0 fmul fplus 468 'sl-a nth must 183.0 fmul fplus 500 'sl-a nth must 17.0 fmul fplus m3-pcm
-   22 'sl-a nth must -1.0 fmul 54 'sl-a nth must -41.0 fmul fplus 86 'sl-a nth must 227.0 fmul fplus 118 'sl-a nth must -711.0 fmul fplus 150 'sl-a nth must 1822.0 fmul fplus 182 'sl-a nth must -6589.0 fmul fplus 214 'sl-a nth must 3776.0 fmul fplus 246 'sl-a nth must -44821.0 fmul fplus 278 'sl-a nth must 74313.0 fmul fplus 310 'sl-a nth must 30112.0 fmul fplus 342 'sl-a nth must 8492.0 fmul fplus 374 'sl-a nth must 3705.0 fmul fplus 406 'sl-a nth must 2085.0 fmul fplus 438 'sl-a nth must 244.0 fmul fplus 470 'sl-a nth must 190.0 fmul fplus 502 'sl-a nth must 19.0 fmul fplus m3-pcm
-   24 'sl-a nth must -1.0 fmul 56 'sl-a nth must -38.0 fmul fplus 88 'sl-a nth must 225.0 fmul fplus 120 'sl-a nth must -645.0 fmul fplus 152 'sl-a nth must 1893.0 fmul fplus 184 'sl-a nth must -6237.0 fmul fplus 216 'sl-a nth must 4561.0 fmul fplus 248 'sl-a nth must -43006.0 fmul fplus 280 'sl-a nth must 74630.0 fmul fplus 312 'sl-a nth must 31947.0 fmul fplus 344 'sl-a nth must 8092.0 fmul fplus 376 'sl-a nth must 4063.0 fmul fplus 408 'sl-a nth must 2087.0 fmul fplus 440 'sl-a nth must 294.0 fmul fplus 472 'sl-a nth must 196.0 fmul fplus 504 'sl-a nth must 21.0 fmul fplus m3-pcm
-   26 'sl-a nth must -1.0 fmul 58 'sl-a nth must -35.0 fmul fplus 90 'sl-a nth must 222.0 fmul fplus 122 'sl-a nth must -581.0 fmul fplus 154 'sl-a nth must 1952.0 fmul fplus 186 'sl-a nth must -5879.0 fmul fplus 218 'sl-a nth must 5288.0 fmul fplus 250 'sl-a nth must -41176.0 fmul fplus 282 'sl-a nth must 74856.0 fmul fplus 314 'sl-a nth must 33791.0 fmul fplus 346 'sl-a nth must 7640.0 fmul fplus 378 'sl-a nth must 4425.0 fmul fplus 410 'sl-a nth must 2080.0 fmul fplus 442 'sl-a nth must 347.0 fmul fplus 474 'sl-a nth must 202.0 fmul fplus 506 'sl-a nth must 24.0 fmul fplus m3-pcm
-   28 'sl-a nth must -1.0 fmul 60 'sl-a nth must -31.0 fmul fplus 92 'sl-a nth must 218.0 fmul fplus 124 'sl-a nth must -519.0 fmul fplus 156 'sl-a nth must 2000.0 fmul fplus 188 'sl-a nth must -5517.0 fmul fplus 220 'sl-a nth must 5959.0 fmul fplus 252 'sl-a nth must -39336.0 fmul fplus 284 'sl-a nth must 74992.0 fmul fplus 316 'sl-a nth must 35640.0 fmul fplus 348 'sl-a nth must 7134.0 fmul fplus 380 'sl-a nth must 4788.0 fmul fplus 412 'sl-a nth must 2063.0 fmul fplus 444 'sl-a nth must 401.0 fmul fplus 476 'sl-a nth must 208.0 fmul fplus 508 'sl-a nth must 26.0 fmul fplus m3-pcm] cat sl-i 1 plus) while drop
+  sy-h sl-i 1 shr 6 shl sl-i 1 band plus drop-n 509 long must 'sl-a let
+  sy-h sl-i 5 shl drop-n 480 long must 'sl-b let
+  [sl-b 478 at sl-b 30 at fsub 29.0 fmul sl-b 62 at sl-b 446 at fplus 213.0 fmul fplus sl-b 414 at sl-b 94 at fsub 459.0 fmul fplus sl-b 126 at sl-b 382 at fplus 2037.0 fmul fplus sl-b 350 at sl-b 158 at fsub 5153.0 fmul fplus sl-b 190 at sl-b 318 at fplus 6574.0 fmul fplus sl-b 286 at sl-b 222 at fsub 37489.0 fmul fplus sl-b 254 at 75038.0 fmul fplus m3-pcm0
+   sl-a 28 at -26.0 fmul sl-a 60 at 208.0 fmul fplus sl-a 92 at -401.0 fmul fplus sl-a 124 at 2063.0 fmul fplus sl-a 156 at -4788.0 fmul fplus sl-a 188 at 7134.0 fmul fplus sl-a 220 at -35640.0 fmul fplus sl-a 252 at 74992.0 fmul fplus sl-a 284 at 39336.0 fmul fplus sl-a 316 at 5959.0 fmul fplus sl-a 348 at 5517.0 fmul fplus sl-a 380 at 2000.0 fmul fplus sl-a 412 at 519.0 fmul fplus sl-a 444 at 218.0 fmul fplus sl-a 476 at 31.0 fmul fplus sl-a 508 at -1.0 fmul fplus m3-pcm
+   sl-a 26 at -24.0 fmul sl-a 58 at 202.0 fmul fplus sl-a 90 at -347.0 fmul fplus sl-a 122 at 2080.0 fmul fplus sl-a 154 at -4425.0 fmul fplus sl-a 186 at 7640.0 fmul fplus sl-a 218 at -33791.0 fmul fplus sl-a 250 at 74856.0 fmul fplus sl-a 282 at 41176.0 fmul fplus sl-a 314 at 5288.0 fmul fplus sl-a 346 at 5879.0 fmul fplus sl-a 378 at 1952.0 fmul fplus sl-a 410 at 581.0 fmul fplus sl-a 442 at 222.0 fmul fplus sl-a 474 at 35.0 fmul fplus sl-a 506 at -1.0 fmul fplus m3-pcm
+   sl-a 24 at -21.0 fmul sl-a 56 at 196.0 fmul fplus sl-a 88 at -294.0 fmul fplus sl-a 120 at 2087.0 fmul fplus sl-a 152 at -4063.0 fmul fplus sl-a 184 at 8092.0 fmul fplus sl-a 216 at -31947.0 fmul fplus sl-a 248 at 74630.0 fmul fplus sl-a 280 at 43006.0 fmul fplus sl-a 312 at 4561.0 fmul fplus sl-a 344 at 6237.0 fmul fplus sl-a 376 at 1893.0 fmul fplus sl-a 408 at 645.0 fmul fplus sl-a 440 at 225.0 fmul fplus sl-a 472 at 38.0 fmul fplus sl-a 504 at -1.0 fmul fplus m3-pcm
+   sl-a 22 at -19.0 fmul sl-a 54 at 190.0 fmul fplus sl-a 86 at -244.0 fmul fplus sl-a 118 at 2085.0 fmul fplus sl-a 150 at -3705.0 fmul fplus sl-a 182 at 8492.0 fmul fplus sl-a 214 at -30112.0 fmul fplus sl-a 246 at 74313.0 fmul fplus sl-a 278 at 44821.0 fmul fplus sl-a 310 at 3776.0 fmul fplus sl-a 342 at 6589.0 fmul fplus sl-a 374 at 1822.0 fmul fplus sl-a 406 at 711.0 fmul fplus sl-a 438 at 227.0 fmul fplus sl-a 470 at 41.0 fmul fplus sl-a 502 at -1.0 fmul fplus m3-pcm
+   sl-a 20 at -17.0 fmul sl-a 52 at 183.0 fmul fplus sl-a 84 at -197.0 fmul fplus sl-a 116 at 2075.0 fmul fplus sl-a 148 at -3351.0 fmul fplus sl-a 180 at 8840.0 fmul fplus sl-a 212 at -28289.0 fmul fplus sl-a 244 at 73908.0 fmul fplus sl-a 276 at 46617.0 fmul fplus sl-a 308 at 2935.0 fmul fplus sl-a 340 at 6935.0 fmul fplus sl-a 372 at 1739.0 fmul fplus sl-a 404 at 779.0 fmul fplus sl-a 436 at 228.0 fmul fplus sl-a 468 at 45.0 fmul fplus sl-a 500 at -1.0 fmul fplus m3-pcm
+   sl-a 18 at -16.0 fmul sl-a 50 at 176.0 fmul fplus sl-a 82 at -153.0 fmul fplus sl-a 114 at 2057.0 fmul fplus sl-a 146 at -3004.0 fmul fplus sl-a 178 at 9139.0 fmul fplus sl-a 210 at -26482.0 fmul fplus sl-a 242 at 73415.0 fmul fplus sl-a 274 at 48390.0 fmul fplus sl-a 306 at 2037.0 fmul fplus sl-a 338 at 7271.0 fmul fplus sl-a 370 at 1644.0 fmul fplus sl-a 402 at 848.0 fmul fplus sl-a 434 at 228.0 fmul fplus sl-a 466 at 49.0 fmul fplus sl-a 498 at -1.0 fmul fplus m3-pcm
+   sl-a 16 at -14.0 fmul sl-a 48 at 169.0 fmul fplus sl-a 80 at -111.0 fmul fplus sl-a 112 at 2032.0 fmul fplus sl-a 144 at -2663.0 fmul fplus sl-a 176 at 9389.0 fmul fplus sl-a 208 at -24694.0 fmul fplus sl-a 240 at 72835.0 fmul fplus sl-a 272 at 50137.0 fmul fplus sl-a 304 at 1082.0 fmul fplus sl-a 336 at 7597.0 fmul fplus sl-a 368 at 1535.0 fmul fplus sl-a 400 at 919.0 fmul fplus sl-a 432 at 227.0 fmul fplus sl-a 464 at 53.0 fmul fplus sl-a 496 at -2.0 fmul fplus m3-pcm
+   sl-a 14 at -13.0 fmul sl-a 46 at 161.0 fmul fplus sl-a 78 at -72.0 fmul fplus sl-a 110 at 2001.0 fmul fplus sl-a 142 at -2330.0 fmul fplus sl-a 174 at 9592.0 fmul fplus sl-a 206 at -22929.0 fmul fplus sl-a 238 at 72169.0 fmul fplus sl-a 270 at 51853.0 fmul fplus sl-a 302 at 70.0 fmul fplus sl-a 334 at 7910.0 fmul fplus sl-a 366 at 1414.0 fmul fplus sl-a 398 at 991.0 fmul fplus sl-a 430 at 224.0 fmul fplus sl-a 462 at 58.0 fmul fplus sl-a 494 at -2.0 fmul fplus m3-pcm
+   sl-a 12 at -11.0 fmul sl-a 44 at 154.0 fmul fplus sl-a 76 at -36.0 fmul fplus sl-a 108 at 1962.0 fmul fplus sl-a 140 at -2006.0 fmul fplus sl-a 172 at 9750.0 fmul fplus sl-a 204 at -21189.0 fmul fplus sl-a 236 at 71420.0 fmul fplus sl-a 268 at 53534.0 fmul fplus sl-a 300 at -998.0 fmul fplus sl-a 332 at 8209.0 fmul fplus sl-a 364 at 1280.0 fmul fplus sl-a 396 at 1064.0 fmul fplus sl-a 428 at 221.0 fmul fplus sl-a 460 at 63.0 fmul fplus sl-a 492 at -2.0 fmul fplus m3-pcm
+   sl-a 10 at -10.0 fmul sl-a 42 at 147.0 fmul fplus sl-a 74 at -2.0 fmul fplus sl-a 106 at 1919.0 fmul fplus sl-a 138 at -1692.0 fmul fplus sl-a 170 at 9863.0 fmul fplus sl-a 202 at -19478.0 fmul fplus sl-a 234 at 70590.0 fmul fplus sl-a 266 at 55178.0 fmul fplus sl-a 298 at -2122.0 fmul fplus sl-a 330 at 8491.0 fmul fplus sl-a 362 at 1131.0 fmul fplus sl-a 394 at 1137.0 fmul fplus sl-a 426 at 215.0 fmul fplus sl-a 458 at 68.0 fmul fplus sl-a 490 at -2.0 fmul fplus m3-pcm
+   sl-a 8 at -9.0 fmul sl-a 40 at 139.0 fmul fplus sl-a 72 at 29.0 fmul fplus sl-a 104 at 1870.0 fmul fplus sl-a 136 at -1388.0 fmul fplus sl-a 168 at 9935.0 fmul fplus sl-a 200 at -17799.0 fmul fplus sl-a 232 at 69679.0 fmul fplus sl-a 264 at 56778.0 fmul fplus sl-a 296 at -3300.0 fmul fplus sl-a 328 at 8755.0 fmul fplus sl-a 360 at 970.0 fmul fplus sl-a 392 at 1210.0 fmul fplus sl-a 424 at 208.0 fmul fplus sl-a 456 at 73.0 fmul fplus sl-a 488 at -3.0 fmul fplus m3-pcm
+   sl-a 6 at -8.0 fmul sl-a 38 at 132.0 fmul fplus sl-a 70 at 57.0 fmul fplus sl-a 102 at 1817.0 fmul fplus sl-a 134 at -1095.0 fmul fplus sl-a 166 at 9966.0 fmul fplus sl-a 198 at -16155.0 fmul fplus sl-a 230 at 68692.0 fmul fplus sl-a 262 at 58333.0 fmul fplus sl-a 294 at -4533.0 fmul fplus sl-a 326 at 8998.0 fmul fplus sl-a 358 at 794.0 fmul fplus sl-a 390 at 1283.0 fmul fplus sl-a 422 at 200.0 fmul fplus sl-a 454 at 79.0 fmul fplus sl-a 486 at -3.0 fmul fplus m3-pcm
+   sl-a 4 at -7.0 fmul sl-a 36 at 125.0 fmul fplus sl-a 68 at 83.0 fmul fplus sl-a 100 at 1759.0 fmul fplus sl-a 132 at -814.0 fmul fplus sl-a 164 at 9959.0 fmul fplus sl-a 196 at -14548.0 fmul fplus sl-a 228 at 67629.0 fmul fplus sl-a 260 at 59838.0 fmul fplus sl-a 292 at -5818.0 fmul fplus sl-a 324 at 9219.0 fmul fplus sl-a 356 at 605.0 fmul fplus sl-a 388 at 1356.0 fmul fplus sl-a 420 at 189.0 fmul fplus sl-a 452 at 85.0 fmul fplus sl-a 484 at -4.0 fmul fplus m3-pcm
+   sl-a 2 at -7.0 fmul sl-a 34 at 117.0 fmul fplus sl-a 66 at 106.0 fmul fplus sl-a 98 at 1698.0 fmul fplus sl-a 130 at -545.0 fmul fplus sl-a 162 at 9916.0 fmul fplus sl-a 194 at -12980.0 fmul fplus sl-a 226 at 66494.0 fmul fplus sl-a 258 at 61289.0 fmul fplus sl-a 290 at -7154.0 fmul fplus sl-a 322 at 9416.0 fmul fplus sl-a 354 at 402.0 fmul fplus sl-a 386 at 1428.0 fmul fplus sl-a 418 at 177.0 fmul fplus sl-a 450 at 91.0 fmul fplus sl-a 482 at -4.0 fmul fplus m3-pcm
+   sl-a 0 at -6.0 fmul sl-a 32 at 111.0 fmul fplus sl-a 64 at 127.0 fmul fplus sl-a 96 at 1634.0 fmul fplus sl-a 128 at -288.0 fmul fplus sl-a 160 at 9838.0 fmul fplus sl-a 192 at -11455.0 fmul fplus sl-a 224 at 65290.0 fmul fplus sl-a 256 at 62684.0 fmul fplus sl-a 288 at -8540.0 fmul fplus sl-a 320 at 9585.0 fmul fplus sl-a 352 at 185.0 fmul fplus sl-a 384 at 1498.0 fmul fplus sl-a 416 at 163.0 fmul fplus sl-a 448 at 97.0 fmul fplus sl-a 480 at -5.0 fmul fplus m3-pcm
+   sl-b 479 at 104.0 fmul sl-b 415 at 1567.0 fmul fplus sl-b 351 at 9727.0 fmul fplus sl-b 287 at 64019.0 fmul fplus sl-b 223 at -9975.0 fmul fplus sl-b 159 at -45.0 fmul fplus sl-b 95 at 146.0 fmul fplus sl-b 31 at -5.0 fmul fplus m3-pcm0
+   sl-a 0 at -5.0 fmul sl-a 32 at -97.0 fmul fplus sl-a 64 at 163.0 fmul fplus sl-a 96 at -1498.0 fmul fplus sl-a 128 at 185.0 fmul fplus sl-a 160 at -9585.0 fmul fplus sl-a 192 at -8540.0 fmul fplus sl-a 224 at -62684.0 fmul fplus sl-a 256 at 65290.0 fmul fplus sl-a 288 at 11455.0 fmul fplus sl-a 320 at 9838.0 fmul fplus sl-a 352 at 288.0 fmul fplus sl-a 384 at 1634.0 fmul fplus sl-a 416 at -127.0 fmul fplus sl-a 448 at 111.0 fmul fplus sl-a 480 at 6.0 fmul fplus m3-pcm
+   sl-a 2 at -4.0 fmul sl-a 34 at -91.0 fmul fplus sl-a 66 at 177.0 fmul fplus sl-a 98 at -1428.0 fmul fplus sl-a 130 at 402.0 fmul fplus sl-a 162 at -9416.0 fmul fplus sl-a 194 at -7154.0 fmul fplus sl-a 226 at -61289.0 fmul fplus sl-a 258 at 66494.0 fmul fplus sl-a 290 at 12980.0 fmul fplus sl-a 322 at 9916.0 fmul fplus sl-a 354 at 545.0 fmul fplus sl-a 386 at 1698.0 fmul fplus sl-a 418 at -106.0 fmul fplus sl-a 450 at 117.0 fmul fplus sl-a 482 at 7.0 fmul fplus m3-pcm
+   sl-a 4 at -4.0 fmul sl-a 36 at -85.0 fmul fplus sl-a 68 at 189.0 fmul fplus sl-a 100 at -1356.0 fmul fplus sl-a 132 at 605.0 fmul fplus sl-a 164 at -9219.0 fmul fplus sl-a 196 at -5818.0 fmul fplus sl-a 228 at -59838.0 fmul fplus sl-a 260 at 67629.0 fmul fplus sl-a 292 at 14548.0 fmul fplus sl-a 324 at 9959.0 fmul fplus sl-a 356 at 814.0 fmul fplus sl-a 388 at 1759.0 fmul fplus sl-a 420 at -83.0 fmul fplus sl-a 452 at 125.0 fmul fplus sl-a 484 at 7.0 fmul fplus m3-pcm
+   sl-a 6 at -3.0 fmul sl-a 38 at -79.0 fmul fplus sl-a 70 at 200.0 fmul fplus sl-a 102 at -1283.0 fmul fplus sl-a 134 at 794.0 fmul fplus sl-a 166 at -8998.0 fmul fplus sl-a 198 at -4533.0 fmul fplus sl-a 230 at -58333.0 fmul fplus sl-a 262 at 68692.0 fmul fplus sl-a 294 at 16155.0 fmul fplus sl-a 326 at 9966.0 fmul fplus sl-a 358 at 1095.0 fmul fplus sl-a 390 at 1817.0 fmul fplus sl-a 422 at -57.0 fmul fplus sl-a 454 at 132.0 fmul fplus sl-a 486 at 8.0 fmul fplus m3-pcm
+   sl-a 8 at -3.0 fmul sl-a 40 at -73.0 fmul fplus sl-a 72 at 208.0 fmul fplus sl-a 104 at -1210.0 fmul fplus sl-a 136 at 970.0 fmul fplus sl-a 168 at -8755.0 fmul fplus sl-a 200 at -3300.0 fmul fplus sl-a 232 at -56778.0 fmul fplus sl-a 264 at 69679.0 fmul fplus sl-a 296 at 17799.0 fmul fplus sl-a 328 at 9935.0 fmul fplus sl-a 360 at 1388.0 fmul fplus sl-a 392 at 1870.0 fmul fplus sl-a 424 at -29.0 fmul fplus sl-a 456 at 139.0 fmul fplus sl-a 488 at 9.0 fmul fplus m3-pcm
+   sl-a 10 at -2.0 fmul sl-a 42 at -68.0 fmul fplus sl-a 74 at 215.0 fmul fplus sl-a 106 at -1137.0 fmul fplus sl-a 138 at 1131.0 fmul fplus sl-a 170 at -8491.0 fmul fplus sl-a 202 at -2122.0 fmul fplus sl-a 234 at -55178.0 fmul fplus sl-a 266 at 70590.0 fmul fplus sl-a 298 at 19478.0 fmul fplus sl-a 330 at 9863.0 fmul fplus sl-a 362 at 1692.0 fmul fplus sl-a 394 at 1919.0 fmul fplus sl-a 426 at 2.0 fmul fplus sl-a 458 at 147.0 fmul fplus sl-a 490 at 10.0 fmul fplus m3-pcm
+   sl-a 12 at -2.0 fmul sl-a 44 at -63.0 fmul fplus sl-a 76 at 221.0 fmul fplus sl-a 108 at -1064.0 fmul fplus sl-a 140 at 1280.0 fmul fplus sl-a 172 at -8209.0 fmul fplus sl-a 204 at -998.0 fmul fplus sl-a 236 at -53534.0 fmul fplus sl-a 268 at 71420.0 fmul fplus sl-a 300 at 21189.0 fmul fplus sl-a 332 at 9750.0 fmul fplus sl-a 364 at 2006.0 fmul fplus sl-a 396 at 1962.0 fmul fplus sl-a 428 at 36.0 fmul fplus sl-a 460 at 154.0 fmul fplus sl-a 492 at 11.0 fmul fplus m3-pcm
+   sl-a 14 at -2.0 fmul sl-a 46 at -58.0 fmul fplus sl-a 78 at 224.0 fmul fplus sl-a 110 at -991.0 fmul fplus sl-a 142 at 1414.0 fmul fplus sl-a 174 at -7910.0 fmul fplus sl-a 206 at 70.0 fmul fplus sl-a 238 at -51853.0 fmul fplus sl-a 270 at 72169.0 fmul fplus sl-a 302 at 22929.0 fmul fplus sl-a 334 at 9592.0 fmul fplus sl-a 366 at 2330.0 fmul fplus sl-a 398 at 2001.0 fmul fplus sl-a 430 at 72.0 fmul fplus sl-a 462 at 161.0 fmul fplus sl-a 494 at 13.0 fmul fplus m3-pcm
+   sl-a 16 at -2.0 fmul sl-a 48 at -53.0 fmul fplus sl-a 80 at 227.0 fmul fplus sl-a 112 at -919.0 fmul fplus sl-a 144 at 1535.0 fmul fplus sl-a 176 at -7597.0 fmul fplus sl-a 208 at 1082.0 fmul fplus sl-a 240 at -50137.0 fmul fplus sl-a 272 at 72835.0 fmul fplus sl-a 304 at 24694.0 fmul fplus sl-a 336 at 9389.0 fmul fplus sl-a 368 at 2663.0 fmul fplus sl-a 400 at 2032.0 fmul fplus sl-a 432 at 111.0 fmul fplus sl-a 464 at 169.0 fmul fplus sl-a 496 at 14.0 fmul fplus m3-pcm
+   sl-a 18 at -1.0 fmul sl-a 50 at -49.0 fmul fplus sl-a 82 at 228.0 fmul fplus sl-a 114 at -848.0 fmul fplus sl-a 146 at 1644.0 fmul fplus sl-a 178 at -7271.0 fmul fplus sl-a 210 at 2037.0 fmul fplus sl-a 242 at -48390.0 fmul fplus sl-a 274 at 73415.0 fmul fplus sl-a 306 at 26482.0 fmul fplus sl-a 338 at 9139.0 fmul fplus sl-a 370 at 3004.0 fmul fplus sl-a 402 at 2057.0 fmul fplus sl-a 434 at 153.0 fmul fplus sl-a 466 at 176.0 fmul fplus sl-a 498 at 16.0 fmul fplus m3-pcm
+   sl-a 20 at -1.0 fmul sl-a 52 at -45.0 fmul fplus sl-a 84 at 228.0 fmul fplus sl-a 116 at -779.0 fmul fplus sl-a 148 at 1739.0 fmul fplus sl-a 180 at -6935.0 fmul fplus sl-a 212 at 2935.0 fmul fplus sl-a 244 at -46617.0 fmul fplus sl-a 276 at 73908.0 fmul fplus sl-a 308 at 28289.0 fmul fplus sl-a 340 at 8840.0 fmul fplus sl-a 372 at 3351.0 fmul fplus sl-a 404 at 2075.0 fmul fplus sl-a 436 at 197.0 fmul fplus sl-a 468 at 183.0 fmul fplus sl-a 500 at 17.0 fmul fplus m3-pcm
+   sl-a 22 at -1.0 fmul sl-a 54 at -41.0 fmul fplus sl-a 86 at 227.0 fmul fplus sl-a 118 at -711.0 fmul fplus sl-a 150 at 1822.0 fmul fplus sl-a 182 at -6589.0 fmul fplus sl-a 214 at 3776.0 fmul fplus sl-a 246 at -44821.0 fmul fplus sl-a 278 at 74313.0 fmul fplus sl-a 310 at 30112.0 fmul fplus sl-a 342 at 8492.0 fmul fplus sl-a 374 at 3705.0 fmul fplus sl-a 406 at 2085.0 fmul fplus sl-a 438 at 244.0 fmul fplus sl-a 470 at 190.0 fmul fplus sl-a 502 at 19.0 fmul fplus m3-pcm
+   sl-a 24 at -1.0 fmul sl-a 56 at -38.0 fmul fplus sl-a 88 at 225.0 fmul fplus sl-a 120 at -645.0 fmul fplus sl-a 152 at 1893.0 fmul fplus sl-a 184 at -6237.0 fmul fplus sl-a 216 at 4561.0 fmul fplus sl-a 248 at -43006.0 fmul fplus sl-a 280 at 74630.0 fmul fplus sl-a 312 at 31947.0 fmul fplus sl-a 344 at 8092.0 fmul fplus sl-a 376 at 4063.0 fmul fplus sl-a 408 at 2087.0 fmul fplus sl-a 440 at 294.0 fmul fplus sl-a 472 at 196.0 fmul fplus sl-a 504 at 21.0 fmul fplus m3-pcm
+   sl-a 26 at -1.0 fmul sl-a 58 at -35.0 fmul fplus sl-a 90 at 222.0 fmul fplus sl-a 122 at -581.0 fmul fplus sl-a 154 at 1952.0 fmul fplus sl-a 186 at -5879.0 fmul fplus sl-a 218 at 5288.0 fmul fplus sl-a 250 at -41176.0 fmul fplus sl-a 282 at 74856.0 fmul fplus sl-a 314 at 33791.0 fmul fplus sl-a 346 at 7640.0 fmul fplus sl-a 378 at 4425.0 fmul fplus sl-a 410 at 2080.0 fmul fplus sl-a 442 at 347.0 fmul fplus sl-a 474 at 202.0 fmul fplus sl-a 506 at 24.0 fmul fplus m3-pcm
+   sl-a 28 at -1.0 fmul sl-a 60 at -31.0 fmul fplus sl-a 92 at 218.0 fmul fplus sl-a 124 at -519.0 fmul fplus sl-a 156 at 2000.0 fmul fplus sl-a 188 at -5517.0 fmul fplus sl-a 220 at 5959.0 fmul fplus sl-a 252 at -39336.0 fmul fplus sl-a 284 at 74992.0 fmul fplus sl-a 316 at 35640.0 fmul fplus sl-a 348 at 7134.0 fmul fplus sl-a 380 at 4788.0 fmul fplus sl-a 412 at 2063.0 fmul fplus sl-a 444 at 401.0 fmul fplus sl-a 476 at 208.0 fmul fplus sl-a 508 at 26.0 fmul fplus m3-pcm] cat sl-i 1 plus) while drop
  sy-h 576 drop-n) 'm3-synth let
 
 -- m3-sgn: +1.0, or -1.0 at odd positions of odd bands.  The sign change after the IMDCT.
@@ -379,7 +379,7 @@
    0 st-w range (st-o plus 'st-r nth must dup 0.0 fgt swap 0.0 flt or) each 0 (or) fold
    (st-i 3 mod st-i set must) () if
    st-i 1 plus st-o st-w plus) while drop drop 'st-mx0 let
- st-nl 0 neq (st-mx0 0 get must st-mx0 1 get must max st-mx0 2 get must max 'st-top let [st-top st-top st-top]) (st-mx0) if 'st-mx let
+ st-nl 0 neq (st-mx0 0 at st-mx0 1 at max st-mx0 2 at max 'st-top let [st-top st-top st-top]) (st-mx0) if 'st-mx let
  -- the top bands take the default position, or the one three bands down
  st-ist0 0 (dup st-mb lt) ('st-k let
    st-n st-mb sub st-k plus 'st-itop let
@@ -665,8 +665,8 @@
    -- fr-huf: (bp gr scf limit -- xr).  Decode one channel's 576 values from bit bp to bit limit.
    ('hf-lim let 'hf-scf let 'hf-gr let 'hf-bp let
     hf-gr 'sfb at 'hf-sfb let hf-gr 'tsel at 'hf-tsel let hf-gr 'rc at 'hf-rc let
-    0 'hf-rc nth must 1 plus 'hf-e0 let
-    hf-e0 1 'hf-rc nth must 1 plus plus 'hf-e1 let
+    hf-rc 0 at 1 plus 'hf-e0 let
+    hf-e0 hf-rc 1 at 1 plus plus 'hf-e1 let
     hf-gr 'c1 at 28 mul 'hf-co let
     -- reload: (np b one -- np' b' one' stop).  Count1 values take the next band's gain when the band is used up.
     ('rl-one let 'rl-b let 'rl-np let
@@ -681,7 +681,7 @@
        hf-np 0 eq (hf-p hf-one0 hf-b) (
          hf-bc hf-np min 'hf-pairs let
          hf-b 'hf-scf nth must 'hf-one let
-         hf-b hf-e0 lt (0 'hf-tsel nth must) (hf-b hf-e1 lt (1 'hf-tsel nth must) (2 'hf-tsel nth must) if) if 'hf-t let
+         hf-b hf-e0 lt (hf-tsel 0 at) (hf-b hf-e1 lt (hf-tsel 1 at) (hf-tsel 2 at) if) if 'hf-t let
          hf-t 'm3-tabindex nth must 'hf-cb let hf-t 'm3-linbits nth must 'hf-lb let
          hf-p 0 (dup hf-pairs lt) ('hf-k let hf-cb hf-lb hf-one fr-pair hf-k 1 plus) while drop
          hf-one hf-b 1 plus) if

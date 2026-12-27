@@ -76,7 +76,7 @@
 -- audio-pos: (m queued -- ms).  Where the track is: while playing, its start
 -- plus the bytes play took less those still queued, at 4 bytes a frame.
 ('mp-q let 'mp-m let mp-m 'ms at
- mp-m 'run at dup len 0 eq (drop) (0 get must 'mp-r let mp-r 'sent at mp-q sub 1000 mul mp-r 'rate at 4 mul div plus) if) 'audio-pos let
+ mp-m 'run at 1 long {'ok (0 at 'mp-r let mp-r 'sent at mp-q sub 1000 mul mp-r 'rate at 4 mul div plus) 'no (drop)} case) 'audio-pos let
 
 -- audio-started: (m rate frames -- m).  The model once a track opened and
 -- play's queue is empty: playing, with the track's length known when frames is
@@ -112,9 +112,9 @@
 -- track that plays, and the status line.
 ('mv-pos let 'mv-m let mv-m 'w at 'mv-w let mv-m 'h at 'mv-h let mv-w mv-h audio-layout 'rows at 'mv-rows let
  mv-m 'sel at mv-rows div mv-rows mul 'mv-top let mv-m 'tracks at 'mv-tr let
- mv-m 'err at dup len 0 gt (0 get must) (drop
+ mv-m 'err at 1 long {'ok (0 at) 'no (drop
    mv-m 'run at len 0 eq ("paused ") ("playing ") if mv-pos clock cat
-   mv-m 'total at dup len 0 eq (drop "") (0 get must clock " / " swap cat) if cat) if 'mv-status let
+   mv-m 'total at 1 long {'ok (0 at clock " / " swap cat) 'no (drop "")} case cat)} case 'mv-status let
  {'w mv-w 'h mv-h 'status mv-status
   'rows mv-top mv-top mv-rows plus mv-tr len min range ('vr-i let
     {'text vr-i 'mv-tr nth must 'sel vr-i mv-m 'sel at eq 'at vr-i mv-m 'at at eq}) each})'audio-view let

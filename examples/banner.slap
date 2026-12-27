@@ -13,8 +13,8 @@
 -- rejected by name below rather than decoded as garbage.
 
 
-args len 0 gt (args 0 get must) ("SLAP") if 'TEXT let
-args len 1 gt (args 1 get must) ("fonts/atari8.uf1") if 'FONT let
+args 1 long {'ok (0 at) 'no (drop "SLAP")} case 'TEXT let
+args 2 long {'ok (1 at) 'no (drop "fonts/atari8.uf1")} case 'FONT let
 35 'INK let
 32 'BG let
 

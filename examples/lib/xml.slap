@@ -53,10 +53,9 @@
 
 -- _x-entity: (body -- bytes ok | msg no).  body is what lies between & and ;.
 ('xb let
- xb len 0 eq ("xml: empty entity &;" no) (
- xb 0 get must 35 eq (
+ xb 1 long {'ok (0 at 35 eq (
    xb 1 drop-n 'xn let
-   xn len 0 gt (xn 0 get must 'xh let xh 120 eq xh 88 eq or) (0) if
+   xn 1 long {'ok (0 at 'xh let xh 120 eq xh 88 eq or) 'no (drop 0)} case
    (xn 1 drop-n 16) (xn 10) if _x-num-entity (_x-utf8) then
  ) (
    xb "amp" eq ([] 38 push ok) (
@@ -64,7 +63,7 @@
    xb "gt" eq ([] 62 push ok) (
    xb "quot" eq ([] 34 push ok) (
    xb "apos" eq ([] 39 push ok) (
-     "xml: unknown entity &" xb cat ";" cat no) if) if) if) if) if) if) if) '_x-entity let
+     "xml: unknown entity &" xb cat ";" cat no) if) if) if) if) if) if) 'no (drop "xml: empty entity &;" no)} case) '_x-entity let
 
 -- ========== Parser ==========
 -- _xml-parse binds the source as '_xin and every step reads it by index with
@@ -340,7 +339,7 @@
 ([] ('xp let " " cat xp 'name at cat "=\"" cat xp 'value at _xe-escape-attr cat "\"" cat) fold) '_xe-render-attrs let
 
 -- _xe-name?: (string -- bool).  Does the parser read the string as one name?
-(dup len 0 gt (dup 0 get must _x-name-start? swap 1 drop-n swap (_x-name-char? and) fold) (drop 0) if) '_xe-name? let
+(1 long {'ok (dup 0 at _x-name-start? swap 1 drop-n swap (_x-name-char? and) fold) 'no (drop 0)} case) '_xe-name? let
 
 -- _xe-open: (element -- children start-tag name).  "<name attrs", without its end.  A name the parser refuses, or a repeated attribute name, dies.
 (dup 'name at 'nm let dup 'attrs at 'ats let 'children at

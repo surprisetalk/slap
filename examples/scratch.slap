@@ -75,7 +75,7 @@ BAR-H 4 plus 'PAD-Y let
 
 -- File I/O
 args 'argv let
-argv len 0 gt (argv 0 get must) ("") if 'fpath let
+argv 1 long {'ok (0 at) 'no (drop "")} case 'fpath let
 -- NOTE: Refuse a file that is not ASCII, since each key edits one byte and the save would split a character.
 -- The 'text handler drops typed text outside ASCII for the same reason, and shows nothing.
 -- Alternative: edit whole UTF-8 characters. It costs a character scan in each key, the click and the drawing,
