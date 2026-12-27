@@ -860,6 +860,23 @@ def uxn_sdl():
             "tf 1 eq (2 0 move! 4 0 move! 6 0 move! 1 click! 8 0 move! 10 0 move!) () if",
             "303151",
         ),
+        # a held button repeats, but one repeat at most waits for a slow Controller vector
+        (
+            "held slow",
+            "a0 01 07 80 80 37 00 80 30 80 18 17 a0 40 00 a0 00 01 39 26 1d 20 ff f7 22 00",
+            "tf 1 eq (6 (122 key-down) repeat) () if",
+            "00",
+        ),
+        ("held fast", "a0 01 07 80 80 37 00 80 30 80 18 17 00", "tf 1 eq (3 (122 key-down) repeat) () if", "000"),
+        # a move after a finished one is its own event
+        (
+            "hover",
+            "a0 01 07 80 90 37 00 80 93 16 80 30 18 80 18 17 80 96 16 80 30 18 80 18 17 00",
+            "tf 1 eq (2 0 move! 4 0 move! 1 click!) () if",
+            "102021",
+        ),
+        # Controller/key is 0 again as soon as its vector ends
+        ("key ends", "a0 01 07 80 80 37 00 00", "tf 1 eq (65 type! 131 dev print) () if", "0"),
         # a line with no newline still shows
         ("console", "80 68 80 18 17 80 69 80 18 17 00", "", "hi"),
     ]
@@ -1129,7 +1146,7 @@ def steps(slow):
                 lambda out: out == "250000\n250000\n950000\n950000\n",
             ),
             "a byte order mark is named": (
-                "out=$(printf '1 print\\xef\\xbb\\xbf2 print\\n' | ./slap 2>&1); test $? -eq 1 && grep -qF 'received a byte order mark' <<<\"$out\"",
+                "for src in 'print' '2' \"'sym\"; do out=$(printf \"1 $src\\xef\\xbb\\xbf 2 print\\n\" | ./slap 2>&1); test $? -eq 1 && grep -qF 'received a byte order mark' <<<\"$out\" || exit 1; done",
                 None,
             ),
             "a 3 MB string literal is one value": (
