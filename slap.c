@@ -293,7 +293,7 @@ static void lex(const char *src, int fid) {
           if (is_sym && len == 0) die("expected a name right after the quote of a symbol literal, as in 'name; received a quote with no name. Write the name after the quote, or remove the quote.");
           if (len >= (int)sizeof(buf)) die("a %s is %d characters long; the limit is %d", is_sym ? "symbol" : "word", len, (int)sizeof(buf)-1);
           memcpy(buf, start, len); buf[len] = 0;
-          if (!strncmp(buf, "\xef\xbb\xbf", 3)) die("line %d: expected plain UTF-8, received a byte order mark (the bytes EF BB BF), which no editor shows. Save the file as UTF-8 without a byte order mark.", t->line);
+          if (strstr(buf, "\xef\xbb\xbf")) die("line %d: expected plain UTF-8, received a byte order mark (the bytes EF BB BF), which no editor shows. Save the file as UTF-8 without a byte order mark.", t->line);
           if (!is_sym && strcmp(buf, "true") == 0) { t->tag = TOK_INT; t->as.i = 1; tok_count++; continue; }
           if (!is_sym && strcmp(buf, "false") == 0) { t->tag = TOK_INT; t->as.i = 0; tok_count++; continue; }
           t->tag = is_sym ? TOK_SYM : TOK_WORD; t->as.sym = sym_intern(buf); tok_count++;
@@ -1025,7 +1025,8 @@ static int ty_unify_chain(int a, int b, int depth) {
         if (ty[a].kind == K_SCONS) {
             int key = ty[a].rigid ? a : b, taken = ty[key].rigid;
             if (ty[a].sym != ty[b].sym) {
-                if (taken) { snprintf(ty_why, sizeof ty_why, "a {...} literal took '%s as a key here, so no other symbol can take its place", sym_name(ty[key].sym - 1)); return 1; }
+                if (taken) { const char *k = sym_name(ty[key].sym - 1); uint32_t other = ty[key == a ? b : a].sym;
+                    snprintf(ty_why, sizeof ty_why, "a {...} literal took '%s as its key, and %s%s may come in its place here. Write the key in the literal, as in {'%s 1}", k, other ? "'" : "another symbol", other ? sym_name(other - 1) : "", k); return 1; }
                 ty[a].sym = ty[b].sym = 0; }
             ty[a].rigid = ty[b].rigid = (uint8_t)taken; }
         /* once equal, a stands for b: a pair two types share is unified once */

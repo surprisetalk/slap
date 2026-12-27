@@ -1536,7 +1536,7 @@ dict "k" {'a 1} insert dict-entries nip ('value at) each 0 get must 'zzz at
 ('k let k 'a eq drop {k 1}) 'mk let
 'b mk 'a at 100 plus print
 
--- EXPECT: a {...} literal took 'a as a key here, so no other symbol can take its place
+-- EXPECT: a {...} literal took 'a as its key, and 'b may come in its place here. Write the key in the literal, as in {'a 1}
 -- a body passed in later may not leave another symbol where the literal read its key
 ('f let 'c let {c (f apply) ('a) if 7}) 'g let
 1 ('b) g 'a at 1 plus print

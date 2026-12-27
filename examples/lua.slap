@@ -805,6 +805,7 @@ DPAL-B 16 plus 'TPAL-B let  TPAL-B 48 plus 'TSIDE-B let
  41 54 111 59 93 201 65 166 246 115 239 247 244 244 244 148 176 194 86 108 134 51 60 87] 'TPAL let
 -- REVIEW: The main chunk, and each frame, stop after 20,000,000 instructions, about 40 s. Alternative: no bound; a cart that loops forever then hangs make test.
 20000000 'MAX-STEPS let
+-- NOTE: Strings are never freed, so their count and their bytes are bounded. Alternative: collect them. A string built a byte at a time stops at about 23,000 bytes, but a collector must find every live string in the machine and the heap.
 1000000 'MAX-STRS let  268435456 'MAX-STRB let
 -- REVIEW: No garbage collector, so cells and closures that take outer locals count against a bound. Alternative: mark and sweep the heap, about as much code again as the VM.
 1000000 'MAX-CELLS let  1000000 'MAX-CLOS let  1000000 'MAX-TABLES let
