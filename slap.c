@@ -1456,6 +1456,16 @@ static int ty_pop(void) {
     if (ty_unify(ty_cur, ty_new(K_SCONS, v, r, 0))) { ty_err(LOC_LINE(current_loc), "'%s' takes more values than the stack holds here.", ty_at_word); return v; }
     ty_cur = r; return v;
 }
+/* The stack `in` that code takes meets the stack `at` it gets. A cell of `in` with no name claims nothing about
+   the symbol it takes, so the two cells stay apart: the one in `at` keeps its name, which a {...} literal may have
+   read. A named cell and the rest do meet. */
+static int ty_meet(int in, int at) {
+    in = ty_find(in); at = ty_find(at);
+    while (in != at && ty[in].kind == K_SCONS && !ty[in].sym && ty[at].kind == K_SCONS) {
+        if (ty_unify(ty[in].a, ty[at].a)) return 1;
+        in = ty_find(ty[in].b); at = ty_find(ty[at].b); }
+    return ty_unify(in, at);
+}
 static void ty_apply(int scheme, const char *who, int line, int user) {
     int n0 = ty_n, f = ty_find(ty_instantiate(scheme)), body = user;
     for (int x = ty_find(ty[f].a), hops = -ty_n; !body && ty[x].kind == K_SCONS; x = ty_rest(x, &hops)) body = ty[ty_find(ty[x].a)].kind == K_FN;
@@ -1464,12 +1474,7 @@ static void ty_apply(int scheme, const char *who, int line, int user) {
     static Ty *snap; static int snap_cap; int n1 = ty_n - n0;
     if (n1 > snap_cap) { snap_cap = 2 * n1; snap = realloc(snap, (size_t)snap_cap * sizeof(Ty)); if (!snap) die("type checker: out of memory for %d types", snap_cap); }
     memcpy(snap, ty + n0, (size_t)n1 * sizeof(Ty)); ty_print_count = 0;
-    /* An input cell with no name claims nothing about the symbol it takes, so it does not meet the stack's cell:
-       that one keeps its name, which a {...} literal may have read. A named input cell and the rest do meet. */
-    int in = ty_find(ty[f].a), at = ty_find(ty_cur), bad = 0;
-    while (!bad && in != at && ty[in].kind == K_SCONS && !ty[in].sym && ty[at].kind == K_SCONS) {
-        bad = ty_unify(ty[in].a, ty[at].a); in = ty_find(ty[in].b); at = ty_find(ty[at].b); }
-    if (bad || ty_unify(in, at)) {
+    if (ty_meet(ty[f].a, ty_cur)) {
         Ty *failed = malloc((size_t)(n1 + 1) * sizeof(Ty)); if (!failed) die("type checker: out of memory for %d types", n1);
         memcpy(failed, ty + n0, (size_t)n1 * sizeof(Ty)); memcpy(ty + n0, snap, (size_t)n1 * sizeof(Ty));
         char want[TY_SHOW_MAX] = "", before[TY_SHOW_MAX]; int n = ty_depth(ty[f].a);
@@ -1622,7 +1627,7 @@ static void ty_case(Token *toks, int open, int close, int line) {
         uint32_t tg = toks[key].as.sym; int p = s;
         if (tg != S_WILD) { p = ty[x].b; x = ty[x].c; }
         ty_print_count = 0;
-        if (ty_unify(ty[body].a, ty_new(K_SCONS, p, rest, 0))) { char ps[TY_SHOW_MAX]; ty_show(ps, sizeof ps, p, 0);
+        if (ty_meet(ty[body].a, ty_new(K_SCONS, p, rest, 0))) { char ps[TY_SHOW_MAX]; ty_show(ps, sizeof ps, p, 0);
             if (tg == S_WILD) ty_err(toks[key].line, "the '_ clause gets the tagged value, %s, but its body cannot take it: %s.", ps, ty_why);
             else ty_err(toks[key].line, "the clause for '%s gets its payload, %s, but its body cannot take it: %s.", sym_name(tg), ps, ty_why); }
         else if (ty_unify(ty[body].b, out)) ty_err(toks[key].line, "the clause for '%s does not leave what the other clauses leave: %s.", sym_name(tg), ty_why);
@@ -1817,9 +1822,11 @@ static void ty_range(Token *toks, int i, int end) {
                     int ev = ty_on_kind[k] == 3 ? ty_str() : ty_new(K_INT, 0, 0, 0);
                     int in = ty_new(K_SCONS, ev, below, 0);
                     if (ty_on_kind[k] == 1 || ty_on_kind[k] == 2) in = ty_new(K_SCONS, ty_new(K_INT, 0, 0, 0), in, 0);
-                    if (ty_unify(ty_on[k], ty_new(K_FN, in, below, 0))) ty_err(ty_on_line[k], "this handler must take the event's %s and leave the stack below show as it was: %s.", ty_on_kind[k] == 3 ? "str" : ty_on_kind[k] == 2 ? "w and h" : ty_on_kind[k] ? "x and y" : "int", ty_why);
+                    int h = ty_find(ty_on[k]);
+                    if (ty_meet(ty[h].a, in) || ty_meet(ty[h].b, below)) ty_err(ty_on_line[k], "this handler must take the event's %s and leave the stack below show as it was: %s.", ty_on_kind[k] == 3 ? "str" : ty_on_kind[k] == 2 ? "w and h" : ty_on_kind[k] ? "x and y" : "int", ty_why);
                 }
-                if (ty_unify(render, ty_new(K_FN, ty_new(K_SCONS, top, below, 0), below, 0))) ty_err(line, "show's render body takes a copy of the top value and leaves the stack as it was: %s.", ty_why);
+                int bad = ty_unify(render, ty_new(K_FN, ty_svar(), ty_svar(), 0)); render = ty_find(render);
+                if (bad || ty_meet(ty[render].a, ty_new(K_SCONS, top, below, 0)) || ty_meet(ty[render].b, below)) ty_err(line, "show's render body takes a copy of the top value and leaves the stack as it was: %s.", ty_why);
                 ty_cur = ty_svar(); break;
             }
             /* A field may hold a result for must to unwrap; anything else on top means must was written for at or edit. */
