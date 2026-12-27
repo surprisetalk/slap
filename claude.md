@@ -53,7 +53,7 @@ Architecture, the shell and the fallible-operations table are in readme.md under
 - Deep-copy (never `VCPY`) when a value is duplicated and its source survives (`dup`, `peek`, `of`, `lend`): boxes and dicts are heap objects with one owner, and a list's block counts its holders.
 - A binding that holds a dict owns it (`Binding.heap`): a lookup deep-copies it, and rebinding, trimming or restoring the binding frees it; a closure's child frame takes it over. The checker refuses a binding of a box or socket. Tagging a linear value keeps it linear.
 - parse.slap's combinators scan with an index and cut once; recursing per character exhausts the C stack.
-- `drop-n`/`take-n` copy what they keep, and a lookup of a bound list of anything but numbers copies it, so a library loop that does either per element is O(n²). Cut once after a search. A write copies a list of numbers that a name or another value still holds, so do not `let` a list and then write it in a loop.
+- `drop-n`/`take-n` copy what they keep, and a lookup of a bound list of anything but numbers copies it unless its `get` follows with no bracket between (`xs i get`), so a library loop that does either per element is O(n²). Cut once after a search. A write copies a list of numbers that a name or another value still holds, so do not `let` a list and then write it in a loop.
 - Removing a limit exposes whatever it was hiding. Audit every consumer of the newly unbounded value first.
 - Integer `plus`/`sub`/`mul` wrap at 64 bits. Division by zero, `INT64_MIN -1 div`, and shift counts outside 0-63 are errors.
 - Every runtime failure exits nonzero with a message naming what was expected and what arrived. Never clamp, default, or skip to keep running.

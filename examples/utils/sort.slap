@@ -12,6 +12,9 @@ in len 'n let
 n 0 gt (in n 1 sub get must 10 eq not) (0) if (n push) () if 'ends let
 ends len 'lines let
 ('k let k 0 eq (0) (ends k 1 sub get must 1 plus) if) 'start let
+-- A line's first 7 bytes as one int, with 0 past its end, so most pairs compare as two ints.
+0 lines range ('k let k start 'p let  ends k get must 'e let
+  0 7 range 0 ('o let 256 mul p o plus e lt (in p o plus get must plus) () if) fold) each 'keys let
 -- Byte order: the first differing byte decides, and a prefix comes first.
 ('b let 'a let
  a start 'sa let  ends a get must sa sub 'la let
@@ -19,7 +22,9 @@ ends len 'lines let
  la lb min 'm let
  0 (dup m lt (dup sa plus in swap get must over sb plus in swap get must eq) (0) if) (1 plus) while 'k let
  k m lt (in sa k plus get must in sb k plus get must lt) (la lb lt) if
-) 'line-lt let
+) 'bytes-lt let
+('b let 'a let  keys a get must 'ka let  keys b get must 'kb let
+ ka kb eq (a b bytes-lt) (ka kb lt) if) 'line-lt let
 -- Bottom-up merge sort of the line numbers: each pass merges runs of width w in src into runs of 2w.
 0 lines range 1
 (dup lines lt) (

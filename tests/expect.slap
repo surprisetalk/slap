@@ -1702,6 +1702,17 @@ dict "a" of {'ok (drop "") 'no ("missing: " swap cat)} case "missing: a" eq asse
 -- ===== Clean runs: programs the checker and runtime must accept =====
 -- peek inside lend reads the snapshot without a let
 ([1 2 3] box (1 peek must swap drop) lend drop free) 'clean-10 let clean-10
+-- a bound list under its index code is borrowed, unless something between may take it
+[10 20 30] 'bw-xs let [2 0 1] 'bw-ys let ["ab" "" "cde"] 'bw-ss let 1 'bw-i let
+bw-xs bw-ys bw-i get must get must 10 eq assert
+bw-ss bw-xs len 1 sub get must "cde" eq assert
+2 bw-ss swap get must "cde" eq assert
+bw-ss 5 get {'ok (len) 'no (drop -1)} case -1 eq assert
+[(drop bw-ys)] first 'bw-g let  bw-xs bw-g apply 0 get must 2 eq assert
+('f let f apply) 'bw-call let  bw-xs bw-g bw-call 0 get must 2 eq assert
+('f let 1 (f apply) () if) 'bw-may let  bw-xs bw-g bw-may 0 get must 2 eq assert
+(drop bw-ys 0) 'bw-swap let  bw-xs bw-swap get must 2 eq assert
+(bw-xs bw-i get) (bw-xs bw-i get) eq assert
 -- a lookup deep-copies a dict element
 (dict "k" 1 insert [] swap push 'l let
   l 0 get must drop  l 0 get must dict-keys len 1 eq assert drop) 'clean-11 let clean-11

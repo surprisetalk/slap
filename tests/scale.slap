@@ -62,3 +62,6 @@
 
 -- midi.slap: midi-decode reads 200000 note events, which midi-tracks' record a event would not fit
 "MThd" [0 0 0 6 0 0 0 1 0 96] cat "MTrk" cat [0 12 53 4] cat [] 200000 (0 push 144 push 60 push 100 push) repeat cat [0 255 47 0] cat midi-decode must 'events at len 2000000 eq assert
+
+-- a read of a bound list by index takes no room for a copy: two copies of this list pass the stack's size
+[] 1100000 ('a push) repeat 'big-l let [] 1000000 ('b push) repeat big-l 3 get must 'a eq assert len 1000000 eq assert
