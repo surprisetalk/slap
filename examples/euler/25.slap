@@ -2,43 +2,22 @@
 -- Index of first Fibonacci number with 1000+ digits
 -- Answer: 4782
 
-(
-  (dup len 1100 lt) (0 push) while
-) 'pad-1100 let
-
--- add-digits: a-list a-len b-list b-len -> result-list result-len
-(
-  'ad-blen let 'ad-b let 'ad-alen let 'ad-a let
-  ad-alen ad-blen max 'ad-n let
+-- A number is a list of base-10^9 limbs, lowest first. 10^999 is (10^9)^111, so it is the first with 112 limbs.
+('b let 'a let
+  0 [] 0
+  (dup b len lt)
   (
-    'adcl-j let 'adcl-carry let
-    adcl-carry 0 gt (adcl-carry 10 mod push adcl-carry 10 div adcl-j 1 plus ad-carry-loop) (adcl-j) if
-  ) 'ad-carry-loop let
-  (
-    'ad-j let 'ad-carry let
-    ad-j ad-n lt (
-      ad-j 'ad-a nth must ad-j 'ad-b nth must plus ad-carry plus 'ad-v let
-      ad-v 10 mod push
-      ad-v 10 div ad-j 1 plus ad-loop
-    ) (
-      ad-carry ad-j ad-carry-loop
-    ) if
-  ) 'ad-loop let
-  [] 0 0 ad-loop
-) 'add-digits let
+    'i let 'out let 'carry let
+    i 'b nth must i 'a nth 0 default plus carry plus 'v let
+    v 1000000000 div  out v 1000000000 mod push  i 1 plus
+  ) while
+  drop swap 'c let c 0 gt (c push) () if
+) 'add let
 
--- fib-step: fa alen fb blen idx -> fa' alen' fb' blen' idx'
+[1] [1] 2
+(over len 112 lt)
 (
-  'fs-idx let 'fs-blen let 'fs-fb let 'fs-alen let 'fs-fa let
-  fs-fa fs-alen fs-fb fs-blen add-digits 'fs-clen let pad-1100 'fs-fc let
-  fs-fb fs-blen fs-fc fs-clen fs-idx 1 plus
-) 'fib-step let
-
--- stack: fa alen fb blen idx
-[1] pad-1100 1 [1] pad-1100 1 2
--- predicate: check blen < 1000 (blen is 2nd from top)
-(over 1000 lt)
-(fib-step)
-while
--- stack: fa alen fb blen idx
-'final-idx let drop drop drop drop final-idx print
+  'n let 'fb let 'fa let
+  fb fa fb add n 1 plus
+) while
+print drop drop

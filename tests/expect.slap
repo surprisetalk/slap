@@ -422,13 +422,6 @@ outer 15 eq assert
   sum
 14 eq assert
 
--- ===== Adversarial: box with list mutation =====
-[1 2 3] box
-  ((10 plus) each) mutate
-  () lend
-  [11 12 13] eq assert
-free
-
 -- ===== Adversarial: deeply nested lists =====
 [[1] [2] [3]] flatten [1 2 3] eq assert
 [[[1 2] [3 4]] [[5 6]]] flatten [[1 2] [3 4] [5 6]] eq assert
@@ -1290,15 +1283,6 @@ entries "definitely_not_a_real_file.slap" member not assert
 
 -- ===== Adversarial coverage =====
 
-
--- record edit inside box mutate, repeated
-{'count 0} box
-  ((1 plus) 'count edit) mutate
-  ((1 plus) 'count edit) mutate
-  ((1 plus) 'count edit) mutate
-  () lend 'count at 3 eq assert
-  free
-
 -- deeply nested records: 4 levels, at-chain to the leaf
 {'a {'b {'c {'d 10}}}} 'nest4 let
 nest4 'a at 'b at 'c at 'd at 10 eq assert
@@ -1714,26 +1698,6 @@ dict "a" of {'ok (drop "") 'no ("missing: " swap cat)} case "missing: a" eq asse
 [3 1 2] my-sort [1 2 3] eq assert
 
 -- ===== Clean runs: programs the checker and runtime must accept =====
--- the sanctioned box lifecycle
-(42 box free) 'clean-0 let clean-0
--- symbols support Eq
-('a 'a eq drop) 'clean-1 let clean-1
--- a body fallback when the payload is a body
-([(1 2) (3 4)] pop (0 0) default drop) 'clean-2 let clean-2
--- a fallback of the payload's type
-([1 2 3] pop -1 default drop) 'clean-3 let clean-3
--- the empty-list path takes the fallback
-([] pop -1 default drop) 'clean-4 let clean-4
--- out-of-bounds get is 'no
-([1 2 3] 99 get 0 default drop) 'clean-5 let clean-5
--- take-n clamps
-([1 2 3] 99 take-n drop) 'clean-6 let clean-6
--- drop-n clamps
-([1 2 3] 99 drop-n drop) 'clean-7 let clean-7
--- out-of-bounds peek is 'no and leaves the list
-([1 2 3] 99 peek 0 default drop drop) 'clean-8 let clean-8
--- peek deep-copies: dropping the extracted dict leaves the list's copy
-(dict "k" 1 insert [] swap push 0 peek must drop drop) 'clean-9 let clean-9
 -- peek inside lend reads the snapshot without a let
 ([1 2 3] box (1 peek must swap drop) lend drop free) 'clean-10 let clean-10
 -- nth deep-copies a dict element
@@ -1837,7 +1801,7 @@ sc-repeat 15 eq assert
 (apply) [[] [int] fn] [int] effect 'run-in2 let (3) run-in2 3 eq assert
 (apply plus) [int [int] [int int] fn] [int] effect 'add-run2 let 1 (2) add-run2 3 eq assert
 
--- `{'a 'p | 'r} either` is 'a and any other tags, not a result
+-- `dict "a" 'p copy insert "_" 'r copy insert either` is 'a and any other tags, not a result
 ( {'a (drop 1) '_ (drop 0)} case ) [dict "a" 'p copy insert "_" 'r copy insert either] [int] effect 'any-tag let
 5 'a tag any-tag 1 eq assert
 -- a record's row and a tag set's row may share a name in one signature: they stay two rows

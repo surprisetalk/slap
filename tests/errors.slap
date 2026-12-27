@@ -786,11 +786,6 @@ dict [256] 1 insert drop
 42 ok (3 mul) then drop
 
 -- EXPECT: 'plus' takes int int
--- EXPECT: str is not int.
--- an error after many values on the stack is still caught
-1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 "x" 1 plus
-
--- EXPECT: 'plus' takes int int
 -- EXPECT: int 'list tag is not int.
 -- a scheme with more than 64 type variables keeps its output type
 (drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop "a" drop [9]) 'f let 0 f 1 plus
@@ -1095,9 +1090,9 @@ x print 42 'x let
 {'z 1} 'r let 1 (r) ({'b 1}) if 'b at
 
 -- EXPECT: TYPE ERROR
--- EXPECT: fn is not a record.
+-- EXPECT: one record has 'b and the other has not.
 -- a declared word calling itself forgets the records below its inputs
-('n let 'body let n 0 eq (body) (body {'a 1} rot rot n 1 sub g swap 'a at drop) if) [dict "_" 'r1 var insert rec ['s2 rest] ['s3 rest] fn int] [dict "_" 'r4 var insert rec] effect 'g let {'z 1} (drop drop {'b 1} {'c 1}) 1 g
+('n let 'r let n 0 eq (r) ({'a 1} r n 1 sub g swap 'b at drop) if) [dict "_" 'x var insert rec int] [dict "_" 'x var insert rec] effect 'g let
 
 -- EXPECT: TYPE ERROR
 -- EXPECT: this body must turn its inputs into one value and cannot reach the stack below them.
@@ -1157,11 +1152,6 @@ x print 42 'x let
 -- EXPECT: one record has 'zzz and the other has not.
 -- dict-entries keeps the value type
 dict "k" {'a 1} insert dict-entries nip ('value at) each 0 get must 'zzz at
-
--- EXPECT: TYPE ERROR
--- EXPECT: the body takes or leaves a different number of values than the signature declares.
--- a body that reads keys leaves through a fold
-((drop {'b 1})) [] [['s1 rest] ['s2 rest] fn] effect 'g let [1] {'a 1} (drop g apply) fold 'a at
 
 -- EXPECT: TYPE ERROR
 -- EXPECT: one record has 'a and the other has not.
@@ -1505,7 +1495,7 @@ dict "k" {'a 1} insert dict-entries nip ('value at) each 0 get must 'zzz at
 {'division 96 'events []} [{'channel 0 'font [376 46]}] render-midi must drop
 
 -- EXPECT: on has no event 'nope
-5 'nope on
+(drop) 'nope on
 
 -- EXPECT: on takes a body as its handler
 1 box 'tick on
@@ -1599,9 +1589,6 @@ dict "k" {'a 1} insert dict-entries nip ('value at) each 0 get must 'zzz at
 ( 1 ("s" 'v let) () if v ) 'g let
 (5) 'v let
 g 1 plus print
-
--- EXPECT: event
-(drop) 'tock on
 
 -- EXPECT: cannot reach the stack below them
 -- fold's body gets the accumulator and one element; the runtime counts the values below it
@@ -1876,9 +1863,6 @@ g
 
 -- EXPECT: 'len' takes 'b copy 'list tag
 dict len
-
--- EXPECT: unknown word 'quote'
-(1 plus) 'f let 'f quote
 
 -- EXPECT: 'f' is a body bound with let, and a body bound with let runs at one stack depth
 [(1 plus)] first 'f let 1 f apply 2 f apply

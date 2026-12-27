@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import harness
 
 # Euler problems that take about a second of CPU each. push() runs them.
-SLOW_EULER = {14, 23, 25, 34, 47}
+SLOW_EULER = {14, 23, 34}
 TIMEOUT = 60
 SCRATCH = tempfile.mkdtemp(prefix="slap-suite-")
 

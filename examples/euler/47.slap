@@ -2,43 +2,22 @@
 -- First of 4 consecutive integers each having 4 distinct prime factors
 -- Answer: 134043
 
--- divide-out: n p -> n' (divide n by p until not divisible)
+-- count[n] is the number of distinct primes dividing n. 200000 is past the answer.
+[] 200000 (0 push) repeat box
 (
-  'do-p let
-  (dup do-p mod 0 eq) (do-p div) while
-) 'divide-out let
-
--- check-factor: n count p -> n' count' p. When p divides n, divide it out of n and count it.
-(
-  'chk-p let 'chk-c let 'chk-n let
-  chk-n chk-p mod 0 eq (
-    chk-n chk-p divide-out chk-c 1 plus chk-p
-  ) (
-    chk-n chk-c chk-p
-  ) if
-) 'check-factor let
-
-(
-  'cfp-p let 'cfp-c let 'cfp-n let
-  cfp-n cfp-c cfp-p
-  cfp-p cfp-p mul cfp-n le
-) 'cf-pred let
-
-(
-  'cf-n let
-  -- stack: n' count p
-  cf-n 0 2
-  (cf-pred)
-  (check-factor 1 plus)
-  while
-  drop swap 1 gt (1 plus) () if
-) 'count-factors let
-
--- stack: n run
-2 0
-(dup 4 lt)
-(
-  over count-factors 4 eq (1 plus) (drop 0) if
-  swap 1 plus swap
-) while
-drop 4 sub print
+  2
+  (dup 200000 lt)
+  (
+    'p let
+    p peek must 0 eq (
+      p (dup 200000 lt) ('m let m peek must inc 'c let m c set must m p plus) while drop
+    ) () if
+    p 1 plus
+  ) while
+  drop
+  0 2
+  (over 4 lt)
+  ('n let 'run let n peek must 4 eq (run 1 plus) (0) if n 1 plus) while
+  4 sub print drop
+) mutate
+free

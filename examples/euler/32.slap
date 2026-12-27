@@ -14,42 +14,17 @@
   dup len 9 eq (sort [1 2 3 4 5 6 7 8 9] eq) (drop 0) if
 ) 'is-pan9 let
 
--- scan1-inner: products a b -> products'
+-- scan-inner: products a b -> products', while a*b has four digits
 (
   'si-b let 'si-a let 'si-prods let
-  si-b 9876 le si-a si-b mul 9999 le and (
-    si-a si-b mul 'si-c let
+  si-a si-b mul 'si-c let
+  si-c 9999 le (
     si-a si-b si-c is-pan9 (si-prods si-c push) (si-prods) if
-    si-a si-b 1 plus scan1-inner
+    si-a si-b 1 plus scan-inner
   ) (si-prods) if
-) 'scan1-inner let
+) 'scan-inner let
 
--- scan1: products a -> products'
-(
-  's1-a let 'prods1 let
-  s1-a 9 le (
-    prods1 s1-a 1234 scan1-inner
-    s1-a 1 plus scan1
-  ) (prods1) if
-) 'scan1 let
-
--- scan2-inner: products a b -> products'
-(
-  'si2-b let 'si2-a let 'si2-prods let
-  si2-b 987 le si2-a si2-b mul 9999 le and (
-    si2-a si2-b mul 'si2-c let
-    si2-a si2-b si2-c is-pan9 (si2-prods si2-c push) (si2-prods) if
-    si2-a si2-b 1 plus scan2-inner
-  ) (si2-prods) if
-) 'scan2-inner let
-
--- scan2: products a -> products'
-(
-  's2-a let 'prods2 let
-  s2-a 98 le (
-    prods2 s2-a 123 scan2-inner
-    s2-a 1 plus scan2
-  ) (prods2) if
-) 'scan2 let
-
-[] 2 scan1 12 scan2 sort dedup sum print
+-- A one-digit a takes a four-digit b, a two-digit a takes a three-digit b.
+[] 2 (dup 9 le) (swap over 1234 scan-inner swap 1 plus) while drop
+12 (dup 98 le) (swap over 123 scan-inner swap 1 plus) while drop
+sort dedup sum print
