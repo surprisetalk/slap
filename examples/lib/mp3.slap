@@ -414,8 +414,8 @@
 -- m3-hna: (S -- msg).  Why a stream holds no audio.
 ('hn-s let
  hn-s 'frames at 'hn-f let
- hn-f 0 ge (hn-f hn-s 'spf at mul) (-1) if 'hn-tot let
- "mp3: holds no audio: expected at least 1 sample after the delay and padding are cut, received 0 of " hn-tot int-str cat " samples per channel (delay " cat hn-s 'delay at int-str cat ", padding " cat hn-s 'pad at int-str cat "); the stream holds only an Info frame or its LAME tag cuts all of it" cat) 'm3-hna let
+ hn-f 0 lt ("mp3: holds no audio: expected more than " hn-s 'delay at int-str cat " samples per channel (the delay that is cut) in the frames that decode, received " cat hn-s 'at at int-str cat) (
+ "mp3: holds no audio: expected at least 1 sample after the delay and padding are cut, received 0 of " hn-f hn-s 'spf at mul int-str cat " samples per channel (delay " cat hn-s 'delay at int-str cat ", padding " cat hn-s 'pad at int-str cat "); the stream holds only an Info frame or its LAME tag cuts all of it" cat) if) 'm3-hna let
 -- m3-emp: (S -- int).  1 when the frames the decoder has passed hold no audio past the delay and before the padding. 'at is where the next frame starts, and a seek past the end moves it to the last frame's end.
 ('ep-s let ep-s 'at at 'ep-e let ep-s 'frames at 'ep-f let ep-f ep-s 'spf at mul ep-s 'pad at sub 'ep-t let
  ep-f 0 ge ep-t 0 gt and (ep-t ep-e min) (ep-e) if ep-s 'delay at le) 'm3-emp let
@@ -1034,6 +1034,8 @@ mt-b 100 take-n mt-b 150 drop-n cat "mp3: not an MP3 stream: no header repeats a
 mt-b 144 take-n mt-a 288 drop-n 576 take-n cat "mp3: the frame at byte 144 has 2 channels; the first frame has 1 and a stream keeps its channel count" mt-no
 -- an Info frame alone holds no audio
 mt-a 288 take-n "mp3: holds no audio: expected at least 1 sample after the delay and padding are cut, received 0 of 2304 samples per channel (delay 1105, padding 303); the stream holds only an Info frame or its LAME tag cuts all of it" mt-no
+-- the same frame with its frame count flagged absent names the samples that decoded
+mt-a 288 take-n 43 14 set must "mp3: holds no audio: expected more than 0 samples per channel (the delay that is cut) in the frames that decode, received 0" mt-no
 -- the stream and its Info frame cut after the Info frame: mp3-open succeeds, and the first chunk and a seek then refuse it as mp3-decode does
 mt-a 288 take-n 'mt-i let
 mt-i mt-err 'mt-m let

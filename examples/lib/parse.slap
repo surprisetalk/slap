@@ -19,15 +19,13 @@
 ('lit let (lit parse-exact-core) then) 'parse-exact let
 -- Scan with an index and cut once, instead of recursing per character. `peek` is
 -- O(1) and leaves the input alone, and reading past the end returns 'no, so the
--- index alone is the loop state and no length is needed. A recursion per space
--- with a `drop-n` at each level costs one C frame per character and dies at
--- 3331 spaces with "recursion depth exceeded".
+-- index alone is the loop state and no length is needed. A recursion per
+-- character would stop at the recursion depth limit on a long run.
 (0 ('psi let psi peek {'ok ('psc let psc 32 eq psc 9 eq or psc 10 eq or psc 13 eq or) 'no (drop 0)} case psi swap) (1 plus) while drop-n) 'parse-spaces-core let
 ((parse-spaces-core ok) then) 'parse-spaces let
 -- Same scan, then one cut into prefix and rest. The predicate still only ever
 -- sees a real character: the 'no clause stops the loop, so nothing invents a
--- sentinel byte for it to judge. A recursion per character that `let`-binds the
--- accumulator at every level fills the frame arena at 2045 characters.
+-- sentinel byte for it to judge.
 ('pred let 0 ('pwi let pwi peek {'ok (pred apply) 'no (drop 0)} case pwi swap) (1 plus) while
  'pwn let dup pwn take-n swap pwn drop-n) 'parse-while-core let
 ('pred let [] (pred parse-while-core ok) pthen) 'parse-while let

@@ -307,7 +307,8 @@
 
 -- xd-maybe: (dec -- dec').  value ok ok, or none ok when the child or attribute dec reads is
 -- missing.  Every other failure passes through: a child that is there but malformed fails.
--- A missing child or attribute is the one failure whose message starts with ": missing ".
+-- It tells them apart by the prefix ": missing ", so an xd-fail text that starts "missing " also
+-- reads as absent.
 ('d let (d apply {'ok (ok ok) 'no ('m let ": missing " dup len m swap take-n eq (none ok) (m no) if)} case)) 'xd-maybe let
 
 ('v let (drop v ok)) 'xd-succeed let

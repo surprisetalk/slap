@@ -20,9 +20,9 @@
 
 -- Atom's <summary> falls back to <content>, and <published> to <updated>, when it is absent or empty.
 ("summary" xd-markup _rss-opt ((_rss-nonempty) then) xd-map
-   ({'ok (ok xd-succeed) 'no (drop "content" xd-markup _rss-opt)} case) xd-and-then) '_atom-summary-dec let
+   ({'ok (ok xd-succeed) 'no (drop "content" xd-markup _rss-opt ((_rss-nonempty) then) xd-map)} case) xd-and-then) '_atom-summary-dec let
 ("published" xd-text _rss-opt ((_rss-nonempty) then) xd-map
-   ({'ok (ok xd-succeed) 'no (drop "updated" xd-text _rss-opt)} case) xd-and-then) '_atom-published-dec let
+   ({'ok (ok xd-succeed) 'no (drop "updated" xd-text _rss-opt ((_rss-nonempty) then) xd-map)} case) xd-and-then) '_atom-published-dec let
 
 -- ========== RSS 2.0 ==========
 
@@ -314,6 +314,9 @@ _t-au rss-items 0 get must rss-item-published "2024-03-01" ok eq assert
 -- An empty <summary> or <published> counts as absent, so the fallback still fires
 "<feed><title>F</title><entry><summary/><content>c</content><published> </published><updated>u</updated></entry></feed>" rss-parse must rss-items 0 get must '_t-ae let
 [_t-ae rss-item-summary _t-ae rss-item-published] ["c" ok "u" ok] eq assert
+-- and an empty <content> or <updated> is absent too
+"<feed><title>F</title><entry><content src=\"http://x\"/><updated/></entry></feed>" rss-parse must rss-items 0 get must '_t-ae2 let
+[_t-ae2 rss-item-summary _t-ae2 rss-item-published] [none none] eq assert
 
 -- an <item> inside an RDF channel is not RSS 1.0, so it is ignored, readable or not
 "<rdf:RDF><channel><title>T</title><link>L</link><item><link><a>x</a></link></item></channel><item><title>I</title></item></rdf:RDF>" rss-parse must rss-items (rss-item-title) each ["I" ok] eq assert

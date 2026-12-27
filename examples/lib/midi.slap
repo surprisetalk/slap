@@ -225,6 +225,8 @@
    ee-s 240 lt (
      ee-s 240 band 192 eq ee-s 240 band 208 eq or (1) (2) if 'ee-k let
      ee-l ee-k eq not (ee-w "'data holds " cat ee-l int-str cat " bytes; status " cat ee-s int-str cat " takes " cat ee-k int-str cat fail) () if) () if
+   ee-y 81 eq ee-l 3 eq not and (ee-w "a tempo's 'data holds " cat ee-l int-str cat " bytes, not 3" cat fail) () if
+   ee-y 81 eq ee-d 0 (bor) fold 0 eq and (ee-w "a tempo's 'data is 0; a tempo is 1 to 16777215 microseconds a quarter note" cat fail) () if
    ee-s 240 lt (127) (255) if 'ee-m let
    ee-d 0 ('ec-b let ec-b ee-m gt ec-b 0 lt or or) fold (ee-w "'data holds a byte outside 0-" cat ee-m int-str cat fail) () if
    ee-o ee-dt md-venc cat

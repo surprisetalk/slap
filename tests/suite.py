@@ -1178,6 +1178,14 @@ def steps(slow):
                                 "{'tick 0 'status 255 'type 47 'data []} {'tick 0 'status 192 'type 0 'data [1]}",
                                 "1: an event follows the end-of-track event",
                             ),
+                            (
+                                "{'tick 0 'status 255 'type 81 'data [7 161]}",
+                                "0: a tempo's 'data holds 2 bytes, not 3",
+                            ),
+                            (
+                                "{'tick 0 'status 255 'type 81 'data [0 0 0]}",
+                                "0: a tempo's 'data is 0",
+                            ),
                         ]
                     ],
                 ),

@@ -233,8 +233,8 @@
    {'ok (ok) 'no ('r let ": oneOf: " r 'n at 0 eq ("no decoders") (r 'msg at) if cat no)} case)) 'jd-one-of let
 
 -- jd-maybe: (dec -- dec').  value ok ok, or none ok when the field dec reads is missing.
--- Every other failure passes through: a field that is there but malformed fails.  A missing
--- field is the one failure whose message starts with ": missing field ".
+-- Every other failure passes through: a field that is there but malformed fails.  It tells
+-- them apart by the prefix ": missing field \"", so a jd-fail text that starts so also reads as absent.
 ('d let (d apply {'ok (ok ok) 'no ('m let ": missing field \"" dup len m swap take-n eq (none ok) (m no) if)} case)) 'jd-maybe let
 
 ('v let (drop v ok)) 'jd-succeed let
