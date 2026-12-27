@@ -8,7 +8,7 @@
 0 arg-bytes 'in let
 in len 'n let
 -- Where each line ends: every newline, and the end of the text when it has no final newline.
-0 n range ('in nth must 10 eq) filter
+[] 0 (dup n lt) (dup 'in nth must 10 eq (dup (push) dip) () if 1 plus) while drop
 n 0 gt (n 1 sub 'in nth must 10 eq not) (0) if (n push) () if 'ends let
 ends len 'lines let
 ('k let k 0 eq (0) (k 1 sub 'ends nth must 1 plus) if) 'start let

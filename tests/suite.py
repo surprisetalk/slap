@@ -1460,8 +1460,10 @@ def steps(slow):
             lambda o: o.split() == ['"A!"'],
         ),
         "scratch": (
-            "test-frame 2 eq (97 test-keydown \"A!\" test-text dup 'before at print) () if",
-            lambda o: o.split() == ['"A!"'],
+            "test-frame 2 eq (97 test-keydown \"A!\" test-text dup 'before at print) () if"
+            # a click more than 1000 px from the text puts the cursor at its end
+            " test-frame 3 eq (1920 1080 test-resize 1500 1050 test-mousedown \"Q\" test-text dup 'before at print) () if",
+            lambda o: o.split() == ['"A!"', '"A!Q"'],
         ),
         # Left does not start a game that heads right, and up then left before a step keeps up
         "snake": (

@@ -102,6 +102,11 @@ check("grep one argument", r.returncode == 1 and b"expected 2 argument(s): PATTE
 big = os.path.join(tmp, "big.txt")
 with open(big, "wb") as f:
     f.write(words(40000).encode())
+# two lines, 3 MB: more bytes than the stack has slots
+with open(wide := os.path.join(tmp, "wide.txt"), "wb") as f:
+    f.write(b"z" * 1500000 + b"\n" + b"a" * 1500000 + b"\n")
+r = slap("sort", wide)
+check("sort a file past 2 MB", r.returncode == 0 and r.stdout == system("sort", wide), r.stderr.decode()[-600:])
 r = slap("sort", big)
 check("sort 40000 lines", r.returncode == 0 and r.stdout == system("sort", big), r.stderr.decode()[-600:])
 

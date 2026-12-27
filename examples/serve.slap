@@ -104,9 +104,11 @@ args len 1 gt (args 1 get must) (".") if 'ROOT let
         200 "text/html; charset=utf-8"
         -- `sort` takes only an int list, so a list of names
         -- cannot be sorted here. Entries come out in whatever order ls gives.
+        -- A name that safe-path refuses gets no link, since a GET of it is a 403.
         "<ul>" entries
-          [] ('en let "<li><a href=\"" cat base esc cat en esc cat "\">" cat
-                        en esc cat "</a></li>" cat) fold
+          [] ('en let base en cat safe-path
+                ("<li><a href=\"" cat base esc cat en esc cat "\">" cat en esc cat "</a></li>" cat)
+                ("<li>" cat en esc cat "</li>" cat) if) fold
         cat "</ul>" cat
         "index of " base cat swap layout)
  } case) 'index-page let

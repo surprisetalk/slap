@@ -203,7 +203,7 @@ argv len 0 gt (
     dup 'before at over 'after at reverse cat 'full let
     -- Walk text computing positions, find closest index
     -- Walk state record: hx, hy, best, bestd
-    {'hx PAD-X 'hy PAD-Y 2 plus 'best 0 'bestd 1000000}
+    {'hx PAD-X 'hy PAD-Y 2 plus 'best 0 'bestd 9223372036854775807}
     full len 'nf let
     0
     (dup nf lt) (

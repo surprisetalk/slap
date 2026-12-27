@@ -27,6 +27,7 @@ with tempfile.TemporaryDirectory() as d:
         f.write("plain text\n")
     with open(os.path.join(root, "sub", "n.txt"), "w") as f:
         f.write("nested\n")
+    open(os.path.join(root, "a b"), "w").close()
     # NULs and high bytes: the body must survive read -> tcp-send -> tcp-recv
     BINARY = bytes(range(256))
     with open(os.path.join(root, "b.bin"), "wb") as f:
@@ -82,6 +83,8 @@ with tempfile.TemporaryDirectory() as d:
                 b'href="/' + name + b'"' in r,
                 repr(r[-260:]),
             )
+        # a name that serve refuses to fetch is listed without a link
+        check("index-refused-name", b"<li>a b</li>" in r, repr(r[-260:]))
         # absolute hrefs: a listing reached without a trailing slash still links
         # correctly, which a relative href would get wrong
         r = get(b"/sub")

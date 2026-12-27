@@ -58,7 +58,7 @@ width = open(FONT, "rb").read()[ord("S")]
 check("banner-width-from-table", all(len(x) == width for x in rows), f"want {width}")
 
 r = run(BANNER_SRC, " ", FONT)
-check("banner-space-blank", set(r.stdout) <= {" ", "\n"}, repr(r.stdout))
+check("banner-space-blank", r.returncode == 0 and set(r.stdout) == {" ", "\n"}, repr(r.stdout) + r.stderr[-300:])
 
 r = run(BANNER_SRC, "SLAP", FONT)
 check(
