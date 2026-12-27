@@ -1048,7 +1048,7 @@ def steps(slow):
                 None,
             ),
             "deep value error prints once": (
-                "test $(echo \"[] 'n tag 20000 ([] swap push 'n tag) repeat print\" | ./slap 2>&1 | grep -c 'C stack exhausted') -eq 1",
+                "test $(echo \"[] 'n tag 30000 ([] swap push 'n tag) repeat print\" | ./slap 2>&1 | grep -c 'C stack exhausted') -eq 1",
                 None,
             ),
             "writers refuse": (

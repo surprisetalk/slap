@@ -48,7 +48,7 @@
 #define SYM_MAX   4096
 #define TOK_MAX   65536
 /* VAL_TUPLE and every tag from VAL_BOX on own something: deep_free_values tests that range. */
-typedef enum { VAL_INT, VAL_FLOAT, VAL_SYM, VAL_XT, VAL_TUPLE, VAL_LIST, VAL_RECORD, VAL_TAGGED, VAL_BOX, VAL_DICT, VAL_BYTES } ValTag;
+typedef enum { VAL_INT, VAL_FLOAT, VAL_SYM, VAL_XT, VAL_TUPLE, VAL_LIST, VAL_RECORD, VAL_TAGGED, VAL_BOX, VAL_DICT, VAL_PACK } ValTag;
 typedef struct Frame Frame;
 typedef void (*PrimFn)(Frame *env);
 typedef struct Value {
@@ -73,28 +73,6 @@ typedef struct Value {
 __attribute__((noreturn)) static void die(const char *fmt, ...);
 typedef struct { char *key; int klen; Value *vals; int nvals; } DictEntry;
 typedef struct DictData { DictEntry *entries; int cap; int len; } DictData;
-/* A packed list: every element an int in 0-255, one byte each in a heap block with one owner, as a dict
-   has. A program never sees which form a list has; each list word takes either. */
-typedef struct { int len, cap; unsigned char b[]; } Bytes;
-#define BYTES(v) ((Bytes*)(v).as.box)
-/* A string longer than this is refused rather than grown: cap doubling would overflow an int past it. */
-#define BYTES_MAX (1 << 30)
-static Bytes *bytes_alloc(int cap) {
-    if (cap > BYTES_MAX) die("a string of %d bytes is past the %d-byte limit", cap, BYTES_MAX);
-    Bytes *p = malloc(sizeof(Bytes) + (size_t)(cap ? cap : 1));
-    if (!p) die("out of memory for a %d-byte string", cap);
-    p->len = 0; p->cap = cap; return p;
-}
-static Bytes *bytes_grow(Bytes *p, int need) {
-    if (need <= p->cap) return p;
-    if (need > BYTES_MAX) die("a string of %d bytes is past the %d-byte limit", need, BYTES_MAX);
-    int cap = p->cap > BYTES_MAX / 2 ? BYTES_MAX : p->cap * 2; if (cap < need) cap = need; if (cap < 16) cap = 16;
-    Bytes *q = realloc(p, sizeof(Bytes) + (size_t)cap); if (!q) die("out of memory growing a string to %d bytes", cap);
-    q->cap = cap; return q;
-}
-static Value bytes_value(Bytes *p) { Value v = {0}; v.tag = VAL_BYTES; v.as.box = p; return v; }
-static Value bytes_of(const unsigned char *src, int n) { Bytes *p = bytes_alloc(n); if (n) memcpy(p->b, src, (size_t)n); p->len = n; return bytes_value(p); }
-static Bytes *bytes_clone(const Bytes *o) { Bytes *p = bytes_alloc(o->len); memcpy(p->b, o->b, (size_t)o->len); p->len = o->len; return p; }
 static int is_compound(ValTag tag) { return tag == VAL_TUPLE || tag == VAL_LIST || tag == VAL_RECORD || tag == VAL_TAGGED; }
 static int val_slots(Value v) {
     if (is_compound(v.tag)) {
@@ -202,13 +180,69 @@ static Value speek(void) { return stack[sp - 1]; }
 #define VF_LIST 2u
 #define VF_REC 4u
 /* On a tuple header, or on a `{clauses} case` record built when the program is read: its run holds a
-   packed string, which each pushed copy owns. */
-#define VF_BYTES 8u
+   string literal, whose block each pushed copy counts. */
+#define VF_PACK 8u
+/* On a word in a body: `'k at` or `3 at` comes next. After dup, over or a bound value's name, eval_run reads the
+   part in place. The words stay in the body, so a program sees no difference. */
+#define VF_AT 16u
+/* On a tuple header: the tests and branches of `{...} if`, which runs them where they are written. */
+#define VF_COND 32u
 static Value val_int(int64_t i){MKVAL(VAL_INT);v.as.i=i;return v;}
 static Value val_float(double f){MKVAL(VAL_FLOAT);v.as.f=f;return v;}
 static Value val_sym(uint32_t s){MKVAL(VAL_SYM);v.as.sym=s;return v;}
 static Value val_xt(uint32_t s,PrimFn fn){MKVAL(VAL_XT);v.as.xt.sym=s;v.as.xt.fn=fn;return v;}
 static Value val_compound(ValTag tag,uint32_t len,uint32_t slots){MKVAL(tag);v.as.compound.len=len;v.as.compound.slots=slots;v.as.compound.env=NULL;return v;}
+/* A list of ints or floats is one slot that points to a Pack; only an empty one may be a VAL_LIST. Ints that all
+   fit 0-255 may take a byte each, so a string is as large as its text; a program never sees which kind a list
+   has. Copies share the block and count it in refs, and a word that writes takes a block of its own first
+   (pack_room), so a copy costs one slot and a write to an unshared list costs one element.
+   NOTE: Share the block and copy on write. Alternative: one owner, as a dict has. It needs no count, but each lookup of a
+   bound list and each read of a record's field then copies the list. */
+typedef enum { PK_BYTE, PK_INT, PK_FLOAT } PackKind;
+typedef struct { int len, cap, refs; PackKind kind; int64_t w[]; } Pack;
+#define PACK(v) ((Pack*)(v).as.box)
+#define PACK_B(p) ((unsigned char*)(p)->w)
+#define PACK_F(p) ((double*)(p)->w)
+/* The most bytes one list's elements take. A longer one is refused rather than grown. */
+#define PACK_MAX (1 << 30)
+static int pack_size(PackKind k) { return k == PK_BYTE ? 1 : 8; }
+static Pack *pack_alloc(PackKind kind, int64_t cap) {
+    int64_t max = PACK_MAX / pack_size(kind);
+    if (cap > max) { if (kind == PK_BYTE) die("a string of %lld bytes is past the %lld-byte limit", (long long)cap, (long long)max);
+        die("a list of %lld numbers is past the limit of %lld", (long long)cap, (long long)max); }
+    Pack *p = malloc(sizeof(Pack) + (size_t)(cap ? cap : 1) * (size_t)pack_size(kind));
+    if (!p) die("out of memory for a list of %lld elements", (long long)cap);
+    p->len = 0; p->cap = (int)cap; p->refs = 1; p->kind = kind; return p;
+}
+static void pack_drop(Pack *p) { if (--p->refs == 0) free(p); }
+/* n elements of p from i, as a new block; the caller keeps its hold on p. */
+static Pack *pack_slice(const Pack *p, int i, int n, int64_t cap) {
+    size_t z = (size_t)pack_size(p->kind); Pack *q = pack_alloc(p->kind, cap);
+    memcpy(q->w, PACK_B(p) + (size_t)i * z, (size_t)n * z); q->len = n; return q;
+}
+/* p, or a copy when another value shares it, with room for need elements: the block a word may write. */
+static Pack *pack_room(Pack *p, int64_t need) {
+    int64_t cap = need, max = PACK_MAX / pack_size(p->kind);
+    if (need > p->cap) { cap = 2*(int64_t)p->cap; if (cap < 16) cap = 16; if (cap > max) cap = max; if (cap < need) cap = need; }
+    if (p->refs > 1) { Pack *q = pack_slice(p, 0, p->len, cap); p->refs--; return q; }
+    if (need <= p->cap) return p;
+    if (cap > max) pack_alloc(p->kind, cap); /* names the limit */
+    Pack *q = realloc(p, sizeof(Pack) + (size_t)cap * (size_t)pack_size(p->kind)); if (!q) die("out of memory growing a list to %lld elements", (long long)cap);
+    q->cap = (int)cap; return q;
+}
+static Value pack_value(Pack *p) { MKVAL(VAL_PACK); v.as.box = p; return v; }
+static Value pack_get(const Pack *p, int64_t i) { return p->kind == PK_BYTE ? val_int(PACK_B(p)[i]) : p->kind == PK_INT ? val_int(p->w[i]) : val_float(PACK_F(p)[i]); }
+static int64_t pack_int(const Pack *p, int64_t i) { return p->kind == PK_BYTE ? PACK_B(p)[i] : p->w[i]; }
+/* Writes v at i < cap of a block pack_room gave, which may move: an int past 255 makes a block of bytes one of ints. */
+static Pack *pack_put(Pack *p, int64_t i, Value v) {
+    if (p->kind == PK_BYTE && (uint64_t)v.as.i > 255) {
+        int64_t max = PACK_MAX / pack_size(PK_INT); Pack *q = pack_alloc(PK_INT, i >= max ? i + 1 : p->cap > max ? max : p->cap); q->len = p->len;
+        for (int k = 0; k < p->len; k++) q->w[k] = PACK_B(p)[k];
+        pack_drop(p); p = q; }
+    if (p->kind == PK_BYTE) PACK_B(p)[i] = (unsigned char)v.as.i; else if (p->kind == PK_INT) p->w[i] = v.as.i; else PACK_F(p)[i] = v.as.f;
+    return p;
+}
+static Value pack_bytes(const unsigned char *src, size_t n) { Pack *p = pack_alloc(PK_BYTE, (int64_t)n); if (n) memcpy(PACK_B(p), src, n); p->len = (int)n; return pack_value(p); }
 typedef enum {
     TOK_INT, TOK_FLOAT, TOK_SYM, TOK_WORD, TOK_STRING,
     TOK_LPAREN, TOK_RPAREN, TOK_LBRACKET, TOK_RBRACKET, TOK_LBRACE, TOK_RBRACE
@@ -311,7 +345,7 @@ static inline Value with_tok(Value v, const Token *t) {
    block for the next binding made at that index. The checker refuses a `let` of a visible name,
    so a frame never binds a name twice and no binding is written while a word runs from it. */
 /* word: bound from a body written right before `'name let`, so a lookup runs it; any other binding is a value. */
-/* heap: the values hold a dict, which the binding owns: a lookup copies it, and the binding frees it. */
+/* heap: the values hold a dict or a packed list, which the binding owns: a lookup copies a dict and counts a list, and the binding lets go of it. */
 /* tuples: the values hold a tuple, whose frame a lookup's copy must count again. */
 typedef struct Binding { uint32_t sym; int slots, cap, word, heap, tuples; Value *vals; } Binding;
 /* Names are lexical: each run of a body that makes names gets its own frame, whose parent is the frame
@@ -373,7 +407,8 @@ static inline __attribute__((always_inline)) void binding_release(Frame *f, Bind
     for (int i = 0; i < b->slots; i++) {
         Value *v = &b->vals[i];
         if (v->tag == VAL_TUPLE && v->as.compound.env != f) frame_drop(v->as.compound.env);
-        else if (v->tag == VAL_DICT || v->tag == VAL_BYTES) deep_free_owned(v, 1);
+        else if (v->tag == VAL_PACK) pack_drop(PACK(*v));
+        else if (v->tag == VAL_DICT) deep_free_owned(v, 1);
     }
     b->heap = 0; b->tuples = 0; b->slots = 0;
 }
@@ -405,7 +440,7 @@ static inline __attribute__((always_inline)) void frame_bind(Frame *f, uint32_t 
             b->tuples = 1;
             /* a closure over f that f itself holds does not keep f */
             if (b->vals[i].as.compound.env == f && f != global_frame) f->refs--;
-        } else if (b->vals[i].tag == VAL_DICT || b->vals[i].tag == VAL_BYTES) b->heap = 1;
+        } else if (b->vals[i].tag == VAL_DICT || b->vals[i].tag == VAL_PACK) b->heap = 1;
     }
 }
 /* A run that made names is over, or a closure over f is gone. A frame at zero waits on frames_waiting, linked
@@ -527,23 +562,21 @@ static void val_print_node(Value *data, int slots, FILE *out) {
     case VAL_FLOAT: { char b[40]; float_text(b,sizeof b,top.as.f); fputs(b,out); break; }
     case VAL_SYM: fprintf(out, "'%s", sym_name(top.as.sym)); break;
     case VAL_XT: fprintf(out, "%s", sym_name(top.as.xt.sym)); break;
-    case VAL_LIST: {
-        int len=(int)top.as.compound.len, is_str=len>0&&slots==len+1;
-        for(int i=0;is_str&&i<len;i++){Value v=data[i];if(v.tag!=VAL_INT||v.as.i<32||v.as.i>126)is_str=0;}
-        if(is_str){int shown=print_max&&len>200?200:len; fputc('"',out);for(int i=0;i<shown;i++)fputc((char)data[i].as.i,out);fputc('"',out);
-            if(shown<len) fprintf(out," ...%d more bytes",len-shown); break;}
-        print_elems(data,slots,len,'[',']',out); break;
-    }
-    case VAL_TUPLE: { const char *br=top.flags&VF_LIST?"[]":top.flags&VF_REC?"{}":"()"; print_elems(data,slots,(int)top.as.compound.len,br[0],br[1],out); break; }
+    case VAL_LIST: print_elems(data,slots,(int)top.as.compound.len,'[',']',out); break;
+    case VAL_TUPLE: { const char *br=top.flags&VF_LIST?"[]":top.flags&(VF_REC|VF_COND)?"{}":"()"; print_elems(data,slots,(int)top.as.compound.len,br[0],br[1],out); break; }
     case VAL_RECORD: print_elems(data,slots,2*(int)top.as.compound.len,'{','}',out); break;
     case VAL_BOX: fprintf(out, "<box>"); break;
     case VAL_DICT: fprintf(out,"<dict:%d>",((DictData*)top.as.box)->len); break;
-    case VAL_BYTES: {
-        Bytes *p=BYTES(top); int is_str=p->len>0;
-        for(int i=0;is_str&&i<p->len;i++) if(p->b[i]<32||p->b[i]>126) is_str=0;
-        int shown=print_max&&p->len>(is_str?200:print_max)?(is_str?200:print_max):p->len;
-        if(is_str){ fputc('"',out); fwrite(p->b,1,(size_t)shown,out); fputc('"',out); if(shown<p->len) fprintf(out," ...%d more bytes",p->len-shown); break; }
-        fputc('[',out); for(int i=0;i<shown;i++) fprintf(out,i?" %d":"%d",p->b[i]); if(shown<p->len) fprintf(out," ...%d more",p->len-shown); fputc(']',out); break; }
+    case VAL_PACK: {
+        Pack *p=PACK(top); int is_str=p->len>0&&p->kind!=PK_FLOAT;
+        for(int i=0;is_str&&i<p->len;i++){ int64_t c=pack_int(p,i); if(c<32||c>126) is_str=0; }
+        int most=is_str?200:print_max, shown=print_max&&p->len>most?most:p->len;
+        fputc(is_str?'"':'[',out);
+        for(int i=0;i<shown;i++) if(is_str) fputc((int)pack_int(p,i),out); else { Value e=pack_get(p,i); if(i) fputc(' ',out); val_print_node(&e,1,out); }
+        if(is_str) fputc('"',out);
+        if(shown<p->len) fprintf(out,is_str?" ...%d more bytes":" ...%d more",p->len-shown);
+        if(!is_str) fputc(']',out);
+        break; }
     case VAL_TAGGED: val_print(data,(int)top.as.compound.slots-1,out); fprintf(out," '%s tagged",sym_name(top.as.compound.len)); break;
     }
 }
@@ -556,19 +589,18 @@ static void print_stack_summary(FILE *out) {
     if(pos>0){int rem=0;while(pos>0){pos-=val_slots(stack[pos-1]);rem++;}fprintf(out,"      ... %d more\n",rem);}
 }
 static DictEntry *dict_get(DictData *dd, const char *key, int klen);
-static uint32_t S_NTH;
+static uint32_t S_NTH, S_HOLE;
 /* A body that looks a name up at runtime: a word that is not a primitive, or `nth`, which reads the name written before it. */
 static int body_reads_names(Value *v, int slots) {
     for (int i = 0; i < slots; i++) if (v[i].tag == VAL_XT && (!prim_fns[v[i].as.xt.sym] || v[i].as.xt.sym == S_NTH)) return 1;
     return 0;
 }
-/* A packed list equals a packed or a slot list with the same ints. */
-static int bytes_equal(Value *a, int aslots, Value *b, int bslots) {
-    if (a[aslots-1].tag != VAL_BYTES) { Value *t = a; a = b; b = t; int ts = aslots; aslots = bslots; bslots = ts; }
-    Bytes *p = BYTES(a[aslots-1]); Value bt = b[bslots-1];
-    if (bt.tag == VAL_BYTES) return p->len == BYTES(bt)->len && !memcmp(p->b, BYTES(bt)->b, (size_t)p->len);
-    if (bt.tag != VAL_LIST || (int)bt.as.compound.len != p->len || bslots != p->len + 1) return 0;
-    for (int i = 0; i < p->len; i++) if (b[i].tag != VAL_INT || b[i].as.i != p->b[i]) return 0;
+/* Two lists of numbers, packed or empty, whatever kind of block each has. */
+static int pack_equal(Value a, Value b) {
+    if (a.tag != VAL_PACK || b.tag != VAL_PACK) return !(a.tag == VAL_PACK ? PACK(a)->len : (int)a.as.compound.len) && !(b.tag == VAL_PACK ? PACK(b)->len : (int)b.as.compound.len);
+    Pack *p = PACK(a), *q = PACK(b); if (p->len != q->len) return 0;
+    if (p->kind == q->kind && p->kind != PK_FLOAT) return !memcmp(p->w, q->w, (size_t)p->len * (size_t)pack_size(p->kind));
+    for (int i = 0; i < p->len; i++) { Value x = pack_get(p, i), y = pack_get(q, i); if (x.tag == VAL_FLOAT ? x.as.f != y.as.f : x.as.i != y.as.i) return 0; }
     return 1;
 }
 /* Structural equality, element by element: a record by its keys, whatever order they were written in, a
@@ -577,7 +609,7 @@ static int bytes_equal(Value *a, int aslots, Value *b, int bslots) {
 static int val_equal(Value *a, int aslots, Value *b, int bslots) {
     c_stack_check("while comparing a deeply nested value");
     Value atop = a[aslots - 1], btop = b[bslots - 1];
-    if (atop.tag == VAL_BYTES || btop.tag == VAL_BYTES) return bytes_equal(a, aslots, b, bslots);
+    if (atop.tag == VAL_PACK || btop.tag == VAL_PACK) return pack_equal(atop, btop);
     if (atop.tag != btop.tag) return 0;
     switch (atop.tag) {
     case VAL_INT: return atop.as.i == btop.as.i;
@@ -601,7 +633,7 @@ static int val_equal(Value *a, int aslots, Value *b, int bslots) {
             p -= vs + 1; }
         return 1; }
     case VAL_TUPLE:
-        if ((atop.flags ^ btop.flags) & (VF_LIST|VF_REC)) return 0;
+        if ((atop.flags ^ btop.flags) & (VF_LIST|VF_REC|VF_COND)) return 0;
         if (atop.as.compound.env != btop.as.compound.env && (body_reads_names(a, aslots) || body_reads_names(b, bslots))) return 0;
         /* fall through */
     case VAL_LIST: case VAL_TAGGED:
@@ -616,13 +648,13 @@ static int val_equal(Value *a, int aslots, Value *b, int bslots) {
     }
     return 0;
 }
-static uint32_t S_LET, S_EFFECT, S_OK, S_NO, S_TAG, S_CASE, S_MUST, S_AT, S_EDIT, S_INTO, S_KEY, S_VALUE, S_ON, S_SHOW, S_WILD;
+static uint32_t S_LET, S_EFFECT, S_OK, S_NO, S_TAG, S_CASE, S_MUST, S_AT, S_EDIT, S_INTO, S_KEY, S_VALUE, S_ON, S_SHOW, S_WILD, S_LONG, S_RANGE, S_IF;
 static void syms_init(void) {
     S_LET=sym_intern("let"); S_EFFECT=sym_intern("effect");
     S_OK=sym_intern("ok"); S_NO=sym_intern("no"); S_CASE=sym_intern("case"); S_MUST=sym_intern("must");
     S_TAG=sym_intern("tag");
     S_AT=sym_intern("at"); S_EDIT=sym_intern("edit"); S_INTO=sym_intern("into"); S_KEY=sym_intern("key"); S_VALUE=sym_intern("value"); S_WILD=sym_intern("_");
-    S_NTH=sym_intern("nth"); S_ON=sym_intern("on"); S_SHOW=sym_intern("show");
+    S_NTH=sym_intern("nth"); S_HOLE=sym_intern("..."); S_ON=sym_intern("on"); S_SHOW=sym_intern("show"); S_LONG=sym_intern("long"); S_RANGE=sym_intern("range"); S_IF=sym_intern("if");
 }
 /* ---- TYPE CHECKER ---- */
 /* ==== TYPES: inference by unification ====
@@ -631,7 +663,7 @@ static void syms_init(void) {
    a function from the stack it takes to the stack it leaves, whose untouched rest is a variable, so a
    word works on any stack below what it touches. Levels decide what a word's type generalizes. */
 enum { K_VAR, K_INT, K_FLOAT, K_SYM, K_LIST, K_DICT, K_BOX, K_SOCK, K_FN, K_REC, K_TAG,
-       K_SVAR, K_SNIL, K_SCONS, K_RVAR, K_RNIL, K_REXT, K_LSYM, K_PRESENT, K_ABSENT };
+       K_SVAR, K_SNIL, K_SCONS, K_RVAR, K_RNIL, K_REXT, K_LSYM, K_PRESENT, K_ABSENT, K_LEN };
 /* Every symbol has the one type K_SYM, and two of them always unify, but not their cells once a literal has
    read a name (Ty.rigid). A symbol literal's name plus one is
    the `sym` of its stack cell (K_SCONS); `{...}` keys and `on` read it, and `nth` reads its name from the
@@ -643,11 +675,19 @@ enum { K_VAR, K_INT, K_FLOAT, K_SYM, K_LIST, K_DICT, K_BOX, K_SOCK, K_FN, K_REC,
    signature or a primitive), or a variable: a case names it, or an input takes it (ty_list's in), and a
    signature's input is rigid while its body is checked (ty_presence_meet). A closed row makes a variable K_ABSENT
    instead of refusing it, so a case does not force its clause tags on the value it takes. */
+/* A list type's b is its length, K_LEN, which meets another by keeping the weaker promise and the stronger demand.
+   a: every list of this type holds at least this many elements; LEN_ANY while nothing has said. b: a literal index
+   reads this far (`3 at` asks 4), or a signature asks it. c: while a body is checked against its signature, what the
+   signature lets it ask. P_OPEN: a list from a caller, or through a variable, may still join this type, so each
+   use shares the one length; a closed length has met every list it stands for, and a later use of the list takes a copy.
+   NOTE: Track a lower bound that unification merges. Alternative: the exact length as a type, as Idris's Vect. Then the two
+   branches of an if, or a loop that pushes, could not leave lists of different lengths. */
+#define LEN_ANY INT_MAX
 /* What a value variable must be: protocols a word asks of its inputs. */
 /* copy: the value may be copied, dropped, bound or stored. A box is not, nor a tagged value that
    may hold one; the stack carries it from the word that makes it to the word that frees it. */
 /* P_NOFN: holds no body (ty_no_body). */
-enum { P_COPY = 1, P_NOFN = 2 };
+enum { P_COPY = 1, P_NOFN = 2, P_OPEN = 4 };
 /* rigid: a signature's variable while a body is checked against it, or a stack cell whose name a {...}
    literal took as a key. sealed: the stack below a body
    that must not reach it (`each`, `edit`); instances keep it. */
@@ -670,8 +710,11 @@ static int ty_new(int kind, int a, int b, int c) {
 static int ty_var(void) { return ty_new(K_VAR, 0, 0, 0); }
 static int ty_svar(void) { return ty_new(K_SVAR, 0, 0, 0); }
 static int ty_tag_label(uint32_t tag, int presence) { int t = ty_new(K_LSYM, presence, 0, 0); ty[t].sym = tag; return t; }
-static int ty_str(void) { int t = ty_new(K_LIST, ty_new(K_INT, 0, 0, 0), 0, 0); ty[t].sym = 1; return t; }
-static int ty_isvar(int k) { return k == K_VAR || k == K_SVAR || k == K_RVAR; }
+static int ty_len(int least, int need) { int t = ty_new(K_LEN, least, need, LEN_ANY); if (least == LEN_ANY) ty[t].prot = P_OPEN; return t; }
+/* A list type whose lists hold at least `least` elements; LEN_ANY for one a caller gives. */
+static int ty_list_of(int el, int least) { int n = ty_len(least, 0); return ty_new(K_LIST, el, n, 0); }
+static int ty_str(int least) { int t = ty_list_of(ty_new(K_INT, 0, 0, 0), least); ty[t].sym = 1; return t; }
+static int ty_isvar(int k) { return k == K_VAR || k == K_SVAR || k == K_RVAR || k == K_LEN; }
 /* A variable links to what it is bound to; a structure links to one it was unified with. */
 static int ty_find(int t) {
     for (int hops = 0; ty[t].link; hops++) {
@@ -758,7 +801,10 @@ static void ty_show(char *out, size_t cap, int t, int depth) {
     case K_INT: ty_put(out, cap, &len, "int"); return;
     case K_FLOAT: ty_put(out, cap, &len, "float"); return;
     case K_SYM: ty_put(out, cap, &len, "sym"); return;
-    case K_LIST: { int e = ty_find(ty[t].a); if (ty[t].sym && ty[e].kind == K_INT) { ty_put(out, cap, &len, "str"); return; } ty_show(a, sizeof a, e, depth + 1); ty_put(out, cap, &len, "%s 'list tag", a); return; }
+    case K_LIST: { int e = ty_find(ty[t].a), need = ty[ty_find(ty[t].b)].b;
+        if (ty[t].sym && ty[e].kind == K_INT) ty_put(out, cap, &len, "str"); else { ty_show(a, sizeof a, e, depth + 1); ty_put(out, cap, &len, "%s 'list tag", a); }
+        if (need) ty_put(out, cap, &len, " %d long", need);
+        return; }
     case K_DICT: ty_show(a, sizeof a, ty[t].a, depth + 1); ty_put(out, cap, &len, "%s 'dict tag", a); return;
     case K_BOX: ty_show(a, sizeof a, ty[t].a, depth + 1); ty_put(out, cap, &len, "%s 'box tag", a); return;
     case K_SOCK: ty_put(out, cap, &len, "socket"); return;
@@ -803,6 +849,8 @@ static char ty_why[2*TY_SHOW_MAX];
    makes present records it, so a caller's refusal can say why. */
 static uint32_t ty_defining;
 enum { OCC_TAG = 1, OCC_FN = 2 };
+/* ty_need's variable stands for no other list, so binding it opens no length. */
+static int ty_asking;
 static int ty_occurs(int v, int t, int level) {
     /* A work item is a term and the OCC_ kinds its path crossed. A rank says what a walk on from a term
        can still find. Rank 1, a path through a tag only: an occurrence through a body. Rank 2, a path
@@ -818,6 +866,7 @@ static int ty_occurs(int v, int t, int level) {
             if (x == v) { if (path == OCC_TAG) break; return path & OCC_TAG ? 3 : 1; }
             if (ty_mark[x] > stamp && ty_mark[x] - stamp >= rank[path]) break;
             ty_mark[x] = stamp + rank[path];
+            if (ty[x].kind == K_LEN && !ty_asking) ty[x].prot |= P_OPEN;
             if (ty_isvar(ty[x].kind)) { if (ty[x].level > level && ty[x].level != GENERIC) { if (ty[x].rigid) return 2; ty[x].level = level; } break; }
             path |= ty[x].kind == K_TAG ? OCC_TAG : ty[x].kind == K_FN ? OCC_FN : 0;
             int a = ty[x].a;
@@ -899,7 +948,7 @@ static int ty_bind(int v, int t) {
     ty[v].link = t; return 0;
 }
 /* t must be copyable: unify it with a variable that asks so. */
-static int ty_need(int t) { int w = ty_var(); ty[w].prot = P_COPY; return ty_unify_at(t, w, 0); }
+static int ty_need(int t) { int w = ty_var(), was = ty_asking; ty[w].prot = P_COPY; ty_asking = 1; int bad = ty_unify_at(t, w, 0); ty_asking = was; return bad; }
 /* A tagged type, or a tag row, is copyable when every payload it may hold is; an open row asks it of the
    tags it gains later. The term's own prot marks it checked, so a recursive type ends. */
 static int ty_copy_parts(int t) {
@@ -975,12 +1024,24 @@ static int ty_presence_meet(int pa, int pb, uint32_t tag, int depth) {
     if (ty[pa].kind != ty[pb].kind) { snprintf(ty_why, sizeof ty_why, ty[pa].kind == K_PRESENT ? "this value is never tagged '%s" : "it may be tagged '%s, which is not one of the tags this takes", sym_name(tag)); ty_present_hint(pa, tag); ty_present_hint(pb, tag); return 1; }
     return 0;
 }
+/* Two lists meet: the type they now share promises the shorter length and carries the longer demand. */
+static int ty_len_meet(int a, int b) {
+    int least = ty[a].a < ty[b].a ? ty[a].a : ty[b].a, need = ty[a].b > ty[b].b ? ty[a].b : ty[b].b, cap = ty[a].c < ty[b].c ? ty[a].c : ty[b].c, have = least < cap ? least : cap;
+    if (need > have) {
+        const char *s = need == 1 ? "" : "s";
+        if (have) snprintf(ty_why, sizeof ty_why, "a list here must hold at least %d element%s, but it may hold only %d", need, s, have);
+        else snprintf(ty_why, sizeof ty_why, "a list here must hold at least %d element%s, but it may be empty. Check its length first, as in `xs %d long must`", need, s, need);
+        return 1; }
+    ty[a].link = b; ty[b].a = least; ty[b].b = need; ty[b].c = cap; ty[b].prot |= ty[a].prot; if (ty[a].level < ty[b].level) ty[b].level = ty[a].level;
+    return 0;
+}
 static int ty_unify_chain(int a, int b, int depth) {
   int row_tail = 0; /* the tail of the row this call walks: the same for every entry of it */
   for (;;) {
     if ((depth & 255) == 255) c_stack_check("while unifying types");
     a = ty_find(a); b = ty_find(b);
     if (a == b) return 0;
+    if (ty[a].kind == K_LEN) return ty_len_meet(a, b);
     if (ty_isvar(ty[a].kind)) return ty_bind(a, b);
     if (ty_isvar(ty[b].kind)) return ty_bind(b, a);
     /* a closed tag set meets what is left of a set with more tags: a tag a case named is absent */
@@ -1115,6 +1176,8 @@ static int ty_copy(int t, int v, int w, int stamp, int depth) {
     if (ty_isvar(ty[t].kind)) {
         if (!v && ty[t].level == GENERIC) {
             r = ty_new(ty[t].kind, 0, 0, 0); ty[r].prot = ty[t].prot; ty[r].sealed = ty[t].sealed;
+            /* a closed length's demands were met where they were made */
+            if (ty[t].kind == K_LEN) { ty[r].a = ty[t].a; ty[r].b = ty[t].prot & P_OPEN ? ty[t].b : 0; ty[r].c = LEN_ANY; }
             if (ty_memo_n == ty_memo_cap) { ty_memo_cap = ty_memo_cap ? 2*ty_memo_cap : 256; ty_memo_to = realloc(ty_memo_to, (size_t)ty_memo_cap * sizeof(int));
                 if (!ty_memo_to) die("type checker: out of memory for %d type variables", ty_memo_cap); }
             ty_memo_to[ty_memo_n++] = r;
@@ -1128,12 +1191,20 @@ static int ty_copy(int t, int v, int w, int stamp, int depth) {
     }
     ty_mark[t] = stamp; ty_to[t] = r; return r;
 }
+/* The type of one use of a value bound to a name: a list whose length is closed takes a length of its own, so what one
+   use asks or joins leaves the others alone. */
+static int ty_use(int t) {
+    t = ty_find(t); int n = ty[t].kind == K_LIST ? ty_find(ty[t].b) : 0;
+    if (!n || ty[n].prot & P_OPEN) return t;
+    int c = ty_list_of(ty[t].a, ty[n].a); ty[c].sym = ty[t].sym; return c;
+}
 static int ty_instantiate(int t) { ty_memo_n = 0; return ty_copy(t, 0, 0, ++ty_stamp, 0); }
 
 /* The type of every primitive: 'name [ins] [outs], bottom first, in a signature's notation. A body's
    stack rest is 's rest; where a body runs on the stack below a word's inputs, the two rests are the same
-   name. 'r sealed is a rest the body may not reach: the runtime keeps other values there. `at`, `into`
-   and `edit` take their key from the program's text, so ty_range types them. */
+   name. 'r sealed is a rest the body may not reach: the runtime keeps other values there. 'n long names a list's
+   length: what comes out is at least as long as what went in. `at`, `into`, `edit` and `long` take their key or count
+   from the program's text, so ty_range types them. */
 static const char *TYPES =
     "'dup ['a var] ['a var 'a var] 'drop ['a var] [] 'swap ['a var 'b var] ['b var 'a var] 'over ['a var 'b var] ['a var 'b var 'a var] 'rot ['a var 'b var 'c var] ['b var 'c var 'a var]\n"
     "'plus [int int] [int] 'sub [int int] [int] 'mul [int int] [int] 'div [int int] [int]\n"
@@ -1143,18 +1214,18 @@ static const char *TYPES =
     "'eq ['a var 'a var] [int] 'lt [int int] [int] 'flt [float float] [int]\n"
     "'itof [int] [float] 'ftoi [float] [int] 'float-str [float] [str] 'float-bits [float] [int] 'bits-float [int] [float] 'fsqrt [float] [float] 'ffloor [float] [float] 'fround [float] [float]\n"
     "'fexp [float] [float] 'flog [float] [float] 'fpow [float float] [float] 'fatan2 [float float] [float]\n"
-    "'print ['a var] [] 'assert [int] [] 'millis [] [int] 'datetime [] [int 'list tag] 'calendar [int int int] [int 'list tag] 'random [int] [int] 'isheadless [] [int]\n"
+    "'print ['a var] [] 'assert [int] [] 'millis [] [int] 'datetime [] [int 'list tag 9 long] 'calendar [int int int] [int 'list tag 9 long] 'random [int] [int] 'isheadless [] [int]\n"
     "'apply ['s rest ['s rest] ['t rest] fn] ['t rest] 'dip ['s rest 'x var ['s rest] ['t rest] fn] ['t rest 'x var]\n"
     "'if ['s rest int ['s rest] ['t rest] fn ['s rest] ['t rest] fn] ['t rest] 'while ['a rest ['a rest] ['b rest int] fn ['b rest] ['a rest] fn] ['b rest]\n"
-    "'each ['s rest 'a var 'list tag ['r sealed 'a var] ['r sealed 'b var] fn] ['s rest 'b var 'list tag] 'fold ['s rest 'a var 'list tag 'b var ['r sealed 'b var 'a var] ['r sealed 'b var] fn] ['s rest 'b var]\n"
+    "'each ['s rest 'a var 'list tag 'n long ['r sealed 'a var] ['r sealed 'b var] fn] ['s rest 'b var 'list tag 'n long] 'fold ['s rest 'a var 'list tag 'b var ['r sealed 'b var 'a var] ['r sealed 'b var] fn] ['s rest 'b var]\n"
     "'filter ['s rest 'a var 'list tag ['r sealed 'a var] ['r sealed int] fn] ['s rest 'a var 'list tag]\n"
-    "'len ['a var 'list tag] [int] 'push ['a var 'list tag 'a var] ['a var 'list tag] 'pop ['a var 'list tag] ['a var 'list tag dict \"ok\" 'a var insert \"no\" [] [] fn insert either]\n"
-    "'get ['a var 'list tag int] [dict \"ok\" 'a var insert \"no\" [] [] fn insert either] 'peek ['a var 'list tag int] ['a var 'list tag dict \"ok\" 'a var insert \"no\" [] [] fn insert either]\n"
-    "'set ['a var 'list tag int 'a var] [dict \"ok\" 'a var 'list tag insert \"no\" [] [] fn insert either] 'cat ['a var 'list tag 'a var 'list tag] ['a var 'list tag] 'reverse ['a var 'list tag] ['a var 'list tag]\n"
-    "'take-n ['a var 'list tag int] ['a var 'list tag] 'drop-n ['a var 'list tag int] ['a var 'list tag] 'range [int int] [int 'list tag] 'sort [int 'list tag] [int 'list tag]\n"
+    "'len ['a var 'list tag] [int] 'push ['a var 'list tag 'n long 'a var] ['a var 'list tag 'n long] 'pop ['a var 'list tag] ['a var 'list tag dict \"ok\" 'a var insert \"no\" [] [] fn insert either]\n"
+    "'get ['a var 'list tag int] [dict \"ok\" 'a var insert \"no\" [] [] fn insert either] 'peek ['a var 'list tag 'n long int] ['a var 'list tag 'n long dict \"ok\" 'a var insert \"no\" [] [] fn insert either]\n"
+    "'set ['a var 'list tag 'n long int 'a var] [dict \"ok\" 'a var 'list tag 'n long insert \"no\" [] [] fn insert either] 'cat ['a var 'list tag 'n long 'a var 'list tag] ['a var 'list tag 'n long] 'reverse ['a var 'list tag 'n long] ['a var 'list tag 'n long]\n"
+    "'take-n ['a var 'list tag int] ['a var 'list tag] 'drop-n ['a var 'list tag int] ['a var 'list tag] 'range [int int] [int 'list tag] 'sort [int 'list tag 'n long] [int 'list tag 'n long]\n"
     "'index-of ['a var 'list tag 'a var] [dict \"ok\" int insert \"no\" [] [] fn insert either] 'zip ['a var 'list tag 'a var 'list tag] ['a var 'list tag 'list tag]\n"
     "'utf8-check [str] [dict \"ok\" int insert \"no\" int insert either]\n"
-    "'str-find [str str] [dict \"ok\" int insert \"no\" [] [] fn insert either] 'str-split [str str] [str 'list tag]\n"
+    "'str-find [str str] [dict \"ok\" int insert \"no\" [] [] fn insert either] 'str-split [str str] [str 'list tag 1 long]\n"
     "'must [dict \"ok\" 'a var insert \"no\" 'b var insert either] ['a var] 'fail ['a rest str] ['b rest]\n"
     "'pthen ['s rest dict \"ok\" 'a var insert \"no\" 'b var insert either 'd copy ['s rest 'a var] ['s rest 'd copy dict \"ok\" 'c var insert \"no\" 'b var insert either] fn] ['s rest 'd copy dict \"ok\" 'c var insert \"no\" 'b var insert either]\n"
     "'box ['a var] ['a var 'box tag] 'free ['a var 'box tag] [] 'mutate ['s rest 'a var 'box tag ['r sealed 'a var] ['r sealed 'b var] fn] ['s rest 'b var 'box tag] 'lend ['s rest 'a var 'box tag ['r sealed 'a var] ['r sealed 'b var] fn] ['s rest 'a var 'box tag 'b var]\n"
@@ -1186,10 +1257,12 @@ static int ty_named(TyNames *nm, uint32_t name, int kind, Token *tok) {
 static int ty_word_is(Token *t, const char *w) { return t->tag == TOK_WORD && strcmp(sym_name(t->as.sym), w) == 0; }
 /* What a type literal's code leaves, item by item. A type keeps the name var or copy gave it plus one,
    for a "_" key. A dict is a chain of fields in tyf, newest first; -1 is empty. A list is its [ token. */
-enum { TI_TYPE, TI_SYM, TI_KEY, TI_DICT, TI_LIST, TI_REST };
+enum { TI_TYPE, TI_SYM, TI_KEY, TI_DICT, TI_LIST, TI_REST, TI_NUM };
 /* A TyNames kind: a name that `as` gave its type, which no later var or copy may take. */
 enum { TN_AS = 255 };
 typedef struct { int kind, t, tok; uint32_t sym; } TyItem;
+/* TYPES is being read: only there may a list's length have a name. */
+static int ty_in_table;
 static TyItem *tyi; static int tyi_n, tyi_cap;
 static struct { uint32_t key; int t, next; } *tyf; static int tyf_n, tyf_cap;
 static void tyi_push(int kind, int t, uint32_t sym, int tok) {
@@ -1198,7 +1271,7 @@ static void tyi_push(int kind, int t, uint32_t sym, int tok) {
 }
 /* The top item, which must be kind: word's message says what it takes. */
 static TyItem ty_take(int base, int kind, Token *t, const char *takes) {
-    static const char *noun[] = {"a type", "a 'name", "a \"key\"", "a dict of types", "a [...] list", "a stack rest"};
+    static const char *noun[] = {"a type", "a 'name", "a \"key\"", "a dict of types", "a [...] list", "a stack rest", "a number"};
     if (tyi_n == base) TY_DIE(t, "type annotation: %s, but nothing is before it.", takes);
     if (tyi[tyi_n-1].kind != kind) TY_DIE(t, "type annotation: %s, but %s is before it.", takes, noun[tyi[tyi_n-1].kind]);
     return tyi[--tyi_n];
@@ -1236,6 +1309,9 @@ static int ty_list(Token *toks, int open, TyNames *nm, int rest, int inherit, in
         Token *t = &toks[j];
         if (t->tag == TOK_SYM) { tyi_push(TI_SYM, 0, t->as.sym, j); continue; }
         if (t->tag == TOK_LBRACKET) { tyi_push(TI_LIST, 0, 0, j); j += t->span; continue; }
+        if (t->tag == TOK_INT && j + 1 < close && ty_word_is(&toks[j+1], "long")) {
+            if (t->as.i < 0 || t->as.i >= LEN_ANY) TY_DIE(t, "type annotation: long takes the fewest elements the list holds, from 0 to %d, not %lld.", LEN_ANY - 1, (long long)t->as.i);
+            tyi_push(TI_NUM, (int)t->as.i, 0, j); continue; }
         if (t->tag == TOK_STRING) {
             const unsigned char *nul = t->as.str.len ? memchr(t->as.str.b, 0, (size_t)t->as.str.len) : NULL;
             if (nul) TY_DIE(t, "type annotation: this key holds a NUL byte at offset %d, but a key names a field or a tag, as in \"x\". Drop the \\0.", (int)(nul - t->as.str.b));
@@ -1243,7 +1319,7 @@ static int ty_list(Token *toks, int open, TyNames *nm, int rest, int inherit, in
         if (t->tag != TOK_WORD) TY_DIE(t, "type annotation: a type is written with type words, as in int, 'a var, int 'list tag or [int] [int] fn, not a literal.");
         const char *w = sym_name(t->as.sym);
         int k = !strcmp(w, "int") ? K_INT : !strcmp(w, "float") ? K_FLOAT : !strcmp(w, "sym") ? K_SYM : !strcmp(w, "socket") ? K_SOCK : !strcmp(w, "str") ? K_LIST : -1;
-        if (k >= 0) tyi_push(TI_TYPE, k == K_LIST ? ty_str() : ty_new(k, 0, 0, 0), 0, j);
+        if (k >= 0) tyi_push(TI_TYPE, k == K_LIST ? ty_str(in ? LEN_ANY : 0) : ty_new(k, 0, 0, 0), 0, j);
         else if (!strcmp(w, "var") || !strcmp(w, "copy")) {
             int copy = !strcmp(w, "copy");
             TyItem s = ty_take(base, TI_SYM, t, copy ? "copy takes a 'name, as in 'a copy" : "var takes a 'name, as in 'a var");
@@ -1265,7 +1341,16 @@ static int ty_list(Token *toks, int open, TyNames *nm, int rest, int inherit, in
             int ck = !strcmp(cn, "list") ? K_LIST : !strcmp(cn, "dict") ? K_DICT : !strcmp(cn, "box") ? K_BOX : -1;
             if (ck < 0) TY_DIE(t, "type annotation: a type's tag is 'list, 'dict or 'box, not '%s. A tag set is a dict of types, as in dict \"%s\" int insert either.", cn, cn);
             TyItem e = ty_take(base, TI_TYPE, t, "'list, 'dict and 'box tag a type, as in int 'list tag");
-            tyi_push(TI_TYPE, ty_new(ck, e.t, 0, 0), 0, j); }
+            tyi_push(TI_TYPE, ck == K_LIST ? ty_list_of(e.t, in ? LEN_ANY : 0) : ty_new(ck, e.t, 0, 0), 0, j); }
+        else if (!strcmp(w, "long")) {
+            /* what the word takes must be this long, and what it gives is */
+            const char *takes = "long takes a list type and the fewest elements it holds, as in int 'list tag 3 long";
+            int named = ty_in_table && tyi_n > base && tyi[tyi_n-1].kind == TI_SYM;
+            TyItem n = ty_take(base, named ? TI_SYM : TI_NUM, t, takes), l = ty_take(base, TI_TYPE, t, takes);
+            if (ty[l.t].kind != K_LIST) TY_DIE(t, "type annotation: %s, but the type before it is not a list.", takes);
+            int len = named ? ty_named(nm, n.sym, K_LEN, t) : in ? ty_len(LEN_ANY, n.t) : ty_len(n.t, 0);
+            if (named) { ty[len].a = ty[len].c = LEN_ANY; ty[len].prot = P_OPEN; }
+            ty[l.t].b = len; tyi_push(TI_TYPE, l.t, 0, j); }
         else if (!strcmp(w, "fn")) {
             const char *takes = "fn takes two lists of types, ins then outs, as in [int] [int] fn";
             TyItem outs = ty_take(base, TI_LIST, t, takes), ins = ty_take(base, TI_LIST, t, takes);
@@ -1301,7 +1386,7 @@ static int ty_list(Token *toks, int open, TyNames *nm, int rest, int inherit, in
             if (v == ty_find(e.t)) TY_DIE(t, "type annotation: '%s as names '%s var itself. as names a type that holds '%s var inside a tag, as in dict \"nil\" int insert \"next\" '%s var insert either '%s as.", sym_name(l.sym), sym_name(l.sym), sym_name(l.sym), sym_name(l.sym), sym_name(l.sym));
             if (ty_unify(v, e.t)) TY_DIE(t, "type annotation: '%s cannot name this type: %s.", sym_name(l.sym), ty_why);
             nm->kind[n] = TN_AS; tyi_push(TI_TYPE, e.t, 0, j); }
-        else TY_DIE(t, "type annotation: unknown type word '%s'. A type is int, float, sym, str, socket, 'a var, 'a copy, T 'list tag, T 'dict tag, T 'box tag, [ins] [outs] fn, a dict of types with rec or either, or T 'l as.", w);
+        else TY_DIE(t, "type annotation: unknown type word '%s'. A type is int, float, sym, str, socket, 'a var, 'a copy, T 'list tag, T 'list tag 3 long, T 'dict tag, T 'box tag, [ins] [outs] fn, a dict of types with rec or either, or T 'l as.", w);
     }
     int s = rest, k = base;
     if (k < tyi_n && tyi[k].kind == TI_REST) s = tyi[k++].t;
@@ -1312,6 +1397,7 @@ static int ty_list(Token *toks, int open, TyNames *nm, int rest, int inherit, in
         case TI_SYM: TY_DIE(t, "type annotation: '%s alone is a symbol. A type variable is '%s var, or '%s copy when the body may copy or drop it.", sym_name(tyi[k].sym), sym_name(tyi[k].sym), sym_name(tyi[k].sym));
         case TI_KEY: TY_DIE(t, "type annotation: a \"key\" goes into a dict of types with insert, as in dict \"x\" int insert rec.");
         case TI_DICT: TY_DIE(t, "type annotation: a dict of types is a type once rec or either follows it.");
+        case TI_NUM: TY_DIE(t, "type annotation: a number is a list's length, written after its type, as in int 'list tag 3 long.");
         default: TY_DIE(t, "type annotation: a [...] list inside a type is a body's ins or outs, as in [int] [int] fn.");
         }
     }
@@ -1345,29 +1431,45 @@ static int ty_rigid(int scheme, int *mark) {
     int t = ty_instantiate(scheme);
     if (ty_rigid_n + ty_memo_n > ty_rigid_cap) { ty_rigid_cap = 2*(ty_rigid_n + ty_memo_n); ty_rigid_vars = realloc(ty_rigid_vars, (size_t)ty_rigid_cap * sizeof(int)); if (!ty_rigid_vars) die("type checker: out of memory for %d signature variables", ty_rigid_cap); }
     *mark = ty_rigid_n;
-    for (int k = 0; k < ty_memo_n; k++) { ty_rigid_vars[ty_rigid_n++] = ty_memo_to[k]; ty[ty_memo_to[k]].rigid = 1; }
+    for (int k = 0; k < ty_memo_n; k++) {
+        int x = ty_memo_to[k]; ty_rigid_vars[ty_rigid_n++] = x;
+        if (ty[x].kind != K_LEN) { ty[x].rigid = 1; continue; }
+        /* The body may ask of a list it takes only what the signature asks, kept in sym for ty_unrigid; a list it gives must
+           be as long as the signature says. */
+        if (ty[x].prot & P_OPEN) ty[x].sym = (uint32_t)(ty[x].c = ty[x].b); else { ty[x].sym = LEN_ANY; ty[x].b = ty[x].a; } }
     return ty_find(t);
 }
-static void ty_unrigid(int mark) { while (ty_rigid_n > mark) ty[ty_rigid_vars[--ty_rigid_n]].rigid = 0; }
+static void ty_unrigid(int mark) {
+    while (ty_rigid_n > mark) { int x = ty_rigid_vars[--ty_rigid_n]; if (ty[x].kind == K_LEN) ty[ty_find(x)].c = LEN_ANY; else ty[x].rigid = 0; }
+    /* a length may have met one of a signature around this one, whose limit still holds */
+    for (int k = 0; k < ty_rigid_n; k++) { int x = ty_rigid_vars[k]; if (ty[x].kind != K_LEN) continue; int l = ty_find(x); if ((int)ty[x].sym < ty[l].c) ty[l].c = (int)ty[x].sym; }
+}
 
 /* ---- names ---- */
 /* word: 0 a value, 1 a word, 2 the word whose body is being checked. declared: `'name [ins] [outs] effect`
    without its body yet. depth: how many bodies deep the name was bound (0: the top level). */
-typedef struct { uint32_t sym; int ty, word, line, declared, depth; } TyBind;
+/* lit: one more than the token index of the int literal the name is bound to, or 0. */
+typedef struct { uint32_t sym; int ty, word, line, declared, depth, lit; } TyBind;
 static TyBind *tyb; static int tyb_n, tyb_cap, tyb_prelude;
 static int ty_builtin[SYM_MAX];
 static int tyb_find(uint32_t sym) { for (int k = tyb_n - 1; k >= 0; k--) if (tyb[k].sym == sym) return k; return -1; }
 static int ty_body_depth;
 static void tyb_push(uint32_t sym, int t, int word, int line) {
     if (tyb_n == tyb_cap) { tyb_cap = tyb_cap ? 2*tyb_cap : 1024; tyb = realloc(tyb, (size_t)tyb_cap * sizeof(TyBind)); if (!tyb) die("type checker: out of memory for %d names", tyb_cap); }
-    tyb[tyb_n++] = (TyBind){sym, t, word, line, 0, ty_body_depth};
+    tyb[tyb_n++] = (TyBind){sym, t, word, line, 0, ty_body_depth, 0};
 }
 static int ty_in_prelude;
+/* The int written at token i, as a literal or by the name of one: 0 when it is neither. */
+static int ty_int_at(Token *toks, int i, int64_t *n) {
+    if (i < 0) return 0;
+    if (toks[i].tag == TOK_WORD) { int b = tyb_find(toks[i].as.sym); if (b < 0 || !tyb[b].lit) return 0; i = tyb[b].lit - 1; }
+    *n = toks[i].as.i; return toks[i].tag == TOK_INT;
+}
 /* The end of the program's tokens, for a look ahead past the range being checked. */
 static int ty_tok_end;
 static void ty_err(int line, const char *fmt, ...);
 /* A read past this dies: a string holds no more. A regular file past it dies before any byte is read. */
-#define READ_MAX BYTES_MAX
+#define READ_MAX PACK_MAX
 /* Error path only: names the first examples/lib file that defines `'word let`, so the message can say what to cat.
    Any failure (no directory, unreadable file, file past READ_MAX, past 256 files) just finds nothing.
    The hint is a text search for `'word let` under examples/lib in the working directory. Alternative: an index built by make, which costs a build step and a generated file. */
@@ -1635,6 +1737,20 @@ static void ty_case(Token *toks, int open, int close, int line) {
         else if (ty_unify(ty[body].b, out)) ty_err(toks[key].line, "the clause for '%s does not leave what the other clauses leave: %s.", sym_name(tg), ty_why);
     }
 }
+/* `{(test) (branch) … (branch)} if`: each test leaves the stack as it was with an int on top, and the first that leaves a
+   nonzero int runs the branch after it; the last branch runs when none does. */
+static void ty_cond(Token *toks, int open, int close, int line) {
+    ty_runs("if", line); int items = 0, s = ty_cur, out = ty_svar(); ty_cur = out;
+    for (int j = open + 1; j < close; j += toks[j].span + 1, items++)
+        if (toks[j].tag != TOK_LPAREN) { ty_err(toks[j].line, "`{...} if` holds only bodies: a test and its branch, in pairs, then the branch for when no test holds, as in {(dup 0 lt) (neg) (dup 9 gt) (drop 9) ()} if."); return; }
+    if (items < 3 || items % 2 == 0) { ty_err(line, "`{...} if` takes tests and branches in pairs, then one last branch for when no test holds, but this one has %d bod%s. Write () for a branch that does nothing.", items, items == 1 ? "y" : "ies"); return; }
+    for (int j = open + 1, k = 1; j < close; j += toks[j].span + 1, k++) {
+        int body = ty_find(ty_body(toks, j, j + toks[j].span, 0, 0)), test = k % 2 && k < items; ty_print_count = 0;
+        if (ty_meet(ty[body].a, s)) ty_err(toks[j].line, "%s %d of this `{...} if` cannot run on the stack below it: %s.", test ? "test" : "branch", (k + 1) / 2, ty_why);
+        else if (test && ty_unify(ty[body].b, ty_new(K_SCONS, ty_new(K_INT, 0, 0, 0), s, 0))) ty_err(toks[j].line, "test %d of this `{...} if` must leave the stack as it was, with one int on top: %s.", (k + 1) / 2, ty_why);
+        else if (!test && ty_unify(ty[body].b, out)) ty_err(toks[j].line, "branch %d of this `{...} if` does not leave what the others leave: %s.", (k + 1) / 2, ty_why);
+    }
+}
 /* A literal's stack cells (K_SCONS), top first. Nothing between filling and
    reading it collects again. */
 static int *ty_items, ty_items_cap;
@@ -1658,7 +1774,7 @@ static void ty_range(Token *toks, int i, int end) {
         switch (t->tag) {
         case TOK_INT: ty_push(ty_new(K_INT, 0, 0, 0)); break;
         case TOK_FLOAT: ty_push(ty_new(K_FLOAT, 0, 0, 0)); break;
-        case TOK_STRING: ty_push(ty_str()); break;
+        case TOK_STRING: ty_push(ty_str(t->as.str.len)); break;
         case TOK_SYM: ty_push(ty_new(K_SYM, 0, 0, 0)); ty[ty_cur].sym = t->as.sym + 1; break;
         case TOK_LPAREN: {
             int close = i + t->span, nm = close + 1, sig_ins = 0, sig_outs = 0;
@@ -1691,15 +1807,16 @@ static void ty_range(Token *toks, int i, int end) {
             /* a list literal: its elements have one type. ty_body may move the pool, so ty is read after it returns. */
             int e0 = ty_errors, fn = ty_body(toks, i, close, 0, 1), out = ty[fn].b;
             if (ty_errors == e0 && ty_lit_open(out, line)) { ty_push(ty_var()); i = close; break; }
-            int el = ty_var(); ty[el].prot = P_COPY;
+            int el = ty_var(), n = ty_depth(out); ty[el].prot = P_COPY;
             for (int s = ty_find(out), k = 0, hops = -ty_n; ty[s].kind == K_SCONS; s = ty_rest(s, &hops), k++)
                 if (ty_need(ty[s].a)) { ty_err(line, "a list literal holds only values that can be copied: %s.", ty_why); break; }
                 else if (ty_unify(el, ty[s].a)) { ty_err(line, "a list holds values of one type, but element %d from the end is not like the others: %s.", k + 1, ty_why); break; }
-            ty_push(ty_new(K_LIST, el, 0, 0)); i = close; break;
+            ty_push(ty_list_of(el, n)); i = close; break;
         }
         case TOK_LBRACE: {
             int close = i + t->span;
             if (close + 1 < end && toks[close+1].tag == TOK_WORD && toks[close+1].as.sym == S_CASE) { ty_case(toks, i, close, line); i = close + 1; break; }
+            if (close + 1 < end && toks[close+1].tag == TOK_WORD && toks[close+1].as.sym == S_IF) { ty_cond(toks, i, close, line); i = close + 1; break; }
             /* a {...} literal: a record, each value written after its 'key */
             int e0 = ty_errors, fn = ty_body(toks, i, close, 0, 1), out = ty[fn].b, n = 0;
             if (ty_errors == e0 && ty_lit_open(out, line)) { ty_push(ty_var()); i = close; break; }
@@ -1736,7 +1853,7 @@ static void ty_range(Token *toks, int i, int end) {
                 if (ty_need(v)) ty_err(line, "'%s' cannot be let-bound: %s. Keep it on the stack.", sym_name(toks[i-1].as.sym), ty_why);
                 else if (ty_taint && ty_body_depth > 0 && ty_no_body(v))
                     ty_err(line, "'%s' is bound after the body on line %d, and it holds a body: %s. Bind it before that body is made, or in a word of its own.", sym_name(toks[i-1].as.sym), ty_taint, ty_why);
-                ty_redefined(toks[i-1].as.sym, line, 0); tyb_push(toks[i-1].as.sym, v, 0, line); break;
+                ty_redefined(toks[i-1].as.sym, line, 0); tyb_push(toks[i-1].as.sym, v, 0, line); if (toks[i-2].tag == TOK_INT) tyb[tyb_n-1].lit = i - 1; break;
             }
             if (w == S_TAG) {
                 if (i == 0 || toks[i-1].tag != TOK_SYM) { ty_err(line, "tag needs its tag written before it, as in `5 'n tag`."); break; }
@@ -1752,16 +1869,27 @@ static void ty_range(Token *toks, int i, int end) {
                 uint32_t nm = toks[i-1].as.sym;
                 int el = ty_var(), b = tyb_find(nm);
                 if (b < 0 || tyb[b].word) { ty_err(line, "nth reads a list bound to '%s, but '%s is not a bound list here.", sym_name(nm), sym_name(nm)); }
-                else if (ty_unify(ty_new(K_LIST, el, 0, 0), tyb[b].ty)) ty_err(line, "nth reads a list, but '%s is not one: %s.", sym_name(nm), ty_why);
+                else if (ty_unify(ty_list_of(el, LEN_ANY), ty_use(tyb[b].ty))) ty_err(line, "nth reads a list, but '%s is not one: %s.", sym_name(nm), ty_why);
                 { int r = ty_svar(), none = ty_new(K_REXT, ty_tag_label(S_NO, ty_new(K_PRESENT, 0, 0, 0)), ty_new(K_FN, r, r, 0), ty_new(K_RNIL, 0, 0, 0));
                   ty_push(ty_new(K_TAG, ty_new(K_REXT, ty_tag_label(S_OK, ty_new(K_PRESENT, 0, 0, 0)), el, none), 0, 0)); } break;
             }
             if (w == S_CASE) { ty_err(line, "case needs its clauses written right before it, as in `x {'ok (…) 'no (…)} case`."); ty_pop(); ty_pop(); ty_push(ty_var()); break; }
             if (w == S_AT || w == S_INTO || w == S_EDIT) {
                 /* the key is the symbol written right before the word */
-                int kt = i - 1;
+                int kt = i - 1; int64_t ix;
+                if (ty_int_at(toks, kt, &ix)) {
+                    if (ix < 0 || ix >= LEN_ANY) { ty_err(line, "'%s' takes an index from 0 to %d, but this one is %lld.", sym_name(w), LEN_ANY - 1, (long long)ix); ty_cur = ty_svar(); break; }
+                    /* the list proves it is long enough, so the element is there */
+                    int v = ty_var(), s0 = ty_svar(), len = ty_len(LEN_ANY, (int)ix + 1), l = ty_new(K_LIST, v, len, 0), in, out; ty[v].prot = P_COPY;
+                    if (w == S_AT) { in = ty_new(K_SCONS, l, s0, 0); out = ty_new(K_SCONS, v, s0, 0); }
+                    else {
+                        int below = ty_svar(); ty[below].sealed = 1;
+                        int part = w == S_INTO ? v : ty_new(K_FN, ty_new(K_SCONS, v, below, 0), ty_new(K_SCONS, v, below, 0), 0);
+                        out = ty_new(K_SCONS, l, s0, 0); in = ty_new(K_SCONS, part, out, 0); }
+                    ty_apply(ty_new(K_FN, ty_new(K_SCONS, ty_new(K_INT, 0, 0, 0), in, 0), out, 0), sym_name(w), line, 0); break;
+                }
                 if (kt < 0 || toks[kt].tag != TOK_SYM) {
-                    ty_err(line, "'%s' needs its key written right before it, as in `%s'name %s`. For keys that are data, use a dict: `d key of`.", sym_name(w), w == S_EDIT ? "(1 plus) " : "", sym_name(w));
+                    ty_err(line, "'%s' needs its key written right before it, as in `%s'name %s` for a record or `%s3 %s` for a list. For keys that are data, use a dict, `d key of`; for an index the program computes, use %s.", sym_name(w), w == S_EDIT ? "(1 plus) " : "", sym_name(w), w == S_EDIT ? "(1 plus) " : "", sym_name(w), w == S_AT ? "get" : "set");
                     ty_cur = ty_svar(); break;
                 }
                 if (w == S_INTO) {
@@ -1799,6 +1927,17 @@ static void ty_range(Token *toks, int i, int end) {
                 }
                 ty_apply(ty_new(K_FN, in, out, 0), sym_name(w), line, 0); break;
             }
+            if (w == S_LONG) {
+                /* `xs 3 long`: xs 'ok when it holds at least 3 elements, else xs 'no */
+                int64_t n;
+                if (!ty_int_at(toks, i - 1, &n) || n < 0 || n >= LEN_ANY) { ty_err(line, "long needs the fewest elements the list may hold written right before it, as in `xs 3 long`."); ty_cur = ty_svar(); break; }
+                int el = ty_var(), s0 = ty_svar(), has = ty_list_of(el, (int)n), not = ty_list_of(el, 0), st = ty_find(ty_cur); ty[el].prot = P_COPY;
+                if (ty[st].kind == K_SCONS && ty[st = ty_find(ty[st].b)].kind == K_SCONS) ty[has].sym = ty[not].sym = ty[st = ty_find(ty[st].a)].kind == K_LIST ? ty[st].sym : 0;
+                int row = ty_new(K_REXT, ty_tag_label(S_NO, ty_new(K_PRESENT, 0, 0, 0)), not, ty_new(K_RNIL, 0, 0, 0));
+                row = ty_new(K_REXT, ty_tag_label(S_OK, ty_new(K_PRESENT, 0, 0, 0)), has, row);
+                int in = ty_new(K_SCONS, ty_new(K_INT, 0, 0, 0), ty_new(K_SCONS, ty_list_of(el, LEN_ANY), s0, 0), 0);
+                ty_apply(ty_new(K_FN, in, ty_new(K_SCONS, ty_new(K_TAG, row, 0, 0), s0, 0), 0), "long", line, 0); break;
+            }
             if (w == S_ON) {
                 int top = ty_find(ty_cur), l = ty[top].kind == K_SCONS ? (int)ty[top].sym - 1 : -1; ty_pop(); int h = ty_pop();
                 if (l < 0) { ty_err(line, "on needs its event written right before it, as in `(…) 'tick on`."); break; }
@@ -1821,7 +1960,7 @@ static void ty_range(Token *toks, int i, int end) {
                 for (int x = ty_find(below), hops = -ty_n; ty[x].kind == K_SCONS; x = ty_rest(x, &hops))
                     if (ty_need(ty[x].a)) { ty_err(line, "show ends the program when its window closes, so a value it leaves on the stack is never freed: %s.", ty_why); break; }
                 for (int k = 0; k < ty_on_n; k++) {
-                    int ev = ty_on_kind[k] == 3 ? ty_str() : ty_new(K_INT, 0, 0, 0);
+                    int ev = ty_on_kind[k] == 3 ? ty_str(0) : ty_new(K_INT, 0, 0, 0);
                     int in = ty_new(K_SCONS, ev, below, 0);
                     if (ty_on_kind[k] == 1 || ty_on_kind[k] == 2) in = ty_new(K_SCONS, ty_new(K_INT, 0, 0, 0), in, 0);
                     int h = ty_find(ty_on[k]);
@@ -1849,10 +1988,13 @@ static void ty_range(Token *toks, int i, int end) {
                     ty_level = level;
                     ty_rec[ty_rec_n].call = fn; ty_rec[ty_rec_n].line = line; ty_rec[ty_rec_n++].owner = b;
                     ty_apply(fn, sym_name(w), line, 1); }
-                else if (tyb[b].word) ty_apply(tyb[b].ty, sym_name(w), line, b >= tyb_prelude); else ty_push(tyb[b].ty);
+                else if (tyb[b].word) ty_apply(tyb[b].ty, sym_name(w), line, b >= tyb_prelude); else ty_push(ty_use(tyb[b].ty));
                 break;
             }
-            if (ty_builtin[w]) { ty_apply(ty_builtin[w], sym_name(w), line, 0); break; }
+            if (ty_builtin[w]) { ty_apply(ty_builtin[w], sym_name(w), line, 0);
+                /* `0 9 range` holds 9 ints */
+                int64_t from, to; if (w == S_RANGE && ty_int_at(toks, i - 2, &from) && ty_int_at(toks, i - 1, &to) && from >= 0 && to > from && to < LEN_ANY) { ty_pop(); ty_push(ty_list_of(ty_new(K_INT, 0, 0, 0), (int)(to - from))); }
+                break; }
             { int later = 0, word = 0;
               for (int j = i + 1; j + 1 < ty_tok_end && !later; j++) if (toks[j].tag == TOK_SYM && toks[j].as.sym == w && toks[j+1].tag == TOK_WORD && toks[j+1].as.sym == S_LET) later = toks[j].line, word = toks[j-1].tag == TOK_RPAREN || ty_word_is(&toks[j-1], "effect");
               if (later && !word) ty_err(line, "unknown word '%s': it is bound later, on line %d. Bind it before this use.", sym_name(w), later);
@@ -1890,6 +2032,7 @@ static void ty_held_copy(int t, Token *tok) {
 }
 /* The builtin table: 'name [ins] [outs]. */
 static void ty_read_table(Token *toks, int n) {
+    ty_in_table = 1;
     for (int i = 0; i + 1 < n; ) {
         int outs = i + 1 < n && toks[i+1].tag == TOK_LBRACKET ? i + 2 + toks[i+1].span : n;
         if (toks[i].tag != TOK_SYM || outs >= n || toks[outs].tag != TOK_LBRACKET) die("type table: expected 'name [ins] [outs] at line %d", toks[i].line);
@@ -1908,6 +2051,7 @@ static void ty_read_table(Token *toks, int n) {
         ty_level--; ty_rows_apart(t, &nm, &toks[i]);
         ty_generalize(t); ty_builtin[toks[i].as.sym] = t; i = outs + toks[outs].span + 1;
     }
+    ty_in_table = 0;
 }
 /* The shell keeps values on the stack between lines, so its program may end on a box. */
 static int ty_shell;
@@ -1944,36 +2088,31 @@ static Value *aux_reserve(int n) {
 static Value *aux_take(int n) {
     Value *p = aux_reserve(n); VCPY(p, &stack[sp-n], n); sp -= n; return p;
 }
-/* The list on top as slots: a packed one becomes one int slot per byte and a header. A word with no
-   packed path calls it first. */
-static void unpack_top(const char *who) {
-    Value v = stack[sp-1]; if (v.tag != VAL_BYTES) return;
-    Bytes *p = BYTES(v); int n = p->len;
-    if (sp + n >= STACK_MAX) die("%s: a %d-byte string becomes a list of values here, which needs %d of the %d stack slots", who, n, n + 1, STACK_MAX);
-    sp--; for (int i = 0; i < n; i++) stack[sp++] = val_int(p->b[i]);
-    free(p); stack[sp++] = val_compound(VAL_LIST, n, n + 1);
-}
-/* The same for the list under the top value. */
-static void unpack_under(const char *who) {
-    int xs = val_slots(stack[sp-1]); if (stack[sp-1-xs].tag != VAL_BYTES) return;
-    int a0 = asp; Value *x = aux_take(xs); unpack_top(who); SPUSH(x, xs); asp = a0;
-}
-/* A list of ints in 0-255 on top becomes one packed slot; any other list stays as it is. */
+/* A list of numbers on top, still in slots, becomes one packed slot; any other list stays as it is. */
 static void pack_top(void) {
-    Value h = stack[sp-1]; if (h.tag != VAL_LIST) return;
-    int n = (int)h.as.compound.len; if (n == 0 || (int)h.as.compound.slots != n + 1) return;
-    Value *e = &stack[sp-1-n];
-    for (int i = 0; i < n; i++) if (e[i].tag != VAL_INT || (uint64_t)e[i].as.i > 255) return;
-    Bytes *p = bytes_alloc(n); for (int i = 0; i < n; i++) p->b[i] = (unsigned char)e[i].as.i; p->len = n;
-    sp -= n + 1; stack[sp++] = bytes_value(p);
+    Value h = stack[sp-1]; int n = (int)h.as.compound.len; if (h.tag != VAL_LIST || !n) return;
+    Value *e = &stack[sp-1-n]; PackKind kind = PK_BYTE;
+    if (e[n-1].tag == VAL_FLOAT) kind = PK_FLOAT; else if (e[n-1].tag != VAL_INT) return;
+    for (int i = 0; kind == PK_BYTE && i < n; i++) if ((uint64_t)e[i].as.i > 255) kind = PK_INT;
+    Pack *p = pack_alloc(kind, n); p->len = n;
+    if (kind == PK_BYTE) for (int i = 0; i < n; i++) PACK_B(p)[i] = (unsigned char)e[i].as.i;
+    else if (kind == PK_INT) for (int i = 0; i < n; i++) p->w[i] = e[i].as.i;
+    else for (int i = 0; i < n; i++) PACK_F(p)[i] = e[i].as.f;
+    sp -= n; stack[sp-1] = pack_value(p);
 }
+/* Element i of a list a primitive staged on aux, pushed. h is its header; st is from elem_starts. */
+static inline void push_elem(Value h, const Value *list, const int *st, int i) {
+    if (h.tag == VAL_PACK) spush(pack_get(PACK(h), i));
+    else if (st) SPUSH(&list[st[i]], st[i+1]-st[i]); else spush(list[i]);
+}
+static int list_len(Value h) { return h.tag == VAL_PACK ? PACK(h)->len : (int)h.as.compound.len; }
 /* st[i] is where element i starts; st[len] is the header slot. */
 static void fill_starts(int *st, const Value *data, int slots, int len) {
     st[len] = slots-1; for (int i = len-1; i >= 0; i--) st[i] = st[i+1] - val_slots(data[st[i+1]-1]);
 }
 /* Element starts of a compound, staged on aux; NULL when every element is one slot. */
 static int *elem_starts(Value *data, int slots, int len) {
-    if (slots == len + 1) return NULL;
+    if (slots == len + 1 || data[slots-1].tag == VAL_PACK) return NULL;
     int *st = (int*)aux_reserve((int)(((size_t)(len+1)*sizeof(int)+sizeof(Value)-1)/sizeof(Value)));
     fill_starts(st, data, slots, len);
     return st;
@@ -2068,7 +2207,15 @@ static void prim_random(Frame *e){(void)e;int64_t max=pop_int();if(max<1)die("ra
 static void push_ok(void) { spush(val_compound(VAL_TAGGED,S_OK,val_slots(stack[sp-1])+1)); }
 static void push_no(void) { spush(val_compound(VAL_TAGGED,S_NO,val_slots(stack[sp-1])+1)); }
 static void push_none(void) { spush(val_compound(VAL_TUPLE,0,1)); spush(val_compound(VAL_TAGGED,S_NO,2)); }
+/* The clauses of `{...} if`: tests and branches by turns, then the last branch. */
+static int **body_starts;
+static void cond_run(Value *c, int n, Frame *env) {
+    int len=(int)c[n-1].as.compound.len,*st=body_starts[c[n-1].flags>>8],k=0;
+    for(;k+1<len;k+=2){ int b=st?st[k]:k; eval_in(&c[b],(st?st[k+1]:k+1)-b,env); if(pop_int()){ k++; break; } }
+    int b=st?st[k]:k; eval_in(&c[b],(st?st[k+1]:k+1)-b,env);
+}
 static void prim_if(Frame *env) {
+    if(speek().flags&VF_COND){ POP_BODY(clauses); cond_run(clauses_buf,clauses_s,env); return; }
     POP_BODY(el); POP_BODY(then);
     Value cond=spop();
     if(cond.as.i) eval_body(then_buf,then_s,env); else eval_body(el_buf,el_s,env);
@@ -2123,20 +2270,15 @@ FLOAT2(fpow,pow) FLOAT2(fatan2,atan2)
 static void dict_data_free(DictData *dd);
 static void prim_size(Frame *e) {
     (void)e; Value top=speek();
-    if(top.tag==VAL_BYTES){ int n=BYTES(top)->len; free(top.as.box); stack[sp-1]=val_int(n); return; }
+    if(top.tag==VAL_PACK){ int n=PACK(top)->len; pack_drop(PACK(top)); stack[sp-1]=val_int(n); return; }
     int s=val_slots(top); deep_free_values(&stack[sp-s],s); sp-=s; spush(val_int((int)top.as.compound.len));
 }
 static void prim_push_op(Frame *e) {
     (void)e; int vb=val_start(sp),vs=sp-vb;
     Value h=stack[vb-1];
-    if(h.tag==VAL_BYTES||(h.tag==VAL_LIST&&h.as.compound.len==0)){
-        Value v=stack[sp-1];
-        if(vs==1&&v.tag==VAL_INT&&(uint64_t)v.as.i<=255){
-            Bytes *p=h.tag==VAL_BYTES?BYTES(h):bytes_alloc(16);
-            p=bytes_grow(p,p->len+1); p->b[p->len++]=(unsigned char)v.as.i;
-            sp-=2; stack[sp++]=bytes_value(p); return;
-        }
-        if(h.tag==VAL_BYTES){ unpack_under("push"); vb=val_start(sp); h=stack[vb-1]; }
+    if(h.tag==VAL_PACK||(h.as.compound.len==0&&vs==1&&(stack[sp-1].tag==VAL_INT||stack[sp-1].tag==VAL_FLOAT))){
+        Value v=stack[sp-1]; Pack *p=h.tag==VAL_PACK?pack_room(PACK(h),(int64_t)PACK(h)->len+1):pack_alloc(v.tag==VAL_FLOAT?PK_FLOAT:PK_BYTE,16);
+        p=pack_put(p,p->len,v); p->len++; sp--; stack[sp-1]=pack_value(p); return;
     }
     memmove(&stack[vb-1],&stack[vb],(size_t)vs*sizeof(Value));
     h.as.compound.len++; h.as.compound.slots+=(uint32_t)vs; h.loc=0; stack[sp-1]=h;
@@ -2145,9 +2287,11 @@ static void prim_push_op(Frame *e) {
     static void prim_##nm##_must(Frame *e) { prim_##nm##_impl(e,0); }
 static inline void prim_pop_impl(Frame *e, int tagged) {
     (void)e; Value top=speek();
-    if(top.tag==VAL_BYTES){ Bytes *p=BYTES(top);
-        if(p->len==0) { if(tagged) push_none(); else die("pop: empty list"); return; }
-        spush(val_int(p->b[--p->len])); if(tagged) push_ok(); return; }
+    if(top.tag==VAL_PACK){ Pack *p=PACK(top); int n=p->len;
+        if(n==0) { if(tagged) push_none(); else die("pop: empty list"); return; }
+        Value v=pack_get(p,n-1);
+        if(p->refs>1){ p->refs--; p=pack_slice(p,0,n-1,n-1); stack[sp-1]=pack_value(p); } else p->len--;
+        spush(v); if(tagged) push_ok(); return; }
     int s=val_slots(top),len=(int)top.as.compound.len,base=sp-s;
     if(len==0) { if(tagged) push_none(); else die("pop: empty list"); return; }
     ElemRef last=compound_elem(&stack[base],s,len,len-1);
@@ -2158,9 +2302,9 @@ static inline void prim_pop_impl(Frame *e, int tagged) {
 MUST_PAIR(pop)
 static inline void prim_get_impl(Frame *e, int tagged) {
     (void)e; int64_t idx=pop_int(); Value top=speek();
-    if(top.tag==VAL_BYTES){ Bytes *p=BYTES(top); int len=p->len;
-        if(idx<0||idx>=len){ free(p); sp--; if(tagged) push_none(); else die("get: index %lld out of bounds (len %d)",(long long)idx,len); return; }
-        stack[sp-1]=val_int(p->b[idx]); free(p); if(tagged) push_ok(); return; }
+    if(top.tag==VAL_PACK){ Pack *p=PACK(top); int len=p->len;
+        if(idx<0||idx>=len){ pack_drop(p); sp--; if(tagged) push_none(); else die("get: index %lld out of bounds (len %d)",(long long)idx,len); return; }
+        stack[sp-1]=pack_get(p,idx); pack_drop(p); if(tagged) push_ok(); return; }
     int s=val_slots(top),len=(int)top.as.compound.len,base=sp-s;
     ElemRef ref=compound_elem(&stack[base],s,len,idx);
     if(ref.base<0) { deep_free_values(&stack[base],s); sp=base; if(tagged) push_none(); else die("get: index %lld out of bounds (len %d)",(long long)idx,len); return; }
@@ -2171,9 +2315,9 @@ static inline void prim_get_impl(Frame *e, int tagged) {
 MUST_PAIR(get)
 static inline void prim_peek_impl(Frame *e, int tagged) {
     (void)e; int64_t idx=pop_int(); Value top=speek();
-    if(top.tag==VAL_BYTES){ Bytes *p=BYTES(top);
+    if(top.tag==VAL_PACK){ Pack *p=PACK(top);
         if(idx<0||idx>=p->len){ if(tagged) push_none(); else die("peek: index %lld out of bounds (len %d)",(long long)idx,p->len); return; }
-        spush(val_int(p->b[idx])); if(tagged) push_ok(); return; }
+        spush(pack_get(p,idx)); if(tagged) push_ok(); return; }
     int s=val_slots(top),len=(int)top.as.compound.len,base=sp-s;
     ElemRef ref=compound_elem(&stack[base],s,len,idx);
     if(ref.base<0) { if(tagged) push_none(); else die("peek: index %lld out of bounds (len %d)",(long long)idx,len); return; }
@@ -2192,10 +2336,9 @@ static void replace_run(int old_base,int os,int vs){
 }
 static inline void prim_set_impl(Frame *e, int tagged) {
     (void)e; POP_VAL(v); int64_t idx=pop_int(); Value top=speek();
-    if(top.tag==VAL_BYTES){ Bytes *p=BYTES(top);
-        if(idx<0||idx>=p->len){ int len=p->len; deep_free_values(v_buf,v_s); free(p); sp--; if(tagged) push_none(); else die("set: index %lld out of bounds (len %d)",(long long)idx,len); return; }
-        if(v_s==1&&v_top.tag==VAL_INT&&(uint64_t)v_top.as.i<=255){ p->b[idx]=(unsigned char)v_top.as.i; if(tagged) push_ok(); return; }
-        unpack_top("set"); top=speek(); }
+    if(top.tag==VAL_PACK){ Pack *p=PACK(top);
+        if(idx<0||idx>=p->len){ int len=p->len; pack_drop(p); sp--; if(tagged) push_none(); else die("set: index %lld out of bounds (len %d)",(long long)idx,len); return; }
+        stack[sp-1]=pack_value(pack_put(pack_room(p,p->len),idx,v_top)); if(tagged) push_ok(); return; }
     int s=val_slots(top),len=(int)top.as.compound.len,base=sp-s;
     ElemRef old=compound_elem(&stack[base],s,len,idx);
     if(old.base<0) { deep_free_values(v_buf,v_s); deep_free_values(&stack[base],s); sp=base; if(tagged) push_none(); else die("set: index %lld out of bounds (len %d)",(long long)idx,len); return; }
@@ -2210,13 +2353,16 @@ static void prim_concat(Frame *e) {
     Value t2=stack[sp-1];
     int s2=val_slots(t2),b2=sp-s2;
     Value t1=stack[b2-1];
-    if(t1.tag==VAL_BYTES&&t2.tag==VAL_BYTES){ Bytes *a=BYTES(t1),*b=BYTES(t2);
-        if((int64_t)a->len+b->len>BYTES_MAX) die("cat: a string of %lld bytes is past the %d-byte limit",(long long)a->len+b->len,BYTES_MAX);
-        a=bytes_grow(a,a->len+b->len); memcpy(a->b+a->len,b->b,(size_t)b->len); a->len+=b->len; free(b);
-        sp--; stack[sp-1]=bytes_value(a); return; }
-    if(t2.tag==VAL_BYTES){ if(t1.tag==VAL_LIST&&t1.as.compound.len==0){ stack[sp-2]=t2; sp--; return; } unpack_top("cat"); }
-    else if(t1.tag==VAL_BYTES){ if(t2.as.compound.len==0){ sp--; return; } unpack_under("cat"); }
-    t2=stack[sp-1]; s2=val_slots(t2); b2=sp-s2; t1=stack[b2-1];
+    if(t1.tag==VAL_PACK||t2.tag==VAL_PACK){
+        /* a list of numbers in slots is empty */
+        if(!list_len(t2)){ if(t2.tag==VAL_PACK) pack_drop(PACK(t2)); sp--; return; }
+        if(!list_len(t1)){ if(t1.tag==VAL_PACK) pack_drop(PACK(t1)); stack[sp-2]=t2; sp--; return; }
+        Pack *a=PACK(t1),*b=PACK(t2); int n=a->len; a=pack_room(a,(int64_t)n+b->len);
+        if(a->kind==b->kind){ size_t z=(size_t)pack_size(a->kind); memcpy(PACK_B(a)+(size_t)n*z,b->w,(size_t)b->len*z); a->len+=b->len; }
+        else {
+            if((int64_t)n+b->len>PACK_MAX/pack_size(PK_INT)) pack_alloc(PK_INT,(int64_t)n+b->len); /* names the limit */
+            for(int i=0;i<b->len;i++){ a=pack_put(a,n+i,pack_get(b,i)); a->len++; } }
+        pack_drop(b); sp--; stack[sp-1]=pack_value(a); return; }
     memmove(&stack[b2-1],&stack[b2],(size_t)(s2-1)*sizeof(Value)); sp--;
     t2.as.compound.len+=t1.as.compound.len; t2.as.compound.slots=(uint32_t)(val_slots(t1)+s2-1); t2.loc=0;
     stack[sp-1]=t2;
@@ -2226,9 +2372,9 @@ static inline void prim_nth_impl(Frame *env, int tagged) {
     Binding *b=frame_lookup(env,sym);
     Value *data=b->vals; int s=b->slots;
     Value top=data[s-1];
-    if(top.tag==VAL_BYTES){ Bytes *p=BYTES(top);
+    if(top.tag==VAL_PACK){ Pack *p=PACK(top);
         if(idx<0||idx>=p->len){ if(tagged) push_none(); else die("nth: index %lld out of bounds (len %d)",(long long)idx,p->len); return; }
-        spush(val_int(p->b[idx])); if(tagged) push_ok(); return; }
+        spush(pack_get(p,idx)); if(tagged) push_ok(); return; }
     int len=(int)top.as.compound.len;
     ElemRef ref=compound_elem(data,s,len,idx);
     if(ref.base<0) { if(tagged) push_none(); else die("nth: index %lld out of bounds (len %d)",(long long)idx,len); return; }
@@ -2242,10 +2388,14 @@ MUST_PAIR(nth)
 static void prim_slice_n(int take) {
     int64_t n=pop_int(); Value top=speek();
     const char *label=take?"take-n":"drop-n";
-    if(top.tag==VAL_BYTES){ Bytes *p=BYTES(top);
+    if(top.tag==VAL_PACK){ Pack *p=PACK(top);
         if(n<0) die("%s: count %lld is negative", label, (long long)n);
         if(n>p->len) n=p->len;
-        if(take){ if(n<p->len){ stack[sp-1]=bytes_of(p->b,(int)n); free(p); } } else { memmove(p->b,p->b+n,(size_t)(p->len-n)); p->len-=(int)n; }
+        int from=take?0:(int)n, k=take?(int)n:p->len-(int)n; size_t z=(size_t)pack_size(p->kind);
+        if(k==p->len) return;
+        /* take-n copies what it keeps, so a short piece never holds a long block */
+        if(p->refs==1&&!take){ memmove(p->w,PACK_B(p)+(size_t)from*z,(size_t)k*z); p->len=k; }
+        else { stack[sp-1]=pack_value(pack_slice(p,from,k,k)); pack_drop(p); }
         return; }
     int s=val_slots(top),len=(int)top.as.compound.len,base=sp-s;
     if(n<0) die("%s: count %lld is negative", label, (long long)n);
@@ -2263,7 +2413,11 @@ static void prim_slice_n(int take) {
    back. Its header, now first, gives its size. */
 static void prim_reverse(Frame *e){
     (void)e; Value top=speek();
-    if(top.tag==VAL_BYTES){ Bytes *p=BYTES(top); for(int i=0,j=p->len-1;i<j;i++,j--){ unsigned char t=p->b[i]; p->b[i]=p->b[j]; p->b[j]=t; } return; }
+    if(top.tag==VAL_PACK){ Pack *p=pack_room(PACK(top),PACK(top)->len); stack[sp-1]=pack_value(p);
+        if(p->kind==PK_BYTE) for(int i=0,j=p->len-1;i<j;i++,j--){ unsigned char t=PACK_B(p)[i]; PACK_B(p)[i]=PACK_B(p)[j]; PACK_B(p)[j]=t; }
+        else if(p->kind==PK_INT) for(int i=0,j=p->len-1;i<j;i++,j--){ int64_t t=p->w[i]; p->w[i]=p->w[j]; p->w[j]=t; }
+        else for(int i=0,j=p->len-1;i<j;i++,j--){ double t=PACK_F(p)[i]; PACK_F(p)[i]=PACK_F(p)[j]; PACK_F(p)[j]=t; }
+        return; }
     int s=val_slots(top),len=(int)top.as.compound.len,p=sp-s;
     slot_reverse(&stack[p],s-1);
     for(int i=0;i<len;i++){ int n=val_slots(stack[p]); slot_reverse(&stack[p],n); p+=n; }
@@ -2272,51 +2426,45 @@ static void prim_reverse(Frame *e){
    reading element i by index walks a list whose elements span several slots. */
 static void prim_zip(Frame *e){
     (void)e;
-    unpack_top("zip"); unpack_under("zip");
     POP_VAL(b);
     POP_VAL(a);
-    int la=(int)a_top.as.compound.len,lb=(int)b_top.as.compound.len,n=la<lb?la:lb,p0=sp;
+    int la=list_len(a_top),lb=list_len(b_top),n=la<lb?la:lb,p0=sp;
     int *sa=elem_starts(a_buf,a_s,la),*sb=elem_starts(b_buf,b_s,lb);
-    for(int i=0;i<n;i++){
-        int ao=sa?sa[i]:i,an=sa?sa[i+1]-sa[i]:1,bo=sb?sb[i]:i,bn=sb?sb[i+1]-sb[i]:1;
-        SPUSH(&a_buf[ao],an); SPUSH(&b_buf[bo],bn); spush(val_compound(VAL_LIST,2,an+bn+1));
-    }
-    if(la>n) deep_free_values(&a_buf[sa?sa[n]:n],(sa?sa[la]:la)-(sa?sa[n]:n));
-    if(lb>n) deep_free_values(&b_buf[sb?sb[n]:n],(sb?sb[lb]:lb)-(sb?sb[n]:n));
+    for(int i=0;i<n;i++){ int q=sp; push_elem(a_top,a_buf,sa,i); push_elem(b_top,b_buf,sb,i); spush(val_compound(VAL_LIST,2,sp-q+1)); pack_top(); }
+    if(a_top.tag==VAL_PACK) pack_drop(PACK(a_top)); else if(la>n) deep_free_values(&a_buf[sa?sa[n]:n],(sa?sa[la]:la)-(sa?sa[n]:n));
+    if(b_top.tag==VAL_PACK) pack_drop(PACK(b_top)); else if(lb>n) deep_free_values(&b_buf[sb?sb[n]:n],(sb?sb[lb]:lb)-(sb?sb[n]:n));
     spush(val_compound(VAL_LIST,n,sp-p0+1));
 }
 static void prim_range(Frame *e){(void)e;int64_t end=pop_int(),start=pop_int();
     uint64_t n=end>start?(uint64_t)end-(uint64_t)start:0;
-    if(n>=(uint64_t)(STACK_MAX-sp)) die("range: %lld to %lld makes %llu ints, but the stack has room for %d more: a list lives on the %d-slot stack. Make a smaller range.",(long long)start,(long long)end,(unsigned long long)n,STACK_MAX-sp-1,STACK_MAX);
-    for(int64_t i=start;i<end;i++) stack[sp++]=val_int(i);
-    spush(val_compound(VAL_LIST,(int)n,(int)n+1));}
+    if(!n){ spush(val_compound(VAL_LIST,0,1)); return; }
+    if(n>PACK_MAX/8) die("range: %lld to %lld makes %llu ints, but a list holds at most %d. Make a smaller range.",(long long)start,(long long)end,(unsigned long long)n,PACK_MAX/8);
+    Pack *p=pack_alloc(start>=0&&end<=256?PK_BYTE:PK_INT,(int64_t)n); p->len=(int)n;
+    if(p->kind==PK_BYTE) for(int i=0;i<p->len;i++) PACK_B(p)[i]=(unsigned char)(start+i); else for(int i=0;i<p->len;i++) p->w[i]=start+i;
+    spush(pack_value(p));}
 static void prim_each(Frame *env) {
     POP_BODY(fn);
     POP_VAL(list);
-    if(list_top.tag==VAL_BYTES){ Bytes *p=BYTES(list_top); int rb=sp;
-        for(int i=0;i<p->len;i++){ spush(val_int(p->b[i])); eval_body(fn_buf,fn_s,env); }
-        spush(val_compound(VAL_LIST,p->len,sp-rb+1)); free(p); pack_top(); return; }
-    int len=(int)list_top.as.compound.len,*st=elem_starts(list_buf,list_s,len),rb=sp;
-    for(int i=0;i<len;i++){ if(st) SPUSH(&list_buf[st[i]],st[i+1]-st[i]); else spush(list_buf[i]); eval_body(fn_buf,fn_s,env); }
+    int len=list_len(list_top),*st=elem_starts(list_buf,list_s,len),rb=sp;
+    for(int i=0;i<len;i++){ push_elem(list_top,list_buf,st,i); eval_body(fn_buf,fn_s,env); }
+    if(list_top.tag==VAL_PACK) pack_drop(PACK(list_top));
     spush(val_compound(VAL_LIST,len,sp-rb+1)); pack_top();
 }
 static void prim_fold(Frame *env) {
     POP_BODY(fn); POP_VAL(init);
     POP_VAL(list);
-    if(list_top.tag==VAL_BYTES){ Bytes *p=BYTES(list_top); SPUSH(init_buf,init_s);
-        for(int i=0;i<p->len;i++){ spush(val_int(p->b[i])); eval_body(fn_buf,fn_s,env); }
-        free(p); return; }
-    int len=(int)list_top.as.compound.len,*st=elem_starts(list_buf,list_s,len);
+    int len=list_len(list_top),*st=elem_starts(list_buf,list_s,len);
     SPUSH(init_buf,init_s);
-    for(int i=0;i<len;i++){ if(st) SPUSH(&list_buf[st[i]],st[i+1]-st[i]); else spush(list_buf[i]); eval_body(fn_buf,fn_s,env); }
+    for(int i=0;i<len;i++){ push_elem(list_top,list_buf,st,i); eval_body(fn_buf,fn_s,env); }
+    if(list_top.tag==VAL_PACK) pack_drop(PACK(list_top));
 }
 /* The predicate takes a copy of each element; the list keeps the element when it leaves a nonzero int. */
 static void prim_filter(Frame *env) {
     POP_BODY(fn);
     POP_VAL(list);
-    if(list_top.tag==VAL_BYTES){ Bytes *p=BYTES(list_top); int kept=0;
-        for(int i=0;i<p->len;i++){ spush(val_int(p->b[i])); eval_body(fn_buf,fn_s,env); if(spop().as.i) p->b[kept++]=p->b[i]; }
-        p->len=kept; spush(bytes_value(p)); return; }
+    if(list_top.tag==VAL_PACK){ Pack *p=pack_room(PACK(list_top),PACK(list_top)->len); int kept=0;
+        for(int i=0;i<p->len;i++){ Value v=pack_get(p,i); spush(v); eval_body(fn_buf,fn_s,env); if(spop().as.i) p=pack_put(p,kept++,v); }
+        p->len=kept; spush(pack_value(p)); return; }
     int len=(int)list_top.as.compound.len,*st=elem_starts(list_buf,list_s,len),rb=sp,kept=0;
     for(int i=0;i<len;i++){
         int b=st?st[i]:i,n=st?st[i+1]-st[i]:1;
@@ -2327,21 +2475,20 @@ static void prim_filter(Frame *env) {
     }
     spush(val_compound(VAL_LIST,kept,sp-rb+1)); pack_top();
 }
-static int sort_cmp(const void *a,const void *b) { int64_t x=((const Value*)a)->as.i, y=((const Value*)b)->as.i; return (x>y)-(x<y); }
+static int sort_cmp(const void *a,const void *b) { int64_t x=*(const int64_t*)a, y=*(const int64_t*)b; return (x>y)-(x<y); }
 static void prim_sort(Frame *e){
-    (void)e; Value top=speek();
-    if(top.tag==VAL_BYTES){ Bytes *p=BYTES(top); int count[256]={0};
-        for(int i=0;i<p->len;i++) count[p->b[i]]++;
-        for(int b=0,k=0;b<256;b++) while(count[b]--) p->b[k++]=(unsigned char)b;
-        return; }
-    int s=val_slots(top),len=(int)top.as.compound.len,base=sp-s;
-    qsort(&stack[base],len,sizeof(Value),sort_cmp);
+    (void)e; Value top=speek(); if(top.tag!=VAL_PACK) return; /* an empty list */
+    Pack *p=pack_room(PACK(top),PACK(top)->len); stack[sp-1]=pack_value(p);
+    if(p->kind==PK_INT){ qsort(p->w,(size_t)p->len,sizeof(int64_t),sort_cmp); return; }
+    int count[256]={0}; for(int i=0;i<p->len;i++) count[PACK_B(p)[i]]++;
+    for(int b=0,k=0;b<256;b++) while(count[b]--) PACK_B(p)[k++]=(unsigned char)b;
 }
 static inline void prim_indexof_impl(Frame *e, int tagged) {
     (void)e; POP_VAL(val); Value top=speek();
-    if(top.tag==VAL_BYTES){ Bytes *p=BYTES(top); int r=-1;
-        if(val_s==1&&val_top.tag==VAL_INT&&(uint64_t)val_top.as.i<=255){ unsigned char *hit=memchr(p->b,(int)val_top.as.i,(size_t)p->len); if(hit) r=(int)(hit-p->b); }
-        free(p); deep_free_values(val_buf,val_s); sp--;
+    if(top.tag==VAL_PACK){ Pack *p=PACK(top); int r=-1;
+        if(p->kind==PK_BYTE){ unsigned char *hit=(uint64_t)val_top.as.i<=255?memchr(PACK_B(p),(int)val_top.as.i,(size_t)p->len):NULL; if(hit) r=(int)(hit-PACK_B(p)); }
+        else for(int i=0;i<p->len&&r<0;i++) if(p->kind==PK_INT?p->w[i]==val_top.as.i:PACK_F(p)[i]==val_top.as.f) r=i;
+        pack_drop(p); sp--;
         if(r<0) { if(tagged) push_none(); else die("index-of: element not found"); }
         else { spush(val_int(r)); if(tagged) push_ok(); }
         return; }
@@ -2352,36 +2499,51 @@ static inline void prim_indexof_impl(Frame *e, int tagged) {
     else { spush(val_int(r)); if(tagged) push_ok(); }
 }
 MUST_PAIR(indexof)
+/* The part of a record or a slot list that a literal key names: a field, or an element. The checker proves it is there. */
+static ElemRef part_ref(Value *data, int slots, Value key) {
+    int len=(int)data[slots-1].as.compound.len;
+    return key.tag==VAL_SYM ? record_field(data,slots,len,key.as.sym) : compound_elem(data,slots,len,key.as.i);
+}
 static void prim_at(Frame *env) {
-    (void)env; uint32_t key=pop_sym();
-    Value next=stack[sp-1];
-    int s=val_slots(next),len=(int)next.as.compound.len,base=sp-s;
-    ElemRef ref=record_field(&stack[base],s,len,key);
+    (void)env; Value key=spop(), top=stack[sp-1];
+    if(top.tag==VAL_PACK){ stack[sp-1]=pack_get(PACK(top),key.as.i); pack_drop(PACK(top)); return; }
+    int s=val_slots(top),base=sp-s; ElemRef ref=part_ref(&stack[base],s,key);
     deep_free_values(&stack[base],ref.base); deep_free_values(&stack[base+ref.base+ref.slots],s-ref.base-ref.slots);
-    memmove(&stack[base],&stack[base+ref.base],ref.slots*sizeof(Value));
+    memmove(&stack[base],&stack[base+ref.base],(size_t)ref.slots*sizeof(Value));
     sp=base+ref.slots;
 }
-/* [rec][value] -> [rec'] with value under key: the value moves over the old field. The checker proves
-   the record has the key. */
-static void rec_put(uint32_t key) {
+/* A copy of one part of data, which stays whole: `dup 'k at` and `name 'k at` read a field or an element
+   without a copy of the rest (VF_AT). */
+__attribute__((noinline)) static void at_copy(Value *data, int slots, Value key) {
+    if(data[slots-1].tag==VAL_PACK){ spush(pack_get(PACK(data[slots-1]),key.as.i)); return; }
+    ElemRef ref=part_ref(data,slots,key); stack_room(ref.slots,"at");
+    deep_copy_values(&stack[sp],&data[ref.base],ref.slots); sp+=ref.slots;
+}
+/* [whole][value] -> [whole'] with value as the part key names: the value moves over the old one. */
+static void part_put(Value key) {
     int v_s=val_slots(stack[sp-1]),v_base=sp-v_s;
-    Value rec_top=stack[v_base-1];
-    int rec_s=val_slots(rec_top),rec_len=(int)rec_top.as.compound.len,rec_base=v_base-rec_s;
-    ElemRef ex=record_field(&stack[rec_base],rec_s,rec_len,key);
-    rec_top.loc=0;
-    int old_base=rec_base+ex.base,os=ex.slots;
+    Value top=stack[v_base-1];
+    if(top.tag==VAL_PACK){ Pack *p=PACK(top); Value v=spop(); stack[sp-1]=pack_value(pack_put(pack_room(p,p->len),key.as.i,v)); return; }
+    int s=val_slots(top),base=v_base-s; ElemRef ex=part_ref(&stack[base],s,key);
+    top.loc=0;
+    int old_base=base+ex.base,os=ex.slots;
     if(os==v_s) { deep_free_values(&stack[old_base],os); memmove(&stack[old_base],&stack[v_base],(size_t)v_s*sizeof(Value)); sp=v_base; return; }
     replace_run(old_base,os,v_s);
-    rec_top.as.compound.slots=(uint32_t)(rec_s-os+v_s); stack[sp-1]=rec_top;
+    top.as.compound.slots=(uint32_t)(s-os+v_s); stack[sp-1]=top;
 }
-static void prim_into(Frame *e) { (void)e; rec_put(pop_sym()); }
+static void prim_into(Frame *e) { (void)e; part_put(spop()); }
+/* The part moves out to the body, so a list in it has no second holder and the body writes it in place. What stays
+   behind is a run of the same size that owns nothing; an error report shows it as '... */
 static void prim_edit(Frame *env) {
-    uint32_t key=pop_sym(); POP_BODY(fn); Value rec_top=speek(); int rec_s=val_slots(rec_top),rec_len=(int)rec_top.as.compound.len,rec_base=sp-rec_s;
-    ElemRef ref=record_field(&stack[rec_base],rec_s,rec_len,key);
+    Value key=spop(); POP_BODY(fn); Value top=speek();
+    if(top.tag==VAL_PACK){ spush(pack_get(PACK(top),key.as.i)); eval_body(fn_buf,fn_s,env); part_put(key); return; }
+    int s=val_slots(top),base=sp-s; ElemRef ref=part_ref(&stack[base],s,key); Value *part=&stack[base+ref.base];
     stack_room(ref.slots,"edit");
-    deep_copy_values(&stack[sp],&stack[rec_base+ref.base],ref.slots); sp+=ref.slots;
+    VCPY(&stack[sp],part,ref.slots); sp+=ref.slots;
+    for(int i=0;i<ref.slots;i++) part[i]=val_sym(S_HOLE);
+    if(ref.slots>1) part[ref.slots-1]=val_compound(VAL_LIST,(uint32_t)ref.slots-1,(uint32_t)ref.slots);
     eval_body(fn_buf,fn_s,env);
-    rec_put(key);
+    part_put(key);
 }
 typedef struct BoxData { Value *data; int slots; } BoxData;
 static void prim_box(Frame *e){(void)e;Value top=speek();int s=val_slots(top);BoxData *bd=xalloc(sizeof(BoxData),"a box");bd->data=xalloc((size_t)s*sizeof(Value),"the values of a box");bd->slots=s;VCPY(bd->data,&stack[sp-s],s);sp-=s;Value v;v.tag=VAL_BOX;v.loc=0;v.as.box=bd;spush(v);}
@@ -2424,7 +2586,7 @@ static void deep_copy_values(Value *dst, const Value *src, int slots) {
             deep_copy_values(c->data,o->data,o->slots); dst[i].as.box=c;
         } else if(dst[i].tag==VAL_DICT){
             dst[i].as.box=dict_clone((DictData*)dst[i].as.box);
-        } else if(dst[i].tag==VAL_BYTES) dst[i].as.box=bytes_clone(BYTES(dst[i]));
+        } else if(dst[i].tag==VAL_PACK) PACK(dst[i])->refs++;
     }
     box_walk_depth--;
 }
@@ -2435,7 +2597,7 @@ static void deep_free_owned(Value *vals, int slots) {
     for(int i=0;i<slots;i++){
         if(vals[i].tag==VAL_TUPLE) frame_drop(vals[i].as.compound.env);
         else if(vals[i].tag==VAL_DICT) dict_data_free((DictData*)vals[i].as.box);
-        else if(vals[i].tag==VAL_BYTES) free(vals[i].as.box);
+        else if(vals[i].tag==VAL_PACK) pack_drop(PACK(vals[i]));
         else if(vals[i].tag==VAL_BOX){
             BoxData *bd=(BoxData*)vals[i].as.box;
             deep_free_values(bd->data,bd->slots); free(bd->data); free(bd);
@@ -2517,32 +2679,23 @@ static DictData *dict_clone(DictData *orig) {
 }
 static unsigned char *pop_byte_list_buf(const char *who, int *out_len) {
     /* A refused list stays whole on the stack for the report. */
-    Value top=speek();
-    if(top.tag==VAL_BYTES){ sp--; Bytes *p=BYTES(top); unsigned char *buf=malloc(p->len?(size_t)p->len:1); if(!buf) die("%s: out of memory for %d bytes",who,p->len);
-        memcpy(buf,p->b,(size_t)p->len); *out_len=p->len; free(p); return buf; }
-    int len=(int)top.as.compound.len;
-    unsigned char *buf=xalloc((size_t)len,who);
-    for(int i=0;i<len;i++){ int64_t c=stack[sp-1-len+i].as.i;
-        if(c<0||c>255) die("%s: byte %d is %lld, outside 0-255",who,i,(long long)c);
-        buf[i]=(unsigned char)c; }
-    sp-=len+1; *out_len=len; return buf;
+    Value top=speek(); Pack *p=top.tag==VAL_PACK?PACK(top):NULL; int len=p?p->len:0;
+    unsigned char *buf=malloc(len?(size_t)len:1); if(!buf) die("%s: out of memory for %d bytes",who,len);
+    if(p&&p->kind==PK_BYTE) memcpy(buf,PACK_B(p),(size_t)len);
+    else for(int i=0;i<len;i++){ int64_t c=p->w[i]; if(c<0||c>255){ free(buf); die("%s: byte %d is %lld, outside 0-255",who,i,(long long)c); } buf[i]=(unsigned char)c; }
+    if(p) pack_drop(p);
+    sp--; *out_len=len; return buf;
 }
 static void prim_fail(Frame *e) {
-    /* A packed text is read in place, so a refused one stays on the stack for the report. */
-    Value top=speek();
-    if(top.tag==VAL_BYTES){ Bytes *p=BYTES(top);
-        if(!p->len) die("fail: the text is empty; expected a message");
-        unsigned char *z=memchr(p->b,0,(size_t)p->len);
-        if(z) die("fail: the text holds a NUL byte at offset %d; expected text without NUL bytes", (int)(z-p->b));
-        die("%.*s", p->len, (const char*)p->b); }
-    (void)e; int n, s0=sp; char *msg=(char*)pop_byte_list_buf("fail",&n);
-    if(!n){ sp=s0; die("fail: the text is empty; expected a message"); }
-    for(int i=0;i<n;i++) if(!msg[i]){ sp=s0; die("fail: the text holds a NUL byte at offset %d; expected text without NUL bytes", i); }
+    /* The text stays on the stack for the report. */
+    (void)e; if(speek().tag==VAL_PACK) PACK(speek())->refs++;
+    int n; char *msg=(char*)pop_byte_list_buf("fail",&n); sp++;
+    if(!n) die("fail: the text is empty; expected a message");
+    for(int i=0;i<n;i++) if(!msg[i]) die("fail: the text holds a NUL byte at offset %d; expected text without NUL bytes", i);
     die("%.*s", n, msg);
 }
 static void push_byte_list(const unsigned char *buf, size_t len) {
-    if (len > BYTES_MAX) die("a string of %zu bytes is past the %d-byte limit", len, BYTES_MAX);
-    if (len) spush(bytes_of(buf, (int)len)); else spush(val_compound(VAL_LIST, 0, 1));
+    if (len) spush(pack_bytes(buf, len)); else spush(val_compound(VAL_LIST, 0, 1));
 }
 static void push_c_string(const char *s) { push_byte_list((const unsigned char*)s, strlen(s)); }
 static void push_fail(const char *msg) { push_c_string(msg); push_no(); }
@@ -2632,7 +2785,7 @@ static void prof_report(void) {
 static inline __attribute__((always_inline)) void dispatch_word(uint32_t sym, Frame *env) {
     Binding *b=frame_lookup(env,sym); Value *v=b->vals; int s=b->slots;
     if(!b->word){
-        if(s==1&&v->tag<=VAL_SYM&&sp<STACK_MAX){ stack[sp++]=*v; return; }
+        if(s==1&&sp<STACK_MAX&&(v->tag<=VAL_SYM||v->tag==VAL_PACK)){ if(v->tag==VAL_PACK) PACK(*v)->refs++; stack[sp++]=*v; return; }
         if(b->heap){ stack_room(s,sym_name(sym)); deep_copy_values(&stack[sp],v,s); sp+=s; } else { SPUSH(v,s); if(b->tuples) for(int i=0;i<s;i++) if(v[i].tag==VAL_TUPLE) frame_ref(v[i].as.compound.env); } return; }
     if(LOC_FID(current_loc)!=FID_PRELUDE) user_loc=current_loc;
     eval_body(v,s,env);
@@ -2659,18 +2812,23 @@ __attribute__((noinline)) static void lit_run(Value *code, int slots, Frame *ee)
     spush(val_compound(rec?VAL_RECORD:VAL_LIST,n,sp-base+1)); stack[sp-1].loc=hdr.loc;
     if(!rec) pack_top();
 }
-/* A body's packed strings belong to the body; each pushed copy owns its own. Kept out of eval_run's loop. */
-__attribute__((noinline)) static void clone_bytes_run(Value *v, int n) { for (int i = 0; i < n; i++) if (v[i].tag == VAL_BYTES) v[i].as.box = bytes_clone(BYTES(v[i])); }
-__attribute__((noinline)) static void push_bytes_literal(const Value *ep) { spush(bytes_value(bytes_clone(BYTES(*ep)))); }
-/* A body or a clause record a primitive took is used up: the packed strings its run owns go with it.
+/* A body's string literals belong to the body; each pushed copy counts them. Kept out of eval_run's loop. */
+__attribute__((noinline)) static void pack_ref_run(Value *v, int n) { for (int i = 0; i < n; i++) if (v[i].tag == VAL_PACK) PACK(v[i])->refs++; }
+/* A body or a clause record a primitive took is used up: the string literals its run holds go with it.
    Its tuples' frames are not dropped here; eval_run drops the header's. */
-__attribute__((noinline)) static void staged_free_bytes(Value *h) {
-    int n = val_slots(*h); for (Value *v = h - n + 1; v < h; v++) if (v->tag == VAL_BYTES) free(v->as.box);
+__attribute__((noinline)) static void staged_free_packs(Value *h) {
+    int n = val_slots(*h); for (Value *v = h - n + 1; v < h; v++) if (v->tag == VAL_PACK) pack_drop(PACK(*v));
 }
 /* Each body's element starts, made once by build_tuple. A body never changes once built, and its header's
    flags carry its index from bit 8 up, so every copy finds them; 0 means every element is one slot.
    main allocates it, with slot 0 NULL. */
-static int **body_starts, body_starts_n = 1, body_starts_cap;
+static int body_starts_n = 1, body_starts_cap;
+/* The word before `key at`, and the read, in one step; 0 when the name is a word, which runs first. */
+__attribute__((noinline)) static int at_run(uint32_t sym, PrimFn fn, Value key, Frame *ee) {
+    if(!fn){ Binding *b=frame_lookup(ee,sym); if(b->word) return 0; at_copy(b->vals,b->slots,key); return 1; }
+    int end=sp; if(fn==prim_over) end-=val_slots(stack[sp-1]);
+    int s=val_slots(stack[end-1]); at_copy(&stack[end-s],s,key); return 1;
+}
 static void eval_run(Value *body, int slots, Frame *ee) {
     if(++eval_depth > EVAL_DEPTH_MAX) die("recursion depth exceeded (%d levels)", EVAL_DEPTH_MAX);
     c_stack_check("in a nested call");
@@ -2685,6 +2843,7 @@ static void eval_run(Value *body, int slots, Frame *ee) {
         }
         if(ep->loc) current_loc=ep->loc;
         if(ep->tag==VAL_XT){
+            if(ep->flags&VF_AT && at_run(ep->as.xt.sym,ep->as.xt.fn,body[st?st[k+1]:k+1],ee)){ k+=2; continue; }
             int a1=asp,s0=staged_n;
             if(ep->as.xt.fn) ep->as.xt.fn(ee);
             else if(ep->as.xt.sym==S_LET){
@@ -2697,13 +2856,14 @@ static void eval_run(Value *body, int slots, Frame *ee) {
             else if(__builtin_expect(prof_on,0)) prof_dispatch(ep->as.xt.sym,ee);
             else dispatch_word(ep->as.xt.sym,ee);
             /* the bodies the primitive took are used up */
-            while(staged_n>s0){ Value *h=&aux[staged[--staged_n]]; if(h->tag==VAL_TUPLE) frame_drop(h->as.compound.env); if(h->flags&VF_BYTES) staged_free_bytes(h); }
+            while(staged_n>s0){ Value *h=&aux[staged[--staged_n]]; if(h->tag==VAL_TUPLE) frame_drop(h->as.compound.env); if(h->flags&VF_PACK) staged_free_packs(h); }
             asp=a1;
         } else if(is_compound(ep->tag)){
-            /* `{clauses} case`, `(body) pthen`, `(body) dip`, `(then) (else) if` and `(pred) (body) while`
+            /* `{clauses} case`, `{...} if`, `(body) pthen`, `(body) dip`, `(then) (else) if` and `(pred) (body) while`
                written in place run from this body rather than copy their bodies to the stack and then to the aux
                stack. A body's header holds the frame it was built in, so these run in ee. */
             if(k+1<len){
+                if(ep->flags&VF_COND && body[(st?st[k+2]:k+2)-1].as.xt.fn==prim_if){ int a1=asp; cond_run(&body[eo],es,ee); asp=a1; k++; continue; }
                 const Value *b1=&body[(st?st[k+2]:k+2)-1];
                 if(b1->tag==VAL_XT && ((ep->tag==VAL_RECORD && b1->as.xt.fn==prim_case) || (ep->tag==VAL_TUPLE && (b1->as.xt.fn==prim_pthen || b1->as.xt.fn==prim_dip)))){
                     if(b1->loc) current_loc=b1->loc;
@@ -2714,7 +2874,7 @@ static void eval_run(Value *body, int slots, Frame *ee) {
             if(ep->tag==VAL_TUPLE && k+2<len){
                 int e2=st?st[k+2]:k+2, s2=st?st[k+3]-st[k+2]:1, e1=st?st[k+1]:k+1, s1=e2-e1;
                 const Value *b2=&body[e2+s2-1];
-                if(b2->tag==VAL_XT && body[e2-1].tag==VAL_TUPLE && (b2->as.xt.fn==prim_if || b2->as.xt.fn==prim_while)){
+                if(b2->tag==VAL_XT && body[e2-1].tag==VAL_TUPLE && !(body[e2-1].flags&VF_COND) && (b2->as.xt.fn==prim_if || b2->as.xt.fn==prim_while)){
                     if(b2->loc) current_loc=b2->loc;
                     if(b2->as.xt.fn==prim_if){ Value c=spop(); if(c.as.i) eval_in(&body[eo],es,ee); else eval_in(&body[e1],s1,ee); }
                     else for(;;){ eval_in(&body[eo],es,ee); if(!pop_int()) break; eval_in(&body[e1],s1,ee); }
@@ -2725,8 +2885,8 @@ static void eval_run(Value *body, int slots, Frame *ee) {
             if(ep->flags&(VF_LIST|VF_REC)){ lit_run(&body[eo],es,ee); continue; }
             SPUSH(&body[eo],es);
             if(ep->tag==VAL_TUPLE){ stack[sp-1].as.compound.env=ee; frame_ref(ee); }
-            if(ep->flags&VF_BYTES) clone_bytes_run(&stack[sp-es],es-1);
-        } else push_bytes_literal(ep);
+            if(ep->flags&VF_PACK) pack_ref_run(&stack[sp-es],es-1);
+        } else { PACK(*ep)->refs++; spush(pack_value(PACK(*ep))); }
     }
     asp=a0; eval_depth--;
 }
@@ -2751,7 +2911,7 @@ static int inline_ok(uint32_t s, int depth) {
     if (!b->word || LOC_FID(v[n].loc) != FID_PRELUDE || (v[n].flags & VF_BINDS) || (n && v[n-1].tag == VAL_TUPLE)) return 0;
     for (int k = 0; k < n; k++) {
         if (v[k].tag <= VAL_SYM) continue;
-        if (v[k].tag == VAL_TUPLE) { if (v[k].flags & (VF_BINDS | VF_LIST | VF_REC | VF_BYTES)) return 0; continue; }
+        if (v[k].tag == VAL_TUPLE) { if (v[k].flags & (VF_BINDS | VF_LIST | VF_REC | VF_PACK | VF_COND)) return 0; continue; }
         if (v[k].tag != VAL_XT || v[k].as.xt.sym == S_LET || v[k].as.xt.sym == S_NTH) return 0;
         if (!v[k].as.xt.fn && !inline_ok(v[k].as.xt.sym, depth + 1)) return 0;
     }
@@ -2790,13 +2950,16 @@ static void build_tuple(Token *toks, int start, int end, int tc, Frame *env, int
                 /* A fused `X must` runs directly even under --profile, so a body holds the same values either way. */
                 if(prim_must_fns[s] && j+1<end && toks[j+1].tag==TOK_WORD && toks[j+1].as.sym==S_MUST){spush(with_tok(val_xt(s,prim_must_fns[s]),tt));ec++;j++;break;}
                 if(prof_on){spush(with_tok(val_xt(s,NULL),tt));ec++;break;}
+                PrimFn pf=prim_fns[s];
+                if((!pf||pf==prim_dup||pf==prim_over)&&s!=S_LET&&j+2<end&&(toks[j+1].tag==TOK_SYM||toks[j+1].tag==TOK_INT)&&toks[j+2].tag==TOK_WORD&&toks[j+2].as.sym==S_AT&&!inline_ok(s,0)){
+                    spush(with_tok(val_xt(s,pf),tt)); stack[sp-1].flags=VF_AT; ec++; break; }
                 if(run&&inline_ok(s,0)){ec+=inline_emit(s,LOC_PACK(tt->fid,tt->line,tt->col));break;}
                 spush(with_tok(val_xt(s,prim_fns[s]),tt));ec++;
             }
             break;
         case TOK_STRING:
             if(tt->as.str.len==0){ spush(with_tok(val_compound(VAL_LIST,0,1),tt)); ec++; break; }
-            spush(with_tok(bytes_of(tt->as.str.b,tt->as.str.len),tt)); ec++; break;
+            spush(with_tok(pack_bytes(tt->as.str.b,(size_t)tt->as.str.len),tt)); ec++; break;
         case TOK_LPAREN:{int nc=(j+toks[j].span),a=nc+1;
             int r=run==2||(run&&((a+1<end&&toks[a].tag==TOK_SYM&&toks[a+1].tag==TOK_WORD&&toks[a+1].as.sym==S_LET)
                 ||tok_prim(toks,a,end,prim_dip)||tok_prim(toks,a,end,prim_pthen)
@@ -2812,14 +2975,16 @@ static void build_tuple(Token *toks, int start, int end, int tc, Frame *env, int
         }
         case TOK_LBRACE:{
             int bc=(j+toks[j].span);
+            if(bc+1<tc&&toks[bc+1].tag==TOK_WORD&&toks[bc+1].as.sym==S_IF){
+                build_tuple(toks,j+1,bc,tc,env,run?2:0); stack[sp-1].loc=LOC_PACK(tt->fid,tt->line,tt->col); stack[sp-1].flags|=VF_COND; ec++; j=bc; break; }
             if(!(bc+1<tc&&toks[bc+1].tag==TOK_WORD&&toks[bc+1].as.sym==S_CASE)){
                 build_tuple(toks,j+1,bc,tc,env,run>0); stack[sp-1].loc=LOC_PACK(tt->fid,tt->line,tt->col); stack[sp-1].flags|=VF_REC; ec++; j=bc; break; }
             /* `{clauses} case` is built once, when the program is read, so case runs its clauses from this body */
             int lb=sp; eval(toks+j+1,bc-j-1,env,run?2:0); int ts=sp-lb,nf=0,p=sp;
             while(p>lb){p-=val_slots(stack[p-1])+1;nf++;}
             spush(with_tok(val_compound(VAL_RECORD,nf,ts+1),tt));
-            /* --profile pushes this record as a value for the case primitive, so a copy must own its strings */
-            for(int i=lb;i<sp-1;i++) if(stack[i].tag==VAL_BYTES){ stack[sp-1].flags|=VF_BYTES; break; }
+            /* --profile pushes this record as a value for the case primitive, so a copy counts its strings */
+            for(int i=lb;i<sp-1;i++) if(stack[i].tag==VAL_PACK){ stack[sp-1].flags|=VF_PACK; break; }
             ec++; j=bc; break;
         }
         default: break;
@@ -2827,7 +2992,7 @@ static void build_tuple(Token *toks, int start, int end, int tc, Frame *env, int
     }
     Value hdr=val_compound(VAL_TUPLE,ec,sp-eb+1); if(ft) hdr.loc=LOC_PACK(ft->fid,ft->line,ft->col);
     if(binds) hdr.flags|=VF_BINDS;
-    for(int i=eb;i<sp;i++) if(stack[i].tag==VAL_BYTES){ hdr.flags|=VF_BYTES; break; }
+    for(int i=eb;i<sp;i++) if(stack[i].tag==VAL_PACK){ hdr.flags|=VF_PACK; break; }
     if(sp-eb!=ec){
         if(body_starts_n>0xFFFFFF) die("build: this process has built %d bodies, the most a tuple header's 24-bit index can name. Restart the shell, which keeps every line's bodies, or split the program.", 0xFFFFFF);
         if(body_starts_n==body_starts_cap){ int **g=realloc(body_starts,(size_t)body_starts_cap*2*sizeof *body_starts);
@@ -2843,8 +3008,8 @@ static void eval(Token *toks, int count, Frame *env, int run) {
     int base=sp; build_tuple(toks,0,count,count,env,run);
     int s=val_slots(stack[sp-1]); Value *body=xalloc((size_t)s*sizeof(Value),"the program body");
     VCPY(body,&stack[base],s); sp=base; eval_run(body,s,env);
-    /* the body's packed strings are its own: every copy it pushed, bound or stored has clones */
-    for(int i=0;i<s;i++) if(body[i].tag==VAL_BYTES) free(body[i].as.box);
+    /* the body lets go of its string literals */
+    for(int i=0;i<s;i++) if(body[i].tag==VAL_PACK) pack_drop(PACK(body[i]));
     free(body);
 }
 static void prim_millis(Frame *e){(void)e;struct timespec ts;clock_gettime(CLOCK_MONOTONIC,&ts);spush(val_int((int64_t)(ts.tv_sec*1000+ts.tv_nsec/1000000)));}
@@ -2859,7 +3024,7 @@ static void prim_datetime(Frame *e){
     int64_t f[9]={lt.tm_year+1900,lt.tm_mon,lt.tm_mday,lt.tm_hour,lt.tm_min,
                   lt.tm_sec,lt.tm_wday,lt.tm_yday,lt.tm_isdst>0};
     for(int i=0;i<9;i++) spush(val_int(f[i]));
-    spush(val_compound(VAL_LIST,9,10));
+    spush(val_compound(VAL_LIST,9,10)); pack_top();
 }
 /* A civil date's fields at midnight UTC, in datetime's order. timegm
    normalizes month and day, so a calendar needs no date arithmetic of its own.
@@ -2877,7 +3042,7 @@ static void prim_calendar(Frame *e){
             "  macOS counts no year before 1900, so no platform does. Pass a date inside that range.",(long long)y,(long long)m,(long long)d);
     int64_t f[9]={(int64_t)out.tm_year+1900,out.tm_mon,out.tm_mday,0,0,0,out.tm_wday,out.tm_yday,0};
     for(int i=0;i<9;i++) spush(val_int(f[i]));
-    spush(val_compound(VAL_LIST,9,10));
+    spush(val_compound(VAL_LIST,9,10)); pack_top();
 }
 static const char *PRELUDE =
     "(swap drop) 'nip let\n"
@@ -2911,6 +3076,7 @@ static const char *PRELUDE =
     "('fb let {'ok () 'no (drop fb)} case) 'default let\n"
     "(over over div rot rot mod swap) 'divmod let\n"
     "(-1 bxor) 'bnot let\n"
+    "('long-n let dup len long-n lt (no) (ok) if) 'long let\n"
     "(dict-entries ('key at) each) 'dict-keys let\n"
     "('wr-m let wr-m mod dup 0 eq not over 0 lt wr-m 0 lt eq not and (wr-m plus) () if) 'wrap let\n"
     "([] ('dd-x let dup dd-x member (dd-x drop) (dd-x push) if) fold) 'dedup let\n"
@@ -3018,13 +3184,13 @@ static void prim_play(Frame *e) {
     (void)e; Value top=speek(); int s=val_slots(top),len=(int)top.as.compound.len,base=sp-s;
     ElemRef r=record_field(&stack[base],s,len,sym_intern("rate")); int64_t rate=stack[base+r.base].as.i;
     ElemRef pr=record_field(&stack[base],s,len,sym_intern("pcm")); Value pv=stack[base+pr.base+pr.slots-1];
-    int n=pv.tag==VAL_BYTES?BYTES(pv)->len:(int)pv.as.compound.len;
+    Pack *pp=pv.tag==VAL_PACK?PACK(pv):NULL; int n=pp?pp->len:0;
     /* SDL takes rates far outside this, but no audio file holds one. */
     if(n&&(rate<8000||rate>384000)) die("play: the rate is %lld Hz; expected 8000 to 384000",(long long)rate);
     if(n%4) die("play: the pcm holds %d bytes, which is not a whole number of frames; a frame is 4 bytes, a 16-bit left then right sample",n);
     unsigned char *pcm=NULL;
-    if(n&&pv.tag!=VAL_BYTES){pcm=malloc((size_t)n); if(!pcm) die("play: out of memory for %d bytes",n);
-        for(int i=0;i<n;i++){int64_t c=stack[base+pr.base+i].as.i;
+    if(n&&pp->kind!=PK_BYTE){pcm=malloc((size_t)n); if(!pcm) die("play: out of memory for %d bytes",n);
+        for(int i=0;i<n;i++){int64_t c=pp->w[i];
             if(c<0||c>255){free(pcm); die("play: byte %d of the pcm is %lld, outside 0-255",i,(long long)c);} pcm[i]=(unsigned char)c;}}
     if(headless_mode) ;
     else if(!n){if(audio_dev) SDL_ClearQueuedAudio(audio_dev);}
@@ -3035,7 +3201,7 @@ static void prim_play(Frame *e) {
             SDL_AudioSpec want={0}; want.freq=(int)rate; want.format=AUDIO_S16LSB; want.channels=2; want.samples=2048;
             if(!(audio_dev=SDL_OpenAudioDevice(NULL,0,&want,NULL,0))) die("play: no audio output at %lld Hz: %s",(long long)rate,SDL_GetError());
             audio_rate=rate; SDL_PauseAudioDevice(audio_dev,0);}
-        if(SDL_QueueAudio(audio_dev,pcm?pcm:BYTES(pv)->b,(Uint32)n)<0) die("play: SDL_QueueAudio of %d bytes: %s",n,SDL_GetError());}
+        if(SDL_QueueAudio(audio_dev,pcm?pcm:PACK_B(pp),(Uint32)n)<0) die("play: SDL_QueueAudio of %d bytes: %s",n,SDL_GetError());}
     free(pcm); deep_free_values(&stack[base],s); sp=base;
 }
 /* Bytes play has not yet handed to the device: 0 before the first play, and always 0 headless. The
@@ -3159,7 +3325,7 @@ static void prim_read(Frame *e) {
 /* The tempo before a file's first tempo event, in microseconds a quarter note: 120 bpm. */
 #define MIDI_TEMPO 500000
 /* The longest audio a string holds, in microseconds, less the tail. */
-#define MIDI_MAX_US ((int64_t)(BYTES_MAX / 4) * 1000000 / MIDI_RATE - (int64_t)MIDI_TAIL_MS * 1000)
+#define MIDI_MAX_US ((int64_t)(PACK_MAX / 4) * 1000000 / MIDI_RATE - (int64_t)MIDI_TAIL_MS * 1000)
 typedef struct { int64_t tick, frame; int seq, status, ch, a, b; } MidiEvent;
 /* At one tick, a later track may hold the program change for an earlier track's note, so control,
    program, pitch bend and tempo events come first, then notes in the order they came. Notes keep
@@ -3202,12 +3368,12 @@ static void prim_render_midi(Frame *e) {
     Value mtop = stack[pbase - 1]; int ms = val_slots(mtop), mlen = (int)mtop.as.compound.len, mbase = pbase - ms;
     ElemRef dr = record_field(&stack[mbase], ms, mlen, sym_intern("division")); int64_t division = stack[mbase + dr.base].as.i;
     ElemRef er = record_field(&stack[mbase], ms, mlen, sym_intern("events"));
-    Value *ev = &stack[mbase + er.base]; Value eh = ev[er.slots-1]; int en = eh.tag == VAL_BYTES ? BYTES(eh)->len : (int)eh.as.compound.len;
+    Value eh = stack[mbase + er.base]; Pack *ev = eh.tag == VAL_PACK ? PACK(eh) : NULL; int en = ev ? ev->len : 0;
     if (division < 1 || division > 32767) die("render-midi: the division is %lld; expected 1 to 32767 ticks a quarter note", (long long)division);
     if (en % 10) die("render-midi: 'events holds %d bytes; expected 10 an event: tick (4) status channel a (3) b", en);
     int n = en / 10;
 #define EVENT_FIELDS(i, f) do { int64_t by[10]; \
-        for (int k = 0; k < 10; k++) by[k] = eh.tag == VAL_BYTES ? BYTES(eh)->b[(i)*10+k] : ev[(i)*10+k].as.i; \
+        for (int k = 0; k < 10; k++) by[k] = pack_int(ev, (int64_t)(i)*10+k); \
         for (int k = 0; k < 10; k++) if (by[k] < 0 || by[k] > 255) die("render-midi: byte %d of event %d is %lld, outside 0-255", k, (i), (long long)by[k]); \
         f[0] = by[0] << 24 | by[1] << 16 | by[2] << 8 | by[3]; f[1] = by[4]; f[2] = by[5]; f[3] = by[6] << 16 | by[7] << 8 | by[8]; f[4] = by[9]; } while (0)
     for (int i = 0; i < n; i++) {
@@ -3247,7 +3413,7 @@ static void prim_render_midi(Frame *e) {
         if (me[i].status == 144 && me[i].b) notes++;
     }
     if (!why[0] && !notes) snprintf(why, sizeof why, "holds no notes");
-    tsf *fonts[16] = {0}, *tsf_of[16] = {0}; int nfonts = 0; Bytes *p = NULL;
+    tsf *fonts[16] = {0}, *tsf_of[16] = {0}; int nfonts = 0; Pack *p = NULL;
     for (int ch = 0; ch < 16 && !why[0]; ch++) {
         if (!font_of[ch]) continue;
         if (!font_of[ch][0]) { snprintf(why, sizeof why, "channel %d names an empty font path", ch); break; }
@@ -3270,9 +3436,10 @@ static void prim_render_midi(Frame *e) {
         /* The floats render into the string's own block, which then shrinks to 16 bits in place:
            sample i's two bytes land below its float's four, so a forward pass reads each float before
            it writes over it. At the limit the block holds 2 GiB, the float audio, and no copy. */
-        p = malloc(sizeof(Bytes) + (size_t)cap * 8);
+        p = malloc(sizeof(Pack) + (size_t)cap * 8);
         if (!p) die("render-midi: out of memory for %lld frames of audio", (long long)cap);
-        float *pcm = (float *)p->b, peak = 0; int j = 0; int64_t at = 0;
+        p->refs = 1; p->kind = PK_BYTE;
+        float *pcm = (float *)p->w, peak = 0; int j = 0; int64_t at = 0;
         for (; !why[0]; at += 64) {
             if (at == cap) { char last[32]; midi_clock(last, sizeof last, end_frame);
                 snprintf(why, sizeof why, "notes still sound %d s after the last event at %s: a note on lacks its note off, or the sustain pedal stays down", MIDI_TAIL_MS / 1000, last); break; }
@@ -3306,18 +3473,18 @@ static void prim_render_midi(Frame *e) {
         }
         if (!why[0] && peak * 32767 < 1) snprintf(why, sizeof why, "renders only silence: no sample reaches one step of 16 bits. A note's velocity may fall outside every region of its preset, or its channel's volume may be 0");
         if (!why[0]) {
-            float gain = powf(10, MIDI_PEAK_DB / 20.0f) / peak * 32767; unsigned char *o = p->b;
+            float gain = powf(10, MIDI_PEAK_DB / 20.0f) / peak * 32767; unsigned char *o = PACK_B(p);
             for (int64_t i = 0; i < at * 2; i++) { int16_t v = (int16_t)lrintf(pcm[i] * gain);
                 *o++ = (unsigned char)((uint16_t)v & 255); *o++ = (unsigned char)((uint16_t)v >> 8); }
             p->len = p->cap = (int)(at * 4);
-            Bytes *q = realloc(p, sizeof(Bytes) + (size_t)p->cap); if (q) p = q;
+            Pack *q = realloc(p, sizeof(Pack) + (size_t)p->cap); if (q) p = q;
         }
     }
     for (int i = 0; i < nfonts; i++) tsf_close(fonts[i]);
     for (int ch = 0; ch < 16; ch++) free(font_of[ch]);
     free(me);
     if (why[0]) { free(p); push_c_string(why); push_no(); return; }
-    int b0 = sp; spush(val_sym(sym_intern("rate"))); spush(val_int(MIDI_RATE)); spush(val_sym(sym_intern("pcm"))); spush(bytes_value(p));
+    int b0 = sp; spush(val_sym(sym_intern("rate"))); spush(val_int(MIDI_RATE)); spush(val_sym(sym_intern("pcm"))); spush(pack_value(p));
     spush(val_compound(VAL_RECORD, 2, sp - b0 + 1)); push_ok();
 }
 /* Linux's own limit on symlinks met while resolving one path. */

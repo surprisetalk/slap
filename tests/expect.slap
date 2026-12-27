@@ -1916,4 +1916,49 @@ dict "k" 1 insert dict "k" 2 insert eq not assert
 -- an in-place body at the top level may bind a closure after an earlier body
 ('n let (n plus)) 'adder-t let 0 (dup 3 lt) (dup adder-t 'add-t let 10 add-t apply over 10 plus eq assert 1 plus) while drop
 
+-- a literal index reads, replaces and edits an element the checker proved is there
+[10 20 30] 1 at 20 eq assert
+[10 20 30] 99 1 into [10 99 30] eq assert
+[10 20 30] (inc) 0 edit [11 20 30] eq assert
+[1.5 2.5] 0 at 1.5 eq assert
+["a" "bc"] 1 at "bc" eq assert
+["a" "bc"] "xyz" 0 into ["xyz" "bc"] eq assert
+["a" "bc"] ("d" cat) 1 edit ["a" "bcd"] eq assert
+[{'k 1} {'k 2}] ((5 plus) 'k edit) 1 edit [{'k 1} {'k 7}] eq assert
+"abc" 700 1 into [97 700 99] eq assert
+2 'at-k let [1 2 3] at-k at 3 eq assert
+[4 5 6] 'at-xs let at-xs 0 at at-xs 2 at plus 10 eq assert at-xs 9 0 into drop at-xs [4 5 6] eq assert
+0 5 range 4 at 4 eq assert
+datetime 8 at drop
+"a,b" "," str-split 0 at "a" eq assert
+"" "," str-split 0 at "" eq assert
+[3 1 2] sort 2 at 3 eq assert
+[3 1 2] (2 mul) each reverse 9 push 0 0 set must 2 at 6 eq assert
+-- long proves a length the program can only learn as it runs
+[1 2 3] 2 long {'ok (1 at) 'no (drop -1)} case 2 eq assert
+[1] 2 long {'ok (1 at) 'no (len)} case 1 eq assert
+[] 0 long must [] eq assert
+(0 at swap 1 at plus) [int 'list tag 2 long int 'list tag 1 long] [int] effect 'at-sum let [1 2] [3] at-sum 5 eq assert
+-- a use that joins a shorter list leaves the bound one as long as it was
+[1 2 3] 'at-ys let 1 (at-ys) ([]) if len 3 eq assert at-ys 2 at 3 eq assert
+
+-- a read of one part leaves its record or list as it was, and an edit runs with the part gone from it
+{'a [1 2 3] 'b "s" 'c 7} dup 'a at [1 2 3] eq assert dup 'b at "s" eq assert dup 'c at 7 eq assert {'a [1 2 3] 'b "s" 'c 7} eq assert
+{'a ['x 'y] 'b 2} 5 over 'a at ['x 'y] eq assert 5 eq assert ('z push) 'a edit {'a ['x 'y 'z] 'b 2} eq assert
+{'a {'b [1 2]}} 'at-r let at-r 'a at 'b at 1 at 2 eq assert at-r (((inc) each) 'b edit) 'a edit {'a {'b [2 3]}} eq assert at-r {'a {'b [1 2]}} eq assert
+(dup 'a at) {'a 1} swap apply 1 eq assert drop
+-- a write to one holder of a shared list leaves the other
+[1 2 3] dup 9 0 into [9 2 3] eq assert [1 2 3] eq assert
+{'g [1 2 3]} dup (9 0 into) 'g edit 'g at [9 2 3] eq assert 'g at [1 2 3] eq assert
+
+-- {...} if runs the branch of the first test that holds, or the last branch
+({(dup 0 lt) (drop "neg") (dup 0 eq) (drop "zero") (dup 9 gt) (drop "big") (drop "small")} if) 'cond-n let
+-5 cond-n "neg" eq assert 0 cond-n "zero" eq assert 12 cond-n "big" eq assert 5 cond-n "small" eq assert
+0 {(1 plus 1) (2 plus) (drop 9)} if 3 eq assert
+[1 20 3] ({(dup 9 gt) (drop 9) (dup 2 lt) (drop 2) ()} if) each [2 9 3] eq assert
+-- a test may bind a name; only tests up to the one that holds run
+0 {(dup 'cond-a let cond-a 1 eq) (inc) (dup 0 eq) (5 plus) (1 0 div drop)} if 5 eq assert
+({(dup 0 gt) (1 sub cond-down) ()} if) 'cond-down let 4000 cond-down 0 eq assert
+({(1) (2) (3)} if) (  {(1) (2) (3)} if  ) eq assert
+
 "All tests passed!" print

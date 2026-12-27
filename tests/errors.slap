@@ -348,7 +348,7 @@ nonexistent_word_xyz
 
 -- a body that pushes literals onto a nearly full operand stack
 -- EXPECT: stack overflow
-0 2097150 range ((1 2 3 4 5 6 7 8) drop) apply len drop
+0 2097150 range (drop 'a) each ((1 2 3 4 5 6 7 8) drop) apply len drop
 
 -- The same ceiling reached through `eval_run`'s per-literal check rather than
 -- through SPUSH. An inline `(...) apply` cannot reach it: the tuple literal is
@@ -357,13 +357,13 @@ nonexistent_word_xyz
 -- per-literal check is the only thing between its literals and the end of `stack`.
 -- Verified falsifiable: delete the check and this line succeeds.
 -- EXPECT: stack overflow
-(1 2 3 4 5 6 7 8 drop drop drop drop drop drop drop drop) 'many let 0 2097146 range many len drop
+(1 2 3 4 5 6 7 8 drop drop drop drop drop drop drop drop) 'many let 0 2097146 range (drop 'a) each many len drop
 
 -- Only the SPUSH check catches this one. The per-literal check covers a body's
 -- own literals, and a bound name is not a literal: `dispatch_word` SPUSHes the
 -- whole binding, so two lookups of a one-million-slot list overrun the stack.
 -- EXPECT: stack overflow
-0 1048600 range 'big let big big len drop len drop
+0 1048600 range (drop 'a) each 'big let big big len drop len drop
 
 -- ===== Type errors =====
 
@@ -718,7 +718,7 @@ dict "k" 42 box 'x tag insert drop
 
 -- EXPECT: C stack exhausted printing a deeply nested value
 -- print recurses once per nesting level
-[] 'n tag 20000 ([] swap push 'n tag) repeat print
+[] 'n tag 30000 ([] swap push 'n tag) repeat print
 
 -- EXPECT: C stack exhausted while comparing a deeply nested value
 -- val_equal recurses once per nesting level
@@ -916,7 +916,7 @@ x print 42 'x let
 'a 'k let {'a 1} k at
 
 -- EXPECT: dup: stack overflow: this needs 1100001 more value slots, but only
-0 1100000 range dup
+0 1100000 range (drop 'a) each dup
 
 -- EXPECT: 'sxy' takes dict "x" int insert "y" int insert "_" 'a var insert rec
 -- EXPECT: one record has 'y and the other has not.
@@ -1284,9 +1284,9 @@ dict "k" {'a 1} insert dict-entries nip ('value at) each 0 get must 'zzz at
 {'a 1} [1] 0 (drop drop drop {'b 1} 0) fold drop 'a at
 
 -- EXPECT: TYPE ERROR
--- EXPECT: dict "b" int insert rec is not a body.
+-- EXPECT: int is not a body.
 -- an if whose else is a value, not a body
-0 ({'a 1}) {'b 1} if 'a at
+0 ({'a 1}) 5 if 'a at
 
 -- EXPECT: TYPE ERROR
 -- EXPECT: one record has 'y and the other has not.
@@ -2054,8 +2054,9 @@ list
 -- EXPECT: tls-connect: port 99999 is outside 0-65535
 "x" 99999 tls-connect {'ok (tcp-close 0) 'no (drop 1)} case drop
 
--- EXPECT: push: a 4194304-byte string becomes a list of values here, which needs 4194305 of the 2097152 stack slots
-0 22 range "a" (drop dup cat) fold 300 push len print
+-- a string of 128 MiB takes 1 GiB as ints, the most a list holds
+-- EXPECT: a list of 134217729 numbers is past the limit of 134217728
+0 27 range "a" (drop dup cat) fold 300 push len print
 
 -- ===== A pasted body signature keeps its stack sealed =====
 
@@ -2080,3 +2081,105 @@ list
 
 -- EXPECT: calendar: 9999 12 1 falls outside the years 1900 to 9999
 9999 12 1 calendar drop
+
+-- ===== A literal index needs a list proved long enough =====
+
+-- EXPECT: 'at' takes int 'list tag 4 long int
+-- EXPECT: a list here must hold at least 4 elements, but it may hold only 3
+[10 20 30] 3 at print
+
+-- EXPECT: a list here must hold at least 1 element, but it may be empty. Check its length first, as in `xs 1 long must`
+args 0 at print
+
+-- EXPECT: may hold only 2
+[1 2] 9 2 into drop
+
+-- EXPECT: may hold only 2
+[1 2] (inc) 2 edit drop
+
+-- the shorter branch sets what an if leaves
+-- EXPECT: may hold only 1
+args len ([1 2 3]) ([1]) if 2 at print
+
+-- a loop that shortens its list cannot index it as it was at the start
+-- EXPECT: a list here must hold at least 3 elements, but it may hold only 1
+[1 2 3] (dup len 0 gt) ('x let x 2 at drop [1]) while drop
+
+-- EXPECT: a list here must hold at least 3 elements, but it may hold only 1
+[1 2 3] 4 ('x let x 2 at drop [1]) repeat drop
+
+-- a recursive word is held to the shortest list it gives itself
+-- EXPECT: a list here must hold at least 3 elements, but it may hold only 1
+('n let n 0 eq ([1 2 3]) (n 1 sub short 2 at drop [1]) if) 'short let 2 short drop
+
+-- a name that shared a type with a longer list is still as short as its caller's
+-- EXPECT: a list here must hold at least 3 elements, but it may hold only 1
+('x let 1 (x) ([1 2 3]) if drop x 2 at) 'f let [1] f print
+
+-- EXPECT: a list here must hold at least 3 elements, but it may hold only 1
+[1 2 3] 2 ('x let 1 (x) ([1 2 3]) if drop x 2 at drop [1]) repeat drop
+
+-- the 'no side of long promises nothing
+-- EXPECT: it may be empty
+args 2 long {'ok (0 at) 'no (0 at)} case print
+
+-- EXPECT: 'f' takes 'a copy 'list tag 2 long
+(1 at) 'f let [1] f drop
+
+-- a word may ask of its list only what its signature asks
+-- EXPECT: a list here must hold at least 2 elements, but it may hold only 1
+(1 at) [int 'list tag 1 long] [int] effect 'f let
+
+-- a word must give the length its signature promises
+-- EXPECT: a list here must hold at least 3 elements, but it may hold only 2
+([1 2]) [] [int 'list tag 3 long] effect 'f let
+
+-- a body handed to a word: the word must give it the length its signature shows
+-- EXPECT: a list here must hold at least 3 elements, but it may hold only 2
+('b let [1 2] b apply) [[int 'list tag 3 long] [int] fn] [int] effect 'f let
+
+-- EXPECT: a list here must hold at least 4 elements, but it may hold only 3
+('b let [1 2 3] b apply) [[int 'list tag 3 long] [int] fn] [int] effect 'f let (3 at) f drop
+
+-- EXPECT: 'at' takes an index from 0 to 2147483646, but this one is -1.
+[1 2 3] -1 at
+
+-- EXPECT: for an index the program computes, use get
+[1 2 3] 1 1 plus at
+
+-- EXPECT: long needs the fewest elements the list may hold written right before it
+[1 2 3] 1 1 plus long drop
+
+-- EXPECT: type annotation: long takes the fewest elements the list holds, from 0 to 2147483646, not -1.
+(len) [int 'list tag -1 long] [int] effect 'f let
+
+-- EXPECT: but the type before it is not a list
+(inc) [int 3 long] [int] effect 'f let
+
+-- ===== {(test) (branch) ... (branch)} if =====
+
+-- EXPECT: but this one has 2 bodies. Write () for a branch that does nothing.
+5 {(dup 0 lt) (neg)} if print
+
+-- EXPECT: but this one has 1 body.
+5 {(neg)} if print
+
+-- EXPECT: `{...} if` holds only bodies
+5 {(dup 0 lt) 'neg ()} if print
+
+-- EXPECT: test 1 of this `{...} if` must leave the stack as it was, with one int on top
+5 {(0 lt) (neg) ()} if print
+
+-- EXPECT: test 2 of this `{...} if` must leave the stack as it was, with one int on top
+5 {(dup 0 lt) (neg) ("a") (neg) ()} if print
+
+-- EXPECT: branch 2 of this `{...} if` does not leave what the others leave
+5 {(dup 0 lt) (neg) (dup 9 gt) (drop "big") ()} if print
+
+-- a failure inside a branch names its own line
+-- EXPECT: division by zero
+-- EXPECT-LINE: 3
+5 {
+  (dup 9 gt) (inc)
+  (dup 4 gt) (0 div)
+  () } if print
