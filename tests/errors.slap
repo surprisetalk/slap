@@ -2010,6 +2010,19 @@ list
 -- EXPECT: 'a as names 'a var itself
 (drop) ['a var 'a as] [] effect 'f let
 
+-- a name used before its type would join what the word takes to what it gives, and neither side's length would be checked
+-- EXPECT: 'l var is used before the type that 'l as names
+'f ['l var] [int dict "leaf" int 'list tag 3 long insert "node" 'l var insert either 'l as] effect
+([1] 'leaf tag f drop) 'g let
+(dup {'leaf (2 at) 'node (drop 0)} case swap) 'f let
+g print
+
+-- EXPECT: 'l var is used before the type that 'l as names
+'f [['l var] [int] fn dict "leaf" int 'list tag 3 long insert "node" 'l var insert either 'l as] [int] effect
+(({'leaf (9 at) 'node (drop 0)} case) [1 2 3 4 5 6 7 8 9 10] 'leaf tag f) 'g let
+(drop 'b let [1 2 3] 'leaf tag b apply) 'f let
+g print
+
 -- EXPECT: 'l already names a recursive type here, through as
 (drop) [dict "nil" int insert "next" 'l var insert either 'l as 'l var] [] effect 'f let
 

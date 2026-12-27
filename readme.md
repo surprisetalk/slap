@@ -441,7 +441,7 @@ A type error prints each type in this notation, so a type copied from a message 
 - `T 'list tag`, `T 'dict tag` and `T 'box tag`. `T 'list tag 3 long` is a list of at least 3 elements: an input that a caller must prove, or an output that the body must. The length has a meaning only before `effect`; elsewhere `long` takes a list.
 - `[ins] [outs] fn` is a body type; `[] [] fn` takes and leaves nothing. A list that starts with `'s rest` names its stack's rest, and `'s sealed` names a rest the body may not reach; a body type names its rest in both lists or in neither. A body type without a named rest runs on the word's own stack below its declared inputs, so `(apply) [[] [int] fn] [int] effect` checks.
 - A record type and a tag set are dicts of types: `dict "x" int insert rec` and `dict "ok" int insert "no" str insert either`. The key `"_"` holds an open rest: `dict "x" int insert "_" 'r var insert rec` is any record with `'x`. A key given twice is refused.
-- `T 'l as` is a recursive type: `'l var` inside `T` is `T` itself. `dict "cons" dict "hd" int insert "tl" 'l var insert rec insert "nil" [] [] fn insert either 'l as` is a list of ints.
+- `T 'l as` is a recursive type: `'l var` inside `T` is `T` itself. The name has a meaning only inside `T`, so a second use of the type is written whole, with a name of its own. `dict "cons" dict "hd" int insert "tl" 'l var insert rec insert "nil" [] [] fn insert either 'l as` is a list of ints.
 
 The checker holds the body to the signature for every type the signature allows: `(2 mul) ['a var] ['a var] effect` is an error, because `2` makes the body int-only, and `(dup) ['a var] ['a var 'a var] effect` is an error, because `dup` needs a copyable value.
 

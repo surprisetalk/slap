@@ -1250,13 +1250,14 @@ static const char *TYPES =
    A signature is two lists of types, ins then outs, bottom first: `[int] [int] effect`. A type is postfix
    code over the prelude's type words, and the checker reads it here without running it. Names are per
    signature: the same 'a is one variable, and 's rest names a stack's rest. TYPES uses the same notation. */
-typedef struct { uint32_t name[64]; int term[64]; uint8_t kind[64]; int n; } TyNames;
+/* at: each name's first use. */
+typedef struct { uint32_t name[64]; int term[64]; uint8_t kind[64]; Token *at[64]; int n; } TyNames;
 #define TY_DIE(t, ...) do { current_loc = LOC_PACK((t)->fid, (t)->line, (t)->col); die(__VA_ARGS__); } while (0)
 /* kind K_TAG names a tag set's row: a K_RVAR apart from the record rows of the same name. */
 static int ty_named(TyNames *nm, uint32_t name, int kind, Token *tok) {
     for (int k = 0; k < nm->n; k++) if (nm->name[k] == name && nm->kind[k] == kind) return nm->term[k];
     if (nm->n == 64) TY_DIE(tok, "type annotation: '%s is the 65th name in this signature, and a signature holds at most 64. Split the word into smaller words.", sym_name(name));
-    int t = ty_new(kind == K_TAG ? K_RVAR : kind, 0, 0, 0); nm->name[nm->n] = name; nm->term[nm->n] = t; nm->kind[nm->n++] = (uint8_t)kind; return t;
+    int t = ty_new(kind == K_TAG ? K_RVAR : kind, 0, 0, 0); nm->name[nm->n] = name; nm->at[nm->n] = tok; nm->term[nm->n] = t; nm->kind[nm->n++] = (uint8_t)kind; return t;
 }
 static int ty_word_is(Token *t, const char *w) { return t->tag == TOK_WORD && strcmp(sym_name(t->as.sym), w) == 0; }
 /* What a type literal's code leaves, item by item. A type keeps the name var or copy gave it plus one,
@@ -1388,6 +1389,9 @@ static int ty_list(Token *toks, int open, TyNames *nm, int rest, int inherit, in
             int v = n < nm->n ? ty_find(nm->term[n]) : -1;
             if (v < 0 || !ty_reaches(e.t, v)) TY_DIE(t, "type annotation: '%s as names a type that never uses '%s var. Drop as, or use '%s var inside the type.", sym_name(l.sym), sym_name(l.sym), sym_name(l.sym));
             if (v == ty_find(e.t)) TY_DIE(t, "type annotation: '%s as names '%s var itself. as names a type that holds '%s var inside a tag, as in dict \"nil\" int insert \"next\" '%s var insert either '%s as.", sym_name(l.sym), sym_name(l.sym), sym_name(l.sym), sym_name(l.sym), sym_name(l.sym));
+            /* Outside its type the name would be one term with it, so a length would be both taken and given, and checked on neither side. */
+            int from = tyi_n == base ? open : tyi[tyi_n-1].tok + toks[tyi[tyi_n-1].tok].span;
+            if (nm->at[n] <= &toks[from]) TY_DIE(nm->at[n], "type annotation: '%s var is used before the type that '%s as names. '%s has a meaning only inside that type: write the whole type here too, with a name of its own.", sym_name(l.sym), sym_name(l.sym), sym_name(l.sym));
             if (ty_unify(v, e.t)) TY_DIE(t, "type annotation: '%s cannot name this type: %s.", sym_name(l.sym), ty_why);
             nm->kind[n] = TN_AS; tyi_push(TI_TYPE, e.t, 0, j); }
         else TY_DIE(t, "type annotation: unknown type word '%s'. A type is int, float, sym, str, socket, 'a var, 'a copy, T 'list tag, T 'list tag 3 long, T 'dict tag, T 'box tag, [ins] [outs] fn, a dict of types with rec or either, or T 'l as.", w);
