@@ -782,22 +782,23 @@ def shell_handlers():
     return r.stdout.startswith('> (empty)\n> "abc"\n'), r.stdout[-600:] + r.stderr[-600:]
 
 
-# The calendar lists 5 lines on a day, more than the window fits: the event being typed is drawn last, inside it.
+# The calendar lists 5 lines on a day, more than the window fits: the event being typed is drawn last,
+# and each line ends inside the window, the typed one too when it is wider.
 def cal_rows():
     src = harness.cat(*lib("strings", "cbor", "icn", "ufx", "ui").split(), "examples/cal-app.slap", lib("ui-sdl"), "examples/cal-app-sdl.slap")
     row = "s dw ox sub text li 1 plus"
     assert src.count(row) == 1
-    src = src.replace(row, "drop s 16 mul plus dh le print drop print li 1 plus")
+    src = src.replace(row, "drop s 16 mul plus dh le print swap dup text-width s mul rot plus dw ox sub le print print li 1 plus")
     src = src[: src.rindex("(drop) show")]
     r = subprocess.run(
         ["./slap-sdl", "--headless", os.path.join(SCRATCH, "rows.cbor")],
-        input=src + "('tf let tf 1 eq (4 (13 datetime cal-key \"event\" cal-text 13 datetime cal-key) repeat 13 datetime cal-key \"new\" cal-text) () if tf 3 eq (\"test-done\" fail) () if) 'tick on (drop) show\n",
+        input=src + "('tf let tf 1 eq (4 (13 datetime cal-key \"event\" cal-text 13 datetime cal-key) repeat 13 datetime cal-key \"Dentist appointment with Dr. Okonkwo at 3:30, bring forms\" cal-text) () if tf 3 eq (\"test-done\" fail) () if) 'tick on (drop) show\n",
         capture_output=True,
         text=True,
         timeout=10,
     )
     out = r.stdout.split()
-    ok = "test-done" in r.stderr and out and "0" not in out and r.stdout.rstrip().endswith('"> new_"')
+    ok = "test-done" in r.stderr and out and "0" not in out and r.stdout.rstrip().endswith('bring forms_"')
     return ok, r.stdout[-300:] + r.stderr[-600:]
 
 

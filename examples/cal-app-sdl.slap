@@ -33,7 +33,8 @@ EVENTS read {
 -- weekday label is 20. A glyph cell is 16 pixels high. The chosen day shows
 -- inverted, today on dark grey, and a day with events has a bar under its
 -- number. The chosen day's events and the one being typed take the bottom
--- quarter, the last ones that fit; with none, the grid takes the whole window.
+-- quarter, the last ones that fit, and a wide one being typed scrolls left so
+-- that its end shows. With none, the grid takes the whole window.
 ('dv let 'dh let 'dw let 0 clear
  dv 'y at 'dy let dv 'm at 'dm let dv 'd at 'dd let
  dv 'mode at {'typing ("> " swap cat "_" cat [] swap push) 'grid (drop [])} case 'draft let
@@ -56,7 +57,8 @@ EVENTS read {
    ci 1 plus) fold drop
  dv 'items at len 'nitems let
  lines len dh gh sub 18 s mul div 1 max sub 0 max 'skip let
- lines skip drop-n 0 ('ll let 'li let ll ox cw 4 div plus gh li 18 mul s mul plus li skip plus nitems lt (2) (3) if s dw ox sub text li 1 plus) fold drop) 'draw let
+ lines skip drop-n 0 ('ll let 'li let ll ox cw 4 div plus
+   li skip plus nitems lt () (dw ox sub ll text-width s mul sub min) if gh li 18 mul s mul plus li skip plus nitems lt (2) (3) if s dw ox sub text li 1 plus) fold drop) 'draw let
 
 datetime START cal-model
 
