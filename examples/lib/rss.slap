@@ -12,17 +12,17 @@
 
 -- ========== Helpers ==========
 
--- _rss-opt: (name dec -- dec').  dec on the first <name> child, or none when there is none.
-(xd-child xd-maybe) '_rss-opt let
-
 -- _rss-nonempty: (text -- text ok | none).  Empty text counts as absent: an empty link is no link.
 (dup "" eq (drop none) (ok) if) '_rss-nonempty let
 
+-- _rss-opt: (name dec -- dec').  dec on the first <name> child, or none when there is none or its text is empty.
+(xd-child xd-maybe ((_rss-nonempty) then) xd-map) '_rss-opt let
+
 -- Atom's <summary> falls back to <content>, and <published> to <updated>, when it is absent or empty.
-("summary" xd-markup _rss-opt ((_rss-nonempty) then) xd-map
-   ({'ok (ok xd-succeed) 'no (drop "content" xd-markup _rss-opt ((_rss-nonempty) then) xd-map)} case) xd-and-then) '_atom-summary-dec let
-("published" xd-text _rss-opt ((_rss-nonempty) then) xd-map
-   ({'ok (ok xd-succeed) 'no (drop "updated" xd-text _rss-opt ((_rss-nonempty) then) xd-map)} case) xd-and-then) '_atom-published-dec let
+("summary" xd-markup _rss-opt
+   ({'ok (ok xd-succeed) 'no (drop "content" xd-markup _rss-opt)} case) xd-and-then) '_atom-summary-dec let
+("published" xd-text _rss-opt
+   ({'ok (ok xd-succeed) 'no (drop "updated" xd-text _rss-opt)} case) xd-and-then) '_atom-published-dec let
 
 -- ========== RSS 2.0 ==========
 
@@ -30,10 +30,10 @@
 -- The first field that fails ends the decode with its message.
 (('e let
    e "title" xd-markup _rss-opt apply ('ttl let
-   e "link" xd-text _rss-opt ((_rss-nonempty) then) xd-map apply ('lnk let
+   e "link" xd-text _rss-opt apply ('lnk let
    e "description" xd-markup _rss-opt apply ('smy let
    e "pubDate" xd-text _rss-opt apply ('pub let
-   e "guid" xd-text _rss-opt ((_rss-nonempty) then) xd-map apply ('gid let
+   e "guid" xd-text _rss-opt apply ('gid let
    {'title ttl 'link lnk 'summary smy 'published pub 'id gid} ok) then) then) then) then) then)) '_rss2-item let
 
 -- _rss-channel: (items-dec -- dec).  The channel's own fields, with the items that items-dec reads.
@@ -69,7 +69,7 @@
    e _atom-link apply ('lnk let
    e _atom-summary-dec apply ('smy let
    e _atom-published-dec apply ('pub let
-   e "id" xd-text _rss-opt ((_rss-nonempty) then) xd-map apply ('gid let
+   e "id" xd-text _rss-opt apply ('gid let
    {'title ttl 'link lnk 'summary smy 'published pub 'id gid} ok) then) then) then) then) then)) '_atom-entry let
 
 (('e let
@@ -321,6 +321,10 @@ _t-au rss-items 0 get must rss-item-published "2024-03-01" ok eq assert
 -- an <item> inside an RDF channel is not RSS 1.0, so it is ignored, readable or not
 "<rdf:RDF><channel><title>T</title><link>L</link><item><link><a>x</a></link></item></channel><item><title>I</title></item></rdf:RDF>" rss-parse must rss-items (rss-item-title) each ["I" ok] eq assert
 
+-- an empty element of an RSS item or channel is absent too
+"<rss><channel><title>T</title><link>L</link><description/><item><title/><description> </description><pubDate/></item></channel></rss>" rss-parse must '_t-re let
+_t-re rss-items 0 get must '_t-ri let
+[_t-re rss-description _t-ri rss-item-title _t-ri rss-item-summary _t-ri rss-item-published] [none none none none] eq assert
 -- an empty guid or id is absent, so a reader can fall back to the link
 ["<rss><channel><title>T</title><link>L</link><item><guid/></item></channel></rss>" "<feed><title>T</title><entry><id> </id></entry></feed>"]
   (rss-parse must rss-items 0 get must rss-item-id none eq) each [1 1] eq assert
