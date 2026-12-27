@@ -114,6 +114,11 @@ ERRORS = [
     ),
     ("not a statement", "x", "lua: line 1: expected a statement, found 'x'"),
     ("not an expression", "print(+)", "lua: line 1: expected an expression, found '+'"),
+    (
+        "string bytes",
+        "local s = 'x' for i = 1, 20 do s = s .. s end\nfor i = 1, 300 do local t = s .. i end",
+        "lua: line 2: more than 268435456 bytes of strings made",
+    ),
     ("unfinished string", 'print("ab\n")', "lua: line 1: unfinished string"),
     ("unknown escape", 'print("\\q")', "lua: line 1: unknown escape \\q"),
     ("malformed number", "print(3x)", "lua: line 1: malformed number"),
@@ -210,6 +215,10 @@ if os.path.exists("./slap-sdl"):
     sdl = open("examples/lua-sdl.slap").read()
     sdl = sdl[: sdl.rindex(") show")] + ") 'render let\n"
     btn = write("btn.p8", HEAD + "__lua__\nfunction _draw() pal(0, 7, 1) cls(1) if btn(0) then pset(0, 0, 8) end n = (n or 0) + 1 pset(1, 0, n) end\n")
+    # btnp repeats after half a second, then 7.5 times a second: at 60 updates a second, 30 frames after the press at frame 2, then every 8
+    btnp = write("btnp.p8", HEAD + "__lua__\nfunction _update60() n = (n or 0) + 1 if btnp(0) then printh(n) end end\nfunction _draw() end\n")
+    hold = "('tf let tf 0 eq (1073741904 1 key!) () if tf 50 eq (\"test-done\" fail) () if) 'tick on show\n"
+    BTNP_RUN = slap("--headless", btnp, cmd="./slap-sdl", input=SRC + sdl.encode() + b"(render)" + hold.encode())
     SDL_RUN = slap("--headless", btn, cmd="./slap-sdl", input=SRC + sdl.encode() + b"(render)" + driver.encode())
 NEED_CART_RUN = slap(write("frames-need-a-cart.lua", "print(1)"), "3")
 NO_ARG_RUN = slap()
@@ -286,6 +295,8 @@ check("tic80 palette in RAM", r.returncode == 0 and r.stdout.split(b"\n")[:9] ==
 
 if os.path.exists("./slap-sdl"):
     r = SDL_RUN.result()
+    b = BTNP_RUN.result()
+    check("btnp repeats at 60 updates a second", b.stdout.split() == [b"2", b"32", b"40", b"48"] and b"test-done" in b.stderr, f"{b.stdout!r}\n{b.stderr.decode()[-600:]}")
     check("lua-sdl headless", r.returncode == 1 and r.stdout == b"8\n3\n3\n" and b"test-done" in r.stderr, f"exit {r.returncode} {r.stdout!r}\n{r.stderr.decode()[-600:]}")
 
 r = NEED_CART_RUN.result()

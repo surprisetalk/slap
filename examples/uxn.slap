@@ -286,17 +286,16 @@
    SHADE-I i plus sh cell!
    i 1 plus) while drop) 'shades! let
 
--- ===== console: buffer a line, flush on LF or when the buffer is full =====
+-- ===== console: buffer a line, flush after its LF or when the buffer is full =====
 (CON-N-I cell 'n let
  [] 0 (dup n lt) ('i let (CON-B i plus cell) dip swap push i 1 plus) while drop
- 'cb let "/dev/stdout" cb "\n" cat write must drop
+ 'cb let "/dev/stdout" cb write must drop
  CON-N-I 0 cell!) 'con-flush let
 
 ('w let
- w 10 eq
- ( con-flush )
- ( CON-N-I cell 256 eq (con-flush) () if
-   CON-N-I cell 'n let  CON-B n plus w cell!  CON-N-I n 1 plus cell! ) if) 'con-put let
+ CON-N-I cell 256 eq (con-flush) () if
+ CON-N-I cell 'n let  CON-B n plus w cell!  CON-N-I n 1 plus cell!
+ w 10 eq (con-flush) () if) 'con-put let
 
 -- ===== device i/o =====
 
@@ -335,7 +334,7 @@
  -- a new palette changes every pixel
  q 7 gt q 14 lt and ( shades!  0 0 mark  SCR-W 1 sub SCR-H 1 sub mark ) (
  q 24 eq ( w con-put ) (
- q 25 eq ( w con-put ) (
+ q 25 eq ( "/dev/stderr" [w] write must drop ) (
  q 46 eq ( w screen-pixel ) (
  q 47 eq ( w screen-sprite ) ( ) if) if) if) if) if) if) if) if) 'deo let
 
@@ -800,7 +799,7 @@ isheadless args len 0 gt and (
   ('n let n 0 eq ([] 48 push)
      ([] n (dup 0 gt) ('m let m 10 mod 48 plus push m 10 div) while drop reverse)
    if) 'dstr let
-  CON-N-I cell 0 gt (con-flush) () if
+  CON-N-I cell 0 gt (10 con-put) () if
   "INS " INS-N dstr cat print
   8 dev2 'PR let  10 dev2 'PG let  12 dev2 'PB let
   "PAL " 0 (dup 4 lt) ('i let

@@ -36,7 +36,8 @@ STATE-N 3 plus 'RX0-I let  STATE-N 4 plus 'RY0-I let  STATE-N 5 plus 'RX1-I let 
 ('k let KEY-SDL k index-of {
    'ok ('i let i 'KEY-BIT nth must 'bit let
         130 dev 'b let 130 b bit bor dev!
-        128 dev2 60000 run-at)
+        128 dev2 60000 run-at
+        k 13 eq (13 type!) () if)
    'no (drop k 0 gt k 32 lt k 127 eq or and (k type!) () if)
  } case) 'key-down let
 

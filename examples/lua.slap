@@ -19,11 +19,10 @@
 -- fixed point, so 1 is 65536*8+2. Tagged slap values lose here: they span
 -- several slots, so `nth` over a list of them walks the list.
 --
--- A string's payload is where its bytes live: a payload p >= 0 is the record at
--- p in the token list (the compiler's string literals and names stay there), and
--- p < 0 is the record at -1-p in the strs dict, which concatenation
--- and tostr fill. Either record is [len bytes...]. Strings are never interned:
--- `==` on two strings compares bytes.
+-- A string's payload is its key in the strs dict: the source's literals and names
+-- are there from the start, keyed by token number, and concatenation and tostr
+-- add keys below 0. Strings are never interned: `==` on two strings compares
+-- bytes.
 --
 -- ===== the one discipline rule =====
 --
@@ -346,8 +345,8 @@ tix len 1 sub 'SELF-TOK let  tix len 2 sub 'PRINT-TOK let
 (_tb 2 plus 'toks nth must) '_ta let
 -- _tbytes: (t -- bytes).  A name's or string's text.
 (_tb 'tsb let 0 tsb 2 plus 'toks nth must range (tsb 3 plus plus 'toks nth must) each) '_tbytes let
--- _tstr: (t -- v).  A name or string token as a Lua string; its text stays in toks.
-(_tb 2 plus 8 mul 3 plus) '_tstr let
+-- _tstr: (t -- v).  A name or string token as a Lua string: t is its key in strs.
+(8 mul 3 plus) '_tstr let
 -- _tdesc: (t -- str).  The token, as an error message names it.
 ('dt let dt _tk 'dk let
  dk T-NAME eq ("'" dt _tbytes cat "'" cat) (
@@ -764,6 +763,7 @@ C-NL 'mc nth must C-NL 'postc nth must max 'MAIN-NL let
 1 'SP-I let     -- next free cell of the value stack
 2 'RUN-I let    -- 1 until RET leaves the main chunk
 3 'STRN-I let   -- runtime strings made so far
+34 'STRB-I let  -- and their bytes
 4 'STEPS-I let  -- instructions run
 5 'ARGI-I let   -- scratch: the argument print is at
 6 'BASE-I let   -- the running function's slot 0
@@ -787,6 +787,7 @@ C-NL 'mc nth must C-NL 'postc nth must max 'MAIN-NL let
 37 'BTNH-B let  -- 8 cells: how many frames each button has been held
 45 'SPAL-B let  -- 16 cells: the screen palette, which only the display reads
 61 'TICK-I let  -- 60 Hz ticks since the first frame
+62 'DT-I let    -- 60 Hz ticks per game frame: 1 with _update60, else 2
 64 'STK-B let  16384 'STK-N let
 -- A call record is [return-pc base ftop callee nres+1 closure].
 STK-B STK-N plus 'CS-B let  6 'CS-W let  1000 'CS-MAX let
@@ -804,7 +805,7 @@ DPAL-B 16 plus 'TPAL-B let  TPAL-B 48 plus 'TSIDE-B let
  41 54 111 59 93 201 65 166 246 115 239 247 244 244 244 148 176 194 86 108 134 51 60 87] 'TPAL let
 -- REVIEW: The main chunk, and each frame, stop after 20,000,000 instructions, about 40 s. Alternative: no bound; a cart that loops forever then hangs make test.
 20000000 'MAX-STEPS let
-1000000 'MAX-STRS let
+1000000 'MAX-STRS let  268435456 'MAX-STRB let
 -- REVIEW: No garbage collector, so cells and closures that take outer locals count against a bound. Alternative: mark and sweep the heap, about as much code again as the VM.
 1000000 'MAX-CELLS let  1000000 'MAX-CLOS let  1000000 'MAX-TABLES let
 16777216 'PROTO-SPAN let   -- a closure's payload is id*PROTO-SPAN + its header's index in code
@@ -835,12 +836,11 @@ DPAL-B 16 plus 'TPAL-B let  TPAL-B 48 plus 'TSIDE-B let
  tg 4 eq ("table") (tg 7 eq ("cell") ("function") if) if) if) if) if) if) '_tname let
 
 -- _sbytes: (v -- bytes).  A string's text; strs is right below.
-('sv let sv 3 sub 8 div 'sp let
- sp 0 ge (0 sp 'toks nth must range (sp 1 plus plus 'toks nth must) each)
-         (-1 sp sub _ikey of must) if) '_sbytes let
+(3 sub 8 div _ikey of must) '_sbytes let
 -- _snew: (bytes -- v).  A new runtime string.
 ('nb let STRN-I mget 'nn let nn MAX-STRS ge ("more than 1000000 strings made" _rfail) () if
- STRN-I nn 1 plus mset nn _ikey nb insert -1 nn sub 8 mul 3 plus) '_snew let
+ STRB-I mget nb len plus 'nt let nt MAX-STRB gt ("more than 268435456 bytes of strings made" _rfail) () if
+ STRB-I nt mset STRN-I nn 1 plus mset -1 nn sub _ikey nb insert -1 nn sub 8 mul 3 plus) '_snew let
 
 -- _numstr: (raw -- bytes).  As z8lua prints a number: C's %1.4f, which rounds a
 -- tie to even and keeps the sign of a negative, then without trailing zeros or point.
@@ -1380,6 +1380,9 @@ DPAL-B 16 plus 'TPAL-B let  TPAL-B 48 plus 'TSIDE-B let
 ('h4 let [] h4 12 shr 15 band push h4 8 shr 15 band push h4 4 shr 15 band push h4 15 band push ("0123456789abcdef" swap get must) each) '_hex4 let
 -- _sbtn: (i -- held frames)
 ('bi let BTNH-B bi plus 'ba let ba mget) '_sbtn let
+-- _rep: (h -- 1 or 0).  btnp of a button held h updates: the first, then after half a second 7.5 a second.
+('h let DT-I mget 'dt let 3 dt sub 'm let
+ h 1 eq h 15 m mul gt h 15 m mul sub 1 sub 4 m mul mod 0 eq and or) '_rep let
 
 -- The API's builtins, numbered after the core ones, each a name and a body (callee nargs -- nresults).
 -- sfx and music do nothing: lua.slap has no audio.
@@ -1476,8 +1479,8 @@ DPAL-B 16 plus 'TPAL-B let  TPAL-B 48 plus 'TSIDE-B let
      nf nn 0 _ia 'b let nf nn 1 _ia 'p let b 0 ge b 8 lt and p 0 eq and (b _sbtn 0 gt) (0) if (9) (1) if 'r let nf r _ret1) (
      0 0 (dup 8 lt) ('i let 'acc let i _sbtn 0 gt (acc 1 i shl bor) (acc) if i 1 plus) while drop _inum 'r2 let nf r2 _ret1) if)}
   {'name "btnp" 'body ('nn let 'nf let nf nn 0 _has (
-     nf nn 0 _ia 'b let nf nn 1 _ia 'p let b 0 ge b 8 lt and p 0 eq and (b _sbtn 'h let h 1 eq h 15 gt h 16 sub 4 mod 0 eq and or) (0) if (9) (1) if 'r let nf r _ret1) (
-     0 0 (dup 8 lt) ('i let 'acc let i _sbtn 'h let h 1 eq h 15 gt h 16 sub 4 mod 0 eq and or (acc 1 i shl bor) (acc) if i 1 plus) while drop _inum 'r2 let nf r2 _ret1) if)}
+     nf nn 0 _ia 'b let nf nn 1 _ia 'p let b 0 ge b 8 lt and p 0 eq and (b _sbtn _rep) (0) if (9) (1) if 'r let nf r _ret1) (
+     0 0 (dup 8 lt) ('i let 'acc let i _sbtn _rep (acc 1 i shl bor) (acc) if i 1 plus) while drop _inum 'r2 let nf r2 _ret1) if)}
   {'name "__rnd" 'body ('nn let 'nf let nf nn 0 _has 'hr let nf nn 0 _arg _num0 'rb let
    hr rb 0 eq and (0) (_prng RNGA-I mget 'a let hr (rb 4294967295 band) (65536) if 'rrange let rrange 0 gt (a rrange mod) (0) if) if
    _wrap _num 'r let nf r _ret1)}
@@ -1901,7 +1904,7 @@ BUILTIN-NAMES dict ('b let b 'name at _gkey b 'id at _bval insert) fold
  0 UNSUPPORTED len range swap ('i let i 'UNSUPPORTED nth must _gkey i API len 8 plus plus _bval insert) fold
  -- print writes to stdout in a .lua program and to the screen in a cart.
  IS-CART IS-TIC or () ("print" _gkey 1 _bval insert) if
-dict
+dict 0 tix len range (_tk 'k let k T-NAME eq k T-STR eq or) filter swap ('t let t _ikey t _tbytes insert) fold
 -- REVIEW: The PRNG starts from srand(0), so every run is the same. Alternative: pico8's clock seed, which makes runs differ and cannot be tested.
 0 _srand
 -- lua-run: steps until the machine stops.  lua-frame: one frame of a cart.
@@ -1909,7 +1912,7 @@ dict
 lua-run
 "__frame" _gkey hget 'FRAME-FN let
 -- A frame is 1/60 s with _update60 and 1/30 s without, as TICK-I counts for time().
-(STEPS-I 0 mset IS-TIC (1) ("_update60" _gkey hget 0 eq (2) (1) if) if 'dt let TICK-I mget dt plus 'tk let TICK-I tk mset
+(STEPS-I 0 mset IS-TIC (1) ("_update60" _gkey hget 0 eq (2) (1) if) if 'dt let DT-I dt mset TICK-I mget dt plus 'tk let TICK-I tk mset
  0 (dup 8 lt) ('bi let BTN-I mget 'bm let BTNH-B bi plus 'ba let ba mget 'bh let
    bm 1 bi shl band 0 eq (0) (bh 1 plus) if 'bn let ba bn mset bi 1 plus) while drop
  FTOP-I mget 'ft let SP-I ft mset FRAME-FN vpush PC-I TRAMP mset RUN-I 1 mset lua-run

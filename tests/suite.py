@@ -812,6 +812,8 @@ def uxn_sdl():
     paint = "a0 00 05 80 28 37 a0 00 06 80 2a 37 80 41 80 2e 17 00"  # pixel 5,6
     fails = []
     for name, rom, driver, want in [
+        # Enter presses Start and types a 13: the Controller vector ors each key into address 0
+        ("enter", "a0 01 07 80 80 37 00 80 00 10 80 83 16 1d 80 00 11 00", "tf 2 eq (13 key-down 130 dev print 0 gm print) () if", "8\n13"),
         # the Controller vector paints between ticks 2 and 3: render's box at tick 3 holds the pixel
         (
             "key",
@@ -1245,7 +1247,12 @@ def steps(slow):
             # 300 a's, a newline, then "hi" with no newline
             "uxn prints a long console line and an unfinished one": (
                 f"{{ printf '\\x80\\x61\\x80\\x18\\x17%.0s' {{1..300}}; printf '\\x80\\x0a\\x80\\x18\\x17\\x80\\x68\\x80\\x18\\x17\\x80\\x69\\x80\\x18\\x17\\x00'; }} > {SCRATCH}/con.rom; ./slap --headless {SCRATCH}/con.rom 1 < examples/uxn.slap",
-                lambda out: out.split("INS ")[0].count("a") == 300 and "\nhi\n" in out,
+                lambda out: out.startswith("a" * 300 + '\nhi\n"INS '),
+            ),
+            # O to Console/write, E to Console/error
+            "uxn writes Console/error to stderr": (
+                f"printf '\\x80\\x4f\\x80\\x18\\x17\\x80\\x45\\x80\\x19\\x17\\x00' > {SCRATCH}/err.rom; ./slap --headless {SCRATCH}/err.rom 1 < examples/uxn.slap 2>{SCRATCH}/err.txt >{SCRATCH}/out.txt && head -1 {SCRATCH}/out.txt && cat {SCRATCH}/err.txt",
+                lambda out: out == "O\nE",
             ),
             # STZ2 at 0xff puts B at 0x00, not over the ROM at 0x100: prints LDZ 00, then LDZ2 ff low byte first
             "uxn wraps LDZ2 and STZ2 inside the zero page": (
