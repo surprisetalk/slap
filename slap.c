@@ -2405,6 +2405,7 @@ static void deep_copy_values(Value *dst, const Value *src, int slots) {
 }
 static void deep_free_owned(Value *vals, int slots) {
     if(++box_walk_depth > BOX_DEPTH_MAX){ box_walk_depth=0;
+        dying=1; /* The walk has freed part of what the stack holds, so die prints no stack. */
         die("boxes and dicts nest more than %d deep here, so this value cannot be freed. Flatten the data: keep the items in one list or dict and refer to them by key.", BOX_DEPTH_MAX); }
     for(int i=0;i<slots;i++){
         if(vals[i].tag==VAL_TUPLE) frame_drop(vals[i].as.compound.env);

@@ -4,10 +4,11 @@
 --
 --   cat examples/uxn.slap examples/uxn-sdl.slap | ./slap-sdl game.rom
 
--- Three cells after the machine's own state: the canvas size and a redraw-all
--- flag that a resize sets.
-0 push 0 push 0 push
+-- Seven cells after the machine's own state: the canvas size, a redraw-all flag
+-- that a resize sets, and the rectangle render draws.
+0 push 0 push 0 push 0 push 0 push 0 push 0 push
 STATE-N 'CW-I let  STATE-N 1 plus 'CH-I let  STATE-N 2 plus 'FULL-I let
+STATE-N 3 plus 'RX0-I let  STATE-N 4 plus 'RY0-I let  STATE-N 5 plus 'RX1-I let  STATE-N 6 plus 'RY1-I let
 
 -- machine -- machine ox oy dw dh: the aspect-preserving fit of the screen in the canvas
 (CW-I cell 'cw let CH-I cell 'ch let
@@ -56,23 +57,27 @@ STATE-N 'CW-I let  STATE-N 1 plus 'CH-I let  STATE-N 2 plus 'FULL-I let
 ('y let 'x let
   150 0 dev!  144 dev2 60000 run-at) 'mouseup on
 
--- The tick handler owns the real machine, so the dirty box is reset here; the
--- render body only ever sees a copy and cannot clear it.
+-- The render body only ever sees a copy of the machine and cannot clear the dirty
+-- box. So each tick hands the box to render and empties it for the next, and
+-- what a key or the mouse draws between ticks is in it. A vector that ran out of
+-- steps goes on before the Screen vector starts again.
 (drop
-  DX0-I SCR-W cell!  DY0-I SCR-H cell!  DX1-I -1 cell!  DY1-I -1 cell!
-  32 dev2 60000 run-at
+  RUN-I cell 0 neq (60000 run-more) (32 dev2 60000 run-at) if
   FULL-I cell 0 neq (
     DX0-I 0 cell!  DY0-I 0 cell!  DX1-I SCR-W 1 sub cell!  DY1-I SCR-H 1 sub cell!
-    FULL-I 0 cell!) () if) 'tick on
+    FULL-I 0 cell!) () if
+  DX0-I cell 'x0 let DY0-I cell 'y0 let DX1-I cell 'x1 let DY1-I cell 'y1 let
+  RX0-I x0 cell!  RY0-I y0 cell!  RX1-I x1 cell!  RY1-I y1 cell!
+  DX0-I SCR-W cell!  DY0-I SCR-H cell!  DX1-I -1 cell!  DY1-I -1 cell!) 'tick on
 
 -- The render body gets a COPY of the machine, so anything written here is
--- discarded -- which is why the dirty box is reset in the tick handler above.
+-- discarded.
 -- The canvas persists between frames, so only the changed rectangle is redrawn;
 -- a resize clears the canvas, so it marks the whole screen changed. Source
 -- pixel x fills canvas columns [ox + x*dw/SCR-W, ox + (x+1)*dw/SCR-W). nth
 -- reads the bound machine in place, so the loops can count on the stack.
 ( fit 'dh let 'dw let 'oy let 'ox let
-  DX0-I cell 'x0 let DY0-I cell 'y0 let DX1-I cell 'x1 let DY1-I cell 'y1 let
+  RX0-I cell 'x0 let RY0-I cell 'y0 let RX1-I cell 'x1 let RY1-I cell 'y1 let
   'm let
   y0 (dup y1 le) ('y let
     oy y dh mul SCR-H div plus 'ya let

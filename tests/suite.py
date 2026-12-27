@@ -782,6 +782,47 @@ def shell_handlers():
     return r.stdout.startswith('> (empty)\n> "abc"\n'), r.stdout[-600:] + r.stderr[-600:]
 
 
+# uxn-sdl.slap, headless, with a tick handler that runs after the shell's own.
+def uxn_sdl():
+    src = harness.cat("examples/uxn.slap", "examples/uxn-sdl.slap")
+    # the headless dump would run the ROM for 60 frames first
+    assert src.count("isheadless args len 0 gt and (") == 1
+    src = src.replace("isheadless args len 0 gt and (", "0 (")
+    src = src[: src.rindex(") show")] + ") 'render let\n(render) "
+    paint = "a0 00 05 80 28 37 a0 00 06 80 2a 37 80 41 80 2e 17 00"  # pixel 5,6
+    fails = []
+    for name, rom, driver, want in [
+        # the Controller vector paints between ticks 2 and 3: render's box at tick 3 holds the pixel
+        (
+            "key",
+            "a0 01 07 80 80 37 00 " + paint,
+            "tf 2 eq (65 type!) () if"
+            " tf 3 eq (RX0-I cell 'a let RY0-I cell 'b let RX1-I cell 'c let RY1-I cell 'd let [a b c d] print) () if",
+            "[5 6 5 6]",
+        ),
+        # the Screen vector counts down from 0x8000, past one tick's 60000 steps, then paints
+        (
+            "slow",
+            "a0 01 07 80 20 37 00 a0 80 00 a0 00 01 39 26 1d 20 ff f7 22 " + paint,
+            "tf 8 eq (FG-B 1925 plus cell print) () if",
+            "1",
+        ),
+    ]:
+        rom_path = os.path.join(SCRATCH, f"uxn-{name}.rom")
+        with open(rom_path, "wb") as f:
+            f.write(bytes.fromhex(rom))
+        r = subprocess.run(
+            ["./slap-sdl", "--headless", rom_path],
+            input=src + f"('tf let {driver} tf 8 eq (\"test-done\" fail) () if) 'tick on show\n",
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if r.stdout.strip() != want or "test-done" not in r.stderr:
+            fails.append(f"{name}: expected {want}, got {r.stdout[-200:]!r} {r.stderr[-400:]}")
+    return not fails, "\n".join(fails)
+
+
 def recv_silent_peer():
     port = random.randint(41000, 49000)
     # The listener never accepts: the backlog completes the connection, so the client waits.
@@ -1179,6 +1220,11 @@ def steps(slow):
                 f"printf '\\xa0\\x41\\x42\\x80\\xff\\x31\\x80\\x00\\x10\\x80\\x18\\x17\\x80\\xff\\x30\\x80\\x18\\x17\\x80\\x18\\x17\\x00' > {SCRATCH}/zp.rom; ./slap --headless {SCRATCH}/zp.rom 1 < examples/uxn.slap",
                 lambda out: out.startswith("BBA\n"),
             ),
+            # the free has reached the string when it dies, so the error shows no stack
+            "an error while freeing prints no freed value": (
+                """out=$(echo "{'a \\"hello\\" \\"world\\" cat 'b 0 'n tag 600 (dict \\"k\\" rot insert 'd tag) repeat} drop" | ./slap 2>&1); test $? -eq 1 && grep -qF 'cannot be freed' <<<"$out" && ! grep -qF 'stack (' <<<"$out\"""",
+                None,
+            ),
             "a flag after the program's arguments is an argument": (
                 "echo 'args print' | ./slap x --check --foo",
                 lambda out: out == '["x" "--check" "--foo"]\n',
@@ -1196,6 +1242,7 @@ def steps(slow):
             f"printf 'caf\\xc3\\xa9' > {SCRATCH}/u.txt; out=$(./slap-sdl --headless {SCRATCH}/u.txt < examples/scratch.slap 2>&1); test $? -eq 1 && grep -qF 'u.txt: expected ASCII text, received a byte past 127' <<<\"$out\"",
             None,
         )
+        out["uxn-sdl draws what a key paints and finishes a slow vector"] = (uxn_sdl, None)
         out["the SDL shell drops a discarded line's handlers"] = (shell_handlers, None)
         out["fill-rect clips a huge rect"] = (FILL_RECT, None)
         out["a color outside 0-3 dies"] = (BAD_COLOR, None)
