@@ -832,14 +832,14 @@ def uxn_sdl():
         # a slow Controller vector still reads its key at the end, and the port is 0 after it
         (
             "slow key",
-            "a0 01 07 80 80 37 00 a0 80 00 a0 00 01 39 26 1d 20 ff f7 22 80 83 16 80 00 11 00",
-            "tf 1 eq (65 type!) () if tf 7 eq (0 gm print 131 dev print) () if",
+            "a0 01 07 80 80 37 00 a0 40 00 a0 00 01 39 26 1d 20 ff f7 22 80 83 16 80 00 11 00",
+            "tf 1 eq (65 type!) () if tf 5 eq (0 gm print 131 dev print) () if",
             "65\n0",
         ),
         # one that prints its key first, then takes its time: a button meanwhile runs it again with no key
         (
             "key then button",
-            "a0 01 07 80 80 37 00 80 83 16 80 30 1d 80 18 17 a0 80 00 a0 00 01 39 26 1d 20 ff f7 22 00",
+            "a0 01 07 80 80 37 00 80 83 16 80 30 1d 80 18 17 a0 40 00 a0 00 01 39 26 1d 20 ff f7 22 00",
             "tf 1 eq (65 type!) () if tf 2 eq (122 key-down) () if",
             "q0",
         ),
@@ -847,8 +847,8 @@ def uxn_sdl():
         # its state, the Controller vector its button and key
         (
             "burst",
-            "a0 01 1a 80 80 37 a0 01 13 80 90 37 a0 01 25 80 20 37 00 80 96 16 80 18 17 00"
-            " 80 82 16 80 18 17 80 83 16 80 18 17 00 a0 80 00 a0 00 01 39 26 1d 20 ff f7 22 00",
+            "a0 01 1a 80 80 37 a0 01 13 80 90 37 a0 01 27 80 20 37 00 80 96 16 80 18 17 00"
+            " 80 82 16 80 18 17 80 83 16 80 18 17 00 a0 40 00 a0 00 01 39 26 1d 20 ff f7 22 00",
             "tf 1 eq (1 click! 0 click! 65 type! 66 type! 122 key-down 122 key-up) () if",
             "\x01\x00\x00A\x00B\x01\x00\x00\x00",
         ),
@@ -856,7 +856,7 @@ def uxn_sdl():
         (
             "drag",
             "a0 01 0d 80 90 37 a0 01 20 80 20 37 00 80 93 16 80 30 18 80 18 17 80 96 16 80 30 18 80 18 17 00"
-            " a0 80 00 a0 00 01 39 26 1d 20 ff f7 22 00",
+            " a0 40 00 a0 00 01 39 26 1d 20 ff f7 22 00",
             "tf 1 eq (2 0 move! 4 0 move! 6 0 move! 1 click! 8 0 move! 10 0 move!) () if",
             "303151",
         ),
@@ -888,7 +888,7 @@ def uxn_sdl():
             f.write(bytes.fromhex(rom))
         r = subprocess.run(
             ["./slap-sdl", "--headless", rom_path],
-            input=src + f"('tf let {driver} tf 8 eq (\"test-done\" fail) () if) 'tick on show\n",
+            input=src + f"('tf let {driver} tf 6 eq (\"test-done\" fail) () if) 'tick on show\n",
             capture_output=True,
             text=True,
             timeout=10,

@@ -99,19 +99,18 @@ with tempfile.TemporaryDirectory() as d:
         repr(r.stdout[:200]) + r.stderr[:200],
     )
 
-    # A title holds markup: feed.slap decodes its entities and keeps its tags.
+    # A title holds markup: feed.slap decodes its entities and keeps its tags. A field of
+    # control characters squeezes to nothing, so it prints no line.
     markup = os.path.join(d, "markup.xml")
     with open(markup, "w") as f:
         f.write(
             "<rss><channel><title>AT&amp;T</title><link>L</link><description>d</description>"
-            "<item><title>A <b>bold</b> post</title></item></channel></rss>"
+            "<item><title>A <b>bold</b> post</title><description>&#1;</description><pubDate>&#1;</pubDate></item></channel></rss>"
         )
     r = run(markup)
     check(
         "markup-titles",
-        r.returncode == 0
-        and r.stdout.startswith("== AT&T (rss)\n")
-        and " 1. A <b>bold</b> post\n" in r.stdout,
+        r.returncode == 0 and r.stdout == "== AT&T (rss)\n    L\n    d\n\n 1. A <b>bold</b> post\n\n1 item\n",
         repr(r.stdout[:200]) + r.stderr[:200],
     )
 
