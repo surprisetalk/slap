@@ -221,23 +221,25 @@ static Pack *pack_slice(const Pack *p, int i, int n, int64_t cap) {
     size_t z = (size_t)pack_size(p->kind); Pack *q = pack_alloc(p->kind, cap);
     memcpy(q->w, PACK_B(p) + (size_t)i * z, (size_t)n * z); q->len = n; return q;
 }
-/* p, or a copy when another value shares it, with room for need elements: the block a word may write. */
-static Pack *pack_room(Pack *p, int64_t need) {
-    int64_t cap = need, max = PACK_MAX / pack_size(p->kind);
+static Value pack_value(Pack *p) { MKVAL(VAL_PACK); v.as.box = p; return v; }
+/* The block of the list at v, for a word to write, with room for need elements: a copy when another value shares it.
+   v points to it before anything else can die, so an error report never reads a block that moved. */
+static Pack *pack_room(Value *v, int64_t need) {
+    Pack *p = PACK(*v); int64_t cap = need, max = PACK_MAX / pack_size(p->kind);
     if (need > p->cap) { cap = 2*(int64_t)p->cap; if (cap < 16) cap = 16; if (cap > max) cap = max; if (cap < need) cap = need; }
-    if (p->refs > 1) { Pack *q = pack_slice(p, 0, p->len, cap); p->refs--; return q; }
+    if (p->refs > 1) { Pack *q = pack_slice(p, 0, p->len, cap); p->refs--; *v = pack_value(q); return q; }
     if (need <= p->cap) return p;
     if (cap > max) pack_alloc(p->kind, cap); /* names the limit */
     Pack *q = realloc(p, sizeof(Pack) + (size_t)cap * (size_t)pack_size(p->kind)); if (!q) die("out of memory growing a list to %lld elements", (long long)cap);
-    q->cap = (int)cap; return q;
+    q->cap = (int)cap; *v = pack_value(q); return q;
 }
-static Value pack_value(Pack *p) { MKVAL(VAL_PACK); v.as.box = p; return v; }
 static Value pack_get(const Pack *p, int64_t i) { return p->kind == PK_BYTE ? val_int(PACK_B(p)[i]) : p->kind == PK_INT ? val_int(p->w[i]) : val_float(PACK_F(p)[i]); }
 static int64_t pack_int(const Pack *p, int64_t i) { return p->kind == PK_BYTE ? PACK_B(p)[i] : p->w[i]; }
 /* Writes v at i < cap of a block pack_room gave, which may move: an int past 255 makes a block of bytes one of ints. */
 static Pack *pack_put(Pack *p, int64_t i, Value v) {
     if (p->kind == PK_BYTE && (uint64_t)v.as.i > 255) {
-        int64_t max = PACK_MAX / pack_size(PK_INT); Pack *q = pack_alloc(PK_INT, i >= max ? i + 1 : p->cap > max ? max : p->cap); q->len = p->len;
+        int64_t max = PACK_MAX / pack_size(PK_INT), need = i < p->len ? p->len : i + 1;
+        Pack *q = pack_alloc(PK_INT, need > max ? need : p->cap > max ? max : p->cap); q->len = p->len;
         for (int k = 0; k < p->len; k++) q->w[k] = PACK_B(p)[k];
         pack_drop(p); p = q; }
     if (p->kind == PK_BYTE) PACK_B(p)[i] = (unsigned char)v.as.i; else if (p->kind == PK_INT) p->w[i] = v.as.i; else PACK_F(p)[i] = v.as.f;
@@ -682,7 +684,8 @@ enum { K_VAR, K_INT, K_FLOAT, K_SYM, K_LIST, K_DICT, K_BOX, K_SOCK, K_FN, K_REC,
    signature lets it ask. P_OPEN: a list from a caller, or through a variable, may still join this type, so each
    use shares the one length; a closed length has met every list it stands for, and a later use of the list takes a copy.
    NOTE: Track a lower bound that unification merges. Alternative: the exact length as a type, as Idris's Vect. Then the two
-   branches of an if, or a loop that pushes, could not leave lists of different lengths. */
+   branches of an if, or a loop that pushes, could not leave lists of different lengths. The bound's cost: a list read with
+   `3 at` cannot then join a shorter one, since both take one type. */
 #define LEN_ANY INT_MAX
 /* What a value variable must be: protocols a word asks of its inputs. */
 /* copy: the value may be copied, dropped, bound or stored. A box is not, nor a tagged value that
@@ -1436,8 +1439,9 @@ static int ty_rigid(int scheme, int *mark) {
         int x = ty_memo_to[k]; ty_rigid_vars[ty_rigid_n++] = x;
         if (ty[x].kind != K_LEN) { ty[x].rigid = 1; continue; }
         /* The body may ask of a list it takes only what the signature asks, kept in sym for ty_unrigid; a list it gives must
-           be as long as the signature says. */
-        if (ty[x].prot & P_OPEN) ty[x].sym = (uint32_t)(ty[x].c = ty[x].b); else { ty[x].sym = LEN_ANY; ty[x].b = ty[x].a; } }
+           be as long as the signature says. A list it takes promises LEN_ANY; P_OPEN would not tell them apart, as `'l as` opens
+           every length in its type. */
+        if (ty[x].a == LEN_ANY) ty[x].sym = (uint32_t)(ty[x].c = ty[x].b); else { ty[x].sym = LEN_ANY; ty[x].b = ty[x].a; } }
     return ty_find(t);
 }
 static void ty_unrigid(int mark) {
@@ -2061,7 +2065,7 @@ static int infer_program(Token *table, int table_n, Token *toks, int count, int 
     ty_n = 1; ty_level = 0; ty_links_n = 0; ty_memo_n = 0; ty_rigid_n = 0; tyi_n = 0; ty_defining = 0; ty_rec_n = 0;
     tyb_n = 0; tyb_prelude = 0; ty_body_depth = 0; ty_runs_floor = 0; ty_in_prelude = 0;
     ty_errors = 0; ty_on_n = 0; ty_shown = 0; ty_rigid_rest = 0; ty_depth_why = 0; ty_print_count = 0; ty_taint = 0; ty_taint_new = 0;
-    memset(ty_builtin, 0, sizeof ty_builtin); ty_tag_pairs_n = 0; ty_row_tag = 0;
+    memset(ty_builtin, 0, sizeof ty_builtin); ty_tag_pairs_n = 0; ty_row_tag = 0; ty_asking = 0;
     if (ty_pending) memset(ty_pending, 0, (size_t)ty_pending_cap * sizeof *ty_pending);
     ty_read_table(table, table_n);
     ty_cur = ty_new(K_SNIL, 0, 0, 0);
@@ -2278,7 +2282,7 @@ static void prim_push_op(Frame *e) {
     (void)e; int vb=val_start(sp),vs=sp-vb;
     Value h=stack[vb-1];
     if(h.tag==VAL_PACK||(h.as.compound.len==0&&vs==1&&(stack[sp-1].tag==VAL_INT||stack[sp-1].tag==VAL_FLOAT))){
-        Value v=stack[sp-1]; Pack *p=h.tag==VAL_PACK?pack_room(PACK(h),(int64_t)PACK(h)->len+1):pack_alloc(v.tag==VAL_FLOAT?PK_FLOAT:PK_BYTE,16);
+        Value v=stack[sp-1]; Pack *p=h.tag==VAL_PACK?pack_room(&stack[sp-2],(int64_t)PACK(h)->len+1):pack_alloc(v.tag==VAL_FLOAT?PK_FLOAT:PK_BYTE,16);
         p=pack_put(p,p->len,v); p->len++; sp--; stack[sp-1]=pack_value(p); return;
     }
     memmove(&stack[vb-1],&stack[vb],(size_t)vs*sizeof(Value));
@@ -2344,7 +2348,7 @@ static inline void prim_set_impl(Frame *e, int tagged) {
     (void)e; POP_VAL(v); int64_t idx=pop_int(); Value top=speek();
     if(top.tag==VAL_PACK){ Pack *p=PACK(top);
         if(idx<0||idx>=p->len){ int len=p->len; pack_drop(p); sp--; if(tagged) push_none(); else die("set: index %lld out of bounds (len %d)",(long long)idx,len); return; }
-        stack[sp-1]=pack_value(pack_put(pack_room(p,p->len),idx,v_top)); if(tagged) push_ok(); return; }
+        stack[sp-1]=pack_value(pack_put(pack_room(&stack[sp-1],p->len),idx,v_top)); if(tagged) push_ok(); return; }
     int s=val_slots(top),len=(int)top.as.compound.len,base=sp-s;
     ElemRef old=compound_elem(&stack[base],s,len,idx);
     if(old.base<0) { deep_free_values(v_buf,v_s); deep_free_values(&stack[base],s); sp=base; if(tagged) push_none(); else die("set: index %lld out of bounds (len %d)",(long long)idx,len); return; }
@@ -2363,7 +2367,7 @@ static void prim_concat(Frame *e) {
         /* a list of numbers in slots is empty */
         if(!list_len(t2)){ if(t2.tag==VAL_PACK) pack_drop(PACK(t2)); sp--; return; }
         if(!list_len(t1)){ if(t1.tag==VAL_PACK) pack_drop(PACK(t1)); stack[sp-2]=t2; sp--; return; }
-        Pack *a=PACK(t1),*b=PACK(t2); int n=a->len; a=pack_room(a,(int64_t)n+b->len);
+        Pack *b=PACK(t2); int n=list_len(t1); Pack *a=pack_room(&stack[sp-2],(int64_t)n+b->len);
         if(a->kind==b->kind){ size_t z=(size_t)pack_size(a->kind); memcpy(PACK_B(a)+(size_t)n*z,b->w,(size_t)b->len*z); a->len+=b->len; }
         else {
             if((int64_t)n+b->len>PACK_MAX/pack_size(PK_INT)) pack_alloc(PK_INT,(int64_t)n+b->len); /* names the limit */
@@ -2419,7 +2423,7 @@ static void prim_slice_n(int take) {
    back. Its header, now first, gives its size. */
 static void prim_reverse(Frame *e){
     (void)e; Value top=speek();
-    if(top.tag==VAL_PACK){ Pack *p=pack_room(PACK(top),PACK(top)->len); stack[sp-1]=pack_value(p);
+    if(top.tag==VAL_PACK){ Pack *p=pack_room(&stack[sp-1],PACK(top)->len);
         if(p->kind==PK_BYTE) for(int i=0,j=p->len-1;i<j;i++,j--){ unsigned char t=PACK_B(p)[i]; PACK_B(p)[i]=PACK_B(p)[j]; PACK_B(p)[j]=t; }
         else if(p->kind==PK_INT) for(int i=0,j=p->len-1;i<j;i++,j--){ int64_t t=p->w[i]; p->w[i]=p->w[j]; p->w[j]=t; }
         else for(int i=0,j=p->len-1;i<j;i++,j--){ double t=PACK_F(p)[i]; PACK_F(p)[i]=PACK_F(p)[j]; PACK_F(p)[j]=t; }
@@ -2468,7 +2472,7 @@ static void prim_fold(Frame *env) {
 static void prim_filter(Frame *env) {
     POP_BODY(fn);
     POP_VAL(list);
-    if(list_top.tag==VAL_PACK){ Pack *p=pack_room(PACK(list_top),PACK(list_top)->len); int kept=0;
+    if(list_top.tag==VAL_PACK){ Pack *p=pack_room(&list_top,PACK(list_top)->len); int kept=0;
         for(int i=0;i<p->len;i++){ Value v=pack_get(p,i); spush(v); eval_body(fn_buf,fn_s,env); if(spop().as.i) p=pack_put(p,kept++,v); }
         p->len=kept; spush(pack_value(p)); return; }
     int len=(int)list_top.as.compound.len,*st=elem_starts(list_buf,list_s,len),rb=sp,kept=0;
@@ -2484,7 +2488,7 @@ static void prim_filter(Frame *env) {
 static int sort_cmp(const void *a,const void *b) { int64_t x=*(const int64_t*)a, y=*(const int64_t*)b; return (x>y)-(x<y); }
 static void prim_sort(Frame *e){
     (void)e; Value top=speek(); if(top.tag!=VAL_PACK) return; /* an empty list */
-    Pack *p=pack_room(PACK(top),PACK(top)->len); stack[sp-1]=pack_value(p);
+    Pack *p=pack_room(&stack[sp-1],PACK(top)->len);
     if(p->kind==PK_INT){ qsort(p->w,(size_t)p->len,sizeof(int64_t),sort_cmp); return; }
     int count[256]={0}; for(int i=0;i<p->len;i++) count[PACK_B(p)[i]]++;
     for(int b=0,k=0;b<256;b++) while(count[b]--) PACK_B(p)[k++]=(unsigned char)b;
@@ -2529,7 +2533,7 @@ __attribute__((noinline)) static void at_copy(Value *data, int slots, Value key)
 static void part_put(Value key) {
     int v_s=val_slots(stack[sp-1]),v_base=sp-v_s;
     Value top=stack[v_base-1];
-    if(top.tag==VAL_PACK){ Pack *p=PACK(top); Value v=spop(); stack[sp-1]=pack_value(pack_put(pack_room(p,p->len),key.as.i,v)); return; }
+    if(top.tag==VAL_PACK){ Value v=spop(); stack[sp-1]=pack_value(pack_put(pack_room(&stack[sp-1],PACK(top)->len),key.as.i,v)); return; }
     int s=val_slots(top),base=v_base-s; ElemRef ex=part_ref(&stack[base],s,key);
     top.loc=0;
     int old_base=base+ex.base,os=ex.slots;

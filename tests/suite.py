@@ -309,10 +309,9 @@ def raycast_keys():
     return starts[0] != starts[1], f"both runs start at angle {starts[0]}"
 
 
-# life draws the grid on the frame where C (slot 7) equals F (slot 6). A mouse edit and its
-# mouseup draw on the next frame, no generation runs while the button is down, a resize draws
-# on the next frame, a generation runs on every third tick, and a 1920x1080 canvas holds
-# 213x120 cells (slots 0 and 1).
+# life draws the grid on the frame where 'drawn equals 'frame. A mouse edit and its mouseup
+# draw on the next frame, no generation runs while the button is down, a resize draws on the
+# next frame, a generation runs on every third tick, and a 1920x1080 canvas holds 213x120 cells.
 LIFE_PROBE = (
     "test-frame 1 eq (10 10 test-mousedown dup 'drawn at print dup 'frame at print) () if"
     " test-frame 2 eq (dup 'drawn at print dup 'frame at print) () if"
@@ -705,6 +704,11 @@ def shell():
         # a closure copies whatever it binds, so the line that drops it frees the deep value
         ("0 'n tag 600 (dict \"k\" rot insert 'd tag) repeat ('d let (1)) apply", "1 (1)"),
         ("drop", "1"),
+        # a type nested too deep to check ends its line, and the next line is checked as any other
+        ("(" + "'t tag " * 20 + ") 't1 let", "1"),
+        ("(" + "t1 " * 20 + ") 't2 let (" + "t2 " * 20 + ") 't3 let", "1"),
+        ("1 t3 t3 t3 t3 'deep let", "1"),
+        ("('xs let xs [1 2 3] eq drop xs 2 at) 'third let [1] third", "1"),
         ("2", "1 2"),
     ]
     master, slave = pty.openpty()

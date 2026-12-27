@@ -2054,6 +2054,10 @@ list
 -- EXPECT: tls-connect: port 99999 is outside 0-65535
 "x" 99999 tls-connect {'ok (tcp-close 0) 'no (drop 1)} case drop
 
+-- one int past 255 makes the whole string a list of ints, which must fit too
+-- EXPECT: a list of 134217729 numbers is past the limit of 134217728
+0 27 range "a" (drop dup cat) fold 97 push 5 300 set must len print
+
 -- a string of 128 MiB takes 1 GiB as ints, the most a list holds
 -- EXPECT: a list of 134217729 numbers is past the limit of 134217728
 0 27 range "a" (drop dup cat) fold 300 push len print
@@ -2140,6 +2144,18 @@ args 2 long {'ok (0 at) 'no (0 at)} case print
 
 -- EXPECT: a list here must hold at least 4 elements, but it may hold only 3
 ('b let [1 2 3] b apply) [[int 'list tag 3 long] [int] fn] [int] effect 'f let (3 at) f drop
+
+-- a recursive type keeps the length its signature promises
+-- EXPECT: a list here must hold at least 3 elements, but it may hold only 1
+'f [int] [dict "leaf" int 'list tag 3 long insert "node" 'l var insert either 'l as] effect
+(1 f {'leaf (2 at) 'node (drop 0)} case) 'g let
+(drop [7] 'leaf tag) 'f let
+g print
+
+-- EXPECT: must hold at least 2 elements, but it may hold only 1
+'f [] [dict "leaf" int insert "kids" 'l var 'list tag 2 long insert either 'l as] effect
+(f {'leaf () 'kids (len)} case) 'g let
+([1 'leaf tag] 'kids tag) 'f let g print
 
 -- EXPECT: 'at' takes an index from 0 to 2147483646, but this one is -1.
 [1 2 3] -1 at
