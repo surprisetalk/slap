@@ -631,7 +631,8 @@ static void syms_init(void) {
    word works on any stack below what it touches. Levels decide what a word's type generalizes. */
 enum { K_VAR, K_INT, K_FLOAT, K_SYM, K_LIST, K_DICT, K_BOX, K_SOCK, K_FN, K_REC, K_TAG,
        K_SVAR, K_SNIL, K_SCONS, K_RVAR, K_RNIL, K_REXT, K_LSYM, K_PRESENT, K_ABSENT };
-/* Every symbol has the one type K_SYM, and two of them always unify. A symbol literal's name plus one is
+/* Every symbol has the one type K_SYM, and two of them always unify, but not their cells once a literal has
+   read a name (Ty.rigid). A symbol literal's name plus one is
    the `sym` of its stack cell (K_SCONS); `{...}` keys and `on` read it, and `nth` reads its name from the
    token before it. Record keys are K_LSYM. */
 /* A row field is the type of its key's value. A closed row (K_RNIL) has no other key. A record has the
@@ -1449,6 +1450,8 @@ static void ty_err(int line, const char *fmt, ...) {
 static void ty_push(int t) { ty_cur = ty_new(K_SCONS, t, ty_cur, 0); }
 static const char *ty_at_word = "this";
 static int ty_pop(void) {
+    int top = ty_find(ty_cur);
+    if (ty[top].kind == K_SCONS) { ty_cur = ty[top].b; return ty[top].a; }
     int v = ty_var(), r = ty_svar();
     if (ty_unify(ty_cur, ty_new(K_SCONS, v, r, 0))) { ty_err(LOC_LINE(current_loc), "'%s' takes more values than the stack holds here.", ty_at_word); return v; }
     ty_cur = r; return v;
@@ -1461,7 +1464,12 @@ static void ty_apply(int scheme, const char *who, int line, int user) {
     static Ty *snap; static int snap_cap; int n1 = ty_n - n0;
     if (n1 > snap_cap) { snap_cap = 2 * n1; snap = realloc(snap, (size_t)snap_cap * sizeof(Ty)); if (!snap) die("type checker: out of memory for %d types", snap_cap); }
     memcpy(snap, ty + n0, (size_t)n1 * sizeof(Ty)); ty_print_count = 0;
-    if (ty_unify(ty[f].a, ty_cur)) {
+    /* An input cell with no name claims nothing about the symbol it takes, so it does not meet the stack's cell:
+       that one keeps its name, which a {...} literal may have read. A named input cell and the rest do meet. */
+    int in = ty_find(ty[f].a), at = ty_find(ty_cur), bad = 0;
+    while (!bad && in != at && ty[in].kind == K_SCONS && !ty[in].sym && ty[at].kind == K_SCONS) {
+        bad = ty_unify(ty[in].a, ty[at].a); in = ty_find(ty[in].b); at = ty_find(ty[at].b); }
+    if (bad || ty_unify(in, at)) {
         Ty *failed = malloc((size_t)(n1 + 1) * sizeof(Ty)); if (!failed) die("type checker: out of memory for %d types", n1);
         memcpy(failed, ty + n0, (size_t)n1 * sizeof(Ty)); memcpy(ty + n0, snap, (size_t)n1 * sizeof(Ty));
         char want[TY_SHOW_MAX] = "", before[TY_SHOW_MAX]; int n = ty_depth(ty[f].a);

@@ -1091,7 +1091,7 @@ x print 42 'x let
 
 -- EXPECT: TYPE ERROR
 -- EXPECT: one record has 'b and the other has not.
--- a declared word calling itself forgets the records below its inputs
+-- a declared word calling itself keeps the types of the records below its inputs
 ('n let 'r let n 0 eq (r) ({'a 1} r n 1 sub g swap 'b at drop) if) [dict "_" 'x var insert rec int] [dict "_" 'x var insert rec] effect 'g let
 
 -- EXPECT: TYPE ERROR
@@ -1540,6 +1540,11 @@ dict "k" {'a 1} insert dict-entries nip ('value at) each 0 get must 'zzz at
 -- a body passed in later may not leave another symbol where the literal read its key
 ('f let 'c let {c (f apply) ('a) if 7}) 'g let
 1 ('b) g 'a at 1 plus print
+
+-- EXPECT: key 1 is a symbol this literal computes
+-- a body that may hand back what it takes, given 'b and then 'a, names no key
+[()] 0 get must 'm let
+'b m apply drop {'a m apply 5} 'b at print
 
 -- EXPECT: the checker cannot count what this literal holds
 -- a list literal whose code ends in a recursive call: its element type was left open

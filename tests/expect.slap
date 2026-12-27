@@ -426,6 +426,11 @@ outer 15 eq assert
 [[1] [2] [3]] flatten [1 2 3] eq assert
 [[[1 2] [3 4]] [[5 6]]] flatten [[1 2] [3 4] [5 6]] eq assert
 
+-- a literal reads its key from a body's output, and other words may still take that symbol
+[('kk)] 0 get must 'kk-f let {kk-f apply 1} 'kk-r let
+kk-f apply drop  kk-f apply 'z eq 0 eq assert  kk-f apply 2 nip 2 eq assert  kk-f apply 'z 2 (eq) dip drop 0 eq assert
+kk-r 'kk at 1 eq assert
+
 -- ===== Adversarial: empty operations =====
 [] 0 (plus) fold 0 eq assert
 [] sort [] eq assert
