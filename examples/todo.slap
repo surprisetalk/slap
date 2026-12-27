@@ -19,9 +19,8 @@
 -- starting empty instead would silently overwrite the list on the next write.
 
 
-args len 0 eq (
-  "todo: usage: FILE [list | add TEXT... | done N | undone N | rm N]" fail) () if
-args 0 get must 'FILE let
+args 1 long {'ok (0 at) 'no (drop
+  "todo: usage: FILE [list | add TEXT... | done N | undone N | rm N]" fail)} case 'FILE let
 args 2 long {'ok (1 at) 'no (drop "list")} case 'CMD let
 args 2 drop-n 'REST let
 

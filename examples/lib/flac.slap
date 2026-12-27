@@ -192,7 +192,7 @@
    -- sr-sm: (out e w -- out w).  Adds the sample with residual e, and gives the window with it.
    -- REVIEW: Predict with exact 64-bit sums and never wrap a sample to 32 bits. Alternative: wrap as dr_flac does. It costs two operations a sample and changes only a corrupt file whose samples overflow their declared width.
    (8 long must 'ps-w let 'ps-e let
-    sr-o 0 eq (0) (ps-w 0 at k1 mul ps-w 1 at k2 mul plus ps-w 2 at k3 mul plus ps-w 3 at k4 mul plus sr-o 4 gt (ps-w 4 at k5 mul plus ps-w 5 at k6 mul plus ps-w 6 at k7 mul plus ps-w 7 at k8 mul plus sr-o 8 gt (8 'ps-w nth must k9 mul plus 9 'ps-w nth must k10 mul plus 10 'ps-w nth must k11 mul plus 11 'ps-w nth must k12 mul plus sr-o 12 gt (12 'ps-w nth must k13 mul plus 13 'ps-w nth must k14 mul plus 14 'ps-w nth must k15 mul plus 15 'ps-w nth must k16 mul plus sr-o 16 gt (16 'ps-w nth must k17 mul plus 17 'ps-w nth must k18 mul plus 18 'ps-w nth must k19 mul plus 19 'ps-w nth must k20 mul plus 20 'ps-w nth must k21 mul plus 21 'ps-w nth must k22 mul plus 22 'ps-w nth must k23 mul plus 23 'ps-w nth must k24 mul plus sr-o 24 gt (24 'ps-w nth must k25 mul plus 25 'ps-w nth must k26 mul plus 26 'ps-w nth must k27 mul plus 27 'ps-w nth must k28 mul plus 28 'ps-w nth must k29 mul plus 29 'ps-w nth must k30 mul plus 30 'ps-w nth must k31 mul plus 31 'ps-w nth must k32 mul plus) () if) () if) () if) () if) () if) if fk plus sr-h shr sr-bs sub ps-e plus 'ps-x0 let
+    sr-o 0 eq (0) (ps-w 0 at k1 mul ps-w 1 at k2 mul plus ps-w 2 at k3 mul plus ps-w 3 at k4 mul plus sr-o 4 gt (ps-w 4 at k5 mul plus ps-w 5 at k6 mul plus ps-w 6 at k7 mul plus ps-w 7 at k8 mul plus sr-o 8 gt (ps-w 16 long must 'ps-w16 let ps-w16 8 at k9 mul plus ps-w16 9 at k10 mul plus ps-w16 10 at k11 mul plus ps-w16 11 at k12 mul plus sr-o 12 gt (ps-w16 12 at k13 mul plus ps-w16 13 at k14 mul plus ps-w16 14 at k15 mul plus ps-w16 15 at k16 mul plus sr-o 16 gt (ps-w 32 long must 'ps-w32 let ps-w32 16 at k17 mul plus ps-w32 17 at k18 mul plus ps-w32 18 at k19 mul plus ps-w32 19 at k20 mul plus ps-w32 20 at k21 mul plus ps-w32 21 at k22 mul plus ps-w32 22 at k23 mul plus ps-w32 23 at k24 mul plus sr-o 24 gt (ps-w32 24 at k25 mul plus ps-w32 25 at k26 mul plus ps-w32 26 at k27 mul plus ps-w32 27 at k28 mul plus ps-w32 28 at k29 mul plus ps-w32 29 at k30 mul plus ps-w32 30 at k31 mul plus ps-w32 31 at k32 mul plus) () if) () if) () if) () if) () if) if fk plus sr-h shr sr-bs sub ps-e plus 'ps-x0 let
     sr-big (ps-x0 0 sr-hw sub lt ps-x0 sr-hw 1 sub gt or (1099511627776) (ps-x0) if) (ps-x0) if 'ps-x let
     ps-x push [] ps-x push ps-w sr-wl 1 sub take-n cat) 'sr-sm let
    'sr-s0 let 'sr-a0 let
@@ -233,7 +233,7 @@
      'sr-wn let drop sr-wn sr-pi 1 plus) while drop drop
    )
    -- REVIEW: For orders up to 8, which flac -0 to -6 write, carry the samples as stack values and bind them once a sample, in a second copy of the loops. Alternative: one window loop for every order. It builds and copies a list a sample and is about 15% slower on a real track.
-   (7 'sr-w0 nth must 6 'sr-w0 nth must 5 'sr-w0 nth must 4 'sr-w0 nth must 3 'sr-w0 nth must 2 'sr-w0 nth must 1 'sr-w0 nth must 0 'sr-w0 nth must sr-a0 sr-s0 0
+   (sr-w0 8 long must 'sr-w8 let sr-w8 7 at sr-w8 6 at sr-w8 5 at sr-w8 4 at sr-w8 3 at sr-w8 2 at sr-w8 1 at sr-w8 0 at sr-a0 sr-s0 0
    (dup sr-np lt) (
      'sr-pi let
      sr-kb fv-rd 'sr-k let

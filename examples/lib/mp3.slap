@@ -166,10 +166,9 @@
 (zip (dup 0 at swap 1 at fmul) each) 'm3-times let
 
 -- m3-imd12: (t6 ov3 -- 9 floats).  One short sub-block: its 6 values and 3 saved values in; 6 samples and 3 saved values out.
-('i2-o let 'i2-t let
- ('tx-i let tx-i 'i2-t nth must) 'i2-tx let
- 0 i2-tx fneg  2 i2-tx 1 i2-tx fplus  4 i2-tx 3 i2-tx fplus m3-idct3 'i2-c let
- 5 i2-tx  4 i2-tx 3 i2-tx fsub  2 i2-tx 1 i2-tx fsub m3-idct3 'i2-s0 let
+('i2-o let 6 long must 'i2-t let
+ i2-t 0 at fneg  i2-t 2 at i2-t 1 at fplus  i2-t 4 at i2-t 3 at fplus m3-idct3 'i2-c let
+ i2-t 5 at  i2-t 4 at i2-t 3 at fsub  i2-t 2 at i2-t 1 at fsub m3-idct3 'i2-s0 let
  [i2-s0 0 at  i2-s0 1 at fneg  i2-s0 2 at] 'i2-s let
  m3-twid3 3 take-n 'i2-lo let m3-twid3 3 drop-n 'i2-hi let
  i2-c i2-hi m3-times i2-s i2-lo m3-times m3-plus 'i2-sum let
@@ -439,8 +438,9 @@
    (we1 20 sub 4 m3-le we1 9 sub 'wb nth must 128 band 0 neq (32) (0) if plus 'ape-n let ape-n we1 lt (we1 ape-n sub) (we1) if) (we1) if 'we let
  -- an ID3v2 tag at the start is skipped
  0 3 m3-at "ID3" eq
-   (6 'wb nth must 127 band 21 shl 7 'wb nth must 127 band 14 shl bor 8 'wb nth must 127 band 7 shl bor 9 'wb nth must 127 band bor
-    5 'wb nth must 16 band 0 neq (10) (0) if plus 10 plus) (0) if 'ws let
+   (wb 10 long must 'wb-h let
+    wb-h 6 at 127 band 21 shl wb-h 7 at 127 band 14 shl bor wb-h 8 at 127 band 7 shl bor wb-h 9 at 127 band bor
+    wb-h 5 at 16 band 0 neq (10) (0) if plus 10 plus) (0) if 'ws let
 
  -- m3-hv: (p -- int).  Four bytes at p are a valid header.
  ('hv-p let
@@ -1013,7 +1013,7 @@ mt-d 11025 576 1473678006 mt-is drop
 mt-e 32000 2351 1506881008 mt-is drop
 mt-g 32000 2304 388419004 mt-is drop
 -- the mode extension 3, intensity and mid/side stereo, set in the frame after the Info frame
-mt-a 576 take-n 291 peek must 207 band 48 bor 'ib-v let 291 ib-v set must 32000 47 2957104693 mt-is drop
+mt-a 576 take-n 292 long must (207 band 48 bor) 291 edit 32000 47 2957104693 mt-is drop
 -- tags around the stream do not change it: ID3v2 in front, APE and ID3v1 behind
 "ID3" [3 0 0 0 0 2 44] cat 300 mt-z cat mt-b 288 take-n cat 64 mt-z cat "APETAGEX" cat [208 7 0 0 64 0 0 0 1 0 0 0 0 0 0 160 0 0 0 0 0 0 0 0] cat "TAG" cat 125 mt-z cat mt-pcm mt-b1 eq assert
 -- bytes before the first header are skipped, and the Info frame behind them plays as audio

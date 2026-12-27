@@ -280,7 +280,8 @@
        me-e 'data at 'me-d let
        me-d len 3 eq not
          ("midi-stretch: track " ms-k int-str cat ", tick " cat me-e 'tick at int-str cat ": a tempo holds " cat me-d len int-str cat " bytes, not 3" cat fail) () if
-       me-e  me-d 0 get must 16 shl me-d 1 get must 8 shl bor me-d 2 get must bor ms-k me-e 'tick at ms-t  'data into) (me-e) if) each
+       me-d 3 long must 'me-d3 let
+       me-e  me-d3 0 at 16 shl me-d3 1 at 8 shl bor me-d3 2 at bor ms-k me-e 'tick at ms-t  'data into) (me-e) if) each
    ms-k 0 eq ms-ins and (500000 0 0 ms-t 'mi-b let [{'tick 0 'status 255 'type 81 'data mi-b}] swap cat) () if) each
  'ms-new let
  ms-r ms-new 'tracks into) 'midi-stretch let

@@ -939,7 +939,7 @@ DPAL-B 16 plus 'TPAL-B let  TPAL-B 48 plus 'TSIDE-B let
  p4 tl eq p2 p1 gt p4 p2 1 plus gt or and ip 1099511627776 lt and (
    ip 65536 mul fr plus isneg (0 swap sub) () if _wrap 1) (0 0) if) '_tonum let
 -- _strtol10: (bytes -- n).  C's strtol in base 10: an optional -, then the digits up to the first other byte.
-('lb let lb len 'lbn let lbn 0 gt (0 'lb nth must 45 eq) (0) if 'lneg let
+('lb let lb len 'lbn let lb 1 long {'ok (0 at 45 eq) 'no (drop 0)} case 'lneg let
  0 lneg (1) (0) if
  (dup lbn lt (dup 'lb nth must 10 _tdig 0 ge) (0) if)
  ('lp let dup 1099511627776 lt (10 mul lp 'lb nth must 48 sub plus) () if lp 1 plus) while drop lneg (0 swap sub) () if) '_strtol10 let
