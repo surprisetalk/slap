@@ -73,6 +73,7 @@
   me-ok not (me-i 0 0 ["midi: the length at byte " me-lj md-s cat " runs past its track or past 4 bytes" cat]) (
   me-dj me-len plus me-end gt (me-i 0 0 ["midi: the event at byte " me-i md-s cat " says " cat me-len md-s cat " bytes, but " cat me-end me-dj sub md-s cat " remain in its track" cat]) (
   me-st 255 eq (me-j 'md-b nth must) (0) if 'me-mt let
+  me-mt 127 gt (me-i 0 0 ["midi: the event at byte " me-i md-s cat " holds a meta type past 127" cat]) (
   me-t me-st me-mt me-dj me-len md-sl md-rec 'me-rec let
   me-st 255 eq me-mt 47 eq and (
     me-dj me-len plus me-end eq (me-rec push me-end 0 1 []) (me-i 0 0 ["midi: the track goes on after its end-of-track event at byte " me-i md-s cat] ) if) (
@@ -81,7 +82,7 @@
     me-dj 3 md-u 'me-tempo let
     me-tempo 0 eq (me-i 0 0 ["midi: the tempo at byte " me-i md-s cat " is 0; a tempo is 1 to 16777215 microseconds a quarter note" cat]) (
       me-rec push me-dj 3 plus 0 0 []) if) if) (
-  me-rec push me-dj me-len plus 0 0 []) if) if) if) if) if) if) if) if) 'md-event let
+  me-rec push me-dj me-len plus 0 0 []) if) if) if) if) if) if) if) if) if) 'md-event let
  -- md-track: (start end k -- events err).  Track k's events, from start up to end.
  ('mt-k let 'mt-end let 'mt-start let
   [] mt-start 0 0 0 [] ('mc-e let 'mc-d let mc-d mc-e mc-d 0 eq mc-e len 0 eq and) (drop drop 'tb-r let 'tb-t let 'tb-i let
@@ -299,6 +300,8 @@
 "MThx" [0 0 0 6 0 0 0 1 1 224] cat md-err "midi: not a MIDI file: it does not start with MThd" eq assert
 [60 100] md-smf md-err "midi: a data byte at byte 23 has no running status" eq assert
 [0 144 60 200] md-smf md-err "midi: the event at byte 23 holds a data byte past 127" eq assert
+-- midi-encode writes no meta type past 127, so midi-tracks reads none; midi-decode passes it over
+[0 255 128 0] md-smf midi-tracks {'ok (drop "") 'no ()} case "midi: the event at byte 23 holds a meta type past 127" eq assert
 -- the end-of-track bytes md-smf adds become the velocity and a delta time, so the next event is cut
 [0 144 60] md-smf md-err "midi: the event at byte 28 runs past its track" eq assert
 [0 249] md-smf md-err "midi: byte 23 holds status 249, which starts no event in a MIDI file" eq assert
