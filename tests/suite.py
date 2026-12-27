@@ -782,6 +782,25 @@ def shell_handlers():
     return r.stdout.startswith('> (empty)\n> "abc"\n'), r.stdout[-600:] + r.stderr[-600:]
 
 
+# The calendar lists 5 lines on a day, more than the window fits: the event being typed is drawn last, inside it.
+def cal_rows():
+    src = harness.cat(*lib("strings", "cbor", "icn", "ufx", "ui").split(), "examples/cal-app.slap", lib("ui-sdl"), "examples/cal-app-sdl.slap")
+    row = "s dw ox sub text li 1 plus"
+    assert src.count(row) == 1
+    src = src.replace(row, "drop s 16 mul plus dh le print drop print li 1 plus")
+    src = src[: src.rindex("(drop) show")]
+    r = subprocess.run(
+        ["./slap-sdl", "--headless", os.path.join(SCRATCH, "rows.cbor")],
+        input=src + "('tf let tf 1 eq (4 (13 datetime cal-key \"event\" cal-text 13 datetime cal-key) repeat 13 datetime cal-key \"new\" cal-text) () if tf 3 eq (\"test-done\" fail) () if) 'tick on (drop) show\n",
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    out = r.stdout.split()
+    ok = "test-done" in r.stderr and out and "0" not in out and r.stdout.rstrip().endswith('"> new_"')
+    return ok, r.stdout[-300:] + r.stderr[-600:]
+
+
 # uxn-sdl.slap, headless, with a tick handler that runs after the shell's own.
 def uxn_sdl():
     src = harness.cat("examples/uxn.slap", "examples/uxn-sdl.slap")
@@ -1220,6 +1239,10 @@ def steps(slow):
                 f"printf '\\xa0\\x41\\x42\\x80\\xff\\x31\\x80\\x00\\x10\\x80\\x18\\x17\\x80\\xff\\x30\\x80\\x18\\x17\\x80\\x18\\x17\\x00' > {SCRATCH}/zp.rom; ./slap --headless {SCRATCH}/zp.rom 1 < examples/uxn.slap",
                 lambda out: out.startswith("BBA\n"),
             ),
+            "an error on a bad byte shows the list whole": (
+                """out=$(echo '[1 2 300] "x" swap write' | ./slap 2>&1); test $? -eq 1 && grep -qF '0: [1 2 300]' <<<"$out\"""",
+                None,
+            ),
             # the free has reached the string when it dies, so the error shows no stack
             "an error while freeing prints no freed value": (
                 """out=$(echo "{'a \\"hello\\" \\"world\\" cat 'b 0 'n tag 600 (dict \\"k\\" rot insert 'd tag) repeat} drop" | ./slap 2>&1); test $? -eq 1 && grep -qF 'cannot be freed' <<<"$out" && ! grep -qF 'stack (' <<<"$out\"""",
@@ -1242,6 +1265,7 @@ def steps(slow):
             f"printf 'caf\\xc3\\xa9' > {SCRATCH}/u.txt; out=$(./slap-sdl --headless {SCRATCH}/u.txt < examples/scratch.slap 2>&1); test $? -eq 1 && grep -qF 'u.txt: expected ASCII text, received a byte past 127' <<<\"$out\"",
             None,
         )
+        out["the calendar shows the event being typed on a full day"] = (cal_rows, None)
         out["uxn-sdl draws what a key paints and finishes a slow vector"] = (uxn_sdl, None)
         out["the SDL shell drops a discarded line's handlers"] = (shell_handlers, None)
         out["fill-rect clips a huge rect"] = (FILL_RECT, None)

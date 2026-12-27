@@ -2491,15 +2491,16 @@ static DictData *dict_clone(DictData *orig) {
     return c;
 }
 static unsigned char *pop_byte_list_buf(const char *who, int *out_len) {
-    Value top=spop();
-    if(top.tag==VAL_BYTES){ Bytes *p=BYTES(top); unsigned char *buf=malloc(p->len?(size_t)p->len:1); if(!buf) die("%s: out of memory for %d bytes",who,p->len);
+    /* A refused list stays whole on the stack for the report. */
+    Value top=speek();
+    if(top.tag==VAL_BYTES){ sp--; Bytes *p=BYTES(top); unsigned char *buf=malloc(p->len?(size_t)p->len:1); if(!buf) die("%s: out of memory for %d bytes",who,p->len);
         memcpy(buf,p->b,(size_t)p->len); *out_len=p->len; free(p); return buf; }
     int len=(int)top.as.compound.len;
     unsigned char *buf=xalloc((size_t)len,who);
-    for(int i=0;i<len;i++){ int64_t c=stack[sp-len+i].as.i;
+    for(int i=0;i<len;i++){ int64_t c=stack[sp-1-len+i].as.i;
         if(c<0||c>255) die("%s: byte %d is %lld, outside 0-255",who,i,(long long)c);
         buf[i]=(unsigned char)c; }
-    sp-=len; *out_len=len; return buf;
+    sp-=len+1; *out_len=len; return buf;
 }
 static void prim_fail(Frame *e) {
     /* A packed text is read in place, so a refused one stays on the stack for the report. */
