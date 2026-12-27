@@ -810,8 +810,7 @@ def uxn_sdl():
     src = src.replace("isheadless args len 0 gt and (", "0 (")
     src = src[: src.rindex(") show")] + ") 'render let\n(render) "
     paint = "a0 00 05 80 28 37 a0 00 06 80 2a 37 80 41 80 2e 17 00"  # pixel 5,6
-    fails = []
-    for name, rom, driver, want in [
+    cases = [
         # Enter presses Start and types a 13: the Controller vector ors each key into address 0
         ("enter", "a0 01 07 80 80 37 00 80 00 10 80 83 16 1d 80 00 11 00", "tf 2 eq (13 key-down 130 dev print 0 gm print) () if", "8\n13"),
         # the Controller vector paints between ticks 2 and 3: render's box at tick 3 holds the pixel
@@ -830,9 +829,26 @@ def uxn_sdl():
             "tf 2 eq (65 type!) () if tf 5 eq (FG-B 1925 plus cell print 0 gm print) () if",
             "1\n65",
         ),
+        # a slow Controller vector still reads its key at the end, and the port is 0 after it
+        (
+            "slow key",
+            "a0 01 07 80 80 37 00 a0 80 00 a0 00 01 39 26 1d 20 ff f7 22 80 83 16 80 00 11 00",
+            "tf 1 eq (65 type!) () if tf 7 eq (0 gm print 131 dev print) () if",
+            "65\n0",
+        ),
+        # one that prints its key first, then takes its time: a button meanwhile runs it again with no key
+        (
+            "key then button",
+            "a0 01 07 80 80 37 00 80 83 16 80 30 1d 80 18 17 a0 80 00 a0 00 01 39 26 1d 20 ff f7 22 00",
+            "tf 1 eq (65 type!) () if tf 2 eq (122 key-down) () if",
+            "q0",
+        ),
         # a line with no newline still shows
         ("console", "80 68 80 18 17 80 69 80 18 17 00", "", "hi"),
-    ]:
+    ]
+
+    def fault(case):
+        name, rom, driver, want = case
         rom_path = os.path.join(SCRATCH, f"uxn-{name}.rom")
         with open(rom_path, "wb") as f:
             f.write(bytes.fromhex(rom))
@@ -844,7 +860,10 @@ def uxn_sdl():
             timeout=10,
         )
         if r.stdout.strip() != want or "test-done" not in r.stderr:
-            fails.append(f"{name}: expected {want}, got {r.stdout[-200:]!r} {r.stderr[-400:]}")
+            return f"{name}: expected {want}, got {r.stdout[-200:]!r} {r.stderr[-400:]}"
+
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+        fails = [x for x in pool.map(fault, cases) if x]
     return not fails, "\n".join(fails)
 
 
