@@ -4,8 +4,6 @@
 
 60 'N let
 
-[] N (3 random 1 plus push) repeat 'szs let
-
 -- on resize: keep the canvas size, scatter the boids over it and drop the
 -- predator (at -100 -100 with no time left). The boids keep their speeds.
 -- The mouse point mx my is the mouse, kept on the canvas, or the canvas
@@ -14,23 +12,21 @@
 (
   'rh let 'rw let
   rw 1 max 'cw let  rh 1 max 'ch let
-  dup 'vxs at 'fvxs let  dup 'vys at 'fvys let  dup 'frame at 'ffr let
-  'mouse at 'fmouse let
+  dup 'mouse at 'fmouse let
   fmouse {'at (dup 'x at 0 cw 1 sub clamp swap 'y at 0 ch 1 sub clamp) 'none (drop cw 2 div ch 2 div)} case
   'fmy let 'fmx let
-  {'w cw 'h ch
-   'xs [] N (cw random push) repeat 'ys [] N (ch random push) repeat
-   'p1xs [] N (cw random push) repeat 'p1ys [] N (ch random push) repeat
-   'p2xs [] N (cw random push) repeat 'p2ys [] N (ch random push) repeat
-   'p3xs [] N (cw random push) repeat 'p3ys [] N (ch random push) repeat
-   'vxs fvxs 'vys fvys
-   'px -100 'py -100 'ptimer 0 'ppx -100 'ppy -100
-   'mx fmx 'my fmy 'mouse fmouse 'frame ffr}
+  (('b let b
+    cw random 'x into ch random 'y into cw random 'x1 into ch random 'y1 into
+    cw random 'x2 into ch random 'y2 into cw random 'x3 into ch random 'y3 into) each) 'boids edit
+  -100 'px into -100 'py into 0 'ptimer into -100 'ppx into -100 'ppy into
+  cw 'w into ch 'h into fmx 'mx into fmy 'my into
 ) 'fit let
 
--- State: record with the boids, the predator, the mouse and the canvas size
-{'vxs [] N (25 random 12 sub push) repeat 'vys [] N (25 random 12 sub push) repeat
- 'mouse {} 'none tag 'frame 0} 640 480 fit
+-- State: record with the boids, the predator, the mouse and the canvas size.
+-- A boid's trail is its last three places: x1 y1, x2 y2 and x3 y3.
+{'boids 0 N range (drop
+   {'sz 3 random 1 plus 'x 0 'y 0 'vx 25 random 12 sub 'vy 25 random 12 sub 'x1 0 'y1 0 'x2 0 'y2 0 'x3 0 'y3 0}) each
+ 'px 0 'py 0 'ptimer 0 'ppx 0 'ppy 0 'w 0 'h 0 'mx 0 'my 0 'mouse {} 'none tag 'frame 0} 640 480 fit
 
 (fit) 'resize on
 
@@ -39,94 +35,54 @@
   (drop mmx) 'mx edit (drop mmy) 'my edit {'x mmx 'y mmy} 'at tag 'mouse into
 ) 'mousemove on
 
--- Separation inner loop
+-- (model -- model).  Move every boid; each reads where the others were at the start of the tick.
 (
-  'ay let 'ax let 'yi let 'xi let 'xsv let 'ysv let 'i let 'j let
-  j N lt (
-    j i neq (
-      xi xsv j get must sub 'dx let
-      yi ysv j get must sub 'dy let
-      dx abs dy abs plus 'dist let
-      dist 25 lt dist 0 gt and (
-        ax dx plus ay dy plus
-      ) (ax ay) if
-      'ay2 let 'ax2 let
-      j 1 plus i ysv xsv xi yi ax2 ay2 sep-loop
-    ) (
-      j 1 plus i ysv xsv xi yi ax ay sep-loop
-    ) if
-  ) (ax ay) if
-) 'sep-loop let
-
--- Update one boid
-(
-  'i let 'st let
-  st 'xs at 'xsv let  st 'ys at 'ysv let
-  st 'vxs at 'vxsv let  st 'vys at 'vysv let
-  xsv i get must 'xi let  ysv i get must 'yi let
-  vxsv i get must 'vxi let  vysv i get must 'vyi let
-
-  -- Shift trail history
+  'st let
+  st 'mx at 'mxv let  st 'my at 'myv let  st 'w at 'w let  st 'h at 'h let
+  st 'px at 'pxv let  st 'py at 'pyv let  st 'ptimer at 'ptv let
+  st 'boids at ('b let [b 'x at b 'y at]) each 'places let
+  (0 (plus) fold N div) 'mean let
+  st 'boids at ('x at) each mean 'cx let   st 'boids at ('y at) each mean 'cy let
+  st 'boids at ('vx at) each mean 'avx let st 'boids at ('vy at) each mean 'avy let
   st
-  (i st 'p2xs at i get must set must) 'p3xs edit
-  (i st 'p2ys at i get must set must) 'p3ys edit
-  (i st 'p1xs at i get must set must) 'p2xs edit
-  (i st 'p1ys at i get must set must) 'p2ys edit
-  (i xi set must) 'p1xs edit
-  (i yi set must) 'p1ys edit
-  'st2 let
+  (('b let
+    b 'x at 'xi let  b 'y at 'yi let  b 'vx at 'vxi let  b 'vy at 'vyi let
 
-  -- Separation
-  0 i ysv xsv xi yi 0 0 sep-loop 'ay0 let 'ax0 let
+    -- Separation; a boid's own distance is 0
+    places {'ax 0 'ay 0} ('o let
+      xi o 0 at sub 'dx let  yi o 1 at sub 'dy let
+      dx abs dy abs plus 'dist let
+      dist 25 lt dist 0 gt and ((dx plus) 'ax edit (dy plus) 'ay edit) () if
+    ) fold 'sep let
 
-  -- Cohesion
-  xsv 0 (plus) fold N div 'cx let
-  ysv 0 (plus) fold N div 'cy let
-  ax0 cx xi sub 6 div plus 'ax1 let
-  ay0 cy yi sub 6 div plus 'ay1 let
+    -- Cohesion
+    sep 'ax at cx xi sub 6 div plus 'ax1 let
+    sep 'ay at cy yi sub 6 div plus 'ay1 let
 
-  -- Alignment
-  vxsv 0 (plus) fold N div 'avx let
-  vysv 0 (plus) fold N div 'avy let
-  ax1 avx vxi sub 3 div plus 'ax2 let
-  ay1 avy vyi sub 3 div plus 'ay2 let
+    -- Alignment
+    ax1 avx vxi sub 3 div plus 'ax2 let
+    ay1 avy vyi sub 3 div plus 'ay2 let
 
-  -- Mouse attraction with swirl
-  st2 'mx at 'mxv let  st2 'my at 'myv let
-  mxv xi sub 'mdx let  myv yi sub 'mdy let
-  ax2 mdx 16 div plus mdy neg 12 div plus 'ax3 let
-  ay2 mdy 16 div plus mdx 12 div plus 'ay3 let
+    -- Mouse attraction with swirl
+    mxv xi sub 'mdx let  myv yi sub 'mdy let
+    ax2 mdx 16 div plus mdy neg 12 div plus 'ax3 let
+    ay2 mdy 16 div plus mdx 12 div plus 'ay3 let
 
-  -- Flee predator
-  st2 'ptimer at 0 gt (
-    xi st2 'px at sub 'pdx let  yi st2 'py at sub 'pdy let
+    -- Flee predator
+    xi pxv sub 'pdx let  yi pyv sub 'pdy let
     pdx abs pdy abs plus 'pdist let
-    pdist 140 lt pdist 0 gt and (
+    ptv 0 gt pdist 140 lt and pdist 0 gt and (
       ax3 pdx sign 50 mul plus
       ay3 pdy sign 50 mul plus
     ) (ax3 ay3) if
-  ) (ax3 ay3) if
-  'ay4 let 'ax4 let
+    'ay4 let 'ax4 let
 
-  vxi ax4 3 div plus 15 mul 16 div 'vxi2 let
-  vyi ay4 3 div plus 15 mul 16 div 'vyi2 let
-  vxi2 -28 28 clamp 'vxi3 let
-  vyi2 -28 28 clamp 'vyi3 let
-  xi vxi3 4 div plus st 'w at wrap 'xi2 let
-  yi vyi3 4 div plus st 'h at wrap 'yi2 let
-
-  st2
-  (i xi2 set must) 'xs edit (i yi2 set must) 'ys edit
-  (i vxi3 set must) 'vxs edit (i vyi3 set must) 'vys edit
-) 'update-one-boid let
-
-(
-  'i let 'st let
-  i N lt (
-    st i update-one-boid
-    i 1 plus update-boids-loop
-  ) (st) if
-) 'update-boids-loop let
+    vxi ax4 3 div plus 15 mul 16 div -28 28 clamp 'vxn let
+    vyi ay4 3 div plus 15 mul 16 div -28 28 clamp 'vyn let
+    {'sz b 'sz at 'vx vxn 'vy vyn
+     'x xi vxn 4 div plus w wrap 'y yi vyn 4 div plus h wrap
+     'x1 xi 'y1 yi 'x2 b 'x1 at 'y2 b 'y1 at 'x3 b 'x2 at 'y3 b 'y2 at}) each) 'boids edit
+) 'update-boids let
 
 (
   'frame let 'st let
@@ -134,8 +90,8 @@
     st 'px at 'cpx let  st 'py at 'cpy let
 
     -- Compute velocity toward flock center
-    st 'xs at 0 (plus) fold N div cpx sub 6 div -8 8 clamp 'npvx let
-    st 'ys at 0 (plus) fold N div cpy sub 6 div -8 8 clamp 'npvy let
+    st 'boids at 0 ('b let b 'x at plus) fold N div cpx sub 6 div -8 8 clamp 'npvx let
+    st 'boids at 0 ('b let b 'y at plus) fold N div cpy sub 6 div -8 8 clamp 'npvy let
 
     st
     (drop cpx) 'ppx edit (drop cpy) 'ppy edit
@@ -165,7 +121,7 @@
   dup 'frame at 'fr let
 
   fr update-predator
-  0 update-boids-loop
+  update-boids
 ) 'tick on
 
 -- Draw diamond outline
@@ -184,35 +140,6 @@
   dr neg dr dx dy dc draw-diamond-cd
 ) 'draw-diamond let
 
--- Draw trail layers
-(
-  'st let 'i let
-  i N lt (
-    st 'p3xs at i get must st 'p3ys at i get must 1 pixel
-    i 1 plus st draw-trail3
-  ) () if
-) 'draw-trail3 let
-
-(
-  'st let 'i let
-  i N lt (
-    st 'p2xs at i get must 'tx let  st 'p2ys at i get must 'ty let
-    tx ty 1 pixel
-    szs i get must 2 gt (tx 1 plus ty 1 pixel) () if
-    i 1 plus st draw-trail2
-  ) () if
-) 'draw-trail2 let
-
-(
-  'st let 'i let
-  i N lt (
-    st 'p1xs at i get must 'tx let  st 'p1ys at i get must 'ty let
-    tx ty 2 pixel
-    szs i get must 1 gt (tx 1 plus ty 2 pixel) () if
-    i 1 plus st draw-trail1
-  ) () if
-) 'draw-trail1 let
-
 -- Draw boids
 (
   'bc let 'sdy let 'sdx let 'by let 'bx let 'sz let 'k let
@@ -223,29 +150,25 @@
 ) 'draw-boid-body let
 
 (
-  'st let 'i let
-  i N lt (
-    st 'vxs at i get must abs st 'vys at i get must abs plus 'spd let
-    spd 8 gt (3) (spd 3 gt (2) (1) if) if 'bc let
-    st 'vxs at i get must sign 'sdx let  st 'vys at i get must sign 'sdy let
-    szs i get must 'sz let
-    st 'xs at i get must 'bx let  st 'ys at i get must 'by let
+  'b let
+  b 'vx at 'vx let  b 'vy at 'vy let
+  vx abs vy abs plus 'spd let
+  spd 8 gt (3) (spd 3 gt (2) (1) if) if 'bc let
+  vx sign 'sdx let  vy sign 'sdy let
+  b 'sz at 'sz let  b 'x at 'bx let  b 'y at 'by let
 
-    -- Head pixel
-    bx by bc pixel
+  -- Head pixel
+  bx by bc pixel
 
-    -- Body line
-    1 sz bx by sdx sdy bc draw-boid-body
+  -- Body line
+  1 sz bx by sdx sdy bc draw-boid-body
 
-    -- Wing pixels for larger boids
-    sz 2 gt (
-      bx sdy sub by sdx plus bc pixel
-      bx sdy plus by sdx sub bc pixel
-    ) () if
-
-    i 1 plus st draw-boids
+  -- Wing pixels for larger boids
+  sz 2 gt (
+    bx sdy sub by sdx plus bc pixel
+    bx sdy plus by sdx sub bc pixel
   ) () if
-) 'draw-boids let
+) 'draw-boid let
 
 (
   drop
@@ -283,11 +206,13 @@
     st 'ppx at -100 neq (st 'ppx at st 'ppy at 1 pixel) () if
   ) () if
 
-  -- Trails
-  0 st draw-trail3
-  0 st draw-trail2
-  0 st draw-trail1
+  -- Trails, oldest first; a larger boid's newer ones are 2 wide
+  st 'boids at ('b let b 'x3 at b 'y3 at 1 pixel 0) each drop
+  st 'boids at ('b let b 'x2 at 'tx let b 'y2 at 'ty let
+    tx ty 1 pixel  b 'sz at 2 gt (tx 1 plus ty 1 pixel) () if 0) each drop
+  st 'boids at ('b let b 'x1 at 'tx let b 'y1 at 'ty let
+    tx ty 2 pixel  b 'sz at 1 gt (tx 1 plus ty 2 pixel) () if 0) each drop
 
   -- Boids
-  0 st draw-boids
+  st 'boids at (draw-boid 0) each drop
 ) show

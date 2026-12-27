@@ -24,11 +24,7 @@
 ) 'update-ways let
 
 -- Stack: [ways]. Iterate coin indices, mutating ways each time.
-0 (dup coins len lt) (
-  dup coins swap get must 'coin let
-  swap (coin update-ways) mutate swap
-  1 plus
-) while drop
+coins swap ('coin let (coin update-ways) mutate) fold
 
 -- Stack: [ways]. Read out index 200 then free.
 (200 get must) lend swap free print

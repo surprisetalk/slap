@@ -73,11 +73,7 @@
   m 'drawn at m 'frame at eq (
     0 clear
     m 'w at 'w let m 's at 's let m 'cells at 'cells let
-    0 (dup cells len lt) (
-      'i let
-      i 'cells nth must 1 eq (i w divmod 3 s draw-cell) () if
-      i inc
-    ) while drop
+    cells 0 ('c let 'i let c 1 eq (i w divmod 3 s draw-cell) () if i inc) fold drop
     m 'drawing at m 'mx at 0 ge and (m 'mx at m 'my at 2 s draw-cell) () if
   ) () if
 ) show

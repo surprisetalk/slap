@@ -22,7 +22,7 @@
 -- (machine bytes addr -- machine).  Write the bytes to memory from addr on.
 ('la let 'lbytes let
  la lbytes len plus 4096 gt ("chip8: the bytes to load pass the end of memory, address 4096" fail) () if
- (0 (dup lbytes len lt) ('k let la k plus k 'lbytes nth must set must k inc) while drop) 'mem edit) 'load-at let
+ (lbytes la la lbytes len plus range zip swap ('ba let ba 1 at ba 0 at set must) fold) 'mem edit) 'load-at let
 
 -- (machine value reg -- machine)
 ('r let 'e let (r e set must) 'v edit) 'to-v let

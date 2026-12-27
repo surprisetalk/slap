@@ -428,7 +428,7 @@
 
 ('bs let bs len 'n let
  n 65280 gt ("uxn: expected a ROM of at most 65280 bytes, got a longer one" fail) () if
- 0 (dup n lt) ('i let 256 i plus i 'bs nth must mwr i 1 plus) while drop) 'load-rom let
+ bs 256 n 256 plus range zip swap ('ba let ba 1 at ba 0 at mwr) fold) 'load-rom let
 
 -- ===== demo ROM: an 8x8 blob you steer with the arrow keys =====
 --

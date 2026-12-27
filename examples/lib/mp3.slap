@@ -160,20 +160,22 @@
  i3-x0 i3-x2 0.5 fmul fsub 'i3-a let i3-x1 0.86602540 fmul 'i3-m let
  [i3-a i3-m fplus  i3-x0 i3-x2 fplus  i3-a i3-m fsub]) 'm3-idct3 let
 
+-- m3-plus, m3-minus, m3-times: (a b -- c).  Two lists of floats, element by element.
+(zip (dup 0 at swap 1 at fplus) each) 'm3-plus let
+(zip (dup 0 at swap 1 at fsub) each) 'm3-minus let
+(zip (dup 0 at swap 1 at fmul) each) 'm3-times let
+
 -- m3-imd12: (t6 ov3 -- 9 floats).  One short sub-block: its 6 values and 3 saved values in; 6 samples and 3 saved values out.
 ('i2-o let 'i2-t let
  ('tx-i let tx-i 'i2-t nth must) 'i2-tx let
  0 i2-tx fneg  2 i2-tx 1 i2-tx fplus  4 i2-tx 3 i2-tx fplus m3-idct3 'i2-c let
  5 i2-tx  4 i2-tx 3 i2-tx fsub  2 i2-tx 1 i2-tx fsub m3-idct3 'i2-s0 let
  [i2-s0 0 at  i2-s0 1 at fneg  i2-s0 2 at] 'i2-s let
- 0 3 range ('i-i let
-   i-i 'i2-c nth must 3 i-i plus 'm3-twid3 nth must fmul i-i 'i2-s nth must i-i 'm3-twid3 nth must fmul fplus) each 'i2-sum let
- 0 3 range ('i-i let
-   i-i 'i2-o nth must 2 i-i sub 'm3-twid3 nth must fmul i-i 'i2-sum nth must 5 i-i sub 'm3-twid3 nth must fmul fsub) each
- 0 3 range ('i-i let
-   i-i 'i2-o nth must 5 i-i sub 'm3-twid3 nth must fmul i-i 'i2-sum nth must 2 i-i sub 'm3-twid3 nth must fmul fplus) each reverse cat
- 0 3 range ('i-i let
-   i-i 'i2-c nth must i-i 'm3-twid3 nth must fmul i-i 'i2-s nth must 3 i-i plus 'm3-twid3 nth must fmul fsub) each cat) 'm3-imd12 let
+ m3-twid3 3 take-n 'i2-lo let m3-twid3 3 drop-n 'i2-hi let
+ i2-c i2-hi m3-times i2-s i2-lo m3-times m3-plus 'i2-sum let
+ i2-o i2-lo reverse m3-times i2-sum i2-hi reverse m3-times m3-minus
+ i2-o i2-hi reverse m3-times i2-sum i2-lo reverse m3-times m3-plus reverse cat
+ i2-c i2-lo m3-times i2-s i2-hi m3-times m3-minus cat) 'm3-imd12 let
 
 -- m3-imds: (g ov -- out ov').  One short band: 18 spectrum values and 9 saved values in; 18 samples and 9 saved values out.
 ('is-o let 'is-g let
@@ -361,12 +363,11 @@
    po-bt 2 eq (po-g po-o m3-imds) (po-g po-o po-bt 3 eq (m3-win1) (m3-win0) if m3-imd36) if) if
    'po-no let 'po-ng let
    po-out po-ng cat po-on po-no cat po-b 1 plus) while drop 'po-ovn let 'po-xn let
- 0 576 range (dup 'po-xn nth must swap 'm3-sgn nth must fmul) each po-ovn) 'm3-post let
+ po-xn m3-sgn m3-times po-ovn) 'm3-post let
 
 -- m3-ms: (l r -- l' r').  Mid/side to left/right over the whole granule.
 ('ms-r let 'ms-l let
- 0 576 range (dup 'ms-l nth must swap 'ms-r nth must fplus) each
- 0 576 range (dup 'ms-l nth must swap 'ms-r nth must fsub) each) 'm3-ms let
+ ms-l ms-r m3-plus ms-l ms-r m3-minus) 'm3-ms let
 
 -- m3-stereo: (l r ist sfb nl ns mpeg1 tms msh -- l' r' ist').  Intensity stereo, and mid/side in the bands that are not intensity.
 -- sfb is the band widths ending in 0, nl and ns the long and short band counts, tms the header's MS bit, msh the right channel's scalefac_compress & 1.
@@ -376,7 +377,7 @@
  -- the highest band of each of the three windows that has a nonzero right value
  [-1 -1 -1] 0 0 (over st-n lt) ('st-o let 'st-i let
    st-i 'st-sfb nth must 'st-w let
-   0 st-w range (st-o plus 'st-r nth must dup 0.0 fgt swap 0.0 flt or) each 0 (or) fold
+   st-r st-o drop-n st-w take-n (dup 0.0 fgt swap 0.0 flt or) each 0 (or) fold
    (st-i 3 mod st-i set must) () if
    st-i 1 plus st-o st-w plus) while drop drop 'st-mx0 let
  st-nl 0 neq (st-mx0 0 at st-mx0 1 at max st-mx0 2 at max 'st-top let [st-top st-top st-top]) (st-mx0) if 'st-mx let
@@ -390,18 +391,17 @@
  st-tms 0 neq (1.41421356) (1.0) if 'st-s let
  [] [] 0 0 (over 'st-sfb nth must 0 neq) ('st-o let 'st-i let
    st-i 'st-sfb nth must 'st-w let
+   st-l st-o drop-n st-w take-n 'st-lw let st-r st-o drop-n st-w take-n 'st-rw let
    st-i 'st-ist nth must 'st-pos let
    st-i 3 mod 'st-mx nth must st-i lt st-pos st-maxpos lt and
    (st-m1 0 neq (st-pos 2 mul 'm3-pan nth must st-s fmul st-pos 2 mul 1 plus 'm3-pan nth must st-s fmul) (
      1.0 st-pos 1 plus 1 shr st-msh shl m3-ldexp 'st-kr let
      st-pos 1 band 1 eq (st-kr st-s fmul 1.0 st-s fmul) (1.0 st-s fmul st-kr st-s fmul) if) if 'st-b let 'st-a let
-    0 st-w range (st-o plus 'st-l nth must st-a fmul) each
-    0 st-w range (st-o plus 'st-l nth must st-b fmul) each)
+    st-lw (st-a fmul) each
+    st-lw (st-b fmul) each)
    (st-tms 0 neq (
-      0 st-w range (st-o plus dup 'st-l nth must swap 'st-r nth must fplus) each
-      0 st-w range (st-o plus dup 'st-l nth must swap 'st-r nth must fsub) each) (
-      0 st-w range (st-o plus 'st-l nth must) each
-      0 st-w range (st-o plus 'st-r nth must) each) if) if
+      st-lw st-rw m3-plus
+      st-lw st-rw m3-minus) (st-lw st-rw) if) if
    'st-nr let 'st-nl2 let 'st-ar let 'st-al let
    st-al st-nl2 cat st-ar st-nr cat st-i 1 plus st-o st-w plus) while 'st-o3 let drop 'st-rr let 'st-ll let
  st-ll st-l st-o3 drop-n cat st-rr st-r st-o3 drop-n cat st-ist) 'm3-stereo let
@@ -629,14 +629,14 @@
     drop drop 'sf-bp2 let 'sf-newn let 'sf-iscf0 let
     sf-iscf0 m3-zi cat 45 take-n 'sf-iscf1 let
     sf-ns 0 neq
-      (0 45 range ('j-j let j-j 'sf-iscf1 nth must j-j sf-nl ge j-j sf-nl sf-ns plus lt and
+      (sf-iscf1 0 45 range zip ('j-v let j-v 1 at 'j-j let j-v 0 at j-j sf-nl ge j-j sf-nl sf-ns plus lt and
          (j-j sf-nl sub 3 mod 'sf-sbg nth must 3 sf-sh sub shl plus 255 band) () if) each)
       (sf-pre 0 neq
-        (0 45 range ('j-j let j-j 'sf-iscf1 nth must j-j 11 ge j-j 21 lt and (j-j 11 sub 'm3-preamp nth must plus 255 band) () if) each)
+        (sf-iscf1 0 45 range zip ('j-v let j-v 1 at 'j-j let j-v 0 at j-j 11 ge j-j 21 lt and (j-j 11 sub 'm3-preamp nth must plus 255 band) () if) each)
         (sf-iscf1) if) if 'sf-iscf let
     fr-ms (2) (0) if 'sf-ms2 let
     2048.0 44 sf-gain 214 sub sf-ms2 sub sub m3-ldexp 'sf-g let
-    0 sf-nl sf-ns plus range ('j-j let sf-g j-j 'sf-iscf nth must sf-sh shl m3-ldexp) each m3-z576 45 take-n cat
+    sf-iscf sf-nl sf-ns plus take-n ('sf-v let sf-g sf-v sf-sh shl m3-ldexp) each m3-z576 45 take-n cat
     sf-newn sf-ist sf-newn len drop-n cat 39 take-n
     'sf-istr let 'sf-scfr let sf-bp2 sf-scfr sf-istr) 'fr-scf let
 

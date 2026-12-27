@@ -149,10 +149,10 @@ W H plus 'P let
   t STEPS div 1 plus need 'n let
   n scale 's let
   100 8 n mul plus 'lim let
-  0 W range ('old nth must) each TX s lines 'xs let 'cols let
-  W P range ('old nth must) each TY s lines 'ys let 'rows let
-  0 W range (dup 0 gt (1 sub 'cols nth must) (drop -1) if) each 'left let
-  0 W range (dup W 1 sub lt (1 plus 'cols nth must) (drop -1) if) each 'right let
+  old W take-n TX s lines 'xs let 'cols let
+  old P take-n W drop-n TY s lines 'ys let 'rows let
+  [-1] cols W 1 sub take-n cat 'left let
+  cols 1 drop-n -1 push 'right let
   ('cy let 'xs nth must cy lim escape shade) 'calc let
   ('cy let 'y let 'x let 'b let 'a let
     a b x y n agree (a b fplus 0.5 fmul GUESS fplus) (x cy calc) if) 'guess let

@@ -47,7 +47,7 @@ RAW 256 take-n 'WIDTHS let
   TEXT [] ('ch let
     ch glyph 'g let
     ch cell-width 'cw let
-    0 cw range ('col let g row 8 mul col plus get must 1 eq (INK) (BG) if) each
+    g row 8 mul drop-n cw take-n (1 eq (INK) (BG) if) each
     cat) fold
   say
   row) each drop
