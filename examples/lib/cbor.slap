@@ -45,7 +45,7 @@
 
   -- _cstr: (n i -- bytes).  The n bytes at i.  The caller checks that the input holds them.
   ('csi let 'csn let
-   csi csi csn plus range [] ('csk let csk _cc push) fold) '_cstr let
+   [] csi (dup csi csn plus lt) ('csk let csk _cc push csk 1 plus) while drop) '_cstr let
 
   -- _cv-at: (i depth -- cv st).  One value at i.  A list or map reads each element with _cv-at one level
   -- deeper; nesting past 256 is refused before it can exhaust the interpreter's recursion limit.

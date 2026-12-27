@@ -265,7 +265,7 @@
 
 -- _x-collect-text: (children -- text ok | none).  The children's text joined, or
 -- none if any child is an element.
-("" ok ({'text (ok) 'elem (drop none)} case 'xr let ('xa let xr (xa swap cat ok) then) then) fold) '_x-collect-text let
+("" ok ({'text ('xt let (xt cat ok) then) 'elem (drop drop none)} case) fold) '_x-collect-text let
 
 -- _xa-list: (elements dec -- values ok | msg no).  The first failing element
 -- wins, and its index is the count of elements decoded before it: "[1]...".

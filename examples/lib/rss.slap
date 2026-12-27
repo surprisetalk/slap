@@ -122,22 +122,22 @@
 ('href let "link" [{'name "href" 'value href} {'name "rel" 'value "alternate"}] [] xe-elem) '_atom-link-elem let
 
 -- _rss-make-item: (kids item -- kids' ok | msg no).  Adds <item>.
-('item let 'kids let
+('item let
   [] [{'name "title"       'markup item rss-item-title}
       {'name "link"        'markup item rss-item-link _rss-esc}
       {'name "description" 'markup item rss-item-summary}
       {'name "pubDate"     'markup item rss-item-published _rss-esc}
       {'name "guid"        'markup item rss-item-id _rss-esc}] _rss-kids
-  ('ik let kids "item" [] ik xe-elem push ok) then) '_rss-make-item let
+  {'ok ('ik let "item" [] ik xe-elem push ok) 'no (nip no)} case) '_rss-make-item let
 
 -- _atom-make-entry: (kids item -- kids' ok | msg no).  Adds <entry>.
-('item let 'kids let
+('item let
   [] item rss-item-link {'ok (_atom-link-elem push) 'no (drop)} case
   [{'name "title"     'markup item rss-item-title}
    {'name "summary"   'markup item rss-item-summary}
    {'name "published" 'markup item rss-item-published _rss-esc}
    {'name "id"        'markup item rss-item-id _rss-esc}] _rss-kids
-  ('ek let kids "entry" [] ek xe-elem push ok) then) '_atom-make-entry let
+  {'ok ('ek let "entry" [] ek xe-elem push ok) 'no (nip no)} case) '_atom-make-entry let
 
 -- _rss-make-channel: (feed -- channel-element ok | msg no).  RSS needs a channel link, so an
 -- absent one is written empty, which rss-parse reads back as none.

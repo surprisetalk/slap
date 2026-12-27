@@ -12,7 +12,7 @@
    rows (dup len w swap sub (0 push) repeat) each 'full let
    0 h range ('y let y 4 mod 'bit let y 4 div 'full nth must (bit shr 1 band) each) each flatten 'pixels let
    {'width w 'height h 'pixels pixels} ok)} case) 'gly-decode let
-(dup 'width at 'w let dup 'height at 'h let 'pixels at 'px let h 4 div 'nrows let 0 nrows range ('r let 0 w range ('c let 0 4 range 0 ('bit let r 4 mul bit plus w mul c plus 'px nth must bit shl bor) fold 63 plus) each r nrows 1 sub lt (10 push) () if) each flatten) 'gly-encode let
+(dup 'width at 'w let dup 'height at 'h let 'pixels at 'px let h 4 mod 0 neq ("gly: gly-encode: the height is not a multiple of 4; pad the image with blank rows" fail) () if h 4 div 'nrows let 0 nrows range ('r let 0 w range ('c let 0 4 range 0 ('bit let r 4 mul bit plus w mul c plus 'px nth must bit shl bor) fold 63 plus) each r nrows 1 sub lt (10 push) () if) each flatten) 'gly-encode let
 
 -- ===== tests =====
 [68 63] gly-decode must
