@@ -70,7 +70,7 @@
 --   * LOOP COUNTERS LIVE IN STATE CELLS, never on the stack, so that nested
 --     loops still see the machine at TOS
 --   * never `swap`, `dip` over, or `let`-bind the machine: each touches all
---     220191 cells, every instruction
+--     219935 cells, every instruction
 --
 -- `--check` catches most violations for free: `peek` demands a seq, so a stray
 -- value in the way is a type error rather than a silent wrong answer.
@@ -103,11 +103,10 @@
 66329  'DY1-I let
 66330  'SX-I let      -- scratch: sprite/fill inner loop
 66331  'SY-I let      -- scratch: sprite/fill outer loop
-66334  'CON-N-I let   -- console bytes buffered
-66335  'CON-B let     -- console line buffer (66335..66590)
-66591  'BG-B let      -- background layer 320x240 (66591..143390)
-143391 'FG-B let      -- foreground layer 320x240 (143391..220190)
-220191 'STATE-N let
+66334  'CON-OPEN-I let -- 1 while Console/write's last line has no LF
+66335  'BG-B let      -- background layer 320x240 (66335..143134)
+143135 'FG-B let      -- foreground layer 320x240 (143135..219934)
+219935 'STATE-N let
 
 320 'SCR-W let  240 'SCR-H let  76800 'SCR-N let
 
@@ -286,17 +285,6 @@
    SHADE-I i plus sh cell!
    i 1 plus) while drop) 'shades! let
 
--- ===== console: buffer a line, flush after its LF or when the buffer is full =====
-(CON-N-I cell 'n let
- [] 0 (dup n lt) ('i let (CON-B i plus cell) dip swap push i 1 plus) while drop
- 'cb let "/dev/stdout" cb write must drop
- CON-N-I 0 cell!) 'con-flush let
-
-('w let
- CON-N-I cell 256 eq (con-flush) () if
- CON-N-I cell 'n let  CON-B n plus w cell!  CON-N-I n 1 plus cell!
- w 10 eq (con-flush) () if) 'con-put let
-
 -- ===== device i/o =====
 
 -- Datetime (0xc0-0xca). Computed on read rather than mirrored into the device
@@ -333,7 +321,7 @@
  q 5 eq  ( RSP-I w cell! ) (
  -- a new palette changes every pixel
  q 7 gt q 14 lt and ( shades!  0 0 mark  SCR-W 1 sub SCR-H 1 sub mark ) (
- q 24 eq ( w con-put ) (
+ q 24 eq ( "/dev/stdout" [w] write must drop  CON-OPEN-I w 10 neq cell! ) (
  q 25 eq ( "/dev/stderr" [w] write must drop ) (
  q 46 eq ( w screen-pixel ) (
  q 47 eq ( w screen-sprite ) ( ) if) if) if) if) if) if) if) if) 'deo let
@@ -501,7 +489,7 @@
 -- Every case is a ROM: `[bytes] run` resets the machine, loads the bytes at
 -- 0x0100 and executes to BRK, so the DEO/DEI paths are exercised for real rather
 -- than through a back door. `reset` rather than a fresh `blank` because building
--- 220191 cells costs ~35ms and 120 of those would dominate `make test`. The two
+-- 219935 cells costs ~35ms and 120 of those would dominate `make test`. The two
 -- screen layers are the machine's last cells, so reset clears them with one
 -- take-n and one cat.
 
@@ -510,7 +498,7 @@
    WST-B i plus 0 cell!  RST-B i plus 0 cell!  DEV-B i plus 0 cell!
    256 i plus 0 cell!  8192 i plus 0 cell!
    i 1 plus) while drop
- WSP-I 0 cell!  RSP-I 0 cell!  HALT-I 0 cell!  KSP-I 0 cell!  CON-N-I 0 cell!
+ WSP-I 0 cell!  RSP-I 0 cell!  HALT-I 0 cell!  KSP-I 0 cell!  CON-OPEN-I 0 cell!
  DX0-I SCR-W cell!  DY0-I SCR-H cell!  DX1-I -1 cell!  DY1-I -1 cell!
  BG-B take-n LAYERS0 cat
  0 (dup 4 lt) ('i let SHADE-I i plus 0 cell! i 1 plus) while drop) 'reset let
@@ -693,7 +681,7 @@ isheadless args len 0 eq and (
 
   -- --- Console ---
   [128 104 128 24 23 128 105 128 24 23 128 10 128 24 23 0] run
-    CON-N-I cell 0 eq assert                                           -- LF flushed the buffer
+    CON-OPEN-I cell 0 eq assert                                        -- the LF ended the line
 
   -- --- Datetime ---
   -- Checked against `datetime` itself: what a ROM reads through DEI has to be
@@ -799,7 +787,7 @@ isheadless args len 0 gt and (
   ('n let n 0 eq ([] 48 push)
      ([] n (dup 0 gt) ('m let m 10 mod 48 plus push m 10 div) while drop reverse)
    if) 'dstr let
-  CON-N-I cell 0 gt (10 con-put) () if
+  CON-OPEN-I cell ("/dev/stdout" "\n" write must drop) () if
   "INS " INS-N dstr cat print
   8 dev2 'PR let  10 dev2 'PG let  12 dev2 'PB let
   "PAL " 0 (dup 4 lt) ('i let

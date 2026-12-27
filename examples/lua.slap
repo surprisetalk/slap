@@ -811,7 +811,7 @@ DPAL-B 16 plus 'TPAL-B let  TPAL-B 48 plus 'TSIDE-B let
 16777216 'PROTO-SPAN let   -- a closure's payload is id*PROTO-SPAN + its header's index in code
 
 -- The stack is `machine heap strs` from here on: heap is a dict of ints (globals,
--- and later tables), strs a dict of runtime strings keyed by their 4-byte number.
+-- and later tables), strs a dict of every string's bytes, keyed by its payload.
 ('ma let ((ma peek must) dip) dip rot) 'mget let
 ('mw let 'ma let ((ma mw set must) dip) dip) 'mset let
 ('n let [] n 24 shr 255 band push n 16 shr 255 band push n 8 shr 255 band push n 255 band push) '_ikey let

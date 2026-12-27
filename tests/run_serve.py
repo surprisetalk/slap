@@ -90,6 +90,7 @@ with tempfile.TemporaryDirectory() as d:
         r = get(b"/sub")
         check("subdir-no-slash", b'href="/sub/n.txt"' in r, repr(r[-160:]))
         check("subdir-slash", b'href="/sub/n.txt"' in get(b"/sub/"))
+        check("subdir-double-slash", b'href="/sub/n.txt"' in get(b"//sub"), "no link to another host")
         check("nested-file", get(b"/sub/n.txt").endswith(b"nested\n"))
 
         # ---- misses ----

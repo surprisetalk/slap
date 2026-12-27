@@ -251,7 +251,8 @@
 -- midi-events: (ints -- events).  Five ints an event, tick status channel a
 -- b, as the 10-byte events midi-decode gives: for events a program writes.
 (dup len 5 mod 0 eq () ("midi-events: expected a multiple of 5 ints (tick status channel a b an event), got " over len int-str cat fail) if
- 5 chunks "" ('mv-e let mv-e 0 get must mv-e 1 get must mv-e 2 get must mv-e 3 get must mv-e 4 get must md-put) fold) 'midi-events let
+ 'mv-l let 0 mv-l len 5 div range "" (5 mul 'mv-i let
+  mv-i 'mv-l nth must mv-i 1 plus 'mv-l nth must mv-i 2 plus 'mv-l nth must mv-i 3 plus 'mv-l nth must mv-i 4 plus 'mv-l nth must md-put) fold) 'midi-events let
 
 -- midi-stretch: ({'format 'division 'tracks} num den -- {'format 'division 'tracks}).
 -- Every tempo (FF 51) times num/den, rounded to nearest: num/den 3/2 makes the

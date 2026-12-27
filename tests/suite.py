@@ -822,13 +822,16 @@ def uxn_sdl():
             " tf 3 eq (RX0-I cell 'a let RY0-I cell 'b let RX1-I cell 'c let RY1-I cell 'd let [a b c d] print) () if",
             "[5 6 5 6]",
         ),
-        # the Screen vector counts down from 0x8000, past one tick's 60000 steps, then paints
+        # the Screen vector counts down from 0x8000, past one tick's 60000 steps, then paints. A key pressed
+        # meanwhile runs the Controller vector afterwards, which stores the key at address 0.
         (
             "slow",
-            "a0 01 07 80 20 37 00 a0 80 00 a0 00 01 39 26 1d 20 ff f7 22 " + paint,
-            "tf 8 eq (FG-B 1925 plus cell print) () if",
-            "1",
+            "a0 01 14 80 20 37 a0 01 0d 80 80 37 00 80 83 16 80 00 11 00 a0 80 00 a0 00 01 39 26 1d 20 ff f7 22 " + paint,
+            "tf 2 eq (65 type!) () if tf 5 eq (FG-B 1925 plus cell print 0 gm print) () if",
+            "1\n65",
         ),
+        # a line with no newline still shows
+        ("console", "80 68 80 18 17 80 69 80 18 17 00", "", "hi"),
     ]:
         rom_path = os.path.join(SCRATCH, f"uxn-{name}.rom")
         with open(rom_path, "wb") as f:

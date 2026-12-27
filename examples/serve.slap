@@ -97,7 +97,8 @@ args len 1 gt (args 1 get must) (".") if 'ROOT let
 -- Links are absolute, built from the directory's own path. Relative hrefs would
 -- resolve against /sub for a request to /sub and against /sub/ for /sub/, so
 -- half the links in a listing would be wrong depending on how it was reached.
-('ip let ip "/" ends-with (ip) (ip "/" cat) if 'base let
+-- A second leading slash would make each link name another host.
+((dup 2 take-n "//" eq) (1 drop-n) while dup "/" ends-with () ("/" cat) if 'base let
  ROOT base cat ls {
    'no (ROOT base cat base server-error)
    'ok ('entries let
