@@ -211,12 +211,6 @@ tr2 1 get must "/x" eq assert
 
 -- ===== connection =====
 
--- The client socket stays on the stack and is never `let`-bound. tcp-recv
--- consumes its socket and hands back a fresh box, so a name bound before the
--- read still refers to the box the read retired; closing that one leaks the
--- live socket, and the next tcp-accept then consumes the wrong box and the
--- server dies without printing anything. Every path below closes the socket it
--- was actually handed.
 (recv-http 'rq let
  rq len 0 eq (tcp-close) (
    rq req-complete not (

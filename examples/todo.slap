@@ -72,7 +72,7 @@ RAW "items" (ok) jd-list jd-field jd-run must 'ITEMS let
  {'obj ((dup 'key at "done" eq (flag 'bool tag 'value into) () if) each 'obj tag) '_ ()} case 'it let
  ITEMS i it set must) 'set-done let
 
-CMD "list" eq (ITEMS) (
+CMD "list" eq (REST len 0 eq not ("todo: list takes no argument" fail) () if ITEMS) (
 CMD "add" eq (
   REST len 0 eq ("todo: add needs some text -- try: add buy milk" fail) () if
   ITEMS [] {'key "text" 'value REST " " str-join 'str tag} push
@@ -89,14 +89,12 @@ CMD "rm" eq (
 
 -- A command writes the document back with only "items" changed, then lists
 -- what it wrote.
-CMD "list" eq (RAW) (
+CMD "list" eq (TEXTS DONES) (
   RAW (ok) jd-run must
   {'obj ((dup 'key at "items" eq (ITEMS2 'arr tag 'value into) () if) each 'obj tag) '_ ()} case
   je-value 'OUT let
   FILE OUT write {'ok (drop) 'no ('we let "todo: cannot write " we cat fail)} case
-  OUT) if 'RAW2 let
-RAW2 dec-texts jd-run must 'TEXTS2 let
-RAW2 dec-dones jd-run must 'DONES2 let
+  OUT dec-texts jd-run must OUT dec-dones jd-run must) if 'DONES2 let 'TEXTS2 let
 
 TEXTS2 len 0 eq (
   "todo: nothing to do -- try: add buy milk" say

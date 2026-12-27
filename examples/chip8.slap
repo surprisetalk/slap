@@ -185,6 +185,10 @@
 (PC-I peek must) 'rpc let                              -- read PC:       state rpc -> state pc
 ('ncy let ncy (cycle) repeat) 'run-n let               -- run count cycles
 
+-- tick-timers: (machine -- machine).  Both timers count down once and stop at 0.
+(dup DT-I get must 'dtv let dtv 0 gt (DT-I dtv 1 sub set must) () if
+ dup ST-I get must 'stv let stv 0 gt (ST-I stv 1 sub set must) () if) 'tick-timers let
+
 -- standard CHIP-8 font, 16 glyphs x 5 bytes, loaded at address 80
 [240 144 144 144 240  32 96 32 32 112  240 16 240 128 240  240 16 240 16 240
  144 144 240 16 16  240 128 240 16 240  240 128 240 144 240  240 16 32 64 64
@@ -283,11 +287,9 @@ isheadless (
   KEYMAP-C8 3 get must 12 eq assert
   KEYMAP-SDL 999 index-of none eq assert
 
-  -- timer decrement the tick handler performs (stops at 0, never underflows)
-  blank DT-I 2 sm ST-I 1 sm
-    dup DT-I get must 'dt0 let dt0 0 gt (DT-I dt0 1 sub set must) () if
-    dup ST-I get must 'st0 let st0 0 gt (ST-I st0 1 sub set must) () if
-    dup DT-I get must 1 eq assert ST-I get must 0 eq assert
+  -- the timers stop at 0
+  blank DT-I 2 sm ST-I 1 sm tick-timers tick-timers
+    dup DT-I get must 0 eq assert ST-I get must 0 eq assert
 
   -- the actual demo ROM: hold CHIP-8 key 5, run 6 cycles (wait/clear/font/x/y/draw),
   -- and confirm the '5' glyph landed at (28,14)

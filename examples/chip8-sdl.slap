@@ -24,10 +24,7 @@ STATE-N 'W-I let  STATE-N 1 plus 'H-I let
     'no (drop)
   } case) 'keyup on
 
-(drop
-  dup DT-I get must 'dtv let dtv 0 gt (DT-I dtv 1 sub set must) () if
-  dup ST-I get must 'stv let stv 0 gt (ST-I stv 1 sub set must) () if
-  10 run-n) 'tick on
+(drop tick-timers 10 run-n) 'tick on
 
 -- The 64x32 display fits the canvas at dw x dh. Pixel p fills the canvas span
 -- [o + p*d/N, o + (p+1)*d/N), so a scale that is not whole still fills.

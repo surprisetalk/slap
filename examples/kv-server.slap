@@ -8,7 +8,7 @@
 --
 --   SET k v...  -> OK        GET k -> VALUE v | NIL   DEL k -> OK
 --   KEYS        -> KEYS ...  SAVE  -> OK              PING  -> PONG
---   SHUTDOWN    -> BYE, then saves and exits 0
+--   SHUTDOWN    -> saves, then BYE and exits 0
 --
 -- Anything else answers ERR <why>. Keys are 1-64 printable non-space bytes;
 -- values may hold spaces but not tabs (the snapshot is one key TAB value LF
@@ -98,6 +98,7 @@ args len 1 gt (args 1 get must) ("kv.snap") if 'SNAP let
 -- handle-cmd: (store size line -- store size reply continue?).  Each branch leaves
 -- its reply and the store's new size.
 ('cl let 'sz let cl split-first 'line-rest let upper 'cmd let
+ ["PING" "KEYS" "SAVE" "SHUTDOWN"] (cmd eq) filter len 0 gt line-rest len 0 gt and ("ERR " cmd cat " takes no argument" cat sz) (
  cmd "PING" eq ("PONG" sz) (
  cmd "GET" eq (
    line-rest valid-key (line-rest of {'ok ('gv let "VALUE " gv cat) 'no (drop "NIL")} case) (bad-key) if sz) (
@@ -117,7 +118,7 @@ args len 1 gt (args 1 get must) ("kv.snap") if 'SNAP let
  cmd "SHUTDOWN" eq (save-snapshot {'ok (drop "BYE") 'no ('se let "ERR save failed: " se cat "; still running" cat)} case sz) (
  cmd len 0 eq ("ERR empty command; try PING" sz)
               ("ERR unknown command: " cmd cat "; try SET GET DEL KEYS SAVE PING SHUTDOWN" cat sz) if
- ) if) if) if) if) if) if) if
+ ) if) if) if) if) if) if) if) if
  -- only SHUTDOWN copies its reply: KEYS can answer with most of a megabyte
  swap cmd "SHUTDOWN" eq (dup "BYE" eq not) (1) if) 'handle-cmd let
 
@@ -173,6 +174,7 @@ dup 14 eq assert   -- a TAB hello world LF
 "SET sp a b c" handle-cmd 1 eq assert "OK" eq assert
 "GET sp" handle-cmd 1 eq assert "VALUE a b c" eq assert
 "" handle-cmd 1 eq assert "ERR empty command; try PING" eq assert
+"SHUTDOWN now" handle-cmd 1 eq assert "ERR SHUTDOWN takes no argument" eq assert
 "FLY" handle-cmd 1 eq assert 4 take-n "ERR " eq assert
 dup 13 eq assert   -- b x and sp "a b c": 4 and 9
 drop drop
