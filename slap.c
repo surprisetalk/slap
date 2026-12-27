@@ -3758,6 +3758,8 @@ static int shell(Token *table, int table_count, Token *combined, int prelude_n) 
                 for (int k = 0; k < shell_socks_n; k++) if (shell_socks[k] > 0) sock_close(shell_socks[k] - 1);
                 asp = 0; staged_n = 0; eval_depth = 0; user_loc = 0;
                 free(next); VCPY(stack, snap, sp0); sp = sp0; deep_copy_values(snap, stack, sp0);
+                /* Like the stack, the line's bindings are dropped unfreed: freeing one nested too deep dies. */
+                for (int k = binds0; k < global_frame->bind_count; k++) global_frame->bindings[k].tuples = global_frame->bindings[k].heap = 0;
                 frame_trim(global_frame, binds0);
 #ifdef SLAP_SDL
                 while (handler_count > handlers0) free(event_handlers[--handler_count].handler_body);
