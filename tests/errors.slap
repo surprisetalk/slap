@@ -345,7 +345,7 @@ nonexistent_word_xyz
 
 -- a body that pushes literals onto a nearly full operand stack
 -- EXPECT: stack overflow
-0 2097150 range (drop 'a) each ((1 2 3 4 5 6 7 8) drop) apply len nip drop
+0 'a tag 2097140 ('n tag) repeat ((1 2 3 4 5 6 7 8) drop) apply drop
 
 -- The same ceiling reached through `eval_run`'s per-literal check rather than
 -- through SPUSH. An inline `(...) apply` cannot reach it: the tuple literal is
@@ -354,13 +354,13 @@ nonexistent_word_xyz
 -- per-literal check is the only thing between its literals and the end of `stack`.
 -- Verified falsifiable: delete the check and this line succeeds.
 -- EXPECT: stack overflow
-(1 2 3 4 5 6 7 8 drop drop drop drop drop drop drop drop) 'many let 0 2097146 range (drop 'a) each many len nip drop
+(1 2 3 4 5 6 7 8 drop drop drop drop drop drop drop drop) 'many let 0 'a tag 2097143 ('n tag) repeat many drop
 
 -- Only the SPUSH check catches this one. The per-literal check covers a body's
 -- own literals, and a bound name is not a literal: `dispatch_word` SPUSHes the
--- whole binding, so two lookups of a one-million-slot list overrun the stack.
+-- whole binding, so two lookups of a one-million-slot value overrun the stack.
 -- EXPECT: stack overflow
-0 1048600 range (drop 'a) each 'big let big big len nip drop len nip drop
+0 'a tag 1048600 ('n tag) repeat 'big let big big drop drop
 
 -- ===== Type errors =====
 
@@ -907,8 +907,8 @@ x print 42 'x let
 -- EXPECT: 'at' needs its key written right before it
 'a 'k let {'a 1} k at
 
--- EXPECT: dup: stack overflow: this needs 1100001 more value slots, but only
-0 1100000 range (drop 'a) each dup
+-- EXPECT: dup: stack overflow: this needs 1100002 more value slots, but only
+0 'a tag 1100000 ('n tag) repeat dup
 
 -- EXPECT: 'sxy' takes dict "x" int insert "y" int insert "_" 'a var insert rec
 -- EXPECT: one record has 'y and the other has not.
@@ -1878,8 +1878,24 @@ dict len nip
 -- EXPECT: range: 0 to 4294967299 makes 4294967299 ints
 0 4294967299 range len nip print
 
--- EXPECT: boxes and dicts nest more than 512 deep
-0 'leaf tag 20000 (dict swap "k" swap insert 'node tag) repeat drop
+-- EXPECT: C stack exhausted while freeing a deeply nested value
+0 'leaf tag 100000 (dict swap "k" swap insert 'node tag) repeat drop
+
+-- EXPECT: C stack exhausted while copying a deeply nested value
+0 'leaf tag 100000 (dict swap "k" swap insert 'node tag) repeat dup
+
+-- EXPECT: C stack exhausted while copying a deeply nested value
+[] 'n tag 200000 ([] swap push 'n tag) repeat dup
+
+-- EXPECT: 'fs' is bound after the body on line
+-- a list, a dict and a tag hold a body as a name does
+('n let [(n plus) (n mul)] 'fs let fs) 'closures let
+
+-- EXPECT: 'fs' is bound after the body on line
+('n let dict "a" (n plus) insert 'fs let fs) 'closures let
+
+-- EXPECT: 'fs' is bound after the body on line
+('n let [{'f (n plus)} 'one tag] 'fs let fs) 'closures let
 
 -- EXPECT: float literal at line 1 is too small for 64 bits
 0.00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001 print

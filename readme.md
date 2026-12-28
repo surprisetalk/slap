@@ -283,7 +283,7 @@ Key-value maps keyed by symbols.
 
 `at` and `edit` never fail: the checker proves the record has the key, and refuses the program otherwise. A record's type names its keys and the type of each value, `dict "x" int insert "y" int insert rec`. A record has the keys its literal names: the literal runs its code where the program reaches it, so a value can come from a name or a computation. `into` replaces the value of a key the record has, and the new value may have another type; it never adds a key, so `{} 10 'x into` is refused. A word that reads `'k` from its input takes any record that has `'k`, so every caller must pass one. Records in one list, or left by the two branches of an `if`, have the same keys. The key is written as a literal right before `at`, `into` or `edit`; for keys that are data, use a dict.
 
-A write to a list in a record, as in `(1 i put must) 'cells edit`, costs one element at any size, as long as no name or other value still holds that list; if one does, the write copies the list first.
+A write to a list in a record, as in `(1 i put must) 'cells edit`, costs one element at any size: a list has one owner, so a write is always in place.
 
 ### dicts
 
@@ -403,7 +403,19 @@ A body's type is its stack effect: `(1 plus)` takes an int and leaves an int, an
 | socket | `0 tcp-listen must` | `socket` |
 | variable | | `'a var`, or `'a copy` when copyable |
 
-A list of ints or floats takes one place on the stack at any length, so `dup`, `let` and a lookup of its name cost the same for ten elements as for a million. Its elements take 8 bytes each, or one byte each while all are ints in 0-255, so a string is as large as its text. A list holds at most 1 GiB: `read` refuses a larger file. In a list of anything else, each element takes its own places on the stack, and a copy copies them all.
+A list takes one place on the stack at any length, so moving one costs the same for ten elements as for a million. An int or float takes 8 bytes, or one byte each while all are ints in 0-255, so a string is as large as its text. A list holds at most 1 GiB: `read` refuses a larger file.
+
+Two things copy a list: `dup` (and `over`, which dups the value below), and looking up a name. A copy is whole, with every string, list and dict in it. `get` copies the one element it reads. Everything else moves the list or writes it in place. So a name suits a small value, and a big list stays on the stack:
+
+```slap
+-- each lookup of 'xs copies the list, so this loop copies it 1000 times
+0 1000 range 'xs let
+0 0 (dup 1000 lt) ('i let xs i get must nip plus i 1 plus) while drop
+
+-- the list stays on the stack: get reads it in place, and nothing copies
+0 1000 range
+0 0 (dup 1000 lt) ('i let 'sum-so-far let i get must sum-so-far plus i 1 plus) while drop nip
+```
 
 A signature is a promise for every type it allows, so `'a var 'list tag` means "a list of whatever element type the caller picks": a body that leaves an int list must say `int 'list tag`.
 
@@ -652,39 +664,40 @@ Build with `make slap-sdl`. Opens a borderless window at the size of the screen,
 ```slap
 160 'W let  120 'H let  W H mul 'N let  4 'S let
 
-('g let
-  -- wrapped cell lookup; the grid stays let-bound,
-  -- so the words that read it live where 'g is bound
-  (H plus H mod W mul  swap W plus W mod  plus g swap get must nip) 'cell let
+(
+  -- the grid stays on the stack, since each lookup of a name would copy it.
+  -- tally: (grid n x y -- grid n).  Add the cell at (x, y), which wraps, to n.
+  ('y let 'x let 'n let
+    y H plus H mod W mul  x W plus W mod  plus get must n plus) 'tally let
   ('cy let 'cx let
-    cx 1 sub cy 1 sub cell
-    cx       cy 1 sub cell plus
-    cx 1 plus cy 1 sub cell plus
-    cx 1 sub cy       cell plus
-    cx 1 plus cy       cell plus
-    cx 1 sub cy 1 plus cell plus
-    cx       cy 1 plus cell plus
-    cx 1 plus cy 1 plus cell plus
+    0
+    cx 1 sub cy 1 sub tally
+    cx       cy 1 sub tally
+    cx 1 plus cy 1 sub tally
+    cx 1 sub cy       tally
+    cx 1 plus cy       tally
+    cx 1 sub cy 1 plus tally
+    cx       cy 1 plus tally
+    cx 1 plus cy 1 plus tally
   ) 'neighbors let
-  [] 0
+  [] swap 0
   (dup N lt) (
-    dup W divmod 'y let 'x let
-    x y neighbors 'n let
-    dup g swap get must nip 1 eq (n 2 eq n 3 eq or) (n 3 eq) if
-    (1) (0) if
-    swap (push) dip 1 plus
-  ) while drop
+    'i let
+    i W divmod neighbors 'n let
+    i get must 1 eq n 2 eq and  n 3 eq  or 'live let
+    (live push) dip i 1 plus
+  ) while drop drop
 ) 'step let
 
 [] N (2 random push) repeat
 
 (drop step) 'tick on
-('sg let 0 clear
+(0 clear
   0 (dup N lt) (
-    dup 'i let
-    sg i get must nip 1 eq (i W mod S mul  i W div S mul  S S 3 fill-rect) () if
-    1 plus
-  ) while drop
+    'i let
+    i get must 1 eq (i W mod S mul  i W div S mul  S S 3 fill-rect) () if
+    i 1 plus
+  ) while drop drop
 ) show
 ```
 
@@ -895,12 +908,13 @@ The build passes `-sGROWABLE_ARRAYBUFFERS=0`. With `ALLOW_MEMORY_GROWTH`, emscri
 
 ## design notes
 
-- Group borrowing (Valen, verdagon.dev/blog/valen-group-borrowing): decline. Example: `0 (dup xs len lt) (...) while` copies the bound list `xs` at each lookup when its elements are records, so the loop is O(n²); a reference that carries its path (`xs[]`) would copy nothing. Choice: keep value semantics, share the block of a list of numbers, and read an element of a list on the stack in place (`i get` leaves the list). Alternative: adopt it. It costs about 750 lines of checker and runtime (a reference kind, a write effect on every `TYPES` signature, references that survive the `memmove` of a run) and four new messages, for lists of records alone.
+- Group borrowing (Valen, verdagon.dev/blog/valen-group-borrowing): decline. Example: `0 (dup xs len lt) (...) while` copies the bound list `xs` at each lookup, so the loop is O(n²); a reference that carries its path (`xs[]`) would copy nothing. Choice: keep value semantics, and read a list on the stack in place (`i get` leaves the list). Alternative: adopt it. It costs about 750 lines of checker and runtime (a reference kind, a write effect on every `TYPES` signature, references that survive the `memmove` of a run) and four new messages.
 - Goose's array kinds (aardappel.github.io/goose): take neither an exact nor a least length; keep a read-only `view` in reserve. Example: `examples/uxn.slap` cuts its `BGL` and `FGL` layers out of its state with `drop-n` and `take-n`, each of which copies; `BG-B SCR-N view` would borrow it and copy nothing (today: `unknown word 'view'`). A view lives under the box rule (never bound, stored or duplicated), which does the job of Goose's slice root without lifetime inference. Choice: build nothing until a timing shows a cut dominates a frame; no example does today. Alternatives: an exact length `T[k]` costs arithmetic for `push`, `cat`, `take-n` and `drop-n`, and refuses two branches that leave lists of different lengths, and a least length costs a second kind of variable in the checker; a slice that can be bound costs a lifetime analysis the size of `ty_taint`.
-- `NOTE:` Goose's stable references ("growth preserves references"): decline. Example: `items.push(...)` in Goose returns a reference that a million later pushes leave valid; slap has no references, so a push has nothing to break, and `push` onto a list of numbers that no name or other value holds already grows its block in place. Alternative: references into a list. It costs the root and lifetime analysis that `view` avoids, for a bug that values cannot have.
+- `NOTE:` Goose's stable references ("growth preserves references"): decline. Example: `items.push(...)` in Goose returns a reference that a million later pushes leave valid; slap has no references, so a push has nothing to break, and `push` already grows a list's block in place. Alternative: references into a list. It costs the root and lifetime analysis that `view` avoids, for a bug that values cannot have.
 - `NOTE:` An int's type carries no range, so `'keys at vx 15 band get must nip` keeps its `must`. Most computed indexes in `examples/` come from file bytes, a token stream or a program counter, which no range describes; about one in nine comes from `band`, `mod` or a `range`. A list's type holds no length either (a `NOTE:` in slap.c says why). Alternatives: a range on each int type costs a rule for each arithmetic word and a second kind of bound to keep sound; Goose's index types (`u32 in nodes`) cost a type that names a binding. A loop that visits a list in order needs neither: use `each`, `fold` with the index as its accumulator, or `zip` for two lists.
 - Files compose by `cat`, and an unknown word names its library: `unknown word 'int-str': examples/lib/strings.slap defines it; cat that file before the file that uses it`. On the error path only, slap looks for `'int-str let` in `examples/lib/*.slap` under the working directory, about 30 lines at the unknown-word site; anywhere else the message stays as it is. Alternatives: bundles, a make rule per program that writes `bin/<app>.slap`, cost about 12 rules, an ignored directory, bundles gone stale after a library edit, and errors that point into the bundle; a registry with qualified calls (`strings.int-str`) costs a namespace in the lexer, checker and frames, an import form outside the file, and a rename of every call.
 - `NOTE:` `len` and `get` leave the list under what they read, so a read copies nothing but the element: `len 'n let 3 get must 'x let` reads a list twice with no `dup`. Alternative: reads that consume the list, with a checker rule that lends a bound list to a later `get`. It read a name as cheaply as the stack, but it hid which lookups copy.
+- `NOTE:` `dup` and a name copy, and nothing else does. Alternative: share a list's block, count its holders and copy on the first write to a shared one. A name is then as cheap as the stack, but whether a `put` copies a million elements depends on who else holds the list, which no line of the program shows. The cost of this choice: a program that reads a big list by name is slow until its list moves to the stack.
 - `play` takes any rate in its record, and SDL converts it. Alternative: 44.1 kHz only, as the first plan said. It costs a resampler in each decoder, or tracks at 48 kHz refused.
 - `calendar` is a primitive over libc's `timegm`, so the language core grows by one word and two feature macros (`_DEFAULT_SOURCE`, `_DARWIN_C_SOURCE`) for cal. It counts only the years 1900 to 9999, since macOS's `timegm` refuses earlier years. Alternative: Hinnant's `days_from_civil` written in slap, with no core change and any year. It costs date arithmetic written by hand, where `timegm` is the established routine.
 - The apps' font is two libraries: `ui.slap` measures and wraps text, and `ui-sdl.slap` draws it. `fill-rect` in ui.slap would stop its self-test and the apps' self-tests in the terminal build. Alternative: one library, with the self-tests run only in `./slap-sdl --headless`. It costs the self-tests on machines without SDL2.
@@ -926,9 +940,9 @@ With a TTY on stdin and no `--check`, `./slap` is a shell (`shell`): each line i
 
 - **Lexer** turns source into tokens. Each bracket token records the offset to its partner (`span`), so nothing scans for matches. String literals are UTF-8 bytes.
 - **Checker** (`infer_program`) runs over the prelude and the program before anything executes. A type is a term in one pool (`Ty`); a string literal's and `str`'s `K_LIST` carries `sym` = 1, which `ty_unify` ignores and messages print as `str` (any other int list prints `int 'list tag`); `ty_unify` binds variables with union-find, and a structural link waits until the whole chain unifies (`ty_links`). Kinds: values (`K_INT` to `K_TAG`), stacks (`K_SVAR`, `K_SNIL`, `K_SCONS`), rows (`K_RVAR`, `K_RNIL`, `K_REXT`) and labels (`K_LSYM`, a key or a tag). A record (`K_REC`) and a tagged type (`K_TAG`) each hold a row: a record's fields are its keys' value types, a tagged type's are its tags' payload types (`ty_row_tag` says which, for messages). A body is `K_FN`, from the stack it takes to the stack it leaves. A signature is `[ins] [outs] effect`: two lists of type values that the prelude's type words build (`int`, `'a var`, `T 'list tag`, `[ins] [outs] fn`, a dict of types with `rec` or `either`, `T 'l as`). `ty_list` reads them as postfix code without running them, and the runtime skips them. `TYPES` holds the primitives' types in the same notation, as `'name [ins] [outs]`; the prelude's words are inferred like the program's. Messages print types in the same notation (`ty_show`), each body type with its rest named, so a printed type pastes into a signature. Levels decide generalization: a word defined from a body written in place is generic, a value is not, so a body bound with `let` runs at one stack depth. A signature is rigid (`ty_rigid`), and a variable that would escape its scope is an error (`ty_occurs` returns 2). In a program's signature, a body type without `'s rest` runs on the rest of the list it sits in (`ty_fn_lists`, `inherit`); in `TYPES` it gets a fresh rest. Each recursive call gets a fresh stack rest, made at its word's level (`ty_rec`). `'ok` and `'no` are ordinary tags; a result is `dict "ok" 'a var insert "no" 'b var insert either`, closed. `case` takes only its clauses, and `ty_case` proves coverage at the case: the clause tags, each with a fresh payload, form a row that the value unifies with. Without a last `'_` clause the row is closed (`K_RNIL` tail), which refuses a tag with no clause and a clause for a tag the value never carries. With `'_` it is open, so a signature's rigid open row refuses a clause for a tag it does not name: the caller picks that payload. A tag's label holds its presence (`ty_presence`): `K_PRESENT` from `tag` and from the outputs of a signature or `TYPES`, a variable from a case clause or from their inputs (`ty_list`'s `in`), so an input takes a value whose cases closed a tag absent. A signature's input presence is rigid while its body is checked: a case that drops the tag is refused, and meeting `K_PRESENT` makes it `K_PRESENT`, in the signature too. A closed row makes a variable `K_ABSENT` rather than refuse it, so a case never forces its clause tags on a later case; an absent tag's payload is never unified, and `K_PRESENT` meeting `K_ABSENT` is refused. On a set closed at the case, a clause for a tag the set lacks, or a `'_` after a clause for every tag, is refused as dead. A type may contain itself only through a tag payload that holds no body: `ty_occurs` follows each path's crossings, and refuses an occurrence that crosses no `K_TAG` or crosses a `K_FN`. Walks over types tolerate cycles: `ty_unify_chain` treats a pair of tagged types met again inside itself as unified (`ty_tag_pairs`), `ty_copy` records a tagged type's copy before its parts and copies it only when `ty_reaches` finds what changes, and `ty_show` prints a type met again on its own path as a name bound with `as`. A type variable carries one bit, `copy` (`P_COPY`), which is ownership. `plus sub mul div lt sort` take ints and `fplus fsub fmul fdiv flt` take floats; each f-word runs its int word's primitive, since the runtime tells int from float by tag. Ownership: `TYPES` asks for it where a primitive drops or duplicates a value or a container holds one, and `let`, literals, `show` and the program's last stack ask for it too. No word ends a program early: a word that holds a box aside while it runs a caller's body cannot see an exit inside that body, so the box would leak. `show` exits when its window closes, so it asks copy of the whole stack. The stack below the bodies of `each`, `filter`, `fold`, `edit`, `mutate` and `lend` is sealed (`'r sealed` in `TYPES`; `edit`'s in `ty_range`). A pending forward declaration forbids running code in its scope (`ty_runs`), since that code may call it. A literal's code is checked as a body that starts on an empty stack (`ty_body` with `lit`), so the names it binds are its own; it runs where it is written, so it runs in the scopes around it too (`ty_runs_floor`).
-- **Records** are rows of fields, each a key and its value's type (`K_REXT`); a closed row (`K_RNIL`) has no other key. A record has the keys its literal names: `into` takes `{'k 'p | 'r}` and leaves `{'k 't | 'r}`, so it replaces a value, may change its type, and never adds a key; `at` and `edit` need `'k` too. `at`, `into` and `edit` read the symbol written right before them (forms in `ty_range`, not `TYPES` entries). Every symbol has the one type `K_SYM`; a symbol literal's name sits on its stack cell (`K_SCONS`) for `{...}` keys and `on`'s event. Cells with different names that meet clear it, unless a `{...}` literal has read one as a key: that cell refuses any other (`Ty.rigid`), so an `if`, a `case` or a list cannot join the body that left it with one that leaves another symbol. A word that takes a symbol leaves its cell's name alone (`ty_meet`), and a symbol that passes through `let` or a primitive has none. `at`, `into` and `edit` never fail at runtime, and the runtime does not look for a missing key or a short list. `edit` moves the part out while its body runs, so the block of a list in it has one holder and `put` writes it in place.
+- **Records** are rows of fields, each a key and its value's type (`K_REXT`); a closed row (`K_RNIL`) has no other key. A record has the keys its literal names: `into` takes `{'k 'p | 'r}` and leaves `{'k 't | 'r}`, so it replaces a value, may change its type, and never adds a key; `at` and `edit` need `'k` too. `at`, `into` and `edit` read the symbol written right before them (forms in `ty_range`, not `TYPES` entries). Every symbol has the one type `K_SYM`; a symbol literal's name sits on its stack cell (`K_SCONS`) for `{...}` keys and `on`'s event. Cells with different names that meet clear it, unless a `{...}` literal has read one as a key: that cell refuses any other (`Ty.rigid`), so an `if`, a `case` or a list cannot join the body that left it with one that leaves another symbol. A word that takes a symbol leaves its cell's name alone (`ty_meet`), and a symbol that passes through `let` or a primitive has none. `at`, `into` and `edit` never fail at runtime, and the runtime does not look for a missing key or a short list. `edit` moves the part out while its body runs and writes it in place.
 - **Evaluator**: `build_tuple` turns tokens into a tuple body; `eval_body` runs it. A body never changes once built, so `build_tuple` records its element starts once (`body_starts`) and the header's `flags` carry the index from bit 8 up; `eval_run` reads them there. A word resolves at build time to its primitive (`prim_fns`, indexed by symbol) or, for `X must`, to the fused variant (`prim_must_fns`). A prelude word whose body binds no name, holds no string, list or record literal, and calls only primitives and such words, is copied in place of its call (`inline_ok`, `inline_emit`), with the call's location; a copy that would end in a body is refused, since `let` then reads it as a word. Only a body that no program sees as a value inlines (`build_tuple`'s `run`): the top level, a word's body, literal code and the in-place forms below, each inside only such bodies; `eval` builds `{clauses} case` code with `run` 2, since `ty_case` allows only `'tag (body)` pairs there. A pushed body keeps its words, so `(inc) (1 plus) eq` is 0. The `run` rules name, as tokens, the primitives that run a body and drop it (`dip`, `pthen`, `if`, `while`, `case`). Other words look up a frame binding when they run: a binding is a word (`Binding.word`) when a body was written right before its `'name let`, and a lookup runs a word and pushes any other value. Under `--profile` primitives stay unresolved and nothing is inlined, so every word reaches `prof_dispatch`, except a fused `X must`, which runs directly and is charged to its caller. A `[...]` or `{...}` literal is a tuple flagged `VF_LIST` or `VF_REC`: each time `eval_run` reaches it, `lit_run` runs its code in the running frame and wraps what it left in a list or record header. `{...}` is always a record; only `{clauses} case` is built once, when the program is read. `{clauses} case`, `{(test) (branch) ...} if`, `(body) pthen`, `(body) dip`, `(then) (else) if` and `(pred) (body) while` written in place run from the body itself instead of copying their bodies to the stack and the aux stack; `.githooks/pre-push` times a 600 KB feed, which depends on it. These run in the running frame, never in the frame a body's header names: that is the frame it was built in. `dup`, `over` or a value's name right before `'k at` reads that part alone, with no copy of the whole (`VF_AT`).
-- **Lists of numbers** are one `Value` that points to a block (`Pack`) of bytes, ints or floats; an empty list has no block. Copies share the block and count it, and a word that writes calls `pack_room` first, which gives it a block of its own when the block is shared. Every other list is a run of `Value`s with its header last.
+- **Lists** are one `Value` that points to a block (`Pack`) of bytes, ints, floats or `Value`s, and each block has one owner. A block of `Value`s holds its elements end to end; `width` is their size when all have the same, so `get` finds one directly, and it is 0 when tagged elements differ in size, so finding one walks from the end. A string literal in a body is a `VAL_LIT`, whose block the program owns: running it pushes a copy. Copies, frees and comparisons of nested values recurse in C, and `c_stack_check` ends one nested too deep with an error.
 - **Frames** are lexical. Each run of a body that binds names (`VF_BINDS` on its tuple header, set by `build_tuple`) gets a frame from a pool whose parent is the frame the body was made in; top-level code binds straight into the global frame. A frame counts what keeps it (`refs`): its run, the tuples that close over it (`deep_copy_values`/`deep_free_values` count them, and a lookup's copy counts again) and its child frames. Tuples in its own bindings do not count, so a word's local words do not keep it. At zero it waits on a list, and one loop releases the bindings of every waiting frame, so a chain of closures frees without C recursion. Then the frame goes back to the pool. A run's frame that only the run holds (refs 1, no hash table) skips the waiting list: `frame_end_run` releases its bindings and pools it. A primitive's `POP_BODY` bodies, and `case`'s clause list, lose their reference when it returns (`staged`). `case` clauses run in the frame that runs `case`. Refcounts free no cycle, so the checker forbids the binding that would close one (`ty_taint`, `ty_no_body`, `P_NOFN`): once a body that makes a frame has pushed a body as a value (not an in-place if, while, dip, pthen or case body), a `let` in it may not bind a value that holds a body. A body bound before that point, or as a word, is fine; a generic word's variable bound there takes `P_NOFN`, so a caller that passes a body is refused. The top level's frame is never freed and is exempt. Each binding owns a heap block of its values. The hot lookup and bind paths are forced inline.
 
 ### Fallible operations

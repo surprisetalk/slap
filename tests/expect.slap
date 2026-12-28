@@ -1946,4 +1946,26 @@ dict "k" 1 insert dict "k" 2 insert eq not assert
 ({(dup 0 gt) (1 sub cond-down) ()} if) 'cond-down let 4000 cond-down 0 eq assert
 ({(1) (2) (3)} if) (  {(1) (2) (3)} if  ) eq assert
 
+-- ===== a list whose elements differ in size =====
+-- 'a holds one slot and 'b a record, so finding an element walks
+[1 'a tag {'x 2 'y 3} 'b tag 4 'a tag] 'mixed let
+mixed 1 get must {'x 2 'y 3} 'b tag eq assert drop
+mixed {'x 5 'y 6} 'b tag 0 put must 9 'a tag 1 put must
+  [{'x 5 'y 6} 'b tag 9 'a tag 4 'a tag] eq assert
+mixed reverse [4 'a tag {'x 2 'y 3} 'b tag 1 'a tag] eq assert
+mixed 1 drop-n [{'x 2 'y 3} 'b tag 4 'a tag] eq assert
+mixed 2 take-n mixed cat len 5 eq assert 4 get must 4 'a tag eq assert drop
+mixed pop must 4 'a tag eq assert 7 'a tag push 2 get must 7 'a tag eq assert drop
+mixed ({'a (0 gt) 'b (drop 0)} case) filter [1 'a tag 4 'a tag] eq assert
+mixed mixed zip 1 get must 'b at {'x 2 'y 3} 'b tag eq assert drop
+mixed {'x 2 'y 3} 'b tag index-of must 1 eq assert
+-- an emptied list takes a new element of any size
+[{'x 1 'y 2}] pop must drop {'x 3 'y 4} push [{'x 3 'y 4}] eq assert
+["ab"] pop must drop "c" push ["c"] eq assert
+-- a dup owns its elements: writing one leaves the other
+["ab" "cd"] dup 0 get must 101 push 0 put must ["abe" "cd"] eq assert ["ab" "cd"] eq assert
+-- a list owns the closures in it, and they outlive the word that made them
+('n let [(n plus) (n mul)]) 'closures let
+5 closures 0 get must nip 'plus-five let 2 plus-five apply 7 eq assert
+
 "All tests passed!" print

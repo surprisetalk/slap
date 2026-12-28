@@ -699,10 +699,10 @@ def shell():
         ("drop 0 100000 range 1 'n tag (drop 'c tag) fold", "TOO DEEP"),
         ("drop 1", "1"),
         # nor can a stack nested too deep to copy come back after a later line, so its line fails
-        ("0 'n tag 600 (dict \"k\" rot insert 'd tag) repeat", "1"),
-        ("0 'n tag 600 (dict \"k\" rot insert 'd tag) repeat 'z let 1 0 div", "1"),
+        ("0 'n tag 100000 (dict \"k\" rot insert 'd tag) repeat", "1"),
+        ("0 'n tag 100000 (dict \"k\" rot insert 'd tag) repeat 'z let 1 0 div", "1"),
         # a closure copies whatever it binds, so the line that drops it frees the deep value
-        ("0 'n tag 600 (dict \"k\" rot insert 'd tag) repeat ('d let (1)) apply", "1 (1)"),
+        ("0 'n tag 100000 (dict \"k\" rot insert 'd tag) repeat ('d let (1)) apply", "1 (1)"),
         ("drop", "1"),
         # a type nested too deep to check ends its line, and the next line is checked as any other
         ("(" + "'t tag " * 20 + ") 't1 let", "1"),
@@ -754,7 +754,7 @@ def shell():
         "<stdin>:16:",
         "-- ERROR <stdin> -",
         "C stack exhausted printing a deeply nested value",
-        "so this value cannot be copied",
+        "C stack exhausted while copying a deeply nested value",
     ]:
         if msg not in err:
             fails.append(f"stderr lacks {msg!r}")
@@ -1320,7 +1320,7 @@ def steps(slow):
             ),
             # the free has reached the string when it dies, so the error shows no stack
             "an error while freeing prints no freed value": (
-                """out=$(echo "{'a \\"hello\\" \\"world\\" cat 'b 0 'n tag 600 (dict \\"k\\" rot insert 'd tag) repeat} drop" | ./slap 2>&1); test $? -eq 1 && grep -qF 'cannot be freed' <<<"$out" && ! grep -qF 'stack (' <<<"$out\"""",
+                """out=$(echo "{'a \\"hello\\" \\"world\\" cat 'b 0 'n tag 100000 (dict \\"k\\" rot insert 'd tag) repeat} drop" | ./slap 2>&1); test $? -eq 1 && grep -qF 'while freeing' <<<"$out" && ! grep -qF 'stack (' <<<"$out\"""",
                 None,
             ),
             "a flag after the program's arguments is an argument": (
