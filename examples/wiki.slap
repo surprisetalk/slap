@@ -7,19 +7,19 @@
 -- Serves one blocking connection at a time, HTTP/1.0, connection-close.
 -- Needs strings.slap and parse.slap.
 
-args 0 get {'ok (parse-port must) 'no (drop 8080)} case 'PORT let
-args 1 get "examples/wiki-pages" default 'DIR let
+args 0 get nip {'ok (parse-port must) 'no (drop 8080)} case 'PORT let
+args 1 get nip "examples/wiki-pages" default 'DIR let
 12000 'REQ-CAP let
 
 -- ===== pure helpers =====
 
 ('wc let wc 65 ge wc 90 le and wc 97 ge wc 122 le and or wc 48 ge wc 57 le and or wc 95 eq or wc 45 eq or) 'word-char let
 
-('vs let vs len 1 ge vs len 64 le and vs (word-char) filter len vs len eq and) 'valid-name let
+('vs let vs len nip 1 ge vs len nip 64 le and vs (word-char) filter len nip vs len nip eq and) 'valid-name let
 -- page-name: (name -- int).  /index is the page list, so no page has that name.
 ('pn let pn valid-name pn "index" eq not and) 'page-name let
 
-('pfx let 'ss let ss pfx len take-n pfx eq) 'starts-with let
+('pfx let 'ss let ss pfx len nip take-n pfx eq) 'starts-with let
 
 
 
@@ -43,13 +43,13 @@ args 1 get "examples/wiki-pages" default 'DIR let
 
 -- percent-decoding for form bodies; '+' is space, malformed '%' copied literally
 ([] swap
- (dup len 0 gt) (
-   dup 0 get must 'uc let
+ (len 0 gt) (
+   0 get must 'uc let
    uc 43 eq (
      1 drop-n swap 32 push swap
    ) (
      uc 37 eq (
-       dup len 3 ge (dup 1 get must 'h1 let dup 2 get must 'h2 let
+       len 3 ge (1 get must 'h1 let 2 get must 'h2 let
          h1 is-hex h2 is-hex and (
            3 drop-n swap h1 hex-val 16 mul h2 hex-val plus push swap
          ) (1 drop-n swap uc push swap) if
@@ -61,7 +61,7 @@ args 1 get "examples/wiki-pages" default 'DIR let
 
 -- turn [PageName] into links (input already escaped, so no stray tags)
 ([] swap
- (dup len 0 gt) (
+ (len 0 gt) (
    dup "[" str-find {
      'no (drop 'r1 let 'a1 let a1 r1 cat [])
      'ok ('p1 let 'r2 let 'a2 let
@@ -101,7 +101,7 @@ args 1 get "examples/wiki-pages" default 'DIR let
 -- permissions. The log gets msg; the client gets what failed and the reason,
 -- since where DIR lives is the server's own business.
 ('sw let 'sp let 'sm let sm log
- 500 ctype "<p>" sw cat ": " cat sm sp len 2 plus drop-n esc cat ".</p>" cat "Server Error" swap layout) 'server-error let
+ 500 ctype "<p>" sw cat ": " cat sm sp len nip 2 plus drop-n esc cat ".</p>" cat "Server Error" swap layout) 'server-error let
 
 -- page-missing: (msg name -- int).  1 when the page's read failed with msg because
 -- the page does not exist. With the pages directory gone, no page is missing: the
@@ -133,7 +133,7 @@ args 1 get "examples/wiki-pages" default 'DIR let
 
 (DIR ls {
    'ok ((".txt" ends-with) filter
-        ('sfn let sfn sfn len 4 sub take-n) each
+        ('sfn let sfn sfn len nip 4 sub take-n) each
         (page-name) filter
         [] ('ip let "<li><a href='/" ip cat "'>" cat ip cat "</a></li>" cat cat) fold 'lis let
         200 ctype "<ul>" lis cat "</ul>" cat "index" swap layout)
@@ -149,7 +149,7 @@ args 1 get "examples/wiki-pages" default 'DIR let
    'ok ('che let cr che take-n lower crlf "content-length:" cat str-find {
      'no (drop 0 ok)
      'ok ('clp let cr clp 17 plus drop-n dup crlf str-find {'ok (take-n) 'no (drop)} case ok parse-spaces parse-int {
-       'ok ((dup 32 eq swap 9 eq or not) filter len 0 gt 'junk let dup 0 lt junk or (drop "bad Content-Length header" no) (ok) if)
+       'ok ((dup 32 eq swap 9 eq or not) filter len nip 0 gt 'junk let dup 0 lt junk or (drop "bad Content-Length header" no) (ok) if)
        'no (drop drop "bad Content-Length header" no)
      } case)
    } case)
@@ -157,7 +157,7 @@ args 1 get "examples/wiki-pages" default 'DIR let
 
 ('rr let rr crlf crlf cat str-find {
    'no (drop 0)
-   'ok ('hp let rr len hp 4 plus sub rr content-length 0 default ge)
+   'ok ('hp let rr len nip hp 4 plus sub rr content-length 0 default ge)
  } case) 'req-complete let
 
 ('pq let pq crlf crlf cat str-find {
@@ -165,12 +165,12 @@ args 1 get "examples/wiki-pages" default 'DIR let
    'ok ('phe let
         pq phe take-n 'phead let
         phead crlf str-find {'ok ('plp let phead plp take-n) 'no (drop phead)} case
-        " " str-split 'pparts let pparts len 2 lt ("bad request: malformed request line" no) (
+        " " str-split 'pparts let pparts len nip 2 lt ("bad request: malformed request line" no) (
           pq content-length {
             'no (no)
             'ok ('pcl let {
-                 'method pparts 0 get must
-                 'path pparts 1 get must dup "?" str-find {'ok (take-n) 'no (drop)} case
+                 'method pparts 0 get must nip
+                 'path pparts 1 get must nip dup "?" str-find {'ok (take-n) 'no (drop)} case
                  'body pq phe 4 plus drop-n pcl take-n} ok)
           } case) if)
  } case) 'parse-request let
@@ -181,7 +181,7 @@ args 1 get "examples/wiki-pages" default 'DIR let
 ('rbody let 'rextra let 'rcode let
  "HTTP/1.0 " {(rcode 200 eq) ("200 OK") (rcode 303 eq) ("303 See Other") (rcode 404 eq) ("404 Not Found") (rcode 405 eq) ("405 Method Not Allowed") (rcode 413 eq) ("413 Content Too Large") (rcode 400 eq) ("400 Bad Request") (rcode 500 eq) ("500 Internal Server Error") ("wiki: no status line for code " rcode int-str cat fail)} if cat crlf cat
  rextra cat
- "Content-Length: " cat rbody len int-str cat crlf cat
+ "Content-Length: " cat rbody len nip int-str cat crlf cat
  "Connection: close" cat crlf cat crlf cat
  rbody cat
  tcp-send {'ok (drop) 'no ('sd let "send failed: " sd cat log)} case) 'respond let
@@ -195,7 +195,7 @@ args 1 get "examples/wiki-pages" default 'DIR let
    (rp "/edit/" starts-with) (
      rp 6 drop-n 'ren let ren page-name (ren edit-page) (bad-name) if
    )
-   (rp "/" starts-with rp len 1 gt and) (
+   (rp "/" starts-with rp len nip 1 gt and) (
      rp 1 drop-n 'rgn let rgn valid-name (rgn view-page) (bad-name) if
    ) (bad-name)} if
  ) (
@@ -203,7 +203,7 @@ args 1 get "examples/wiki-pages" default 'DIR let
      rp 6 drop-n 'rpn let rpn page-name (
        rb "content=" starts-with (
          rb 8 drop-n url-decode (13 neq) filter 'rcontent let
-         rcontent len 2000 le (
+         rcontent len nip 2000 le (
            rpn page-path rcontent write {
              'ok (drop 303
                   ctype "Location: /" cat rpn cat crlf cat
@@ -216,9 +216,9 @@ args 1 get "examples/wiki-pages" default 'DIR let
  ) if) 'route let
 
 (recv-http 'rq let
- rq len 0 eq (tcp-close) (
+ rq len nip 0 eq (tcp-close) (
    rq req-complete not (
-     rq len REQ-CAP ge
+     rq len nip REQ-CAP ge
        (413 ctype "<p>Request too large: 12000 byte cap.</p>" "Too Large" swap layout respond tcp-close)
        (tcp-close) if
    ) (

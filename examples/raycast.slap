@@ -80,7 +80,7 @@ cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat
 
  -- DDA tests the cell it steps *into*, so it never looks at the one it starts
  -- in. A player clipped into a wall would otherwise see straight through it.
- mx0 my0 off-map (1) (MAP my0 MW mul mx0 plus get must 1 eq) if 'inside let
+ mx0 my0 off-map (1) (MAP my0 MW mul mx0 plus get must nip 1 eq) if 'inside let
 
  mx0 my0 sdx0 sdy0 0 0
  (dup 0 eq) (
@@ -91,7 +91,7 @@ cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat
    stepx (sdx ddx fplus) (sdx) if 'nsdx let
    stepx (sdy) (sdy ddy fplus) if 'nsdy let
    stepx (0) (1) if 'nside let
-   nmx nmy off-map (2) (MAP nmy MW mul nmx plus get must 1 eq (1) (0) if) if 'nhit let
+   nmx nmy off-map (2) (MAP nmy MW mul nmx plus get must nip 1 eq (1) (0) if) if 'nhit let
    nmx nmy nsdx nsdy nside nhit
  ) while
  'hitv let 'sidev let 'sdyv let 'sdxv let drop drop
@@ -108,11 +108,11 @@ cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat
 isheadless (
 
   -- the map parsed into the grid it looks like
-  MAP len MW MH mul eq assert
-  MAP 0 get must 1 eq assert                       -- top-left is wall
-  MAP 1 MW mul 1 plus get must 0 eq assert         -- (1,1) is open
-  MAP 3 MW mul 4 plus get must 1 eq assert         -- the 2x2 block at (4,3)
-  MAP 6 MW mul 10 plus get must 1 eq assert        -- the pillar at (10,6)
+  MAP len nip MW MH mul eq assert
+  MAP 0 get must nip 1 eq assert                       -- top-left is wall
+  MAP 1 MW mul 1 plus get must nip 0 eq assert         -- (1,1) is open
+  MAP 3 MW mul 4 plus get must nip 1 eq assert         -- the 2x2 block at (4,3)
+  MAP 6 MW mul 10 plus get must nip 1 eq assert        -- the pillar at (10,6)
 
   -- Hand-computed distances from (1.5, 1.5). Row 1 is "#..............#", so
   -- east hits the wall cell at x=15 (its near face is x=15.0) and west hits the

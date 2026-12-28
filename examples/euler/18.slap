@@ -22,7 +22,7 @@ box
 -- upd-tri: box left-idx right-idx cur-idx -> box
 (
   'ci let 'ri let 'li let
-  ('t let t li get must t ri get must max t ci get must plus 'v let t v ci put must) mutate
+  ('t let t li get must nip t ri get must nip max t ci get must nip plus 'v let t v ci put must) mutate
 ) 'upd-tri let
 
 -- DP: bottom-up. stack: box r
@@ -49,4 +49,4 @@ box
 while
 drop
 
-(0 get must) lend swap free print
+(0 get must nip) lend swap free print

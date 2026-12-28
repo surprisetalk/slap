@@ -2,19 +2,19 @@
 
 (8 chunks 'rows let rows ((1 band) each bits-byte) each rows ((1 shr 1 band) each bits-byte) each cat) 'chr-encode let
 -- chr-decode: (bytes -- pixels ok | msg no)
-('data let data len 16 eq not ("chr: a tile is exactly 16 bytes" no) (
+('data let data len nip 16 eq not ("chr: a tile is exactly 16 bytes" no) (
   data 8 take-n (byte-bits) each flatten data 8 drop-n (byte-bits) each flatten zip (dup 'a at swap 'b at 1 shl bor) each ok) if) 'chr-decode let
 
 -- ===== tests =====
 [255 0 0 0 0 0 0 0  255 0 0 0 0 0 0 0] chr-decode must
-  dup len 64 eq assert
-  dup 0 get must 3 eq assert
-  dup 8 get must 0 eq assert
+  len 64 eq assert
+  0 get must 3 eq assert
+  8 get must 0 eq assert
   chr-encode [255 0 0 0 0 0 0 0  255 0 0 0 0 0 0 0] eq assert
 [255 0 0 0 0 0 0 0  0 0 0 0 0 0 0 0] chr-decode must
-  dup 0 get must 1 eq assert
+  0 get must 1 eq assert
   chr-encode [255 0 0 0 0 0 0 0  0 0 0 0 0 0 0 0] eq assert
 [0 0 0 0 0 0 0 0  255 0 0 0 0 0 0 0] chr-decode must
-  dup 0 get must 2 eq assert
+  0 get must 2 eq assert
   chr-encode [0 0 0 0 0 0 0 0  255 0 0 0 0 0 0 0] eq assert
 [1 2 3] chr-decode {'ok (drop "") 'no ()} case "chr: a tile is exactly 16 bytes" eq assert

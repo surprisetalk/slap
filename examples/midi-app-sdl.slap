@@ -11,8 +11,8 @@
 -- NAME.mid; the status line shows the WAV or why there is none. A bounce
 -- blocks the window until it ends. Closing the window quits.
 
-args len 1 lt args len 3 gt or ("midi: usage: ./slap-sdl STATE.cbor [FILE.mid [FONT.sf2]]" fail) () if
-args 0 get must 'STATE let
+args len nip 1 lt args len nip 3 gt or ("midi: usage: ./slap-sdl STATE.cbor [FILE.mid [FONT.sf2]]" fail) () if
+args 0 get must nip 'STATE let
 
 -- A missing state file is a first run. A path inside a plain file counts as
 -- missing too; the save at startup then stops the app.
@@ -20,9 +20,9 @@ STATE read {
   'ok (state-decode {'ok () 'no ("midi: " STATE cat ": " cat swap cat ". Fix or delete it." cat fail)} case)
   'no ('rd-err let rd-err STATE is-missing ({'mid "" 'font ""}) ("midi: " rd-err cat fail) if)
 } case 'STATE0 let
-args 1 get STATE0 'mid at default 'MID let
-args 2 get STATE0 'font at default 'SF2 let
-MID len 0 eq ("midi: no file named, and " STATE cat " names none opened before. Usage: ./slap-sdl STATE.cbor [FILE.mid [FONT.sf2]]" cat fail) () if
+args 1 get nip STATE0 'mid at default 'MID let
+args 2 get nip STATE0 'font at default 'SF2 let
+MID len nip 0 eq ("midi: no file named, and " STATE cat " names none opened before. Usage: ./slap-sdl STATE.cbor [FILE.mid [FONT.sf2]]" cat fail) () if
 STATE {'mid MID 'font SF2} state-encode write {'ok (drop) 'no ("midi: " swap cat fail)} case
 
 -- A file that does not load shows its message in place of channels.
@@ -43,6 +43,6 @@ MODEL0
 ('kk let 'km let km kk 98 eq (dup 'mid at over 'font at bounce-status 'status into) () if) 'keydown on
 ('tf let 'tm let
  [tm midi-view] 'tv let
- tv tm 'shown at eq (tm) (tv 0 get must draw tm tv 'shown into) if) 'tick on
+ tv tm 'shown at eq (tm) (tv 0 get must nip draw tm tv 'shown into) if) 'tick on
 
 (drop) show

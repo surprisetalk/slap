@@ -6,12 +6,12 @@
 
 (
   'dfs-n let
-  p5 dfs-n 10 mod get must
-  p5 dfs-n 10 div 10 mod get must plus
-  p5 dfs-n 100 div 10 mod get must plus
-  p5 dfs-n 1000 div 10 mod get must plus
-  p5 dfs-n 10000 div 10 mod get must plus
-  p5 dfs-n 100000 div 10 mod get must plus
+  p5 dfs-n 10 mod get must nip
+  p5 dfs-n 10 div 10 mod get must nip plus
+  p5 dfs-n 100 div 10 mod get must nip plus
+  p5 dfs-n 1000 div 10 mod get must nip plus
+  p5 dfs-n 10000 div 10 mod get must nip plus
+  p5 dfs-n 100000 div 10 mod get must nip plus
 ) 'digit-fifth-sum let
 
 -- stack: total n

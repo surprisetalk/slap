@@ -3,14 +3,14 @@
 --
 --   cat examples/chip8.slap examples/chip8-sdl.slap | ./slap-sdl game.ch8
 
-args 0 get {'ok (read must) 'no (drop DEMO-ROM)} case 'ROM let
+args 0 get nip {'ok (read must) 'no (drop DEMO-ROM)} case 'ROM let
 
 {'w 0 'h 0 'chip blank FONT 80 load-at ROM 512 load-at}
 
 ('h let 'w let w 'w into h 'h into) 'resize on
 
 ('held let KEYMAP-SDL swap index-of {
-  'ok ('kix let ((held KEYMAP-C8 kix get must put must) 'keys edit) 'chip edit)
+  'ok ('kix let ((held KEYMAP-C8 kix get must nip put must) 'keys edit) 'chip edit)
   'no (drop)
 } case) 'set-key let
 (1 set-key) 'keydown on
@@ -25,7 +25,7 @@ args 0 get {'ok (read must) 'no (drop DEMO-ROM)} case 'ROM let
  cw 32 mul ch 64 mul le (cw  cw 32 mul 64 div) (ch 64 mul 32 div  ch) if 'dh let 'dw let
  cw dw sub 2 div 'ox let  ch dh sub 2 div 'oy let
  0 clear
- 0 (dup 2048 lt) ('pxi let chip 'disp at pxi get must 1 eq (
+ 0 (dup 2048 lt) ('pxi let chip 'disp at pxi get must nip 1 eq (
      pxi 64 mod 'px let  pxi 64 div 'py let
      ox px dw mul 64 div plus 'xa let
      oy py dh mul 32 div plus 'ya let

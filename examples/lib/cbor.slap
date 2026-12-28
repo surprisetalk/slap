@@ -23,9 +23,9 @@
 
 -- _cbor-parse: (bytes -- cv ok | msg no).  The helpers live inside it, so each reads the input it binds as '_cin.
 ('_cin let
-  _cin len '_cn let
+  _cin len nip '_cn let
   -- _cc: (i -- c).  The byte at i, or -1 past the end.
-  (_cin swap get {'ok () 'no (drop -1)} case) '_cc let
+  (_cin swap get nip {'ok () 'no (drop -1)} case) '_cc let
 
   -- _cpos: (msg i -- msg').  Appends " at byte i".  _cat: (msg i -- msg').  Also appends the byte found there.
   (int-str " at byte " swap cat cat) '_cpos let
@@ -131,13 +131,13 @@
 
 -- cd-list: (dec -- dec').  The first failing item wins, and its index is the count of items decoded before it.
 ('d let ({'list (
-   [] ok ('x let (x d apply {'ok (push ok) 'no ('m let len int-str "[" swap cat "]" cat m cat no)} case) then) fold)
+   [] ok ('x let (x d apply {'ok (push ok) 'no ('m let len nip int-str "[" swap cat "]" cat m cat no)} case) then) fold)
    '_ ("list" _cwant nip)} case)) 'cd-list let
 
 -- cd-field: (key dec -- dec').
 ('d let 'k let ({'map ('es let
    es ('key at) each k index-of
-   {'ok ('i let es i get must 'value at d apply {'ok (ok) 'no ("." k cat swap cat no)} case)
+   {'ok ('i let es i get must nip 'value at d apply {'ok (ok) 'no ("." k cat swap cat no)} case)
        'no (drop ": missing field \"" k cat "\"" cat no)} case)
    '_ ("map" _cwant nip)} case)) 'cd-field let
 
@@ -155,7 +155,7 @@
 -- cd-maybe: (dec -- dec').  value ok ok, or none ok when the field dec reads is missing.
 -- Every other failure passes through: a field that is there but malformed fails.  It tells
 -- them apart by the prefix ": missing field \"", so a cd-fail text that starts so also reads as absent.
-('d let (d apply {'ok (ok ok) 'no ('m let ": missing field \"" dup len m swap take-n eq (none ok) (m no) if)} case)) 'cd-maybe let
+('d let (d apply {'ok (ok ok) 'no ('m let ": missing field \"" len m swap take-n eq (none ok) (m no) if)} case)) 'cd-maybe let
 
 ('v let (drop v ok)) 'cd-succeed let
 ('m let (drop ": " m cat no)) 'cd-fail let
@@ -187,22 +187,22 @@
 -- ce-str: (s -- bytes).  A text string; text that is not UTF-8 is a bug in the program that built it,
 -- since the decoder refuses it.  ce-bytes: (bs -- bytes).  A byte string.
 ('s let s utf8-check {'ok (drop) 'no ('cso let "cbor: ce-str: text is not UTF-8 at byte " cso int-str cat "; tag bytes that are not text 'bytes" cat fail)} case
-  3 s len _ce-head s cat) 'ce-str let
-('s let 2 s len _ce-head s cat) 'ce-bytes let
+  3 s len nip _ce-head s cat) 'ce-str let
+('s let 2 s len nip _ce-head s cat) 'ce-bytes let
 
 -- ce-bool: (0|1 -- bytes).  ce-null: ( -- bytes).
 ('b let b 0 eq ([244]) (b 1 eq ([245]) ("cbor: ce-bool: expected 0 or 1, got " b int-str cat fail) if) if) 'ce-bool let
 ([246]) 'ce-null let
 
 -- ce-list: (list-of-byte-fragments -- bytes)
-('cits let cits 4 cits len _ce-head (cat) fold) 'ce-list let
+('cits let cits 4 cits len nip _ce-head (cat) fold) 'ce-list let
 
 -- ce-map: (list-of-{'name key-str 'value value-fragment} -- bytes)
 -- A repeated key dies, since cd-run refuses it.
 ('cpairs let
   cpairs dict ('cq let cq 'name at 'cqk let
     cqk of {'ok (drop "cbor: ce-map: duplicate key \"" cqk cat "\"; the decoder refuses it" cat fail) 'no (drop)} case cqk 0 insert) fold drop
-  cpairs 5 cpairs len _ce-head ('kv let kv 'name at ce-str cat kv 'value at cat) fold) 'ce-map let
+  cpairs 5 cpairs len nip _ce-head ('kv let kv 'name at ce-str cat kv 'value at cat) fold) 'ce-map let
 
 -- ce-value: (cv -- bytes).  Any decoded value, so cd-value then ce-value reads back what it wrote.
 ('cv let cv {
@@ -221,7 +221,7 @@
 
 -- _hx: (hex -- bytes).  Lowercase hex digits.
 ('hc let hc 58 lt (hc 48 sub) (hc 87 sub) if) '_hxd let
-('hs let hs len 2 div 0 swap range [] ('hk let hk 2 mul 'hj let hs hj get must _hxd 16 mul hs hj 1 plus get must _hxd plus push) fold) '_hx let
+('hs let hs len nip 2 div 0 swap range [] ('hk let hk 2 mul 'hj let hs hj get must nip _hxd 16 mul hs hj 1 plus get must nip _hxd plus push) fold) '_hx let
 
 -- cerr: (result -- msg).  The error, or "" on success.
 ({'ok (drop "") 'no ()} case) 'cerr let
@@ -370,7 +370,7 @@
 "01" _hx cd-int (1 plus) cd-map cd-run 2 ok eq assert
 "a0" _hx "a" cd-int cd-field cd-maybe cd-run none ok eq assert
 "a161616161" _hx "a" cd-int cd-field cd-maybe cd-run cerr "$.a: expected int, got string" eq assert
-([] cd-str (len) cd-map push cd-int push cd-one-of) 'cbor-len-or-int let
+([] cd-str (len nip) cd-map push cd-int push cd-one-of) 'cbor-len-or-int let
 "01" _hx cbor-len-or-int cd-run 1 ok eq assert
 "6161" _hx cbor-len-or-int cd-run 1 ok eq assert
 "f5" _hx cbor-len-or-int cd-run cerr "$: oneOf: [0] : expected string, got bool; [1] : expected int, got bool" eq assert

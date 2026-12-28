@@ -2,8 +2,8 @@
 --   cat examples/lib/strings.slap examples/utils/head.slap | ./slap FILE
 1 "FILE" arg-count
 0 arg-bytes 'in let
-in len 'n let
+in len nip 'n let
 -- Count newlines until the tenth, or until the end.
-0 0 (over 10 lt over n lt and) (dup in swap get must 10 eq (swap 1 plus swap) () if 1 plus) while
+0 0 (over 10 lt over n lt and) (dup in swap get must nip 10 eq (swap 1 plus swap) () if 1 plus) while
 'end let drop
 in end take-n stdout-write

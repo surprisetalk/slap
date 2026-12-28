@@ -23,8 +23,8 @@
 -- list-swap: list i j -> list  (swap elements at i and j)
 (
   'lsw-j let 'lsw-i let 'lsw-l let
-  lsw-l lsw-i get must 'lsw-tmp let
-  lsw-l lsw-l lsw-j get must lsw-i put must lsw-tmp lsw-j put must
+  lsw-l lsw-i get must nip 'lsw-tmp let
+  lsw-l lsw-l lsw-j get must nip lsw-i put must lsw-tmp lsw-j put must
 ) 'list-swap let
 
 -- prev-perm-apply: perm i -> new-perm
@@ -32,8 +32,8 @@
 (
   'pa-i let 'pa-perm let
   -- Find rightmost j > i where perm[j] < perm[i]
-  pa-perm len 1 sub
-  (pa-perm over get must pa-perm pa-i get must ge) (1 sub) while
+  pa-perm len nip 1 sub
+  (pa-perm over get must nip pa-perm pa-i get must nip ge) (1 sub) while
   'pa-j let
   -- Swap i and j, then reverse suffix after i
   pa-perm pa-i pa-j list-swap 'pa-s let
@@ -42,13 +42,13 @@
 
 (
   'dc-perm let 'dc-i let
-  dc-i 0 ge (dc-perm dc-i get must dc-perm dc-i 1 plus get must le) (0) if
+  dc-i 0 ge (dc-perm dc-i get must nip dc-perm dc-i 1 plus get must nip le) (0) if
 ) 'descent-check let
 
 (
   'pp-perm let
   -- Find rightmost i where perm[i] > perm[i+1]
-  pp-perm len 2 sub
+  pp-perm len nip 2 sub
   (dup pp-perm descent-check) (1 sub) while
   dup 0 lt (
     drop pp-perm 0

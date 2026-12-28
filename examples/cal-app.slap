@@ -80,14 +80,14 @@
 
 -- backspace: (str -- str).  Drop the last UTF-8 character: its continuation
 -- bytes (0x80-0xBF), then its lead byte.
-((dup len 0 gt (dup pop must nip 'bk-c let bk-c 128 ge bk-c 192 lt and) (0) if) (pop must drop) while
- dup len 0 gt (pop must drop) () if) 'backspace let
+((len 0 gt (dup pop must nip 'bk-c let bk-c 128 ge bk-c 192 lt and) (0) if) (pop must drop) while
+ len 0 gt (pop must drop) () if) 'backspace let
 
 -- cal-key: (m keycode datetime -- m).  While typing, enter adds the event if
 -- it has text, backspace deletes a character, and escape drops the event.
 ('ky-t let 'ky-k let 'ky-m let ky-m 'mode at {
   'typing ('ky-dr let ky-m
-    {(ky-k 13 eq) (ky-dr len 0 gt (dup 'events at {'y ky-m 'y at 'm ky-m 'm at 'd ky-m 'd at 'text ky-dr} push 'events into) () if
+    {(ky-k 13 eq) (ky-dr len nip 0 gt (dup 'events at {'y ky-m 'y at 'm ky-m 'm at 'd ky-m 'd at 'text ky-dr} push 'events into) () if
       0 'grid tag 'mode into)
     (ky-k 27 eq) (0 'grid tag 'mode into)
     (ky-k 8 eq) (ky-dr backspace 'typing tag 'mode into) ()} if)
@@ -110,16 +110,16 @@
 isheadless (
   -- October 2026 starts on a Thursday and has 31 days
   2026 9 cal-cells 'ts-oct let
-  ts-oct len 42 eq assert
+  ts-oct len nip 42 eq assert
   ts-oct 4 take-n [0 0 0 0] eq assert
-  ts-oct 4 get must 1 eq assert
-  ts-oct 34 get must 31 eq assert
-  ts-oct 35 get must 0 eq assert
+  ts-oct 4 get must nip 1 eq assert
+  ts-oct 34 get must nip 31 eq assert
+  ts-oct 35 get must nip 0 eq assert
   -- February 2024 has 29 days and starts on a Thursday
   2024 1 cal-cells 'ts-feb let
-  ts-feb 32 get must 29 eq assert ts-feb 33 get must 0 eq assert
+  ts-feb 32 get must nip 29 eq assert ts-feb 33 get must nip 0 eq assert
   -- a month that starts on Sunday fills the first cell
-  2026 1 cal-cells 0 get must 1 eq assert
+  2026 1 cal-cells 0 get must nip 1 eq assert
   2026 9 31 calendar 'ts-dt let
   ts-dt [] cal-model 'ts-m let
   -- l past the month's end goes to the next month; h before its start goes back
@@ -158,7 +158,7 @@ isheadless (
   ts-e2 108 ts-dt cal-key ts-dt cal-view 'items at [] eq assert
   -- x deletes the chosen day's last event, and only on that day
   ts-e2 120 ts-dt cal-key 'events at ('text at) each ["Lunch w/ Al"] eq assert
-  ts-e2 108 ts-dt cal-key 120 ts-dt cal-key 'events at len 2 eq assert
+  ts-e2 108 ts-dt cal-key 120 ts-dt cal-key 'events at len nip 2 eq assert
   ts-m 120 ts-dt cal-key 'events at [] eq assert
   "aé" backspace "a" eq assert "" backspace "" eq assert [128 128] backspace [] eq assert
   -- the events file round-trips, months 1-12 inside it

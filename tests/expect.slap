@@ -1,7 +1,7 @@
 -- Slap Integration Tests
 -- Each section exercises a feature; assert halts on failure
 -- Run as `./slap hello world <scratch-file>`; see tests/suite.py.
-args 2 get must 'fs-path let
+args 2 get must nip 'fs-path let
 
 -- ===== Integer Arithmetic =====
 2 3 plus 5 eq assert
@@ -77,32 +77,32 @@ answer 42 eq assert
 
 -- ===== Lists: creation =====
 [] [] eq assert
-[0 1 2] len 3 eq assert
+[0 1 2] len nip 3 eq assert
 
 -- ===== Lists: push / pop =====
 [] 10 push 20 push [10 20] eq assert
 [10 20 30] pop must 30 eq assert [10 20] eq assert
 
 -- ===== Lists: get / put =====
-[10 20 30] 1 get must 20 eq assert
+[10 20 30] 1 get must nip 20 eq assert
 [10 20 30] 99 1 put must [10 99 30] eq assert
 
--- ===== Lists: peek (get without the consume) =====
-[10 20 30] 1 peek must 20 eq assert [10 20 30] eq assert
-[10 20 30] 0 peek must 10 eq assert 2 peek must 30 eq assert drop  -- chains, no dup
-[10 20 30] 99 peek none eq assert [10 20 30] eq assert             -- OOB is 'no, list stays
-[10 20 30] -1 peek none eq assert drop
-[] 0 peek none eq assert [] eq assert
-[[1 2] [3 4]] 1 peek must [3 4] eq assert [[1 2] [3 4]] eq assert  -- multi-slot elem, O(n) path
-"hello" 1 peek must 101 eq assert drop
-[1 2 3] 0 peek -1 default 1 eq assert drop                         -- either plumbing
-[0 0 0] 1 peek must 0 eq assert 7 1 put must 1 peek must 7 eq assert drop
-[1 2 3] box (1 get must) lend 2 eq assert () lend [1 2 3] eq assert free  -- no snapshot alias
--- peek deep-copies, so the extracted dict is independent of the one the list holds
-dict "k" 1 insert [] swap push 0 peek must dict-keys len 1 eq assert drop drop
+-- ===== Lists: get leaves the list =====
+[10 20 30] 1 get must 20 eq assert [10 20 30] eq assert
+[10 20 30] 0 get must 10 eq assert 2 get must 30 eq assert drop  -- chains, no dup
+[10 20 30] 99 get none eq assert [10 20 30] eq assert             -- OOB is 'no, list stays
+[10 20 30] -1 get none eq assert drop
+[] 0 get none eq assert [] eq assert
+[[1 2] [3 4]] 1 get must [3 4] eq assert [[1 2] [3 4]] eq assert  -- multi-slot elem, O(n) path
+"hello" 1 get must 101 eq assert drop
+[1 2 3] 0 get -1 default 1 eq assert drop                         -- either plumbing
+[0 0 0] 1 get must 0 eq assert 7 1 put must 1 get must 7 eq assert drop
+[1 2 3] box (1 get must nip) lend 2 eq assert () lend [1 2 3] eq assert free  -- no snapshot alias
+-- get deep-copies, so the extracted dict is independent of the one the list holds
+dict "k" 1 insert [] swap push 0 get must dict-keys len nip 1 eq assert drop drop
 
 -- ===== Lists: len =====
-[1 2 3] len 3 eq assert
+[1 2 3] len nip 3 eq assert
 
 -- ===== Lists: cat =====
 [1 2] [3 4] cat [1 2 3 4] eq assert
@@ -117,26 +117,26 @@ dict "k" 1 insert [] swap push 0 peek must dict-keys len 1 eq assert drop drop
 [1 2 3 4 5] 99 take-n [1 2 3 4 5] eq assert   -- clamps rather than panicking
 -- multi-slot elements: the slice is a contiguous run, so the header's slot
 -- count has to be recomputed from the element boundaries, not from the length
-[(1 2) (3 4) (5 6)] 1 drop-n 0 get must (3 4) eq assert
-[(1 2) (3 4) (5 6)] 2 take-n 1 get must (3 4) eq assert
-["ab" "cd" "ef"] 1 drop-n 0 get must "cd" eq assert
+[(1 2) (3 4) (5 6)] 1 drop-n 0 get must nip (3 4) eq assert
+[(1 2) (3 4) (5 6)] 2 take-n 1 get must nip (3 4) eq assert
+["ab" "cd" "ef"] 1 drop-n 0 get must nip "cd" eq assert
 -- slices past 16384 slots
-[] 20000 (1 push) repeat 1 drop-n len 19999 eq assert
-[] 20000 (1 push) repeat 20000 take-n len 20000 eq assert
-[] 20000 (1 push) repeat 19000 drop-n 0 get must 1 eq assert
+[] 20000 (1 push) repeat 1 drop-n len nip 19999 eq assert
+[] 20000 (1 push) repeat 20000 take-n len nip 20000 eq assert
+[] 20000 (1 push) repeat 19000 drop-n 0 get must nip 1 eq assert
 
 -- ===== Lists: binding and lending 300000-element values =====
-[] 300000 (1 push) repeat 'vla1 let vla1 0 get must 1 eq assert
-[] 300000 (1 push) repeat 'vla2 let vla2 299999 get must 1 eq assert
-[] 300000 (7 push) repeat box ('snap let snap 0 get must) lend swap free 7 eq assert
+[] 300000 (1 push) repeat 'vla1 let vla1 0 get must nip 1 eq assert
+[] 300000 (1 push) repeat 'vla2 let vla2 299999 get must nip 1 eq assert
+[] 300000 (7 push) repeat box ('snap let snap 0 get must nip) lend swap free 7 eq assert
 
 -- ===== Frames: each recursion level keeps its own binding =====
 -- Each level hands down a shorter list and reads its own after the recursive
 -- call returns; reading sbl before recursing would prove nothing.
 ('sbn let 'sbl let
    sbn 0 gt
-     (sbl 1 drop-n  sbn 1 sub sb-rec drop  sbl len)
-     (sbl len)
+     (sbl 1 drop-n  sbn 1 sub sb-rec drop  sbl len nip)
+     (sbl len nip)
    if) 'sb-rec let
 0 20000 range 8 sb-rec 20000 eq assert
 
@@ -149,7 +149,7 @@ dict "k" 1 insert [] swap push 0 peek must dict-keys len 1 eq assert drop drop
 -- ===== List Higher-Order: filter =====
 [1 2 3 4 5] (2 mod 1 eq) filter [1 3 5] eq assert
 -- a kept dict keeps its entries
-[] dict "k" 7 insert push (drop 1) filter 0 get must "k" of must 7 eq assert drop
+[] dict "k" 7 insert push (drop 1) filter 0 get must nip "k" of must 7 eq assert drop
 
 -- ===== List Higher-Order: fold =====
 [1 2 3] 0 (plus) fold 6 eq assert
@@ -161,8 +161,8 @@ dict "k" 1 insert [] swap push 0 peek must dict-keys len 1 eq assert drop drop
 [10 20 30] 20 index-of must 1 eq assert
 
 -- ===== Strings =====
-"hello" len 5 eq assert
-"hello" 0 get must 104 eq assert
+"hello" len nip 5 eq assert
+"hello" 0 get must nip 104 eq assert
 "ab" "cd" cat "abcd" eq assert
 
 -- ===== Tuples =====
@@ -208,9 +208,9 @@ dict "k" 1 insert [] swap push 0 peek must dict-keys len 1 eq assert drop drop
 -- a body taken out of a list keeps its effect
 {'b 1} [({'a 1})] first apply 'a at 1 eq assert 'b at 1 eq assert
 -- each over a list push built
-[] {'b 1} push (dup drop) each 0 get must 'b at 1 eq assert
+[] {'b 1} push (dup drop) each 0 get must nip 'b at 1 eq assert
 -- get reads a bound list's elements, keys and all
-[{'a 1} {'a 2}] 'nl let nl 1 get must 'a at 2 eq assert
+[{'a 1} {'a 2}] 'nl let nl 1 get must nip 'a at 2 eq assert
 -- default never runs its fallback: a body there is the value
 (1) ok (1 0 div) default apply 1 eq assert
 -- a word that thens its input takes 'ok and 'no values
@@ -252,12 +252,12 @@ pi 4.0 flt assert
 0 neg 0 eq assert
 
 -- empty collections
-[] len 0 eq assert
+[] len nip 0 eq assert
 
 -- single element list
 [42] first 42 eq assert
 [42] last 42 eq assert
-[42] len 1 eq assert
+[42] len nip 1 eq assert
 
 -- nested if
 5 dup 3 lt (drop 0) (dup 10 lt (drop 1) (drop 2) if) if 1 eq assert
@@ -266,11 +266,11 @@ pi 4.0 flt assert
 ((1 2 plus)) apply apply 3 eq assert
 
 -- string as list of chars
-"a" 0 get must 97 eq assert
-"" len 0 eq assert
+"a" 0 get must nip 97 eq assert
+"" len nip 0 eq assert
 
 -- range edge cases
-0 0 range len 0 eq assert
+0 0 range len nip 0 eq assert
 5 6 range [5] eq assert
 
 -- map on empty list
@@ -286,8 +286,8 @@ pi 4.0 flt assert
 [42] sum 42 eq assert
 
 -- list of lists
-[[1 2] [3 4]] 0 get must [1 2] eq assert
-[[1 2] [3 4]] 1 get must [3 4] eq assert
+[[1 2] [3 4]] 0 get must nip [1 2] eq assert
+[[1 2] [3 4]] 1 get must nip [3 4] eq assert
 
 -- reverse
 [1 2 3] reverse [3 2 1] eq assert
@@ -301,7 +301,7 @@ pi 4.0 flt assert
 
 -- box with list
 [1 2 3] box
-  (0 get must) lend 1 eq assert
+  (0 get must nip) lend 1 eq assert
   ((2 mul) each) mutate
   () lend [2 4 6] eq assert
 free
@@ -424,7 +424,7 @@ outer 15 eq assert
 [[[1 2] [3 4]] [[5 6]]] flatten [[1 2] [3 4] [5 6]] eq assert
 
 -- a literal reads its key from a body's output, and other words may still take that symbol
-[('kk)] 0 get must 'kk-f let {kk-f apply 1} 'kk-r let
+[('kk)] 0 get must nip 'kk-f let {kk-f apply 1} 'kk-r let
 kk-f apply drop  kk-f apply 'z eq 0 eq assert  kk-f apply 2 nip 2 eq assert  kk-f apply 'z 2 (eq) dip drop 0 eq assert
 kk-f apply 5 'x tag {'x (swap)} case 'kk eq assert 5 eq assert
 kk-r 'kk at 1 eq assert
@@ -640,12 +640,12 @@ fs-path read must [42] eq assert
 1000000000000000.0 float-str "1e+15" eq assert
 
 -- ===== Filesystem: ls =====
-"." ls must len 0 lt not assert
+"." ls must len nip 0 lt not assert
 
 -- ===== Audio: render-midi =====
 -- a midi record: 480 ticks a quarter note, each event written as five ints, tick status channel
 -- a b, and stored as midi.slap stores it: 10 bytes, tick (4) status channel a (3) b
-(5 chunks "" ('me let me 0 get must me 1 get must me 2 get must me 3 get must me 4 get must 'mb let 'ma let 'mc let 'ms let 'mt let
+(5 chunks "" ('me let me 0 get must nip me 1 get must nip me 2 get must nip me 3 get must nip me 4 get must nip 'mb let 'ma let 'mc let 'ms let 'mt let
   mt 24 shr push mt 16 shr 255 band push mt 8 shr 255 band push mt 255 band push
   ms push mc push ma 16 shr push ma 8 shr 255 band push ma 255 band push mb push) fold 'ev let {'division 480 'events ev}) 'mid let
 [{'channel 0 'font "tests/audio/pizzicato.sf2"}] 'pz let
@@ -655,8 +655,8 @@ fs-path read must [42] eq assert
 one-note mid pz render-midi must 'pz-a let
 pz-a 'rate at 44100 eq assert
 -- the note, then its release until a block is silent with no note held, in whole 64-frame blocks
-pz-a 'pcm at len 94208 eq assert
-pz-a 'pcm at (0 eq not) filter len 0 gt assert
+pz-a 'pcm at len nip 94208 eq assert
+pz-a 'pcm at (0 eq not) filter len nip 0 gt assert
 -- the loudest sample of a render: 16-bit little-endian, as a magnitude
 ('pcm at {'lo -1 'pk 0} ('b let dup 'lo at -1 eq (b 'lo into) (dup 'lo at b 256 mul plus dup 32767 gt (65536 sub) () if abs 'v let (v max) 'pk edit -1 'lo into) if) fold 'pk at) 'peak let
 -- every render peaks at -1 dBFS, 29204, soft or loud: eight keys at full velocity sum past full scale
@@ -672,7 +672,7 @@ mid pz render-midi must peak 29204 eq assert
 [0 192 0 45 0  0 144 0 127 100  480 128 0 127 64] mid pz midi-err "channel 0 plays key 127 at 0:00, but tests/audio/pizzicato.sf2's preset 45 in bank 0 holds no sample for that key" eq assert
 -- tracks arrive one after another, so the note off before its note on in the list sorts after it; a tempo of
 -- 1000000 doubles a 480-tick note to 1 s
-[0 81 0 1000000 0  0 192 0 45 0  480 128 0 60 64  0 144 0 60 100] mid pz render-midi must 'pcm at len 176384 eq assert
+[0 81 0 1000000 0  0 192 0 45 0  480 128 0 60 64  0 144 0 60 100] mid pz render-midi must 'pcm at len nip 176384 eq assert
 one-note 5 drop-n mid pz midi-err "channel 0 plays a note at 0:00 before any program change, and tests/audio/pizzicato.sf2 has no preset 0" eq assert
 [0 192 0 19 0] one-note 5 drop-n cat mid pz midi-err "channel 0 asks for preset 19 in bank 0 at 0:00, which tests/audio/pizzicato.sf2 lacks" eq assert
 -- bank select 1 first: tsf alone would fall back to bank 0
@@ -687,9 +687,9 @@ one-note mid [{'channel 16 'font "x"}] midi-err "part 0 names channel 16; a chan
 [0 192 0 45 0] mid pz midi-err "holds no notes" eq assert
 -- at one tick, setup events sort before notes whatever their track: the note's track comes first
 -- in the list, its program change second
-[0 144 0 60 100  480 128 0 60 64  0 192 0 45 0] mid pz render-midi must 'pcm at len 94208 eq assert
+[0 144 0 60 100  480 128 0 60 64  0 192 0 45 0] mid pz render-midi must 'pcm at len nip 94208 eq assert
 -- a note that ends at the tick it starts, then a held one released later: the first must still end
-[0 192 0 45 0  0 144 0 62 100  0 128 0 62 64  0 144 0 60 100  480 128 0 60 64] mid pz render-midi must 'pcm at len 0 gt assert
+[0 192 0 45 0  0 144 0 62 100  0 128 0 62 64  0 144 0 60 100  480 128 0 60 64] mid pz render-midi must 'pcm at len nip 0 gt assert
 "" 'empty-font let
 one-note mid [{'channel 0 'font empty-font}] midi-err "channel 0 names an empty font path" eq assert
 [0 144 9 60 100] mid [{'channel 9 'font "tests/audio/pizzicato.sf2"}] midi-err "channel 9 plays a note at 0:00 before any program change, and tests/audio/pizzicato.sf2 has no preset 0 in bank 128" eq assert
@@ -697,16 +697,16 @@ one-note mid [{'channel 0 'font empty-font}] midi-err "channel 0 names an empty 
 [0 81 0 16777215 0  0 192 0 45 0  4294967295 144 0 60 100] mid pz midi-err "lasts past 101:16, the most audio a string holds" eq assert
 
 -- ===== System Primitives =====
-args len 3 eq assert
-args 0 get must "hello" eq assert
-args 1 get must "world" eq assert
+args len nip 3 eq assert
+args 0 get must nip "hello" eq assert
+args 1 get must nip "world" eq assert
 isheadless 0 eq assert
 
 -- ===== String Helpers =====
 -- crlf
-crlf len 2 eq assert
-crlf 0 get must 13 eq assert
-crlf 1 get must 10 eq assert
+crlf len nip 2 eq assert
+crlf 0 get must nip 13 eq assert
+crlf 1 get must nip 10 eq assert
 
 -- int-str
 0 int-str "0" eq assert
@@ -746,15 +746,15 @@ crlf 1 get must 10 eq assert
 [195 188 255] utf8-check 2 no eq assert
 
 -- str-split
-"a,b,c" "," str-split len 3 eq assert
-"a,b,c" "," str-split 0 get must "a" eq assert
-"a,b,c" "," str-split 1 get must "b" eq assert
-"a,b,c" "," str-split 2 get must "c" eq assert
-"hello" "," str-split len 1 eq assert
-"hello" "," str-split 0 get must "hello" eq assert
-"a::b" "::" str-split len 2 eq assert
-"a::b" "::" str-split 0 get must "a" eq assert
-"a::b" "::" str-split 1 get must "b" eq assert
+"a,b,c" "," str-split len nip 3 eq assert
+"a,b,c" "," str-split 0 get must nip "a" eq assert
+"a,b,c" "," str-split 1 get must nip "b" eq assert
+"a,b,c" "," str-split 2 get must nip "c" eq assert
+"hello" "," str-split len nip 1 eq assert
+"hello" "," str-split 0 get must nip "hello" eq assert
+"a::b" "::" str-split len nip 2 eq assert
+"a::b" "::" str-split 0 get must nip "a" eq assert
+"a::b" "::" str-split 1 get must nip "b" eq assert
 
 -- str-join
 [] "a" push "b" push "c" push "x" str-join "axbxc" eq assert
@@ -778,7 +778,7 @@ crlf 1 get must 10 eq assert
 (
   19202 open-pair
   "aaa" tcp-send must drop "bbb" tcp-send must drop "ccc" tcp-send must drop swap
-  1024 tcp-recv must len 0 gt assert
+  1024 tcp-recv must len nip 0 gt assert
   tcp-close tcp-close tcp-close
 ) 'tcp-multi-send let tcp-multi-send
 
@@ -795,7 +795,7 @@ crlf 1 get must 10 eq assert
 "/nonexistent-slap-dir/x" read {'ok (drop "") 'no ()} case "/nonexistent-slap-dir/x: No such file or directory" eq assert
 "." read {'ok (drop "") 'no ()} case ".: Is a directory" eq assert
 -- a path as long as the operand stack still gives 'no
-"a" 0 (dup 21 lt) (1 plus (dup cat) dip) while drop read {'ok (drop 0) 'no (len)} case 2097152 gt assert
+"a" 0 (dup 21 lt) (1 plus (dup cat) dip) while drop read {'ok (drop 0) 'no (len nip)} case 2097152 gt assert
 "." "x" write {'ok (drop "") 'no ()} case ".: Is a directory" eq assert
 "/nonexistent-slap-dir" ls {'ok (drop "") 'no ()} case "/nonexistent-slap-dir: No such file or directory" eq assert
 "readme.md" ls {'ok (drop "") 'no ()} case "readme.md: Not a directory" eq assert
@@ -807,12 +807,12 @@ crlf 1 get must 10 eq assert
 "a\0b" 80 tcp-connect {'ok (tcp-close 0) 'no ("tcp-connect: the host contains a NUL byte" eq assert 1)} case 1 eq assert
 
 -- recv-all: (socket -- socket bytes).  Reads until the peer closes.
-([] (swap 4096 tcp-recv must 'ch let swap ch cat ch len 0 gt) () while) 'recv-all let
+([] (swap 4096 tcp-recv must 'ch let swap ch cat ch len nip 0 gt) () while) 'recv-all let
 
 (
   19204 open-pair
   0 1000 range (256 mod) each tcp-send must drop tcp-close
-  recv-all len 1000 eq assert
+  recv-all len nip 1000 eq assert
   tcp-close tcp-close
 ) 'tcp-large-data let tcp-large-data
 
@@ -986,7 +986,7 @@ nil {'nil (drop 0) 'cons ('hd at)} case 0 eq assert
 
 -- a tagged type lists each tag with its payload, so one word's 'n holds an int and another's a str
 (5 'n tag {'n ()} case) 'n-int let
-("xy" 'n tag {'n (len)} case) 'n-str let
+("xy" 'n tag {'n (len nip)} case) 'n-str let
 n-int 5 eq assert n-str 2 eq assert
 
 -- 'ok and 'no are ordinary tags: a case names them beside other tags
@@ -1007,8 +1007,8 @@ wx {'wb (drop 1)} case 1 eq assert
 5 'na tag 'nx let nx {'na (drop 1) 'nb (drop 2)} case 1 eq assert nx {'na (drop 1)} case 1 eq assert
 -- a tag no value can carry has no payload, so two cases' payload types for it need not agree
 5 'pb tag 'px let px {'pa (1 plus) '_ (drop 0)} case drop px {'pb (drop 1)} case drop
-5 'pb tag 'py let py {'pa (len) '_ (drop 0)} case drop py {'pb (drop 1)} case drop
-[px py] len 2 eq assert
+5 'pb tag 'py let py {'pa (len nip) '_ (drop 0)} case drop py {'pb (drop 1)} case drop
+[px py] len nip 2 eq assert
 -- a word's case may name tags a caller never passes
 ( {'mb (drop 2) 'ma (drop 1)} case ) 'more-tags let  ( 5 'ma tag ) [] [dict "ma" int insert either] effect 'only-ma let
 only-ma more-tags 1 eq assert
@@ -1152,13 +1152,13 @@ dup 'lives at 3 eq assert
 "abcdef" "cd" str-find must 2 eq assert
 
 -- str-split: empty string
-"" "," str-split len 1 eq assert
+"" "," str-split len nip 1 eq assert
 
 -- str-split: multiple splits
-"a,b,c,d" "," str-split len 4 eq assert
+"a,b,c,d" "," str-split len nip 4 eq assert
 
 -- str-split: multi-char delimiter
-"a::b::c" "::" str-split len 3 eq assert
+"a::b::c" "::" str-split len nip 3 eq assert
 
 -- str-join roundtrip
 "a,b,c" "," str-split "," str-join "a,b,c" eq assert
@@ -1219,12 +1219,12 @@ ds 0 eq ds 1 eq or assert
 -- Sakamoto's congruence: 0 = Sunday, the same convention as tm_wday.
 [0 3 2 5 0 3 5 1 4 6 2 4] 'sak let
 y mo 2 lt (1 sub) () if 'sy let
-sy  sy 4 div plus  sy 100 div sub  sy 400 div plus  sak mo get must plus  da plus
+sy  sy 4 div plus  sy 100 div sub  sy 400 div plus  sak mo get must nip plus  da plus
 7 mod dw eq assert
 
 -- doty from the cumulative month table, +1 from March onward in a leap year.
 [0 31 59 90 120 151 181 212 243 273 304 334] 'cum let
-cum mo get must da plus 1 sub  mo 1 gt y leap? and (1 plus) () if
+cum mo get must nip da plus 1 sub  mo 1 gt y leap? and (1 plus) () if
 dy eq assert
 
 
@@ -1249,13 +1249,13 @@ cal-c 'weekday at cal-dt 'weekday at eq assert cal-c 'yearday at cal-dt 'yearday
 
 -- str-split: consecutive delimiters produce empty middle segment
 "a,,b" "," str-split 'parts let
-parts len 3 eq assert
-parts 1 get must len 0 eq assert
+parts len nip 3 eq assert
+parts 1 get must nip len nip 0 eq assert
 -- str-split: leading and trailing delimiters produce empty ends
 ",a,b," "," str-split 'parts2 let
-parts2 len 4 eq assert
-parts2 0 get must len 0 eq assert
-parts2 3 get must len 0 eq assert
+parts2 len nip 4 eq assert
+parts2 0 get must nip len nip 0 eq assert
+parts2 3 get must nip len nip 0 eq assert
 -- str-find: needle longer than haystack is no
 "hi" "hello" str-find none eq assert
 -- int-str round-trip on large magnitude
@@ -1266,12 +1266,12 @@ parts2 3 get must len 0 eq assert
 -- 1 KiB buffer via range + byte mask, write + read back
 fs-path 0 1024 range (255 band) each write must drop
 fs-path read must 'buf let
-buf len 1024 eq assert
-buf 0 get must 0 eq assert
-buf 255 get must 255 eq assert
-buf 256 get must 0 eq assert
-buf 500 get must 244 eq assert
-buf 1023 get must 255 eq assert
+buf len nip 1024 eq assert
+buf 0 get must nip 0 eq assert
+buf 255 get must nip 255 eq assert
+buf 256 get must nip 0 eq assert
+buf 500 get must nip 244 eq assert
+buf 1023 get must nip 255 eq assert
 
 -- index-of: direct multi-slot needle with colliding prefix (regresses the POP_VAL fix)
 [[1 2] [1 3] [1 4]] [1 3] index-of must 1 eq assert
@@ -1313,14 +1313,14 @@ nest4 'a at 'b at 'c at 'd at 10 eq assert
 [] pop none eq assert
 
 -- get returns tagged
-[10 20 30] 5 get none eq assert
-[10 20 30] -1 get none eq assert
+[10 20 30] 5 get nip none eq assert
+[10 20 30] -1 get nip none eq assert
 
 -- monadic chaining with then/default
 [] pop (1 plus ok) then -1 default -1 eq assert
 [1 2 3] pop (1 plus ok) then -1 default 4 eq assert
-[10 20 30] 0 get (10 plus ok) then -1 default 20 eq assert
-[10 20 30] 5 get (10 plus ok) then -1 default -1 eq assert
+[10 20 30] 0 get nip (10 plus ok) then -1 default 20 eq assert
+[10 20 30] 5 get nip (10 plus ok) then -1 default -1 eq assert
 
 -- put returns tagged
 [1 2 3] 99 5 put none eq assert
@@ -1386,7 +1386,7 @@ none () no eq assert
 "abc123" ok (dup 97 ge swap 122 le and) parse-while must "123" eq assert "abc" eq assert
 "" ok (dup 97 ge swap 122 le and) parse-while must "" eq assert "" eq assert
 
--- The scan stops on `peek` returning 'no, so a run that reaches the end of the
+-- The scan stops on `get` returning 'no, so a run that reaches the end of the
 -- input with no character after it is the edge worth pinning: an index scan that
 -- reads one past the run is exactly what a `-1 default` sentinel would hide.
 "    " ok parse-spaces must "" eq assert
@@ -1420,7 +1420,7 @@ none () no eq assert
 
 -- ===== Dict (stackable; dict-keys len counts the entries) =====
 -- empty dict
-dict dict-keys len 0 eq assert drop
+dict dict-keys len nip 0 eq assert drop
 
 -- insert + of (hit)
 dict "name" "alice" insert "name" of "missing" default "alice" eq assert drop
@@ -1429,30 +1429,30 @@ dict "x" 1 insert "y" of 42 default 42 eq assert drop
 
 -- overwrite preserves len, updates value
 dict "k" 1 insert "k" 2 insert
-dict-keys len 1 eq assert
+dict-keys len nip 1 eq assert
 "k" of 0 default 2 eq assert drop
 
 -- remove existing decreases len; removing absent is no-op
 dict "a" 1 insert "b" 2 insert "c" 3 insert "b" remove
-dict-keys len 2 eq assert
+dict-keys len nip 2 eq assert
 dup "b" of 0 default 0 eq assert
-"nope" remove dict-keys len 2 eq assert drop
+"nope" remove dict-keys len nip 2 eq assert drop
 
 -- dict-keys snapshot (hash order is undefined, so check the length)
 dict "x" 1 insert "y" 2 insert "z" 3 insert
-dict-keys len 3 eq assert drop
+dict-keys len nip 3 eq assert drop
 
 -- dup independence (dicts are stackable; dup deep-clones)
 dict "a" 1 insert dup "b" 2 insert
-dict-keys len 2 eq assert drop
-dict-keys len 1 eq assert drop
+dict-keys len nip 2 eq assert drop
+dict-keys len nip 1 eq assert drop
 
 -- grow path (>8 entries)
 dict
 "a" 1 insert "b" 2 insert "c" 3 insert "d" 4 insert
 "e" 5 insert "f" 6 insert "g" 7 insert "h" 8 insert
 "i" 9 insert "j" 10 insert "k" 11 insert "l" 12 insert
-dict-keys len 12 eq assert
+dict-keys len nip 12 eq assert
 dup "h" of 0 default 8 eq assert
 "z" of 999 default 999 eq assert drop
 
@@ -1487,7 +1487,7 @@ outer-val 99 eq assert
 
 -- extract inner list snapshot, mutate outer box, snapshot still valid
 [[1 2 3] [4 5 6]] box
-  (0 get must) lend 'snap-a let
+  (0 get must nip) lend 'snap-a let
   (drop [[99 99 99] [88 88 88]]) mutate
   free
   snap-a [1 2 3] eq assert
@@ -1501,7 +1501,7 @@ outer-val 99 eq assert
 
 -- snapshot survives the box's free (box-free reclaims only bd->data)
 [[1 2 3]] box
-  (0 get must) lend 'snap-b let
+  (0 get must nip) lend 'snap-b let
   free
   snap-b sum 6 eq assert
 
@@ -1514,9 +1514,9 @@ outer-val 99 eq assert
 
 -- repeated mutate cycles do not corrupt prior snapshot
 [100] box
-  (0 get must) lend 'snap-v1 let
+  (0 get must nip) lend 'snap-v1 let
   (drop [200]) mutate
-  (0 get must) lend 'snap-v2 let
+  (0 get must nip) lend 'snap-v2 let
   (drop [300]) mutate
   free
   snap-v1 100 eq assert
@@ -1524,33 +1524,33 @@ outer-val 99 eq assert
 
 -- ===== Tagged payloads past 16384 slots =====
 (
-  0 20000 range ok {'ok (len) 'no (drop -1)} case 20000 eq assert
+  0 20000 range ok {'ok (len nip) 'no (drop -1)} case 20000 eq assert
 ) 'test-case-big-ok let test-case-big-ok
 
 (
-  0 20000 range no {'ok (len) 'no (len neg)} case -20000 eq assert
+  0 20000 range no {'ok (len nip) 'no (len nip neg)} case -20000 eq assert
 ) 'test-case-big-no let test-case-big-no
 
 -- an unmatched tag runs the '_ clause, which drops the big payload
 (
-  0 20000 range 'other tag {'big (len) '_ (drop 7)} case 7 eq assert
+  0 20000 range 'other tag {'big (len nip) '_ (drop 7)} case 7 eq assert
 ) 'test-case-big-default let test-case-big-default
 
 -- the prelude words built on `case`
 (
-  0 20000 range ok (len ok) then must 20000 eq assert
+  0 20000 range ok (len nip ok) then must 20000 eq assert
 ) 'test-then-big let test-then-big
 
 (
-  0 20000 range ok [] default len 20000 eq assert
-  0 20000 range no [] default len 0 eq assert
+  0 20000 range ok [] default len nip 20000 eq assert
+  0 20000 range no [] default len nip 0 eq assert
 ) 'test-default-big let test-default-big
 
 -- `swap` past 16384 slots
 (
   -- swap leaves the lower value on top, so the list is what gets checked first
-  0 20000 range 42 swap len 20000 eq assert 42 eq assert
-  0 20000 range 0 30000 range swap len 20000 eq assert len 30000 eq assert
+  0 20000 range 42 swap len nip 20000 eq assert 42 eq assert
+  0 20000 range 0 30000 range swap len nip 20000 eq assert len nip 30000 eq assert
   -- each block keeps its own internal order, which a single reversal would lose
   [1 2 3] "ab" swap [1 2 3] eq assert "ab" eq assert
   0 20000 range dup 'big let 7 swap big eq assert 7 eq assert
@@ -1558,8 +1558,8 @@ outer-val 99 eq assert
 
 -- `at` on a record field past 16384 slots
 (
-  {'big 0 20000 range} 'big at len 20000 eq assert
-  {'big 0 20000 range 'n 1} 'big at len 20000 eq assert
+  {'big 0 20000 range} 'big at len nip 20000 eq assert
+  {'big 0 20000 range 'n 1} 'big at len nip 20000 eq assert
   {'big 0 20000 range 'n 1} 'n at 1 eq assert
 ) 'test-record-field-past-local-max let test-record-field-past-local-max
 
@@ -1569,9 +1569,9 @@ outer-val 99 eq assert
 -- The digits are all '0' on purpose: parse-int refuses a number past the int range.
 ('app-n let 'app-b let 0 (dup app-n lt) ('app-i let app-b push app-i 1 plus) while drop) 'app-bytes let
 (
-  [] 32 100000 app-bytes 120 push ok parse-spaces must len 1 eq assert
-  [] 97 100000 app-bytes 48 push ok (97 eq) parse-while must len 1 eq assert len 100000 eq assert
-  [] 48 100000 app-bytes 120 push ok parse-int must len 1 eq assert 0 eq assert
+  [] 32 100000 app-bytes 120 push ok parse-spaces must len nip 1 eq assert
+  [] 97 100000 app-bytes 48 push ok (97 eq) parse-while must len nip 1 eq assert len nip 100000 eq assert
+  [] 48 100000 app-bytes 120 push ok parse-int must len nip 1 eq assert 0 eq assert
 ) 'test-long-token-run let test-long-token-run
 
 -- ===== Scope: a callee's rebinding never leaks into its caller =====
@@ -1580,31 +1580,31 @@ outer-val 99 eq assert
 scope-outer 100 eq assert
 
 -- ===== Values past 16384 slots: every op moves data in place =====
-(0 20000 range 0 1 range cat len 20001 eq assert) 'big-cat let big-cat
-(0 20000 range (1 plus) each len 20000 eq assert) 'big-each let big-each
+(0 20000 range 0 1 range cat len nip 20001 eq assert) 'big-cat let big-cat
+(0 20000 range (1 plus) each len nip 20000 eq assert) 'big-each let big-each
 (0 20000 range 0 (plus) fold 199990000 eq assert) 'big-fold let big-fold
-(7 0 20000 range (1 plus) dip len 20000 eq assert 8 eq assert) 'big-dip let big-dip
-([] 0 20000 range push len 1 eq assert) 'big-push let big-push
-([] 0 20000 range push pop must len 20000 eq assert len 0 eq assert) 'big-pop let big-pop
-([0 20000 range] 0 get must len 20000 eq assert) 'big-get let big-get
+(7 0 20000 range (1 plus) dip len nip 20000 eq assert 8 eq assert) 'big-dip let big-dip
+([] 0 20000 range push len nip 1 eq assert) 'big-push let big-push
+([] 0 20000 range push pop must len nip 20000 eq assert len nip 0 eq assert) 'big-pop let big-pop
+([0 20000 range] 0 get must nip len nip 20000 eq assert) 'big-get let big-get
 ([] 0 (dup 9000 lt) (swap [1] push swap 1 plus) while drop
- [1 2] 0 put must dup len 9000 eq assert 0 get must [1 2] eq assert) 'big-set let big-set
-({'f 0 20000 range} (1 push) 'f edit 'f at len 20001 eq assert) 'big-edit let big-edit
-(0 300000 range no 0 (drop 0 1 ok) pthen {'ok (drop -2) 'no (len)} case 300000 eq assert 0 eq assert) 'big-pthen let big-pthen
+ [1 2] 0 put must len 9000 eq assert 0 get must nip [1 2] eq assert) 'big-set let big-set
+({'f 0 20000 range} (1 push) 'f edit 'f at len nip 20001 eq assert) 'big-edit let big-edit
+(0 300000 range no 0 (drop 0 1 ok) pthen {'ok (drop -2) 'no (len nip)} case 300000 eq assert 0 eq assert) 'big-pthen let big-pthen
 ([1 2] no "fallback" (drop "x" 1 ok) pthen drop "fallback" eq assert) 'multi-slot-default let multi-slot-default
 (5 'k let
- [1 2] no k (drop k k ok) pthen {'ok (drop -1) 'no (len k plus)} case swap k eq assert 7 eq assert
- [3] ok 0 (len k plus 9 swap ok) pthen must 6 eq assert 9 eq assert) 'pthen-local let pthen-local
+ [1 2] no k (drop k k ok) pthen {'ok (drop -1) 'no (len nip k plus)} case swap k eq assert 7 eq assert
+ [3] ok 0 (len nip k plus 9 swap ok) pthen must 6 eq assert 9 eq assert) 'pthen-local let pthen-local
 (0 'dz tag 100 ('dn tag) repeat print) 'deep-print let deep-print
 -- a box holding a dict: mutate hands the body the contents, lend a copy
 (dict box ("k" 1 insert) mutate ("k" of must swap drop) lend 1 eq assert free) 'box-dict-mutate let box-dict-mutate
-(dict "a" 1 insert box (dict-keys len swap drop) lend drop ("a" of must swap drop) lend 1 eq assert free) 'box-dict-lend let box-dict-lend
+(dict "a" 1 insert box (dict-keys len nip swap drop) lend drop ("a" of must swap drop) lend 1 eq assert free) 'box-dict-lend let box-dict-lend
 -- put out of bounds consumes the list
 (1 [1 2 3] 99 5 put [] default drop 1 eq assert) 'set-miss let set-miss
 
 -- ===== String literals are UTF-8 bytes, like everything read from a file =====
 "é" [195 169] eq assert
-"世" len 3 eq assert
+"世" len nip 3 eq assert
 fs-path "é" write must drop
 fs-path read must "é" eq assert
 "a\tb\n" [97 9 98 10] eq assert
@@ -1620,17 +1620,17 @@ fs-path read must "é" eq assert
 7 -3 wrap -2 eq assert
 9223372036854775807 9223372036854775806 wrap 1 eq assert
 -- a pipe has no size to seek to; stdin is spent by the time the program runs
-"/dev/stdin" read must len 0 eq assert
+"/dev/stdin" read must len nip 0 eq assert
 
 -- ===== reverse is linear =====
-0 300000 range reverse dup 0 get must 299999 eq assert len 300000 eq assert
+0 300000 range reverse 0 get must 299999 eq assert len nip 300000 eq assert
 [[1 2] [3] [9 8]] reverse [[9 8] [3] [1 2]] eq assert
 
 -- ===== 64-bit indexes are not truncated =====
-[10 20 30] 4294967296 get 0 default 0 eq assert
-[10 20 30] 4294967296 peek 0 default 0 eq assert drop
+[10 20 30] 4294967296 get nip 0 default 0 eq assert
+[10 20 30] 4294967296 get 0 default 0 eq assert drop
 [10 20 30] 99 4294967298 put [] default [] eq assert
-[10 20 30] 'idx-l let idx-l 4294967296 get 0 default 0 eq assert
+[10 20 30] 'idx-l let idx-l 4294967296 get nip 0 default 0 eq assert
 -- a missing dict key reports the key
 dict "a" of {'ok (drop "") 'no ("missing: " swap cat)} case "missing: a" eq assert drop
 
@@ -1650,7 +1650,7 @@ dict "a" of {'ok (drop "") 'no ("missing: " swap cat)} case "missing: a" eq asse
 (dup 0 ge (1 plus) ("neg" fail) if) [int] [int] effect 'inc-b let 1 inc-b 2 eq assert
 1 0 lt ("unreachable" fail) () if
 -- a case clause may consume values below the scrutinee; its effect is the case's
-('lit let dup lit str-find {'ok ('p let p lit len plus drop-n) 'no (drop "skip-to: not found" fail)} case) 'skip-to let
+('lit let dup lit str-find {'ok ('p let p lit len nip plus drop-n) 'no (drop "skip-to: not found" fail)} case) 'skip-to let
 ("abc>def" ">" skip-to) [] [str] effect 'skip-caller let skip-caller "def" eq assert
 -- the checker infers the tags a word emits, so a case covering them never reaches its default
 (dup 0 lt (drop "neg" no) (ok) if) 'sgn-chk let
@@ -1659,7 +1659,7 @@ dict "a" of {'ok (drop "") 'no ("missing: " swap cat)} case "missing: a" eq asse
 -- a declared either input tells the body which tags reach its case
 (5 swap {'ok (plus) 'no (drop drop -1)} case) [dict "ok" int insert "no" 'x1 var 'list tag insert either] [int] effect 'add5-in let 3 ok add5-in 8 eq assert
 -- an undeclared recursive word takes its effect from the branch that does not recurse
-('close let 'acc let dup len 0 eq (acc swap) (1 drop-n acc 1 push close rec-loop) if) 'rec-loop let
+('close let 'acc let len 0 eq (acc swap) (1 drop-n acc 1 push close rec-loop) if) 'rec-loop let
 ([1 2 3] [] 0 rec-loop drop) [] [int 'list tag] effect 'rec-caller let rec-caller [1 1 1] eq assert
 
 -- ===== Types are values =====
@@ -1668,13 +1668,13 @@ dict "a" of {'ok (drop "") 'no ("missing: " swap cat)} case "missing: a" eq asse
 (apply) ['s rest ['s rest] ['s rest int] fn] ['s rest int] effect 'run-s let 1 (5) run-s plus 6 eq assert
 (dup) ['a copy] ['a var 'a var] effect 'dup-sig let 7 dup-sig eq assert
 -- a type is an ordinary value
-[int str] len 2 eq assert
+[int str] len nip 2 eq assert
 -- a value whose cases closed a tag absent still passes where an input names that tag
 5 ok 'pr-r let pr-r {'ok (drop 1)} case drop pr-r must 5 eq assert
 5 'b tag 'pr-x let  pr-x {'a (drop 1) '_ (drop 0)} case drop  pr-x {'b (drop 1)} case drop
 ( {'a (drop 1) 'b (drop 2)} case ) [dict "a" int insert "b" int insert either] [int] effect 'pr-f let  pr-x pr-f 2 eq assert
 -- a signature's tag set inside a list stays generic: each call picks its payload
-(0 get must {'ok ()} case) [dict "ok" 'a var insert either 'list tag] ['a var] effect 'pr-g let [5 ok] pr-g 5 eq assert ["s" ok] pr-g "s" eq assert
+(0 get must nip {'ok ()} case) [dict "ok" 'a var insert either 'list tag] ['a var] effect 'pr-g let [5 ok] pr-g 5 eq assert ["s" ok] pr-g "s" eq assert
 -- an input meets an outer value whose tags are still open
 5 ok 'pr-o let ('pr-ox let [pr-o pr-ox] drop 1) [dict "ok" int insert "no" str insert either] [int] effect 'pr-o2 let "s" no pr-o2 1 eq assert
 -- a body that gives its input back takes it with every tag present, as its output says
@@ -1693,34 +1693,34 @@ dict "a" of {'ok (drop "") 'no ("missing: " swap cat)} case "missing: a" eq asse
 5 my-inc my-inc 7 eq assert
 (dup plus) [int] [int] effect 'my-double let
 3 my-double 6 eq assert
-(len) ['a copy 'list tag] [int] effect 'list-len let
+(len nip) ['a copy 'list tag] [int] effect 'list-len let
 [1 2 3] list-len 3 eq assert
 (sort) [int 'list tag] [int 'list tag] effect 'my-sort let
 [3 1 2] my-sort [1 2 3] eq assert
 
 -- ===== Clean runs: programs the checker and runtime must accept =====
--- peek inside lend reads the snapshot without a let
-([1 2 3] box (1 peek must swap drop) lend drop free) 'clean-10 let clean-10
+-- get inside lend reads the snapshot without a let
+([1 2 3] box (1 get must swap drop) lend drop free) 'clean-10 let clean-10
 -- a bound list under its index code is borrowed, unless something between may take it
 [10 20 30] 'bw-xs let [2 0 1] 'bw-ys let ["ab" "" "cde"] 'bw-ss let 1 'bw-i let
-bw-xs bw-ys bw-i get must get must 10 eq assert
-bw-ss bw-xs len 1 sub get must "cde" eq assert
-2 bw-ss swap get must "cde" eq assert
-bw-ss 5 get {'ok (len) 'no (drop -1)} case -1 eq assert
-[(drop bw-ys)] first 'bw-g let  bw-xs bw-g apply 0 get must 2 eq assert
-('f let f apply) 'bw-call let  bw-xs bw-g bw-call 0 get must 2 eq assert
-('f let 1 (f apply) () if) 'bw-may let  bw-xs bw-g bw-may 0 get must 2 eq assert
-(drop bw-ys 0) 'bw-swap let  bw-xs bw-swap get must 2 eq assert
-(bw-xs bw-i get) (bw-xs bw-i get) eq assert
+bw-xs bw-ys bw-i get must nip get must nip 10 eq assert
+bw-ss bw-xs len nip 1 sub get must nip "cde" eq assert
+2 bw-ss swap get must nip "cde" eq assert
+bw-ss 5 get nip {'ok (len nip) 'no (drop -1)} case -1 eq assert
+[(drop bw-ys)] first 'bw-g let  bw-xs bw-g apply 0 get must nip 2 eq assert
+('f let f apply) 'bw-call let  bw-xs bw-g bw-call 0 get must nip 2 eq assert
+('f let 1 (f apply) () if) 'bw-may let  bw-xs bw-g bw-may 0 get must nip 2 eq assert
+(drop bw-ys 0) 'bw-swap let  bw-xs bw-swap get must nip 2 eq assert
+(bw-xs bw-i get nip) (bw-xs bw-i get nip) eq assert
 -- a lookup deep-copies a dict element
 (dict "k" 1 insert [] swap push 'l let
-  l 0 get must drop  l 0 get must dict-keys len 1 eq assert drop) 'clean-11 let clean-11
+  l 0 get must nip drop  l 0 get must nip dict-keys len nip 1 eq assert drop) 'clean-11 let clean-11
 -- of deep-copies a nested dict
-(dict "k" dict "a" 1 insert insert "k" of must drop dict-keys len 1 eq assert) 'clean-12 let clean-12
+(dict "k" dict "a" 1 insert insert "k" of must drop dict-keys len nip 1 eq assert) 'clean-12 let clean-12
 -- a lend body may let-bind a list snapshot
-([1 2 3] box ('l let l 0 get must) lend swap free drop) 'clean-13 let clean-13
+([1 2 3] box ('l let l 0 get must nip) lend swap free drop) 'clean-13 let clean-13
 -- an accumulator rebinding grows in place
-("" 0 (dup 4000 lt) ('gi let 'gacc let gacc "y" cat gi 1 plus) while drop len 4000 eq assert) 'clean-14 let clean-14
+("" 0 (dup 4000 lt) ('gi let 'gacc let gacc "y" cat gi 1 plus) while drop len nip 4000 eq assert) 'clean-14 let clean-14
 -- wrap, unwrap and free a box exactly once
 (42 box ok must free) 'clean-15 let clean-15
 
@@ -1741,9 +1741,9 @@ bw-ss 5 get {'ok (len) 'no (drop -1)} case -1 eq assert
 {'x lit-x 'y lit-y} dup 'x at 3 eq assert 'y at 4 eq assert
 [0 1 2] dict ('li let li int-str [li li] insert) fold "2" of must [2 2] eq assert
 (10 plus) 'lit-mk let [1 lit-mk] [11] eq assert
-[5 6] 'lit-xs let [lit-xs 1 get must] [6] eq assert
+[5 6] 'lit-xs let [lit-xs 1 get must nip] [6] eq assert
 -- a body in a literal closes over the frame that runs it
-('lit-n let [(lit-n)]) 'lit-mkb let 5 lit-mkb 0 get must apply 5 eq assert
+('lit-n let [(lit-n)]) 'lit-mkb let 5 lit-mkb 0 get must nip apply 5 eq assert
 -- a name a literal binds is the literal's own
 [1 'lit-in let lit-in lit-in] [1 1] eq assert
 
@@ -1762,24 +1762,24 @@ bw-ss 5 get {'ok (len) 'no (drop -1)} case -1 eq assert
 (dup 'n at 0 eq (drop 0) ((1 sub) 'n edit count-n 1 plus) if) 'count-n let {'n 3 'o 0} count-n 3 eq assert
 -- loops and list bodies see the records they run on
 [{'x 1 'y 0} {'x 2 'y 3}] ('x at) each [1 2] eq assert
-[{'x 1} {'x 2}] ('x at 1 gt) filter len 1 eq assert
+[{'x 1} {'x 2}] ('x at 1 gt) filter len nip 1 eq assert
 [{'x 1} {'x 2}] 0 ('x at plus) fold 3 eq assert
 {'i 0} (dup 'i at 3 lt) ((1 plus) 'i edit) while 'i at 3 eq assert
 {'i 0} 3 ((1 plus) 'i edit) repeat 'i at 3 eq assert
 0 ({'a 1 'c 3}) ({'a 2 'c 4}) if 'c at 4 eq assert
 -- a tagged value carries each tag's payload type, through must and into case clauses
 {'x 1} ok must 'x at 1 eq assert
-[{'x 1} {'x 2}] 1 get must 'x at 2 eq assert
+[{'x 1} {'x 2}] 1 get must nip 'x at 2 eq assert
 {'x 1} ok {'ok ('x at) 'no (drop 9)} case 1 eq assert
 {'x 1} box ('x at) lend 1 eq assert ((1 plus) 'x edit) mutate ('x at) lend 2 eq assert free
 -- a word's list input stands for a caller's list: its elements must have the keys the word reads
 (('x at) each) 'xs-of let [{'x 1 'y 5} {'x 2 'y 0}] xs-of [1 2] eq assert
-[{'k 3}] 'kl let kl 0 get must 'k at 3 eq assert kl ('k at) each [3] eq assert
+[{'k 3}] 'kl let kl 0 get must nip 'k at 3 eq assert kl ('k at) each [3] eq assert
 
 -- a literal that holds a dict is a value: each run gets its own copy, which the binding owns and frees
-( {'m dict} 'st let  st 'm at "k" 1 insert dict-keys len 1 eq assert drop ) 'fresh-dict let
+( {'m dict} 'st let  st 'm at "k" 1 insert dict-keys len nip 1 eq assert drop ) 'fresh-dict let
 fresh-dict fresh-dict fresh-dict
-( [dict] 'sts let  sts 0 get must "k" 1 insert dict-keys len 1 eq assert drop ) 'fresh-dicts let
+( [dict] 'sts let  sts 0 get must nip "k" 1 insert dict-keys len nip 1 eq assert drop ) 'fresh-dicts let
 fresh-dicts fresh-dicts fresh-dicts
 
 -- ===== Lexical scope: a name a body binds is that body's alone =====
@@ -1796,15 +1796,15 @@ sc-repeat 15 eq assert
 "s" 'sc-n let
 5 sc-mk apply 1 plus 6 eq assert
 -- ...even when the word consumed more than the closure holds
-( 'sc-p let (sc-p len) ) 'sc-mkp let
+( 'sc-p let (sc-p len nip) ) 'sc-mkp let
 "xyz" sc-mkp apply 3 eq assert
 -- ...and when the closure sits inside a list the word returns
 ( 'sc-x let [] (sc-x) push ) 'sc-mkl let
-7 sc-mkl 0 get must apply 7 eq assert
+7 sc-mkl 0 get must nip apply 7 eq assert
 
 -- a tag set in one signature slot leaves the other slots' copyable marks in place
-( 0 get must dup drop drop [] ) ['a var 'list tag] [dict "q" int insert either 'list tag] effect 'held-f let
-[1 2] held-f len 0 eq assert
+( 0 get must nip dup drop drop [] ) ['a var 'list tag] [dict "q" int insert either 'list tag] effect 'held-f let
+[1 2] held-f len nip 0 eq assert
 
 -- a body bound with let runs at any stack depth
 ('n let (n plus)) 'mk-adder let
@@ -1838,14 +1838,14 @@ dict "k" 1 insert dict "k" 2 insert eq not assert
 ('n let (n plus)) 'mk-add-eq let 1 mk-add-eq 2 mk-add-eq eq not assert
 (1 plus) (1 plus) eq assert
 -- closures that read different lists by name are unequal
-('xs let (xs 0 get must)) 'mk-get let [1] mk-get 'a-get let [2] mk-get 'b-get let a-get b-get eq not assert
+('xs let (xs 0 get must nip)) 'mk-get let [1] mk-get 'a-get let [2] mk-get 'b-get let a-get b-get eq not assert
 
 -- lend is an ordinary word: a word may hold a lend body, as it holds a mutate body
 ( 'g let 5 box (g apply) lend swap free ) 'w let (1 plus) w 6 eq assert
 
 -- ===== Fresh values, symbols, floats =====
 -- [] and {} in a body that runs many times give a fresh empty value each time
-([] 1 push len) 'fresh-list let fresh-list fresh-list plus 2 eq assert
+([] 1 push len nip) 'fresh-list let fresh-list fresh-list plus 2 eq assert
 ({'x 1} 'x at) 'fresh-rec let fresh-rec fresh-rec plus 2 eq assert
 
 -- every symbol has one type
@@ -1875,10 +1875,10 @@ dict "k" 1 insert dict "k" 2 insert eq not assert
 "x\0" 443 tls-connect {'ok (tcp-close "") 'no ()} case "tls-connect: the host contains a NUL byte" eq assert
 
 -- a packed list (ints in 0-255) gives the same result as its slots form in every list word
-[0 255] len 2 eq assert
-[0 255] 1 get must 255 eq assert
+[0 255] len nip 2 eq assert
+[0 255] 1 get must nip 255 eq assert
 [0 255] 256 push [0 255 256] eq assert
-[0 255] -1 push 2 get must -1 eq assert
+[0 255] -1 push 2 get must nip -1 eq assert
 [0 255] 300 0 put must [300 255] eq assert
 [0 255] 7 0 put must [7 255] eq assert
 "ab" [97 98] eq assert
@@ -1897,12 +1897,12 @@ dict "k" 1 insert dict "k" 2 insert eq not assert
 "abc" 300 index-of {'ok (drop 0) 'no (drop 1)} case assert
 "ab" pop must 98 eq assert "a" eq assert
 "ab" "xy" zip [{'a 97 'b 120} {'a 98 'b 121}] eq assert
-"abc" 'pk let pk 2 get must 99 eq assert
+"abc" 'pk let pk 2 get must nip 99 eq assert
 [] 104 push 105 push "hi" eq assert
 {'s "x"} 's at "x" eq assert
-"a\0b" len 3 eq assert
+"a\0b" len nip 3 eq assert
 -- a string far past the stack's 2097152 slots is one value
-0 22 range "a" (drop dup cat) fold len 4194304 eq assert
+0 22 range "a" (drop dup cat) fold len nip 4194304 eq assert
 
 -- a signature pasted from the type a message prints for a word built on a body checks and runs
 (each) ['a copy 'list tag ['b sealed 'a copy] ['b sealed 'c copy] fn] ['c copy 'list tag] effect 'ee let
@@ -1922,15 +1922,15 @@ dict "k" 1 insert dict "k" 2 insert eq not assert
 ('n let (n plus)) 'adder-t let 0 (dup 3 lt) (dup adder-t 'add-t let 10 add-t apply over 10 plus eq assert 1 plus) while drop
 
 -- default reads a list with a fallback
-["a" "b"] 1 get "none" default "b" eq assert
-["a"] 1 get "none" default "none" eq assert
+["a" "b"] 1 get nip "none" default "b" eq assert
+["a"] 1 get nip "none" default "none" eq assert
 "abc" 700 1 put must [97 700 99] eq assert
 ["a" "bc"] "xyz" 0 put must ["xyz" "bc"] eq assert
 
 -- a read of one part leaves its record or list as it was, and an edit runs with the part gone from it
 {'a [1 2 3] 'b "s" 'c 7} dup 'a at [1 2 3] eq assert dup 'b at "s" eq assert dup 'c at 7 eq assert {'a [1 2 3] 'b "s" 'c 7} eq assert
 {'a ['x 'y] 'b 2} 5 over 'a at ['x 'y] eq assert 5 eq assert ('z push) 'a edit {'a ['x 'y 'z] 'b 2} eq assert
-{'a {'b [1 2]}} 'at-r let at-r 'a at 'b at 1 get must 2 eq assert at-r (((inc) each) 'b edit) 'a edit {'a {'b [2 3]}} eq assert at-r {'a {'b [1 2]}} eq assert
+{'a {'b [1 2]}} 'at-r let at-r 'a at 'b at 1 get must nip 2 eq assert at-r (((inc) each) 'b edit) 'a edit {'a {'b [2 3]}} eq assert at-r {'a {'b [1 2]}} eq assert
 (dup 'a at) {'a 1} swap apply 1 eq assert drop
 -- a write to one holder of a shared list leaves the other
 [1 2 3] dup 9 0 put must [9 2 3] eq assert [1 2 3] eq assert

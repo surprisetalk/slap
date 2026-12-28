@@ -3,7 +3,7 @@
 -- Answer: 76576500
 
 -- inc-at: box idx -> box (increments value at idx)
-('idx let ('arr let arr idx get must inc 'v let arr v idx put must) mutate) 'inc-at let
+('idx let ('arr let arr idx get must nip inc 'v let arr v idx put must) mutate) 'inc-at let
 
 -- Precompute divisor counts using sieve in a boxed array.
 -- stack: box step
@@ -40,7 +40,7 @@ drop
     (n n inc 2 div)
   if
   'b let 'a let
-  divs a get must divs b get must mul 'ndivs let
+  divs a get must nip divs b get must nip mul 'ndivs let
   ndivs 500 gt ((drop 1) dip) (inc) if
 )
 while

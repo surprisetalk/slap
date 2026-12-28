@@ -19,9 +19,9 @@
 -- starting empty instead would silently overwrite the list on the next write.
 
 
-args 0 get {'ok () 'no (drop
+args 0 get nip {'ok () 'no (drop
   "todo: usage: FILE [list | add TEXT... | done N | undone N | rm N]" fail)} case 'FILE let
-args 1 get "list" default 'CMD let
+args 1 get nip "list" default 'CMD let
 args 2 drop-n 'REST let
 
 ("items" "text" jd-str jd-field jd-list jd-field) 'dec-texts let
@@ -29,7 +29,7 @@ args 2 drop-n 'REST let
 
 ('what let 'res let
  res {'ok (drop "") 'no ()} case 'msg let
- msg len 0 gt (
+ msg len nip 0 gt (
    "todo: " FILE cat " is not a todo file" cat "\n" cat
    "  " cat what cat ": " cat msg cat "\n" cat
    "  expected {\"items\":[{\"text\":\"...\",\"done\":false}]}" cat fail) () if
@@ -40,40 +40,40 @@ FILE read {'ok () 'no ('re let
 
 RAW dec-texts jd-run "text"  or-die 'TEXTS let
 RAW dec-dones jd-run "done"  or-die 'DONES let
-TEXTS len DONES len eq assert
+TEXTS len nip DONES len nip eq assert
 -- The items as parsed values; dec-texts proved the parse and the array.
 RAW "items" (ok) jd-list jd-field jd-run must 'ITEMS let
 
 -- A bare run of digits. "12x" and "-1" are rejected as input errors here rather
 -- than reaching parse-int, which would read them as 12 and -1 and leave the
 -- caller to notice the remainder.
-('s let s len 0 gt
- s (48 lt) filter len 0 eq and
- s (57 gt) filter len 0 eq and) 'isnum let
+('s let s len nip 0 gt
+ s (48 lt) filter len nip 0 eq and
+ s (57 gt) filter len nip 0 eq and) 'isnum let
 
 ('n let
- REST len 1 eq not (
+ REST len nip 1 eq not (
    "todo: " n cat " needs exactly one item number -- try: " cat n cat " 1" cat fail) () if
- REST 0 get must 'a let
+ REST 0 get must nip 'a let
  a isnum not (
    "todo: " n cat ": \"" cat a cat "\" is not an item number" cat fail) () if
- a ok parse-int {'ok (len 0 eq assert)
+ a ok parse-int {'ok (len nip 0 eq assert)
    'no (drop drop "todo: " n cat ": \"" cat a cat "\" is not an item number" cat fail)} case 'i let
- i 1 lt i TEXTS len gt or (
-   "todo: no item " i int-str cat "; the list holds " cat TEXTS len int-str cat
-   TEXTS len 1 eq (" item") (" items") if cat fail) () if
+ i 1 lt i TEXTS len nip gt or (
+   "todo: no item " i int-str cat "; the list holds " cat TEXTS len nip int-str cat
+   TEXTS len nip 1 eq (" item") (" items") if cat fail) () if
  i) 'one-idx let
 
 -- set-done: (i flag -- items).  ITEMS with item i (from 0) marked flag; dec-dones
 -- proved each item has a bool "done".
 ('flag let 'i let
- ITEMS i get must
+ ITEMS i get must nip
  {'obj ((dup 'key at "done" eq (flag 'bool tag 'value into) () if) each 'obj tag) '_ ()} case 'it let
  ITEMS it i put must) 'set-done let
 
-{(CMD "list" eq) (REST len 0 eq not ("todo: list takes no argument" fail) () if ITEMS)
+{(CMD "list" eq) (REST len nip 0 eq not ("todo: list takes no argument" fail) () if ITEMS)
 (CMD "add" eq) (
-  REST len 0 eq ("todo: add needs some text -- try: add buy milk" fail) () if
+  REST len nip 0 eq ("todo: add needs some text -- try: add buy milk" fail) () if
   ITEMS [] {'key "text" 'value REST " " str-join 'str tag} push
            {'key "done" 'value 0 'bool tag} push 'obj tag push)
 (CMD "done" eq) ("done" one-idx 1 sub 1 set-done)
@@ -95,12 +95,12 @@ CMD "list" eq (TEXTS DONES) (
   FILE OUT write {'ok (drop) 'no ('we let "todo: cannot write " we cat fail)} case
   OUT dec-texts jd-run must OUT dec-dones jd-run must) if 'DONES2 let 'TEXTS2 let
 
-TEXTS2 len 0 eq (
+TEXTS2 len nip 0 eq (
   "todo: nothing to do -- try: add buy milk" say
 ) (
   TEXTS2 0 ('t let 'i let
     i 1 plus int-str ". " cat
-    DONES2 i get must ("[x] ") ("[ ] ") if cat
+    DONES2 i get must nip ("[x] ") ("[ ] ") if cat
     t cat say
   i 1 plus) fold drop
 ) if

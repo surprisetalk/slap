@@ -9,15 +9,15 @@
   (dup 200000 lt)
   (
     'p let
-    p peek must 0 eq (
-      p (dup 200000 lt) ('m let m peek must inc 'c let c m put must m p plus) while drop
+    p get must 0 eq (
+      p (dup 200000 lt) ('m let m get must inc 'c let c m put must m p plus) while drop
     ) () if
     p 1 plus
   ) while
   drop
   0 2
   (over 4 lt)
-  ('n let 'run let n peek must 4 eq (run 1 plus) (0) if n 1 plus) while
+  ('n let 'run let n get must 4 eq (run 1 plus) (0) if n 1 plus) while
   4 sub print drop
 ) mutate
 free

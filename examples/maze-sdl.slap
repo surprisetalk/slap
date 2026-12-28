@@ -20,7 +20,7 @@
   0 clear
   0 (dup GN lt) (
     'i let
-    st i get must 'v let
+    st i get must nip 'v let
     v 1 eq (0) (v 2 eq (3) (1) if) if 'col let
     i GW mod S mul OX plus  i GW div S mul OY plus  S S col fill-rect
     i 1 plus

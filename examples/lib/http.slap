@@ -13,8 +13,8 @@
 -- Reads the 3-digit code at the start of a status line.
 ('ph-l let ph-l " " str-find {
   'ok ('ph-i let ph-l ph-i 1 plus drop-n 'ph-r let ph-r 3 take-n 'ph-c let
-    ph-c (dup 47 gt swap 58 lt and) filter len 3 eq
-      (ph-r 3 get 32 default 32 eq)
+    ph-c (dup 47 gt swap 58 lt and) filter len nip 3 eq
+      (ph-r 3 get nip 32 default 32 eq)
       (0) if
       (ph-c 0 (48 sub swap 10 mul plus) fold ok)
       ("status line has no 3-digit code" no) if)
@@ -29,11 +29,11 @@
   'no (drop "no header/body separator" no)
   'ok ('ph-s let
     ph-raw ph-s take-n 'ph-head let
-    ph-head crlf str-find {'ok () 'no (drop ph-head len)} case 'ph-e let
+    ph-head crlf str-find {'ok () 'no (drop ph-head len nip)} case 'ph-e let
     ph-head ph-e take-n ph-status ('ph-code let
-      ph-head ph-e 2 plus drop-n crlf str-split (len 0 gt) filter 'ph-ls let
+      ph-head ph-e 2 plus drop-n crlf str-split (len nip 0 gt) filter 'ph-ls let
       -- The fold keeps its list on the stack: a bound name copies the list at each header.
-      ph-ls (":" str-find {'ok (drop 1) 'no (drop 0)} case) filter len ph-ls len eq
+      ph-ls (":" str-find {'ok (drop 1) 'no (drop 0)} case) filter len nip ph-ls len nip eq
         (ph-ls [] (ph-header must push) fold 'ph-hs let
           -- The body goes in first: a copy of ph-raw beside a long headers list overflows the stack.
           {'body ph-raw ph-s 4 plus drop-n 'status ph-code 'headers ph-hs} ok)
@@ -50,14 +50,14 @@
 16777216 'HG-CAP let
 -- hg-framed: (response -- response ok | msg no).  The body is whole when it matches Content-Length.
 -- HTTP/1.0 asked for no chunked body, so Transfer-Encoding is refused rather than handed over as framing.
-('hg-r let hg-r 'body at len int-str 'hg-bl let hg-r 'headers at 'hg-hs let
- hg-hs ('key at (dup 32 eq swap 9 eq or) filter len 0 gt) filter len 0 gt
+('hg-r let hg-r 'body at len nip int-str 'hg-bl let hg-r 'headers at 'hg-hs let
+ hg-hs ('key at (dup 32 eq swap 9 eq or) filter len nip 0 gt) filter len nip 0 gt
  ("a header name contains a space or a tab, so its meaning is unclear" no)
- (hg-hs ('key at lower "transfer-encoding" eq) filter len 0 gt
+ (hg-hs ('key at lower "transfer-encoding" eq) filter len nip 0 gt
   ("the server sent Transfer-Encoding, which a reply to HTTP/1.0 may not use" no)
   -- every Content-Length must be the body's length in plain digits; two that disagree are refused too
   (hg-hs ('key at lower "content-length" eq) filter ('value at hg-bl eq not) filter
-    0 get {'ok ('value at 'hg-cl let
+    0 get nip {'ok ('value at 'hg-cl let
       "Content-Length is \"" hg-cl cat "\", which does not name the body's " cat hg-bl cat " bytes" cat no) 'no (drop hg-r ok)} case) if) if) 'hg-framed let
 -- A reply outside 2xx passes as it is, so https-get's caller reports its status rather than its framing.
 (dup 'status at dup 200 lt swap 299 gt or (ok) (hg-framed) if) 'hg-whole let
@@ -65,11 +65,11 @@
 -- body, and so does a Content-Length that every such header gives right: hg-whole lets a wrong one through
 -- outside 2xx. Each lookup copies one field at a time.
 ('hm-code let 'hm-r let
- hm-r 'headers at ('key at lower "content-length" eq) filter 'hm-cl let hm-r 'body at len int-str 'hm-bl let
- hm-code 0 eq hm-cl len 0 gt hm-cl ('value at hm-bl eq not) filter len 0 eq and or 'hm-w let
+ hm-r 'headers at ('key at lower "content-length" eq) filter 'hm-cl let hm-r 'body at len nip int-str 'hm-bl let
+ hm-code 0 eq hm-cl len nip 0 gt hm-cl ('value at hm-bl eq not) filter len nip 0 eq and or 'hm-w let
  {'status hm-r 'status at 'headers hm-r 'headers at 'body hm-r 'body at 'whole hm-w} ok) 'hg-mark let
 ('hg-path let 'hg-port let 'hg-host let
- hg-host hg-path cat (dup 13 eq swap 10 eq or) filter len 0 gt ("https-get: the host or the path contains CR or LF" no) (
+ hg-host hg-path cat (dup 13 eq swap 10 eq or) filter len nip 0 gt ("https-get: the host or the path contains CR or LF" no) (
  hg-host hg-port tls-connect {
   'no (no)
   'ok ("GET " hg-path cat " HTTP/1.0" cat crlf cat "Host: " cat hg-host cat hg-port 443 eq ("") (":" hg-port int-str cat) if cat crlf cat
@@ -78,8 +78,8 @@
     'ok (drop [] 0 rot 1 ""
       (over 1 eq)
       (drop drop 65536 tcp-recv {
-        'ok ('hg-ch let (hg-ch len plus) dip ((hg-ch cat) dip) dip
-             hg-ch len 0 eq (0 "") (over HG-CAP gt (-1 "https-get: the response is larger than 16 MiB") (1 "") if) if)
+        'ok ('hg-ch let (hg-ch len nip plus) dip ((hg-ch cat) dip) dip
+             hg-ch len nip 0 eq (0 "") (over HG-CAP gt (-1 "https-get: the response is larger than 16 MiB") (1 "") if) if)
         -- OpenSSL's own words for an end without close_notify
         'no (dup "unexpected eof while reading" str-find {'ok (drop drop 2 "") 'no (drop "https-get: " swap cat -1 swap)} case)} case) while
       swap dup -1 eq (drop swap tcp-close nip nip no) (
@@ -87,24 +87,24 @@
 
 -- Some servers turn away a client with no User-Agent, and a feed that moved answers with a redirect.
 -- hg-url reads a Location: an https URL, with an optional port, or an absolute path on the same host.
-('hs-p let 'hs-s let hs-s hs-p len take-n hs-p eq) 'hg-starts let
+('hs-p let 'hs-s let hs-s hs-p len nip take-n hs-p eq) 'hg-starts let
 -- parse-http has cut the blanks around the value. A fragment never goes to the server, and the scheme
 -- may be any case. A user, an IPv6 address, a space or a control byte is refused by name.
-('hp-p let hp-p ('hpc let hpc 33 lt hpc 127 eq or) filter len 0 gt) 'hg-bad-path let
+('hp-p let hp-p ('hpc let hpc 33 lt hpc 127 eq or) filter len nip 0 gt) 'hg-bad-path let
 ('hu-port let 'hu-host let
  dup "#" str-find {'ok (take-n) 'no (drop)} case 'hu-loc let
- {(hu-loc len 0 eq) ("https-get: " hu-host cat " sent a redirect with an empty Location" cat no)
+ {(hu-loc len nip 0 eq) ("https-get: " hu-host cat " sent a redirect with an empty Location" cat no)
  (hu-loc 8 take-n lower "https://" eq) (
    hu-loc 8 drop-n 'hu-rest let
-   hu-rest ('hc let hc 47 eq hc 63 eq or) each 1 index-of {'ok () 'no (drop hu-rest len)} case 'hu-slash let
+   hu-rest ('hc let hc 47 eq hc 63 eq or) each 1 index-of {'ok () 'no (drop hu-rest len nip)} case 'hu-slash let
    hu-rest hu-slash take-n 'hu-auth let hu-rest hu-slash drop-n 'hu-p0 let
-   hu-p0 0 get {'ok (63 eq ("/" hu-p0 cat) (hu-p0) if) 'no (drop "/")} case 'hu-path let
-   hu-auth ('ha let ha 64 eq ha 91 eq or) filter len 0 gt
+   hu-p0 0 get nip {'ok (63 eq ("/" hu-p0 cat) (hu-p0) if) 'no (drop "/")} case 'hu-path let
+   hu-auth ('ha let ha 64 eq ha 91 eq or) filter len nip 0 gt
    ("https-get: the redirect to " hu-loc cat " names a user or an IPv6 address, which https-get does not follow" cat no) (
    hu-path hg-bad-path ("https-get: the redirect to " hu-loc cat " has a space or a control byte in its path" cat no) (
    hu-auth ":" str-find {
      'ok ('hu-colon let hu-auth hu-colon 1 plus drop-n 'hu-ps let
-       hu-ps len 0 gt hu-ps ('hu-d let hu-d 48 ge hu-d 57 le and) filter len hu-ps len eq and hu-ps len 6 lt and
+       hu-ps len nip 0 gt hu-ps ('hu-d let hu-d 48 ge hu-d 57 le and) filter len nip hu-ps len nip eq and hu-ps len nip 6 lt and
          (hu-ps 0 (48 sub swap 10 mul plus) fold 'hu-pn let
           hu-pn 1 ge hu-pn 65535 le and
             ({'host hu-auth hu-colon take-n 'port hu-pn 'path hu-path} ok)
@@ -121,7 +121,7 @@
  hl-host hl-port hl-path hg-once {
   'ok ('hl-r let hl-r 'status at 'hl-st let
     [301 302 303 307 308] hl-st member (
-      hl-r 'headers at ('key at lower "location" eq) filter 0 get {'ok ('value at 'hl-loc let
+      hl-r 'headers at ('key at lower "location" eq) filter 0 get nip {'ok ('value at 'hl-loc let
          hl-hops 5 eq ("https-get: more than 5 redirects; the last went to " hl-loc cat no) (
            hl-loc hl-host hl-port hg-url {'ok ('hl-u let hl-u 'host at hl-u 'port at hl-u 'path at hl-hops 1 plus hg-follow) 'no (no)} case) if) 'no (drop "https-get: " hl-host cat hl-path cat " sent status " cat hl-st int-str cat " with no Location" cat no)} case)
     (hl-r ok) if)
@@ -134,17 +134,17 @@
 ('ph-raw let ph-raw parse-http) 'ph-run let
 ("HTTP/1.1 200 OK" crlf cat "Content-Type: text/html" cat crlf cat crlf cat "hello body" cat ph-run must 'r let
   r 'status at 200 eq assert
-  r 'headers at len 1 eq assert
-  r 'headers at 0 get must 'key at "Content-Type" eq assert
-  r 'headers at 0 get must 'value at "text/html" eq assert
+  r 'headers at len nip 1 eq assert
+  r 'headers at 0 get must nip 'key at "Content-Type" eq assert
+  r 'headers at 0 get must nip 'value at "text/html" eq assert
   r 'body at "hello body" eq assert) 'ph-t1 let ph-t1
 ("HTTP/1.1 200 OK" crlf cat "A: 1" cat crlf cat "B:\t 2: x" cat crlf cat crlf cat ph-run must 'r let
-  r 'headers at len 2 eq assert
-  r 'headers at 1 get must 'value at "2: x" eq assert
-  r 'body at len 0 eq assert) 'ph-t2 let ph-t2
-("HTTP/1.1 200 OK" crlf cat "Content-Length:5" cat crlf cat crlf cat ph-run must 'headers at 0 get must 'value at "5" eq assert) 'ph-t3 let ph-t3
+  r 'headers at len nip 2 eq assert
+  r 'headers at 1 get must nip 'value at "2: x" eq assert
+  r 'body at len nip 0 eq assert) 'ph-t2 let ph-t2
+("HTTP/1.1 200 OK" crlf cat "Content-Length:5" cat crlf cat crlf cat ph-run must 'headers at 0 get must nip 'value at "5" eq assert) 'ph-t3 let ph-t3
 ("HTTP/1.1 404" crlf cat crlf cat ph-run must 'status at 404 eq assert) 'ph-t4 let ph-t4
-("HTTP/1.1 200 OK" crlf cat crlf cat ph-run must 'headers at len 0 eq assert) 'ph-t5 let ph-t5
+("HTTP/1.1 200 OK" crlf cat crlf cat ph-run must 'headers at len nip 0 eq assert) 'ph-t5 let ph-t5
 "HTTP/1.1 200 OK" ph-run "no header/body separator" no eq assert
 "" ph-run "no header/body separator" no eq assert
 "HTTP/1.1 OK" crlf cat crlf cat ph-run "status line has no 3-digit code" no eq assert
@@ -177,7 +177,7 @@ crlf crlf cat ph-run "status line has no 3-digit code" no eq assert
 "feed.xml" "x" 443 hg-url "https-get: x redirects to feed.xml, which is not an https URL or an absolute path" no eq assert
 "https://e.com:0/a" "x" 443 hg-url "https-get: the redirect to https://e.com:0/a names port 0, outside 1-65535" no eq assert
 "https://e.com:8a/a" "x" 443 hg-url "https-get: the redirect to https://e.com:8a/a has a port that is not a number" no eq assert
-"HTTP/1.1 301 Moved" crlf cat "Location: \t https://e.com/a  \t" cat crlf cat crlf cat ph-run must 'headers at 0 get must 'value at "x" 443 hg-url must 'path at "/a" eq assert
+"HTTP/1.1 301 Moved" crlf cat "Location: \t https://e.com/a  \t" cat crlf cat crlf cat ph-run must 'headers at 0 get must nip 'value at "x" 443 hg-url must 'path at "/a" eq assert
 "HTTPS://e.com/a?q=1#frag" "x" 443 hg-url must {'host "e.com" 'port 443 'path "/a?q=1"} eq assert
 "https://e.com?x=1" "x" 443 hg-url must {'host "e.com" 'port 443 'path "/?x=1"} eq assert
 "/a b" "x" 443 hg-url "https-get: the redirect to /a b has a space or a control byte in its path" no eq assert

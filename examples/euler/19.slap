@@ -15,7 +15,7 @@
 
 (
   'mo let 'yr let
-  mdays mo get must
+  mdays mo get must nip
   mo 1 eq yr is-leap and (1 plus) () if
 ) 'days-in-month let
 

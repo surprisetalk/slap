@@ -9,7 +9,7 @@
 
 -- stack: best i
 0 0
-(dup digits len 13 sub le)
+(dup digits len nip 13 sub le)
 (
   'idx let 'best let
   -- inner loop stack: prod j
@@ -17,7 +17,7 @@
   (dup 13 lt)
   (
     'jj let
-    digits idx jj plus get must mul
+    digits idx jj plus get must nip mul
     jj 1 plus
   )
   while

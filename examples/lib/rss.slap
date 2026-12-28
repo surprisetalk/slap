@@ -115,7 +115,7 @@
 (swap ok ('f let (f 'markup at {'ok ('m let 'ks let f 'name at 'n let
     "<" n cat ">" cat m cat "</" cat n cat ">" cat _xml-parse
     {'ok ('elem tag ks swap push ok)
-     'no ('e let "rss-to-xml: <" n cat "> must hold XML markup, as rss-parse gives it; escape plain text with xe-text xml-render. In <" cat n cat ">...</" cat n cat ">, where the markup starts at byte " cat n len 2 plus int-str cat ": " cat e cat no)} case)
+     'no ('e let "rss-to-xml: <" n cat "> must hold XML markup, as rss-parse gives it; escape plain text with xe-text xml-render. In <" cat n cat ">...</" cat n cat ">, where the markup starts at byte " cat n len nip 2 plus int-str cat ": " cat e cat no)} case)
    'no (drop ok)} case) then) fold) '_rss-kids let
 
 -- _atom-link-elem: (href-str -- link-element).  <link href="..." rel="alternate"/>.
@@ -199,14 +199,14 @@ _t-feed rss-title "My Blog" eq assert
 _t-feed rss-link "http://example.com" ok eq assert
 _t-feed rss-description "A sample blog" ok eq assert
 _t-feed rss-items '_t-items let
-_t-items len 2 eq assert
-_t-items 0 get must rss-item-title "First Post" ok eq assert
-_t-items 0 get must rss-item-link "http://example.com/1" ok eq assert
-_t-items 0 get must rss-item-summary "Hello &amp; welcome" ok eq assert
-_t-items 0 get must rss-item-published "Mon, 01 Jan 2024 00:00:00 +0000" ok eq assert
-_t-items 0 get must rss-item-id "http://example.com/1" ok eq assert
-_t-items 1 get must rss-item-title "Second Post" ok eq assert
-_t-items 1 get must rss-item-summary "&lt;p&gt;html body&lt;/p&gt;" ok eq assert
+_t-items len nip 2 eq assert
+_t-items 0 get must nip rss-item-title "First Post" ok eq assert
+_t-items 0 get must nip rss-item-link "http://example.com/1" ok eq assert
+_t-items 0 get must nip rss-item-summary "Hello &amp; welcome" ok eq assert
+_t-items 0 get must nip rss-item-published "Mon, 01 Jan 2024 00:00:00 +0000" ok eq assert
+_t-items 0 get must nip rss-item-id "http://example.com/1" ok eq assert
+_t-items 1 get must nip rss-item-title "Second Post" ok eq assert
+_t-items 1 get must nip rss-item-summary "&lt;p&gt;html body&lt;/p&gt;" ok eq assert
 
 -- Atom sample
 (
@@ -237,10 +237,10 @@ _t-afeed rss-title "Atom Blog" eq assert
 _t-afeed rss-link "http://example.com" ok eq assert
 _t-afeed rss-description "A sample atom feed" ok eq assert
 _t-afeed rss-items '_t-aitems let
-_t-aitems len 2 eq assert
-_t-aitems 0 get must rss-item-title "Atom First" ok eq assert
-_t-aitems 0 get must rss-item-link "http://example.com/a1" ok eq assert
-_t-aitems 0 get must rss-item-id "urn:uuid:1" ok eq assert
+_t-aitems len nip 2 eq assert
+_t-aitems 0 get must nip rss-item-title "Atom First" ok eq assert
+_t-aitems 0 get must nip rss-item-link "http://example.com/a1" ok eq assert
+_t-aitems 0 get must nip rss-item-id "urn:uuid:1" ok eq assert
 
 -- Atom link: the first alternate (or rel-less) link with an href wins.  Self,
 -- replies and hrefless links come first here; a feed without one has no link.
@@ -258,8 +258,8 @@ _t-aitems 0 get must rss-item-id "urn:uuid:1" ok eq assert
 </feed>") '_atom-links-sample let
 _atom-links-sample rss-parse must '_t-al let
 _t-al rss-link "http://example.com/home" ok eq assert
-_t-al rss-items 0 get must rss-item-link "http://example.com/e" ok eq assert
-_t-al rss-items 1 get must rss-item-link none eq assert
+_t-al rss-items 0 get must nip rss-item-link "http://example.com/e" ok eq assert
+_t-al rss-items 1 get must nip rss-item-link none eq assert
 
 -- An empty href or an empty RSS <link> is no link: a later Atom link wins, and RSS gives none.
 "<feed><title>F</title><link rel=\"alternate\" href=\"\"/><link href=\"http://u/after\"/></feed>" rss-parse must
@@ -268,7 +268,7 @@ _t-al rss-items 1 get must rss-item-link none eq assert
   rss-link "http://u/pad" ok eq assert
 "<rss><channel><title>T</title><link></link><description>d</description><item><title>I</title><link/></item></channel></rss>" rss-parse must '_t-el let
 _t-el rss-link none eq assert
-_t-el rss-items 0 get must rss-item-link none eq assert
+_t-el rss-items 0 get must nip rss-item-link none eq assert
 
 -- Adversarial: unknown root
 "<html><body>hi</body></html>" rss-parse xerr
@@ -279,9 +279,9 @@ _t-el rss-items 0 get must rss-item-link none eq assert
 "<rss><channel><title>T</title><description>d</description></channel></rss>" rss-parse xerr "/rss/channel: missing <link>" eq assert
 "<rss><channel><title>T</title><link>L</link></channel></rss>" rss-parse must rss-description none eq assert
 "<feed><entry/></feed>" rss-parse xerr "/feed: missing <title>" eq assert
-"<rss><channel><title>T</title><link>L</link><description>d</description><item/></channel></rss>" rss-parse must rss-items 0 get must '_t-bare let
+"<rss><channel><title>T</title><link>L</link><description>d</description><item/></channel></rss>" rss-parse must rss-items 0 get must nip '_t-bare let
 [_t-bare rss-item-title _t-bare rss-item-summary _t-bare rss-item-published _t-bare rss-item-id] [none none none none] eq assert
-"<feed><title>F</title><entry/></feed>" rss-parse must rss-items 0 get must '_t-abare let
+"<feed><title>F</title><entry/></feed>" rss-parse must rss-items 0 get must nip '_t-abare let
 [_t-abare rss-item-title _t-abare rss-item-summary _t-abare rss-item-published _t-abare rss-item-id] [none none none none] eq assert
 -- A field that is there but malformed fails the parse
 "<rss><channel><title>T</title><link>L</link><description>d</description><item><pubDate><b/></pubDate></item></channel></rss>" rss-parse xerr
@@ -293,7 +293,7 @@ _t-mk rss-title "AT&amp;T" eq assert
 _t-mk rss-description "A <b>bold</b> post" ok eq assert
 "<feed><title>F</title><entry><content type=\"xhtml\">
   <div xmlns=\"http://www.w3.org/1999/xhtml\"><p>Hi &amp; bye</p></div>
-</content></entry></feed>" rss-parse must rss-items 0 get must rss-item-summary
+</content></entry></feed>" rss-parse must rss-items 0 get must nip rss-item-summary
   "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p>Hi &amp; bye</p></div>" ok eq assert
 
 -- Atom content fallback (no <summary>, has <content>)
@@ -302,7 +302,7 @@ _t-mk rss-description "A <b>bold</b> post" ok eq assert
   <entry><title>T</title><content>body via content</content><id>1</id></entry>
 </feed>") '_atom-content-sample let
 _atom-content-sample rss-parse must '_t-ac let
-_t-ac rss-items 0 get must rss-item-summary "body via content" ok eq assert
+_t-ac rss-items 0 get must nip rss-item-summary "body via content" ok eq assert
 
 -- Atom updated fallback (no <published>, has <updated>)
 (
@@ -310,12 +310,12 @@ _t-ac rss-items 0 get must rss-item-summary "body via content" ok eq assert
   <entry><title>T</title><updated>2024-03-01</updated><id>1</id></entry>
 </feed>") '_atom-updated-sample let
 _atom-updated-sample rss-parse must '_t-au let
-_t-au rss-items 0 get must rss-item-published "2024-03-01" ok eq assert
+_t-au rss-items 0 get must nip rss-item-published "2024-03-01" ok eq assert
 -- An empty <summary> or <published> counts as absent, so the fallback still fires
-"<feed><title>F</title><entry><summary/><content>c</content><published> </published><updated>u</updated></entry></feed>" rss-parse must rss-items 0 get must '_t-ae let
+"<feed><title>F</title><entry><summary/><content>c</content><published> </published><updated>u</updated></entry></feed>" rss-parse must rss-items 0 get must nip '_t-ae let
 [_t-ae rss-item-summary _t-ae rss-item-published] ["c" ok "u" ok] eq assert
 -- and an empty <content> or <updated> is absent too
-"<feed><title>F</title><entry><content src=\"http://x\"/><updated/></entry></feed>" rss-parse must rss-items 0 get must '_t-ae2 let
+"<feed><title>F</title><entry><content src=\"http://x\"/><updated/></entry></feed>" rss-parse must rss-items 0 get must nip '_t-ae2 let
 [_t-ae2 rss-item-summary _t-ae2 rss-item-published] [none none] eq assert
 
 -- an <item> inside an RDF channel is not RSS 1.0, so it is ignored, readable or not
@@ -323,11 +323,11 @@ _t-au rss-items 0 get must rss-item-published "2024-03-01" ok eq assert
 
 -- an empty element of an RSS item or channel is absent too
 "<rss><channel><title>T</title><link>L</link><description/><item><title/><description> </description><pubDate/></item></channel></rss>" rss-parse must '_t-re let
-_t-re rss-items 0 get must '_t-ri let
+_t-re rss-items 0 get must nip '_t-ri let
 [_t-re rss-description _t-ri rss-item-title _t-ri rss-item-summary _t-ri rss-item-published] [none none none none] eq assert
 -- an empty guid or id is absent, so a reader can fall back to the link
 ["<rss><channel><title>T</title><link>L</link><item><guid/></item></channel></rss>" "<feed><title>T</title><entry><id> </id></entry></feed>"]
-  (rss-parse must rss-items 0 get must rss-item-id none eq) each [1 1] eq assert
+  (rss-parse must rss-items 0 get must nip rss-item-id none eq) each [1 1] eq assert
 
 -- rss-to-xml: roundtrip via parse → generate → reparse.
 -- Build a feed record by hand and serialize.
@@ -343,8 +343,8 @@ _t-xml-out rss-parse must '_t-rt let
 _t-rt rss-kind "rss" eq assert
 _t-rt rss-title "My &amp; Feed" eq assert
 _t-rt rss-description "A <i>feed</i>" ok eq assert
-_t-rt rss-items 0 get must rss-item-title "Post 1" ok eq assert
-_t-rt rss-items 0 get must rss-item-link "http://a/1" ok eq assert
+_t-rt rss-items 0 get must nip rss-item-title "Post 1" ok eq assert
+_t-rt rss-items 0 get must nip rss-item-link "http://a/1" ok eq assert
 
 -- Atom output roundtrip: build an atom feed, serialize, reparse.
 {'kind "atom" 'title "Atom Feed" 'link "http://example.com" ok 'description "Atom desc" ok
@@ -357,9 +357,9 @@ _t-atom-xml rss-parse must '_t-art let
 _t-art rss-kind "atom" eq assert
 _t-art rss-title "Atom Feed" eq assert
 _t-art rss-link "http://example.com" ok eq assert
-_t-art rss-items 0 get must rss-item-title "Atom Post" ok eq assert
-_t-art rss-items 0 get must rss-item-link "http://a/1" ok eq assert
-_t-art rss-items 0 get must rss-item-id "urn:uuid:1" ok eq assert
+_t-art rss-items 0 get must nip rss-item-title "Atom Post" ok eq assert
+_t-art rss-items 0 get must nip rss-item-link "http://a/1" ok eq assert
+_t-art rss-items 0 get must nip rss-item-id "urn:uuid:1" ok eq assert
 
 -- rss-to-xml writes no element for an absent field.  RSS needs a channel link,
 -- so an absent one is written empty, which reads back as none.
@@ -371,7 +371,7 @@ _t-art rss-items 0 get must rss-item-id "urn:uuid:1" ok eq assert
 ["rss" "atom"] ('k let
   {'kind k 'title "T" 'link none 'description "d" ok 'items [_t-bare-item]}
   rss-to-xml must rss-parse must 'nl let
-  nl rss-link none eq nl rss-items 0 get must rss-item-link none eq and) each [1 1] eq assert
+  nl rss-link none eq nl rss-items 0 get must nip rss-item-link none eq and) each [1 1] eq assert
 
 -- rss-to-xml refuses what the format cannot hold or what is not markup
 {'kind "atom" 'title "AT&T" 'link none 'description none 'items []} rss-to-xml xerr
@@ -405,8 +405,8 @@ _t-rdf rss-kind "rss" eq assert
 _t-rdf rss-title "RDF" eq assert
 _t-rdf rss-link "http://e.com/" ok eq assert
 _t-rdf rss-description "d" ok eq assert
-_t-rdf rss-items len 2 eq assert
-_t-rdf rss-items 0 get must rss-item-title "One" ok eq assert
-_t-rdf rss-items 0 get must rss-item-published none eq assert
-_t-rdf rss-items 1 get must rss-item-id none eq assert
-_t-rdf rss-items 1 get must rss-item-summary none eq assert
+_t-rdf rss-items len nip 2 eq assert
+_t-rdf rss-items 0 get must nip rss-item-title "One" ok eq assert
+_t-rdf rss-items 0 get must nip rss-item-published none eq assert
+_t-rdf rss-items 1 get must nip rss-item-id none eq assert
+_t-rdf rss-items 1 get must nip rss-item-summary none eq assert

@@ -17,8 +17,8 @@
 ('ct let ct 'hour at two ":" cat ct 'minute at two cat ":" cat ct 'second at two cat) 'clock-time let
 
 -- clock-date: (datetime -- str), as "Friday 23 October 2026".
-('cd let DAYS cd 'weekday at get must " " cat cd 'day at int-str cat " " cat
- MONTHS cd 'month at get must cat " " cat cd 'year at int-str cat) 'clock-date let
+('cd let DAYS cd 'weekday at get must nip " " cat cd 'day at int-str cat " " cat
+ MONTHS cd 'month at get must nip cat " " cat cd 'year at int-str cat) 'clock-date let
 
 -- ===== stopwatch =====
 -- A stopwatch is 'stopped with the milliseconds it counted, or 'running with

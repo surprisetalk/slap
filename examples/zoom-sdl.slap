@@ -25,8 +25,8 @@ start {'w 0 'h 0}
   -- a canvas with no area shows nothing, so the tick only builds
   tw 1 lt th 1 lt or (t build) (t (
     'lv let 'y let
-    dup X0 swap get must swap XW swap get must
-    Y0 y get must swap YW y get must
+    dup X0 swap get must nip swap XW swap get must nip
+    Y0 y get must nip swap YW y get must nip
     lv fill-rect
   ) step) if g) 'tick on
 (drop) show

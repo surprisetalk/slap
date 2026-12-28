@@ -6,9 +6,9 @@
 (
   'ds let
   {'carry 0 'result [] 'j 0}
-  (dup 'j at ds len lt)
+  (dup 'j at ds len nip lt)
   (
-    dup 'j at ds swap get must 2 mul over 'carry at plus 'val let
+    dup 'j at ds swap get must nip 2 mul over 'carry at plus 'val let
     (val 10 mod push) 'result edit
     (drop val 10 div) 'carry edit
     (1 plus) 'j edit

@@ -18,21 +18,21 @@
 
 1048576 'RESP-CAP let
 
-args len 3 lt (
+args len nip 3 lt (
   "fetch: usage: HOST PORT PATH [-i|-I] [-s]" "\n" cat
   "  e.g. ... | ./slap 127.0.0.1 8080 /index.html -i" cat fail) () if
 args 'ARGV let
 
-ARGV 0 get must 'HOST let
-ARGV 1 get must 'PORT-S let
+ARGV 0 get must nip 'HOST let
+ARGV 1 get must nip 'PORT-S let
 PORT-S parse-port must 'PORT let
-ARGV 2 get must 'PATH let
+ARGV 2 get must nip 'PATH let
 ARGV 3 drop-n 'FLAGS let
 
 FLAGS "-I" member 'HEAD-ONLY let
 FLAGS "-i" member HEAD-ONLY or 'SHOW-HEAD let
 FLAGS "-s" member 'TLS let
-FLAGS ("-i" eq) filter FLAGS ("-I" eq) filter cat FLAGS ("-s" eq) filter cat len FLAGS len eq not (
+FLAGS ("-i" eq) filter FLAGS ("-I" eq) filter cat FLAGS ("-s" eq) filter cat len nip FLAGS len nip eq not (
   "fetch: unknown flag; only -i, -I and -s are understood" fail) () if
 
 -- Host carries the port so a server on anything but 80 still sees the origin it
@@ -48,13 +48,13 @@ REQ tcp-send must drop
 -- dies rather than print a cut body.
 [] 0
 (rot 65536 tcp-recv {'ok () 'no ("fetch: read failed: " swap cat fail)} case 'ch let
- rot rot ch len plus (ch cat) dip
+ rot rot ch len nip plus (ch cat) dip
  dup RESP-CAP gt ("fetch: the response is larger than " RESP-CAP int-str cat " bytes" cat fail) () if
- ch len 0 gt) () while
+ ch len nip 0 gt) () while
 drop 'RESP let
 tcp-close
 
-RESP len 0 eq ("fetch: " HOST cat " closed the connection without replying" cat fail) () if
+RESP len nip 0 eq ("fetch: " HOST cat " closed the connection without replying" cat fail) () if
 
 RESP parse-http {'ok () 'no ('pe let
   "fetch: " HOST cat ":" cat PORT-S cat PATH cat " did not send an HTTP response: " cat pe cat fail)} case 'R let

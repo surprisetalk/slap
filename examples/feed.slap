@@ -7,7 +7,7 @@
 -- formats to one record shape, so nothing below this line knows which it read.
 --
 
-args 0 get "examples/feeds/sample.xml" default 'SRC let
+args 0 get nip "examples/feeds/sample.xml" default 'SRC let
 64 'SUM-CAP let
 512 'TEXT-CAP let
 
@@ -17,9 +17,9 @@ args 0 get "examples/feeds/sample.xml" default 'SRC let
 -- back; a continuation byte (10xxxxxx) with no first byte that close is not
 -- part of a character, and the cut stays at n.
 ('n let 'u let
- u len n gt (
-   n (dup dup n 3 sub gt swap 0 gt and (dup u swap get must 192 band 128 eq) (0) if) (1 sub) while 'k let
-   u k get must 'b let
+ u len nip n gt (
+   n (dup dup n 3 sub gt swap 0 gt and (dup u swap get must nip 192 band 128 eq) (0) if) (1 sub) while 'k let
+   u k get must nip 'b let
    -- the character's length from its first byte; 0 for a continuation byte
    {(b 128 lt) (1) (b 224 band 192 eq) (2) (b 240 band 224 eq) (3) (b 248 band 240 eq) (4) (0)} if
    n k sub gt (u k take-n) (u n take-n) if) (u) if) 'cut let
@@ -35,14 +35,14 @@ args 0 get "examples/feeds/sample.xml" default 'SRC let
  norm [] 32 push norm cat zip
    (dup 'a at 32 eq swap 'b at 32 eq and not) filter
    ('a at) each
- dup len 0 gt (dup 0 get must 32 eq (1 drop-n) () if) () if
- dup len 0 gt (dup dup len 1 sub get must 32 eq (dup len 1 sub take-n) () if) () if
+ len 0 gt (0 get must 32 eq (1 drop-n) () if) () if
+ len 0 gt (dup len 1 sub get must nip 32 eq (len 1 sub take-n) () if) () if
 ) 'squeeze let
 
 ('cl let cl TEXT-CAP cut squeeze 'cs let
- cs len SUM-CAP gt (cs SUM-CAP cut "..." cat) (cs) if) 'clip let
+ cs len nip SUM-CAP gt (cs SUM-CAP cut "..." cat) (cs) if) 'clip let
 
-('n let n int-str dup len 2 lt (" " swap cat) () if) 'num2 let
+('n let n int-str len 2 lt (" " swap cat) () if) 'num2 let
 
 -- plain: (markup -- text).  Titles, descriptions and summaries are markup, so
 -- AT&amp;T prints as AT&T; tags print as they are. The markup comes from
@@ -51,7 +51,7 @@ args 0 get "examples/feeds/sample.xml" default 'SRC let
 
 -- A field the feed leaves out prints nothing, and so does one that squeezes to nothing: a feed that
 -- omits <pubDate> should look omitted, not blank.
-({'ok (squeeze 'iv let iv len 0 gt ("    " iv cat "\n" cat) ("") if) 'no (drop "")} case) 'field let
+({'ok (squeeze 'iv let iv len nip 0 gt ("    " iv cat "\n" cat) ("") if) 'no (drop "")} case) 'field let
 
 -- item-block: (item -- text).  Everything after the item's number.
 ('it let it rss-item-title {'ok (plain TEXT-CAP cut squeeze) 'no (drop "")} case "\n" cat
@@ -74,8 +74,8 @@ FEED rss-items 'ITEMS let
 "== " FEED rss-title plain TEXT-CAP cut squeeze cat " (" cat FEED rss-kind cat ")" cat "\n" cat
 FEED rss-link field cat
 FEED rss-description (plain TEXT-CAP cut ok) then field cat
-1 ITEMS len 1 plus range (num2 ". " cat "\n" swap cat) each
+1 ITEMS len nip 1 plus range (num2 ". " cat "\n" swap cat) each
 ITEMS (item-block) each zip ('p let p 'a at p 'b at cat) each
 swap (cat) fold
-"\n" cat ITEMS len int-str cat " item" cat ITEMS len 1 eq ("") ("s") if cat "\n" cat
+"\n" cat ITEMS len nip int-str cat " item" cat ITEMS len nip 1 eq ("") ("s") if cat "\n" cat
 "/dev/stdout" swap write must drop

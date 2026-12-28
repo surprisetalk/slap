@@ -17,13 +17,13 @@
   -- outer: iterate over exps
   (
     'cg-ei let
-    cg-ei cg-exps len lt (
-      cg-exps cg-ei get must 2 cg-inner
+    cg-ei cg-exps len nip lt (
+      cg-exps cg-ei get must nip 2 cg-inner
       cg-ei 1 plus cg-outer
     ) () if
   ) 'cg-outer let
   [] 0 cg-outer
-  sort dedup len
+  sort dedup len nip
 ) 'count-group let
 
 -- Group 2: bases 2,4,8,16,32,64 (exponents 1,2,3,4,5,6)

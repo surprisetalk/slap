@@ -11,19 +11,19 @@
 -- spanning trees uniformly, so no direction is favoured.
 --
 -- The whole machine is one flat int list threaded on the stack, read with
--- `peek` and written with `put`, both O(1), so nothing here ever copies it.
+-- `get` and written with `put`, both O(1), so nothing here ever copies it.
 -- Three sections, back to back:
 --   [0, GN)          grid: 1 wall, 0 open, 2 on the solution path
 --   [GN, GN+CELLS)   BFS distance from the start cell, -1 for not yet reached
 --   TRASH            one scratch cell, explained below
 --
--- The scratch cell is what makes this type-check. `peek` and `put` consume the
+-- The scratch cell is what makes this type-check. `get` and `put` consume the
 -- state and hand it back, so a branch that reads the maze and a branch that
 -- does not have different stack effects, and `if` rejects the pair. Rather than
 -- branch around the access, every read and write happens unconditionally and
 -- the *index* is chosen: the real cell when the operation applies, TRASH when
 -- it does not. A write to TRASH is discarded and a read of it is masked off by
--- the guard that would have skipped it. Every `peek`/`put` below is on the
+-- the guard that would have skipped it. Every `get`/`put` below is on the
 -- straight line for that reason.
 --
 -- `random` cannot be seeded, so the self-test checks properties rather than a
@@ -65,7 +65,7 @@ CELLS 1 sub 'TARGET let
    cx cy 4 random neighbour 'ny let 'nx let
    nx ny in-grid 'okn let
    okn (nx ny cell-at) (TRASH) if 'ni let
-   ni peek must 1 eq okn and 'fresh let
+   ni get must 1 eq okn and 'fresh let
    fresh (ni) (TRASH) if 'wc let
    fresh (cx cy nx ny wall-at) (TRASH) if 'ww let
    0 wc put must
@@ -84,9 +84,9 @@ CELLS 1 sub 'TARGET let
 ('chg let 'en let 'd let 'ny let 'nx let 'cy let 'cx let
  nx ny in-grid en and 'okn let
  okn (cx cy nx ny wall-at) (TRASH) if 'wi let
- wi peek must 0 eq okn and 'open0 let
+ wi get must 0 eq okn and 'open0 let
  open0 (GN ny CW mul nx plus plus) (TRASH) if 'di let
- di peek must -1 eq open0 and 'fresh let
+ di get must -1 eq open0 and 'fresh let
  fresh (di) (TRASH) if 'wj let
  d 1 plus wj put must
  fresh (1) (chg) if) 'relax let
@@ -96,7 +96,7 @@ CELLS 1 sub 'TARGET let
 ('d let 0 0
  (over CELLS lt) (
    'chg let 'c let
-   GN c plus peek must d eq 'atd let
+   GN c plus get must d eq 'atd let
    c CW mod 'cx let c CW div 'cy let
    cx cy cx cy 0 neighbour d atd chg  relax 'chg1 let
    cx cy cx cy 1 neighbour d atd chg1 relax 'chg2 let
@@ -121,9 +121,9 @@ CELLS 1 sub 'TARGET let
 ('best let 'd let 'ny let 'nx let 'cy let 'cx let
  nx ny in-grid 'okn let
  okn (cx cy nx ny wall-at) (TRASH) if 'wi let
- wi peek must 0 eq okn and 'open0 let
+ wi get must 0 eq okn and 'open0 let
  open0 (GN ny CW mul nx plus plus) (TRASH) if 'di let
- di peek must d 1 sub eq open0 and
+ di get must d 1 sub eq open0 and
    (ny CW mul nx plus) (best) if) 'probe let
 
 -- Walk back from the far corner along strictly decreasing distance, marking
@@ -131,13 +131,13 @@ CELLS 1 sub 'TARGET let
 -- unique, so this cannot loop.
 -- state -- state, path marked 2
 (TARGET
- ('cc let GN cc plus peek must 0 gt cc swap) (
+ ('cc let GN cc plus get must 0 gt cc swap) (
    'c let
    c CW mod 'cx let c CW div 'cy let
-   GN c plus peek must 'd let
+   GN c plus get must 'd let
    2 cx cy cell-at put must
    -- Unrolled rather than an `each` over the four directions: an `each` body
-   -- cannot reach the state underneath it, and probing needs a `peek`.
+   -- cannot reach the state underneath it, and probing needs a `get`.
    cx cy cx cy 0 neighbour d -1 probe 'b0 let
    cx cy cx cy 1 neighbour d b0 probe 'b1 let
    cx cy cx cy 2 neighbour d b1 probe 'b2 let
@@ -165,10 +165,10 @@ isheadless (
   0 (dup 3 lt) (
     build
 
-    dup len SLOTS eq assert
+    len SLOTS eq assert
 
     -- every cell was reached, so the carve left one connected component
-    0 (dup CELLS lt) ('c let GN c plus peek must -1 neq assert c 1 plus) while drop
+    0 (dup CELLS lt) ('c let GN c plus get must -1 neq assert c 1 plus) while drop
 
     -- A spanning tree on CELLS nodes has CELLS-1 edges, so exactly CELLS cell
     -- centres plus CELLS-1 dividing walls are open. Carving one wall twice, or
@@ -176,24 +176,24 @@ isheadless (
     -- cave with loops -- which still looks like a maze on screen.
     0 0 (dup GN lt) (
       'i let 'acc let
-      i peek must 'v let
+      i get must 'v let
       v 0 eq v 2 eq or (acc 1 plus) (acc) if
       i 1 plus) while drop
     CELLS 2 mul 1 sub eq assert
 
     -- the border is never carved through
-    0 peek must 1 eq assert
-    GW 1 sub peek must 1 eq assert
-    GN 1 sub peek must 1 eq assert
-    GN GW sub peek must 1 eq assert
+    0 get must 1 eq assert
+    GW 1 sub get must 1 eq assert
+    GN 1 sub get must 1 eq assert
+    GN GW sub get must 1 eq assert
 
     -- the exit is at least a Manhattan walk away, and the marked path holds
     -- exactly the cells BFS counted -- so it is a simple chain, not a smear
-    GN TARGET plus peek must 'dt let
+    GN TARGET plus get must 'dt let
     dt CW CH plus 2 sub ge assert
     0 0 (dup CELLS lt) (
       'c let 'acc let
-      c CW mod c CW div cell-at peek must 2 eq (acc 1 plus) (acc) if
+      c CW mod c CW div cell-at get must 2 eq (acc 1 plus) (acc) if
       c 1 plus) while drop
     dt 1 plus eq assert
 

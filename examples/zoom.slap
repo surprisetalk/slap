@@ -75,20 +75,20 @@ W 3 mul 4 div 'H let
 -- less than a pixel away. Map entry i is the old line at place i, or -1 for
 -- a new line. coords holds the coordinate of each line.
 ('s let 't let 'prev let
-  prev len 'count let
+  prev len nip 'count let
   count 1 sub itof 0.5 fmul 'mid let
   0 count range (drop -1) each 0 -1
   (over count lt)
   ('taken let 'k let
-    prev k get must t fsub s fdiv mid fplus 'p let
+    prev k get must nip t fsub s fdiv mid fplus 'p let
     p fround ftoi taken 1 plus max 'r let
     r count lt  p r itof fsub fabs 1.0 flt  and (k r put must r) (taken) if
     k 1 plus swap)
   while drop drop 'map let
   map
   0 count range ('i let
-    map i get must 'k let
-    k 0 lt (i itof mid fsub s fmul t fplus) (prev k get must) if
+    map i get must nip 'k let
+    k 0 lt (i itof mid fsub s fmul t fplus) (prev k get must nip) if
   ) each
 ) 'lines let
 
@@ -132,11 +132,11 @@ W H plus 'P let
   W pull 'tx let
   H pull 'ty let
   0 H range ('y let
-    ty y get must W mul P plus 'tbase let
+    ty y get must nip W mul P plus 'tbase let
     y 7 band 8 mul 'brow let
     0 W range (
-      dup tx swap get must tbase plus old swap get must
-      over 7 band brow plus BAYER swap get must fplus ffloor ftoi 3 band
+      dup tx swap get must nip tbase plus old swap get must nip
+      over 7 band brow plus BAYER swap get must nip fplus ffloor ftoi 3 band
       y swap plot apply 0
     ) each drop 0
   ) each drop
@@ -153,35 +153,35 @@ W H plus 'P let
   old P take-n W drop-n TY s lines 'ys let 'rows let
   [-1] cols W 1 sub take-n cat 'left let
   cols 1 drop-n -1 push 'right let
-  ('cy let xs swap get must cy lim escape shade) 'calc let
+  ('cy let xs swap get must nip cy lim escape shade) 'calc let
   ('cy let 'y let 'x let 'b let 'a let
     a b x y n agree (a b fplus 0.5 fmul GUESS fplus) (x cy calc) if) 'guess let
 
   old
   j H mul STEPS div  j 1 plus H mul STEPS div range ('y let
-    rows y get must 'r let
-    ys y get must 'cy let
+    rows y get must nip 'r let
+    ys y get must nip 'cy let
     r W mul P plus 'base let
     r 0 ge 'kept let
-    y 0 gt (rows y 1 sub get must) (-1) if 'up let
-    y H 1 sub lt (rows y 1 plus get must) (-1) if 'down let
+    y 0 gt (rows y 1 sub get must nip) (-1) if 'up let
+    y H 1 sub lt (rows y 1 plus get must nip) (-1) if 'down let
     up 0 ge down 0 ge and 'vert let
     up W mul P plus 'ubase let
     down W mul P plus 'dbase let
     -- A kept pixel, most of them, takes one branch and no let.
     0 W range (
-      dup cols swap get must
-      dup 0 ge kept and (base plus old swap get must nip) (
+      dup cols swap get must nip
+      dup 0 ge kept and (base plus old swap get must nip nip) (
         'c let 'x let
         kept (
-          left x get must 'lc let
-          right x get must 'rc let
+          left x get must nip 'lc let
+          right x get must nip 'rc let
           lc 0 ge rc 0 ge and
-          (old base lc plus get must old base rc plus get must x y cy guess)
+          (old base lc plus get must nip old base rc plus get must nip x y cy guess)
           (x cy calc) if
         ) (
           vert c 0 ge and
-          (old ubase c plus get must old dbase c plus get must x y cy guess)
+          (old ubase c plus get must nip old dbase c plus get must nip x y cy guess)
           (x cy calc) if
         ) if
       ) if
@@ -219,11 +219,11 @@ isheadless (
   -- that. Each kept one stays within a pixel, measured as lines measures it.
   0 60 range  40 59 range reverse cat 'path let
   0 W range (drop 1000.0) each
-  0 (dup path len lt) ('i let 'prev let
-    path i get must scale 's let
+  0 (dup path len nip lt) ('i let 'prev let
+    path i get must nip scale 's let
     prev TX s lines 'xs let 'cols let
-    i 20 gt (cols (0 lt) filter len W 8 div le assert) () if
-    0 W range ('c let xs c get must TX fsub s fdiv W 1 sub itof 0.5 fmul fplus  c itof fsub fabs 1.0 flt) each
+    i 20 gt (cols (0 lt) filter len nip W 8 div le assert) () if
+    0 W range ('c let xs c get must nip TX fsub s fdiv W 1 sub itof 0.5 fmul fplus  c itof fsub fabs 1.0 flt) each
     1 (and) fold assert
     xs i 1 plus) while drop drop
 
@@ -239,8 +239,8 @@ isheadless (
   -- computed and kept pixels in cerr, guesses in gerr.
   0 W H mul 97 div range (97 mul) each 'probe let
   ('lim let 'st let
-    probe (W divmod 'y let 'x let st x get must st W y plus get must lim escape shade) each
-    probe (P plus st swap get must) each zip 'pairs let
+    probe (W divmod 'y let 'x let st x get must nip st W y plus get must nip lim escape shade) each
+    probe (P plus st swap get must nip) each zip 'pairs let
     ('pr let pr 'b at dup GUESS flt not (GUESS fsub) () if pr 'a at fsub fabs) 'miss let
     pairs ('pr let pr 'b at GUESS flt) filter (miss) each
     pairs ('pr let pr 'b at GUESS flt not) filter (miss) each) 'errors let
@@ -253,14 +253,14 @@ isheadless (
   -- of the pixels), and at most 5% of them are off by more than half a
   -- level. They lie on new columns and on new rows, on keyframe 1's grid.
   start 0 (dup 4 lt) ('k let k build k 1 plus) while drop 'm let
-  m len P W H mul plus eq assert
+  m len nip P W H mul plus eq assert
   m 108 errors 'gerr let 'cerr let
-  cerr (0.0 fgt) filter len 100 mul  cerr len  le assert
-  gerr len 0 gt assert
-  gerr len itof  probe len itof 1.0 1.0 F F fmul fdiv fsub fmul  swap flt not assert
-  gerr (0.5 fgt) filter len 100 mul  gerr len 5 mul  le assert
-  probe ('p let m P p plus get must GUESS flt not  m p W mod get must  p W mod W TX 1 grid eq  and) each sum 0 gt assert
-  probe ('p let m P p plus get must GUESS flt not  m W p W div plus get must  p W div H TY 1 grid eq  and) each sum 0 gt assert
+  cerr (0.0 fgt) filter len nip 100 mul  cerr len nip  le assert
+  gerr len nip 0 gt assert
+  gerr len nip itof  probe len nip itof 1.0 1.0 F F fmul fdiv fsub fmul  swap flt not assert
+  gerr (0.5 fgt) filter len nip 100 mul  gerr len nip 5 mul  le assert
+  probe ('p let m P p plus get must nip GUESS flt not  m p W mod get must nip  p W mod W TX 1 grid eq  and) each sum 0 gt assert
+  probe ('p let m P p plus get must nip GUESS flt not  m W p W div plus get must nip  p W div H TY 1 grid eq  and) each sum 0 gt assert
 
   -- e -> a plot that asserts that a tick draws keyframe 1 enlarged by
   -- F^(e / STEPS): pixel i of an axis shows line round((i - mid) / grow + mid).
@@ -268,8 +268,8 @@ isheadless (
     ('lv let 'py let 'px let
       m px itof W 1 sub itof 0.5 fmul fsub g fdiv W 1 sub itof 0.5 fmul fplus fround ftoi
       py itof H 1 sub itof 0.5 fmul fsub g fdiv H 1 sub itof 0.5 fmul fplus fround ftoi
-      W mul plus P plus get must
-      BAYER py 7 band 8 mul px 7 band plus get must fplus ffloor ftoi 3 band
+      W mul plus P plus get must nip
+      BAYER py 7 band 8 mul px 7 band plus get must nip fplus ffloor ftoi 3 band
       lv eq assert)) 'drawn let
   -- Zooming in, ticks 4 and 6 draw keyframe 1 enlarged by F^0 and F^(1/2).
   m 4 0 drawn step 5 build 6 2 drawn step drop
@@ -281,7 +281,7 @@ isheadless (
   m b2 STEPS drawn step  b2 1 plus build
   b2 2 plus 2 drawn step  b2 3 plus build 'o let
   o 100 errors 'ogerr let 'ocerr let
-  ocerr (0.0 fgt) filter len 100 mul  ocerr len  le assert
-  ogerr (0.5 fgt) filter len 100 mul  ogerr len 5 mul  le assert
+  ocerr (0.0 fgt) filter len nip 100 mul  ocerr len nip  le assert
+  ogerr (0.5 fgt) filter len nip 100 mul  ogerr len nip 5 mul  le assert
   "zoom-selftest-ok" print
 ) () if

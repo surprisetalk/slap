@@ -210,7 +210,7 @@ TIC_RAM_RUN = slap(write("tic-ram.lua", "-- script: lua\nfunction TIC() poke(163
 if os.path.exists("./slap-sdl"):
     driver = (
         "('tf let tf 2 eq (1073741904 1 key!) () if"
-        " tf 5 eq (dup 'screen at dup 0 get must print 1 get must print dup 'shades at 0 get must print \"test-done\" fail) () if) 'tick on show\n"
+        " tf 5 eq (dup 'screen at 0 get must print 1 get must nip print dup 'shades at 0 get must nip print \"test-done\" fail) () if) 'tick on show\n"
     )
     sdl = open("examples/lua-sdl.slap").read()
     sdl = sdl[: sdl.rindex(") show")] + ") 'render let\n"

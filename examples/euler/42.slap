@@ -16,4 +16,4 @@
  "HAS" "FOG" "HELLO" "WORLD" "CODE" "MATH" "TEST"]
   (word-value) each
   (tris swap member) filter
-  len print
+  len nip print

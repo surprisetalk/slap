@@ -25,7 +25,7 @@
 'grid let
 
 -- ga: row col -> value
-('col let 'row let grid row 20 mul col plus get must) 'ga let
+('col let 'row let grid row 20 mul col plus get must nip) 'ga let
 
 -- check-all: best r c -> best'
 -- checks all 4 directions and returns max product seen

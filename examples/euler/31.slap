@@ -9,7 +9,7 @@
 -- uw-step: coin w j -> w' j'
 (
   'uw-j let 'uw-w let 'uw-coin let
-  uw-w uw-j get must uw-w uw-j uw-coin sub get must plus 'uw-v let
+  uw-w uw-j get must nip uw-w uw-j uw-coin sub get must nip plus 'uw-v let
   uw-w uw-v uw-j put must uw-j 1 plus
 ) 'uw-step let
 
@@ -27,4 +27,4 @@
 coins swap ('coin let (coin update-ways) mutate) fold
 
 -- Stack: [ways]. Read out index 200 then free.
-(200 get must) lend swap free print
+(200 get must nip) lend swap free print

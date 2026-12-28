@@ -13,21 +13,21 @@
 -- rejected by name below rather than decoded as garbage.
 
 
-args 0 get "SLAP" default 'TEXT let
-args 1 get "fonts/atari8.uf1" default 'FONT let
+args 0 get nip "SLAP" default 'TEXT let
+args 1 get nip "fonts/atari8.uf1" default 'FONT let
 35 'INK let
 32 'BG let
 
 FONT read {'ok () 'no (drop "banner: cannot read " FONT cat fail)} case 'RAW let
 
-RAW len 256 le (
-  "banner: " FONT cat " is " cat RAW len int-str cat " bytes" cat "\n" cat
+RAW len nip 256 le (
+  "banner: " FONT cat " is " cat RAW len nip int-str cat " bytes" cat "\n" cat
   "  a bitmap font is 256 width bytes followed by the glyphs" cat fail) () if
-RAW len 256 sub 256 mod 0 eq not (
+RAW len nip 256 sub 256 mod 0 eq not (
   "banner: " FONT cat " does not hold 256 equal-sized glyphs" cat "\n" cat
-  "  " cat RAW len int-str cat " bytes is not 256 + 256*n" cat fail) () if
+  "  " cat RAW len nip int-str cat " bytes is not 256 + 256*n" cat fail) () if
 
-RAW len 256 sub 256 div 'STRIDE let
+RAW len nip 256 sub 256 div 'STRIDE let
 STRIDE 8 eq not (
   "banner: " FONT cat " has " cat STRIDE int-str cat " bytes per glyph" cat "\n" cat
   "  this reads .uf1 only, which is 8 (8x8). .uf2 is 32 and .uf3 is 72." cat fail) () if
@@ -39,7 +39,7 @@ RAW 256 take-n 'WIDTHS let
 
 -- Widths are advances and a few are 0 or wider than the cell; clamp so a font
 -- with a junk width table still prints something rectangular.
-('c let WIDTHS c get must 1 8 clamp) 'cell-width let
+('c let WIDTHS c get must nip 1 8 clamp) 'cell-width let
 
 -- ===== render =====
 

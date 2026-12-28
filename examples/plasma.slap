@@ -10,9 +10,9 @@
 -- bottom row of the picture. Get either wrong and the file is still a valid
 -- TGA -- just colour-swapped or upside down.
 
-args 0 get "plasma.tga" default 'OUT let
-args 1 get {'ok ('sa let sa ok parse-int {
-   'ok (len 0 eq () ("plasma: expected a whole number as the size, got " sa cat fail) if)
+args 0 get nip "plasma.tga" default 'OUT let
+args 1 get nip {'ok ('sa let sa ok parse-int {
+   'ok (len nip 0 eq () ("plasma: expected a whole number as the size, got " sa cat fail) if)
    'no (drop drop "plasma: expected a whole number as the size, got " sa cat fail)} case) 'no (drop 64)} case 'N let
 
 N 1 lt (
@@ -72,7 +72,7 @@ N itof 2.0 fdiv 'HALF let
   cat) fold
 'PIXELS let
 
-PIXELS len N N mul 3 mul eq assert
+PIXELS len nip N N mul 3 mul eq assert
 
 OUT N N 24 PIXELS tga-header write must drop
 
@@ -82,8 +82,8 @@ OUT read must tga-decode must 'IMG let
 IMG 'width  at N eq assert
 IMG 'height at N eq assert
 IMG 'depth  at 24 eq assert
-IMG 'pixels at len N N mul 3 mul eq assert
+IMG 'pixels at len nip N N mul 3 mul eq assert
 -- a plasma that came out one flat colour means the field collapsed
-IMG 'pixels at dedup len 1 gt assert
+IMG 'pixels at dedup len nip 1 gt assert
 
 "plasma: wrote " OUT cat " (" cat N int-str cat "x" cat N int-str cat ", 24-bit TGA)" cat say

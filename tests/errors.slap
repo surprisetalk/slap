@@ -76,9 +76,6 @@ plus
 -- EXPECT: index -1 out of bounds
 [1 2 3] -1 get must
 
--- EXPECT: peek: index 5 out of bounds
-[1 2 3] 5 peek must
-
 -- EXPECT: 'len' takes 'a copy 'list tag
 -- EXPECT: int is not a list.
 1 len
@@ -348,7 +345,7 @@ nonexistent_word_xyz
 
 -- a body that pushes literals onto a nearly full operand stack
 -- EXPECT: stack overflow
-0 2097150 range (drop 'a) each ((1 2 3 4 5 6 7 8) drop) apply len drop
+0 2097150 range (drop 'a) each ((1 2 3 4 5 6 7 8) drop) apply len nip drop
 
 -- The same ceiling reached through `eval_run`'s per-literal check rather than
 -- through SPUSH. An inline `(...) apply` cannot reach it: the tuple literal is
@@ -357,13 +354,13 @@ nonexistent_word_xyz
 -- per-literal check is the only thing between its literals and the end of `stack`.
 -- Verified falsifiable: delete the check and this line succeeds.
 -- EXPECT: stack overflow
-(1 2 3 4 5 6 7 8 drop drop drop drop drop drop drop drop) 'many let 0 2097146 range (drop 'a) each many len drop
+(1 2 3 4 5 6 7 8 drop drop drop drop drop drop drop drop) 'many let 0 2097146 range (drop 'a) each many len nip drop
 
 -- Only the SPUSH check catches this one. The per-literal check covers a body's
 -- own literals, and a bound name is not a literal: `dispatch_word` SPUSHes the
 -- whole binding, so two lookups of a one-million-slot list overrun the stack.
 -- EXPECT: stack overflow
-0 1048600 range (drop 'a) each 'big let big big len drop len drop
+0 1048600 range (drop 'a) each 'big let big big len nip drop len nip drop
 
 -- ===== Type errors =====
 
@@ -425,7 +422,7 @@ nonexistent_word_xyz
 -- EXPECT: 'get' takes 'a copy 'list tag int
 -- EXPECT: int is not a list.
 -- get on int (not a list)
-42 0 get
+42 0 get nip
 
 -- EXPECT: 'drop' takes 'a copy
 -- EXPECT: the body takes or leaves a different number of values than the signature declares.
@@ -531,22 +528,17 @@ nonexistent_word_xyz
 -- EXPECT: 'get' takes 'b copy 'list tag int
 -- EXPECT: dict "x" int insert "_" 'a var insert either is not a list.
 -- get on tagged
-1 'x tag 0 get
+1 'x tag 0 get nip
 
--- EXPECT: 'peek' takes 'b copy 'list tag int
--- EXPECT: dict "x" int insert "_" 'a var insert either is not a list.
--- peek on tagged
-1 'x tag 0 peek
-
--- EXPECT: 'peek' takes 'b copy 'list tag int
+-- EXPECT: 'get' takes 'b copy 'list tag int
 -- EXPECT: ['a rest] ['a rest int int int] fn is not a list.
--- peek on tuple (seq is list-only)
-(1 2 3) 0 peek
+-- get on tuple (seq is list-only)
+(1 2 3) 0 get
 
 -- EXPECT: 'default' takes dict "ok" 'a copy insert "no" 'b copy insert either 'a copy
 -- EXPECT: int is not sym.
--- peek's either output binds the payload tvar, so default must match
-[1 2 3] 0 peek 'sym default
+-- get's either output binds the payload tvar, so default must match
+[1 2 3] 0 get 'sym default
 
 -- EXPECT: 'plus' takes int int
 -- EXPECT: dict "ok" int insert "_" 'a var insert either is not int.
@@ -567,7 +559,7 @@ nonexistent_word_xyz
 -- EXPECT: 'get' takes 'b copy 'list tag int
 -- EXPECT: ['a rest] ['a rest int int int] fn is not a list.
 -- get on tuple (seq is list-only)
-(1 2 3) 0 get
+(1 2 3) 0 get nip
 
 -- EXPECT: 'put' takes 'b copy 'list tag 'b copy int
 -- EXPECT: but the stack has ['a rest] ['a rest int int int] fn int int
@@ -670,7 +662,7 @@ dict "a" 1 insert (drop 0) each drop
 -- EXPECT: 'default' takes dict "ok" 'a copy insert "no" 'b copy insert either 'a copy
 -- EXPECT: int is not sym.
 -- an either input slot binds its payload tvar even through `get`
-[1 2 3] 0 get 'sym default drop
+[1 2 3] 0 get nip 'sym default drop
 
 -- ===== Adversarial probes =====
 
@@ -688,7 +680,7 @@ dict free
 -- EXPECT: 'default' takes dict "ok" 'a copy insert "no" 'b copy insert either 'a copy
 -- EXPECT: int is not a list.
 -- ...and a string fallback cannot stand in for an int payload either
-[1 2 3] pop "str" default len drop
+[1 2 3] pop "str" default len nip drop
 
 -- ===== runtime panics: programmer errors that types cannot see =====
 -- EXPECT: expected 'ok tagged, got 'no tagged
@@ -1003,7 +995,7 @@ x print 42 'x let
 -- EXPECT: TYPE ERROR
 -- EXPECT: one record has 'a and the other has not.
 -- a body taken out of a list
-{'b 1} [1] (drop ('a at)) each 0 get must apply
+{'b 1} [1] (drop ('a at)) each 0 get must nip apply
 
 -- EXPECT: TYPE ERROR
 -- EXPECT: a type the signature leaves open is
@@ -1101,7 +1093,7 @@ x print 42 'x let
 
 -- EXPECT: this body must turn its inputs into one value and cannot reach the stack below them.
 -- a filter predicate sees only its element, not filter's own list
-[5 6 7 8] (drop over len 2 lt) filter
+[5 6 7 8] (drop over len nip 2 lt) filter
 
 -- EXPECT: TYPE ERROR
 -- EXPECT: this body must turn its inputs into one value and cannot reach the stack below them.
@@ -1116,7 +1108,7 @@ x print 42 'x let
 -- EXPECT: TYPE ERROR
 -- EXPECT: one record has 'b and the other has not.
 -- an each body of unknown effect
-[{'a 1}] (1 (drop {'b 1}) repeat) each 0 get must 'a at
+[{'a 1}] (1 (drop {'b 1}) repeat) each 0 get must nip 'a at
 
 -- EXPECT: TYPE ERROR
 -- EXPECT: one record has 'b and the other has not.
@@ -1151,7 +1143,7 @@ x print 42 'x let
 -- EXPECT: TYPE ERROR
 -- EXPECT: one record has 'zzz and the other has not.
 -- dict-entries keeps the value type
-dict "k" {'a 1} insert dict-entries nip ('value at) each 0 get must 'zzz at
+dict "k" {'a 1} insert dict-entries nip ('value at) each 0 get must nip 'zzz at
 
 -- EXPECT: TYPE ERROR
 -- EXPECT: one record has 'a and the other has not.
@@ -1161,12 +1153,12 @@ dict "k" {'a 1} insert dict-entries nip ('value at) each 0 get must 'zzz at
 -- EXPECT: TYPE ERROR
 -- EXPECT: one record has 'a and the other has not.
 -- get of a bound list whose elements lack the key
-[{'b 1}] 'nl let nl 0 get must 'a at
+[{'b 1}] 'nl let nl 0 get must nip 'a at
 
 -- EXPECT: TYPE ERROR
 -- EXPECT: one record has 'a and the other has not.
 -- a body that reads a key reaches an applying word through each
-(apply) 'ap let {'b 1} [1] (drop ('a at) (0 drop) ap) each 0 get must apply
+(apply) 'ap let {'b 1} [1] (drop ('a at) (0 drop) ap) each 0 get must nip apply
 
 -- EXPECT: TYPE ERROR
 -- EXPECT: one record has 'a and the other has not.
@@ -1352,7 +1344,7 @@ dict "k" {'a 1} insert dict-entries nip ('value at) each 0 get must 'zzz at
 -- EXPECT: TYPE ERROR
 -- EXPECT: dict "ok" dict "b" int insert rec insert "_" 'a copy insert either is not a list.
 -- a list of tagged values meets a list of lists
-[{'b 1} ok] [[{'a 1}]] cat 0 get must ('a at) each
+[{'b 1} ok] [[{'a 1}]] cat 0 get must nip ('a at) each
 
 -- EXPECT: TYPE ERROR
 -- EXPECT: dict "ok" dict "b" int insert rec insert "_" 'a var insert either is not a list.
@@ -1529,7 +1521,7 @@ dict "k" {'a 1} insert dict-entries nip ('value at) each 0 get must 'zzz at
 
 -- EXPECT: key 1 is a symbol this literal computes
 -- a {...} literal is a record; its keys must be symbols written in it
-{['x 'y] 0 get must 5} drop
+{['x 'y] 0 get must nip 5} drop
 
 -- EXPECT: key 1 is a symbol this literal computes
 -- a parameter compared with 'a does not take the name 'a
@@ -1543,12 +1535,12 @@ dict "k" {'a 1} insert dict-entries nip ('value at) each 0 get must 'zzz at
 
 -- EXPECT: key 1 is a symbol this literal computes
 -- a body that may hand back what it takes, given 'b and then 'a, names no key
-[()] 0 get must 'm let
+[()] 0 get must nip 'm let
 'b m apply drop {'a m apply 5} 'b at print
 
 -- EXPECT: the checker cannot count what this literal holds
 -- a list literal whose code ends in a recursive call: its element type was left open
-('n let n 0 gt ([n 1 sub h] 0 get must "x" cat len) (5) if) 'h let 3 h print
+('n let n 0 gt ([n 1 sub h] 0 get must nip "x" cat len nip) (5) if) 'h let 3 h print
 
 -- EXPECT: the checker cannot count what this literal holds
 -- a record literal whose code ends in a body passed in
@@ -1582,7 +1574,7 @@ dict "k" {'a 1} insert dict-entries nip ('value at) each 0 get must 'zzz at
 
 -- EXPECT: cannot reach the stack below them
 -- each's body gets one element; the runtime keeps earlier results under it
-"s" [1 2] (over len plus) each print print
+"s" [1 2] (over len nip plus) each print print
 
 -- EXPECT: cannot reach the stack below them
 -- edit's body gets the field; the runtime keeps the record under it
@@ -1681,7 +1673,7 @@ d "k" of must 1 eq assert
 
 -- EXPECT: the clause for 'no gets its payload
 -- get's 'no payload is ()
-[1 2] 7 get {'ok (print) 'no (1 plus print)} case
+[1 2] 7 get nip {'ok (print) 'no (1 plus print)} case
 
 -- EXPECT: declared
 -- a declared word's definition takes the declared signature, not a second one
@@ -1719,7 +1711,7 @@ g
 
 -- EXPECT: done-fp2
 -- a signature's list, dict and box contents are copyable, as the table's are
-(0 get must) ['a var 'list tag] ['a var] effect 'fst let
+(0 get must nip) ['a var 'list tag] ['a var] effect 'fst let
 [1 2] fst print
 (box) ['a var] ['a var 'box tag] effect 'bx let
 5 bx free
@@ -1737,7 +1729,7 @@ g
 -- what a signature says is copyable: lent slots, results and tag sets in lists, protocol variables
 ( drop 0 ) [dict "_" 't1 copy insert either] [int] effect 'f1 let  5 'a tag f1 drop
 ( drop ) [dict "ok" 'a copy insert "no" 'b copy insert either] [] effect 'f2 let  5 ok f2
-( 0 get must drop ) [dict "_" 't1 var insert either 'list tag] [] effect 'f3 let  [5 'a tag] f3
+( 0 get must nip drop ) [dict "_" 't1 var insert either 'list tag] [] effect 'f3 let  [5 'a tag] f3
 "done-copyable" fail
 
 -- EXPECT: done-tagged-in
@@ -1783,12 +1775,12 @@ g
 -- EXPECT: 'f' declares ['a rest 'b copy] ['a rest 'b copy] fn, but its body is ['a rest 'b copy] ['a rest int] fn: a type the signature leaves open is int here.
 -- a word nested in a signed body keeps the outer signature's variables rigid
 'f ['a copy] ['a var] effect
-( f len ) 'g let
+( f len nip ) 'g let
 ( ( ) 'h let  drop 5 ) 'f let
 "abc" g print
 
 -- EXPECT: a type the signature leaves open is
-( ( ) 'h let  dup 0 eq (drop "abc" f len) (1 plus) if ) ['a copy] ['a var] effect 'f let
+( ( ) 'h let  dup 0 eq (drop "abc" f len nip) (1 plus) if ) ['a copy] ['a var] effect 'f let
 0 f print
 
 -- EXPECT: str is not int.
@@ -1859,10 +1851,10 @@ g
 {'a 1} {'b 2} cat
 
 -- EXPECT: 'len' takes 'a copy 'list tag
-{'a 1} len
+{'a 1} len nip
 
 -- EXPECT: 'len' takes 'b copy 'list tag
-dict len
+dict len nip
 
 -- EXPECT: 'f' is a body bound with let, and a body bound with let runs at one stack depth
 [(1 plus)] first 'f let 1 f apply 2 f apply
@@ -1884,7 +1876,7 @@ dict len
 1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111.0 print
 
 -- EXPECT: range: 0 to 4294967299 makes 4294967299 ints
-0 4294967299 range len print
+0 4294967299 range len nip print
 
 -- EXPECT: boxes and dicts nest more than 512 deep
 0 'leaf tag 20000 (dict swap "k" swap insert 'node tag) repeat drop
@@ -1950,7 +1942,7 @@ list
 -- EXPECT: but the stack has 'a copy 'list tag 'a copy 'list tag
 -- EXPECT: as 'a copy 'list tag.
 -- the takes line, the stack line and the why line use one name per variable
-(dup len drop dup push) drop
+(len drop dup push) drop
 
 -- EXPECT: but the stack has int 'list tag sym
 -- an int list from a literal prints as int list
@@ -1998,12 +1990,12 @@ list
 -- EXPECT: 'l var is used before the type that 'l as names
 'f ['l var] [int dict "leaf" int 'list tag insert "node" 'l var insert either 'l as] effect
 ([1] 'leaf tag f drop) 'g let
-(dup {'leaf (2 get must) 'node (drop 0)} case swap) 'f let
+(dup {'leaf (2 get must nip) 'node (drop 0)} case swap) 'f let
 g print
 
 -- EXPECT: 'l var is used before the type that 'l as names
 'f [['l var] [int] fn dict "leaf" int 'list tag insert "node" 'l var insert either 'l as] [int] effect
-(({'leaf (9 get must) 'node (drop 0)} case) [1 2 3 4 5 6 7 8 9 10] 'leaf tag f) 'g let
+(({'leaf (9 get must nip) 'node (drop 0)} case) [1 2 3 4 5 6 7 8 9 10] 'leaf tag f) 'g let
 (drop 'b let [1 2 3] 'leaf tag b apply) 'f let
 g print
 
@@ -2053,11 +2045,11 @@ g print
 
 -- one int past 255 makes the whole string a list of ints, which must fit too
 -- EXPECT: a list of 134217729 numbers is past the limit of 134217728
-0 27 range "a" (drop dup cat) fold 97 push 300 5 put must len print
+0 27 range "a" (drop dup cat) fold 97 push 300 5 put must len nip print
 
 -- a string of 128 MiB takes 1 GiB as ints, the most a list holds
 -- EXPECT: a list of 134217729 numbers is past the limit of 134217728
-0 27 range "a" (drop dup cat) fold 300 push len print
+0 27 range "a" (drop dup cat) fold 300 push len nip print
 
 -- ===== A pasted body signature keeps its stack sealed =====
 

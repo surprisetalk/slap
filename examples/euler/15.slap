@@ -3,7 +3,7 @@
 -- C(40,20) using DP on a 21-element row
 
 -- upd-row: box j -> box (update row[j] = row[j] + row[j-1])
-('j let ('r let r j get must r j 1 sub get must plus 'v let r v j put must) mutate) 'upd-row let
+('j let ('r let r j get must nip r j 1 sub get must nip plus 'v let r v j put must) mutate) 'upd-row let
 
 -- stack: box i
 [1] 20 (0 push) repeat box 1
@@ -28,4 +28,4 @@
 )
 while
 drop
-(20 get must) lend swap free print
+(20 get must nip) lend swap free print

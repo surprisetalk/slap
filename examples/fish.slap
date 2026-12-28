@@ -76,7 +76,7 @@
 
     -- Avoid the fish near this one; its own distance is 0
     shoal {'vx vx3 'vy vy3} ('o let
-      x o 0 get must sub 'fdx let  y o 1 get must sub 'fdy let
+      x o 0 get must nip sub 'fdx let  y o 1 get must nip sub 'fdy let
       fdx abs fdy abs plus 'fdist let
       fdist 30 lt fdist 0 gt and (
         (fdx sign 6 mul plus) 'vx edit (fdy sign 6 mul plus) 'vy edit) () if

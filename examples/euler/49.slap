@@ -50,7 +50,7 @@ drop
 -- and check membership; emit answer on first hit (excluding the 1487 run).
 (
   'sg-g let
-  sg-g len 'sg-n let
+  sg-g len nip 'sg-n let
   0 0
   (dup sg-n sg-n mul lt (over 0 eq) (0) if)
   (
@@ -58,8 +58,8 @@ drop
     sg-k sg-n div 'sg-i let
     sg-k sg-n mod 'sg-j let
     sg-j sg-i le (0) (
-      sg-g sg-i get must 'sg-p1 let
-      sg-g sg-j get must 'sg-p2 let
+      sg-g sg-i get must nip 'sg-p1 let
+      sg-g sg-j get must nip 'sg-p2 let
       sg-p2 2 mul sg-p1 sub 'sg-c let
       sg-p1 1487 neq sg-c 9999 le and sg-g sg-c member and (
         sg-p1 100000000 mul sg-p2 10000 mul plus sg-c plus
@@ -76,7 +76,7 @@ dict-entries nip 0 (
   'value at 'fb-g let
   dup 0 gt () (
     drop
-    fb-g len 3 lt (0) (fb-g scan-group) if
+    fb-g len nip 3 lt (0) (fb-g scan-group) if
   ) if
 ) fold
 print

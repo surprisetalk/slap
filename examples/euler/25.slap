@@ -5,17 +5,17 @@
 -- A number is a list of base-10^9 limbs, lowest first. 10^999 is (10^9)^111, so it is the first with 112 limbs.
 ('b let 'a let
   0 [] 0
-  (dup b len lt)
+  (dup b len nip lt)
   (
     'i let 'out let 'carry let
-    b i get must a i get 0 default plus carry plus 'v let
+    b i get must nip a i get nip 0 default plus carry plus 'v let
     v 1000000000 div  out v 1000000000 mod push  i 1 plus
   ) while
   drop swap 'c let c 0 gt (c push) () if
 ) 'add let
 
 [1] [1] 2
-(over len 112 lt)
+(over len nip 112 lt)
 (
   'n let 'fb let 'fa let
   fb fa fb add n 1 plus

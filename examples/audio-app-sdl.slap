@@ -13,8 +13,8 @@
 -- the window quits. A track streams: each tick decodes one chunk into play
 -- while under a second of audio is queued.
 
-args len 1 lt args len 2 gt or ("audio: usage: ./slap-sdl STATE.cbor [DIR]" fail) () if
-args 0 get must 'STATE let
+args len nip 1 lt args len nip 2 gt or ("audio: usage: ./slap-sdl STATE.cbor [DIR]" fail) () if
+args 0 get must nip 'STATE let
 
 -- A missing state file is a first run. A path inside a plain file counts as
 -- missing too; the save at startup then stops the app.
@@ -22,10 +22,10 @@ STATE read {
   'ok (state-decode {'ok () 'no ("audio: " STATE cat ": " cat swap cat ". Fix or delete it." cat fail)} case)
   'no ('rd-err let rd-err STATE is-missing ({'dir "" 'track "" 'ms 0}) ("audio: " rd-err cat fail) if)
 } case 'STATE0 let
-args 1 get STATE0 'dir at default 'DIR let
-DIR len 0 eq ("audio: no directory named, and " STATE cat " names none played before. Usage: ./slap-sdl STATE.cbor [DIR]" cat fail) () if
+args 1 get nip STATE0 'dir at default 'DIR let
+DIR len nip 0 eq ("audio: no directory named, and " STATE cat " names none played before. Usage: ./slap-sdl STATE.cbor [DIR]" cat fail) () if
 DIR ls {'ok () 'no ("audio: " swap cat fail)} case audio-tracks 'TRACKS let
-TRACKS len 0 eq ("audio: " DIR cat " holds no .mp3, .flac or .wav file" cat fail) () if
+TRACKS len nip 0 eq ("audio: " DIR cat " holds no .mp3, .flac or .wav file" cat fail) () if
 
 -- The state's place, in the directory it names; another directory starts at
 -- its first track. A track the directory no longer holds stops the app.
@@ -41,14 +41,14 @@ START-MS 0 lt ("audio: " STATE cat " places " cat STATE0 'track at cat " at " ca
 -- is written at startup too, so a path that cannot be written stops the app
 -- before the first track.
 ('kp-ms let 'kp-m let
- STATE {'dir DIR 'track TRACKS kp-m 'at at get must 'ms kp-ms} state-encode write {'ok (drop) 'no ("audio: " swap cat fail)} case
+ STATE {'dir DIR 'track TRACKS kp-m 'at at get must nip 'ms kp-ms} state-encode write {'ok (drop) 'no ("audio: " swap cat fail)} case
  kp-m kp-ms 'saved into) 'keep let
 
 -- play-at: (bytes dec m -- bytes dec m).  Open m's track, seek to its 'ms and
 -- empty the queue; the ticks then queue its chunks. A track that does not open
 -- shows its message and stays paused. An empty pcm empties play's queue.
-('pa-m let drop drop DIR "/" cat TRACKS pa-m 'at at get must cat open-track
- dup len 0 eq (drop dec-rate 'pa-r let dec-total 'pa-t let
+('pa-m let drop drop DIR "/" cat TRACKS pa-m 'at at get must nip cat open-track
+ len 0 eq (drop dec-rate 'pa-r let dec-total 'pa-t let
     pa-r pa-m 'ms at seek-frame seek-dec {'rate 44100 'pcm ""} play
     pa-m pa-r pa-t audio-started)
   ('pa-e let {'rate 44100 'pcm ""} play pa-m pa-e 'err into [] 'run into [] 'total into) if) 'play-at let
@@ -61,7 +61,7 @@ START-MS 0 lt ("audio: " STATE cat " places " cat STATE0 'track at cat " at " ca
 -- advance: (bytes dec m -- bytes dec m).  The next track from its start, or after the last, the
 -- first track, paused. The highlight follows unless it was moved away.
 ('av-m let av-m 'at at 1 plus 'av-at let av-m 'sel at av-m 'at at eq 'av-follow let
- av-at TRACKS len lt (av-m av-at 'at into 0 'ms into play-at) (av-m 0 'at into 0 'ms into [] 'run into [] 'total into) if
+ av-at TRACKS len nip lt (av-m av-at 'at into 0 'ms into play-at) (av-m 0 'at into 0 'ms into [] 'run into [] 'total into) if
  av-follow (dup 'at at 'sel into) () if 0 keep) 'advance let
 
 -- draw: (view --).  The highlight shows inverted and the playing track on
@@ -79,25 +79,25 @@ START-MS 0 lt ("audio: " STATE cat " places " cat STATE0 'track at cat " at " ca
 -- pump: (bytes dec m -- bytes dec m).  Decode one chunk and queue it. A chunk
 -- that fails shows its message and stops the track there.
 ('pu-m let next-dec {
-  'ok ('pu-p let pu-p len 0 eq (pu-m run-done) (
-    pu-m 'run at 0 get must 'rate at 'pu-r let
-    {'rate pu-r 'pcm pu-p} play pu-m pu-p len run-add) if)
-  'no ('pu-e let pu-m pause [TRACKS pu-m 'at at get must ": " cat pu-e cat] 'err into)} case) 'pump let
+  'ok ('pu-p let pu-p len nip 0 eq (pu-m run-done) (
+    pu-m 'run at 0 get must nip 'rate at 'pu-r let
+    {'rate pu-r 'pcm pu-p} play pu-m pu-p len nip run-add) if)
+  'no ('pu-e let pu-m pause [TRACKS pu-m 'at at get must nip ": " cat pu-e cat] 'err into)} case) 'pump let
 
 -- step: (bytes dec m -- bytes dec m).  While playing: a track ends when its
 -- decoder is done and play has nothing queued; else a chunk is decoded when
 -- under a second of audio is queued.
-(dup 'run at 'sp-r let sp-r 0 get {'ok ('sp-t let
+(dup 'run at 'sp-r let sp-r 0 get nip {'ok ('sp-t let
    sp-t 'done at 1 eq (queued 0 eq (advance) () if) (queued sp-t 'rate at 4 mul lt (pump) () if) if) 'no (drop)} case) 'step let
 
 ('rh let 'rw let rw 'w into rh 'h into [] 'shown into) 'resize on
 ('kk let 'km let
  kk 13 eq (km km 'sel at 'at into 0 'ms into play-at 0 keep) (
- kk 32 eq (km 'run at len 0 gt (km pause) (km play-at) if) (km kk audio-key) if) if) 'keydown on
+ kk 32 eq (km 'run at len nip 0 gt (km pause) (km play-at) if) (km kk audio-key) if) if) 'keydown on
 ('tf let step 'tk let
  tk queued audio-pos 'tp let
- tk 'run at len 0 gt tp tk 'saved at sub 10000 ge and (tk tp keep) (tk) if 'tq let
+ tk 'run at len nip 0 gt tp tk 'saved at sub 10000 ge and (tk tp keep) (tk) if 'tq let
  [tq tp audio-view] 'tv let
- tv tq 'shown at eq (tq) (tv 0 get must draw tq tv 'shown into) if) 'tick on
+ tv tq 'shown at eq (tq) (tv 0 get must nip draw tq tv 'shown into) if) 'tick on
 
 (drop) show

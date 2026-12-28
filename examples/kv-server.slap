@@ -16,8 +16,8 @@
 -- answers ERR store full. The store and its size are threaded on the stack,
 -- since a lookup of a bound dict copies it.
 
-args 0 get {'ok (parse-port must) 'no (drop 4321)} case 'PORT let
-args 1 get "kv.snap" default 'SNAP let
+args 0 get nip {'ok (parse-port must) 'no (drop 4321)} case 'PORT let
+args 1 get nip "kv.snap" default 'SNAP let
 4096 'LINE-CAP let
 -- SAVE lists the store on the stack, which holds 2097152 slots (STACK_MAX in
 -- slap.c). A pair's record takes 3 slots more than its snapshot line, and past
@@ -25,7 +25,7 @@ args 1 get "kv.snap" default 'SNAP let
 -- slots a byte. KEYS and the reply fit beside it.
 1000000 'STORE-CAP let
 -- pair-bytes: (key value -- n).  The pair's line in the snapshot: key, TAB, value, LF.
-('pv let 'pk let pk len pv len plus 2 plus) 'pair-bytes let
+('pv let 'pk let pk len nip pv len nip plus 2 plus) 'pair-bytes let
 ('fb let "the store would hold " fb int-str cat " of " cat STORE-CAP int-str cat " bytes" cat) 'full-text let
 ([] 9 push) 'TAB let
 ("kv-server" swap log-line) 'log let
@@ -34,17 +34,17 @@ args 1 get "kv.snap" default 'SNAP let
 
 ('us let us [] ('uc let uc 97 ge uc 122 le and (uc 32 sub) (uc) if push) fold) 'upper let
 
-('vk let vk len 1 ge vk len 64 le and vk ('kc let kc 33 ge kc 126 le and) filter len vk len eq and) 'valid-key let
+('vk let vk len nip 1 ge vk len nip 64 le and vk ('kc let kc 33 ge kc 126 le and) filter len nip vk len nip eq and) 'valid-key let
 
 ('hs let hs "\n" str-find {'ok (drop 1) 'no (drop 0)} case) 'has-lf let
 
 -- take the bytes before the LF, then drop a single trailing CR (CRLF clients).
 -- An embedded CR is left in place so it surfaces as invalid input, not silently eaten.
 ('lh let lh lh "\n" str-find {'ok (take-n) 'no (drop)} case
- dup len 0 gt (dup dup len 1 sub get must 13 eq (dup len 1 sub take-n) () if) () if) 'line-head let
+ len 0 gt (dup len 1 sub get must nip 13 eq (len 1 sub take-n) () if) () if) 'line-head let
 
 -- no space: the whole line is the head and drop-n clamps the rest to empty
-('sf let sf " " str-find sf len default 'sp let sf sp take-n sf sp 1 plus drop-n) 'split-first let
+('sf let sf " " str-find sf len nip default 'sp let sf sp take-n sf sp 1 plus drop-n) 'split-first let
 
 ("ERR bad key: expected 1-64 printable bytes, no spaces") 'bad-key let
 
@@ -64,12 +64,12 @@ args 1 get "kv.snap" default 'SNAP let
 
 -- load-line: (store size line n -- store size).  Line n of the snapshot into the store.
 ('lnum let 'll let 'lsz let
- ll len 0 eq (lnum "the line is empty" corrupt) () if
- ll len LINE-CAP gt (lnum "the line holds " ll len int-str cat " bytes, more than a SET can write" cat corrupt) () if
+ ll len nip 0 eq (lnum "the line is empty" corrupt) () if
+ ll len nip LINE-CAP gt (lnum "the line holds " ll len nip int-str cat " bytes, more than a SET can write" cat corrupt) () if
  ll TAB str-find {'ok () 'no (drop lnum "the line has no TAB separator" corrupt)} case 'tp let
  ll tp take-n 'lk let ll tp 1 plus drop-n 'lv let
  lk valid-key not (lnum "bad key: expected 1-64 printable bytes, no spaces" corrupt) () if
- lv (32 lt) filter len 0 gt (lnum "the value holds a control byte" corrupt) () if
+ lv (32 lt) filter len nip 0 gt (lnum "the value holds a control byte" corrupt) () if
  lk of {'ok (drop lnum "key " lk cat " appears twice" cat corrupt) 'no (drop)} case
  lsz lk lv pair-bytes plus 'nsz let
  nsz STORE-CAP gt (lnum nsz full-text corrupt) () if
@@ -78,13 +78,13 @@ args 1 get "kv.snap" default 'SNAP let
 (dict SNAP read {
    'no ('re let re SNAP is-missing (0) ("cannot read snapshot " re cat fail) if)
    'ok ('sr let
-        sr len 'sn let
-        sn 0 gt (sr sn 1 sub get must 10 eq not) (0) if (
+        sr len nip 'sn let
+        sn 0 gt (sr sn 1 sub get must nip 10 eq not) (0) if (
           "refusing to load corrupt snapshot " SNAP cat " -- the last line has no newline" cat fail) () if
         -- stack: store, its size, the index of the next line, its number
         0 0 1 (over sn lt) ('ln let 'p let
-          p (dup sr swap get must 10 eq not) (1 plus) while 'e let
-          p e range ('i let sr i get must) each ln load-line
+          p (dup sr swap get must nip 10 eq not) (1 plus) while 'e let
+          p e range ('i let sr i get must nip) each ln load-line
           e 1 plus ln 1 plus) while
         drop drop)
  } case) 'load-snapshot let
@@ -97,14 +97,14 @@ args 1 get "kv.snap" default 'SNAP let
 -- handle-cmd: (store size line -- store size reply continue?).  Each branch leaves
 -- its reply and the store's new size.
 ('cl let 'sz let cl split-first 'line-rest let upper 'cmd let
- {(["PING" "KEYS" "SAVE" "SHUTDOWN"] (cmd eq) filter len 0 gt line-rest len 0 gt and) ("ERR " cmd cat " takes no argument" cat sz)
+ {(["PING" "KEYS" "SAVE" "SHUTDOWN"] (cmd eq) filter len nip 0 gt line-rest len nip 0 gt and) ("ERR " cmd cat " takes no argument" cat sz)
  (cmd "PING" eq) ("PONG" sz)
  (cmd "GET" eq) (
    line-rest valid-key (line-rest of {'ok ('gv let "VALUE " gv cat) 'no (drop "NIL")} case) (bad-key) if sz)
  (cmd "SET" eq) (
    line-rest split-first 'sval let 'skey let
    skey valid-key (
-     sval (32 lt) filter len 0 gt (
+     sval (32 lt) filter len nip 0 gt (
        "ERR value must not contain control bytes (TAB, CR, etc.)" sz
      ) (
        skey pair-size sz swap sub skey sval pair-bytes plus 'nsz let
@@ -115,7 +115,7 @@ args 1 get "kv.snap" default 'SNAP let
  (cmd "KEYS" eq) (dict-keys "KEYS" (" " swap cat cat) fold sz)
  (cmd "SAVE" eq) (save-snapshot {'ok (drop "OK") 'no ('se let "ERR save failed: " se cat)} case sz)
  (cmd "SHUTDOWN" eq) (save-snapshot {'ok (drop "BYE") 'no ('se let "ERR save failed: " se cat "; still running" cat)} case sz)
- (cmd len 0 eq) ("ERR empty command; try PING" sz)
+ (cmd len nip 0 eq) ("ERR empty command; try PING" sz)
               ("ERR unknown command: " cmd cat "; try SET GET DEL KEYS SAVE PING SHUTDOWN" cat sz)} if
  -- only SHUTDOWN copies its reply: KEYS can answer with most of a megabyte
  swap cmd "SHUTDOWN" eq (dup "BYE" eq not) (1) if) 'handle-cmd let
@@ -133,7 +133,7 @@ args 1 get "kv.snap" default 'SNAP let
 -- One rule for every line: its head holds at most LINE-CAP - 1 bytes. Without a
 -- LF, the head is at least the bytes that arrived, and a hang-up closes.
 (recv-line 'rline let rline line-head 'hline let
- hline len LINE-CAP ge (
+ hline len nip LINE-CAP ge (
    "ERR line too long: a command holds at most 4095 bytes before its newline" reply-close 1
  ) (
    rline has-lf (
@@ -151,7 +151,7 @@ args 1 get "kv.snap" default 'SNAP let
 0 64 range (drop 97) each valid-key assert
 0 65 range (drop 97) each valid-key not assert
 "SET a b" split-first "a b" eq assert "SET" eq assert
-"PING" split-first len 0 eq assert "PING" eq assert
+"PING" split-first len nip 0 eq assert "PING" eq assert
 "GET x" "\n" cat "junk" cat line-head "GET x" eq assert
 "no newline" has-lf not assert
 
@@ -162,7 +162,7 @@ dup 14 eq assert   -- a TAB hello world LF
 "get a" handle-cmd 1 eq assert "VALUE hello world" eq assert
 "GET nope" handle-cmd 1 eq assert "NIL" eq assert
 "SET b x" handle-cmd 1 eq assert "OK" eq assert
-"KEYS" handle-cmd 1 eq assert len 8 eq assert
+"KEYS" handle-cmd 1 eq assert len nip 8 eq assert
 "DEL a" handle-cmd 1 eq assert "OK" eq assert
 "GET a" handle-cmd 1 eq assert "NIL" eq assert
 "PING" handle-cmd 1 eq assert "PONG" eq assert

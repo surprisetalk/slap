@@ -11,7 +11,7 @@
 (
   'ipt-c let 'ipt-b let 'ipt-a let
   ipt-a get-digits ipt-b get-digits cat ipt-c get-digits cat
-  dup len 9 eq (sort [1 2 3 4 5 6 7 8 9] eq) (drop 0) if
+  len 9 eq (sort [1 2 3 4 5 6 7 8 9] eq) (drop 0) if
 ) 'is-pan9 let
 
 -- scan-inner: products a b -> products', while a*b has four digits

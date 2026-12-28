@@ -25,7 +25,7 @@
 
 (
   'data let
-  (data swap get must 1 eq) 'is-prime let
+  (data swap get must nip 1 eq) 'is-prime let
 
   ('p let 1 p (10 mul) repeat) 'pow-10 let
 
@@ -33,13 +33,13 @@
   -- that have the same digit count as n (no leading zero).
   (
     'fc-orig let 'fc-mult let 'fc-n let
-    fc-n int-str len 'fc-dl let
+    fc-n int-str len nip 'fc-dl let
     fc-n fc-orig fc-mult mul sub 'fc-base let
     0 0
     (dup 10 lt)
     (
       dup fc-mult mul fc-base plus
-      dup int-str len fc-dl eq over is-prime and
+      dup int-str len nip fc-dl eq over is-prime and
       (drop swap 1 plus swap) (drop) if
       1 plus
     ) while
@@ -49,9 +49,9 @@
   -- compute-mult-loop: digits d i -> sum of 10^(L-1-i) for i where digits[i]=d
   (
     'cml-i let 'cml-d let 'cml-digs let
-    cml-i cml-digs len ge (0) (
-      cml-digs cml-i get must cml-d eq (
-        cml-digs len 1 sub cml-i sub pow-10
+    cml-i cml-digs len nip ge (0) (
+      cml-digs cml-i get must nip cml-d eq (
+        cml-digs len nip 1 sub cml-i sub pow-10
         cml-digs cml-d cml-i 1 plus compute-mult-loop plus
       ) (
         cml-digs cml-d cml-i 1 plus compute-mult-loop

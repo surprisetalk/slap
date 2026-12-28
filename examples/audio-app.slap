@@ -7,9 +7,9 @@
 
 -- ===== tracks =====
 -- str-lt: (a b -- int).  1 when a sorts before b, byte by byte.
-('sl-b let 'sl-a let sl-a len sl-b len min 'sl-n let
- 0 (dup sl-n lt (dup sl-a swap get must over sl-b swap get must eq) (0) if) (1 plus) while 'sl-i let
- sl-i sl-n lt (sl-a sl-i get must sl-b sl-i get must lt) (sl-a len sl-b len lt) if) 'str-lt let
+('sl-b let 'sl-a let sl-a len nip sl-b len nip min 'sl-n let
+ 0 (dup sl-n lt (dup sl-a swap get must nip over sl-b swap get must nip eq) (0) if) (1 plus) while 'sl-i let
+ sl-i sl-n lt (sl-a sl-i get must nip sl-b sl-i get must nip lt) (sl-a len nip sl-b len nip lt) if) 'str-lt let
 
 -- sort-strs: (strs -- strs).  An insertion sort: quadratic, but a
 -- directory of tracks holds tens of names, not thousands.
@@ -17,7 +17,7 @@
 
 -- track-ext: (name -- ext).  The name after its last dot, in lower case;
 -- "" for a name with no dot.
-("." str-split dup len 2 lt (drop "") (dup len 1 sub get must lower) if) 'track-ext let
+("." str-split len 2 lt (drop "") (len 1 sub get must nip lower) if) 'track-ext let
 
 -- audio-tracks: (names -- tracks).  The names a directory lists that audio
 -- plays, in byte order.
@@ -76,7 +76,7 @@
 -- audio-pos: (m queued -- ms).  Where the track is: while playing, its start
 -- plus the bytes play took less those still queued, at 4 bytes a frame.
 ('mp-q let 'mp-m let mp-m 'ms at
- mp-m 'run at 0 get {'ok ('mp-r let mp-r 'sent at mp-q sub 1000 mul mp-r 'rate at 4 mul div plus) 'no (drop)} case) 'audio-pos let
+ mp-m 'run at 0 get nip {'ok ('mp-r let mp-r 'sent at mp-q sub 1000 mul mp-r 'rate at 4 mul div plus) 'no (drop)} case) 'audio-pos let
 
 -- audio-started: (m rate frames -- m).  The model once a track opened and
 -- play's queue is empty: playing, with the track's length known when frames is
@@ -86,18 +86,18 @@
  as-n 0 eq ([]) ([as-n 1000 mul as-r div]) if 'total into [] 'err into) 'audio-started let
 
 -- run-add: (m n -- m).  play took n more bytes.
-('ra-n let 'ra-m let ra-m 'run at 0 get must 'ra-r let
+('ra-n let 'ra-m let ra-m 'run at 0 get must nip 'ra-r let
  ra-m [ra-r ra-r 'sent at ra-n plus 'sent into] 'run into) 'run-add let
 
 -- run-done: (m -- m).  The decoder gave its last chunk.
-('rd-m let rd-m 'run at 0 get must 'rd-r let rd-m [rd-r 1 'done into] 'run into) 'run-done let
+('rd-m let rd-m 'run at 0 get must nip 'rd-r let rd-m [rd-r 1 'done into] 'run into) 'run-done let
 
 -- audio-key: (m keycode -- m).  j and down move the highlight down, k and
 -- up move it up; it stops at the ends.
 ('mk-k let 'mk-m let mk-m 'sel at
  mk-k 106 eq mk-k 1073741905 eq or (1 plus) () if
  mk-k 107 eq mk-k 1073741906 eq or (1 sub) () if
- mk-m 'tracks at len 1 sub min 0 max 'mk-s let mk-m mk-s 'sel into) 'audio-key let
+ mk-m 'tracks at len nip 1 sub min 0 max 'mk-s let mk-m mk-s 'sel into) 'audio-key let
 
 -- clock: (ms -- str).  m:ss.
 (1000 div 'ck-s let ck-s 60 div int-str ":" cat ck-s 60 mod 10 lt ("0") ("") if cat ck-s 60 mod int-str cat) 'clock let
@@ -112,12 +112,12 @@
 -- track that plays, and the status line.
 ('mv-pos let 'mv-m let mv-m 'w at 'mv-w let mv-m 'h at 'mv-h let mv-w mv-h audio-layout 'rows at 'mv-rows let
  mv-m 'sel at mv-rows div mv-rows mul 'mv-top let mv-m 'tracks at 'mv-tr let
- mv-m 'err at 0 get {'ok () 'no (drop
-   mv-m 'run at len 0 eq ("paused ") ("playing ") if mv-pos clock cat
-   mv-m 'total at 0 get {'ok (clock " / " swap cat) 'no (drop "")} case cat)} case 'mv-status let
+ mv-m 'err at 0 get nip {'ok () 'no (drop
+   mv-m 'run at len nip 0 eq ("paused ") ("playing ") if mv-pos clock cat
+   mv-m 'total at 0 get nip {'ok (clock " / " swap cat) 'no (drop "")} case cat)} case 'mv-status let
  {'w mv-w 'h mv-h 'status mv-status
-  'rows mv-top mv-top mv-rows plus mv-tr len min range ('vr-i let
-    {'text mv-tr vr-i get must 'sel vr-i mv-m 'sel at eq 'at vr-i mv-m 'at at eq}) each})'audio-view let
+  'rows mv-top mv-top mv-rows plus mv-tr len nip min range ('vr-i let
+    {'text mv-tr vr-i get must nip 'sel vr-i mv-m 'sel at eq 'at vr-i mv-m 'at at eq}) each})'audio-view let
 
 -- ===== state.cbor =====
 -- {"dir": path, "track": name, "ms": int}, a CBOR map: the directory played
@@ -136,17 +136,17 @@ isheadless (
   "x.tar.gz" track-ext "gz" eq assert  "README" track-ext "" eq assert
   -- each format opens and gives its chunks; the FLAC and the WAV hold the same tone
   "tests/audio/tone.wav" open-track 'ts-e let dec-rate 'ts-r let drop drop ts-e [] eq assert ts-r 44100 eq assert
-  "tests/audio/tone.wav" open-track drop next-dec must dup len 17640 eq assert 'ts-v1 let next-dec must "" eq assert drop drop
+  "tests/audio/tone.wav" open-track drop next-dec must len 17640 eq assert 'ts-v1 let next-dec must "" eq assert drop drop
   "tests/audio/tone.flac" open-track drop next-dec must ts-v1 eq assert next-dec must "" eq assert drop drop
   -- a FLAC with one flipped byte near its end gives a chunk, then refuses
   "tests/audio/tone.flac" read must 'ts-b let
-  ts-b ts-b ts-b len 8 sub get must 255 bxor ts-b len 8 sub put must flac-open must 'flac tag next-dec drop next-dec 'ts-c let drop drop
+  ts-b ts-b ts-b len nip 8 sub get must nip 255 bxor ts-b len nip 8 sub put must flac-open must 'flac tag next-dec drop next-dec 'ts-c let drop drop
   ts-c {'ok (drop "") 'no ()} case "flac: cut short: 4096 of 4410 frames" eq assert
-  "tests/audio/tone.mp3" open-track drop dec-rate 44100 eq assert next-dec must len "tests/audio/tone.mp3" read must mp3-decode must 'pcm at len eq assert drop drop
+  "tests/audio/tone.mp3" open-track drop dec-rate 44100 eq assert next-dec must len nip "tests/audio/tone.mp3" read must mp3-decode must 'pcm at len nip eq assert drop drop
   "tests/audio/mono48.flac" open-track drop dec-rate 48000 eq assert dec-total 2400 eq assert next-dec must "tests/audio/mono48.flac" read must flac-decode must 'pcm at eq assert drop drop
   -- 50 ms in is frame 2205: the rest of the tone follows
-  "tests/audio/tone.wav" open-track drop dec-total 4410 eq assert 44100 50 seek-frame seek-dec next-dec must len 8820 eq assert drop drop
-  "tests/audio/tone.flac" open-track drop 2205 seek-dec next-dec must len 8820 eq assert drop drop
+  "tests/audio/tone.wav" open-track drop dec-total 4410 eq assert 44100 50 seek-frame seek-dec next-dec must len nip 8820 eq assert drop drop
+  "tests/audio/tone.flac" open-track drop 2205 seek-dec next-dec must len nip 8820 eq assert drop drop
   "tests/audio/tone.wav" open-track drop 99999 seek-dec next-dec must "" eq assert drop drop
   -- a place past the end, however far, is past every frame
   44100 100 seek-frame 4410 eq assert  44100 4611686018427387904 seek-frame 1000000000000000 eq assert

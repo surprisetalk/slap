@@ -10,14 +10,14 @@
 -- nothing sensible to fall back to.
 
 
-args len 2 lt (
+args len nip 2 lt (
   "kv-client: expected PORT COMMAND [ARGS...], as in `cat examples/lib/strings.slap examples/lib/parse.slap examples/kv-client.slap | ./slap 4321 get greeting`" fail
 ) () if
 
-args 0 get must parse-port must 'PORT let
+args 0 get must nip parse-port must 'PORT let
 args 1 drop-n " " str-join 'LINE let
 
-LINE (32 lt) filter len 0 gt (
+LINE (32 lt) filter len nip 0 gt (
   "kv-client: command arguments contain a control character; the protocol is one line per command, so a newline or tab would split it" fail
 ) () if
 
@@ -29,10 +29,10 @@ LINE "\n" cat tcp-send must drop
 [] (swap 4096 tcp-recv {'ok () 'no ("kv-client: read failed: " swap cat fail)} case 'ch let
       swap ch cat
       dup has-lf not
-      ch len 0 gt and
-      over len 1048576 lt and) () while
+      ch len nip 0 gt and
+      over len nip 1048576 lt and) () while
 'REPLY let
 tcp-close
-REPLY len 0 eq ("kv-client: server closed the connection without replying" fail) () if
-REPLY has-lf not ("kv-client: the reply was cut off before its newline, after " REPLY len int-str cat " bytes" cat fail) () if
+REPLY len nip 0 eq ("kv-client: server closed the connection without replying" fail) () if
+REPLY has-lf not ("kv-client: the reply was cut off before its newline, after " REPLY len nip int-str cat " bytes" cat fail) () if
 "/dev/stdout" REPLY write must drop

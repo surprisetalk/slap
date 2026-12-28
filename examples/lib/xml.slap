@@ -42,8 +42,8 @@
 
 -- _x-num-entity: (digits base -- codepoint ok | msg no).  A bad digit poisons the fold with -1.
 ('xbase let 'xds let
- xds len 0 eq ("xml: empty numeric entity" no) (
- xds len 8 gt ("xml: numeric entity longer than 8 digits" no) (
+ xds len nip 0 eq ("xml: empty numeric entity" no) (
+ xds len nip 8 gt ("xml: numeric entity longer than 8 digits" no) (
    xds 0 ('xd let 'xacc let
      {(xd 48 ge xd 57 le and) (xd 48 sub)
      (xbase 16 eq xd 97 ge xd 102 le and and) (xd 87 sub)
@@ -53,9 +53,9 @@
 
 -- _x-entity: (body -- bytes ok | msg no).  body is what lies between & and ;.
 ('xb let
- xb 0 get {'ok (35 eq (
+ xb 0 get nip {'ok (35 eq (
    xb 1 drop-n 'xn let
-   xn 0 get 0 default 'xh let xh 120 eq xh 88 eq or
+   xn 0 get nip 0 default 'xh let xh 120 eq xh 88 eq or
    (xn 1 drop-n 16) (xn 10) if _x-num-entity (_x-utf8) then
  ) (
    {(xb "amp" eq) ([] 38 push ok)
@@ -66,197 +66,197 @@
      ("xml: unknown entity &" xb cat ";" cat no)} if) if) 'no (drop "xml: empty entity &;" no)} case) '_x-entity let
 
 -- ========== Parser ==========
--- _xml-parse binds the source as '_xin and every step reads it by index with
--- `get`, so no token copies the input and nothing recurses per byte. A step's
--- state is `i ok`, or `msg no` from the first failure; `then` and `pthen`
--- carry a failure past the steps after it.
+-- The input stays on the stack, under the index: each step is (in i -- in .. st), and a read hands the input
+-- back. A step's state is `i ok`, or `msg no` from the first failure; `then` and `pthen` carry a failure past
+-- the steps after it. Only small things have names: an index, a byte, an element's name.
 
--- _x-1252: (source -- source').  A declaration that names ISO-8859-1, latin1 or windows-1252 (any case) turns each
+-- _xc: (in i -- in c).  The byte at i, or -1 past the end.  _xp: (in i -- in i c).  Keeps the index too.
+(get {'ok () 'no (drop -1)} case) '_xc let
+(dup (_xc) dip swap) '_xp let
+
+-- _xpos: (msg i -- msg').  Appends " at byte i".  _xhere: (in msg i -- in msg').  Also appends the byte found there.
+(int-str " at byte " swap cat cat) '_xpos let
+('xhi0 let xhi0 _xpos (xhi0 _xc) dip swap 'xhc let xhc 0 lt () (
+   xhc 32 gt xhc 127 lt and (", found '" cat [] xhc push cat "'" cat) (", found byte " cat xhc int-str cat) if) if) '_xhere let
+
+-- _xws: (in i -- in i')
+((_xp _x-ws?) (1 plus) while) '_xws let
+
+-- _xat: (in i lit -- in bool).  Does lit start at i?
+(len 'xln let 'xl let 'xi let
+ 0 (dup xln lt (dup 'xk let (xi xk plus _xc) dip swap xl xk get must nip eq) (0) if) (1 plus) while
+ xln eq) '_xat let
+
+-- _xpast: (in i lit -- in st).  The index just past the next lit at or after i.
+('xpl let dup 'xps let
+ (_xp 0 ge ('xpi let xpi xpl _xat not xpi swap) (0) if) (1 plus) while
+ _xp 0 lt (drop "xml: expected " xpl cat " not found after byte " cat xps int-str cat no) (xpl len nip plus ok) if) '_xpast let
+
+-- _xslice: (in a b -- in bytes).  The input from a up to b.
+('xsb let [] swap (dup xsb lt) ('xsj let (xsj _xc) dip swap push xsj 1 plus) while drop) '_xslice let
+
+-- _x-1252: (in -- in').  A declaration that names ISO-8859-1, latin1 or windows-1252 (any case) turns each
 -- byte >= 0x80 into UTF-8, in one pass, before the parser reads anything.  A byte-order mark stays as it is.  Only the
 -- declaration's own text (`<?xml` and white space) is searched, so no other name can trigger it; _xdecl still checks the exact name.
 -- REVIEW: All three names decode as windows-1252, as the WHATWG Encoding Standard says for ISO-8859-1 and latin1: bytes 0x80-0x9F
 -- are the code points below, so curly quotes and dashes survive.  Alternative: refuse 0x80-0x9F under ISO-8859-1; it keeps
 -- Latin-1 exact but refuses the many such feeds that hold windows-1252 text.
-('xs let
-  [8364 129 8218 402 8222 8230 8224 8225 710 8240 352 8249 338 141 381 143
-   144 8216 8217 8220 8221 8226 8211 8212 732 8482 353 8250 339 157 382 376] 'xt let
-  xs 3 take-n [239 187 191] eq (3) (0) if (dup xs swap get {'ok (_x-ws?) 'no (drop 0)} case) (1 plus) while 'xo let
-  xs xo drop-n 5 take-n "<?xml" eq  xs xo 5 plus get {'ok (_x-ws?) 'no (drop 0)} case and (
-    xs "?>" str-find {'ok ('xe let xs xe take-n lower) 'no (drop "")} case 'xh let
-    xh "iso-8859-1" str-find {'ok (drop 1) 'no (drop 0)} case
-    xh "latin1" str-find {'ok (drop 1) 'no (drop 0)} case or
-    xh "windows-1252" str-find {'ok (drop 1) 'no (drop 0)} case or
-    (xs xo drop-n xs xo take-n ('xb let xb 128 lt (xb push) (
-       xb 160 lt (xt xb 128 sub get must) (xb) if 'xc let
+(0 [239 187 191] _xat (3) (0) if _xws 'xo let
+ xo "<?xml" _xat (xo 5 plus _xc _x-ws?) (0) if (
+   xo "?>" _xpast {'ok ('xe let xo xe _xslice lower) 'no (drop "")} case 'xh let
+   xh "iso-8859-1" str-find {'ok (drop 1) 'no (drop 0)} case
+   xh "latin1" str-find {'ok (drop 1) 'no (drop 0)} case or
+   xh "windows-1252" str-find {'ok (drop 1) 'no (drop 0)} case or
+   ([8364 129 8218 402 8222 8230 8224 8225 710 8240 352 8249 338 141 381 143
+     144 8216 8217 8220 8221 8226 8211 8212 732 8482 353 8250 339 157 382 376] 'xt let
+    dup xo drop-n swap xo take-n ('xb let xb 128 lt (xb push) (
+       xb 160 lt (xt xb 128 sub get must nip) (xb) if 'xc let
        xc 2048 lt (xc 6 shr 192 bor push) (xc 12 shr 224 bor push xc 6 shr 63 band 128 bor push) if
-       xc 63 band 128 bor push) if) fold) (xs) if
-  ) (xs) if) '_x-1252 let
+       xc 63 band 128 bor push) if) fold) () if
+ ) () if) '_x-1252 let
 
--- _xml-parse: (source -- record ok | msg no).  The helpers live inside it, so each reads the
--- input it binds as '_xin by name, not a caller's.
-(_x-1252 '_xin let
-  -- _xc: (i -- c).  The byte at i, or -1 past the end.
-  (_xin swap get {'ok () 'no (drop -1)} case) '_xc let
+-- _xname: (in i -- in name st)
+('xni let xni _xc _x-name-start? not ("xml: expected a name" xni _xhere no [] swap) (
+   xni (_xp _x-nc swap get nip 0 default) (1 plus) while 'xne let xni xne _xslice xne ok) if) '_xname let
 
-  -- _xpos: (msg i -- msg').  Appends " at byte i".  _xhere: (msg i -- msg').  Also appends the byte found there.
-  (int-str " at byte " swap cat cat) '_xpos let
-  ('xhi0 let xhi0 _xpos xhi0 _xc 'xhc let xhc 0 lt () (
-     xhc 32 gt xhc 127 lt and (", found '" cat [] xhc push cat "'" cat) (", found byte " cat xhc int-str cat) if) if) '_xhere let
+-- _xentity: (in i -- in bytes st).  i is just past '&'.  A body past 32 bytes is unterminated.
+('xei let
+ xei (_xp 'xec let xec 59 eq not xec 0 ge and) (1 plus) while 'xej let
+ xej _xc 59 eq not xej xei sub 32 gt or ([] "xml: unterminated entity" xei 1 sub _xpos no) (
+   xei xej _xslice _x-entity {'ok (xej 1 plus ok) 'no ('xm let [] xm xei 1 sub _xpos no)} case) if) '_xentity let
 
-  -- _xws: (i -- i')
-  ((dup _xc _x-ws?) (1 plus) while) '_xws let
+-- ========== Text and attributes ==========
+-- The loops below end on a `1`/`0` go-on flag, with the state under it.
 
-  -- _xat: (i lit -- bool).  Does lit start at i?
-  ('xl let 'xi let
-   0 (dup xl len lt (dup dup xi plus _xc swap xl swap get must eq) (0) if) (1 plus) while
-   xl len eq) '_xat let
+-- _xent-cat: (in i text -- in text' 1 st).  Adds the entity at the & at i.
+((1 plus _xentity) dip rot cat swap 1 swap) '_xent-cat let
 
-  -- _xpast: (i lit -- st).  The index just past the next lit at or after i.
-  ('xpl let dup 'xps let
-   (dup _xc 0 ge (dup xpl _xat not) (0) if) (1 plus) while
-   dup _xc 0 lt (drop "xml: expected " xpl cat " not found after byte " cat xps int-str cat no) (xpl len plus ok) if) '_xpast let
+-- _xtext: (in i -- in text st).  Runs to the next '<' or the end.
+([] swap ok 1
+ (dup) (drop 0 (swap
+     ((_xp) dip swap dup 0 lt over 60 eq or over 38 eq or not) (push (1 plus) dip) while
+     38 eq (_xent-cat) (swap 0 swap ok) if) pthen swap) while
+ drop) '_xtext let
 
-  -- _xslice: (a b -- bytes).  The input from a up to b.
-  ('xsb let [] swap (dup xsb lt) ('xsj let xsj _xc push xsj 1 plus) while drop) '_xslice let
+-- _xattr-val: (in i -- in value st).  i is at the opening quote.
+('xai let xai _xc 'xq let
+ xq 34 eq xq 39 eq or not ("xml: attribute value must be quoted" xai _xhere no [] swap) (
+   [] xai 1 plus ok 1
+   (dup) (drop 0 (swap
+       ((_xp) dip swap dup 0 lt over xq eq or over 38 eq or not) (push (1 plus) dip) while 'xac let
+       {(xac 0 lt) (swap "xml: unterminated attribute value" swap _xpos no 0 swap)
+       (xac xq eq) (swap 1 plus ok 0 swap) (_xent-cat)} if) pthen swap) while
+   drop) if) '_xattr-val let
 
-  -- _xname: (i -- name st)
-  ('xni let xni _xc 'xc0 let
-   xc0 _x-name-start? not ([] "xml: expected a name" xni _xhere no) (
-     xni (dup _xin swap get {'ok (_x-nc swap get {'ok () 'no (drop 0)} case) 'no (drop 0)} case) (1 plus) while 'xne let xni xne _xslice xne ok) if) '_xname let
+-- _xattr: (in i -- in attr st).  One name="value", as {'name 'value}.
+(_xname swap 'xan let
+ (_xws 'xse let xse _xc 61 eq (xse 1 plus _xws ok) ("xml: expected = after attribute " xan cat xse _xhere no) if) then
+ [] (_xattr-val) pthen ('xav let {'name xan 'value xav}) dip) '_xattr let
 
-  -- _xentity: (i -- bytes st).  i is just past '&'.  A body past 32 bytes is unterminated.
-  ('xei let
-   xei (dup _xc 'xec let xec 59 eq not xec 0 ge and) (1 plus) while 'xej let
-   xej _xc 59 eq not xej xei sub 32 gt or ([] "xml: unterminated entity" xei 1 sub _xpos no) (
-     xei xej _xslice _x-entity {'ok (xej 1 plus ok) 'no ('xm let [] xm xei 1 sub _xpos no)} case) if) '_xentity let
+-- _xattrs: (in i -- in attrs st).  Stops at / or >.  The list and the names seen sit under the input.
+(([] dict rot) dip ok 1
+ (dup) (drop 0 (_xws 'xsj let xsj _xc 'xsc let
+     xsc 47 eq xsc 62 eq or (0 xsj ok) (
+     xsc 0 lt (0 "xml: unexpected end of input in a tag" xsj _xpos no) (
+       xsj _xattr swap 'xat let xat 'name at 'xan let
+       ('xdi let swap xan of {'ok (drop 1) 'no (drop 0)} case 'xdf let xan 0 insert swap
+        xdf ("xml: duplicate attribute " xan cat xsj _xpos no) (((xat push) dip) dip xdi ok) if) then
+       1 swap) if) if) pthen swap) while
+ drop rot drop (swap) dip) '_xattrs let
 
-  -- ========== Text and attributes ==========
-  -- The loops below keep what they build at the bottom of the stack and a
-  -- `1`/`0` go-on flag on top, with the state between them.
+-- ========== Elements ==========
 
-  -- _xtext: (i -- text st).  Runs to the next '<' or the end.
-  ('xti let [] xti ok 1
-   -- the step runs once per byte, so it keeps the index and the byte on the stack: (text i -- text more st)
-   (dup) (drop 0 (dup _xc
-       dup 0 lt over 60 eq or (drop 0 swap ok) (
-       dup 38 eq (drop 1 plus _xentity (cat) dip 1 swap) (swap (push) dip 1 swap 1 plus ok) if) if) pthen swap) while
-   drop) '_xtext let
+-- _xcdata: (in i -- in text st).  i is just past "<![CDATA[".
+('xci let xci "]]>" _xpast {'ok ('xck let xci xck 3 sub _xslice xck ok) 'no ([] swap no)} case) '_xcdata let
 
-  -- _xattr-val: (i -- value st).  i is at the opening quote.
-  ('xai let xai _xc 'xq let
-   xq 34 eq xq 39 eq or not ([] "xml: attribute value must be quoted" xai _xhere no) (
-     [] xai 1 plus ok 1
-     (dup) (drop 0 ('xaj let xaj _xc 'xac let
-         {(xac 0 lt) (0 "xml: unterminated attribute value" xaj _xpos no)
-         (xac xq eq) (0 xaj 1 plus ok)
-         (xac 38 eq) (xaj 1 plus _xentity (cat) dip 1 swap) (xac push 1 xaj 1 plus ok)} if) pthen swap) while
-     drop) if) '_xattr-val let
+-- _xnone: (-- element).  What a failed step leaves in place of an element.
+({'name "" 'attrs [] 'children []}) '_xnone let
 
-  -- _xattrs: (i -- attrs st).  attrs is a list of {'name 'value} records; stops at / or >.
-  ([] dict rot ok 1
-   (dup) (drop 0 ('xsi let xsi _xws 'xsj let xsj _xc 'xsc let
-       xsc 47 eq xsc 62 eq or (0 xsj ok) (
-       xsc 0 lt (0 "xml: unexpected end of input in a tag" xsj _xpos no) (
-         xsj _xname swap 'xan let
-         (_xws 'xse let xse _xc 61 eq (xse 1 plus _xws ok) ("xml: expected = after attribute " xan cat xse _xhere no) if) then
-         [] (_xattr-val) pthen swap 'xav let
-         (xan of {'ok (drop 1) 'no (drop 0)} case 'xdf let xan 0 insert xdf) dip swap 'xdp let
-         ('xdi let xdp ("xml: duplicate attribute " xan cat xsj _xpos no) (xdi ok) if) then
-         (({'name xan 'value xav} push) dip) dip 1 swap) if) if) pthen swap) while
-   drop swap drop) '_xattrs let
+-- _xadd: (children in node st -- children' in 1 st)
+(swap rot rot ((push) dip) dip 1 swap) '_xadd let
 
-  -- ========== Elements ==========
+-- _xelem: (in i depth -- in element st).  i is at '<'.  The children, up to and
+-- through </name>, are read by _xelem one level deeper.  Nesting past 256 is
+-- refused before it can exhaust the interpreter's recursion limit.
+('xed let 'xei let
+ xed 255 gt (_xnone "xml: elements nested deeper than 256" xei _xpos no) (
+ xei _xc 60 eq not ("xml: expected <" xei _xhere no _xnone swap) (
+   xei 1 plus _xname swap 'xen let
+   [] (_xattrs) pthen swap 'xea let
+   [] (_xws 'xrj let
+     xrj "/>" _xat ([] xrj 2 plus ok) (
+     xrj _xc 62 eq (
+       [] swap xrj 1 plus ok 1
+       (dup) (drop 0 ('xhi let
+           {(xhi _xc 0 lt) (0 "xml: unexpected end of input inside <" xen cat ">" cat xhi _xpos no)
+           (xhi _xc 60 eq not) (xhi _xtext ('text tag) dip _xadd)
+           (xhi "<!--" _xat) (xhi 4 plus "-->" _xpast 1 swap)
+           (xhi "<![CDATA[" _xat) (xhi 9 plus _xcdata ('text tag) dip _xadd)
+           (xhi "<?" _xat) (xhi 2 plus "?>" _xpast 1 swap)
+           (xhi "</" _xat) (
+             xhi 2 plus _xname swap 'xct let
+             (_xws 'xck let xct xen eq not ("xml: expected </" xen cat "> but found </" cat xct cat ">" cat xhi _xpos no) (
+                xck _xc 62 eq (xck 1 plus ok) ("xml: expected > to close </" xct cat ">" cat xck _xhere no) if) if) then
+             0 swap)
+           (xhi xed 1 plus _xelem ('elem tag) dip _xadd)} if) pthen swap) while
+       drop (swap) dip) ("xml: expected > or /> after <" xen cat xrj _xhere no [] swap) if) if) pthen
+   ({'name xen 'attrs xea 'children []} swap 'children into) dip) if) if) '_xelem let
 
-  -- _xcdata: (i -- text st).  i is just past "<![CDATA[".
-  ('xci let xci "]]>" _xpast {'ok ('xck let xci xck 3 sub _xslice xck ok) 'no ([] swap no)} case) '_xcdata let
+-- ========== Document ==========
 
-  -- _xnone: (-- element).  What a failed step leaves in place of an element.
-  ({'name "" 'attrs [] 'children []}) '_xnone let
+-- _xdecl: (in i -- in st).  i is just past "<?xml".  Reads version, encoding and standalone, each once, up to ?>.
+-- The encoding may be UTF-8, US-ASCII, ISO-8859-1, latin1 or windows-1252, in any case; _x-1252 has already recoded the last three.  The state under the input is a mask of the names seen.
+(0 rot rot ok 1
+ (dup) (drop 0 (swap rot 'xym let swap
+   _xws 'xyj let
+   xyj "?>" _xat (xym 0 xyj 2 plus ok) (
+   xyj _xc _x-name-start? not ("xml: expected version, encoding, standalone or ?> in the declaration" xyj _xhere no xym 0 rot) (
+     xyj _xname swap 'xyn let must 'xyk let
+     {(xyn "version" eq) (1) (xyn "encoding" eq) (2) (xyn "standalone" eq) (4) (0)} if 'xyb let
+     xyb 0 eq (xym 0 "xml: unknown attribute \"" xyn cat "\" in the declaration; expected version, encoding or standalone" cat xyj _xpos no) (
+     xym xyb band 0 eq not (xym 0 "xml: duplicate " xyn cat " in the declaration" cat xyj _xpos no) (
+     xyk _xws 'xye let
+     xye _xc 61 eq not ("xml: expected = after " xyn cat xye _xhere no xym 0 rot) (
+     xye 1 plus _xws 'xyq let xyq _xc 'xyc let
+     xyc 34 eq xyc 39 eq or not ("xml: " xyn cat " value must be quoted" cat xyq _xhere no xym 0 rot) (
+       xyq _xattr-val swap 'xyv let {'ok ('xyx let
+         xyn "encoding" eq not (xym xyb bor 1 xyx ok) (
+         xyv (dup 97 ge over 122 le and (32 sub) () if) each 'xyu let
+         xyu "UTF-8" eq xyu "US-ASCII" eq or xyu "ISO-8859-1" eq or xyu "LATIN1" eq or xyu "WINDOWS-1252" eq or (xym xyb bor 1 xyx ok) (
+           xym 0 "xml: unsupported encoding \"" xyv cat "\"; expected UTF-8, US-ASCII, ISO-8859-1, latin1 or windows-1252" cat xyq 1 plus _xpos no) if) if)
+         'no ('xyy let xym 0 xyy no)} case) if) if) if) if) if) if ((swap) dip) dip) pthen swap) while
+ drop rot drop) '_xdecl let
 
-  -- _xelem: (i depth -- element st).  i is at '<'.  The children, up to and
-  -- through </name>, are read by _xelem one level deeper.  Nesting past 256 is
-  -- refused before it can exhaust the interpreter's recursion limit.
-  ('xed let 'xei let
-   xed 255 gt (_xnone "xml: elements nested deeper than 256" xei _xpos no) (
-   xei _xc 60 eq not (_xnone "xml: expected <" xei _xhere no) (
-     xei 1 plus _xname swap 'xen let
-     [] (_xattrs) pthen swap 'xea let
-     [] ('xri let xri _xws 'xrj let
-       xrj "/>" _xat ([] xrj 2 plus ok) (
-       xrj _xc 62 eq (
-         [] xrj 1 plus ok 1
-         (dup) (drop 0 ('xhi let
-             {(xhi _xc 0 lt) (0 "xml: unexpected end of input inside <" xen cat ">" cat xhi _xpos no)
-             (xhi _xc 60 eq not) (xhi _xtext swap 'text tag swap (push) dip 1 swap)
-             (xhi "<!--" _xat) (1 xhi 4 plus "-->" _xpast)
-             (xhi "<![CDATA[" _xat) (xhi 9 plus _xcdata swap 'text tag swap (push) dip 1 swap)
-             (xhi "<?" _xat) (1 xhi 2 plus "?>" _xpast)
-             (xhi "</" _xat) (
-               xhi 2 plus _xname swap 'xct let
-               (_xws 'xck let xct xen eq not ("xml: expected </" xen cat "> but found </" cat xct cat ">" cat xhi _xpos no) (
-                  xck _xc 62 eq (xck 1 plus ok) ("xml: expected > to close </" xct cat ">" cat xck _xhere no) if) if) then
-               0 swap)
-             (xhi xed 1 plus _xelem swap 'elem tag swap (push) dip 1 swap
-             )} if) pthen swap) while
-         drop) ([] "xml: expected > or /> after <" xen cat xrj _xhere no) if) if) pthen swap 'xek let
-     {'name xen 'attrs xea 'children xek} swap) if) if) '_xelem let
+-- _xmisc: (in i -- in st).  Skips white space, comments and processing instructions.
+(ok 1 (dup) (drop 0 (_xws 'xvj let {(xvj "<!--" _xat) (xvj 4 plus "-->" _xpast 1 swap)
+ (xvj "<?xml" _xat (xvj 5 plus _xc _x-ws?) (0) if) (0 "xml: the <?xml declaration must come first" xvj _xpos no)
+ (xvj "<?" _xat) (xvj 2 plus "?>" _xpast 1 swap) (0 xvj ok)} if) pthen swap) while drop) '_xmisc let
 
-  -- ========== Document ==========
+-- _xprolog: (in i -- in st).  A byte-order mark, white space, <?xml ...?> and <!DOCTYPE ...>, with comments and processing instructions after each of the last two.
+('xp0 let
+ xp0 [239 187 191] _xat (xp0 3 plus) (xp0) if
+ _xws ok
+ ('xp1 let xp1 "<?xml" _xat (xp1 5 plus _xc _x-ws?) (0) if (xp1 5 plus _xdecl) (xp1 ok) if) then (_xmisc) then
+ ('xp2 let xp2 "<!DOCTYPE" _xat (xp2 9 plus ">" _xpast) (xp2 ok) if) then (_xmisc) then) '_xprolog let
 
-  -- _xdecl: (i -- i' st).  i is just past "<?xml".  Reads version, encoding and standalone, each once, up to ?>.
-  -- The encoding may be UTF-8, US-ASCII, ISO-8859-1, latin1 or windows-1252, in any case; _x-1252 has already recoded the last three.  The state under the loop is a mask of the names seen.
-  ('xy0 let
-   0 xy0 ok 1
-   (dup) (drop 0 ('xyi let 'xym let
-     xyi _xws 'xyj let
-     xyj "?>" _xat (xym 0 xyj 2 plus ok) (
-     xyj _xc _x-name-start? not (xym 0 "xml: expected version, encoding, standalone or ?> in the declaration" xyj _xhere no) (
-       xyj _xname swap 'xyn let must 'xyk let
-       {(xyn "version" eq) (1) (xyn "encoding" eq) (2) (xyn "standalone" eq) (4) (0)} if 'xyb let
-       xyb 0 eq (xym 0 "xml: unknown attribute \"" xyn cat "\" in the declaration; expected version, encoding or standalone" cat xyj _xpos no) (
-       xym xyb band 0 eq not (xym 0 "xml: duplicate " xyn cat " in the declaration" cat xyj _xpos no) (
-       xyk _xws 'xye let
-       xye _xc 61 eq not (xym 0 "xml: expected = after " xyn cat xye _xhere no) (
-       xye 1 plus _xws 'xyq let xyq _xc 'xyc let
-       xyc 34 eq xyc 39 eq or not (xym 0 "xml: " xyn cat " value must be quoted" cat xyq _xhere no) (
-         xyq _xattr-val swap 'xyv let {'ok ('xyx let
-           xyn "encoding" eq not (xym xyb bor 1 xyx ok) (
-           xyv (dup 97 ge over 122 le and (32 sub) () if) each 'xyu let
-           xyu "UTF-8" eq xyu "US-ASCII" eq or xyu "ISO-8859-1" eq or xyu "LATIN1" eq or xyu "WINDOWS-1252" eq or (xym xyb bor 1 xyx ok) (
-             xym 0 "xml: unsupported encoding \"" xyv cat "\"; expected UTF-8, US-ASCII, ISO-8859-1, latin1 or windows-1252" cat xyq 1 plus _xpos no) if) if)
-           'no ('xyy let xym 0 xyy no)} case) if) if) if) if) if) if) pthen swap) while
-   drop swap drop) '_xdecl let
-
-  -- _xmisc: (i -- st).  Skips white space, comments and processing instructions.
-  (ok 1 (dup) (drop 0 ('xvi let xvi _xws 'xvj let {(xvj "<!--" _xat) (1 xvj 4 plus "-->" _xpast)
-   (xvj "<?xml" _xat xvj 5 plus _xc _x-ws? and) (0 "xml: the <?xml declaration must come first" xvj _xpos no)
-   (xvj "<?" _xat) (1 xvj 2 plus "?>" _xpast) (0 xvj ok)} if) pthen swap) while drop) '_xmisc let
-
-  -- _xprolog: (i -- st).  A byte-order mark, white space, <?xml ...?> and <!DOCTYPE ...>, with comments and processing instructions after each of the last two.
-  ('xp0 let
-   xp0 _xc 239 eq xp0 1 plus _xc 187 eq and xp0 2 plus _xc 191 eq and (xp0 3 plus) (xp0) if
-   _xws ok
-   ('xp1 let xp1 "<?xml" _xat xp1 5 plus _xc _x-ws? and (xp1 5 plus _xdecl) (xp1 ok) if) then (_xmisc) then
-   ('xp2 let xp2 "<!DOCTYPE" _xat (xp2 9 plus ">" _xpast) (xp2 ok) if) then (_xmisc) then) '_xprolog let
-
-  0 _xprolog _xnone (0 _xelem) pthen
-  (_xmisc) then ('xz let xz _xc 0 lt (0 ok) ("xml: trailing input after the root element" xz _xhere no) if) then
-  {'ok (drop ok) 'no (swap drop no)} case) '_xml-parse let
+-- _xml-parse: (source -- record ok | msg no)
+(_x-1252 0 _xprolog _xnone (0 _xelem) pthen (swap) dip
+ (_xmisc) then ('xz let xz _xc 0 lt (0 ok) ("xml: trailing input after the root element" xz _xhere no) if) then
+ nip {'ok (drop ok) 'no (nip no)} case) '_xml-parse let
 
 -- ========== Helpers for decoders ==========
 -- Nodes take more than one slot each, so these scan a whole list with `each`,
 -- `fold` or `index-of` rather than reading it one index at a time.
 
 -- _x-trim: (s -- s').  Drops leading and trailing whitespace.
-('xs let
- 0 (dup xs swap get {'ok (_x-ws?) 'no (drop 0)} case) (1 plus) while 'xa let
- xs len (dup 0 gt (dup 1 sub xs swap get {'ok (_x-ws?) 'no (drop 0)} case) (0) if) (1 sub) while 'xz let
- xs xz take-n xa drop-n) '_x-trim let
+(0 _xws 'xa let
+ len (dup 0 gt (1 sub _xp _x-ws? swap 1 plus swap) (0) if) (1 sub) while 'xz let
+ xz take-n xa drop-n) '_x-trim let
 
 -- _x-find-attr: (attrs name -- value ok | none).
 ('xfn let 'xfa let
  xfa ('name at) each xfn index-of
- {'ok ('xfk let xfa xfk get must 'value at ok) 'no (drop none)} case) '_x-find-attr let
+ {'ok ('xfk let xfa xfk get must nip 'value at ok) 'no (drop none)} case) '_x-find-attr let
 
 -- _x-elems: (children keep -- elements).  The element children whose name keep
 -- accepts: (name -- bool).
@@ -268,7 +268,7 @@
 
 -- _xa-list: (elements dec -- values ok | msg no).  The first failing element
 -- wins, and its index is the count of elements decoded before it: "[1]...".
-('d let [] ok ('x let (x d apply {'ok (push ok) 'no ('m let len int-str "[" swap cat "]" cat m cat no)} case) then) fold) '_xa-list let
+('d let [] ok ('x let (x d apply {'ok (push ok) 'no ('m let len nip int-str "[" swap cat "]" cat m cat no)} case) then) fold) '_xa-list let
 
 -- ========== Decoders ==========
 -- A decoder is a body (element -- value ok | msg no).  A failure message starts
@@ -282,7 +282,7 @@
 ('n let ('attrs at n _x-find-attr {'ok (ok) 'no (drop ": missing @" n cat no)} case)) 'xd-attr let
 
 -- xd-child: (name dec -- dec').  The first child element with the name.
-('d let 'n let ('children at (n eq) _x-elems 0 get
+('d let 'n let ('children at (n eq) _x-elems 0 get nip
    {'ok (d apply {'ok (ok) 'no ("/" n cat swap cat no)} case)
        'no (drop ": missing <" n cat ">" cat no)} case)) 'xd-child let
 
@@ -308,7 +308,7 @@
 -- missing.  Every other failure passes through: a child that is there but malformed fails.
 -- It tells them apart by the prefix ": missing ", so an xd-fail text that starts "missing " also
 -- reads as absent.
-('d let (d apply {'ok (ok ok) 'no ('m let ": missing " dup len m swap take-n eq (none ok) (m no) if)} case)) 'xd-maybe let
+('d let (d apply {'ok (ok ok) 'no ('m let ": missing " len m swap take-n eq (none ok) (m no) if)} case)) 'xd-maybe let
 
 ('v let (drop v ok)) 'xd-succeed let
 ('m let (drop ": " m cat no)) 'xd-fail let
@@ -339,7 +339,7 @@
 ([] ('xp let " " cat xp 'name at cat "=\"" cat xp 'value at _xe-escape-attr cat "\"" cat) fold) '_xe-render-attrs let
 
 -- _xe-name?: (string -- bool).  Does the parser read the string as one name?
-(dup 0 get {'ok (_x-name-start? swap 1 drop-n swap (_x-name-char? and) fold) 'no (drop drop 0)} case) '_xe-name? let
+(0 get {'ok (_x-name-start? swap 1 drop-n swap (_x-name-char? and) fold) 'no (drop drop 0)} case) '_xe-name? let
 
 -- _xe-open: (element -- children start-tag name).  "<name attrs", without its end.  A name the parser refuses, or a repeated attribute name, dies.
 (dup 'name at 'nm let dup 'attrs at 'ats let 'children at
@@ -352,7 +352,7 @@
 -- xml-render: (node -- xml-string).
 ({'text (_xe-escape-text)
      'elem (_xe-open 'nm let 'st let
-            0 peek {'ok (drop 1) 'no (drop 0)} case 'more let
+            0 get {'ok (drop 1) 'no (drop 0)} case 'more let
             (xml-render) each flatten 'inner let
             st more (">" cat inner cat "</" cat nm cat ">" cat) ("/>" cat) if)} case) 'xml-render let
 
@@ -381,32 +381,32 @@
 ({'text () 'elem (drop "")} case) 'node-text let
 
 "<a/>" _xml-parse must 'name at "a" eq assert
-"<a/>" _xml-parse must 'attrs at len 0 eq assert
-"<a/>" _xml-parse must 'children at len 0 eq assert
+"<a/>" _xml-parse must 'attrs at len nip 0 eq assert
+"<a/>" _xml-parse must 'children at len nip 0 eq assert
 
-"<a>hi</a>" _xml-parse must 'children at 0 get must node-text "hi" eq assert
+"<a>hi</a>" _xml-parse must 'children at 0 get must nip node-text "hi" eq assert
 
 "<a id=\"1\" cls='x'/>" _xml-parse must 'attrs at 'ats let
-ats 0 get must 'name at "id" eq assert
-ats 0 get must 'value at "1" eq assert
-ats 1 get must 'name at "cls" eq assert
-ats 1 get must 'value at "x" eq assert
+ats 0 get must nip 'name at "id" eq assert
+ats 0 get must nip 'value at "1" eq assert
+ats 1 get must nip 'name at "cls" eq assert
+ats 1 get must nip 'value at "x" eq assert
 
 "<a><b>1</b><c>2</c></a>" _xml-parse must 'children at 'nks let
-nks len 2 eq assert
-nks 0 get must node-name "b" eq assert
-nks 1 get must node-name "c" eq assert
+nks len nip 2 eq assert
+nks 0 get must nip node-name "b" eq assert
+nks 1 get must nip node-name "c" eq assert
 
-"<a><![CDATA[<not>xml</not>]]></a>" _xml-parse must 'children at 0 get must
+"<a><![CDATA[<not>xml</not>]]></a>" _xml-parse must 'children at 0 get must nip
   node-text "<not>xml</not>" eq assert
 
-"<a>&amp;&lt;&gt;&quot;&apos;</a>" _xml-parse must 'children at 0 get must
+"<a>&amp;&lt;&gt;&quot;&apos;</a>" _xml-parse must 'children at 0 get must nip
   node-text "&<>\"'" eq assert
 
-"<a>&#65;&#x41;</a>" _xml-parse must 'children at 0 get must
+"<a>&#65;&#x41;</a>" _xml-parse must 'children at 0 get must nip
   node-text "AA" eq assert
 
-"<a><!-- skip me -->hi</a>" _xml-parse must 'children at 0 get must
+"<a><!-- skip me -->hi</a>" _xml-parse must 'children at 0 get must nip
   node-text "hi" eq assert
 
 "<?xml version=\"1.0\"?><a/>" _xml-parse must 'name at "a" eq assert
@@ -513,20 +513,20 @@ rendered "<a id=\"1\"><b>hi &amp; bye</b><c/></a>" eq assert
 "<a b=\"1\"><c b=\"2\"/></a>" _xml-parse xerr "" eq assert
 
 -- A byte-order mark does not hide the declaration from the recoding
-[239 187 191] "<?xml version=\"1.0\" encoding=\"latin1\"?><a>" cat [233] cat "</a>" cat _xml-parse must 'children at 0 get must node-text [195 169] eq assert
+[239 187 191] "<?xml version=\"1.0\" encoding=\"latin1\"?><a>" cat [233] cat "</a>" cat _xml-parse must 'children at 0 get must nip node-text [195 169] eq assert
 -- A processing instruction whose name starts with xml is no declaration, so its text cannot trigger it
-"<?xml-stylesheet href=\"latin1.xsl\"?><a>" [195 169] cat "</a>" cat _xml-parse must 'children at 0 get must node-text [195 169] eq assert
+"<?xml-stylesheet href=\"latin1.xsl\"?><a>" [195 169] cat "</a>" cat _xml-parse must 'children at 0 get must nip node-text [195 169] eq assert
 
 -- A declared encoding must be UTF-8, US-ASCII, ISO-8859-1, latin1 or windows-1252, in any case; their bytes become UTF-8
-"<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a>" [233] cat "</a>" cat _xml-parse must 'children at 0 get must node-text [195 169] eq assert
-"<?xml version=\"1.0\" encoding='Latin1'?><a>" [233 255] cat "</a>" cat _xml-parse must 'children at 0 get must node-text [195 169 195 191] eq assert
+"<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a>" [233] cat "</a>" cat _xml-parse must 'children at 0 get must nip node-text [195 169] eq assert
+"<?xml version=\"1.0\" encoding='Latin1'?><a>" [233 255] cat "</a>" cat _xml-parse must 'children at 0 get must nip node-text [195 169 195 191] eq assert
 -- ISO-8859-1 and latin1 read as windows-1252, as browsers read them: 0x93 0x80 0x94 are curly quotes around a euro sign
-"<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a>" [147 128 148] cat "</a>" cat _xml-parse must 'children at 0 get must node-text
+"<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a>" [147 128 148] cat "</a>" cat _xml-parse must 'children at 0 get must nip node-text
   [226 128 156 226 130 172 226 128 157] eq assert
-"<?xml version=\"1.0\" encoding=\"Windows-1252\"?><a>" [140 159 129] cat "</a>" cat _xml-parse must 'children at 0 get must node-text
+"<?xml version=\"1.0\" encoding=\"Windows-1252\"?><a>" [140 159 129] cat "</a>" cat _xml-parse must 'children at 0 get must nip node-text
   [197 146 197 184 194 129] eq assert
 -- White space before the declaration does not hide its encoding; anything else before it is refused
-" <?xml version=\"1.0\" encoding=\"latin1\"?><a>" [233] cat "</a>" cat _xml-parse must 'children at 0 get must node-text [195 169] eq assert
+" <?xml version=\"1.0\" encoding=\"latin1\"?><a>" [233] cat "</a>" cat _xml-parse must 'children at 0 get must nip node-text [195 169] eq assert
 "<!--c--><?xml version=\"1.0\" encoding=\"latin1\"?><a/>" _xml-parse xerr "xml: the <?xml declaration must come first at byte 8" eq assert
 "<?xml version='1.0' encoding='UTF-16'?><a/>" _xml-parse xerr
   "xml: unsupported encoding \"UTF-16\"; expected UTF-8, US-ASCII, ISO-8859-1, latin1 or windows-1252 at byte 30" eq assert
@@ -550,5 +550,5 @@ rendered "<a id=\"1\"><b>hi &amp; bye</b><c/></a>" eq assert
   "xml: expected version, encoding, standalone or ?> in the declaration at byte 19" eq assert
 
 -- A numeric entity is a character, so it is UTF-8 encoded
-"<a>&#8217;</a>" _xml-parse must 'children at 0 get must node-text [] 226 push 128 push 153 push eq assert
+"<a>&#8217;</a>" _xml-parse must 'children at 0 get must nip node-text [] 226 push 128 push 153 push eq assert
 "<a>&#0;</a>" _xml-parse xerr "xml: numeric entity is not a character at byte 3" eq assert

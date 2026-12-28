@@ -33,7 +33,7 @@
 ) while
 drop
 'abundants let
-abundants len 'alen let
+abundants len nip 'alen let
 
 -- Mark sums of abundant pairs in a boolean array
 [] 28124 (0 push) repeat box
@@ -44,14 +44,14 @@ abundants len 'alen let
   (dup alen lt)
   (
     dup 'ai let
-    abundants ai get must 'av let
+    abundants ai get must nip 'av let
     -- early break: if av+av >= 28124, no pair (i,j>=i) can produce a valid sum
     av 2 mul 28124 lt (
       ai
       -- stack: arr i j
       (dup alen lt)
       (
-        dup abundants swap get must av plus 'sm let
+        dup abundants swap get must nip av plus 'sm let
         sm 28124 lt
         (((1 sm put must) dip) dip)
         -- if sm >= 28124, skip remaining j (break by jumping j to alen)
@@ -74,7 +74,7 @@ abundants len 'alen let
   (dup 28124 lt)
   (
     dup 'csn let
-    sums csn get must not
+    sums csn get must nip not
     -- stack: total sn !found
     (drop csn plus) (drop) if
     -- stack: total'

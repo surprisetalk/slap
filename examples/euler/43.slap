@@ -15,7 +15,7 @@
       'd let
       used 1 d shl band 0 eq (
         d place mul num plus 'next let
-        next place 100 div div divs k get must mod 0 eq
+        next place 100 div div divs k get must nip mod 0 eq
           (next place 10 mul used 1 d shl bor k 1 plus search plus) () if
       ) () if
       d 1 plus

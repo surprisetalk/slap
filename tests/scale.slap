@@ -3,28 +3,28 @@
 -- up to a blank line, as its own step, so a section must stand alone.
 
 -- json.slap: a string and an array of 30000
-[] 34 push 30000 (120 push) repeat 34 push jd-str jd-run {'ok (len) 'no (drop -1)} case 30000 eq assert
-[] 91 push 30000 (49 push 44 push) repeat pop drop 93 push jd-int jd-list jd-run {'ok (len) 'no (drop -1)} case 30000 eq assert
+[] 34 push 30000 (120 push) repeat 34 push jd-str jd-run {'ok (len nip) 'no (drop -1)} case 30000 eq assert
+[] 91 push 30000 (49 push 44 push) repeat pop drop 93 push jd-int jd-list jd-run {'ok (len nip) 'no (drop -1)} case 30000 eq assert
 
 -- xml.slap: 30000 children and a 30000-byte text
-"<a>" 30000 ("<b/>" cat) repeat "</a>" cat "b" xd-tag xd-children xd-run {'ok (len) 'no (drop -1)} case 30000 eq assert
-"<a>" 30000 (120 push) repeat "</a>" cat xd-text xd-run {'ok (len) 'no (drop -1)} case 30000 eq assert
+"<a>" 30000 ("<b/>" cat) repeat "</a>" cat "b" xd-tag xd-children xd-run {'ok (len nip) 'no (drop -1)} case 30000 eq assert
+"<a>" 30000 (120 push) repeat "</a>" cat xd-text xd-run {'ok (len nip) 'no (drop -1)} case 30000 eq assert
 
 -- zip walks each list once, even when elements span several slots
-0 30000 range (int-str) each dup zip len 30000 eq assert
+0 30000 range (int-str) each dup zip len nip 30000 eq assert
 
 -- je-str escapes with a loop, not a recursion per byte
-[] 30000 (120 push) repeat je-str len 30002 eq assert
+[] 30000 (120 push) repeat je-str len nip 30002 eq assert
 
 -- http.slap: 60000 long headers parse in one pass
-"HTTP/1.1 200 OK" crlf cat 60000 ("Header-Name: some-value" cat crlf cat) repeat crlf cat parse-http must 'headers at len 60000 eq assert
+"HTTP/1.1 200 OK" crlf cat 60000 ("Header-Name: some-value" cat crlf cat) repeat crlf cat parse-http must 'headers at len nip 60000 eq assert
 
 -- http.slap: 300000 blanks before a header value drop in one pass
-"HTTP/1.1 200 OK" crlf cat "A:" cat [] 300000 (32 push) repeat cat "v" cat crlf cat crlf cat parse-http must 'headers at 0 get must 'value at "v" eq assert
+"HTTP/1.1 200 OK" crlf cat "A:" cat [] 300000 (32 push) repeat cat "v" cat crlf cat crlf cat parse-http must 'headers at 0 get must nip 'value at "v" eq assert
 
 -- parse.slap: 300000 bytes of one repeated token scan in one pass
-[] 300000 (32 push) repeat ok parse-spaces {'ok (len) 'no (drop -1)} case 0 eq assert
-[] 300000 (120 push) repeat ok (120 eq) parse-while {'ok (drop len) 'no (drop drop -1)} case 300000 eq assert
+[] 300000 (32 push) repeat ok parse-spaces {'ok (len nip) 'no (drop -1)} case 0 eq assert
+[] 300000 (120 push) repeat ok (120 eq) parse-while {'ok (drop len nip) 'no (drop drop -1)} case 300000 eq assert
 [] 300000 (120 push) repeat ok "y" parse-until {'ok (drop drop 1) 'no (drop drop 0)} case 0 eq assert
 [] 300000 (120 push) repeat ok "xy" parse-exact {'ok (drop 1) 'no (drop 0)} case 0 eq assert
 [] 300000 (49 push) repeat ok parse-int {'ok (drop drop 1) 'no (drop drop 0)} case 0 eq assert
@@ -46,7 +46,7 @@
 "<a>" 30000 ("t<b>x</b>" cat) repeat "</a>" cat _xml-parse {'ok (drop 1) 'no (drop 0)} case 1 eq assert
 
 -- xml.slap: xml-unescape of 300000 entities runs in one pass
-"" 300000 ("&amp;" cat) repeat xml-unescape {'ok (len) 'no (drop -1)} case 300000 eq assert
+"" 300000 ("&amp;" cat) repeat xml-unescape {'ok (len nip) 'no (drop -1)} case 300000 eq assert
 
 -- xml.slap: a 300000-byte element name and a 300000-byte attribute name
 "<" [] 300000 (97 push) repeat cat "/>" cat _xml-parse {'ok (drop 1) 'no (drop 0)} case 1 eq assert
@@ -57,11 +57,8 @@
 
 -- cbor.slap: a 300000-element array, a 3000000-byte string (more bytes than the stack has slots) and a 40000-entry map read and written in one pass
 [154 0 4 147 224] 300000 (1 push) repeat (ok) cd-run {'ok (drop 1) 'no (drop 0)} case assert
-[122 0 45 198 192] 3000000 (120 push) repeat (ok) cd-run {'ok ({'str (len) '_ (drop -1)} case) 'no (drop -1)} case 3000000 eq assert
-0 40000 range [] ('k let {'name "k" k int-str cat 'value 1 ce-int} push) fold ce-map (ok) cd-run {'ok ({'map (len) '_ (drop -1)} case) 'no (drop -1)} case 40000 eq assert
+[122 0 45 198 192] 3000000 (120 push) repeat (ok) cd-run {'ok ({'str (len nip) '_ (drop -1)} case) 'no (drop -1)} case 3000000 eq assert
+0 40000 range [] ('k let {'name "k" k int-str cat 'value 1 ce-int} push) fold ce-map (ok) cd-run {'ok ({'map (len nip) '_ (drop -1)} case) 'no (drop -1)} case 40000 eq assert
 
 -- midi.slap: midi-decode reads 200000 note events, which midi-tracks' record a event would not fit
-"MThd" [0 0 0 6 0 0 0 1 0 96] cat "MTrk" cat [0 12 53 4] cat [] 200000 (0 push 144 push 60 push 100 push) repeat cat [0 255 47 0] cat midi-decode must 'events at len 2000000 eq assert
-
--- a read of a bound list by index takes no room for a copy: two copies of this list pass the stack's size
-[] 1100000 ('a push) repeat 'big-l let [] 1000000 ('b push) repeat big-l 3 get must 'a eq assert len 1000000 eq assert
+"MThd" [0 0 0 6 0 0 0 1 0 96] cat "MTrk" cat [0 12 53 4] cat [] 200000 (0 push 144 push 60 push 100 push) repeat cat [0 255 47 0] cat midi-decode must 'events at len nip 2000000 eq assert

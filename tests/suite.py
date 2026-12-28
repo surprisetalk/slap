@@ -242,7 +242,7 @@ def big_wav():
             "-c",
             f"cat {libs} examples/audio-app.slap - | ./slap",
         ],
-        input=f'"{path}" open-track len print next-dec must len print\n',
+        input=f'"{path}" open-track len nip print next-dec must len nip print\n',
         capture_output=True,
         text=True,
         timeout=TIMEOUT,
@@ -274,7 +274,7 @@ RAYCAST_KEYS = {
     1073741904: 4,
     1073741903: 5,
 }
-RAYCAST_FLAGS = " ".join(f"dup {i} get must print" for i in range(6))
+RAYCAST_FLAGS = " ".join(f"{i} get must print" for i in range(6))
 RAYCAST_PROBE = (
     "test-frame 0 eq (dup 'ang at print) () if"
     + "".join(
@@ -411,15 +411,15 @@ STEADY = [
     "('x let x 'a tag {'a (x plus)} case) 'f let 0 100000 (drop 5 f) repeat drop",
     f"0 1000000 (drop {DICT} box free 0) repeat drop",
     f"0 100000 (drop {{'b {DICT}}} drop 0) repeat drop",
-    f"0 100000 (drop [] {DICT} push dup print len) repeat drop",
+    f"0 100000 (drop [] {DICT} push dup print len nip) repeat drop",
     f"0 100000 (drop [] {DICT} push [] {DICT} push eq) repeat drop",
-    f"0 100000 (drop [] {DICT} push {DICT} push dup 0 get must drop 5 get drop 0) repeat drop",
+    f"0 100000 (drop [] {DICT} push {DICT} push 0 get must drop 5 get nip drop 0) repeat drop",
     f"0 100000 (drop [] {DICT} push {DICT} push 1 take-n drop 0) repeat drop",
     f"0 100000 (drop [] {DICT} push {DICT} push 1 drop-n drop 0) repeat drop",
     f"0 100000 (drop [] {DICT} push {DICT} push {DICT} index-of must) repeat drop",
     f"0 100000 (drop {{'d {DICT} 'n 1}} 'n at) repeat drop",
-    f"0 100000 (drop [] {DICT} push {DICT} push (drop 0) filter len) repeat drop",
-    '"ab" 13 (dup cat) repeat 2 chunks len 8192 eq assert',
+    f"0 100000 (drop [] {DICT} push {DICT} push (drop 0) filter len nip) repeat drop",
+    '"ab" 13 (dup cat) repeat 2 chunks len nip 8192 eq assert',
 ]
 
 
@@ -708,7 +708,7 @@ def shell():
         ("(" + "'t tag " * 20 + ") 't1 let", "1"),
         ("(" + "t1 " * 20 + ") 't2 let (" + "t2 " * 20 + ") 't3 let", "1"),
         ("1 t3 t3 t3 t3 'deep let", "1"),
-        ("('xs let xs [1 2 3] eq drop xs 2 get must) 'third let [1] third", "1"),
+        ("('xs let xs [1 2 3] eq drop xs 2 get must nip) 'third let [1] third", "1"),
         ("2", "1 2"),
     ]
     master, slave = pty.openpty()
@@ -809,8 +809,8 @@ def cal_rows():
 def uxn_sdl():
     src = harness.cat("examples/uxn.slap", "examples/uxn-sdl.slap")
     # the headless dump would run the ROM for 60 frames first
-    assert src.count("isheadless args len 0 gt and (") == 1
-    src = src.replace("isheadless args len 0 gt and (", "0 (")
+    assert src.count("isheadless args len nip 0 gt and (") == 1
+    src = src.replace("isheadless args len nip 0 gt and (", "0 (")
     src = src[: src.rindex(") show")] + ") 'render let\n(render) "
     paint = "a0 00 05 80 28 37 a0 00 06 80 2a 37 80 41 80 2e 17 00"  # pixel 5,6
     cases = [
@@ -1111,7 +1111,7 @@ def steps(slow):
             # allocates until the disk fills with swap, since macOS ignores ulimit -v.
             # A sparse file costs no disk, and read refuses a regular file past the cap before it reads.
             "read past its cap": (
-                f"python3 -c \"open('{SCRATCH}/big.bin', 'wb').truncate(2**30 + 1)\"; out=$(echo '\"{SCRATCH}/big.bin\" read must len print' | ./slap 2>&1);"
+                f"python3 -c \"open('{SCRATCH}/big.bin', 'wb').truncate(2**30 + 1)\"; out=$(echo '\"{SCRATCH}/big.bin\" read must len nip print' | ./slap 2>&1);"
                 " test $? -eq 1 && grep -q 'holds more than 1073741824 bytes' <<<\"$out\"",
                 None,
             ),
@@ -1141,7 +1141,7 @@ def steps(slow):
             ),
             # Two dips hold 1.9M slots on the aux stack, so swap has no room to park a run there.
             "swap with a full aux stack": (
-                "echo '0 950000 range 0 950000 range ((0 250000 range 0 250000 range swap len print len print) dip) dip len print len print' | ./slap",
+                "echo '0 950000 range 0 950000 range ((0 250000 range 0 250000 range swap len nip print len nip print) dip) dip len nip print len nip print' | ./slap",
                 lambda out: out == "250000\n250000\n950000\n950000\n",
             ),
             "a byte order mark is named": (
@@ -1149,7 +1149,7 @@ def steps(slow):
                 None,
             ),
             "a 3 MB string literal is one value": (
-                "python3 -c \"print('\\\"' + 'a' * 3000000 + '\\\" len print')\" | ./slap",
+                "python3 -c \"print('\\\"' + 'a' * 3000000 + '\\\" len nip print')\" | ./slap",
                 lambda out: out.strip() == "3000000",
             ),
             "small C stack": (
@@ -1197,7 +1197,7 @@ def steps(slow):
             # midi.slap's tests cannot open a font: it loads from any directory. Here a decoded file
             # plays: middle C on Florestan Pizzicato for half a second, then its release.
             "a MIDI file decodes and renders": (
-                f'echo "[0 192 45  0 144 60 100  131 96 128 60 64] md-smf midi-decode must [{{\'channel 0 \'font \\"tests/audio/pizzicato.sf2\\"}}] render-midi must \'pcm at len print"'
+                f'echo "[0 192 45  0 144 60 100  131 96 128 60 64] md-smf midi-decode must [{{\'channel 0 \'font \\"tests/audio/pizzicato.sf2\\"}}] render-midi must \'pcm at len nip print"'
                 f" | cat {lib('strings', 'midi')} - | ./slap",
                 lambda o: o.split() == ["94208"],
             ),
@@ -1478,7 +1478,7 @@ def steps(slow):
         "cal-app": (
             "test-frame 2 eq (110 test-keydown) () if test-frame 3 eq (13 test-keydown) () if"
             ' test-frame 4 eq ("Hi" test-text) () if test-frame 6 eq (13 test-keydown) () if'
-            " test-frame 14 eq (dup 'shown at 0 get must 'm at datetime 'month at sub 12 plus 12 mod print) () if",
+            " test-frame 14 eq (dup 'shown at 0 get must nip 'm at datetime 'month at sub 12 plus 12 mod print) () if",
             lambda o: (
                 "cal-selftest-ok" in o
                 and o.split()[-1] == "1"
@@ -1486,10 +1486,10 @@ def steps(slow):
             ),
         ),
         "audio-app": (
-            "test-frame 2 eq (106 test-keydown 13 test-keydown dup 'at at print dup 'run at len print) () if"
-            " test-frame 3 eq (32 test-keydown dup 'run at len print) () if"
-            " test-frame 4 eq (32 test-keydown dup 'run at len print) () if"
-            " test-frame 14 eq (dup 'at at print dup 'run at len print) () if",
+            "test-frame 2 eq (106 test-keydown 13 test-keydown dup 'at at print dup 'run at len nip print) () if"
+            " test-frame 3 eq (32 test-keydown dup 'run at len nip print) () if"
+            " test-frame 4 eq (32 test-keydown dup 'run at len nip print) () if"
+            " test-frame 14 eq (dup 'at at print dup 'run at len nip print) () if",
             lambda o: (
                 "audio-selftest-ok" in o
                 and o.split()[-6:] == ["1", "1", "0", "1", "0", "0"]
@@ -1498,7 +1498,7 @@ def steps(slow):
         ),
         "audio-bad": (
             "test-frame 2 eq (13 test-keydown) () if"
-            " test-frame 14 eq (dup 'err at 0 get must print dup 'run at len print) () if",
+            " test-frame 14 eq (dup 'err at 0 get must nip print dup 'run at len nip print) () if",
             lambda o: (
                 o.split("\n")[-3:-1]
                 == ['"a.flac: flac: cut short: 4096 of 4410 frames"', "0"]
@@ -1513,7 +1513,7 @@ def steps(slow):
             ),
         ),
         "clock-app": (
-            "test-frame 2 eq (32 test-keydown) () if test-frame 14 eq (dup 'shown at len print) () if",
+            "test-frame 2 eq (32 test-keydown) () if test-frame 14 eq (dup 'shown at len nip print) () if",
             lambda o: "clock-selftest-ok" in o and o.split()[-1] == "3",
         ),
         # typed text reaches the preview with its shift applied
@@ -1664,7 +1664,7 @@ def push():
         )
     src = (
         harness.cat(lib("strings"), lib("wav"))
-        + f'"{wav}" read must wav-decode must \'pcm at len print\n'
+        + f'"{wav}" read must wav-decode must \'pcm at len nip print\n'
     )
     cpu = harness.child_cpu()
     r = subprocess.run(
@@ -1700,8 +1700,8 @@ def push():
     # empty queue. The app fills the queue to a second (176400 bytes at 44.1 kHz) before it waits;
     # from then on, while the decoder has audio, a quarter second must stay.
     probe = (
-        "('pf let pf 2 eq (play-at) () if dup 'run at len 'pr let dup 'at at 'pa let"
-        " pr 0 gt (dup 'run at 0 get must 'done at) (0) if 'pd let"
+        "('pf let pf 2 eq (play-at) () if dup 'run at len nip 'pr let dup 'at at 'pa let"
+        " pr 0 gt (dup 'run at 0 get must nip 'done at) (0) if 'pd let"
         ' pf int-str " " cat pa int-str cat " " cat pr int-str cat " " cat queued int-str cat " " cat pd int-str cat print'
         ' pf 2 gt pr 0 eq and ("probe-done" fail) () if) \'tick on\n'
     )

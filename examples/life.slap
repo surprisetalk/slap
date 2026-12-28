@@ -11,7 +11,7 @@
 -- Compute next generation
 ('g let
   g 'w at 'w let g 'h at 'h let g 'cells at 'cells let
-  (h plus h mod w mul  swap w plus w mod  plus cells swap get must) 'cell let
+  (h plus h mod w mul  swap w plus w mod  plus cells swap get must nip) 'cell let
   ('cy let 'cx let
     cx 1 sub cy 1 sub cell
     cx       cy 1 sub cell plus
@@ -24,7 +24,7 @@
   ) 'neighbors let
   g 0 w h mul range ('i let
     i w divmod neighbors 'n let
-    n 3 eq  n 2 eq cells i get must 1 eq and  or
+    n 3 eq  n 2 eq cells i get must nip 1 eq and  or
   ) each 'cells into
   g 'frame at 'drawn into
 ) 'step let

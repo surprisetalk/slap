@@ -5,11 +5,11 @@
 -- of lit pixels, each pixel scale by scale. Characters past xmax are not
 -- drawn.
 ('t-max let 't-s let 't-col let 't-y let 't-x let
- ascii t-x ('tc let 'tx let tx FW tc get must t-s mul plus 'tn let
+ ascii t-x ('tc let 'tx let tx FW tc get must nip t-s mul plus 'tn let
   tn t-max le (
-    OFF tc 1 plus get must 'te let
-    OFF tc get must (dup te lt) ('ti let
-      RUNS ti get must t-s mul tx plus  RUNS ti 1 plus get must t-s mul t-y plus
-      RUNS ti 2 plus get must t-s mul t-s t-col fill-rect
+    OFF tc 1 plus get must nip 'te let
+    OFF tc get must nip (dup te lt) ('ti let
+      RUNS ti get must nip t-s mul tx plus  RUNS ti 1 plus get must nip t-s mul t-y plus
+      RUNS ti 2 plus get must nip t-s mul t-s t-col fill-rect
       ti 3 plus) while drop) () if
   tn) fold drop) 'text let

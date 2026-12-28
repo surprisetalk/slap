@@ -11,8 +11,8 @@
 --
 -- Needs strings.slap and parse.slap.
 
-args 0 get {'ok (parse-port must) 'no (drop 8080)} case 'PORT let
-args 1 get "." default 'ROOT let
+args 0 get nip {'ok (parse-port must) 'no (drop 8080)} case 'PORT let
+args 1 get nip "." default 'ROOT let
 8192 'REQ-CAP let
 
 -- ===== pure helpers =====
@@ -31,10 +31,10 @@ args 1 get "." default 'ROOT let
 -- Percent-decoding. A malformed '%' is copied literally rather than dropped, so
 -- a bad escape cannot silently splice two path segments together.
 ([] swap
- (dup len 0 gt) (
-   dup 0 get must 'uc let
+ (len 0 gt) (
+   0 get must 'uc let
    uc 37 eq (
-     dup len 3 ge (dup 1 get must 'h1 let dup 2 get must 'h2 let
+     len 3 ge (1 get must 'h1 let 2 get must 'h2 let
        h1 is-hex h2 is-hex and (
          3 drop-n swap h1 hex-val 16 mul h2 hex-val plus push swap
        ) (1 drop-n swap uc push swap) if
@@ -53,9 +53,9 @@ args 1 get "." default 'ROOT let
         pc 48 ge pc 57 le and or
         pc 45 eq or pc 46 eq or pc 47 eq or pc 95 eq or) 'path-char let
 
-('p let p len 512 le
+('p let p len nip 512 le
        p 1 take-n "/" eq and
-       p (path-char) filter len p len eq and
+       p (path-char) filter len nip p len nip eq and
        p ".." str-find {'ok (drop 0) 'no (drop 1)} case and) 'safe-path let
 
 ('n let n lower 'ln let
@@ -90,7 +90,7 @@ args 1 get "." default 'ROOT let
 -- The log gets msg; the client gets the reason under the name it asked for,
 -- since where ROOT lives is the server's own business.
 ('ss let 'sp let 'sm let sm log
- 500 "text/html; charset=utf-8" "<p>Cannot read " ss sm sp len 2 plus drop-n ": " swap cat cat esc cat ".</p>" cat
+ 500 "text/html; charset=utf-8" "<p>Cannot read " ss sm sp len nip 2 plus drop-n ": " swap cat cat esc cat ".</p>" cat
  "500" swap layout) 'server-error let
 
 -- Links are absolute, built from the directory's own path. Relative hrefs would
@@ -130,7 +130,7 @@ args 1 get "." default 'ROOT let
 ('rhead let 'rbody let 'rtype let 'rcode let
  "HTTP/1.0 " rcode status-line cat crlf cat
  "Content-Type: " cat rtype cat crlf cat
- "Content-Length: " cat rbody len int-str cat crlf cat
+ "Content-Length: " cat rbody len nip int-str cat crlf cat
  "Connection: close" cat crlf cat crlf cat
  rhead () (rbody cat) if
  tcp-send {'ok (drop) 'no ('sd let "send failed: " sd cat log)} case) 'respond let
@@ -146,8 +146,8 @@ args 1 get "." default 'ROOT let
 ('pq let pq crlf str-find {
    'no (drop "bad request: no request line" no)
    'ok ('plp let
-        pq plp take-n " " str-split 'parts let parts len 2 lt ("bad request: malformed request line" no) (
-          {'method parts 0 get must 'path parts 1 get must dup "?" str-find {'ok (take-n) 'no (drop)} case} ok) if)
+        pq plp take-n " " str-split 'parts let parts len nip 2 lt ("bad request: malformed request line" no) (
+          {'method parts 0 get must nip 'path parts 1 get must nip dup "?" str-find {'ok (take-n) 'no (drop)} case} ok) if)
  } case) 'parse-request let
 
 -- ===== routing =====
@@ -206,9 +206,9 @@ tr2 'path at "/x" eq assert
 -- ===== connection =====
 
 (recv-http 'rq let
- rq len 0 eq (tcp-close) (
+ rq len nip 0 eq (tcp-close) (
    rq req-complete not (
-     rq len REQ-CAP ge (
+     rq len nip REQ-CAP ge (
        413 "text/html; charset=utf-8"
        "<p>Request too large: 8192 byte cap.</p>" "413" swap layout 0 respond tcp-close
      ) (tcp-close) if

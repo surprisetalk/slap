@@ -23,7 +23,7 @@
 
 (
   'data let
-  (data swap get must 1 eq) 'prime? let
+  (data swap get must nip 1 eq) 'prime? let
 
   (
     'ltn let

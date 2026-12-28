@@ -9,8 +9,8 @@
 -- letters in 0..99
 (
   'u let
-  u 20 ge (tens u 10 div get must ones u 10 mod get must plus) (
-    u 10 ge (teens u 10 sub get must) (ones u get must) if
+  u 20 ge (tens u 10 div get must nip ones u 10 mod get must nip plus) (
+    u 10 ge (teens u 10 sub get must nip) (ones u get must nip) if
   ) if
 ) 'under-100 let
 
@@ -18,7 +18,7 @@
   'n let
   n 1000 eq (11) (
     n 100 ge (
-      ones n 100 div get must 7 plus
+      ones n 100 div get must nip 7 plus
       n 100 mod 0 neq (3 plus n 100 mod under-100 plus) () if
     ) (n under-100) if
   ) if

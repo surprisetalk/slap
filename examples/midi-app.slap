@@ -12,23 +12,23 @@
 -- events, which read in place: cutting the string into events copies the rest
 -- of it for each one.
 -- mc-add: (acc i n -- acc).  Add n to slot i.
-('ma-n let 'ma-i let 'ma-a let ma-a ma-a ma-i get must ma-n plus ma-i put must) 'mc-add let
+('ma-n let 'ma-i let 'ma-a let ma-a ma-a ma-i get must nip ma-n plus ma-i put must) 'mc-add let
 -- The acc holds 16 event counts, 16 note counts, then 16 programs: -1 until a program change (192) sets one, by adding the difference. A tempo (81) is no channel's event.
 ('mc-m let mc-m 'events at 'mc-ev let
- 0 mc-ev len 10 div range [] 32 (0 push) repeat 16 (-1 push) repeat (
+ 0 mc-ev len nip 10 div range [] 32 (0 push) repeat 16 (-1 push) repeat (
    'mi let 'mq-a let mi 10 mul 'mb let
-   mc-ev mb 4 plus get must 'ms let mc-ev mb 5 plus get must 'mc let
+   mc-ev mb 4 plus get must nip 'ms let mc-ev mb 5 plus get must nip 'mc let
    mq-a mc ms 81 eq not mc-add
-     mc 16 plus ms 144 eq mc-ev mb 9 plus get must 0 gt and mc-add
+     mc 16 plus ms 144 eq mc-ev mb 9 plus get must nip 0 gt and mc-add
      mc 32 plus
-       mq-a mc 32 plus get must -1 eq ms 192 eq and mc-ev mb 8 plus get must mq-a mc 32 plus get must sub mul mc-add) fold 'mc-r let
- 0 16 range ('mc-x let mc-r mc-x get must 0 gt) filter
- ('mc-y let {'channel mc-y 'program mc-r mc-y 32 plus get must dup 0 lt (drop 0) () if 'notes mc-r mc-y 16 plus get must}) each) 'midi-channels let
+       mq-a mc 32 plus get must nip -1 eq ms 192 eq and mc-ev mb 8 plus get must nip mq-a mc 32 plus get must nip sub mul mc-add) fold 'mc-r let
+ 0 16 range ('mc-x let mc-r mc-x get must nip 0 gt) filter
+ ('mc-y let {'channel mc-y 'program mc-r mc-y 32 plus get must nip dup 0 lt (drop 0) () if 'notes mc-r mc-y 16 plus get must nip}) each) 'midi-channels let
 
 -- wav-path: (path -- path).  NAME.mid becomes NAME.wav; any other name takes
 -- .wav after it.
-('wp-p let wp-p len 4 ge (wp-p wp-p len 4 sub drop-n dup ".mid" eq swap ".MID" eq or) (0) if
- (wp-p wp-p len 4 sub take-n) (wp-p) if ".wav" cat) 'wav-path let
+('wp-p let wp-p len nip 4 ge (wp-p wp-p len nip 4 sub drop-n dup ".mid" eq swap ".MID" eq or) (0) if
+ (wp-p wp-p len nip 4 sub take-n) (wp-p) if ".wav" cat) 'wav-path let
 
 -- lsb: (n k -- bytes).  n as k little-endian bytes.
 ('lk let 'ln let 0 lk range ('li let ln li 8 mul shr 255 band) each) 'lsb let
@@ -38,7 +38,7 @@
 -- what render-midi gives.
 ('mr-f let midi-decode ('mr-m let
    mr-m midi-channels ('mr-x let {'channel mr-x 'channel at 'font mr-f}) each 'mr-parts let
-   mr-m mr-parts render-midi ('mr-a let mr-a 'pcm at 'mr-pcm let mr-pcm len 'mr-n let
+   mr-m mr-parts render-midi ('mr-a let mr-a 'pcm at 'mr-pcm let mr-pcm len nip 'mr-n let
      "RIFF" mr-n 36 plus 4 lsb cat "WAVEfmt " cat 16 4 lsb cat 1 2 lsb cat 2 2 lsb cat 44100 4 lsb cat
        176400 4 lsb cat 4 2 lsb cat 16 2 lsb cat "data" cat mr-n 4 lsb cat mr-pcm cat ok) then) then) 'midi-render let
 
@@ -49,14 +49,14 @@
 -- An empty font is a state file that names none. Every failure comes back as
 -- text for the window; nothing is skipped.
 ('bs-f let 'bs-p let
- bs-f len 0 eq ("midi: no font named. Run: midi FILE.mid FONT.sf2 once; the font is then kept") (
+ bs-f len nip 0 eq ("midi: no font named. Run: midi FILE.mid FONT.sf2 once; the font is then kept") (
  bs-p read {
   'no ()
   'ok (bs-f midi-render {
     'no (bs-p ": " cat swap cat)
     'ok ('bs-w let bs-p wav-path 'bs-o let bs-o bs-w write {
       'no ()
-      'ok (drop bs-o " | " cat bs-w len 44 sub 1000 mul 176400 div clock cat)} case)} case)} case) if) 'bounce-status let
+      'ok (drop bs-o " | " cat bs-w len nip 44 sub 1000 mul 176400 div clock cat)} case)} case)} case) if) 'bounce-status let
 
 -- ===== model and view =====
 -- A model: {'w 'h 'mid 'font 'channels 'status 'shown}.
@@ -100,7 +100,7 @@ isheadless (
   [0 255 81 3 7 161 32] md-smf midi-decode must midi-channels [] eq assert
   -- the font renders the one preset it holds into a WAV: 44-byte header, then the pcm
   [0 192 45  0 144 60 100  131 96 128 60 64] md-smf "tests/audio/pizzicato.sf2" midi-render must 'ts-w let
-  ts-w len 44 sub 4 mod 0 eq assert  ts-w len 88244 ge assert  ts-w 4 take-n "RIFF" eq assert
+  ts-w len nip 44 sub 4 mod 0 eq assert  ts-w len nip 88244 ge assert  ts-w 4 take-n "RIFF" eq assert
   -- render-midi refuses a preset the font lacks, naming it
   [0 144 60 100  131 96 128 60 64] md-smf "tests/audio/pizzicato.sf2" midi-render {'ok (drop "") 'no ()} case
     "channel 0 plays a note at 0:00 before any program change, and tests/audio/pizzicato.sf2 has no preset 0" eq assert

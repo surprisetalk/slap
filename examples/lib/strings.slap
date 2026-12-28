@@ -11,15 +11,15 @@
 -- A negative number splits off its last digit before it negates, since -9223372036854775808 has no positive twin. div truncates.
 ('n let n 0 lt (n 10 div 'q let [] 45 push q 0 eq () (q neg int-str cat) if q 10 mul n sub 48 plus push) (n 0 eq ([] 48 push) ([] n int-str-digits reverse) if) if) 'int-str let
 
-('sep let 'parts let parts len 0 eq ([]) (parts 1 drop-n parts first (sep swap cat cat) fold) if) 'str-join let
+('sep let 'parts let parts len nip 0 eq ([]) (parts 1 drop-n parts first (sep swap cat cat) fold) if) 'str-join let
 
 -- Dies unless the program got exactly n arguments, naming them as usage does.
-('usage let 'n let args len n eq () ("expected " n int-str cat " argument(s): " cat usage cat fail) if) 'arg-count let
+('usage let 'n let args len nip n eq () ("expected " n int-str cat " argument(s): " cat usage cat fail) if) 'arg-count let
 -- The bytes of the file named by argument i. Dies naming what is missing.
-('i let args i get {'ok ('p let p read {'ok () 'no ('e let "cannot read " e cat fail)} case) 'no (drop "expected a file name as argument " i int-str cat ", got " cat args len int-str cat " argument(s)" cat fail)} case) 'arg-bytes let
+('i let args i get nip {'ok ('p let p read {'ok () 'no ('e let "cannot read " e cat fail)} case) 'no (drop "expected a file name as argument " i int-str cat ", got " cat args len nip int-str cat " argument(s)" cat fail)} case) 'arg-bytes let
 ('s let "/dev/stdout" s write must drop) 'stdout-write let
 -- ends-with: (str suffix -- int).  1 when the string ends with the suffix.
-('sfx let 'eh let eh len sfx len lt (0) (eh eh len sfx len sub drop-n sfx eq) if) 'ends-with let
+('sfx let 'eh let eh len nip sfx len nip lt (0) (eh eh len nip sfx len nip sub drop-n sfx eq) if) 'ends-with let
 -- say: (str --).  Writes the string and a newline to stdout.
 ("\n" cat stdout-write) 'say let
 -- log-line: (name msg --).  Writes "name: msg" and a newline to stderr.
@@ -44,8 +44,8 @@
  [] (swap 4096 tcp-recv {'ok () 'no ('rr let nm "recv failed: " rr cat log-line [])} case 'ch let
   swap ch cat
   dup dn apply not
-  ch len 0 gt and
-  over len cp lt and) () while) 'recv-until let
+  ch len nip 0 gt and
+  over len nip cp lt and) () while) 'recv-until let
 -- is-missing: (msg path -- int).  1 when read, write or ls failed with msg
 -- because path names no file: no such file, a file where a directory should
 -- be, or a name too long to exist.

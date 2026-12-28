@@ -14,7 +14,7 @@
 -- input it binds as '_jin by name, not a caller's.
 ('_jin let
   -- _jc: (i -- c).  The byte at i, or -1 past the end.
-  (_jin swap get {'ok () 'no (drop -1)} case) '_jc let
+  (_jin swap get nip {'ok () 'no (drop -1)} case) '_jc let
 
   -- _jpos: (msg i -- msg').  Appends " at byte i".  _jat: (msg i -- msg').  Also appends the byte found there.
   (int-str " at byte " swap cat cat) '_jpos let
@@ -26,8 +26,8 @@
 
   -- _jlit: (i lit -- st).  Matches lit at i.
   ('jl let 'ji let
-   0 (dup jl len lt (dup 'jk let ji jk plus _jc jl jk get must eq) (0) if) (1 plus) while
-   dup jl len eq (ji plus ok) ('jk let "json: expected " jl cat ji jk plus _jat no) if) '_jlit let
+   0 (dup jl len nip lt (dup 'jk let ji jk plus _jc jl jk get must nip eq) (0) if) (1 plus) while
+   dup jl len nip eq (ji plus ok) ('jk let "json: expected " jl cat ji jk plus _jat no) if) '_jlit let
 
   -- _jhex4: (i -- n).  The four hex digits at i, or -1 if any is not a hex digit.
   ('jhi let 0 4 range 0 ('jhk let 'jha let jhi jhk plus _jc 'jhc let
@@ -207,13 +207,13 @@
 -- jd-list: (dec -- dec').  The first failing item wins, and its index is the
 -- count of items decoded before it: "[1]: ...".
 ('d let ({'arr (
-   [] ok ('x let (x d apply {'ok (push ok) 'no ('m let len int-str "[" swap cat "]" cat m cat no)} case) then) fold)
+   [] ok ('x let (x d apply {'ok (push ok) 'no ('m let len nip int-str "[" swap cat "]" cat m cat no)} case) then) fold)
    '_ ("array" _jwant nip)} case)) 'jd-list let
 
 -- jd-field: (key dec -- dec').  The first entry with the key wins.
 ('d let 'k let ({'obj ('es let
    es ('key at) each k index-of
-   {'ok ('i let es i get must 'value at d apply {'ok (ok) 'no ("." k cat swap cat no)} case)
+   {'ok ('i let es i get must nip 'value at d apply {'ok (ok) 'no ("." k cat swap cat no)} case)
        'no (drop ": missing field \"" k cat "\"" cat no)} case)
    '_ ("object" _jwant nip)} case)) 'jd-field let
 
@@ -235,7 +235,7 @@
 -- jd-maybe: (dec -- dec').  value ok ok, or none ok when the field dec reads is missing.
 -- Every other failure passes through: a field that is there but malformed fails.  It tells
 -- them apart by the prefix ": missing field \"", so a jd-fail text that starts so also reads as absent.
-('d let (d apply {'ok (ok ok) 'no ('m let ": missing field \"" dup len m swap take-n eq (none ok) (m no) if)} case)) 'jd-maybe let
+('d let (d apply {'ok (ok ok) 'no ('m let ": missing field \"" len m swap take-n eq (none ok) (m no) if)} case)) 'jd-maybe let
 
 ('v let (drop v ok)) 'jd-succeed let
 ('m let (drop ": " m cat no)) 'jd-fail let

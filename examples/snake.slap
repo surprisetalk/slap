@@ -130,7 +130,7 @@
     ) if
   ) if
 
-  snk len 3 sub 'score let
+  snk len nip 3 sub 'score let
   score 0 gt (
     0 (dup score lt over 20 mul W lt and) (
       dup 20 mul 0 20 2 3 fill-rect

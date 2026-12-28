@@ -21,11 +21,11 @@
 
 (drop
   dup 'x at 'px let dup 'y at 'py let dup 'ang at 'ang let dup 'keys at 'k let
-  k 0 get must k 1 get must fsub 'f let  k 3 get must k 2 get must fsub 'sX let  k 5 get must k 4 get must fsub 'tn let
+  k 0 get must nip k 1 get must nip fsub 'f let  k 3 get must nip k 2 get must nip fsub 'sX let  k 5 get must nip k 4 get must nip fsub 'tn let
   ang tn 0.06 fmul fplus 'na let
   px na fcos f 0.08 fmul fmul fplus  na pi 2.0 fdiv fplus fcos sX 0.08 fmul fmul fplus 'nx let
   py na fsin f 0.08 fmul fmul fplus  na pi 2.0 fdiv fplus fsin sX 0.08 fmul fmul fplus 'ny let
-  MAP ny ftoi MW mul nx ftoi plus get must 0 eq (nx 'x into ny 'y into) () if
+  MAP ny ftoi MW mul nx ftoi plus get must nip 0 eq (nx 'x into ny 'y into) () if
   na 'ang into) 'tick on
 
 -- One ray per strip of K pixels, so a wide window casts at most 640 rays.

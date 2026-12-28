@@ -15,7 +15,7 @@
     (dup 1 band 0 eq (1 shr) (3 mul 1 plus) if swap 1 plus swap)
     while
     'm let 'k let
-    m peek must k plus 'c let
+    m get must k plus 'c let
     c n put must
     c blen gt (n c) (best blen) if
     n 1 plus

@@ -48,8 +48,7 @@
 #define SYM_MAX   4096
 #define TOK_MAX   65536
 /* VAL_TUPLE and every tag from VAL_BOX on own something: deep_free_values tests that range. */
-/* VAL_REF: a bound list under the index code of its `get`, borrowed from the binding (VF_REF). No program sees one. */
-typedef enum { VAL_INT, VAL_FLOAT, VAL_SYM, VAL_REF, VAL_XT, VAL_TUPLE, VAL_LIST, VAL_RECORD, VAL_TAGGED, VAL_BOX, VAL_DICT, VAL_PACK } ValTag;
+typedef enum { VAL_INT, VAL_FLOAT, VAL_SYM, VAL_XT, VAL_TUPLE, VAL_LIST, VAL_RECORD, VAL_TAGGED, VAL_BOX, VAL_DICT, VAL_PACK } ValTag;
 typedef struct Frame Frame;
 typedef void (*PrimFn)(Frame *env);
 typedef struct Value {
@@ -64,7 +63,6 @@ typedef struct Value {
         struct { uint32_t sym; PrimFn fn; } xt;
         struct { uint32_t len; uint32_t slots; Frame *env; } compound;
         void *box;
-        struct Value *ref; /* the header slot of the binding's value */
     } as;
 } Value;
 #define LOC_PACK(fid, line, col) \
@@ -188,9 +186,6 @@ static Value speek(void) { return stack[sp - 1]; }
    part in place. The words stay in the body, so a program sees no difference. A marked dup or over has no fn, so
    eval_run tests the mark only where it looks up a name. */
 #define VF_AT 16u
-/* On a bound value's name in a body: a list that only a later `get` in the body reads (ty_borrows), so
-   the name pushes a VAL_REF, not a copy. The words stay in the body, as with VF_AT. */
-#define VF_REF 64u
 /* On a tuple header: the tests and branches of `{...} if`, which runs them where they are written. */
 #define VF_COND 32u
 static Value val_int(int64_t i){MKVAL(VAL_INT);v.as.i=i;return v;}
@@ -262,7 +257,6 @@ typedef struct {
     int col;
     int fid;
     int span; /* offset to the matching bracket; 0 for other tokens */
-    int borrow; /* set by the checker on a bound name: ty_borrows */
 } Token;
 static Token tokens[TOK_MAX];
 static int tok_count = 0;
@@ -568,7 +562,6 @@ static void val_print_node(Value *data, int slots, FILE *out) {
     case VAL_INT: fprintf(out, "%lld", (long long)top.as.i); break;
     case VAL_FLOAT: { char b[40]; float_text(b,sizeof b,top.as.f); fputs(b,out); break; }
     case VAL_SYM: fprintf(out, "'%s", sym_name(top.as.sym)); break;
-    case VAL_REF: { int s = val_slots(*top.as.ref); val_print(top.as.ref - s + 1, s, out); break; }
     case VAL_XT: fprintf(out, "%s", sym_name(top.as.xt.sym)); break;
     case VAL_LIST: print_elems(data,slots,(int)top.as.compound.len,'[',']',out); break;
     case VAL_TUPLE: { const char *br=top.flags&VF_LIST?"[]":top.flags&(VF_REC|VF_COND)?"{}":"()"; print_elems(data,slots,(int)top.as.compound.len,br[0],br[1],out); break; }
@@ -1192,8 +1185,8 @@ static const char *TYPES =
     "'if ['s rest int ['s rest] ['t rest] fn ['s rest] ['t rest] fn] ['t rest] 'while ['a rest ['a rest] ['b rest int] fn ['b rest] ['a rest] fn] ['b rest]\n"
     "'each ['s rest 'a var 'list tag ['r sealed 'a var] ['r sealed 'b var] fn] ['s rest 'b var 'list tag] 'fold ['s rest 'a var 'list tag 'b var ['r sealed 'b var 'a var] ['r sealed 'b var] fn] ['s rest 'b var]\n"
     "'filter ['s rest 'a var 'list tag ['r sealed 'a var] ['r sealed int] fn] ['s rest 'a var 'list tag]\n"
-    "'len ['a var 'list tag] [int] 'push ['a var 'list tag 'a var] ['a var 'list tag] 'pop ['a var 'list tag] ['a var 'list tag dict \"ok\" 'a var insert \"no\" [] [] fn insert either]\n"
-    "'get ['a var 'list tag int] [dict \"ok\" 'a var insert \"no\" [] [] fn insert either] 'peek ['a var 'list tag int] ['a var 'list tag dict \"ok\" 'a var insert \"no\" [] [] fn insert either]\n"
+    "'len ['a var 'list tag] ['a var 'list tag int] 'push ['a var 'list tag 'a var] ['a var 'list tag] 'pop ['a var 'list tag] ['a var 'list tag dict \"ok\" 'a var insert \"no\" [] [] fn insert either]\n"
+    "'get ['a var 'list tag int] ['a var 'list tag dict \"ok\" 'a var insert \"no\" [] [] fn insert either]\n"
     "'put ['a var 'list tag 'a var int] [dict \"ok\" 'a var 'list tag insert \"no\" [] [] fn insert either] 'cat ['a var 'list tag 'a var 'list tag] ['a var 'list tag] 'reverse ['a var 'list tag] ['a var 'list tag]\n"
     "'take-n ['a var 'list tag int] ['a var 'list tag] 'drop-n ['a var 'list tag int] ['a var 'list tag] 'range [int int] [int 'list tag] 'sort [int 'list tag] [int 'list tag]\n"
     "'index-of ['a var 'list tag 'a var] [dict \"ok\" int insert \"no\" [] [] fn insert either] 'zip ['a var 'list tag 'b var 'list tag] [dict \"a\" 'a var insert \"b\" 'b var insert rec 'list tag]\n"
@@ -1415,32 +1408,6 @@ static void tyb_push(uint32_t sym, int t, int word, int line) {
     tyb[tyb_n++] = (TyBind){sym, t, word, line, 0, ty_body_depth};
 }
 static int ty_in_prelude;
-/* The name at token i pushes a bound list that a later `get` takes, and no word between can reach it, so the
-   evaluator may lend the list to that `get` rather than copy it. n counts the values above the list. Every token
-   between is a literal, a bound value's name, or a word whose type takes at most n values, leaves the stack below
-   them as it was, and takes no body that runs on that stack. A bracket, `let` or a word still being defined
-   ends the walk, and so do 64 tokens, which bounds the work on a long run of names.
-   NOTE: Prove it here and mark the name. Alternative: a list value that a lookup always borrows. It needs every
-   primitive to know a borrowed list, and a rule for one that outlives its frame. */
-static int ty_borrows(Token *toks, int i, int end) {
-    int n = 0;
-    if (i + 2 < end && ty_word_is(&toks[i+1], "swap") && ty_word_is(&toks[i+2], "get")) return 1;
-    for (int j = i + 1; j < end && j <= i + 64; j++) {
-        Token *t = &toks[j];
-        if (t->tag <= TOK_SYM || t->tag == TOK_STRING) { n++; continue; }
-        if (t->tag != TOK_WORD) return 0;
-        uint32_t w = t->as.sym; int f = ty_builtin[w], ins, outs;
-        if (n == 1 && ty_word_is(t, "get")) return 1;
-        if (w == S_AT) { if (n < 2) return 0; n--; continue; }
-        if (!f) { int b = tyb_find(w); if (b < 0 || tyb[b].word == 2) return 0; if (!tyb[b].word) { n++; continue; } f = tyb[b].ty; }
-        f = ty_find(f); if (ty[f].kind != K_FN) return 0;
-        ins = ty_depth(ty[f].a); outs = ty_depth(ty[f].b); int rest = ty_tail(ty[f].a);
-        if (ins > n || rest != ty_tail(ty[f].b) || ty[rest].kind != K_SVAR || ty[rest].level != GENERIC) return 0;
-        for (int x = ty_find(ty[f].a), hops = -ty_n; ty[x].kind == K_SCONS; x = ty_rest(x, &hops)) if (ty_reaches(ty[x].a, rest)) return 0;
-        n += outs - ins;
-    }
-    return 0;
-}
 /* The end of the program's tokens, for a look ahead past the range being checked. */
 static int ty_tok_end;
 static void ty_err(int line, const char *fmt, ...);
@@ -1932,7 +1899,7 @@ static void ty_range(Token *toks, int i, int end) {
                     ty_rec[ty_rec_n].call = fn; ty_rec[ty_rec_n].line = line; ty_rec[ty_rec_n++].owner = b;
                     ty_apply(fn, sym_name(w), line, 1); }
                 else if (tyb[b].word) ty_apply(tyb[b].ty, sym_name(w), line, b >= tyb_prelude); else {
-                    int v = ty_find(tyb[b].ty); ty_push(v); if (ty[v].kind == K_LIST || ty[v].kind == K_VAR) toks[i].borrow = ty_borrows(toks, i, end); }
+                    int v = ty_find(tyb[b].ty); ty_push(v); }
                 break;
             }
             if (ty_builtin[w]) { ty_apply(ty_builtin[w], sym_name(w), line, 0);
@@ -2199,11 +2166,9 @@ FLOAT1(ffloor,floor) FLOAT1(fround,round) FLOAT1(fexp,exp) FLOAT1(flog,log)
 #define FLOAT2(nm,fn) static void prim_##nm(Frame *e){(void)e;double b=pop_float(),a=pop_float();spush(val_float(fn(a,b)));}
 FLOAT2(fpow,pow) FLOAT2(fatan2,atan2)
 static void dict_data_free(DictData *dd);
-static void prim_size(Frame *e) {
-    (void)e; Value top=speek();
-    if(top.tag==VAL_PACK){ int n=PACK(top)->len; pack_drop(PACK(top)); stack[sp-1]=val_int(n); return; }
-    int s=val_slots(top); deep_free_values(&stack[sp-s],s); sp-=s; spush(val_int((int)top.as.compound.len));
-}
+/* `len` and `get` hand the list back under what they read.
+   NOTE: A read leaves its list, so no read copies one. Alternative: a read that consumes it, as `at` does. Each read of a list the program still needs then takes a dup, which copies the whole list. */
+static void prim_size(Frame *e) { (void)e; spush(val_int(list_len(speek()))); }
 static void prim_push_op(Frame *e) {
     (void)e; int vb=val_start(sp),vs=sp-vb;
     Value h=stack[vb-1];
@@ -2233,39 +2198,18 @@ static inline void prim_pop_impl(Frame *e, int tagged) {
 MUST_PAIR(pop)
 static inline void prim_get_impl(Frame *e, int tagged) {
     (void)e; int64_t idx=pop_int(); Value top=speek();
-    if(top.tag==VAL_PACK){ Pack *p=PACK(top); int len=p->len;
-        if(idx<0||idx>=len){ pack_drop(p); sp--; if(tagged) push_none(); else die("get: index %lld out of bounds (len %d)",(long long)idx,len); return; }
-        stack[sp-1]=pack_get(p,idx); pack_drop(p); if(tagged) push_ok(); return; }
-    if(top.tag==VAL_REF){ sp--; Value h=*top.as.ref;
-        if(h.tag==VAL_PACK){ Pack *p=PACK(h);
-            if(idx<0||idx>=p->len){ if(tagged) push_none(); else die("get: index %lld out of bounds (len %d)",(long long)idx,p->len); return; }
-            stack[sp++]=pack_get(p,idx); if(tagged) push_ok(); return; }
-        int s=val_slots(h),len=(int)h.as.compound.len; Value *data=top.as.ref-s+1; ElemRef ref=compound_elem(data,s,len,idx);
-        if(ref.base<0) { if(tagged) push_none(); else die("get: index %lld out of bounds (len %d)",(long long)idx,len); return; }
-        /* a deep copy: the binding keeps its own dicts */
-        stack_room(ref.slots,"get"); deep_copy_values(&stack[sp],&data[ref.base],ref.slots); sp+=ref.slots; if(tagged) push_ok(); return; }
-    int s=val_slots(top),len=(int)top.as.compound.len,base=sp-s;
-    ElemRef ref=compound_elem(&stack[base],s,len,idx);
-    if(ref.base<0) { deep_free_values(&stack[base],s); sp=base; if(tagged) push_none(); else die("get: index %lld out of bounds (len %d)",(long long)idx,len); return; }
-    deep_free_values(&stack[base],ref.base); deep_free_values(&stack[base+ref.base+ref.slots],s-ref.base-ref.slots);
-    memmove(&stack[base],&stack[base+ref.base],(size_t)ref.slots*sizeof(Value)); sp=base+ref.slots;
-    if(tagged) push_ok();
-}
-MUST_PAIR(get)
-static inline void prim_peek_impl(Frame *e, int tagged) {
-    (void)e; int64_t idx=pop_int(); Value top=speek();
     if(top.tag==VAL_PACK){ Pack *p=PACK(top);
-        if(idx<0||idx>=p->len){ if(tagged) push_none(); else die("peek: index %lld out of bounds (len %d)",(long long)idx,p->len); return; }
+        if(idx<0||idx>=p->len){ if(tagged) push_none(); else die("get: index %lld out of bounds (len %d)",(long long)idx,p->len); return; }
         spush(pack_get(p,idx)); if(tagged) push_ok(); return; }
     int s=val_slots(top),len=(int)top.as.compound.len,base=sp-s;
     ElemRef ref=compound_elem(&stack[base],s,len,idx);
-    if(ref.base<0) { if(tagged) push_none(); else die("peek: index %lld out of bounds (len %d)",(long long)idx,len); return; }
-    stack_room(ref.slots,"peek");
+    if(ref.base<0) { if(tagged) push_none(); else die("get: index %lld out of bounds (len %d)",(long long)idx,len); return; }
+    stack_room(ref.slots,"get");
     /* A deep copy: the compound keeps its own boxes and dicts. */
     deep_copy_values(&stack[sp],&stack[base+ref.base],ref.slots); sp+=ref.slots;
     if(tagged) push_ok();
 }
-MUST_PAIR(peek)
+MUST_PAIR(get)
 /* [old][rest][new] at the top of the stack -> [new][rest]; old is dropped. */
 static void replace_run(int old_base,int os,int vs){
     deep_free_values(&stack[old_base],os);
@@ -2765,9 +2709,6 @@ static void eval_run(Value *body, int slots, Frame *ee) {
                 int word = stack[sp-1].tag==VAL_TUPLE && k>=2 && body[st?st[k-1]-1:k-2].tag==VAL_TUPLE;
                 sp-=ds; frame_bind(ee,n,&stack[sp],ds,word);
             }
-            else if(ep->flags&VF_REF){
-                Binding *b=frame_lookup(ee,ep->as.xt.sym); if(sp>=STACK_MAX) die("stack overflow: all %d value slots are in use", STACK_MAX);
-                stack[sp].tag=VAL_REF; stack[sp++].as.ref=&b->vals[b->slots-1]; continue; }
             else if(ep->flags&VF_AT && at_run(ep->as.xt.sym,body[st?st[k+1]:k+1].as.sym,ee)){ k+=2; continue; }
             else if(__builtin_expect(prof_on,0)) prof_dispatch(ep->as.xt.sym,ee);
             else dispatch_word(ep->as.xt.sym,ee);
@@ -2866,7 +2807,6 @@ static void build_tuple(Token *toks, int start, int end, int tc, Frame *env, int
                 /* A fused `X must` runs directly even under --profile, so a body holds the same values either way. */
                 if(prim_must_fns[s] && j+1<end && toks[j+1].tag==TOK_WORD && toks[j+1].as.sym==S_MUST){spush(with_tok(val_xt(s,prim_must_fns[s]),tt));ec++;j++;break;}
                 if(prof_on){spush(with_tok(val_xt(s,NULL),tt));ec++;break;}
-                if(tt->borrow){spush(with_tok(val_xt(s,NULL),tt)); stack[sp-1].flags=VF_REF; ec++; break;}
                 PrimFn pf=prim_fns[s];
                 if((!pf||pf==prim_dup||pf==prim_over)&&s!=S_LET&&j+2<end&&toks[j+1].span==0&&toks[j+2].tag==TOK_WORD&&toks[j+2].as.sym==S_AT&&!inline_ok(s,0)){
                     spush(with_tok(val_xt(s,NULL),tt)); stack[sp-1].flags=VF_AT; ec++; break; }
@@ -2984,8 +2924,8 @@ static const char *PRELUDE =
     "(dup 0 lt (neg) () if) 'abs let\n"
     "('f let (dup 0 gt) (1 sub (f apply) dip) while drop) 'repeat let\n"
     "(dup mul) 'sqr let\n"
-    "(0 get must) 'first let\n"
-    "(dup len 1 sub get must) 'last let\n"
+    "(0 get must nip) 'first let\n"
+    "(len 1 sub get must nip) 'last let\n"
     "(0 (plus) fold) 'sum let\n"
     "(index-of {'ok (drop 1) 'no (drop 0)} case) 'member let\n"
     "([] rot push swap push) 'couple let\n"
@@ -3024,7 +2964,7 @@ static const char *PRELUDE =
     "(255 band) 'byte-mask let\n"
     "('b let 0 8 range (7 swap sub b swap shr 1 band) each) 'byte-bits let\n"
     "(0 (swap 1 shl bor) fold) 'bits-byte let\n"
-    "('n let n 1 lt (n \"chunks: the size must be at least 1\" fail) () if [] swap (dup len 0 eq not) (dup n take-n swap (push) dip n drop-n) while drop) 'chunks let\n"
+    "('n let n 1 lt (n \"chunks: the size must be at least 1\" fail) () if [] swap (len 0 eq not) (dup n take-n swap (push) dip n drop-n) while drop) 'chunks let\n"
 
 ;
 /* ---- SDL ---- */
@@ -3773,7 +3713,7 @@ static void register_prims(void) {
         R(itof,itof),R(ftoi,ftoi),{"float-str",prim_float_str,NULL},{"float-bits",prim_float_bits,NULL},{"bits-float",prim_bits_float,NULL},R(fsqrt,fsqrt),
         R(ffloor,ffloor),R(fround,fround),R(fexp,fexp),R(flog,flog),R(fpow,fpow),R(fatan2,fatan2),
         R(len,size),R(push,push_op),M("pop",pop),
-        M("get",get),M("peek",peek),M("put",put),R(cat,concat),
+        M("get",get),M("put",put),R(cat,concat),
         R(reverse,reverse),R(zip,zip),{"take-n",prim_take_n,NULL},{"drop-n",prim_drop_n,NULL},R(range,range),
         R(fold,fold),R(each,each),R(filter,filter),R(sort,sort),M("index-of",indexof),
         R(at,at),R(into,into),R(edit,edit),

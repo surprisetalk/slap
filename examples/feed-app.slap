@@ -31,7 +31,7 @@
 -- order.
 18 'LH let
 ('mk-read let 'mk-ids let
- {'w 0 'h 0 'n mk-ids len 'at 0 'top 0 'view 'list 'scroll 0 'lines [] 'dirty 1 'read mk-read
+ {'w 0 'h 0 'n mk-ids len nip 'at 0 'top 0 'view 'list 'scroll 0 'lines [] 'dirty 1 'read mk-read
   'marks mk-ids ('mki let mk-read mki member) each}) 'feed-model let
 
 -- follow: (m -- m).  Keep 'at on screen.
@@ -40,13 +40,13 @@
 
 -- relines: (m item -- m).  Wrap the item's summary to the window, and keep 'scroll on a line.
 ('rl-it let 'rl-m let rl-m rl-it 'summary at rl-m 'w at 16 sub wrap-text 'lines into
- dup 'scroll at over 'lines at len 1 sub min 0 max 'scroll into) 'relines let
+ dup 'scroll at over 'lines at len nip 1 sub min 0 max 'scroll into) 'relines let
 
 -- open: (m item ids -- m).  Show the item, and mark it read, with every other
 -- item that has its id.
 ('om-ids let 'om-it let 'om let om 'marks at 'om-marks let om-it 'id at 'oid let
  om om-it relines
- 0 om 'n at range ('omi let om-marks omi get must om-ids omi get must oid eq or) each 'marks into
+ 0 om 'n at range ('omi let om-marks omi get must nip om-ids omi get must nip oid eq or) each 'marks into
  dup 'read at oid member (dup 'read at) (dup 'read at oid push) if 'read into
  'item 'view into 0 'scroll into 1 'dirty into) 'open let
 
@@ -61,7 +61,7 @@
    (fk-up (fk-m fk-m 'at at 1 sub 0 max 'at into 1 'dirty into) (fk-m) if) if follow
  )
    (fk-k 27 eq) (fk-m 'list 'view into [] 'lines into 1 'dirty into)
-   (fk-down) (fk-m fk-m 'scroll at 1 plus fk-m 'lines at len 1 sub min 0 max 'scroll into 1 'dirty into)
+   (fk-down) (fk-m fk-m 'scroll at 1 plus fk-m 'lines at len nip 1 sub min 0 max 'scroll into 1 'dirty into)
    (fk-up) (fk-m fk-m 'scroll at 1 sub 0 max 'scroll into 1 'dirty into) (fk-m)} if) 'feed-key let
 (dup 13 eq swap 1073741912 eq or) 'enter-key let
 
@@ -74,33 +74,33 @@
 isheadless (
   "examples/feeds/sample.xml" read must rss-parse must "sample" "local/sample.xml" feed-items 'st-items let
   st-items ('id at) each 'st-ids let
-  st-ids 0 get must 'st-id0 let st-ids 1 get must 'st-id1 let
+  st-ids 0 get must nip 'st-id0 let st-ids 1 get must nip 'st-id1 let
   -- the second item, read in an earlier run, starts marked
   st-ids [] st-id1 push feed-model 640 'w into 480 'h into 'st-m let
-  st-m 'marks at 1 get must 1 eq assert
-  st-m 'marks at 0 get must 0 eq assert
+  st-m 'marks at 1 get must nip 1 eq assert
+  st-m 'marks at 0 get must nip 0 eq assert
   -- k at the top stays; j moves; opening item 1 keeps 'read without a repeat; escape returns
   st-m 107 feed-key 'at at 0 eq assert
   st-m 106 feed-key 'at at 1 eq assert
-  st-m st-items 1 get must st-ids open 'st-m1 let
+  st-m st-items 1 get must nip st-ids open 'st-m1 let
   st-m1 'view at 'item eq assert
   st-m1 'read at [] st-id1 push eq assert
-  st-m1 'lines at len 0 gt assert
+  st-m1 'lines at len nip 0 gt assert
   st-m1 27 feed-key 'view at 'list eq assert
   -- scrolling an item stops at its last line
-  st-m1 'lines at len 'st-nl let
+  st-m1 'lines at len nip 'st-nl let
   0 st-nl 5 plus range st-m1 (drop 106 feed-key) fold 'scroll at st-nl 1 sub eq assert
   -- a wider window needs fewer lines, and the scroll follows
-  st-m1 100 'w into st-items 1 get must relines dup 'lines at len 1 sub 'scroll into 100000 'w into st-items 1 get must relines
-  dup 'scroll at swap 'lines at len lt assert
+  st-m1 100 'w into st-items 1 get must nip relines dup 'lines at len nip 1 sub 'scroll into 100000 'w into st-items 1 get must nip relines
+  dup 'scroll at swap 'lines at len nip lt assert
   -- opening item 0 adds its id and marks every item with that id
-  [st-id0 st-id1 st-id0] [] st-id1 push feed-model 640 'w into 480 'h into st-items 0 get must [st-id0 st-id1 st-id0] open 'st-m2 let
+  [st-id0 st-id1 st-id0] [] st-id1 push feed-model 640 'w into 480 'h into st-items 0 get must nip [st-id0 st-id1 st-id0] open 'st-m2 let
   st-m2 'read at [] st-id1 push st-id0 push eq assert
-  st-m2 'marks at 0 get must 1 eq assert
-  st-m2 'marks at 2 get must 1 eq assert
+  st-m2 'marks at 0 get must nip 1 eq assert
+  st-m2 'marks at 2 get must nip 1 eq assert
   -- j past the end stops at the last row, and 'top follows it on a short screen
   st-items st-m 18 'h into (drop 106 feed-key) fold 'st-m3 let
-  st-m3 'at at st-items len 1 sub eq assert
+  st-m3 'at at st-items len nip 1 sub eq assert
   st-m3 'top at st-m3 'at at eq assert
   13 enter-key assert 1073741912 enter-key assert 106 enter-key not assert
   -- the state file round-trips, and a map without "read" is refused

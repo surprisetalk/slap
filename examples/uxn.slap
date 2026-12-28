@@ -61,7 +61,7 @@
 --
 -- ===== the one discipline rule =====
 --
--- The machine is one flat int list at TOP OF STACK. `peek` and `put` are both
+-- The machine is one flat int list at TOP OF STACK. `get` and `put` are both
 -- O(1) there at any size, but both need the machine directly under their
 -- arguments. So:
 --
@@ -72,7 +72,7 @@
 --   * never `let`-bind the machine: while a name holds it, the next write
 --     copies all of its cells
 --
--- `--check` catches most violations for free: `peek` demands a seq, so a stray
+-- `--check` catches most violations for free: `get` demands a seq, so a stray
 -- value in the way is a type error rather than a silent wrong answer.
 --
 -- `make bench-uxn` prints the current speed.
@@ -120,7 +120,7 @@
  2 3 1 2 2 3 1 2 2 3 1 2 2 3 1 2] 'BLEND let
 
 -- ===== cell access (the machine is at TOS) =====
-('a let a peek must) 'cell let                      -- machine addr -- machine value
+('a let a get must) 'cell let                      -- machine addr -- machine value
 ('v let 'a let v a put must) 'cell! let              -- machine addr value -- machine
 ('a let a 65535 band cell) 'mrd let
 ('v let 'a let a 65535 band v 255 band cell!) 'mwr let
@@ -218,7 +218,7 @@
      p1 bi shr 1 band 'c1 let
      two (c1 2 mul c0 plus) (c0) if 'ch let
      opaque ch 0 neq or
-     ( BLEND ch 16 mul blend plus get must 'col let
+     ( BLEND ch 16 mul blend plus get must nip 'col let
        -- destination wraps at 16 bits: a sprite at x=0xfffc is four pixels off
        -- the left edge, and its right half must appear at x=0..3 rather than
        -- being clipped away as a large positive coordinate
@@ -412,7 +412,7 @@
      ( WSP-I rf plus cell 'sv let  KSP-I sv cell!  KSP-I )
      ( WSP-I rf plus ) if 'pp let
    POPP-I pp cell!
-   OPTAB base get must apply ) if) 'step let
+   OPTAB base get must nip apply ) if) 'step let
 
 -- Run from `addr` until BRK. The step cap keeps a runaway ROM from making the
 -- SDL window unkillable -- `show` only pumps events between frames.
@@ -430,7 +430,7 @@
 ([] STATE-N (0 push) repeat
  DX0-I SCR-W cell!  DY0-I SCR-H cell!  DX1-I -1 cell!  DY1-I -1 cell!) 'blank let
 
-('bs let bs len 'n let
+('bs let bs len nip 'n let
  n 65280 gt ("uxn: expected a ROM of at most 65280 bytes, got a longer one" fail) () if
  bs 256 n 256 plus range zip swap ('ba let ba 'b at ba 'a at mwr) fold) 'load-rom let
 
@@ -520,7 +520,7 @@ blank
 
 -- With a ROM argument the self-test is skipped and the headless dump below runs
 -- instead, so one binary serves both `make test` and the reference comparison.
-isheadless args len 0 eq and (
+isheadless args len nip 0 eq and (
 
   -- --- arithmetic and stack shuffling, byte mode ---
   [128 3 128 5 24 0] run          wn 1 eq assert  0 wat 8 eq assert
@@ -734,7 +734,7 @@ isheadless args len 0 eq and (
 
 -- ===== the ROM =====
 
-args 0 get {'ok (read must) 'no (drop DEMO-ROM)} case 'ROM let
+args 0 get nip {'ok (read must) 'no (drop DEMO-ROM)} case 'ROM let
 ROM load-rom
 256 2000000 run-at
 
@@ -752,8 +752,8 @@ ROM load-rom
 -- after the input. These ROMs animate, so the count is part of the comparison,
 -- not a budget: at 2 frames screen.rom renders the reference image shifted two
 -- pixels, which looks exactly like an off-by-two in Screen/sprite.
-isheadless args len 0 gt and (
-  args 1 get {'ok ('fa let fa len 0 gt fa ('fd let fd 48 ge fd 57 le and) filter len fa len eq and
+isheadless args len nip 0 gt and (
+  args 1 get nip {'ok ('fa let fa len nip 0 gt fa ('fd let fd 48 ge fd 57 le and) filter len nip fa len nip eq and
     (fa 0 ('fc let 10 mul fc 48 sub plus) fold)
     ("uxn: expected a frame count of digits as argument 2, got " fa cat fail) if) 'no (drop 60)} case 'FRAMES let
 
@@ -801,15 +801,15 @@ isheadless args len 0 gt and (
      i 1 plus) while drop print
   "UXNDUMP" print
 
-  -- Slice both layers off the machine instead of reading it in place: `peek`
+  -- Slice both layers off the machine instead of reading it in place: `get`
   -- needs the machine at TOS, and the row being built would sit on top of it.
   dup dup BG-B drop-n SCR-N take-n 'BGL let
           FG-B drop-n SCR-N take-n 'FGL let
   0 (dup SCR-H lt) ('y let
      [] 0 (dup SCR-W lt) ('x let
         y SCR-W mul x plus 'k let
-        FGL k get must 'f let
-        f 0 neq (f) (BGL k get must) if 48 plus push
+        FGL k get must nip 'f let
+        f 0 neq (f) (BGL k get must nip) if 48 plus push
         x 1 plus) while drop
      print
      y 1 plus) while drop
