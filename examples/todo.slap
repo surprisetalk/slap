@@ -19,9 +19,9 @@
 -- starting empty instead would silently overwrite the list on the next write.
 
 
-args 1 long {'ok (0 at) 'no (drop
+args 0 get {'ok () 'no (drop
   "todo: usage: FILE [list | add TEXT... | done N | undone N | rm N]" fail)} case 'FILE let
-args 2 long {'ok (1 at) 'no (drop "list")} case 'CMD let
+args 1 get "list" default 'CMD let
 args 2 drop-n 'REST let
 
 ("items" "text" jd-str jd-field jd-list jd-field) 'dec-texts let

@@ -21,7 +21,7 @@
 
 (drop
   dup 'x at 'px let dup 'y at 'py let dup 'ang at 'ang let dup 'keys at 'k let
-  k 0 at k 1 at fsub 'f let  k 3 at k 2 at fsub 'sX let  k 5 at k 4 at fsub 'tn let
+  k 0 get must k 1 get must fsub 'f let  k 3 get must k 2 get must fsub 'sX let  k 5 get must k 4 get must fsub 'tn let
   ang tn 0.06 fmul fplus 'na let
   px na fcos f 0.08 fmul fmul fplus  na pi 2.0 fdiv fplus fcos sX 0.08 fmul fmul fplus 'nx let
   py na fsin f 0.08 fmul fmul fplus  na pi 2.0 fdiv fplus fsin sX 0.08 fmul fmul fplus 'ny let

@@ -111,7 +111,7 @@
      cb-q md-n gt (cb-p cb-k ["midi: the chunk at byte " cb-p md-s cat " says " cat cb-l md-s cat " bytes, but " cat md-n cb-p 8 plus sub md-s cat " remain" cat]) (
      cb-p md-id "MTrk" eq (cb-p 8 plus cb-q cb-k md-track 'cb-te let push cb-q cb-k 1 plus cb-te) (cb-q cb-k []) if) if) if) while
    'dk-e let 'dk-k let drop 'md-ev let
-   dk-e 1 long {'ok (0 at no) 'no (drop
+   dk-e 0 get {'ok (no) 'no (drop
    dk-k md-nt eq not ("midi: the header says " md-nt md-s cat " tracks, but the file holds " cat dk-k md-s cat no) (
    {'format md-fmt 'division md-div 'tracks md-ev} ok) if)} case)} if) if) if) 'midi-tracks let
 
@@ -192,7 +192,7 @@
      cb-q md-n gt (cb-p cb-k ["midi: the chunk at byte " cb-p md-s cat " says " cat cb-l md-s cat " bytes, but " cat md-n cb-p 8 plus sub md-s cat " remain" cat]) (
      cb-p md-id "MTrk" eq (cb-p 8 plus cb-q cb-k md-track 'cb-te let cb-q cb-k 1 plus cb-te) (cb-q cb-k []) if) if) if) while
    'dk-e let 'dk-k let drop 'md-ev let
-   dk-e 1 long {'ok (0 at no) 'no (drop
+   dk-e 0 get {'ok (no) 'no (drop
    dk-k md-nt eq not ("midi: the header says " md-nt md-s cat " tracks, but the file holds " cat dk-k md-s cat no) (
    {'division md-div 'events md-ev} ok) if)} case)} if) if) if) 'midi-decode let
 
@@ -280,8 +280,7 @@
        me-e 'data at 'me-d let
        me-d len 3 eq not
          ("midi-stretch: track " ms-k int-str cat ", tick " cat me-e 'tick at int-str cat ": a tempo holds " cat me-d len int-str cat " bytes, not 3" cat fail) () if
-       me-d 3 long must 'me-d3 let
-       me-e  me-d3 0 at 16 shl me-d3 1 at 8 shl bor me-d3 2 at bor ms-k me-e 'tick at ms-t  'data into) (me-e) if) each
+       me-e  me-d 0 get must 16 shl me-d 1 get must 8 shl bor me-d 2 get must bor ms-k me-e 'tick at ms-t  'data into) (me-e) if) each
    ms-k 0 eq ms-ins and (500000 0 0 ms-t 'mi-b let [{'tick 0 'status 255 'type 81 'data mi-b}] swap cat) () if) each
  'ms-new let
  ms-r ms-new 'tracks into) 'midi-stretch let

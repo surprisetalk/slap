@@ -72,9 +72,9 @@
 
 -- ===== self-test =====
 isheadless (
-  "examples/feeds/sample.xml" read must rss-parse must "sample" "local/sample.xml" feed-items 3 long must 'st-items let
+  "examples/feeds/sample.xml" read must rss-parse must "sample" "local/sample.xml" feed-items 'st-items let
   st-items ('id at) each 'st-ids let
-  st-ids 0 at 'st-id0 let st-ids 1 at 'st-id1 let
+  st-ids 0 get must 'st-id0 let st-ids 1 get must 'st-id1 let
   -- the second item, read in an earlier run, starts marked
   st-ids [] st-id1 push feed-model 640 'w into 480 'h into 'st-m let
   st-m 'marks at 1 get must 1 eq assert
@@ -82,7 +82,7 @@ isheadless (
   -- k at the top stays; j moves; opening item 1 keeps 'read without a repeat; escape returns
   st-m 107 feed-key 'at at 0 eq assert
   st-m 106 feed-key 'at at 1 eq assert
-  st-m st-items 1 at st-ids open 'st-m1 let
+  st-m st-items 1 get must st-ids open 'st-m1 let
   st-m1 'view at 'item eq assert
   st-m1 'read at [] st-id1 push eq assert
   st-m1 'lines at len 0 gt assert
@@ -91,10 +91,10 @@ isheadless (
   st-m1 'lines at len 'st-nl let
   0 st-nl 5 plus range st-m1 (drop 106 feed-key) fold 'scroll at st-nl 1 sub eq assert
   -- a wider window needs fewer lines, and the scroll follows
-  st-m1 100 'w into st-items 1 at relines dup 'lines at len 1 sub 'scroll into 100000 'w into st-items 1 at relines
+  st-m1 100 'w into st-items 1 get must relines dup 'lines at len 1 sub 'scroll into 100000 'w into st-items 1 get must relines
   dup 'scroll at swap 'lines at len lt assert
   -- opening item 0 adds its id and marks every item with that id
-  [st-id0 st-id1 st-id0] [] st-id1 push feed-model 640 'w into 480 'h into st-items 0 at [st-id0 st-id1 st-id0] open 'st-m2 let
+  [st-id0 st-id1 st-id0] [] st-id1 push feed-model 640 'w into 480 'h into st-items 0 get must [st-id0 st-id1 st-id0] open 'st-m2 let
   st-m2 'read at [] st-id1 push st-id0 push eq assert
   st-m2 'marks at 0 get must 1 eq assert
   st-m2 'marks at 2 get must 1 eq assert

@@ -101,6 +101,16 @@
   4. Show tic80 carts in lua-sdl.slap.
   5. Then duskos and decker.
 
+- [ ] You write a slap program with no `must`, and the word is gone.
+  1. Most `must`s follow `get`, and mp3.slap and flac.slap hold more than
+     half of them. Read their fixed windows (`sl-a`, `im-g`, `sr-cp`) as
+     records or with `fold`, and count what is left.
+  2. Turn reads that visit a list in order into `each`, `fold` or `zip`.
+  3. Turn input checks into `then` chains that end in `msg no`, and give
+     each app one place that prints the message.
+  4. A miss that is a bug still has to stop the program: `case` with `fail`
+     names what broke. Never a made-up `default`.
+
 - [ ] You read one copy of the decoder combinators.
   1. json, cbor and xml each define the same map, one-of, succeed and fail
      (`jd-`, `cd-`, `xd-`); json and xml share and-then. Put one copy in

@@ -18,14 +18,15 @@
 
 1048576 'RESP-CAP let
 
-args 3 long {'ok () 'no (drop
+args len 3 lt (
   "fetch: usage: HOST PORT PATH [-i|-I] [-s]" "\n" cat
-  "  e.g. ... | ./slap 127.0.0.1 8080 /index.html -i" cat fail)} case 'ARGV let
+  "  e.g. ... | ./slap 127.0.0.1 8080 /index.html -i" cat fail) () if
+args 'ARGV let
 
-ARGV 0 at 'HOST let
-ARGV 1 at 'PORT-S let
+ARGV 0 get must 'HOST let
+ARGV 1 get must 'PORT-S let
 PORT-S parse-port must 'PORT let
-ARGV 2 at 'PATH let
+ARGV 2 get must 'PATH let
 ARGV 3 drop-n 'FLAGS let
 
 FLAGS "-I" member 'HEAD-ONLY let

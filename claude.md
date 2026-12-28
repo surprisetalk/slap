@@ -47,7 +47,6 @@ Architecture, the shell and the fallible-operations table are in readme.md under
 
 - A compound is a flat run of `Value`s on the operand stack with its header last. Primitives move runs in place (`memmove`, `swap_blocks`, `replace_run`). Anything that must step aside while code runs goes on the aux stack (`aux_take`). No C buffer may be sized by data: it overflows the C stack with no message.
 - A non-empty list of ints or floats is always one `VAL_PACK` slot (`Pack`: a counted block of bytes, ints or floats, shared by its copies), and a `VAL_LIST` of numbers is always empty. A primitive that builds a list of numbers calls `pack_top` or fills a block of its own. One that writes calls `pack_room` first: it copies a shared block. One that copies a `Value` run takes a hold on each block in it (`deep_copy_values`, `pack_ref_run`), and one that drops a run releases them. A body with such a literal has `VF_PACK`.
-- A list's length in its type is a promise the runtime relies on: `at`, `into` and `edit` with a literal index never check it. A primitive in `TYPES` may link an output's length to an input's (`'n long`) only when the output is never shorter. After a change to lengths in the checker, fuzz it on an ASan build that checks each index.
 - The aux stack never moves, so bodies execute from it; `eval_run` releases what a primitive staged when the primitive returns.
 - The checker refuses a `let` of a visible name, so a frame never binds a name twice: `frame_bind` always appends, and no binding is written while a word runs from it.
 - Deep-copy (never `VCPY`) when a value is duplicated and its source survives (`dup`, `peek`, `of`, `lend`): boxes and dicts are heap objects with one owner, and a list's block counts its holders.
@@ -57,6 +56,6 @@ Architecture, the shell and the fallible-operations table are in readme.md under
 - Removing a limit exposes whatever it was hiding. Audit every consumer of the newly unbounded value first.
 - Integer `plus`/`sub`/`mul` wrap at 64 bits. Division by zero, `INT64_MIN -1 div`, and shift counts outside 0-63 are errors.
 - Every runtime failure exits nonzero with a message naming what was expected and what arrived. Never clamp, default, or skip to keep running.
-- The runtime trusts the checker: it never checks what the checker proves (types, stack depth, record keys, a literal index, case coverage, a body's output count). A check that only catches a checker bug does not belong in a primitive.
+- The runtime trusts the checker: it never checks what the checker proves (types, stack depth, record keys, case coverage, a body's output count). A check that only catches a checker bug does not belong in a primitive.
 - A library returns `'no` for input it cannot read. `must` stays only after a check of the same condition, or on a structure the program built.
 - Reading element `i` of a list whose elements span several slots walks the list, so a loop of `get` over records or tagged values is O(n²). Use `each`, `filter`, `fold` or `index-of`.

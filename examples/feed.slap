@@ -7,7 +7,7 @@
 -- formats to one record shape, so nothing below this line knows which it read.
 --
 
-args 1 long {'ok (0 at) 'no (drop "examples/feeds/sample.xml")} case 'SRC let
+args 0 get "examples/feeds/sample.xml" default 'SRC let
 64 'SUM-CAP let
 512 'TEXT-CAP let
 
@@ -33,8 +33,8 @@ args 1 long {'ok (0 at) 'no (drop "examples/feeds/sample.xml")} case 'SRC let
  sq-in
  [] ('c let c 33 lt (32) (c) if push) fold 'norm let
  norm [] 32 push norm cat zip
-   (dup 0 at 32 eq swap 1 at 32 eq and not) filter
-   (0 at) each
+   (dup 'a at 32 eq swap 'b at 32 eq and not) filter
+   ('a at) each
  dup len 0 gt (dup 0 get must 32 eq (1 drop-n) () if) () if
  dup len 0 gt (dup dup len 1 sub get must 32 eq (dup len 1 sub take-n) () if) () if
 ) 'squeeze let
@@ -75,7 +75,7 @@ FEED rss-items 'ITEMS let
 FEED rss-link field cat
 FEED rss-description (plain TEXT-CAP cut ok) then field cat
 1 ITEMS len 1 plus range (num2 ". " cat "\n" swap cat) each
-ITEMS (item-block) each zip ('p let p 0 at p 1 at cat) each
+ITEMS (item-block) each zip ('p let p 'a at p 'b at cat) each
 swap (cat) fold
 "\n" cat ITEMS len int-str cat " item" cat ITEMS len 1 eq ("") ("s") if cat "\n" cat
 "/dev/stdout" swap write must drop

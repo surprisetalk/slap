@@ -274,7 +274,7 @@ RAYCAST_KEYS = {
     1073741904: 4,
     1073741903: 5,
 }
-RAYCAST_FLAGS = " ".join(f"dup {i} at print" for i in range(6))
+RAYCAST_FLAGS = " ".join(f"dup {i} get must print" for i in range(6))
 RAYCAST_PROBE = (
     "test-frame 0 eq (dup 'ang at print) () if"
     + "".join(
@@ -708,7 +708,7 @@ def shell():
         ("(" + "'t tag " * 20 + ") 't1 let", "1"),
         ("(" + "t1 " * 20 + ") 't2 let (" + "t2 " * 20 + ") 't3 let", "1"),
         ("1 t3 t3 t3 t3 'deep let", "1"),
-        ("('xs let xs [1 2 3] eq drop xs 2 at) 'third let [1] third", "1"),
+        ("('xs let xs [1 2 3] eq drop xs 2 get must) 'third let [1] third", "1"),
         ("2", "1 2"),
     ]
     master, slave = pty.openpty()
@@ -1478,7 +1478,7 @@ def steps(slow):
         "cal-app": (
             "test-frame 2 eq (110 test-keydown) () if test-frame 3 eq (13 test-keydown) () if"
             ' test-frame 4 eq ("Hi" test-text) () if test-frame 6 eq (13 test-keydown) () if'
-            " test-frame 14 eq (dup 'shown at 0 get must 'm at datetime 1 get must sub 12 plus 12 mod print) () if",
+            " test-frame 14 eq (dup 'shown at 0 get must 'm at datetime 'month at sub 12 plus 12 mod print) () if",
             lambda o: (
                 "cal-selftest-ok" in o
                 and o.split()[-1] == "1"

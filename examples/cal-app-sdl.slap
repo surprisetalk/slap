@@ -68,6 +68,6 @@ datetime START cal-model
  kn 'events at km 'events at eq () (kn 'events at save) if kn) 'keydown on
 (cal-text) 'text on
 ('tf let 'tm let [tm datetime cal-view] 'tv let
- tv tm 'shown at eq (tm) (tm 'w at tm 'h at tv 0 at draw tm tv 'shown into) if) 'tick on
+ tv tm 'shown at eq (tm) (tm 'w at tm 'h at tv 0 get must draw tm tv 'shown into) if) 'tick on
 
 (drop) show

@@ -86,7 +86,7 @@
 
     -- Separation; a boid's own distance is 0
     places {'ax 0 'ay 0} ('o let
-      xi o 0 at sub 'dx let  yi o 1 at sub 'dy let
+      xi o 0 get must sub 'dx let  yi o 1 get must sub 'dy let
       dx abs dy abs plus 'dist let
       dist 25 lt dist 0 gt and ((dx plus) 'ax edit (dy plus) 'ay edit) () if
     ) fold 'sep let

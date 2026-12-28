@@ -184,7 +184,7 @@ static Value speek(void) { return stack[sp - 1]; }
 /* On a tuple header, or on a `{clauses} case` record built when the program is read: its run holds a
    string literal, whose block each pushed copy counts. */
 #define VF_PACK 8u
-/* On a word in a body: `'k at` or `3 at` comes next, or a name for the 3. After dup, over or a bound value's name, eval_run reads the
+/* On a word in a body: `'k at` comes next. After dup, over or a bound value's name, eval_run reads the
    part in place. The words stay in the body, so a program sees no difference. A marked dup or over has no fn, so
    eval_run tests the mark only where it looks up a name. */
 #define VF_AT 16u
@@ -656,13 +656,13 @@ static int val_equal(Value *a, int aslots, Value *b, int bslots) {
     }
     return 0;
 }
-static uint32_t S_LET, S_EFFECT, S_OK, S_NO, S_TAG, S_CASE, S_MUST, S_AT, S_EDIT, S_INTO, S_KEY, S_VALUE, S_ON, S_SHOW, S_WILD, S_LONG, S_RANGE, S_IF, S_DUP, S_OVER;
+static uint32_t S_LET, S_EFFECT, S_OK, S_NO, S_TAG, S_CASE, S_MUST, S_AT, S_EDIT, S_INTO, S_KEY, S_VALUE, S_ON, S_SHOW, S_WILD, S_IF, S_DUP, S_OVER, S_A, S_B;
 static void syms_init(void) {
     S_LET=sym_intern("let"); S_EFFECT=sym_intern("effect");
     S_OK=sym_intern("ok"); S_NO=sym_intern("no"); S_CASE=sym_intern("case"); S_MUST=sym_intern("must");
     S_TAG=sym_intern("tag");
     S_AT=sym_intern("at"); S_EDIT=sym_intern("edit"); S_INTO=sym_intern("into"); S_KEY=sym_intern("key"); S_VALUE=sym_intern("value"); S_WILD=sym_intern("_");
-    S_HOLE=sym_intern("..."); S_ON=sym_intern("on"); S_SHOW=sym_intern("show"); S_LONG=sym_intern("long"); S_RANGE=sym_intern("range"); S_IF=sym_intern("if"); S_DUP=sym_intern("dup"); S_OVER=sym_intern("over");
+    S_HOLE=sym_intern("..."); S_ON=sym_intern("on"); S_SHOW=sym_intern("show"); S_IF=sym_intern("if"); S_DUP=sym_intern("dup"); S_OVER=sym_intern("over"); S_A=sym_intern("a"); S_B=sym_intern("b");
 }
 /* ---- TYPE CHECKER ---- */
 /* ==== TYPES: inference by unification ====
@@ -671,7 +671,7 @@ static void syms_init(void) {
    a function from the stack it takes to the stack it leaves, whose untouched rest is a variable, so a
    word works on any stack below what it touches. Levels decide what a word's type generalizes. */
 enum { K_VAR, K_INT, K_FLOAT, K_SYM, K_LIST, K_DICT, K_BOX, K_SOCK, K_FN, K_REC, K_TAG,
-       K_SVAR, K_SNIL, K_SCONS, K_RVAR, K_RNIL, K_REXT, K_LSYM, K_PRESENT, K_ABSENT, K_LEN };
+       K_SVAR, K_SNIL, K_SCONS, K_RVAR, K_RNIL, K_REXT, K_LSYM, K_PRESENT, K_ABSENT };
 /* Every symbol has the one type K_SYM, and two of them always unify, but not their cells once a literal has
    read a name (Ty.rigid). A symbol literal's name plus one is
    the `sym` of its stack cell (K_SCONS); `{...}` keys and `on` read it. Record keys are K_LSYM. */
@@ -682,20 +682,14 @@ enum { K_VAR, K_INT, K_FLOAT, K_SYM, K_LIST, K_DICT, K_BOX, K_SOCK, K_FN, K_REC,
    signature or a primitive), or a variable: a case names it, or an input takes it (ty_list's in), and a
    signature's input is rigid while its body is checked (ty_presence_meet). A closed row makes a variable K_ABSENT
    instead of refusing it, so a case does not force its clause tags on the value it takes. */
-/* A list type's b is its length, K_LEN, which meets another by keeping the weaker promise and the stronger demand.
-   a: every list of this type holds at least this many elements; LEN_ANY while nothing has said. b: a literal index
-   reads this far (`3 at` asks 4), or a signature asks it. c: while a body is checked against its signature, what the
-   signature lets it ask. P_OPEN: a list from a caller, or through a variable, may still join this type, so each
-   use shares the one length; a closed length has met every list it stands for, and a later use of the list takes a copy.
-   NOTE: Track a lower bound that unification merges. Alternative: the exact length as a type, as Idris's Vect. Then the two
-   branches of an if, or a loop that pushes, could not leave lists of different lengths. The bound's cost: a list read with
-   `3 at` cannot then join a shorter one, since both take one type. */
-#define LEN_ANY INT_MAX
+/* NOTE: A list's type says nothing of its length: `get` and `put` give a result, and only a record's key is proved. Alternative: track
+   the least length and prove a literal index, `xs 3 at`. It cost a second kind of variable in every rule of this checker, a word
+   that turned a length into a proof, and served two decoders: 6 in 7 of its reads were in mp3.slap and flac.slap. */
 /* What a value variable must be: protocols a word asks of its inputs. */
 /* copy: the value may be copied, dropped, bound or stored. A box is not, nor a tagged value that
    may hold one; the stack carries it from the word that makes it to the word that frees it. */
 /* P_NOFN: holds no body (ty_no_body). */
-enum { P_COPY = 1, P_NOFN = 2, P_OPEN = 4 };
+enum { P_COPY = 1, P_NOFN = 2 };
 /* rigid: a signature's variable while a body is checked against it, or a stack cell whose name a {...}
    literal took as a key. sealed: the stack below a body
    that must not reach it (`each`, `edit`); instances keep it. */
@@ -718,11 +712,8 @@ static int ty_new(int kind, int a, int b, int c) {
 static int ty_var(void) { return ty_new(K_VAR, 0, 0, 0); }
 static int ty_svar(void) { return ty_new(K_SVAR, 0, 0, 0); }
 static int ty_tag_label(uint32_t tag, int presence) { int t = ty_new(K_LSYM, presence, 0, 0); ty[t].sym = tag; return t; }
-static int ty_len(int least, int need) { int t = ty_new(K_LEN, least, need, LEN_ANY); if (least == LEN_ANY) ty[t].prot = P_OPEN; return t; }
-/* A list type whose lists hold at least `least` elements; LEN_ANY for one a caller gives. */
-static int ty_list_of(int el, int least) { int n = ty_len(least, 0); return ty_new(K_LIST, el, n, 0); }
-static int ty_str(int least) { int t = ty_list_of(ty_new(K_INT, 0, 0, 0), least); ty[t].sym = 1; return t; }
-static int ty_isvar(int k) { return k == K_VAR || k == K_SVAR || k == K_RVAR || k == K_LEN; }
+static int ty_str(void) { int t = ty_new(K_LIST, ty_new(K_INT, 0, 0, 0), 0, 0); ty[t].sym = 1; return t; }
+static int ty_isvar(int k) { return k == K_VAR || k == K_SVAR || k == K_RVAR; }
 /* A variable links to what it is bound to; a structure links to one it was unified with. */
 static int ty_find(int t) {
     for (int hops = 0; ty[t].link; hops++) {
@@ -809,9 +800,8 @@ static void ty_show(char *out, size_t cap, int t, int depth) {
     case K_INT: ty_put(out, cap, &len, "int"); return;
     case K_FLOAT: ty_put(out, cap, &len, "float"); return;
     case K_SYM: ty_put(out, cap, &len, "sym"); return;
-    case K_LIST: { int e = ty_find(ty[t].a), need = ty[ty_find(ty[t].b)].b;
+    case K_LIST: { int e = ty_find(ty[t].a);
         if (ty[t].sym && ty[e].kind == K_INT) ty_put(out, cap, &len, "str"); else { ty_show(a, sizeof a, e, depth + 1); ty_put(out, cap, &len, "%s 'list tag", a); }
-        if (need) ty_put(out, cap, &len, " %d long", need);
         return; }
     case K_DICT: ty_show(a, sizeof a, ty[t].a, depth + 1); ty_put(out, cap, &len, "%s 'dict tag", a); return;
     case K_BOX: ty_show(a, sizeof a, ty[t].a, depth + 1); ty_put(out, cap, &len, "%s 'box tag", a); return;
@@ -857,8 +847,6 @@ static char ty_why[2*TY_SHOW_MAX];
    makes present records it, so a caller's refusal can say why. */
 static uint32_t ty_defining;
 enum { OCC_TAG = 1, OCC_FN = 2 };
-/* ty_need's variable stands for no other list, so binding it opens no length. */
-static int ty_asking;
 static int ty_occurs(int v, int t, int level) {
     /* A work item is a term and the OCC_ kinds its path crossed. A rank says what a walk on from a term
        can still find. Rank 1, a path through a tag only: an occurrence through a body. Rank 2, a path
@@ -874,7 +862,6 @@ static int ty_occurs(int v, int t, int level) {
             if (x == v) { if (path == OCC_TAG) break; return path & OCC_TAG ? 3 : 1; }
             if (ty_mark[x] > stamp && ty_mark[x] - stamp >= rank[path]) break;
             ty_mark[x] = stamp + rank[path];
-            if (ty[x].kind == K_LEN && !ty_asking) ty[x].prot |= P_OPEN;
             if (ty_isvar(ty[x].kind)) { if (ty[x].level > level && ty[x].level != GENERIC) { if (ty[x].rigid) return 2; ty[x].level = level; } break; }
             path |= ty[x].kind == K_TAG ? OCC_TAG : ty[x].kind == K_FN ? OCC_FN : 0;
             int a = ty[x].a;
@@ -956,7 +943,7 @@ static int ty_bind(int v, int t) {
     ty[v].link = t; return 0;
 }
 /* t must be copyable: unify it with a variable that asks so. */
-static int ty_need(int t) { int w = ty_var(), was = ty_asking; ty[w].prot = P_COPY; ty_asking = 1; int bad = ty_unify_at(t, w, 0); ty_asking = was; return bad; }
+static int ty_need(int t) { int w = ty_var(); ty[w].prot = P_COPY; return ty_unify_at(t, w, 0); }
 /* A tagged type, or a tag row, is copyable when every payload it may hold is; an open row asks it of the
    tags it gains later. The term's own prot marks it checked, so a recursive type ends. */
 static int ty_copy_parts(int t) {
@@ -1032,24 +1019,12 @@ static int ty_presence_meet(int pa, int pb, uint32_t tag, int depth) {
     if (ty[pa].kind != ty[pb].kind) { snprintf(ty_why, sizeof ty_why, ty[pa].kind == K_PRESENT ? "this value is never tagged '%s" : "it may be tagged '%s, which is not one of the tags this takes", sym_name(tag)); ty_present_hint(pa, tag); ty_present_hint(pb, tag); return 1; }
     return 0;
 }
-/* Two lists meet: the type they now share promises the shorter length and carries the longer demand. */
-static int ty_len_meet(int a, int b) {
-    int least = ty[a].a < ty[b].a ? ty[a].a : ty[b].a, need = ty[a].b > ty[b].b ? ty[a].b : ty[b].b, cap = ty[a].c < ty[b].c ? ty[a].c : ty[b].c, have = least < cap ? least : cap;
-    if (need > have) {
-        const char *s = need == 1 ? "" : "s";
-        if (have) snprintf(ty_why, sizeof ty_why, "a list here must hold at least %d element%s, but it may hold only %d", need, s, have);
-        else snprintf(ty_why, sizeof ty_why, "a list here must hold at least %d element%s, but it may be empty. Check its length first, as in `xs %d long must`", need, s, need);
-        return 1; }
-    ty[a].link = b; ty[b].a = least; ty[b].b = need; ty[b].c = cap; ty[b].prot |= ty[a].prot; if (ty[a].level < ty[b].level) ty[b].level = ty[a].level;
-    return 0;
-}
 static int ty_unify_chain(int a, int b, int depth) {
   int row_tail = 0; /* the tail of the row this call walks: the same for every entry of it */
   for (;;) {
     if ((depth & 255) == 255) c_stack_check("while unifying types");
     a = ty_find(a); b = ty_find(b);
     if (a == b) return 0;
-    if (ty[a].kind == K_LEN) return ty_len_meet(a, b);
     if (ty_isvar(ty[a].kind)) return ty_bind(a, b);
     if (ty_isvar(ty[b].kind)) return ty_bind(b, a);
     /* a closed tag set meets what is left of a set with more tags: a tag a case named is absent */
@@ -1184,8 +1159,6 @@ static int ty_copy(int t, int v, int w, int stamp, int depth) {
     if (ty_isvar(ty[t].kind)) {
         if (!v && ty[t].level == GENERIC) {
             r = ty_new(ty[t].kind, 0, 0, 0); ty[r].prot = ty[t].prot; ty[r].sealed = ty[t].sealed;
-            /* a closed length's demands were met where they were made */
-            if (ty[t].kind == K_LEN) { ty[r].a = ty[t].a; ty[r].b = ty[t].prot & P_OPEN ? ty[t].b : 0; ty[r].c = LEN_ANY; }
             if (ty_memo_n == ty_memo_cap) { ty_memo_cap = ty_memo_cap ? 2*ty_memo_cap : 256; ty_memo_to = realloc(ty_memo_to, (size_t)ty_memo_cap * sizeof(int));
                 if (!ty_memo_to) die("type checker: out of memory for %d type variables", ty_memo_cap); }
             ty_memo_to[ty_memo_n++] = r;
@@ -1199,20 +1172,12 @@ static int ty_copy(int t, int v, int w, int stamp, int depth) {
     }
     ty_mark[t] = stamp; ty_to[t] = r; return r;
 }
-/* The type of one use of a value bound to a name: a list whose length is closed takes a length of its own, so what one
-   use asks or joins leaves the others alone. */
-static int ty_use(int t) {
-    t = ty_find(t); int n = ty[t].kind == K_LIST ? ty_find(ty[t].b) : 0;
-    if (!n || ty[n].prot & P_OPEN) return t;
-    int c = ty_list_of(ty[t].a, ty[n].a); ty[c].sym = ty[t].sym; return c;
-}
 static int ty_instantiate(int t) { ty_memo_n = 0; return ty_copy(t, 0, 0, ++ty_stamp, 0); }
 
 /* The type of every primitive: 'name [ins] [outs], bottom first, in a signature's notation. A body's
    stack rest is 's rest; where a body runs on the stack below a word's inputs, the two rests are the same
-   name. 'r sealed is a rest the body may not reach: the runtime keeps other values there. 'n long names a list's
-   length: what comes out is at least as long as what went in. `at`, `into`, `edit` and `long` take their key or count
-   from the program's text, so ty_range types them. */
+   name. 'r sealed is a rest the body may not reach: the runtime keeps other values there.
+   `at`, `into` and `edit` take their key from the program's text, so ty_range types them. */
 static const char *TYPES =
     "'dup ['a var] ['a var 'a var] 'drop ['a var] [] 'swap ['a var 'b var] ['b var 'a var] 'over ['a var 'b var] ['a var 'b var 'a var]\n"
     "'plus [int int] [int] 'sub [int int] [int] 'mul [int int] [int] 'div [int int] [int]\n"
@@ -1222,18 +1187,18 @@ static const char *TYPES =
     "'eq ['a var 'a var] [int] 'lt [int int] [int] 'flt [float float] [int]\n"
     "'itof [int] [float] 'ftoi [float] [int] 'float-str [float] [str] 'float-bits [float] [int] 'bits-float [int] [float] 'fsqrt [float] [float] 'ffloor [float] [float] 'fround [float] [float]\n"
     "'fexp [float] [float] 'flog [float] [float] 'fpow [float float] [float] 'fatan2 [float float] [float]\n"
-    "'print ['a var] [] 'millis [] [int] 'datetime [] [int 'list tag 9 long] 'calendar [int int int] [int 'list tag 9 long] 'random [int] [int] 'isheadless [] [int]\n"
+    "'print ['a var] [] 'millis [] [int] 'datetime [] [dict \"year\" int insert \"month\" int insert \"day\" int insert \"hour\" int insert \"minute\" int insert \"second\" int insert \"weekday\" int insert \"yearday\" int insert \"dst\" int insert rec] 'calendar [int int int] [dict \"year\" int insert \"month\" int insert \"day\" int insert \"hour\" int insert \"minute\" int insert \"second\" int insert \"weekday\" int insert \"yearday\" int insert \"dst\" int insert rec] 'random [int] [int] 'isheadless [] [int]\n"
     "'apply ['s rest ['s rest] ['t rest] fn] ['t rest] 'dip ['s rest 'x var ['s rest] ['t rest] fn] ['t rest 'x var]\n"
     "'if ['s rest int ['s rest] ['t rest] fn ['s rest] ['t rest] fn] ['t rest] 'while ['a rest ['a rest] ['b rest int] fn ['b rest] ['a rest] fn] ['b rest]\n"
-    "'each ['s rest 'a var 'list tag 'n long ['r sealed 'a var] ['r sealed 'b var] fn] ['s rest 'b var 'list tag 'n long] 'fold ['s rest 'a var 'list tag 'b var ['r sealed 'b var 'a var] ['r sealed 'b var] fn] ['s rest 'b var]\n"
+    "'each ['s rest 'a var 'list tag ['r sealed 'a var] ['r sealed 'b var] fn] ['s rest 'b var 'list tag] 'fold ['s rest 'a var 'list tag 'b var ['r sealed 'b var 'a var] ['r sealed 'b var] fn] ['s rest 'b var]\n"
     "'filter ['s rest 'a var 'list tag ['r sealed 'a var] ['r sealed int] fn] ['s rest 'a var 'list tag]\n"
-    "'len ['a var 'list tag] [int] 'push ['a var 'list tag 'n long 'a var] ['a var 'list tag 'n long] 'pop ['a var 'list tag] ['a var 'list tag dict \"ok\" 'a var insert \"no\" [] [] fn insert either]\n"
-    "'get ['a var 'list tag int] [dict \"ok\" 'a var insert \"no\" [] [] fn insert either] 'peek ['a var 'list tag 'n long int] ['a var 'list tag 'n long dict \"ok\" 'a var insert \"no\" [] [] fn insert either]\n"
-    "'put ['a var 'list tag 'n long 'a var int] [dict \"ok\" 'a var 'list tag 'n long insert \"no\" [] [] fn insert either] 'cat ['a var 'list tag 'n long 'a var 'list tag] ['a var 'list tag 'n long] 'reverse ['a var 'list tag 'n long] ['a var 'list tag 'n long]\n"
-    "'take-n ['a var 'list tag int] ['a var 'list tag] 'drop-n ['a var 'list tag int] ['a var 'list tag] 'range [int int] [int 'list tag] 'sort [int 'list tag 'n long] [int 'list tag 'n long]\n"
-    "'index-of ['a var 'list tag 'a var] [dict \"ok\" int insert \"no\" [] [] fn insert either] 'zip ['a var 'list tag 'a var 'list tag] ['a var 'list tag 2 long 'list tag]\n"
+    "'len ['a var 'list tag] [int] 'push ['a var 'list tag 'a var] ['a var 'list tag] 'pop ['a var 'list tag] ['a var 'list tag dict \"ok\" 'a var insert \"no\" [] [] fn insert either]\n"
+    "'get ['a var 'list tag int] [dict \"ok\" 'a var insert \"no\" [] [] fn insert either] 'peek ['a var 'list tag int] ['a var 'list tag dict \"ok\" 'a var insert \"no\" [] [] fn insert either]\n"
+    "'put ['a var 'list tag 'a var int] [dict \"ok\" 'a var 'list tag insert \"no\" [] [] fn insert either] 'cat ['a var 'list tag 'a var 'list tag] ['a var 'list tag] 'reverse ['a var 'list tag] ['a var 'list tag]\n"
+    "'take-n ['a var 'list tag int] ['a var 'list tag] 'drop-n ['a var 'list tag int] ['a var 'list tag] 'range [int int] [int 'list tag] 'sort [int 'list tag] [int 'list tag]\n"
+    "'index-of ['a var 'list tag 'a var] [dict \"ok\" int insert \"no\" [] [] fn insert either] 'zip ['a var 'list tag 'b var 'list tag] [dict \"a\" 'a var insert \"b\" 'b var insert rec 'list tag]\n"
     "'utf8-check [str] [dict \"ok\" int insert \"no\" int insert either]\n"
-    "'str-find [str str] [dict \"ok\" int insert \"no\" [] [] fn insert either] 'str-split [str str] [str 'list tag 1 long]\n"
+    "'str-find [str str] [dict \"ok\" int insert \"no\" [] [] fn insert either] 'str-split [str str] [str 'list tag]\n"
     "'must [dict \"ok\" 'a var insert \"no\" 'b var insert either] ['a var] 'fail ['a rest str] ['b rest]\n"
     "'pthen ['s rest dict \"ok\" 'a var insert \"no\" 'b var insert either 'd copy ['s rest 'a var] ['s rest 'd copy dict \"ok\" 'c var insert \"no\" 'b var insert either] fn] ['s rest 'd copy dict \"ok\" 'c var insert \"no\" 'b var insert either]\n"
     "'box ['a var] ['a var 'box tag] 'free ['a var 'box tag] [] 'mutate ['s rest 'a var 'box tag ['r sealed 'a var] ['r sealed 'b var] fn] ['s rest 'b var 'box tag] 'lend ['s rest 'a var 'box tag ['r sealed 'a var] ['r sealed 'b var] fn] ['s rest 'a var 'box tag 'b var]\n"
@@ -1266,12 +1231,10 @@ static int ty_named(TyNames *nm, uint32_t name, int kind, Token *tok) {
 static int ty_word_is(Token *t, const char *w) { return t->tag == TOK_WORD && strcmp(sym_name(t->as.sym), w) == 0; }
 /* What a type literal's code leaves, item by item. A type keeps the name var or copy gave it plus one,
    for a "_" key. A dict is a chain of fields in tyf, newest first; -1 is empty. A list is its [ token. */
-enum { TI_TYPE, TI_SYM, TI_KEY, TI_DICT, TI_LIST, TI_REST, TI_NUM };
+enum { TI_TYPE, TI_SYM, TI_KEY, TI_DICT, TI_LIST, TI_REST };
 /* A TyNames kind: a name that `as` gave its type, which no later var or copy may take. */
 enum { TN_AS = 255 };
 typedef struct { int kind, t, tok; uint32_t sym; } TyItem;
-/* TYPES is being read: only there may a list's length have a name. */
-static int ty_in_table;
 static TyItem *tyi; static int tyi_n, tyi_cap;
 static struct { uint32_t key; int t, next; } *tyf; static int tyf_n, tyf_cap;
 static void tyi_push(int kind, int t, uint32_t sym, int tok) {
@@ -1280,7 +1243,7 @@ static void tyi_push(int kind, int t, uint32_t sym, int tok) {
 }
 /* The top item, which must be kind: word's message says what it takes. */
 static TyItem ty_take(int base, int kind, Token *t, const char *takes) {
-    static const char *noun[] = {"a type", "a 'name", "a \"key\"", "a dict of types", "a [...] list", "a stack rest", "a number"};
+    static const char *noun[] = {"a type", "a 'name", "a \"key\"", "a dict of types", "a [...] list", "a stack rest"};
     if (tyi_n == base) TY_DIE(t, "type annotation: %s, but nothing is before it.", takes);
     if (tyi[tyi_n-1].kind != kind) TY_DIE(t, "type annotation: %s, but %s is before it.", takes, noun[tyi[tyi_n-1].kind]);
     return tyi[--tyi_n];
@@ -1318,9 +1281,6 @@ static int ty_list(Token *toks, int open, TyNames *nm, int rest, int inherit, in
         Token *t = &toks[j];
         if (t->tag == TOK_SYM) { tyi_push(TI_SYM, 0, t->as.sym, j); continue; }
         if (t->tag == TOK_LBRACKET) { tyi_push(TI_LIST, 0, 0, j); j += t->span; continue; }
-        if (t->tag == TOK_INT && j + 1 < close && ty_word_is(&toks[j+1], "long")) {
-            if (t->as.i < 0 || t->as.i >= LEN_ANY) TY_DIE(t, "type annotation: long takes the fewest elements the list holds, from 0 to %d, not %lld.", LEN_ANY - 1, (long long)t->as.i);
-            tyi_push(TI_NUM, (int)t->as.i, 0, j); continue; }
         if (t->tag == TOK_STRING) {
             const unsigned char *nul = t->as.str.len ? memchr(t->as.str.b, 0, (size_t)t->as.str.len) : NULL;
             if (nul) TY_DIE(t, "type annotation: this key holds a NUL byte at offset %d, but a key names a field or a tag, as in \"x\". Drop the \\0.", (int)(nul - t->as.str.b));
@@ -1328,7 +1288,7 @@ static int ty_list(Token *toks, int open, TyNames *nm, int rest, int inherit, in
         if (t->tag != TOK_WORD) TY_DIE(t, "type annotation: a type is written with type words, as in int, 'a var, int 'list tag or [int] [int] fn, not a literal.");
         const char *w = sym_name(t->as.sym);
         int k = !strcmp(w, "int") ? K_INT : !strcmp(w, "float") ? K_FLOAT : !strcmp(w, "sym") ? K_SYM : !strcmp(w, "socket") ? K_SOCK : !strcmp(w, "str") ? K_LIST : -1;
-        if (k >= 0) tyi_push(TI_TYPE, k == K_LIST ? ty_str(in ? LEN_ANY : 0) : ty_new(k, 0, 0, 0), 0, j);
+        if (k >= 0) tyi_push(TI_TYPE, k == K_LIST ? ty_str() : ty_new(k, 0, 0, 0), 0, j);
         else if (!strcmp(w, "var") || !strcmp(w, "copy")) {
             int copy = !strcmp(w, "copy");
             TyItem s = ty_take(base, TI_SYM, t, copy ? "copy takes a 'name, as in 'a copy" : "var takes a 'name, as in 'a var");
@@ -1350,16 +1310,7 @@ static int ty_list(Token *toks, int open, TyNames *nm, int rest, int inherit, in
             int ck = !strcmp(cn, "list") ? K_LIST : !strcmp(cn, "dict") ? K_DICT : !strcmp(cn, "box") ? K_BOX : -1;
             if (ck < 0) TY_DIE(t, "type annotation: a type's tag is 'list, 'dict or 'box, not '%s. A tag set is a dict of types, as in dict \"%s\" int insert either.", cn, cn);
             TyItem e = ty_take(base, TI_TYPE, t, "'list, 'dict and 'box tag a type, as in int 'list tag");
-            tyi_push(TI_TYPE, ck == K_LIST ? ty_list_of(e.t, in ? LEN_ANY : 0) : ty_new(ck, e.t, 0, 0), 0, j); }
-        else if (!strcmp(w, "long")) {
-            /* what the word takes must be this long, and what it gives is */
-            const char *takes = "long takes a list type and the fewest elements it holds, as in int 'list tag 3 long";
-            int named = ty_in_table && tyi_n > base && tyi[tyi_n-1].kind == TI_SYM;
-            TyItem n = ty_take(base, named ? TI_SYM : TI_NUM, t, takes), l = ty_take(base, TI_TYPE, t, takes);
-            if (ty[l.t].kind != K_LIST) TY_DIE(t, "type annotation: %s, but the type before it is not a list.", takes);
-            int len = named ? ty_named(nm, n.sym, K_LEN, t) : in ? ty_len(LEN_ANY, n.t) : ty_len(n.t, 0);
-            if (named) { ty[len].a = ty[len].c = LEN_ANY; ty[len].prot = P_OPEN; }
-            ty[l.t].b = len; tyi_push(TI_TYPE, l.t, 0, j); }
+            tyi_push(TI_TYPE, ty_new(ck, e.t, 0, 0), 0, j); }
         else if (!strcmp(w, "fn")) {
             const char *takes = "fn takes two lists of types, ins then outs, as in [int] [int] fn";
             TyItem outs = ty_take(base, TI_LIST, t, takes), ins = ty_take(base, TI_LIST, t, takes);
@@ -1393,12 +1344,12 @@ static int ty_list(Token *toks, int open, TyNames *nm, int rest, int inherit, in
             int v = n < nm->n ? ty_find(nm->term[n]) : -1;
             if (v < 0 || !ty_reaches(e.t, v)) TY_DIE(t, "type annotation: '%s as names a type that never uses '%s var. Drop as, or use '%s var inside the type.", sym_name(l.sym), sym_name(l.sym), sym_name(l.sym));
             if (v == ty_find(e.t)) TY_DIE(t, "type annotation: '%s as names '%s var itself. as names a type that holds '%s var inside a tag, as in dict \"nil\" int insert \"next\" '%s var insert either '%s as.", sym_name(l.sym), sym_name(l.sym), sym_name(l.sym), sym_name(l.sym), sym_name(l.sym));
-            /* Outside its type the name would be one term with it, so a length would be both taken and given, and checked on neither side. */
+            /* Outside its type the name would be one term with it, so a tag would be both taken and given: maybe absent, and present. */
             int from = tyi_n == base ? open : tyi[tyi_n-1].tok + toks[tyi[tyi_n-1].tok].span;
             if (nm->at[n] <= &toks[from]) TY_DIE(nm->at[n], "type annotation: '%s var is used before the type that '%s as names. '%s has a meaning only inside that type: write the whole type here too, with a name of its own.", sym_name(l.sym), sym_name(l.sym), sym_name(l.sym));
             if (ty_unify(v, e.t)) TY_DIE(t, "type annotation: '%s cannot name this type: %s.", sym_name(l.sym), ty_why);
             nm->kind[n] = TN_AS; tyi_push(TI_TYPE, e.t, 0, j); }
-        else TY_DIE(t, "type annotation: unknown type word '%s'. A type is int, float, sym, str, socket, 'a var, 'a copy, T 'list tag, T 'list tag 3 long, T 'dict tag, T 'box tag, [ins] [outs] fn, a dict of types with rec or either, or T 'l as.", w);
+        else TY_DIE(t, "type annotation: unknown type word '%s'. A type is int, float, sym, str, socket, 'a var, 'a copy, T 'list tag, T 'dict tag, T 'box tag, [ins] [outs] fn, a dict of types with rec or either, or T 'l as.", w);
     }
     int s = rest, k = base;
     if (k < tyi_n && tyi[k].kind == TI_REST) s = tyi[k++].t;
@@ -1409,7 +1360,6 @@ static int ty_list(Token *toks, int open, TyNames *nm, int rest, int inherit, in
         case TI_SYM: TY_DIE(t, "type annotation: '%s alone is a symbol. A type variable is '%s var, or '%s copy when the body may copy or drop it.", sym_name(tyi[k].sym), sym_name(tyi[k].sym), sym_name(tyi[k].sym));
         case TI_KEY: TY_DIE(t, "type annotation: a \"key\" goes into a dict of types with insert, as in dict \"x\" int insert rec.");
         case TI_DICT: TY_DIE(t, "type annotation: a dict of types is a type once rec or either follows it.");
-        case TI_NUM: TY_DIE(t, "type annotation: a number is a list's length, written after its type, as in int 'list tag 3 long.");
         default: TY_DIE(t, "type annotation: a [...] list inside a type is a body's ins or outs, as in [int] [int] fn.");
         }
     }
@@ -1445,39 +1395,26 @@ static int ty_rigid(int scheme, int *mark) {
     *mark = ty_rigid_n;
     for (int k = 0; k < ty_memo_n; k++) {
         int x = ty_memo_to[k]; ty_rigid_vars[ty_rigid_n++] = x;
-        if (ty[x].kind != K_LEN) { ty[x].rigid = 1; continue; }
-        /* The body may ask of a list it takes only what the signature asks, kept in sym for ty_unrigid; a list it gives must
-           be as long as the signature says. A list it takes promises LEN_ANY; P_OPEN would not tell them apart, as `'l as` opens
-           every length in its type. */
-        if (ty[x].a == LEN_ANY) ty[x].sym = (uint32_t)(ty[x].c = ty[x].b); else { ty[x].sym = LEN_ANY; ty[x].b = ty[x].a; } }
+        ty[x].rigid = 1; }
     return ty_find(t);
 }
 static void ty_unrigid(int mark) {
-    while (ty_rigid_n > mark) { int x = ty_rigid_vars[--ty_rigid_n]; if (ty[x].kind == K_LEN) ty[ty_find(x)].c = LEN_ANY; else ty[x].rigid = 0; }
-    /* a length may have met one of a signature around this one, whose limit still holds */
-    for (int k = 0; k < ty_rigid_n; k++) { int x = ty_rigid_vars[k]; if (ty[x].kind != K_LEN) continue; int l = ty_find(x); if ((int)ty[x].sym < ty[l].c) ty[l].c = (int)ty[x].sym; }
+    while (ty_rigid_n > mark) ty[ty_rigid_vars[--ty_rigid_n]].rigid = 0;
 }
 
 /* ---- names ---- */
 /* word: 0 a value, 1 a word, 2 the word whose body is being checked. declared: `'name [ins] [outs] effect`
    without its body yet. depth: how many bodies deep the name was bound (0: the top level). */
-/* lit: one more than the token index of the int literal the name is bound to, or 0. */
-typedef struct { uint32_t sym; int ty, word, line, declared, depth, lit; } TyBind;
+typedef struct { uint32_t sym; int ty, word, line, declared, depth; } TyBind;
 static TyBind *tyb; static int tyb_n, tyb_cap, tyb_prelude;
 static int ty_builtin[SYM_MAX];
 static int tyb_find(uint32_t sym) { for (int k = tyb_n - 1; k >= 0; k--) if (tyb[k].sym == sym) return k; return -1; }
 static int ty_body_depth;
 static void tyb_push(uint32_t sym, int t, int word, int line) {
     if (tyb_n == tyb_cap) { tyb_cap = tyb_cap ? 2*tyb_cap : 1024; tyb = realloc(tyb, (size_t)tyb_cap * sizeof(TyBind)); if (!tyb) die("type checker: out of memory for %d names", tyb_cap); }
-    tyb[tyb_n++] = (TyBind){sym, t, word, line, 0, ty_body_depth, 0};
+    tyb[tyb_n++] = (TyBind){sym, t, word, line, 0, ty_body_depth};
 }
 static int ty_in_prelude;
-/* The int written at token i, as a literal or by the name of one: 0 when it is neither. */
-static int ty_int_at(Token *toks, int i, int64_t *n) {
-    if (i < 0) return 0;
-    if (toks[i].tag == TOK_WORD) { int b = tyb_find(toks[i].as.sym); if (b < 0 || !tyb[b].lit) return 0; i = tyb[b].lit - 1; }
-    *n = toks[i].as.i; return toks[i].tag == TOK_INT;
-}
 /* The name at token i pushes a bound list that a later `get` takes, and no word between can reach it, so the
    evaluator may lend the list to that `get` rather than copy it. n counts the values above the list. Every token
    between is a literal, a bound value's name, or a word whose type takes at most n values, leaves the stack below
@@ -1563,7 +1500,7 @@ static int ty_redefined(uint32_t sym, int line, int define) {
     if (ty_in_prelude) return 0;
     /* words the runtime reads as forms, not bindings */
     if (sym == S_LET || sym == S_EFFECT || sym == S_TAG || sym == S_CASE
-        || sym == S_ON || sym == S_SHOW || sym == S_AT || sym == S_INTO || sym == S_EDIT || sym == S_LONG) { ty_err(line, "'%s' is already defined: it is a built-in word. Pick another name.", sym_name(sym)); return 1; }
+        || sym == S_ON || sym == S_SHOW || sym == S_AT || sym == S_INTO || sym == S_EDIT) { ty_err(line, "'%s' is already defined: it is a built-in word. Pick another name.", sym_name(sym)); return 1; }
     int b = tyb_find(sym);
     if (b >= 0 && tyb[b].declared && (!define || tyb[b].depth != ty_body_depth)) {
         ty_err(line, "'%s' is declared as a word on line %d, so it is defined by a body written before its name in the same scope: `(...) '%s let`.", sym_name(sym), tyb[b].line, sym_name(sym)); return 1; }
@@ -1813,7 +1750,7 @@ static void ty_range(Token *toks, int i, int end) {
         switch (t->tag) {
         case TOK_INT: ty_push(ty_new(K_INT, 0, 0, 0)); break;
         case TOK_FLOAT: ty_push(ty_new(K_FLOAT, 0, 0, 0)); break;
-        case TOK_STRING: ty_push(ty_str(t->as.str.len)); break;
+        case TOK_STRING: ty_push(ty_str()); break;
         case TOK_SYM: ty_push(ty_new(K_SYM, 0, 0, 0)); ty[ty_cur].sym = t->as.sym + 1; break;
         case TOK_LPAREN: {
             int close = i + t->span, nm = close + 1, sig_ins = 0, sig_outs = 0;
@@ -1846,11 +1783,11 @@ static void ty_range(Token *toks, int i, int end) {
             /* a list literal: its elements have one type. ty_body may move the pool, so ty is read after it returns. */
             int e0 = ty_errors, fn = ty_body(toks, i, close, 0, 1), out = ty[fn].b;
             if (ty_errors == e0 && ty_lit_open(out, line)) { ty_push(ty_var()); i = close; break; }
-            int el = ty_var(), n = ty_depth(out); ty[el].prot = P_COPY;
+            int el = ty_var(); ty[el].prot = P_COPY;
             for (int s = ty_find(out), k = 0, hops = -ty_n; ty[s].kind == K_SCONS; s = ty_rest(s, &hops), k++)
                 if (ty_need(ty[s].a)) { ty_err(line, "a list literal holds only values that can be copied: %s.", ty_why); break; }
                 else if (ty_unify(el, ty[s].a)) { ty_err(line, "a list holds values of one type, but element %d from the end is not like the others: %s.", k + 1, ty_why); break; }
-            ty_push(ty_list_of(el, n)); i = close; break;
+            ty_push(ty_new(K_LIST, el, 0, 0)); i = close; break;
         }
         case TOK_LBRACE: {
             int close = i + t->span;
@@ -1892,7 +1829,7 @@ static void ty_range(Token *toks, int i, int end) {
                 if (ty_need(v)) ty_err(line, "'%s' cannot be let-bound: %s. Keep it on the stack.", sym_name(toks[i-1].as.sym), ty_why);
                 else if (ty_taint && ty_body_depth > 0 && ty_no_body(v))
                     ty_err(line, "'%s' is bound after the body on line %d, and it holds a body: %s. Bind it before that body is made, or in a word of its own.", sym_name(toks[i-1].as.sym), ty_taint, ty_why);
-                ty_redefined(toks[i-1].as.sym, line, 0); tyb_push(toks[i-1].as.sym, v, 0, line); if (toks[i-2].tag == TOK_INT) tyb[tyb_n-1].lit = i - 1; break;
+                ty_redefined(toks[i-1].as.sym, line, 0); tyb_push(toks[i-1].as.sym, v, 0, line); break;
             }
             if (w == S_TAG) {
                 if (i == 0 || toks[i-1].tag != TOK_SYM) { ty_err(line, "tag needs its tag written before it, as in `5 'n tag`."); break; }
@@ -1904,20 +1841,9 @@ static void ty_range(Token *toks, int i, int end) {
             if (w == S_CASE) { ty_err(line, "case needs its clauses written right before it, as in `x {'ok (…) 'no (…)} case`."); ty_pop(); ty_pop(); ty_push(ty_var()); break; }
             if (w == S_AT || w == S_INTO || w == S_EDIT) {
                 /* the key is the symbol written right before the word */
-                int kt = i - 1; int64_t ix;
-                if (ty_int_at(toks, kt, &ix)) {
-                    if (ix < 0 || ix >= LEN_ANY) { ty_err(line, "'%s' takes an index from 0 to %d, but this one is %lld.", sym_name(w), LEN_ANY - 1, (long long)ix); ty_cur = ty_svar(); break; }
-                    /* the list proves it is long enough, so the element is there */
-                    int v = ty_var(), s0 = ty_svar(), len = ty_len(LEN_ANY, (int)ix + 1), l = ty_new(K_LIST, v, len, 0), in, out; ty[v].prot = P_COPY;
-                    if (w == S_AT) { in = ty_new(K_SCONS, l, s0, 0); out = ty_new(K_SCONS, v, s0, 0); }
-                    else {
-                        int below = ty_svar(); ty[below].sealed = 1;
-                        int part = w == S_INTO ? v : ty_new(K_FN, ty_new(K_SCONS, v, below, 0), ty_new(K_SCONS, v, below, 0), 0);
-                        out = ty_new(K_SCONS, l, s0, 0); in = ty_new(K_SCONS, part, out, 0); }
-                    ty_apply(ty_new(K_FN, ty_new(K_SCONS, ty_new(K_INT, 0, 0, 0), in, 0), out, 0), sym_name(w), line, 0); break;
-                }
+                int kt = i - 1;
                 if (kt < 0 || toks[kt].tag != TOK_SYM) {
-                    ty_err(line, "'%s' needs its key written right before it, as in `%s'name %s` for a record or `%s3 %s` for a list. For keys that are data, use a dict, `d key of`; for an index the program computes, use %s.", sym_name(w), w == S_EDIT ? "(1 plus) " : "", sym_name(w), w == S_EDIT ? "(1 plus) " : "", sym_name(w), w == S_AT ? "get" : "put");
+                    ty_err(line, "'%s' needs its key written right before it, as in `%s'name %s`. For a list, use %s. For keys that are data, use a dict, `d key of`.", sym_name(w), w == S_EDIT ? "(1 plus) " : "", sym_name(w), w == S_AT ? "`xs 3 get`" : w == S_INTO ? "`xs value 3 put`" : "get, then put");
                     ty_cur = ty_svar(); break;
                 }
                 if (w == S_INTO) {
@@ -1955,17 +1881,6 @@ static void ty_range(Token *toks, int i, int end) {
                 }
                 ty_apply(ty_new(K_FN, in, out, 0), sym_name(w), line, 0); break;
             }
-            if (w == S_LONG) {
-                /* `xs 3 long`: xs 'ok when it holds at least 3 elements, else xs 'no */
-                int64_t n;
-                if (!ty_int_at(toks, i - 1, &n) || n < 0 || n >= LEN_ANY) { ty_err(line, "long needs the fewest elements the list may hold written right before it, as in `xs 3 long`."); ty_cur = ty_svar(); break; }
-                int el = ty_var(), s0 = ty_svar(), has = ty_list_of(el, (int)n), not = ty_list_of(el, 0), st = ty_find(ty_cur); ty[el].prot = P_COPY;
-                if (ty[st].kind == K_SCONS && ty[st = ty_find(ty[st].b)].kind == K_SCONS) ty[has].sym = ty[not].sym = ty[st = ty_find(ty[st].a)].kind == K_LIST ? ty[st].sym : 0;
-                int row = ty_new(K_REXT, ty_tag_label(S_NO, ty_new(K_PRESENT, 0, 0, 0)), not, ty_new(K_RNIL, 0, 0, 0));
-                row = ty_new(K_REXT, ty_tag_label(S_OK, ty_new(K_PRESENT, 0, 0, 0)), has, row);
-                int in = ty_new(K_SCONS, ty_new(K_INT, 0, 0, 0), ty_new(K_SCONS, ty_list_of(el, LEN_ANY), s0, 0), 0);
-                ty_apply(ty_new(K_FN, in, ty_new(K_SCONS, ty_new(K_TAG, row, 0, 0), s0, 0), 0), "long", line, 0); break;
-            }
             if (w == S_ON) {
                 int top = ty_find(ty_cur), l = ty[top].kind == K_SCONS ? (int)ty[top].sym - 1 : -1; ty_pop(); int h = ty_pop();
                 if (l < 0) { ty_err(line, "on needs its event written right before it, as in `(…) 'tick on`."); break; }
@@ -1988,7 +1903,7 @@ static void ty_range(Token *toks, int i, int end) {
                 for (int x = ty_find(below), hops = -ty_n; ty[x].kind == K_SCONS; x = ty_rest(x, &hops))
                     if (ty_need(ty[x].a)) { ty_err(line, "show ends the program when its window closes, so a value it leaves on the stack is never freed: %s.", ty_why); break; }
                 for (int k = 0; k < ty_on_n; k++) {
-                    int ev = ty_on_kind[k] == 3 ? ty_str(0) : ty_new(K_INT, 0, 0, 0);
+                    int ev = ty_on_kind[k] == 3 ? ty_str() : ty_new(K_INT, 0, 0, 0);
                     int in = ty_new(K_SCONS, ev, below, 0);
                     if (ty_on_kind[k] == 1 || ty_on_kind[k] == 2) in = ty_new(K_SCONS, ty_new(K_INT, 0, 0, 0), in, 0);
                     int h = ty_find(ty_on[k]);
@@ -2017,12 +1932,10 @@ static void ty_range(Token *toks, int i, int end) {
                     ty_rec[ty_rec_n].call = fn; ty_rec[ty_rec_n].line = line; ty_rec[ty_rec_n++].owner = b;
                     ty_apply(fn, sym_name(w), line, 1); }
                 else if (tyb[b].word) ty_apply(tyb[b].ty, sym_name(w), line, b >= tyb_prelude); else {
-                    int v = ty_use(tyb[b].ty); ty_push(v); if (ty[v].kind == K_LIST || ty[v].kind == K_VAR) toks[i].borrow = ty_borrows(toks, i, end); }
+                    int v = ty_find(tyb[b].ty); ty_push(v); if (ty[v].kind == K_LIST || ty[v].kind == K_VAR) toks[i].borrow = ty_borrows(toks, i, end); }
                 break;
             }
             if (ty_builtin[w]) { ty_apply(ty_builtin[w], sym_name(w), line, 0);
-                /* `0 9 range` holds 9 ints */
-                int64_t from, to; if (w == S_RANGE && ty_int_at(toks, i - 2, &from) && ty_int_at(toks, i - 1, &to) && from >= 0 && to > from && to < LEN_ANY) { ty_pop(); ty_push(ty_list_of(ty_new(K_INT, 0, 0, 0), (int)(to - from))); }
                 break; }
             { int later = 0, word = 0;
               for (int j = i + 1; j + 1 < ty_tok_end && !later; j++) if (toks[j].tag == TOK_SYM && toks[j].as.sym == w && toks[j+1].tag == TOK_WORD && toks[j+1].as.sym == S_LET) later = toks[j].line, word = toks[j-1].tag == TOK_RPAREN || ty_word_is(&toks[j-1], "effect");
@@ -2061,7 +1974,6 @@ static void ty_held_copy(int t, Token *tok) {
 }
 /* The builtin table: 'name [ins] [outs]. */
 static void ty_read_table(Token *toks, int n) {
-    ty_in_table = 1;
     for (int i = 0; i + 1 < n; ) {
         int outs = i + 1 < n && toks[i+1].tag == TOK_LBRACKET ? i + 2 + toks[i+1].span : n;
         if (toks[i].tag != TOK_SYM || outs >= n || toks[outs].tag != TOK_LBRACKET) die("type table: expected 'name [ins] [outs] at line %d", toks[i].line);
@@ -2080,7 +1992,6 @@ static void ty_read_table(Token *toks, int n) {
         ty_level--; ty_rows_apart(t, &nm, &toks[i]);
         ty_generalize(t); ty_builtin[toks[i].as.sym] = t; i = outs + toks[outs].span + 1;
     }
-    ty_in_table = 0;
 }
 /* The shell keeps values on the stack between lines, so its program may end on a box. */
 static int ty_shell;
@@ -2089,7 +2000,7 @@ static int infer_program(Token *table, int table_n, Token *toks, int count, int 
     ty_n = 1; ty_level = 0; ty_links_n = 0; ty_memo_n = 0; ty_rigid_n = 0; tyi_n = 0; ty_defining = 0; ty_rec_n = 0;
     tyb_n = 0; tyb_prelude = 0; ty_body_depth = 0; ty_runs_floor = 0; ty_in_prelude = 0;
     ty_errors = 0; ty_on_n = 0; ty_shown = 0; ty_rigid_rest = 0; ty_depth_why = 0; ty_print_count = 0; ty_taint = 0; ty_taint_new = 0;
-    memset(ty_builtin, 0, sizeof ty_builtin); ty_tag_pairs_n = 0; ty_row_tag = 0; ty_asking = 0;
+    memset(ty_builtin, 0, sizeof ty_builtin); ty_tag_pairs_n = 0; ty_row_tag = 0;
     if (ty_pending) memset(ty_pending, 0, (size_t)ty_pending_cap * sizeof *ty_pending);
     ty_read_table(table, table_n);
     ty_cur = ty_new(K_SNIL, 0, 0, 0);
@@ -2320,11 +2231,6 @@ static inline void prim_pop_impl(Frame *e, int tagged) {
     if(tagged) push_ok();
 }
 MUST_PAIR(pop)
-static inline void prim_long_impl(Frame *e, int tagged) {
-    (void)e; int64_t need=pop_int(); int len=list_len(speek());
-    if(len>=need) { if(tagged) push_ok(); } else if(tagged) spush(val_compound(VAL_TAGGED,S_NO,val_slots(stack[sp-1])+1)); else die("long: expected at least %lld element%s, the list has %d",(long long)need,need==1?"":"s",len);
-}
-MUST_PAIR(long)
 static inline void prim_get_impl(Frame *e, int tagged) {
     (void)e; int64_t idx=pop_int(); Value top=speek();
     if(top.tag==VAL_PACK){ Pack *p=PACK(top); int len=p->len;
@@ -2437,7 +2343,7 @@ static void prim_reverse(Frame *e){
     slot_reverse(&stack[p],s-1);
     for(int i=0;i<len;i++){ int n=val_slots(stack[p]); slot_reverse(&stack[p],n); p+=n; }
 }
-/* a b zip: [a0 b0] [a1 b1] ... as long as the shorter list. One pass over each;
+/* a b zip: {'a a0 'b b0} {'a a1 'b b1} ... as long as the shorter list. One pass over each;
    reading element i by index walks a list whose elements span several slots. */
 static void prim_zip(Frame *e){
     (void)e;
@@ -2445,7 +2351,7 @@ static void prim_zip(Frame *e){
     POP_VAL(a);
     int la=list_len(a_top),lb=list_len(b_top),n=la<lb?la:lb,p0=sp;
     int *sa=elem_starts(a_buf,a_s,la),*sb=elem_starts(b_buf,b_s,lb);
-    for(int i=0;i<n;i++){ int q=sp; push_elem(a_top,a_buf,sa,i); push_elem(b_top,b_buf,sb,i); spush(val_compound(VAL_LIST,2,sp-q+1)); pack_top(); }
+    for(int i=0;i<n;i++){ int q=sp; spush(val_sym(S_A)); push_elem(a_top,a_buf,sa,i); spush(val_sym(S_B)); push_elem(b_top,b_buf,sb,i); spush(val_compound(VAL_RECORD,2,sp-q+1)); }
     if(a_top.tag==VAL_PACK) pack_drop(PACK(a_top)); else if(la>n) deep_free_values(&a_buf[sa?sa[n]:n],(sa?sa[la]:la)-(sa?sa[n]:n));
     if(b_top.tag==VAL_PACK) pack_drop(PACK(b_top)); else if(lb>n) deep_free_values(&b_buf[sb?sb[n]:n],(sb?sb[lb]:lb)-(sb?sb[n]:n));
     spush(val_compound(VAL_LIST,n,sp-p0+1));
@@ -2514,51 +2420,43 @@ static inline void prim_indexof_impl(Frame *e, int tagged) {
     else { spush(val_int(r)); if(tagged) push_ok(); }
 }
 MUST_PAIR(indexof)
-/* The part of a record or a slot list that a literal key names: a field, or an element. The checker proves it is there. */
-static ElemRef part_ref(Value *data, int slots, Value key) {
-    int len=(int)data[slots-1].as.compound.len;
-    return key.tag==VAL_SYM ? record_field(data,slots,len,key.as.sym) : compound_elem(data,slots,len,key.as.i);
-}
+/* `at`, `into` and `edit`: the checker proves the record has the key. */
 static void prim_at(Frame *env) {
-    (void)env; Value key=spop(), top=stack[sp-1];
-    if(top.tag==VAL_PACK){ stack[sp-1]=pack_get(PACK(top),key.as.i); pack_drop(PACK(top)); return; }
-    int s=val_slots(top),base=sp-s; ElemRef ref=part_ref(&stack[base],s,key);
+    (void)env; uint32_t key=pop_sym(); Value top=stack[sp-1];
+    int s=val_slots(top),base=sp-s; ElemRef ref=record_field(&stack[base],s,(int)top.as.compound.len,key);
     deep_free_values(&stack[base],ref.base); deep_free_values(&stack[base+ref.base+ref.slots],s-ref.base-ref.slots);
     memmove(&stack[base],&stack[base+ref.base],(size_t)ref.slots*sizeof(Value));
     sp=base+ref.slots;
 }
-/* A copy of one part of data, which stays whole: `dup 'k at` and `name 'k at` read a field or an element
-   without a copy of the rest (VF_AT). */
-__attribute__((noinline)) static void at_copy(Value *data, int slots, Value key) {
-    if(data[slots-1].tag==VAL_PACK){ spush(pack_get(PACK(data[slots-1]),key.as.i)); return; }
-    ElemRef ref=part_ref(data,slots,key); stack_room(ref.slots,"at");
+/* A copy of one field of data, which stays whole: `dup 'k at` and `name 'k at` read a field without a copy
+   of the rest (VF_AT). */
+__attribute__((noinline)) static void at_copy(Value *data, int slots, uint32_t key) {
+    ElemRef ref=record_field(data,slots,(int)data[slots-1].as.compound.len,key); stack_room(ref.slots,"at");
     deep_copy_values(&stack[sp],&data[ref.base],ref.slots); sp+=ref.slots;
 }
-/* [whole][value] -> [whole'] with value as the part key names: the value moves over the old one. */
-static void part_put(Value key) {
+/* [record][value] -> [record'] with value as the field key names: the value moves over the old one. */
+static void field_put(uint32_t key) {
     int v_s=val_slots(stack[sp-1]),v_base=sp-v_s;
     Value top=stack[v_base-1];
-    if(top.tag==VAL_PACK){ Value v=spop(); stack[sp-1]=pack_value(pack_put(pack_room(&stack[sp-1],PACK(top)->len),key.as.i,v)); return; }
-    int s=val_slots(top),base=v_base-s; ElemRef ex=part_ref(&stack[base],s,key);
+    int s=val_slots(top),base=v_base-s; ElemRef ex=record_field(&stack[base],s,(int)top.as.compound.len,key);
     top.loc=0;
     int old_base=base+ex.base,os=ex.slots;
     if(os==v_s) { deep_free_values(&stack[old_base],os); memmove(&stack[old_base],&stack[v_base],(size_t)v_s*sizeof(Value)); sp=v_base; return; }
     replace_run(old_base,os,v_s);
     top.as.compound.slots=(uint32_t)(s-os+v_s); stack[sp-1]=top;
 }
-static void prim_into(Frame *e) { (void)e; part_put(spop()); }
-/* The part moves out to the body, so a list in it has no second holder and the body writes it in place. What stays
+static void prim_into(Frame *e) { (void)e; field_put(pop_sym()); }
+/* The field moves out to the body, so a list in it has no second holder and the body writes it in place. What stays
    behind is a run of the same size that owns nothing; an error report shows it as '... */
 static void prim_edit(Frame *env) {
-    Value key=spop(); POP_BODY(fn); Value top=speek();
-    if(top.tag==VAL_PACK){ spush(pack_get(PACK(top),key.as.i)); eval_body(fn_buf,fn_s,env); part_put(key); return; }
-    int s=val_slots(top),base=sp-s; ElemRef ref=part_ref(&stack[base],s,key); Value *part=&stack[base+ref.base];
+    uint32_t key=pop_sym(); POP_BODY(fn); Value top=speek();
+    int s=val_slots(top),base=sp-s; ElemRef ref=record_field(&stack[base],s,(int)top.as.compound.len,key); Value *part=&stack[base+ref.base];
     stack_room(ref.slots,"edit");
     VCPY(&stack[sp],part,ref.slots); sp+=ref.slots;
     for(int i=0;i<ref.slots;i++) part[i]=val_sym(S_HOLE);
     if(ref.slots>1) part[ref.slots-1]=val_compound(VAL_LIST,(uint32_t)ref.slots-1,(uint32_t)ref.slots);
     eval_body(fn_buf,fn_s,env);
-    part_put(key);
+    field_put(key);
 }
 typedef struct BoxData { Value *data; int slots; } BoxData;
 static void prim_box(Frame *e){(void)e;Value top=speek();int s=val_slots(top);BoxData *bd=xalloc(sizeof(BoxData),"a box");bd->data=xalloc((size_t)s*sizeof(Value),"the values of a box");bd->slots=s;VCPY(bd->data,&stack[sp-s],s);sp-=s;Value v;v.tag=VAL_BOX;v.loc=0;v.as.box=bd;spush(v);}
@@ -2839,8 +2737,7 @@ __attribute__((noinline)) static void staged_free_packs(Value *h) {
    main allocates it, with slot 0 NULL. */
 static int body_starts_n = 1, body_starts_cap;
 /* The word before `key at`, and the read, in one step; 0 when the name is a word, which runs first. */
-__attribute__((noinline)) static int at_run(uint32_t sym, Value key, Frame *ee) {
-    if(key.tag==VAL_XT) key=frame_lookup(ee,key.as.xt.sym)->vals[0];
+__attribute__((noinline)) static int at_run(uint32_t sym, uint32_t key, Frame *ee) {
     if(sym!=S_DUP&&sym!=S_OVER){ Binding *b=frame_lookup(ee,sym); if(b->word) return 0; at_copy(b->vals,b->slots,key); return 1; }
     int end=sp; if(sym==S_OVER) end-=val_slots(stack[sp-1]);
     int s=val_slots(stack[end-1]); at_copy(&stack[end-s],s,key); return 1;
@@ -2871,7 +2768,7 @@ static void eval_run(Value *body, int slots, Frame *ee) {
             else if(ep->flags&VF_REF){
                 Binding *b=frame_lookup(ee,ep->as.xt.sym); if(sp>=STACK_MAX) die("stack overflow: all %d value slots are in use", STACK_MAX);
                 stack[sp].tag=VAL_REF; stack[sp++].as.ref=&b->vals[b->slots-1]; continue; }
-            else if(ep->flags&VF_AT && at_run(ep->as.xt.sym,body[st?st[k+1]:k+1],ee)){ k+=2; continue; }
+            else if(ep->flags&VF_AT && at_run(ep->as.xt.sym,body[st?st[k+1]:k+1].as.sym,ee)){ k+=2; continue; }
             else if(__builtin_expect(prof_on,0)) prof_dispatch(ep->as.xt.sym,ee);
             else dispatch_word(ep->as.xt.sym,ee);
             /* the bodies the primitive took are used up */
@@ -3033,20 +2930,23 @@ static void eval(Token *toks, int count, Frame *env, int run) {
     free(body);
 }
 static void prim_millis(Frame *e){(void)e;struct timespec ts;clock_gettime(CLOCK_MONOTONIC,&ts);spush(val_int((int64_t)(ts.tv_sec*1000+ts.tv_nsec/1000000)));}
-/* Local wall clock in Varvara's Datetime port order: year month(0-11) day hour
-   minute second dotw doty isdst. Unknown isdst reads as 0. */
+/* A struct tm as a record. Unknown isdst reads as 0. */
+static void push_date(const struct tm *t){
+    const char *k[9]={"year","month","day","hour","minute","second","weekday","yearday","dst"};
+    int64_t f[9]={(int64_t)t->tm_year+1900,t->tm_mon,t->tm_mday,t->tm_hour,t->tm_min,t->tm_sec,t->tm_wday,t->tm_yday,t->tm_isdst>0};
+    for(int i=0;i<9;i++){ spush(val_sym(sym_intern(k[i]))); spush(val_int(f[i])); }
+    spush(val_compound(VAL_RECORD,9,19));
+}
+/* The local wall clock. */
 static void prim_datetime(Frame *e){
     (void)e; time_t t=time(NULL); struct tm lt;
     if(t==(time_t)-1) die("datetime: the system clock is unreadable -- time() returned -1.");
     if(!localtime_r(&t,&lt))
         die("datetime: localtime_r rejected the system clock (epoch %lld).\n"
             "  The TZ environment variable may name a timezone that does not exist.",(long long)t);
-    int64_t f[9]={lt.tm_year+1900,lt.tm_mon,lt.tm_mday,lt.tm_hour,lt.tm_min,
-                  lt.tm_sec,lt.tm_wday,lt.tm_yday,lt.tm_isdst>0};
-    for(int i=0;i<9;i++) spush(val_int(f[i]));
-    spush(val_compound(VAL_LIST,9,10)); pack_top();
+    push_date(&lt);
 }
-/* A civil date's fields at midnight UTC, in datetime's order. timegm
+/* A civil date's fields at midnight UTC, in datetime's record. timegm
    normalizes month and day, so a calendar needs no date arithmetic of its own.
    macOS's timegm refuses years before 1900 and glibc's does not, so every
    result outside 1900-9999 is an error. The input bound keeps each field
@@ -3060,9 +2960,7 @@ static void prim_calendar(Frame *e){
     if(t==(time_t)-1||!gmtime_r(&t,&out)||out.tm_year<0||out.tm_year>8099)
         die("calendar: %lld %lld %lld falls outside the years 1900 to 9999.\n"
             "  macOS counts no year before 1900, so no platform does. Pass a date inside that range.",(long long)y,(long long)m,(long long)d);
-    int64_t f[9]={(int64_t)out.tm_year+1900,out.tm_mon,out.tm_mday,0,0,0,out.tm_wday,out.tm_yday,0};
-    for(int i=0;i<9;i++) spush(val_int(f[i]));
-    spush(val_compound(VAL_LIST,9,10)); pack_top();
+    push_date(&out);
 }
 /* NOTE: A primitive stays in C when slap cannot write it exactly, or only at a cost that grows with the data. `over` is
    `(dup) dip swap`, but that moves the whole top value twice, and it slowed mp3.slap and Euler 23 and 34 by 3 to 4%.
@@ -3875,7 +3773,7 @@ static void register_prims(void) {
         R(itof,itof),R(ftoi,ftoi),{"float-str",prim_float_str,NULL},{"float-bits",prim_float_bits,NULL},{"bits-float",prim_bits_float,NULL},R(fsqrt,fsqrt),
         R(ffloor,ffloor),R(fround,fround),R(fexp,fexp),R(flog,flog),R(fpow,fpow),R(fatan2,fatan2),
         R(len,size),R(push,push_op),M("pop",pop),
-        M("get",get),M("long",long),M("peek",peek),M("put",put),R(cat,concat),
+        M("get",get),M("peek",peek),M("put",put),R(cat,concat),
         R(reverse,reverse),R(zip,zip),{"take-n",prim_take_n,NULL},{"drop-n",prim_drop_n,NULL},R(range,range),
         R(fold,fold),R(each,each),R(filter,filter),R(sort,sort),M("index-of",indexof),
         R(at,at),R(into,into),R(edit,edit),

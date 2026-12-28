@@ -14,7 +14,7 @@
 ('ph-l let ph-l " " str-find {
   'ok ('ph-i let ph-l ph-i 1 plus drop-n 'ph-r let ph-r 3 take-n 'ph-c let
     ph-c (dup 47 gt swap 58 lt and) filter len 3 eq
-      (ph-r 3 drop-n 'ph-t let ph-t 1 long {'ok (0 at 32 eq) 'no (drop 1)} case)
+      (ph-r 3 get 32 default 32 eq)
       (0) if
       (ph-c 0 (48 sub swap 10 mul plus) fold ok)
       ("status line has no 3-digit code" no) if)
@@ -57,7 +57,7 @@
   ("the server sent Transfer-Encoding, which a reply to HTTP/1.0 may not use" no)
   -- every Content-Length must be the body's length in plain digits; two that disagree are refused too
   (hg-hs ('key at lower "content-length" eq) filter ('value at hg-bl eq not) filter
-    1 long {'ok (0 at 'value at 'hg-cl let
+    0 get {'ok ('value at 'hg-cl let
       "Content-Length is \"" hg-cl cat "\", which does not name the body's " cat hg-bl cat " bytes" cat no) 'no (drop hg-r ok)} case) if) if) 'hg-framed let
 -- A reply outside 2xx passes as it is, so https-get's caller reports its status rather than its framing.
 (dup 'status at dup 200 lt swap 299 gt or (ok) (hg-framed) if) 'hg-whole let
@@ -98,7 +98,7 @@
    hu-loc 8 drop-n 'hu-rest let
    hu-rest ('hc let hc 47 eq hc 63 eq or) each 1 index-of {'ok () 'no (drop hu-rest len)} case 'hu-slash let
    hu-rest hu-slash take-n 'hu-auth let hu-rest hu-slash drop-n 'hu-p0 let
-   hu-p0 1 long {'ok (0 at 63 eq ("/" hu-p0 cat) (hu-p0) if) 'no (drop "/")} case 'hu-path let
+   hu-p0 0 get {'ok (63 eq ("/" hu-p0 cat) (hu-p0) if) 'no (drop "/")} case 'hu-path let
    hu-auth ('ha let ha 64 eq ha 91 eq or) filter len 0 gt
    ("https-get: the redirect to " hu-loc cat " names a user or an IPv6 address, which https-get does not follow" cat no) (
    hu-path hg-bad-path ("https-get: the redirect to " hu-loc cat " has a space or a control byte in its path" cat no) (
@@ -121,7 +121,7 @@
  hl-host hl-port hl-path hg-once {
   'ok ('hl-r let hl-r 'status at 'hl-st let
     [301 302 303 307 308] hl-st member (
-      hl-r 'headers at ('key at lower "location" eq) filter 1 long {'ok (0 at 'value at 'hl-loc let
+      hl-r 'headers at ('key at lower "location" eq) filter 0 get {'ok ('value at 'hl-loc let
          hl-hops 5 eq ("https-get: more than 5 redirects; the last went to " hl-loc cat no) (
            hl-loc hl-host hl-port hg-url {'ok ('hl-u let hl-u 'host at hl-u 'port at hl-u 'path at hl-hops 1 plus hg-follow) 'no (no)} case) if) 'no (drop "https-get: " hl-host cat hl-path cat " sent status " cat hl-st int-str cat " with no Location" cat no)} case)
     (hl-r ok) if)

@@ -109,7 +109,7 @@ isheadless (
 
   -- the map parsed into the grid it looks like
   MAP len MW MH mul eq assert
-  MAP 0 at 1 eq assert                       -- top-left is wall
+  MAP 0 get must 1 eq assert                       -- top-left is wall
   MAP 1 MW mul 1 plus get must 0 eq assert         -- (1,1) is open
   MAP 3 MW mul 4 plus get must 1 eq assert         -- the 2x2 block at (4,3)
   MAP 6 MW mul 10 plus get must 1 eq assert        -- the pillar at (10,6)

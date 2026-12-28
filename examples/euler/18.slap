@@ -49,4 +49,4 @@ box
 while
 drop
 
-(0 at) lend swap free print
+(0 get must) lend swap free print

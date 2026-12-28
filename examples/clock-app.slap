@@ -14,11 +14,11 @@
 (dup 10 lt ("0" swap int-str cat) (int-str) if) 'two let
 
 -- clock-time: (datetime -- str), as "09:05:00".  A leap second shows as 60.
-('ct let ct 3 at two ":" cat ct 4 at two cat ":" cat ct 5 at two cat) 'clock-time let
+('ct let ct 'hour at two ":" cat ct 'minute at two cat ":" cat ct 'second at two cat) 'clock-time let
 
 -- clock-date: (datetime -- str), as "Friday 23 October 2026".
-('cd let DAYS cd 6 at get must " " cat cd 2 at int-str cat " " cat
- MONTHS cd 1 at get must cat " " cat cd 0 at int-str cat) 'clock-date let
+('cd let DAYS cd 'weekday at get must " " cat cd 'day at int-str cat " " cat
+ MONTHS cd 'month at get must cat " " cat cd 'year at int-str cat) 'clock-date let
 
 -- ===== stopwatch =====
 -- A stopwatch is 'stopped with the milliseconds it counted, or 'running with
@@ -51,11 +51,11 @@
 
 -- ===== self-test =====
 isheadless (
-  [2026 9 23 9 5 0 5 295 1] 'ts-dt let
+  2026 9 23 calendar 9 'hour into 5 'minute into 'ts-dt let
   ts-dt clock-time "09:05:00" eq assert
-  [2026 0 1 23 59 60 4 0 0] clock-time "23:59:60" eq assert
+  2026 0 1 calendar 23 'hour into 59 'minute into 60 'second into clock-time "23:59:60" eq assert
   ts-dt clock-date "Friday 23 October 2026" eq assert
-  [1999 11 31 0 0 0 0 364 0] clock-date "Sunday 31 December 1999" eq assert
+  1999 11 26 calendar clock-date "Sunday 26 December 1999" eq assert
   0 sw-text "00:00.00" eq assert
   62345 sw-text "01:02.34" eq assert
   3662345 sw-text "1:01:02.34" eq assert

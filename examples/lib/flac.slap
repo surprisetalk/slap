@@ -187,12 +187,12 @@
    -- REVIEW: Name the 32 coefficients and keep the last 32 samples in a window that a prediction reads by name, with a branch per tier of taps. Alternative: one loop over the taps that peeks at the output list. It is much less code and about a quarter slower on a real track.
    -- REVIEW: Size the window to the tier of taps: 8, 16 or 32. Alternative: always 32. Each sample copies the window, so it costs about four times the copying for the common orders up to 8.
    sr-o 8 gt (sr-o 16 gt (32) (16) if) (8) if 'sr-wl let
-   sr-c [0] 5 (dup cat) repeat cat 32 take-n 32 long must 'sr-cp let
-   sr-cp 0 at 'k1 let sr-cp 1 at 'k2 let sr-cp 2 at 'k3 let sr-cp 3 at 'k4 let sr-cp 4 at 'k5 let sr-cp 5 at 'k6 let sr-cp 6 at 'k7 let sr-cp 7 at 'k8 let sr-cp 8 at 'k9 let sr-cp 9 at 'k10 let sr-cp 10 at 'k11 let sr-cp 11 at 'k12 let sr-cp 12 at 'k13 let sr-cp 13 at 'k14 let sr-cp 14 at 'k15 let sr-cp 15 at 'k16 let sr-cp 16 at 'k17 let sr-cp 17 at 'k18 let sr-cp 18 at 'k19 let sr-cp 19 at 'k20 let sr-cp 20 at 'k21 let sr-cp 21 at 'k22 let sr-cp 22 at 'k23 let sr-cp 23 at 'k24 let sr-cp 24 at 'k25 let sr-cp 25 at 'k26 let sr-cp 26 at 'k27 let sr-cp 27 at 'k28 let sr-cp 28 at 'k29 let sr-cp 29 at 'k30 let sr-cp 30 at 'k31 let sr-cp 31 at 'k32 let
+   sr-c [0] 5 (dup cat) repeat cat 32 take-n 'sr-cp let
+   sr-cp 0 get must 'k1 let sr-cp 1 get must 'k2 let sr-cp 2 get must 'k3 let sr-cp 3 get must 'k4 let sr-cp 4 get must 'k5 let sr-cp 5 get must 'k6 let sr-cp 6 get must 'k7 let sr-cp 7 get must 'k8 let sr-cp 8 get must 'k9 let sr-cp 9 get must 'k10 let sr-cp 10 get must 'k11 let sr-cp 11 get must 'k12 let sr-cp 12 get must 'k13 let sr-cp 13 get must 'k14 let sr-cp 14 get must 'k15 let sr-cp 15 get must 'k16 let sr-cp 16 get must 'k17 let sr-cp 17 get must 'k18 let sr-cp 18 get must 'k19 let sr-cp 19 get must 'k20 let sr-cp 20 get must 'k21 let sr-cp 21 get must 'k22 let sr-cp 22 get must 'k23 let sr-cp 23 get must 'k24 let sr-cp 24 get must 'k25 let sr-cp 25 get must 'k26 let sr-cp 26 get must 'k27 let sr-cp 27 get must 'k28 let sr-cp 28 get must 'k29 let sr-cp 29 get must 'k30 let sr-cp 30 get must 'k31 let sr-cp 31 get must 'k32 let
    -- sr-sm: (out e w -- out w).  Adds the sample with residual e, and gives the window with it.
    -- REVIEW: Predict with exact 64-bit sums and never wrap a sample to 32 bits. Alternative: wrap as dr_flac does. It costs two operations a sample and changes only a corrupt file whose samples overflow their declared width.
-   (8 long must 'ps-w let 'ps-e let
-    sr-o 0 eq (0) (ps-w 0 at k1 mul ps-w 1 at k2 mul plus ps-w 2 at k3 mul plus ps-w 3 at k4 mul plus sr-o 4 gt (ps-w 4 at k5 mul plus ps-w 5 at k6 mul plus ps-w 6 at k7 mul plus ps-w 7 at k8 mul plus sr-o 8 gt (ps-w 16 long must 'ps-w16 let ps-w16 8 at k9 mul plus ps-w16 9 at k10 mul plus ps-w16 10 at k11 mul plus ps-w16 11 at k12 mul plus sr-o 12 gt (ps-w16 12 at k13 mul plus ps-w16 13 at k14 mul plus ps-w16 14 at k15 mul plus ps-w16 15 at k16 mul plus sr-o 16 gt (ps-w 32 long must 'ps-w32 let ps-w32 16 at k17 mul plus ps-w32 17 at k18 mul plus ps-w32 18 at k19 mul plus ps-w32 19 at k20 mul plus ps-w32 20 at k21 mul plus ps-w32 21 at k22 mul plus ps-w32 22 at k23 mul plus ps-w32 23 at k24 mul plus sr-o 24 gt (ps-w32 24 at k25 mul plus ps-w32 25 at k26 mul plus ps-w32 26 at k27 mul plus ps-w32 27 at k28 mul plus ps-w32 28 at k29 mul plus ps-w32 29 at k30 mul plus ps-w32 30 at k31 mul plus ps-w32 31 at k32 mul plus) () if) () if) () if) () if) () if) if fk plus sr-h shr sr-bs sub ps-e plus 'ps-x0 let
+   ('ps-w let 'ps-e let
+    sr-o 0 eq (0) (ps-w 0 get must k1 mul ps-w 1 get must k2 mul plus ps-w 2 get must k3 mul plus ps-w 3 get must k4 mul plus sr-o 4 gt (ps-w 4 get must k5 mul plus ps-w 5 get must k6 mul plus ps-w 6 get must k7 mul plus ps-w 7 get must k8 mul plus sr-o 8 gt (ps-w 8 get must k9 mul plus ps-w 9 get must k10 mul plus ps-w 10 get must k11 mul plus ps-w 11 get must k12 mul plus sr-o 12 gt (ps-w 12 get must k13 mul plus ps-w 13 get must k14 mul plus ps-w 14 get must k15 mul plus ps-w 15 get must k16 mul plus sr-o 16 gt (ps-w 16 get must k17 mul plus ps-w 17 get must k18 mul plus ps-w 18 get must k19 mul plus ps-w 19 get must k20 mul plus ps-w 20 get must k21 mul plus ps-w 21 get must k22 mul plus ps-w 22 get must k23 mul plus ps-w 23 get must k24 mul plus sr-o 24 gt (ps-w 24 get must k25 mul plus ps-w 25 get must k26 mul plus ps-w 26 get must k27 mul plus ps-w 27 get must k28 mul plus ps-w 28 get must k29 mul plus ps-w 29 get must k30 mul plus ps-w 30 get must k31 mul plus ps-w 31 get must k32 mul plus) () if) () if) () if) () if) () if) if fk plus sr-h shr sr-bs sub ps-e plus 'ps-x0 let
     sr-big (ps-x0 0 sr-hw sub lt ps-x0 sr-hw 1 sub gt or (1099511627776) (ps-x0) if) (ps-x0) if 'ps-x let
     ps-x push [] ps-x push ps-w sr-wl 1 sub take-n cat) 'sr-sm let
    'sr-s0 let 'sr-a0 let
@@ -233,7 +233,7 @@
      'sr-wn let drop sr-wn sr-pi 1 plus) while drop drop
    )
    -- REVIEW: For orders up to 8, which flac -0 to -6 write, carry the samples as stack values and bind them once a sample, in a second copy of the loops. Alternative: one window loop for every order. It builds and copies a list a sample and is about 15% slower on a real track.
-   (sr-w0 8 long must 'sr-w8 let sr-w8 7 at sr-w8 6 at sr-w8 5 at sr-w8 4 at sr-w8 3 at sr-w8 2 at sr-w8 1 at sr-w8 0 at sr-a0 sr-s0 0
+   (sr-w0 7 get must sr-w0 6 get must sr-w0 5 get must sr-w0 4 get must sr-w0 3 get must sr-w0 2 get must sr-w0 1 get must sr-w0 0 get must sr-a0 sr-s0 0
    (dup sr-np lt) (
      'sr-pi let
      sr-kb fv-rd 'sr-k let
@@ -428,15 +428,15 @@ ft-f4 ft-pcm ft-p4 eq assert
 ft-f1 71 take-n [7 255 7] cat ft-f1 71 drop-n cat ft-pcm ft-p1 eq assert
 ft-f1 [0 0 255 7 1] cat ft-pcm ft-p1 eq assert
 -- a padding block, and an invalid block that sends the scan for frames to byte 42, as in dr_flac
-ft-f1 0 4 into 42 take-n [129 0 0 2 0 0] cat ft-f1 42 drop-n cat ft-pcm ft-p1 eq assert
-ft-f1 0 4 into 42 take-n [255 0 0 0] cat ft-f1 42 drop-n cat ft-pcm ft-p1 eq assert
+ft-f1 0 4 put must 42 take-n [129 0 0 2 0 0] cat ft-f1 42 drop-n cat ft-pcm ft-p1 eq assert
+ft-f1 0 4 put must 42 take-n [255 0 0 0] cat ft-f1 42 drop-n cat ft-pcm ft-p1 eq assert
 -- a frame with a bad CRC-16 gives no audio: the file is cut short, or when STREAMINFO gives no length, it is the shorter audio
-ft-f1 ft-f1 100 at 255 bxor 100 put must 'ft-bad let
+ft-f1 ft-f1 100 get must 255 bxor 100 put must 'ft-bad let
 ft-bad ft-err "flac: cut short: 24 of 32 frames" eq assert
 ft-bad ft-t0 ft-pcm ft-p1 32 take-n ft-p1 64 drop-n cat eq assert
 -- a frame dr_flac cannot decode ends an ask for 4096 frames that already holds frames, and the next ask scans on: one retry, then the end
-ft-f1 128 78 into ft-t0 ft-pcm ft-p1 32 take-n ft-p1 64 drop-n cat eq assert
-ft-f1 128 78 into 128 125 into ft-t0 ft-pcm ft-p1 32 take-n eq assert
+ft-f1 128 78 put must ft-t0 ft-pcm ft-p1 32 take-n ft-p1 64 drop-n cat eq assert
+ft-f1 128 78 put must 128 125 put must ft-t0 ft-pcm ft-p1 32 take-n eq assert
 ft-f1 dup len 10 sub take-n ft-err "flac: cut short: 24 of 32 frames" eq assert
 ft-f1 dup len 10 sub take-n ft-t0 ft-pcm ft-p1 96 take-n eq assert
 ft-f1 42 take-n ft-err "flac: cut short: 0 of 32 frames" eq assert
@@ -447,14 +447,14 @@ ft-f1 42 take-n ft-t0 ft-err "flac: holds no audio" eq assert
 "fLaC" ft-err "flac: the file ends at byte 4, before the STREAMINFO block header at byte 4" eq assert
 "fLaC" [1 0 0 4 0 0 0 0] cat ft-err "flac: the first metadata block is type 1 of 4 bytes; a FLAC file starts with STREAMINFO, type 0 of 34 bytes" eq assert
 ft-f1 40 take-n ft-err "flac: STREAMINFO holds 34 bytes, but 32 remain" eq assert
-ft-f1 68 20 into ft-err "flac: 3 channels; flac-decode reads mono or stereo" eq assert
+ft-f1 68 20 put must ft-err "flac: 3 channels; flac-decode reads mono or stereo" eq assert
 -- the CRC-8 of a frame header, a reserved header bit, block size code 0 and a frame bps that STREAMINFO does not give: each skips the header, and the file is cut short as in dr_flac
-ft-f1 ft-f1 77 at 1 bxor 77 put must 'ft-c8 let
+ft-f1 ft-f1 77 get must 1 bxor 77 put must 'ft-c8 let
 ft-c8 ft-err "flac: cut short: 24 of 32 frames" eq assert
 ft-c8 ft-t0 ft-pcm ft-p1 32 take-n ft-p1 64 drop-n cat eq assert
-ft-f1 250 72 into ft-err "flac: cut short: 24 of 32 frames" eq assert
-ft-f1 9 73 into ft-err "flac: cut short: 24 of 32 frames" eq assert
-ft-f1 174 74 into ft-err "flac: cut short: 24 of 32 frames" eq assert
+ft-f1 250 72 put must ft-err "flac: cut short: 24 of 32 frames" eq assert
+ft-f1 9 73 put must ft-err "flac: cut short: 24 of 32 frames" eq assert
+ft-f1 174 74 put must ft-err "flac: cut short: 24 of 32 frames" eq assert
 -- an ID3v2 tag that runs past the end of the file
 "ID3" [4 0 0 127 127 127 127 120 120 120 120] cat ft-err "flac: an ID3v2 tag ends at byte 268435465, but the file holds 14 bytes" eq assert
 -- a 32-bit stream decodes in 64 bits, so dr_flac refuses a frame whose sample passes its width (fixed 1 with a warm-up of 2^31-1 and residual +1; LPC; an escape partition) or whose Rice code is past 32 bits (unary count 256 at parameter 24)
@@ -488,13 +488,13 @@ ft-r1 ft-t0 flac-open must 4611686018427392000 flac-seek flac-next must "" eq as
 -- ft-s0: (bytes --).  The chunk after a seek to 0 is the chunk of a file that was never seeked.
 ('s0-b let s0-b flac-open must flac-next must 's0-u let drop drop s0-b flac-open must 0 flac-seek flac-next must s0-u eq assert drop drop) 'ft-s0 let
 -- STREAMINFO gives a minimum block size below the maximum, but the frames number their blocks: the first frame's sync code decides
-ft-r1 8 8 into 'ft-mm let
+ft-r1 8 8 put must 'ft-mm let
 ft-mm 10000 ft-from assert
 -- STREAMINFO gives a total below the frames the file holds: a seek to 0 still plays them all
-ft-r1 0 24 into 8 25 into ft-s0
+ft-r1 0 24 put must 8 25 put must ft-s0
 -- a first frame twice: a seek to 0 plays both
 ft-r1 44 drop-n [255 248] str-find must 'ft-i let
 ft-r1 44 ft-i plus take-n ft-r1 42 drop-n cat ft-s0
 -- a block with a bad CRC gives no audio, and the chunk that reaches the end of the file refuses it
-ft-r1 ft-r1 107 at 255 bxor 107 put must 'ft-bad2 let
+ft-r1 ft-r1 107 get must 255 bxor 107 put must 'ft-bad2 let
 ft-bad2 flac-open must flac-next must len 32768 eq assert flac-next must len 30848 eq assert flac-next {'ok (drop "") 'no ()} case "flac: cut short: 15904 of 20000 frames" eq assert drop drop

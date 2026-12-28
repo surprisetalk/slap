@@ -241,9 +241,9 @@ isheadless (
   ('lim let 'st let
     probe (W divmod 'y let 'x let st x get must st W y plus get must lim escape shade) each
     probe (P plus st swap get must) each zip 'pairs let
-    ('pr let pr 1 at dup GUESS flt not (GUESS fsub) () if pr 0 at fsub fabs) 'miss let
-    pairs ('pr let pr 1 at GUESS flt) filter (miss) each
-    pairs ('pr let pr 1 at GUESS flt not) filter (miss) each) 'errors let
+    ('pr let pr 'b at dup GUESS flt not (GUESS fsub) () if pr 'a at fsub fabs) 'miss let
+    pairs ('pr let pr 'b at GUESS flt) filter (miss) each
+    pairs ('pr let pr 'b at GUESS flt not) filter (miss) each) 'errors let
   -- i count t k -> the coordinate of new line i of an axis of keyframe k
   ('k let 't let 'count let itof count 1 sub itof 0.5 fmul fsub k scale fmul t fplus) 'grid let
 

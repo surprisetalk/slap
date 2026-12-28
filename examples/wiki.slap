@@ -7,8 +7,8 @@
 -- Serves one blocking connection at a time, HTTP/1.0, connection-close.
 -- Needs strings.slap and parse.slap.
 
-args 1 long {'ok (0 at parse-port must) 'no (drop 8080)} case 'PORT let
-args 2 long {'ok (1 at) 'no (drop "examples/wiki-pages")} case 'DIR let
+args 0 get {'ok (parse-port must) 'no (drop 8080)} case 'PORT let
+args 1 get "examples/wiki-pages" default 'DIR let
 12000 'REQ-CAP let
 
 -- ===== pure helpers =====
@@ -49,11 +49,11 @@ args 2 long {'ok (1 at) 'no (drop "examples/wiki-pages")} case 'DIR let
      1 drop-n swap 32 push swap
    ) (
      uc 37 eq (
-       3 long {'ok (dup 1 at 'h1 let dup 2 at 'h2 let
+       dup len 3 ge (dup 1 get must 'h1 let dup 2 get must 'h2 let
          h1 is-hex h2 is-hex and (
            3 drop-n swap h1 hex-val 16 mul h2 hex-val plus push swap
          ) (1 drop-n swap uc push swap) if
-       ) 'no (1 drop-n swap uc push swap)} case
+       ) (1 drop-n swap uc push swap) if
      ) (1 drop-n swap uc push swap) if
    ) if
  ) while
@@ -165,16 +165,14 @@ args 2 long {'ok (1 at) 'no (drop "examples/wiki-pages")} case 'DIR let
    'ok ('phe let
         pq phe take-n 'phead let
         phead crlf str-find {'ok ('plp let phead plp take-n) 'no (drop phead)} case
-        " " str-split 2 long {
-          'no (drop "bad request: malformed request line" no)
-          'ok ('pparts let pq content-length {
+        " " str-split 'pparts let pparts len 2 lt ("bad request: malformed request line" no) (
+          pq content-length {
             'no (no)
             'ok ('pcl let {
-                 'method pparts 0 at
-                 'path pparts 1 at dup "?" str-find {'ok (take-n) 'no (drop)} case
+                 'method pparts 0 get must
+                 'path pparts 1 get must dup "?" str-find {'ok (take-n) 'no (drop)} case
                  'body pq phe 4 plus drop-n pcl take-n} ok)
-          } case)
-        } case)
+          } case) if)
  } case) 'parse-request let
 
 -- accumulate one request: until headers + declared body arrive, peer closes, or 12k cap

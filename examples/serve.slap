@@ -11,8 +11,8 @@
 --
 -- Needs strings.slap and parse.slap.
 
-args 1 long {'ok (0 at parse-port must) 'no (drop 8080)} case 'PORT let
-args 2 long {'ok (1 at) 'no (drop ".")} case 'ROOT let
+args 0 get {'ok (parse-port must) 'no (drop 8080)} case 'PORT let
+args 1 get "." default 'ROOT let
 8192 'REQ-CAP let
 
 -- ===== pure helpers =====
@@ -34,11 +34,11 @@ args 2 long {'ok (1 at) 'no (drop ".")} case 'ROOT let
  (dup len 0 gt) (
    dup 0 get must 'uc let
    uc 37 eq (
-     3 long {'ok (dup 1 at 'h1 let dup 2 at 'h2 let
+     dup len 3 ge (dup 1 get must 'h1 let dup 2 get must 'h2 let
        h1 is-hex h2 is-hex and (
          3 drop-n swap h1 hex-val 16 mul h2 hex-val plus push swap
        ) (1 drop-n swap uc push swap) if
-     ) 'no (1 drop-n swap uc push swap)} case
+     ) (1 drop-n swap uc push swap) if
    ) (1 drop-n swap uc push swap) if
  ) while
  drop) 'url-decode let
@@ -146,10 +146,8 @@ args 2 long {'ok (1 at) 'no (drop ".")} case 'ROOT let
 ('pq let pq crlf str-find {
    'no (drop "bad request: no request line" no)
    'ok ('plp let
-        pq plp take-n " " str-split 2 long {
-          'no (drop "bad request: malformed request line" no)
-          'ok ('parts let {'method parts 0 at 'path parts 1 at dup "?" str-find {'ok (take-n) 'no (drop)} case} ok)
-        } case)
+        pq plp take-n " " str-split 'parts let parts len 2 lt ("bad request: malformed request line" no) (
+          {'method parts 0 get must 'path parts 1 get must dup "?" str-find {'ok (take-n) 'no (drop)} case} ok) if)
  } case) 'parse-request let
 
 -- ===== routing =====

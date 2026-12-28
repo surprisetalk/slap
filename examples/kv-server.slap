@@ -16,8 +16,8 @@
 -- answers ERR store full. The store and its size are threaded on the stack,
 -- since a lookup of a bound dict copies it.
 
-args 1 long {'ok (0 at parse-port must) 'no (drop 4321)} case 'PORT let
-args 2 long {'ok (1 at) 'no (drop "kv.snap")} case 'SNAP let
+args 0 get {'ok (parse-port must) 'no (drop 4321)} case 'PORT let
+args 1 get "kv.snap" default 'SNAP let
 4096 'LINE-CAP let
 -- SAVE lists the store on the stack, which holds 2097152 slots (STACK_MAX in
 -- slap.c). A pair's record takes 3 slots more than its snapshot line, and past

@@ -10,8 +10,8 @@
 -- bottom row of the picture. Get either wrong and the file is still a valid
 -- TGA -- just colour-swapped or upside down.
 
-args 1 long {'ok (0 at) 'no (drop "plasma.tga")} case 'OUT let
-args 2 long {'ok (1 at 'sa let sa ok parse-int {
+args 0 get "plasma.tga" default 'OUT let
+args 1 get {'ok ('sa let sa ok parse-int {
    'ok (len 0 eq () ("plasma: expected a whole number as the size, got " sa cat fail) if)
    'no (drop drop "plasma: expected a whole number as the size, got " sa cat fail)} case) 'no (drop 64)} case 'N let
 

@@ -289,20 +289,24 @@
 
 -- Datetime (0xc0-0xca). Computed on read rather than mirrored into the device
 -- page, so it cannot be clobbered by a ROM writing there and cannot go stale
--- inside a long vector. `datetime` hands back the nine fields in port order, so
--- the six single-byte ports are a straight index; only the two shorts (year at
--- 0xc0, doty at 0xc8) need splitting.
+-- inside a long vector. Each port is a field of `datetime`'s record; the two
+-- shorts (year at 0xc0, day of the year at 0xc8) are split in two bytes.
 --
--- The list is bound before anything else is pushed: this runs with the machine
--- at TOS and `dt` is the only safe place to put it -- a bare list on the stack
+-- The record is bound before anything else is pushed: this runs with the machine
+-- at TOS and `dt` is the only safe place to put it -- a bare record on the stack
 -- would sit between the machine and every subsequent `cell`.
 ('q let datetime 'dt let
- {(q 192 eq) (dt 0 at 8 shr)
- (q 193 eq) (dt 0 at 255 band)
- (q 200 eq) (dt 7 at 8 shr)
- (q 201 eq) (dt 7 at 255 band)
- (q 202 eq) (dt 8 at)
- (dt q 193 sub get must )} if) 'dt-port let
+ {(q 192 eq) (dt 'year at 8 shr)
+ (q 193 eq) (dt 'year at 255 band)
+ (q 194 eq) (dt 'month at)
+ (q 195 eq) (dt 'day at)
+ (q 196 eq) (dt 'hour at)
+ (q 197 eq) (dt 'minute at)
+ (q 198 eq) (dt 'second at)
+ (q 199 eq) (dt 'weekday at)
+ (q 200 eq) (dt 'yearday at 8 shr)
+ (q 201 eq) (dt 'yearday at 255 band)
+ (dt 'dst at)} if) 'dt-port let
 
 ('p let p 255 band 'q let
  {(q 4 eq) (WSP-I cell)
@@ -428,7 +432,7 @@
 
 ('bs let bs len 'n let
  n 65280 gt ("uxn: expected a ROM of at most 65280 bytes, got a longer one" fail) () if
- bs 256 n 256 plus range zip swap ('ba let ba 1 at ba 0 at mwr) fold) 'load-rom let
+ bs 256 n 256 plus range zip swap ('ba let ba 'b at ba 'a at mwr) fold) 'load-rom let
 
 -- ===== demo ROM: an 8x8 blob you steer with the arrow keys =====
 --
@@ -689,12 +693,12 @@ isheadless args len 0 eq and (
   -- would fail whenever the clock happens to tick mid-test, which is a flaky
   -- test rather than a bug in the device.
   datetime 'dtn let
-  [128 192 54 0] run  ws2 dtn 0 at eq assert     -- 0xc0 year, a short
-  [128 194 22 0] run  0 wat dtn 1 at eq assert   -- 0xc2 month, 0-11
-  [128 195 22 0] run  0 wat dtn 2 at eq assert   -- 0xc3 day, 1-31
-  [128 199 22 0] run  0 wat dtn 6 at eq assert   -- 0xc7 day of week, 0=Sunday
-  [128 200 54 0] run  ws2 dtn 7 at eq assert     -- 0xc8 day of year, a short
-  [128 202 22 0] run  0 wat dtn 8 at eq assert   -- 0xca isdst
+  [128 192 54 0] run  ws2 dtn 'year at eq assert   -- 0xc0 year, a short
+  [128 194 22 0] run  0 wat dtn 'month at eq assert   -- 0xc2 month, 0-11
+  [128 195 22 0] run  0 wat dtn 'day at eq assert   -- 0xc3 day, 1-31
+  [128 199 22 0] run  0 wat dtn 'weekday at eq assert   -- 0xc7 day of week, 0=Sunday
+  [128 200 54 0] run  ws2 dtn 'yearday at eq assert   -- 0xc8 day of year, a short
+  [128 202 22 0] run  0 wat dtn 'dst at eq assert   -- 0xca isdst
   -- The three that do move are range-checked instead.
   [128 196 22 0] run  0 wat 24 lt assert                -- 0xc4 hour
   [128 197 22 0] run  0 wat 60 lt assert                -- 0xc5 minute
@@ -706,7 +710,7 @@ isheadless args len 0 eq and (
   -- Datetime is read-only. The write lands in the device page like any other,
   -- but the read still comes from the clock and ignores it.
   [128 99 128 194 23 128 194 22 0] run
-    0 wat dtn 1 at eq assert
+    0 wat dtn 'month at eq assert
     194 gd 99 eq assert                                 -- the write did land
 
   -- --- the demo ROM actually boots ---
@@ -730,7 +734,7 @@ isheadless args len 0 eq and (
 
 -- ===== the ROM =====
 
-args 1 long {'ok (0 at read must) 'no (drop DEMO-ROM)} case 'ROM let
+args 0 get {'ok (read must) 'no (drop DEMO-ROM)} case 'ROM let
 ROM load-rom
 256 2000000 run-at
 
@@ -749,7 +753,7 @@ ROM load-rom
 -- not a budget: at 2 frames screen.rom renders the reference image shifted two
 -- pixels, which looks exactly like an off-by-two in Screen/sprite.
 isheadless args len 0 gt and (
-  args 2 long {'ok (1 at 'fa let fa len 0 gt fa ('fd let fd 48 ge fd 57 le and) filter len fa len eq and
+  args 1 get {'ok ('fa let fa len 0 gt fa ('fd let fd 48 ge fd 57 le and) filter len fa len eq and
     (fa 0 ('fc let 10 mul fc 48 sub plus) fold)
     ("uxn: expected a frame count of digits as argument 2, got " fa cat fail) if) 'no (drop 60)} case 'FRAMES let
 

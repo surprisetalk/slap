@@ -23,7 +23,7 @@ STATE read {
 STATE0 'books at [] ('db-b let 'db-seen let
   db-seen db-b 'path at member ("book: " STATE cat " has two entries for " cat db-b 'path at cat ". Delete one." cat fail) () if
   db-seen db-b 'path at push) fold drop
-args 2 long {'ok (1 at) 'no (drop STATE0 'last at)} case 'BOOK let
+args 1 get STATE0 'last at default 'BOOK let
 BOOK len 0 eq ("book: no book named, and " STATE cat " names none read before. Usage: ./slap-sdl STATE.cbor [BOOK.txt]" cat fail) () if
 BOOK read {'ok () 'no ('br-err let
   args len 2 eq ("book: " br-err cat) ("book: " STATE cat " names " cat BOOK cat " as read last, relative to the directory it ran in: " cat br-err cat) if fail)} case

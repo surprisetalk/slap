@@ -5,6 +5,6 @@
 0 arg-bytes "\n" str-split pop must dup len 0 eq (drop) (push) if 'all let
 -- Pair each line with the one before it; [-1] is before the first, and no line equals it.
 all [] [-1] push all cat zip
-  (dup 0 at swap 1 at eq not) filter
-  (0 at) each
+  (dup 'a at swap 'b at eq not) filter
+  ('a at) each
 [] (cat 10 push) fold stdout-write

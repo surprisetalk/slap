@@ -22,7 +22,7 @@
 -- (machine bytes addr -- machine).  Write the bytes to memory from addr on.
 ('la let 'lbytes let
  la lbytes len plus 4096 gt ("chip8: the bytes to load pass the end of memory, address 4096" fail) () if
- (lbytes la la lbytes len plus range zip swap ('ba let ba 0 at ba 1 at put must) fold) 'mem edit) 'load-at let
+ (lbytes la la lbytes len plus range zip swap ('ba let ba 'a at ba 'b at put must) fold) 'mem edit) 'load-at let
 
 -- (machine value reg -- machine)
 ('r let 'e let (e r put must) 'v edit) 'to-v let
@@ -76,7 +76,7 @@
    (pc op bad-op)} if)
  (hi 9 eq n 0 eq and) (vx vy neq (skip) () if)
  (hi 10 eq) (nnn 'i into)
- (hi 11 eq) (dup 'v at 0 at nnn plus 'pc into)
+ (hi 11 eq) (dup 'v at 0 get must nnn plus 'pc into)
  (hi 12 eq) (256 random nn band x to-v)
  (hi 13 eq) (
    ir n plus 4096 gt ("chip8: DXYN passes the end of memory, address 4096" fail) () if
@@ -195,12 +195,12 @@ isheadless (
   blank 1600 'i into 1600 7 sm 1601 8 sm 1602 9 sm 242 101 op2! cycle
     0 rv 7 eq assert 1 rv 8 eq assert 2 rv 9 eq assert 'i at 1603 eq assert   -- FX65 load V0..Vx
 
-  blank 5 0 to-v (1 5 into) 'keys edit 224 158 op2! cycle rpc 516 eq assert drop   -- EX9E SKP, key down
+  blank 5 0 to-v (1 5 put must) 'keys edit 224 158 op2! cycle rpc 516 eq assert drop   -- EX9E SKP, key down
   blank 5 0 to-v 224 158 op2! cycle rpc 514 eq assert drop                     -- EX9E SKP, key up
   blank 5 0 to-v 224 161 op2! cycle rpc 516 eq assert drop                     -- EXA1 SKNP, key up (skip)
-  blank 5 0 to-v (1 5 into) 'keys edit 224 161 op2! cycle rpc 514 eq assert drop   -- EXA1 SKNP, key down (no skip)
+  blank 5 0 to-v (1 5 put must) 'keys edit 224 161 op2! cycle rpc 514 eq assert drop   -- EXA1 SKNP, key down (no skip)
   blank 240 10 op2! cycle rpc 512 eq assert drop                            -- FX0A blocks (no key)
-  blank (1 7 into) 'keys edit 240 10 op2! cycle 0 rv 7 eq assert rpc 514 eq assert drop  -- FX0A resolves
+  blank (1 7 put must) 'keys edit 240 10 op2! cycle 0 rv 7 eq assert rpc 514 eq assert drop  -- FX0A resolves
 
   blank (1 100 put must) 'disp edit 0 224 op2! cycle 'disp at 100 get must 0 eq assert    -- 00E0 CLS
 
@@ -225,7 +225,7 @@ isheadless (
 
   -- keypad mapping the SDL handlers rely on: '4' (52) -> CHIP-8 key 0xC; unknown key ignored
   KEYMAP-SDL 52 index-of must 3 eq assert
-  KEYMAP-C8 3 at 12 eq assert
+  KEYMAP-C8 3 get must 12 eq assert
   KEYMAP-SDL 999 index-of none eq assert
 
   -- the timers stop at 0
@@ -234,7 +234,7 @@ isheadless (
 
   -- the actual demo ROM: hold CHIP-8 key 5, run 6 cycles (wait/clear/font/x/y/draw),
   -- and confirm the '5' glyph landed at (28,14)
-  blank FONT 80 load-at DEMO-ROM 512 load-at (1 5 into) 'keys edit 6 run-n
+  blank FONT 80 load-at DEMO-ROM 512 load-at (1 5 put must) 'keys edit 6 run-n
     'disp at 14 64 mul 28 plus get must 1 eq assert
 
   "chip8-selftest-ok" print

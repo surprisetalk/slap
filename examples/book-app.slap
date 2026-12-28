@@ -55,7 +55,7 @@
    {'i 0 'out []} ('bwl let 'bwa let {'i bwa 'i at bwl 'n at plus 'out bwa 'out at {'p bq 'w bwa 'i at} push}) fold
    'out at bb 'lines at cat 'bl let {'lines bl 'p bq 'w 0}) while
  'lines at dup len pb-rows sub 0 max drop-n
- 1 long {'ok (0 at) 'no (drop pb-at)} case) 'page-back let
+ 0 get pb-at default) 'page-back let
 
 -- ===== model and keys =====
 -- A model: {'w 'h 'at 'shown}. 'at is the place on screen; 'shown holds the
@@ -98,7 +98,7 @@
 -- place-of: (state path -- place).  Where the state left the book, or its
 -- start for a book never read.
 ('po-path let 'books at ('path at po-path eq) filter
- 1 long {'ok (0 at 'po-b let {'p po-b 'p at 'w po-b 'w at}) 'no (drop {'p 0 'w 0})} case) 'place-of let
+ 0 get ('po-b let {'p po-b 'p at 'w po-b 'w at} ok) then {'p 0 'w 0} default) 'place-of let
 
 -- with-place: (state path place -- state).  The state with path read last, at place.
 ('wp-at let 'wp-path let 'wp-s let

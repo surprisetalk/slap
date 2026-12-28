@@ -3,7 +3,7 @@
 --
 --   cat examples/chip8.slap examples/chip8-sdl.slap | ./slap-sdl game.ch8
 
-args 1 long {'ok (0 at read must) 'no (drop DEMO-ROM)} case 'ROM let
+args 0 get {'ok (read must) 'no (drop DEMO-ROM)} case 'ROM let
 
 {'w 0 'h 0 'chip blank FONT 80 load-at ROM 512 load-at}
 

@@ -1994,16 +1994,16 @@ list
 -- EXPECT: 'a as names 'a var itself
 (drop) ['a var 'a as] [] effect 'f let
 
--- a name used before its type would join what the word takes to what it gives, and neither side's length would be checked
+-- a name used before its type would join what the word takes to what it gives, so a tag would be both maybe absent and present
 -- EXPECT: 'l var is used before the type that 'l as names
-'f ['l var] [int dict "leaf" int 'list tag 3 long insert "node" 'l var insert either 'l as] effect
+'f ['l var] [int dict "leaf" int 'list tag insert "node" 'l var insert either 'l as] effect
 ([1] 'leaf tag f drop) 'g let
-(dup {'leaf (2 at) 'node (drop 0)} case swap) 'f let
+(dup {'leaf (2 get must) 'node (drop 0)} case swap) 'f let
 g print
 
 -- EXPECT: 'l var is used before the type that 'l as names
-'f [['l var] [int] fn dict "leaf" int 'list tag 3 long insert "node" 'l var insert either 'l as] [int] effect
-(({'leaf (9 at) 'node (drop 0)} case) [1 2 3 4 5 6 7 8 9 10] 'leaf tag f) 'g let
+'f [['l var] [int] fn dict "leaf" int 'list tag insert "node" 'l var insert either 'l as] [int] effect
+(({'leaf (9 get must) 'node (drop 0)} case) [1 2 3 4 5 6 7 8 9 10] 'leaf tag f) 'g let
 (drop 'b let [1 2 3] 'leaf tag b apply) 'f let
 g print
 
@@ -2083,91 +2083,26 @@ g print
 -- EXPECT: calendar: 9999 12 1 falls outside the years 1900 to 9999
 9999 12 1 calendar drop
 
--- ===== A literal index needs a list proved long enough =====
+-- ===== at, into and edit take a record's key; a list has get and put =====
 
--- EXPECT: 'at' takes int 'list tag 4 long int
--- EXPECT: a list here must hold at least 4 elements, but it may hold only 3
-[10 20 30] 3 at print
+-- EXPECT: 'at' needs its key written right before it, as in `'name at`. For a list, use `xs 3 get`.
+[10 20 30] 1 at print
 
--- EXPECT: a list here must hold at least 1 element, but it may be empty. Check its length first, as in `xs 1 long must`
-args 0 at print
+-- EXPECT: For a list, use `xs value 3 put`.
+[10 20 30] 99 1 into print
 
--- EXPECT: may hold only 2
-[1 2] 9 2 into drop
+-- EXPECT: For a list, use get, then put.
+[10 20 30] (inc) 1 edit print
 
--- EXPECT: may hold only 2
-[1 2] (inc) 2 edit drop
+-- EXPECT: For keys that are data, use a dict, `d key of`.
+{'x 1} "x" at print
 
--- the shorter branch sets what an if leaves
--- EXPECT: may hold only 1
-args len ([1 2 3]) ([1]) if 2 at print
+-- zip's pairs and datetime's fields are records, so the checker proves a key
+-- EXPECT: 'c
+[1] [2] zip ('c at) each print
 
--- a loop that shortens its list cannot index it as it was at the start
--- EXPECT: a list here must hold at least 3 elements, but it may hold only 1
-[1 2 3] (dup len 0 gt) ('x let x 2 at drop [1]) while drop
-
--- EXPECT: a list here must hold at least 3 elements, but it may hold only 1
-[1 2 3] 4 ('x let x 2 at drop [1]) repeat drop
-
--- a recursive word is held to the shortest list it gives itself
--- EXPECT: a list here must hold at least 3 elements, but it may hold only 1
-('n let n 0 eq ([1 2 3]) (n 1 sub short 2 at drop [1]) if) 'short let 2 short drop
-
--- a name that shared a type with a longer list is still as short as its caller's
--- EXPECT: a list here must hold at least 3 elements, but it may hold only 1
-('x let 1 (x) ([1 2 3]) if drop x 2 at) 'f let [1] f print
-
--- EXPECT: a list here must hold at least 3 elements, but it may hold only 1
-[1 2 3] 2 ('x let 1 (x) ([1 2 3]) if drop x 2 at drop [1]) repeat drop
-
--- the 'no side of long promises nothing
--- EXPECT: it may be empty
-args 2 long {'ok (0 at) 'no (0 at)} case print
-
--- EXPECT: 'f' takes 'a copy 'list tag 2 long
-(1 at) 'f let [1] f drop
-
--- a word may ask of its list only what its signature asks
--- EXPECT: a list here must hold at least 2 elements, but it may hold only 1
-(1 at) [int 'list tag 1 long] [int] effect 'f let
-
--- a word must give the length its signature promises
--- EXPECT: a list here must hold at least 3 elements, but it may hold only 2
-([1 2]) [] [int 'list tag 3 long] effect 'f let
-
--- a body handed to a word: the word must give it the length its signature shows
--- EXPECT: a list here must hold at least 3 elements, but it may hold only 2
-('b let [1 2] b apply) [[int 'list tag 3 long] [int] fn] [int] effect 'f let
-
--- EXPECT: a list here must hold at least 4 elements, but it may hold only 3
-('b let [1 2 3] b apply) [[int 'list tag 3 long] [int] fn] [int] effect 'f let (3 at) f drop
-
--- a recursive type keeps the length its signature promises
--- EXPECT: a list here must hold at least 3 elements, but it may hold only 1
-'f [int] [dict "leaf" int 'list tag 3 long insert "node" 'l var insert either 'l as] effect
-(1 f {'leaf (2 at) 'node (drop 0)} case) 'g let
-(drop [7] 'leaf tag) 'f let
-g print
-
--- EXPECT: must hold at least 2 elements, but it may hold only 1
-'f [] [dict "leaf" int insert "kids" 'l var 'list tag 2 long insert either 'l as] effect
-(f {'leaf () 'kids (len)} case) 'g let
-([1 'leaf tag] 'kids tag) 'f let g print
-
--- EXPECT: 'at' takes an index from 0 to 2147483646, but this one is -1.
-[1 2 3] -1 at
-
--- EXPECT: for an index the program computes, use get
-[1 2 3] 1 1 plus at
-
--- EXPECT: long needs the fewest elements the list may hold written right before it
-[1 2 3] 1 1 plus long drop
-
--- EXPECT: type annotation: long takes the fewest elements the list holds, from 0 to 2147483646, not -1.
-(len) [int 'list tag -1 long] [int] effect 'f let
-
--- EXPECT: but the type before it is not a list
-(inc) [int 3 long] [int] effect 'f let
+-- EXPECT: 'hours
+datetime 'hours at print
 
 -- ===== {(test) (branch) ... (branch)} if =====
 

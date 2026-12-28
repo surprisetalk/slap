@@ -23,8 +23,8 @@ STATE read {
   'no ('se let se STATE is-missing ([] write-state []) ("feed: " se cat fail) if)
 } case 'READ let
 
-args 1 drop-n 2 chunks [] (2 long must 'fp let
-  fp 0 at 'fh let fp 1 at 'fpath let fh fpath cat 'furl let
+args 1 drop-n 2 chunks [] ('fp let
+  fp 0 get must 'fh let fp 1 get must 'fpath let fh fpath cat 'furl let
   fh fpath https-get {'ok () 'no ("feed: " furl cat ": " cat swap cat fail)} case 'fr let
   fr 'status at 200 eq not ("feed: " furl cat ": status " cat fr 'status at int-str cat fail) () if
   -- a body nothing vouched for counts only when it parses: a cut one lost its root's end tag

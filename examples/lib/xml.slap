@@ -53,9 +53,9 @@
 
 -- _x-entity: (body -- bytes ok | msg no).  body is what lies between & and ;.
 ('xb let
- xb 1 long {'ok (0 at 35 eq (
+ xb 0 get {'ok (35 eq (
    xb 1 drop-n 'xn let
-   xn 1 long {'ok (0 at 'xh let xh 120 eq xh 88 eq or) 'no (drop 0)} case
+   xn 0 get 0 default 'xh let xh 120 eq xh 88 eq or
    (xn 1 drop-n 16) (xn 10) if _x-num-entity (_x-utf8) then
  ) (
    {(xb "amp" eq) ([] 38 push ok)
@@ -339,7 +339,7 @@
 ([] ('xp let " " cat xp 'name at cat "=\"" cat xp 'value at _xe-escape-attr cat "\"" cat) fold) '_xe-render-attrs let
 
 -- _xe-name?: (string -- bool).  Does the parser read the string as one name?
-(1 long {'ok (dup 0 at _x-name-start? swap 1 drop-n swap (_x-name-char? and) fold) 'no (drop 0)} case) '_xe-name? let
+(dup 0 get {'ok (_x-name-start? swap 1 drop-n swap (_x-name-char? and) fold) 'no (drop drop 0)} case) '_xe-name? let
 
 -- _xe-open: (element -- children start-tag name).  "<name attrs", without its end.  A name the parser refuses, or a repeated attribute name, dies.
 (dup 'name at 'nm let dup 'attrs at 'ats let 'children at

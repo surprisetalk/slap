@@ -370,12 +370,13 @@ outer 15 eq assert
 [2 3 4] 1 (mul) fold 24 eq assert
 
 -- ===== zip =====
-[1 2 3] [4 5 6] zip [[1 4] [2 5] [3 6]] eq assert
-[1 2] [3] zip [[1 3]] eq assert
+[1 2 3] [4 5 6] zip [{'a 1 'b 4} {'a 2 'b 5} {'a 3 'b 6}] eq assert
+[1 2] [3] zip [{'a 1 'b 3}] eq assert
+[1 2] ["x" "yz"] zip [{'a 1 'b "x"} {'a 2 'b "yz"}] eq assert
 [] [1 2] zip [] eq assert
 
 -- ===== Complex: zip + map =====
-[1 2 3] [10 20 30] zip (dup 0 get must swap 1 get must plus) each [11 22 33] eq assert
+[1 2 3] [10 20 30] zip (dup 'a at swap 'b at plus) each [11 22 33] eq assert
 
 -- ===== Typed user function with body check =====
 (dup mul) [int] [int] effect 'square let
@@ -492,7 +493,7 @@ free
 
 -- ===== Complex: dot product via zip + fold =====
 [1 2 3] [4 5 6] zip
-  0 (dup 0 get must swap 1 get must mul plus) fold
+  0 (dup 'a at swap 'b at mul plus) fold
 32 eq assert
 
 -- ===== Complex: deep dip nesting =====
@@ -532,7 +533,7 @@ dup dup fmul 2.0 fsub fabs 0.0001 flt assert drop
 0 1 20 (swap over plus) repeat drop 6765 eq assert
 
 -- ===== Complex: zip self for pairs =====
-[1 2 3 4] dup 1 drop-n zip [[1 2] [2 3] [3 4]] eq assert
+[1 2 3 4] dup 1 drop-n zip [{'a 1 'b 2} {'a 2 'b 3} {'a 3 'b 4}] eq assert
 
 -- ===== Complex: nested closures =====
 (
@@ -1192,12 +1193,11 @@ millis 0 lt not assert
 millis millis swap sub 0 lt not assert
 
 -- ===== datetime =====
--- Nine fields: year month(0-11) day hour minute second dotw(0-6) doty(0-365) isdst.
+-- Nine fields: 'month is 0-11, 'weekday 0-6 from Sunday, 'yearday 0-365.
 datetime 'dt let
-dt len 9 eq assert
-dt 0 get must 'y let   dt 1 get must 'mo let  dt 2 get must 'da let
-dt 3 get must 'hh let  dt 4 get must 'mi let  dt 5 get must 'se let
-dt 6 get must 'dw let  dt 7 get must 'dy let  dt 8 get must 'ds let
+dt 'year at 'y let   dt 'month at 'mo let  dt 'day at 'da let
+dt 'hour at 'hh let  dt 'minute at 'mi let  dt 'second at 'se let
+dt 'weekday at 'dw let  dt 'yearday at 'dy let  dt 'dst at 'ds let
 
 y 2020 lt not assert   y 2200 lt assert
 mo 0 lt not assert     mo 12 lt assert
@@ -1227,26 +1227,23 @@ sy  sy 4 div plus  sy 100 div sub  sy 400 div plus  sak mo get must plus  da plu
 cum mo get must da plus 1 sub  mo 1 gt y leap? and (1 plus) () if
 dy eq assert
 
--- The list is a fresh value per call, not a view onto shared state: editing one
--- read must not be visible in the next.
-datetime 1234 0 put must 0 get must 1234 eq assert
-datetime 0 get must y eq assert
 
 -- ===== calendar =====
--- y m d calendar: that day's fields at midnight, in datetime's order. libc
+-- y m d calendar: that day's fields at midnight, in datetime's record. libc
 -- normalizes the date, so month 12 is January next year and day 0 is the last
 -- day of the month before.
-2026 9 23 calendar [2026 9 23 0 0 0 5 295 0] eq assert
-2026 12 1 calendar 3 take-n [2027 0 1] eq assert
-2024 2 0 calendar 3 take-n [2024 1 29] eq assert
-2100 2 0 calendar 2 get must 28 eq assert
-1970 0 0 calendar 3 take-n [1969 11 31] eq assert
-1900 0 1 calendar 6 get must 1 eq assert
-9999 11 31 calendar 6 get must 5 eq assert
+('ymd-c let [ymd-c 'year at ymd-c 'month at ymd-c 'day at]) 'ymd let
+2026 9 23 calendar {'year 2026 'month 9 'day 23 'hour 0 'minute 0 'second 0 'weekday 5 'yearday 295 'dst 0} eq assert
+2026 12 1 calendar ymd [2027 0 1] eq assert
+2024 2 0 calendar ymd [2024 1 29] eq assert
+2100 2 0 calendar 'day at 28 eq assert
+1970 0 0 calendar ymd [1969 11 31] eq assert
+1900 0 1 calendar 'weekday at 1 eq assert
+9999 11 31 calendar 'weekday at 5 eq assert
 -- today's weekday and day of the year agree with datetime's
 datetime 'cal-dt let
-cal-dt 0 get must cal-dt 1 get must cal-dt 2 get must calendar 6 drop-n 2 take-n
-cal-dt 6 drop-n 2 take-n eq assert
+cal-dt 'year at cal-dt 'month at cal-dt 'day at calendar 'cal-c let
+cal-c 'weekday at cal-dt 'weekday at eq assert cal-c 'yearday at cal-dt 'yearday at eq assert
 
 -- ===== Adversarial: str-split / str-find / int-str edge cases =====
 
@@ -1899,7 +1896,7 @@ dict "k" 1 insert dict "k" 2 insert eq not assert
 "abc" 98 index-of must 1 eq assert
 "abc" 300 index-of {'ok (drop 0) 'no (drop 1)} case assert
 "ab" pop must 98 eq assert "a" eq assert
-"ab" "xy" zip [[97 120] [98 121]] eq assert
+"ab" "xy" zip [{'a 97 'b 120} {'a 98 'b 121}] eq assert
 "abc" 'pk let pk 2 get must 99 eq assert
 [] 104 push 105 push "hi" eq assert
 {'s "x"} 's at "x" eq assert
@@ -1924,40 +1921,20 @@ dict "k" 1 insert dict "k" 2 insert eq not assert
 -- an in-place body at the top level may bind a closure after an earlier body
 ('n let (n plus)) 'adder-t let 0 (dup 3 lt) (dup adder-t 'add-t let 10 add-t apply over 10 plus eq assert 1 plus) while drop
 
--- a literal index reads, replaces and edits an element the checker proved is there
-[10 20 30] 1 at 20 eq assert
-[10 20 30] 99 1 into [10 99 30] eq assert
-[10 20 30] (inc) 0 edit [11 20 30] eq assert
-[1.5 2.5] 0 at 1.5 eq assert
-["a" "bc"] 1 at "bc" eq assert
-["a" "bc"] "xyz" 0 into ["xyz" "bc"] eq assert
-["a" "bc"] ("d" cat) 1 edit ["a" "bcd"] eq assert
-[{'k 1} {'k 2}] ((5 plus) 'k edit) 1 edit [{'k 1} {'k 7}] eq assert
-"abc" 700 1 into [97 700 99] eq assert
-2 'at-k let [1 2 3] at-k at 3 eq assert
-[4 5 6] 'at-xs let at-xs 0 at at-xs 2 at plus 10 eq assert at-xs 9 0 into drop at-xs [4 5 6] eq assert
-0 5 range 4 at 4 eq assert
-datetime 8 at drop
-"a,b" "," str-split 0 at "a" eq assert
-"" "," str-split 0 at "" eq assert
-[3 1 2] sort 2 at 3 eq assert
-[3 1 2] (2 mul) each reverse 9 push 0 0 put must 2 at 6 eq assert
--- long proves a length the program can only learn as it runs
-[1 2 3] 2 long {'ok (1 at) 'no (drop -1)} case 2 eq assert
-[1] 2 long {'ok (1 at) 'no (len)} case 1 eq assert
-[] 0 long must [] eq assert
-(0 at swap 1 at plus) [int 'list tag 2 long int 'list tag 1 long] [int] effect 'at-sum let [1 2] [3] at-sum 5 eq assert
--- a use that joins a shorter list leaves the bound one as long as it was
-[1 2 3] 'at-ys let 1 (at-ys) ([]) if len 3 eq assert at-ys 2 at 3 eq assert
+-- default reads a list with a fallback
+["a" "b"] 1 get "none" default "b" eq assert
+["a"] 1 get "none" default "none" eq assert
+"abc" 700 1 put must [97 700 99] eq assert
+["a" "bc"] "xyz" 0 put must ["xyz" "bc"] eq assert
 
 -- a read of one part leaves its record or list as it was, and an edit runs with the part gone from it
 {'a [1 2 3] 'b "s" 'c 7} dup 'a at [1 2 3] eq assert dup 'b at "s" eq assert dup 'c at 7 eq assert {'a [1 2 3] 'b "s" 'c 7} eq assert
 {'a ['x 'y] 'b 2} 5 over 'a at ['x 'y] eq assert 5 eq assert ('z push) 'a edit {'a ['x 'y 'z] 'b 2} eq assert
-{'a {'b [1 2]}} 'at-r let at-r 'a at 'b at 1 at 2 eq assert at-r (((inc) each) 'b edit) 'a edit {'a {'b [2 3]}} eq assert at-r {'a {'b [1 2]}} eq assert
+{'a {'b [1 2]}} 'at-r let at-r 'a at 'b at 1 get must 2 eq assert at-r (((inc) each) 'b edit) 'a edit {'a {'b [2 3]}} eq assert at-r {'a {'b [1 2]}} eq assert
 (dup 'a at) {'a 1} swap apply 1 eq assert drop
 -- a write to one holder of a shared list leaves the other
-[1 2 3] dup 9 0 into [9 2 3] eq assert [1 2 3] eq assert
-{'g [1 2 3]} dup (9 0 into) 'g edit 'g at [9 2 3] eq assert 'g at [1 2 3] eq assert
+[1 2 3] dup 9 0 put must [9 2 3] eq assert [1 2 3] eq assert
+{'g [1 2 3]} dup (9 0 put must) 'g edit 'g at [9 2 3] eq assert 'g at [1 2 3] eq assert
 
 -- {...} if runs the branch of the first test that holds, or the last branch
 ({(dup 0 lt) (drop "neg") (dup 0 eq) (drop "zero") (dup 9 gt) (drop "big") (drop "small")} if) 'cond-n let
