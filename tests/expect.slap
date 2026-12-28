@@ -1124,6 +1124,8 @@ dup 'lives at 3 eq assert
 -- over with records
 {'x 1}  {'y 2}  over 'x at 1 eq assert drop drop
 
+-- and, or: any int but 0 is true, and the answer is 0 or 1; 2 and 4 share no bits
+2 4 and 1 eq assert 0 4 and 0 eq assert 2 4 or 1 eq assert 0 -1 or 1 eq assert 0 0 or 0 eq assert
 -- rot with 3 different compound values
 [1] [2 3] [4 5 6] rot [1] eq assert [4 5 6] eq assert [2 3] eq assert
 

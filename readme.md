@@ -447,7 +447,7 @@ The checker holds the body to the signature for every type the signature allows:
 
 ## prelude
 
-Definitions written in slap itself, loaded at startup.
+Words every program has. Most are written in slap itself and loaded at startup (`PRELUDE` in slap.c); a few, such as `over`, `reverse`, `zip`, `tag` and `fail`, are C primitives.
 
 ### stack
 

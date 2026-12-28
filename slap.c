@@ -1214,15 +1214,15 @@ static int ty_instantiate(int t) { ty_memo_n = 0; return ty_copy(t, 0, 0, ++ty_s
    length: what comes out is at least as long as what went in. `at`, `into`, `edit` and `long` take their key or count
    from the program's text, so ty_range types them. */
 static const char *TYPES =
-    "'dup ['a var] ['a var 'a var] 'drop ['a var] [] 'swap ['a var 'b var] ['b var 'a var] 'over ['a var 'b var] ['a var 'b var 'a var] 'rot ['a var 'b var 'c var] ['b var 'c var 'a var]\n"
+    "'dup ['a var] ['a var 'a var] 'drop ['a var] [] 'swap ['a var 'b var] ['b var 'a var] 'over ['a var 'b var] ['a var 'b var 'a var]\n"
     "'plus [int int] [int] 'sub [int int] [int] 'mul [int int] [int] 'div [int int] [int]\n"
     "'fplus [float float] [float] 'fsub [float float] [float] 'fmul [float float] [float] 'fdiv [float float] [float]\n"
     "'mod [int int] [int] 'band [int int] [int] 'bor [int int] [int] 'bxor [int int] [int]\n"
-    "'shl [int int] [int] 'shr [int int] [int] 'and [int int] [int] 'or [int int] [int]\n"
+    "'shl [int int] [int] 'shr [int int] [int]\n"
     "'eq ['a var 'a var] [int] 'lt [int int] [int] 'flt [float float] [int]\n"
     "'itof [int] [float] 'ftoi [float] [int] 'float-str [float] [str] 'float-bits [float] [int] 'bits-float [int] [float] 'fsqrt [float] [float] 'ffloor [float] [float] 'fround [float] [float]\n"
     "'fexp [float] [float] 'flog [float] [float] 'fpow [float float] [float] 'fatan2 [float float] [float]\n"
-    "'print ['a var] [] 'assert [int] [] 'millis [] [int] 'datetime [] [int 'list tag 9 long] 'calendar [int int int] [int 'list tag 9 long] 'random [int] [int] 'isheadless [] [int]\n"
+    "'print ['a var] [] 'millis [] [int] 'datetime [] [int 'list tag 9 long] 'calendar [int int int] [int 'list tag 9 long] 'random [int] [int] 'isheadless [] [int]\n"
     "'apply ['s rest ['s rest] ['t rest] fn] ['t rest] 'dip ['s rest 'x var ['s rest] ['t rest] fn] ['t rest 'x var]\n"
     "'if ['s rest int ['s rest] ['t rest] fn ['s rest] ['t rest] fn] ['t rest] 'while ['a rest ['a rest] ['b rest int] fn ['b rest] ['a rest] fn] ['b rest]\n"
     "'each ['s rest 'a var 'list tag 'n long ['r sealed 'a var] ['r sealed 'b var] fn] ['s rest 'b var 'list tag 'n long] 'fold ['s rest 'a var 'list tag 'b var ['r sealed 'b var 'a var] ['r sealed 'b var] fn] ['s rest 'b var]\n"
@@ -2186,13 +2186,6 @@ static void prim_over(Frame *e) {
     stack_room(b-a,"over");
     deep_copy_values(&stack[sp],&stack[a],b-a); sp+=b-a;
 }
-/* a b c -- b c a */
-static void prim_rot(Frame *e) {
-    (void)e;
-    if(sp>=3&&stack[sp-1].tag<=VAL_XT&&stack[sp-2].tag<=VAL_XT&&stack[sp-3].tag<=VAL_XT){Value t=stack[sp-3];stack[sp-3]=stack[sp-2];stack[sp-2]=stack[sp-1];stack[sp-1]=t;return;}
-    int c=val_start(sp),b=val_start(c),a=val_start(b);
-    swap_blocks(a,b-a,sp-b);
-}
 static void prim_dip(Frame *env) {
     POP_BODY(body);
     POP_VAL(saved); eval_body(body_buf,body_s,env);
@@ -2218,7 +2211,6 @@ static void prim_mod(Frame *e){(void)e;int64_t b=pop_int(),a=pop_int();int_div_c
 #define INTOP2(nm,expr) static void prim_##nm(Frame *e){(void)e;int64_t b=pop_int(),a=pop_int();spush(val_int(expr));}
 #define SHIFT_OK(nm) (b<0||b>63?(die(#nm ": shift count %lld is outside 0-63",(long long)b),0):1)
 INTOP2(band,a&b) INTOP2(bor,a|b) INTOP2(bxor,a^b) INTOP2(shl,SHIFT_OK(shl)?(int64_t)((uint64_t)a<<b):0) INTOP2(shr,SHIFT_OK(shr)?(int64_t)((uint64_t)a>>b):0)
-INTOP2(and,(a&&b)?1:0) INTOP2(or,(a||b)?1:0)
 /* An int under a one-slot int is a whole int, because a compound ends in its header. */
 #define CMP2(nm,iop,expr) static void prim_##nm(Frame *e){(void)e; if(stack[sp-1].tag==VAL_INT&&stack[sp-2].tag==VAL_INT){ sp--; stack[sp-1]=val_int(stack[sp-1].as.i iop stack[sp].as.i); return; } int b=val_start(sp),a=val_start(b),r=(expr);deep_free_values(&stack[a],sp-a);sp=a;spush(val_int(r?1:0));}
 CMP2(eq, ==, val_equal(&stack[a],b-a,&stack[b],sp-b))
@@ -2227,7 +2219,6 @@ static void prim_print(Frame *e){(void)e;Value top=stack[sp-1];int s=val_slots(t
     if(ferror(stdout)) die("print: cannot write to stdout: %s", strerror(errno));}
 /* A failed write to stdout must not exit 0. */
 static void stdout_check(void){ if(fflush(stdout)||ferror(stdout)){ fprintf(stderr,"slap: cannot write to stdout: %s\n",strerror(errno)); _exit(1); } }
-static void prim_assert(Frame *e){(void)e;if(!pop_int())die("assertion failed: expected a nonzero int, got 0");}
 /* splitmix64 (Steele, Lea & Flood 2014): 64-bit output, where rand() stops at RAND_MAX. */
 static uint64_t rng_state;
 static uint64_t rng_next(void){ uint64_t z=(rng_state+=0x9E3779B97F4A7C15ull); z=(z^(z>>30))*0xBF58476D1CE4E5B9ull; z=(z^(z>>27))*0x94D049BB133111EBull; return z^(z>>31); }
@@ -3073,7 +3064,15 @@ static void prim_calendar(Frame *e){
     for(int i=0;i<9;i++) spush(val_int(f[i]));
     spush(val_compound(VAL_LIST,9,10)); pack_top();
 }
+/* NOTE: A primitive stays in C when slap cannot write it exactly, or only at a cost that grows with the data. `over` is
+   `(dup) dip swap`, but that moves the whole top value twice, and it slowed mp3.slap and Euler 23 and 34 by 3 to 4%.
+   `filter` as a fold would let its body reach the kept list, which its sealed stack rest forbids. `zip` and `reverse`
+   on a list of records, and `str-split`, would turn O(n) into O(n^2). Alternative: move those too. It costs that time. */
 static const char *PRELUDE =
+    "((swap) dip swap) 'rot let\n"
+    "(0 eq swap 0 eq bor 0 eq) 'and let\n"
+    "(bor 0 eq 0 eq) 'or let\n"
+    "(() (\"assertion failed: expected a nonzero int, got 0\" fail) if) 'assert let\n"
     "(swap drop) 'nip let\n"
     "(0 eq) 'not let\n"
     "(eq not) 'neq let\n"
@@ -3866,12 +3865,12 @@ static void prim_drop_n(Frame *e){(void)e;prim_slice_n(0);}
 #define M(n,f) {n,prim_##f,prim_##f##_must}
 static void register_prims(void) {
     static struct{const char*n;PrimFn f,m;} t[]={
-        R(dup,dup),R(drop,drop),R(swap,swap),R(over,over),R(rot,rot),R(dip,dip),R(apply,apply),
+        R(dup,dup),R(drop,drop),R(swap,swap),R(over,over),R(dip,dip),R(apply,apply),
         R(plus,plus),R(sub,sub),R(mul,mul),R(div,div),R(mod,mod),
         {"fplus",prim_plus,NULL},{"fsub",prim_sub,NULL},{"fmul",prim_mul,NULL},{"fdiv",prim_div,NULL},
         R(band,band),R(bor,bor),R(bxor,bxor),R(shl,shl),R(shr,shr),
-        R(eq,eq),R(lt,lt),{"flt",prim_lt,NULL},R(and,and),R(or,or),
-        R(print,print),R(assert,assert),R(random,random),
+        R(eq,eq),R(lt,lt),{"flt",prim_lt,NULL},
+        R(print,print),R(random,random),
         R(if,if),R(case,case),R(while,while),
         R(itof,itof),R(ftoi,ftoi),{"float-str",prim_float_str,NULL},{"float-bits",prim_float_bits,NULL},{"bits-float",prim_bits_float,NULL},R(fsqrt,fsqrt),
         R(ffloor,ffloor),R(fround,fround),R(fexp,fexp),R(flog,flog),R(fpow,fpow),R(fatan2,fatan2),
