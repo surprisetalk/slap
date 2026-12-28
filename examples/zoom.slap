@@ -121,24 +121,27 @@ W H plus 'P let
 -- The state at tick t holds keyframe t STEPS div need, then the rows of the
 -- next keyframe built so far, H / STEPS more each tick.
 
--- state t plot -> state: draw tick t's view. plot (state x y level -> state)
--- draws a pixel; level is 0 to 3. Keyframe k shows enlarged to the view's depth:
--- pixel i of an axis shows line round((i - mid) / grow + mid). 3 band drops a
--- guess's GUESS. The state stays on the stack: a name would copy it at each pixel.
+-- state t plot -> state: draw tick t's view. plot (state y row -> state) draws
+-- row y, a list of W levels, 0 to 3. Keyframe k shows enlarged to the view's
+-- depth: pixel i of an axis shows line round((i - mid) / grow + mid). 3 band
+-- drops a guess's GUESS. The state stays on the stack: a name would copy it at
+-- each pixel.
 ('plot let 't let
   t STEPS div need 'k let
   F t depth itof STEPS itof fdiv k itof fsub fpow 'grow let
   ('count let count 1 sub itof 0.5 fmul 'mid let
     0 count range (itof mid fsub grow fdiv mid fplus fround ftoi) each) 'pull let
-  W pull 'tx let
   H pull 'ty let
+  W pull 'tx let
   0 (dup H lt) ('y let
     ty y get must nip W mul P plus 'tbase let
     BAYER y 7 band 8 mul drop-n 8 take-n 'brow let
-    0 (dup W lt) ('x let
-      tx x get must nip tbase plus get must
+    -- stack: the row, tx, the state, x
+    [] swap tx swap 0 (dup W lt) ('x let
+      (x get must) dip swap tbase plus get must
       brow x 7 band get must nip fplus ffloor ftoi 3 band 'lv let
-      x y lv plot apply x 1 plus) while drop
+      ((lv push) dip) dip x 1 plus) while drop
+    nip swap y swap plot apply
     y 1 plus) while drop) 'draw let
 
 -- state t -> state: build tick t's slice of rows of keyframe n. A build that
@@ -156,8 +159,8 @@ W H plus 'P let
   ('cy let 'y let 'x let 'b let 'a let
     a b x y n agree (a b fplus 0.5 fmul GUESS fplus) (x cy calc) if) 'guess let
 
-  -- stack: the new rows, the state, y
-  [] swap
+  -- stack: the new rows, cols, the state, y
+  [] swap cols swap
   j H mul STEPS div (dup j 1 plus H mul STEPS div lt) ('y let
     rows y get must nip 'r let
     ys y get must nip 'cy let
@@ -169,7 +172,7 @@ W H plus 'P let
     up W mul P plus 'ubase let
     down W mul P plus 'dbase let
     0 (dup W lt) ('x let
-      cols x get must nip 'c let
+      (x get must) dip swap 'c let
       c 0 ge kept and (base c plus get must) (
         kept (
           left x get must nip 'lc let
@@ -183,9 +186,9 @@ W H plus 'P let
           (x cy calc) if
         ) if
       ) if 'v let
-      (v push) dip x 1 plus) while drop
+      ((v push) dip) dip x 1 plus) while drop
     y 1 plus) while drop
-  swap cat
+  nip swap cat
   -- The last slice completes keyframe n, which replaces keyframe k.
   j STEPS 1 sub eq (P W H mul plus drop-n xs ys cat swap cat) () if
 ) 'build let
@@ -272,12 +275,13 @@ isheadless (
   -- e -> a plot that asserts that a tick draws keyframe 1 enlarged by
   -- F^(e / STEPS), reading the state under it: pixel i of an axis shows line round((i - mid) / grow + mid).
   ('e let F e itof STEPS itof fdiv fpow 'g let
-    ('lv let 'py let 'px let
-      px itof W 1 sub itof 0.5 fmul fsub g fdiv W 1 sub itof 0.5 fmul fplus fround ftoi
-      py itof H 1 sub itof 0.5 fmul fsub g fdiv H 1 sub itof 0.5 fmul fplus fround ftoi
-      W mul plus P plus get must
-      BAYER py 7 band 8 mul px 7 band plus get must nip fplus ffloor ftoi 3 band
-      lv eq assert)) 'drawn let
+    ('row let 'py let
+      py itof H 1 sub itof 0.5 fmul fsub g fdiv H 1 sub itof 0.5 fmul fplus fround ftoi W mul P plus 'pbase let
+      0 (dup W lt) ('px let
+        px itof W 1 sub itof 0.5 fmul fsub g fdiv W 1 sub itof 0.5 fmul fplus fround ftoi pbase plus get must
+        BAYER py 7 band 8 mul px 7 band plus get must nip fplus ffloor ftoi 3 band
+        row px get must nip eq assert
+        px 1 plus) while drop)) 'drawn let
   -- Zooming in, ticks 4 and 6 draw keyframe 1 enlarged by F^0 and F^(1/2).
   m 4 0 drawn step 5 build 6 2 drawn step drop
 

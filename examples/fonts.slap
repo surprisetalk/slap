@@ -16,8 +16,9 @@
 
 -- Draw one character from raw font bytes
 (
-  'dc let 'gy let 'gx let 'ch let 'n let 'raw let
-  ch n n mul 8 mul mul 256 plus 'base let
+  'dc let 'gy let 'gx let 'ch let 'n let
+  -- the glyph's own bytes, cut once
+  ch n n mul 8 mul mul 256 plus drop-n n n mul 8 mul take-n 'glyph let
   0
   (dup n n mul lt) (
     dup 'ti let
@@ -26,7 +27,7 @@
     0
     (dup 8 lt) (
       dup 'row let
-      raw base ti 8 mul plus row plus get must nip
+      glyph ti 8 mul row plus get must nip
       tx ty row plus dc draw-byte
       1 plus
     ) while
