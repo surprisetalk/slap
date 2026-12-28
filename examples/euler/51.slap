@@ -5,93 +5,86 @@
 -- Simplification: we only replace *all* instances of a digit, not arbitrary
 -- subsets — this is sufficient to find 121313.
 --
--- Sieve 0..10^6 once; every is-prime check is one O(1) read.
+-- Sieve 0..10^6 once; every is-prime check is one O(1) read. The sieve stays
+-- on the stack under every word that reads it; a name would copy it.
 
-[0 0] 999998 (1 push) repeat box
+[0 0] 999998 (1 push) repeat
 
+2
+(dup dup mul 1000000 lt)
 (
-  2
-  (dup dup mul 1000000 lt)
+  'i let
+  i i mul
+  (dup 1000000 lt)
+  (dup (0 swap put must) dip i plus) while
+  drop
+  i 1 plus
+) while
+drop
+
+-- is-prime: (sieve n -- sieve int)
+(get must) 'is-prime let
+
+('p let 1 p (10 mul) repeat) 'pow-10 let
+
+-- family-count: (sieve n mult orig -- sieve count).  The primes in the family
+-- {base + d*mult} that have the same digit count as n (no leading zero).
+(
+  'fc-orig let 'fc-mult let 'fc-n let
+  fc-n int-str len nip 'fc-dl let
+  fc-n fc-orig fc-mult mul sub 'fc-base let
+  0 0
+  (dup 10 lt)
   (
-    'i let
-    i i mul
-    (dup 1000000 lt)
-    (dup (0 swap put must) dip i plus) while
-    drop
-    i 1 plus
+    'fc-d let 'fc-count let
+    fc-d fc-mult mul fc-base plus 'fc-m let
+    fc-m int-str len nip fc-dl eq (fc-m is-prime) (0) if
+      (fc-count 1 plus) (fc-count) if
+    fc-d 1 plus
   ) while
   drop
-) mutate
+) 'family-count let
+
+-- compute-mult-loop: (digits d i -- sum).  10^(L-1-i) for each i where digits[i]=d
+(
+  'cml-i let 'cml-d let 'cml-digs let
+  cml-i cml-digs len nip ge (0) (
+    cml-digs cml-i get must nip cml-d eq (
+      cml-digs len nip 1 sub cml-i sub pow-10
+      cml-digs cml-d cml-i 1 plus compute-mult-loop plus
+    ) (
+      cml-digs cml-d cml-i 1 plus compute-mult-loop
+    ) if
+  ) if
+) 'compute-mult-loop let
 
 (
-  'data let
-  (data swap get must nip 1 eq) 'is-prime let
+  'cm-d let 'cm-n let
+  cm-n int-str (48 sub) each cm-d 0 compute-mult-loop
+) 'compute-mult let
 
-  ('p let 1 p (10 mul) repeat) 'pow-10 let
-
-  -- family-count: n mult orig -> number of primes in family {base + d*mult}
-  -- that have the same digit count as n (no leading zero).
-  (
-    'fc-orig let 'fc-mult let 'fc-n let
-    fc-n int-str len nip 'fc-dl let
-    fc-n fc-orig fc-mult mul sub 'fc-base let
-    0 0
-    (dup 10 lt)
-    (
-      dup fc-mult mul fc-base plus
-      dup int-str len nip fc-dl eq over is-prime and
-      (drop swap 1 plus swap) (drop) if
-      1 plus
-    ) while
-    drop
-  ) 'family-count let
-
-  -- compute-mult-loop: digits d i -> sum of 10^(L-1-i) for i where digits[i]=d
-  (
-    'cml-i let 'cml-d let 'cml-digs let
-    cml-i cml-digs len nip ge (0) (
-      cml-digs cml-i get must nip cml-d eq (
-        cml-digs len nip 1 sub cml-i sub pow-10
-        cml-digs cml-d cml-i 1 plus compute-mult-loop plus
-      ) (
-        cml-digs cml-d cml-i 1 plus compute-mult-loop
-      ) if
-    ) if
-  ) 'compute-mult-loop let
-
-  (
-    'cm-d let 'cm-n let
-    cm-n int-str (48 sub) each cm-d 0 compute-mult-loop
-  ) 'compute-mult let
-
-  (
-    'td-d let 'td-p let
-    -- 8 of the 10 family members are prime, so the smallest has 0, 1 or 2 there
-    td-d 3 ge (0) (
-      td-p td-d compute-mult 'td-mult let
-      td-mult 0 gt (
-        td-p td-mult td-d family-count 8 eq
-          (1)
-          (td-p td-d 1 plus try-digit)
-        if
-      ) (
-        td-p td-d 1 plus try-digit
-      ) if
-    ) if
-  ) 'try-digit let
-
-  2 0
-  (dup 0 eq)
-  (
-    drop
-    dup is-prime (
-      dup 0 try-digit
-      (1) (1 plus 0) if
+-- try-digit: (sieve p d -- sieve int)
+(
+  'td-d let 'td-p let
+  -- 8 of the 10 family members are prime, so the smallest has 0, 1 or 2 there
+  td-d 3 ge (0) (
+    td-p td-d compute-mult 'td-mult let
+    td-mult 0 gt (
+      td-p td-mult td-d family-count 8 eq
+        (1)
+        (td-p td-d 1 plus try-digit)
+      if
     ) (
-      1 plus 0
+      td-p td-d 1 plus try-digit
     ) if
-  ) while
-  drop print
-  data
-) mutate
-free
+  ) if
+) 'try-digit let
+
+-- stack: sieve n found
+2 0
+(dup 0 eq)
+(
+  drop 'n let
+  n is-prime (n 0 try-digit) (0) if (n 1) (n 1 plus 0) if
+) while
+drop nip print

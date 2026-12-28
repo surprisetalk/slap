@@ -9,19 +9,18 @@
 -- 'notes} per channel that has an event, in channel order. 'program is the
 -- first program change, or 0 when the file sets none: the preset a channel
 -- starts on. 'notes counts the note ons with a velocity. One pass over the
--- events, which read in place: cutting the string into events copies the rest
--- of it for each one.
+-- events, which stay on the stack and read in place: a name would copy them at
+-- each read.
 -- mc-add: (acc i n -- acc).  Add n to slot i.
-('ma-n let 'ma-i let 'ma-a let ma-a ma-a ma-i get must nip ma-n plus ma-i put must) 'mc-add let
--- The acc holds 16 event counts, 16 note counts, then 16 programs: -1 until a program change (192) sets one, by adding the difference. A tempo (81) is no channel's event.
-('mc-m let mc-m 'events at 'mc-ev let
- 0 mc-ev len nip 10 div range [] 32 (0 push) repeat 16 (-1 push) repeat (
-   'mi let 'mq-a let mi 10 mul 'mb let
-   mc-ev mb 4 plus get must nip 'ms let mc-ev mb 5 plus get must nip 'mc let
-   mq-a mc ms 81 eq not mc-add
-     mc 16 plus ms 144 eq mc-ev mb 9 plus get must nip 0 gt and mc-add
-     mc 32 plus
-       mq-a mc 32 plus get must nip -1 eq ms 192 eq and mc-ev mb 8 plus get must nip mq-a mc 32 plus get must nip sub mul mc-add) fold 'mc-r let
+('ma-n let 'ma-i let ma-i get must ma-n plus ma-i put must) 'mc-add let
+-- The acc holds 16 event counts, 16 note counts, then 16 programs: -1 until a program change (192) sets one. A tempo (81) is no channel's event.
+('mc-m let [] 32 (0 push) repeat 16 (-1 push) repeat
+ mc-m 'events at len 10 div 'mc-n let
+ 0 (dup mc-n lt) ('mi let mi 10 mul 'mb let
+   mb 4 plus get must 'ms let mb 5 plus get must 'mc let mb 8 plus get must 'mp let mb 9 plus get must 'mv let
+   (mc ms 81 eq not mc-add
+    mc 16 plus ms 144 eq mv 0 gt and mc-add
+    mc 32 plus get must -1 eq ms 192 eq and (mp mc 32 plus put must) () if) dip mi 1 plus) while drop drop 'mc-r let
  0 16 range ('mc-x let mc-r mc-x get must nip 0 gt) filter
  ('mc-y let {'channel mc-y 'program mc-r mc-y 32 plus get must nip dup 0 lt (drop 0) () if 'notes mc-r mc-y 16 plus get must nip}) each) 'midi-channels let
 

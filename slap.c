@@ -48,7 +48,9 @@
 #define SYM_MAX   4096
 #define TOK_MAX   65536
 /* VAL_TUPLE and every tag from VAL_BOX on own something: deep_free_values tests that range. */
-typedef enum { VAL_INT, VAL_FLOAT, VAL_SYM, VAL_XT, VAL_TUPLE, VAL_LIST, VAL_RECORD, VAL_TAGGED, VAL_BOX, VAL_DICT, VAL_PACK } ValTag;
+/* VAL_LIT: a string literal in a body, which owns nothing: its block belongs to the program and is never freed.
+   Running it pushes a copy, so no other value holds one. */
+typedef enum { VAL_INT, VAL_FLOAT, VAL_SYM, VAL_LIT, VAL_XT, VAL_TUPLE, VAL_LIST, VAL_RECORD, VAL_TAGGED, VAL_BOX, VAL_DICT, VAL_PACK } ValTag;
 typedef struct Frame Frame;
 typedef void (*PrimFn)(Frame *env);
 typedef struct Value {
@@ -179,9 +181,6 @@ static Value speek(void) { return stack[sp - 1]; }
 #define VF_BINDS 1u
 #define VF_LIST 2u
 #define VF_REC 4u
-/* On a tuple header, or on a `{clauses} case` record built when the program is read: its run holds a
-   string literal, whose block each pushed copy counts. */
-#define VF_PACK 8u
 /* On a word in a body: `'k at` comes next. After dup, over or a bound value's name, eval_run reads the
    part in place. The words stay in the body, so a program sees no difference. A marked dup or over has no fn, so
    eval_run tests the mark only where it looks up a name. */
@@ -195,12 +194,12 @@ static Value val_xt(uint32_t s,PrimFn fn){MKVAL(VAL_XT);v.as.xt.sym=s;v.as.xt.fn
 static Value val_compound(ValTag tag,uint32_t len,uint32_t slots){MKVAL(tag);v.as.compound.len=len;v.as.compound.slots=slots;v.as.compound.env=NULL;return v;}
 /* A list of ints or floats is one slot that points to a Pack; only an empty one may be a VAL_LIST. Ints that all
    fit 0-255 may take a byte each, so a string is as large as its text; a program never sees which kind a list
-   has. Copies share the block and count it in refs, and a word that writes takes a block of its own first
-   (pack_room), so a copy costs one slot and a write to an unshared list costs one element.
-   NOTE: Share the block and copy on write. Alternative: one owner, as a dict has. It needs no count, but each lookup of a
-   bound list and each read of a record's field then copies the list. */
+   has. Each block has one owner, as a dict has, so a write is always in place.
+   NOTE: `dup` and a name copy a list, and nothing else does, so the cost of a copy shows in the source. Alternative:
+   share the block, count its holders and copy on write. A lookup is then free, but whether a `put` in a loop copies the
+   whole list depends on who else holds it, which no line of the program shows. */
 typedef enum { PK_BYTE, PK_INT, PK_FLOAT } PackKind;
-typedef struct { int len, cap, refs; PackKind kind; int64_t w[]; } Pack;
+typedef struct { int len, cap; PackKind kind; int64_t w[]; } Pack;
 #define PACK(v) ((Pack*)(v).as.box)
 #define PACK_B(p) ((unsigned char*)(p)->w)
 #define PACK_F(p) ((double*)(p)->w)
@@ -213,21 +212,19 @@ static Pack *pack_alloc(PackKind kind, int64_t cap) {
         die("a list of %lld numbers is past the limit of %lld", (long long)cap, (long long)max); }
     Pack *p = malloc(sizeof(Pack) + (size_t)(cap ? cap : 1) * (size_t)pack_size(kind));
     if (!p) die("out of memory for a list of %lld elements", (long long)cap);
-    p->len = 0; p->cap = (int)cap; p->refs = 1; p->kind = kind; return p;
+    p->len = 0; p->cap = (int)cap; p->kind = kind; return p;
 }
-static void pack_drop(Pack *p) { if (--p->refs == 0) free(p); }
-/* n elements of p from i, as a new block; the caller keeps its hold on p. */
+/* n elements of p from i, as a new block. */
 static Pack *pack_slice(const Pack *p, int i, int n, int64_t cap) {
     size_t z = (size_t)pack_size(p->kind); Pack *q = pack_alloc(p->kind, cap);
     memcpy(q->w, PACK_B(p) + (size_t)i * z, (size_t)n * z); q->len = n; return q;
 }
 static Value pack_value(Pack *p) { MKVAL(VAL_PACK); v.as.box = p; return v; }
-/* The block of the list at v, for a word to write, with room for need elements: a copy when another value shares it.
+/* The block of the list at v, with room for need elements.
    v points to it before anything else can die, so an error report never reads a block that moved. */
 static Pack *pack_room(Value *v, int64_t need) {
     Pack *p = PACK(*v); int64_t cap = need, max = PACK_MAX / pack_size(p->kind);
     if (need > p->cap) { cap = 2*(int64_t)p->cap; if (cap < 16) cap = 16; if (cap > max) cap = max; if (cap < need) cap = need; }
-    if (p->refs > 1) { Pack *q = pack_slice(p, 0, p->len, cap); p->refs--; *v = pack_value(q); return q; }
     if (need <= p->cap) return p;
     if (cap > max) pack_alloc(p->kind, cap); /* names the limit */
     Pack *q = realloc(p, sizeof(Pack) + (size_t)cap * (size_t)pack_size(p->kind)); if (!q) die("out of memory growing a list to %lld elements", (long long)cap);
@@ -241,7 +238,7 @@ static Pack *pack_put(Pack *p, int64_t i, Value v) {
         int64_t max = PACK_MAX / pack_size(PK_INT), need = i < p->len ? p->len : i + 1;
         Pack *q = pack_alloc(PK_INT, need > max ? need : p->cap > max ? max : p->cap); q->len = p->len;
         for (int k = 0; k < p->len; k++) q->w[k] = PACK_B(p)[k];
-        pack_drop(p); p = q; }
+        free(p); p = q; }
     if (p->kind == PK_BYTE) PACK_B(p)[i] = (unsigned char)v.as.i; else if (p->kind == PK_INT) p->w[i] = v.as.i; else PACK_F(p)[i] = v.as.f;
     return p;
 }
@@ -408,7 +405,7 @@ static inline __attribute__((always_inline)) void binding_release(Frame *f, Bind
     for (int i = 0; i < b->slots; i++) {
         Value *v = &b->vals[i];
         if (v->tag == VAL_TUPLE && v->as.compound.env != f) frame_drop(v->as.compound.env);
-        else if (v->tag == VAL_PACK) pack_drop(PACK(*v));
+        else if (v->tag == VAL_PACK) free(PACK(*v));
         else if (v->tag == VAL_DICT) deep_free_owned(v, 1);
     }
     b->heap = 0; b->tuples = 0; b->slots = 0;
@@ -568,7 +565,7 @@ static void val_print_node(Value *data, int slots, FILE *out) {
     case VAL_RECORD: print_elems(data,slots,2*(int)top.as.compound.len,'{','}',out); break;
     case VAL_BOX: fprintf(out, "<box>"); break;
     case VAL_DICT: fprintf(out,"<dict:%d>",((DictData*)top.as.box)->len); break;
-    case VAL_PACK: {
+    case VAL_LIT: case VAL_PACK: {
         Pack *p=PACK(top); int is_str=p->len>0&&p->kind!=PK_FLOAT;
         for(int i=0;is_str&&i<p->len;i++){ int64_t c=pack_int(p,i); if(c<32||c>126) is_str=0; }
         int most=is_str?200:print_max, shown=print_max&&p->len>most?most:p->len;
@@ -616,6 +613,7 @@ static int val_equal(Value *a, int aslots, Value *b, int bslots) {
     case VAL_INT: return atop.as.i == btop.as.i;
     case VAL_FLOAT: return atop.as.f == btop.as.f;
     case VAL_SYM: return atop.as.sym == btop.as.sym;
+    case VAL_LIT: return pack_equal(pack_value(PACK(atop)), pack_value(PACK(btop)));
     case VAL_XT: return atop.as.xt.sym == btop.as.xt.sym;
     case VAL_BOX: return atop.as.box == btop.as.box;
     case VAL_DICT: {
@@ -2186,7 +2184,7 @@ static inline void prim_pop_impl(Frame *e, int tagged) {
     if(top.tag==VAL_PACK){ Pack *p=PACK(top); int n=p->len;
         if(n==0) { if(tagged) push_none(); else die("pop: empty list"); return; }
         Value v=pack_get(p,n-1);
-        if(p->refs>1){ p->refs--; p=pack_slice(p,0,n-1,n-1); stack[sp-1]=pack_value(p); } else p->len--;
+        p->len--;
         spush(v); if(tagged) push_ok(); return; }
     int s=val_slots(top),len=(int)top.as.compound.len,base=sp-s;
     if(len==0) { if(tagged) push_none(); else die("pop: empty list"); return; }
@@ -2220,7 +2218,7 @@ static void replace_run(int old_base,int os,int vs){
 static inline void prim_put_impl(Frame *e, int tagged) {
     (void)e; int64_t idx=pop_int(); POP_VAL(v); Value top=speek();
     if(top.tag==VAL_PACK){ Pack *p=PACK(top);
-        if(idx<0||idx>=p->len){ int len=p->len; pack_drop(p); sp--; if(tagged) push_none(); else die("put: index %lld out of bounds (len %d)",(long long)idx,len); return; }
+        if(idx<0||idx>=p->len){ int len=p->len; free(p); sp--; if(tagged) push_none(); else die("put: index %lld out of bounds (len %d)",(long long)idx,len); return; }
         stack[sp-1]=pack_value(pack_put(pack_room(&stack[sp-1],p->len),idx,v_top)); if(tagged) push_ok(); return; }
     int s=val_slots(top),len=(int)top.as.compound.len,base=sp-s;
     ElemRef old=compound_elem(&stack[base],s,len,idx);
@@ -2238,14 +2236,14 @@ static void prim_concat(Frame *e) {
     Value t1=stack[b2-1];
     if(t1.tag==VAL_PACK||t2.tag==VAL_PACK){
         /* a list of numbers in slots is empty */
-        if(!list_len(t2)){ if(t2.tag==VAL_PACK) pack_drop(PACK(t2)); sp--; return; }
-        if(!list_len(t1)){ if(t1.tag==VAL_PACK) pack_drop(PACK(t1)); stack[sp-2]=t2; sp--; return; }
+        if(!list_len(t2)){ if(t2.tag==VAL_PACK) free(PACK(t2)); sp--; return; }
+        if(!list_len(t1)){ if(t1.tag==VAL_PACK) free(PACK(t1)); stack[sp-2]=t2; sp--; return; }
         Pack *b=PACK(t2); int n=list_len(t1); Pack *a=pack_room(&stack[sp-2],(int64_t)n+b->len);
         if(a->kind==b->kind){ size_t z=(size_t)pack_size(a->kind); memcpy(PACK_B(a)+(size_t)n*z,b->w,(size_t)b->len*z); a->len+=b->len; }
         else {
             if((int64_t)n+b->len>PACK_MAX/pack_size(PK_INT)) pack_alloc(PK_INT,(int64_t)n+b->len); /* names the limit */
             for(int i=0;i<b->len;i++){ a=pack_put(a,n+i,pack_get(b,i)); a->len++; } }
-        pack_drop(b); sp--; stack[sp-1]=pack_value(a); return; }
+        free(b); sp--; stack[sp-1]=pack_value(a); return; }
     memmove(&stack[b2-1],&stack[b2],(size_t)(s2-1)*sizeof(Value)); sp--;
     t2.as.compound.len+=t1.as.compound.len; t2.as.compound.slots=(uint32_t)(val_slots(t1)+s2-1); t2.loc=0;
     stack[sp-1]=t2;
@@ -2258,9 +2256,9 @@ static void prim_slice_n(int take) {
         if(n>p->len) n=p->len;
         int from=take?0:(int)n, k=take?(int)n:p->len-(int)n; size_t z=(size_t)pack_size(p->kind);
         if(k==p->len) return;
-        /* take-n copies what it keeps, so a short piece never holds a long block */
-        if(p->refs==1&&!take){ memmove(p->w,PACK_B(p)+(size_t)from*z,(size_t)k*z); p->len=k; }
-        else { stack[sp-1]=pack_value(pack_slice(p,from,k,k)); pack_drop(p); }
+        /* a piece under half of its block is copied out, so a short piece never holds a long block */
+        if(k>=p->cap/2){ memmove(p->w,PACK_B(p)+(size_t)from*z,(size_t)k*z); p->len=k; }
+        else { stack[sp-1]=pack_value(pack_slice(p,from,k,k)); free(p); }
         return; }
     int s=val_slots(top),len=(int)top.as.compound.len,base=sp-s;
     if(n<0) die("%s: count %lld is negative", label, (long long)n);
@@ -2296,8 +2294,8 @@ static void prim_zip(Frame *e){
     int la=list_len(a_top),lb=list_len(b_top),n=la<lb?la:lb,p0=sp;
     int *sa=elem_starts(a_buf,a_s,la),*sb=elem_starts(b_buf,b_s,lb);
     for(int i=0;i<n;i++){ int q=sp; spush(val_sym(S_A)); push_elem(a_top,a_buf,sa,i); spush(val_sym(S_B)); push_elem(b_top,b_buf,sb,i); spush(val_compound(VAL_RECORD,2,sp-q+1)); }
-    if(a_top.tag==VAL_PACK) pack_drop(PACK(a_top)); else if(la>n) deep_free_values(&a_buf[sa?sa[n]:n],(sa?sa[la]:la)-(sa?sa[n]:n));
-    if(b_top.tag==VAL_PACK) pack_drop(PACK(b_top)); else if(lb>n) deep_free_values(&b_buf[sb?sb[n]:n],(sb?sb[lb]:lb)-(sb?sb[n]:n));
+    if(a_top.tag==VAL_PACK) free(PACK(a_top)); else if(la>n) deep_free_values(&a_buf[sa?sa[n]:n],(sa?sa[la]:la)-(sa?sa[n]:n));
+    if(b_top.tag==VAL_PACK) free(PACK(b_top)); else if(lb>n) deep_free_values(&b_buf[sb?sb[n]:n],(sb?sb[lb]:lb)-(sb?sb[n]:n));
     spush(val_compound(VAL_LIST,n,sp-p0+1));
 }
 static void prim_range(Frame *e){(void)e;int64_t end=pop_int(),start=pop_int();
@@ -2312,7 +2310,7 @@ static void prim_each(Frame *env) {
     POP_VAL(list);
     int len=list_len(list_top),*st=elem_starts(list_buf,list_s,len),rb=sp;
     for(int i=0;i<len;i++){ push_elem(list_top,list_buf,st,i); eval_body(fn_buf,fn_s,env); }
-    if(list_top.tag==VAL_PACK) pack_drop(PACK(list_top));
+    if(list_top.tag==VAL_PACK) free(PACK(list_top));
     spush(val_compound(VAL_LIST,len,sp-rb+1)); pack_top();
 }
 static void prim_fold(Frame *env) {
@@ -2321,7 +2319,7 @@ static void prim_fold(Frame *env) {
     int len=list_len(list_top),*st=elem_starts(list_buf,list_s,len);
     SPUSH(init_buf,init_s);
     for(int i=0;i<len;i++){ push_elem(list_top,list_buf,st,i); eval_body(fn_buf,fn_s,env); }
-    if(list_top.tag==VAL_PACK) pack_drop(PACK(list_top));
+    if(list_top.tag==VAL_PACK) free(PACK(list_top));
 }
 /* The predicate takes a copy of each element; the list keeps the element when it leaves a nonzero int. */
 static void prim_filter(Frame *env) {
@@ -2353,7 +2351,7 @@ static inline void prim_indexof_impl(Frame *e, int tagged) {
     if(top.tag==VAL_PACK){ Pack *p=PACK(top); int r=-1;
         if(p->kind==PK_BYTE){ unsigned char *hit=(uint64_t)val_top.as.i<=255?memchr(PACK_B(p),(int)val_top.as.i,(size_t)p->len):NULL; if(hit) r=(int)(hit-PACK_B(p)); }
         else for(int i=0;i<p->len&&r<0;i++) if(p->kind==PK_INT?p->w[i]==val_top.as.i:PACK_F(p)[i]==val_top.as.f) r=i;
-        pack_drop(p); sp--;
+        free(p); sp--;
         if(r<0) { if(tagged) push_none(); else die("index-of: element not found"); }
         else { spush(val_int(r)); if(tagged) push_ok(); }
         return; }
@@ -2443,7 +2441,7 @@ static void deep_copy_values(Value *dst, const Value *src, int slots) {
             deep_copy_values(c->data,o->data,o->slots); dst[i].as.box=c;
         } else if(dst[i].tag==VAL_DICT){
             dst[i].as.box=dict_clone((DictData*)dst[i].as.box);
-        } else if(dst[i].tag==VAL_PACK) PACK(dst[i])->refs++;
+        } else if(dst[i].tag==VAL_PACK){ Pack *p=PACK(dst[i]); dst[i].as.box=pack_slice(p,0,p->len,p->len); }
     }
     box_walk_depth--;
 }
@@ -2454,7 +2452,7 @@ static void deep_free_owned(Value *vals, int slots) {
     for(int i=0;i<slots;i++){
         if(vals[i].tag==VAL_TUPLE) frame_drop(vals[i].as.compound.env);
         else if(vals[i].tag==VAL_DICT) dict_data_free((DictData*)vals[i].as.box);
-        else if(vals[i].tag==VAL_PACK) pack_drop(PACK(vals[i]));
+        else if(vals[i].tag==VAL_PACK) free(PACK(vals[i]));
         else if(vals[i].tag==VAL_BOX){
             BoxData *bd=(BoxData*)vals[i].as.box;
             deep_free_values(bd->data,bd->slots); free(bd->data); free(bd);
@@ -2534,19 +2532,17 @@ static DictData *dict_clone(DictData *orig) {
     }
     return c;
 }
-static unsigned char *pop_byte_list_buf(const char *who, int *out_len) {
-    /* A refused list stays whole on the stack for the report. */
+/* The bytes of the string on top, which stays whole on the stack for an error report. */
+static unsigned char *byte_list_buf(const char *who, int *out_len) {
     Value top=speek(); Pack *p=top.tag==VAL_PACK?PACK(top):NULL; int len=p?p->len:0;
     unsigned char *buf=malloc(len?(size_t)len:1); if(!buf) die("%s: out of memory for %d bytes",who,len);
     if(p&&p->kind==PK_BYTE) memcpy(buf,PACK_B(p),(size_t)len);
     else for(int i=0;i<len;i++){ int64_t c=p->w[i]; if(c<0||c>255){ free(buf); die("%s: byte %d is %lld, outside 0-255",who,i,(long long)c); } buf[i]=(unsigned char)c; }
-    if(p) pack_drop(p);
-    sp--; *out_len=len; return buf;
+    *out_len=len; return buf;
 }
+static unsigned char *pop_byte_list_buf(const char *who, int *out_len) { unsigned char *buf=byte_list_buf(who,out_len); prim_drop(NULL); return buf; }
 static void prim_fail(Frame *e) {
-    /* The text stays on the stack for the report. */
-    (void)e; if(speek().tag==VAL_PACK) PACK(speek())->refs++;
-    int n; char *msg=(char*)pop_byte_list_buf("fail",&n); sp++;
+    (void)e; int n; char *msg=(char*)byte_list_buf("fail",&n);
     if(!n) die("fail: the text is empty; expected a message");
     for(int i=0;i<n;i++) if(!msg[i]) die("fail: the text holds a NUL byte at offset %d; expected text without NUL bytes", i);
     die("%.*s", n, msg);
@@ -2642,7 +2638,7 @@ static void prof_report(void) {
 static inline __attribute__((always_inline)) void dispatch_word(uint32_t sym, Frame *env) {
     Binding *b=frame_lookup(env,sym); Value *v=b->vals; int s=b->slots;
     if(!b->word){
-        if(s==1&&sp<STACK_MAX&&(v->tag<=VAL_SYM||v->tag==VAL_PACK)){ if(v->tag==VAL_PACK) PACK(*v)->refs++; stack[sp++]=*v; return; }
+        if(s==1&&sp<STACK_MAX&&v->tag<=VAL_SYM){ stack[sp++]=*v; return; }
         if(b->heap){ stack_room(s,sym_name(sym)); deep_copy_values(&stack[sp],v,s); sp+=s; } else { SPUSH(v,s); if(b->tuples) for(int i=0;i<s;i++) if(v[i].tag==VAL_TUPLE) frame_ref(v[i].as.compound.env); } return; }
     if(LOC_FID(current_loc)!=FID_PRELUDE) user_loc=current_loc;
     eval_body(v,s,env);
@@ -2668,13 +2664,6 @@ __attribute__((noinline)) static void lit_run(Value *code, int slots, Frame *ee)
     for(int p=sp;p>base;n++) p-=val_slots(stack[p-1])+rec;
     spush(val_compound(rec?VAL_RECORD:VAL_LIST,n,sp-base+1)); stack[sp-1].loc=hdr.loc;
     if(!rec) pack_top();
-}
-/* A body's string literals belong to the body; each pushed copy counts them. Kept out of eval_run's loop. */
-__attribute__((noinline)) static void pack_ref_run(Value *v, int n) { for (int i = 0; i < n; i++) if (v[i].tag == VAL_PACK) PACK(v[i])->refs++; }
-/* A body or a clause record a primitive took is used up: the string literals its run holds go with it.
-   Its tuples' frames are not dropped here; eval_run drops the header's. */
-__attribute__((noinline)) static void staged_free_packs(Value *h) {
-    int n = val_slots(*h); for (Value *v = h - n + 1; v < h; v++) if (v->tag == VAL_PACK) pack_drop(PACK(*v));
 }
 /* Each body's element starts, made once by build_tuple. A body never changes once built, and its header's
    flags carry its index from bit 8 up, so every copy finds them; 0 means every element is one slot.
@@ -2713,7 +2702,7 @@ static void eval_run(Value *body, int slots, Frame *ee) {
             else if(__builtin_expect(prof_on,0)) prof_dispatch(ep->as.xt.sym,ee);
             else dispatch_word(ep->as.xt.sym,ee);
             /* the bodies the primitive took are used up */
-            while(staged_n>s0){ Value *h=&aux[staged[--staged_n]]; if(h->tag==VAL_TUPLE) frame_drop(h->as.compound.env); if(h->flags&VF_PACK) staged_free_packs(h); }
+            while(staged_n>s0){ Value *h=&aux[staged[--staged_n]]; if(h->tag==VAL_TUPLE) frame_drop(h->as.compound.env); }
             asp=a1;
         } else if(is_compound(ep->tag)){
             /* `{clauses} case`, `{...} if`, `(body) pthen`, `(body) dip`, `(then) (else) if` and `(pred) (body) while`
@@ -2742,8 +2731,7 @@ static void eval_run(Value *body, int slots, Frame *ee) {
             if(ep->flags&(VF_LIST|VF_REC)){ lit_run(&body[eo],es,ee); continue; }
             SPUSH(&body[eo],es);
             if(ep->tag==VAL_TUPLE){ stack[sp-1].as.compound.env=ee; frame_ref(ee); }
-            if(ep->flags&VF_PACK) pack_ref_run(&stack[sp-es],es-1);
-        } else { PACK(*ep)->refs++; spush(pack_value(PACK(*ep))); }
+        } else { Pack *p=PACK(*ep); spush(pack_value(pack_slice(p,0,p->len,p->len))); }
     }
     asp=a0; eval_depth--;
 }
@@ -2768,7 +2756,7 @@ static int inline_ok(uint32_t s, int depth) {
     if (!b->word || LOC_FID(v[n].loc) != FID_PRELUDE || (v[n].flags & VF_BINDS) || (n && v[n-1].tag == VAL_TUPLE)) return 0;
     for (int k = 0; k < n; k++) {
         if (v[k].tag <= VAL_SYM) continue;
-        if (v[k].tag == VAL_TUPLE) { if (v[k].flags & (VF_BINDS | VF_LIST | VF_REC | VF_PACK | VF_COND)) return 0; continue; }
+        if (v[k].tag == VAL_TUPLE) { if (v[k].flags & (VF_BINDS | VF_LIST | VF_REC | VF_COND)) return 0; continue; }
         if (v[k].tag != VAL_XT || v[k].as.xt.sym == S_LET) return 0;
         if (!v[k].as.xt.fn && !inline_ok(v[k].as.xt.sym, depth + 1)) return 0;
     }
@@ -2816,7 +2804,7 @@ static void build_tuple(Token *toks, int start, int end, int tc, Frame *env, int
             break;
         case TOK_STRING:
             if(tt->as.str.len==0){ spush(with_tok(val_compound(VAL_LIST,0,1),tt)); ec++; break; }
-            spush(with_tok(pack_bytes(tt->as.str.b,(size_t)tt->as.str.len),tt)); ec++; break;
+            spush(with_tok(pack_bytes(tt->as.str.b,(size_t)tt->as.str.len),tt)); stack[sp-1].tag=VAL_LIT; ec++; break;
         case TOK_LPAREN:{int nc=(j+toks[j].span),a=nc+1;
             int r=run==2||(run&&((a+1<end&&toks[a].tag==TOK_SYM&&toks[a+1].tag==TOK_WORD&&toks[a+1].as.sym==S_LET)
                 ||tok_prim(toks,a,end,prim_dip)||tok_prim(toks,a,end,prim_pthen)
@@ -2840,8 +2828,6 @@ static void build_tuple(Token *toks, int start, int end, int tc, Frame *env, int
             int lb=sp; eval(toks+j+1,bc-j-1,env,run?2:0); int ts=sp-lb,nf=0,p=sp;
             while(p>lb){p-=val_slots(stack[p-1])+1;nf++;}
             spush(with_tok(val_compound(VAL_RECORD,nf,ts+1),tt));
-            /* --profile pushes this record as a value for the case primitive, so a copy counts its strings */
-            for(int i=lb;i<sp-1;i++) if(stack[i].tag==VAL_PACK){ stack[sp-1].flags|=VF_PACK; break; }
             ec++; j=bc; break;
         }
         default: break;
@@ -2849,7 +2835,6 @@ static void build_tuple(Token *toks, int start, int end, int tc, Frame *env, int
     }
     Value hdr=val_compound(VAL_TUPLE,ec,sp-eb+1); if(ft) hdr.loc=LOC_PACK(ft->fid,ft->line,ft->col);
     if(binds) hdr.flags|=VF_BINDS;
-    for(int i=eb;i<sp;i++) if(stack[i].tag==VAL_PACK){ hdr.flags|=VF_PACK; break; }
     if(sp-eb!=ec){
         if(body_starts_n>0xFFFFFF) die("build: this process has built %d bodies, the most a tuple header's 24-bit index can name. Restart the shell, which keeps every line's bodies, or split the program.", 0xFFFFFF);
         if(body_starts_n==body_starts_cap){ int **g=realloc(body_starts,(size_t)body_starts_cap*2*sizeof *body_starts);
@@ -2865,8 +2850,6 @@ static void eval(Token *toks, int count, Frame *env, int run) {
     int base=sp; build_tuple(toks,0,count,count,env,run);
     int s=val_slots(stack[sp-1]); Value *body=xalloc((size_t)s*sizeof(Value),"the program body");
     VCPY(body,&stack[base],s); sp=base; eval_run(body,s,env);
-    /* the body lets go of its string literals */
-    for(int i=0;i<s;i++) if(body[i].tag==VAL_PACK) pack_drop(PACK(body[i]));
     free(body);
 }
 static void prim_millis(Frame *e){(void)e;struct timespec ts;clock_gettime(CLOCK_MONOTONIC,&ts);spush(val_int((int64_t)(ts.tv_sec*1000+ts.tv_nsec/1000000)));}
@@ -3303,7 +3286,7 @@ static void prim_render_midi(Frame *e) {
            it writes over it. At the limit the block holds 2 GiB, the float audio, and no copy. */
         p = malloc(sizeof(Pack) + (size_t)cap * 8);
         if (!p) die("render-midi: out of memory for %lld frames of audio", (long long)cap);
-        p->refs = 1; p->kind = PK_BYTE;
+        p->kind = PK_BYTE;
         float *pcm = (float *)p->w, peak = 0; int j = 0; int64_t at = 0;
         for (; !why[0]; at += 64) {
             if (at == cap) { char last[32]; midi_clock(last, sizeof last, end_frame);

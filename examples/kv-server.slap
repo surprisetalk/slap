@@ -77,16 +77,17 @@ args 1 get nip "kv.snap" default 'SNAP let
 
 (dict SNAP read {
    'no ('re let re SNAP is-missing (0) ("cannot read snapshot " re cat fail) if)
-   'ok ('sr let
-        sr len nip 'sn let
-        sn 0 gt (sr sn 1 sub get must nip 10 eq not) (0) if (
+   'ok (len 'sn let
+        sn 0 gt (sn 1 sub get must 10 eq not) (0) if (
           "refusing to load corrupt snapshot " SNAP cat " -- the last line has no newline" cat fail) () if
-        -- stack: store, its size, the index of the next line, its number
-        0 0 1 (over sn lt) ('ln let 'p let
-          p (dup sr swap get must nip 10 eq not) (1 plus) while 'e let
-          p e range ('i let sr i get must nip) each ln load-line
-          e 1 plus ln 1 plus) while
-        drop drop)
+        -- stack: store, its size, the text, the index of the next line, its number
+        0 swap 0 1 (over sn lt) ('ln let 'p let
+          -- stack: ... line, the text, the index of the next byte, whether the line ended
+          [] swap p 0 (dup 0 eq) (drop 'i let i get must 'c let
+            c 10 eq () ((c push) dip) if i 1 plus c 10 eq) while drop 'e let
+          swap 'line let (line ln load-line) dip
+          e ln 1 plus) while
+        drop drop drop)
  } case) 'load-snapshot let
 
 -- ===== protocol =====

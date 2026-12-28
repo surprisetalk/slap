@@ -98,20 +98,20 @@ STATE-N 11 plus 'QH-I let  STATE-N 12 plus 'QT-I let  STATE-N 13 plus 'MOVE-I le
 -- discarded.
 -- The canvas persists between frames, so only the changed rectangle is redrawn;
 -- a resize clears the canvas, so it marks the whole screen changed. Source
--- pixel x fills canvas columns [ox + x*dw/SCR-W, ox + (x+1)*dw/SCR-W). A
--- lookup of the bound machine copies nothing, so the loops can count on the stack.
+-- pixel x fills canvas columns [ox + x*dw/SCR-W, ox + (x+1)*dw/SCR-W). The
+-- machine stays on the stack: a name would copy it at each pixel.
 ( fit 'dh let 'dw let 'oy let 'ox let
   RX0-I cell 'x0 let RY0-I cell 'y0 let RX1-I cell 'x1 let RY1-I cell 'y1 let
-  'm let
   y0 (dup y1 le) ('y let
     oy y dh mul SCR-H div plus 'ya let
     oy y 1 plus dh mul SCR-H div plus ya sub 'yh let
     x0 (dup x1 le) ('x let
       y SCR-W mul x plus 'k let
-      m FG-B k plus get must nip 'fg let
-      fg 0 neq (fg) (m BG-B k plus get must nip) if 'ci let
+      FG-B k plus get must 'fg let
+      fg 0 neq (fg) (BG-B k plus get must) if 'ci let
+      SHADE-I ci plus get must 'shade let
       ox x dw mul SCR-W div plus 'xa let
       ox x 1 plus dw mul SCR-W div plus xa sub 'xw let
-      xa ya xw yh m SHADE-I ci plus get must nip fill-rect
+      xa ya xw yh shade fill-rect
       x 1 plus) while drop
-    y 1 plus) while drop) show
+    y 1 plus) while drop drop) show

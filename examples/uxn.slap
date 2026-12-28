@@ -801,16 +801,7 @@ isheadless args len nip 0 gt and (
      i 1 plus) while drop print
   "UXNDUMP" print
 
-  -- Slice both layers off the machine instead of reading it in place: `get`
-  -- needs the machine at TOS, and the row being built would sit on top of it.
-  dup dup BG-B drop-n SCR-N take-n 'BGL let
-          FG-B drop-n SCR-N take-n 'FGL let
-  0 (dup SCR-H lt) ('y let
-     [] 0 (dup SCR-W lt) ('x let
-        y SCR-W mul x plus 'k let
-        FGL k get must nip 'f let
-        f 0 neq (f) (BGL k get must nip) if 48 plus push
-        x 1 plus) while drop
-     print
-     y 1 plus) while drop
+  -- One row of text per row of pixels: the foreground, or the background where it is 0.
+  dup FG-B drop-n SCR-N take-n  over BG-B drop-n SCR-N take-n  zip
+    (dup 'a at dup 0 eq (drop 'b at) (nip) if 48 plus) each SCR-W chunks 0 (print) fold drop
 ) () if

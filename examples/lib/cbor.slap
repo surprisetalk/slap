@@ -8,8 +8,8 @@
 -- ========== Internal parser: bytes -> tagged value ==========
 -- Tagged shapes: n 'int | f 'float | s 'str (text) | bs 'bytes | 0/1 'bool | {} 'null
 --                list 'list | list-of-{'key str 'value cv} 'map
--- _cbor-parse binds the input as '_cin and every step reads it by index with `get`,
--- so no step copies or cuts the input and nothing recurses per byte.
+-- The input stays on the stack, under what each step reads from it by index, so no step copies or cuts
+-- it and nothing recurses per byte.  A name would copy it at each read.
 -- A step's state is `i ok`, or `msg no` from the first failure.
 
 -- _cfloat: (bits ebits mbits bias -- float).  A float16 (5 10 15) or float32 (8 23 127) as a float.
@@ -21,17 +21,18 @@
     (fv 0 eq (ff itof 2.0 1 fb sub fm sub itof fpow fmul) (1 fm shl ff plus itof 2.0 fv fb sub fm sub itof fpow fmul) if) if
   fs 1 eq (-1.0 fmul) () if) '_cfloat let
 
--- _cbor-parse: (bytes -- cv ok | msg no).  The helpers live inside it, so each reads the input it binds as '_cin.
-('_cin let
-  _cin len nip '_cn let
-  -- _cc: (i -- c).  The byte at i, or -1 past the end.
-  (_cin swap get nip {'ok () 'no (drop -1)} case) '_cc let
+-- _cbor-parse: (bytes -- cv ok | msg no).  in is the input.
+(len '_cn let
+  -- _cc: (in i -- in c).  The byte at i, or -1 past the end.
+  (get {'ok () 'no (drop -1)} case) '_cc let
 
-  -- _cpos: (msg i -- msg').  Appends " at byte i".  _cat: (msg i -- msg').  Also appends the byte found there.
+  -- _cpos: (msg i -- msg').  Appends " at byte i".  _cat: (in msg i -- in msg').  Also appends the byte found there.
+  -- _cbad: (in msg i -- in cv st).  The refusal at i, with a stand-in for the value.
   (int-str " at byte " swap cat cat) '_cpos let
-  ('cai let cai _cpos cai _cc 'cac let cac 0 lt () (", found byte " cat cac int-str cat) if) '_cat let
+  ('cai let 'cam let cai _cc 'cac let cam cai _cpos cac 0 lt () (", found byte " cat cac int-str cat) if) '_cat let
+  (_cat 'cbm let {} 'null tag cbm no) '_cbad let
 
-  -- _chead: (i -- major arg i' st).  The head at i.  arg is the value or length; for major 7 it is the
+  -- _chead: (in i -- in major arg i' st).  The head at i.  arg is the value or length; for major 7 it is the
   -- simple value or the raw float bits.  A float64 or a length past 2^63 reads as a negative int.
   ('chi let chi _cc 'chb let
    chb 0 lt (0 0 "cbor: unexpected end of input; expected a value" chi _cpos no) (
@@ -39,54 +40,57 @@
    cha 24 lt (chm cha chi 1 plus ok) (
    cha 28 lt (
      1 cha 24 sub shl 'chn let
-     chi chn plus _cc 0 lt (0 0 "cbor: truncated head" chi _cat no) (
-       chm chi 1 plus dup chn plus range 0 ('chk let 8 shl chk _cc bor) fold chi 1 plus chn plus ok) if
-   ) (0 0 cha 31 eq ("cbor: indefinite length is not supported") ("cbor: reserved additional information") if chi _cat no) if) if) if) '_chead let
+     chi chn plus _cc 0 lt ("cbor: truncated head" chi _cat 'che let 0 0 che no) (
+       0 chi 1 plus (dup chi chn plus le) ('chk let 'chv let chk _cc chv 8 shl bor chk 1 plus) while 'chj let 'chw let
+       chm chw chj ok) if
+   ) (cha 31 eq ("cbor: indefinite length is not supported") ("cbor: reserved additional information") if chi _cat 'che let 0 0 che no) if) if) if) '_chead let
 
-  -- _cstr: (n i -- bytes).  The n bytes at i.  The caller checks that the input holds them.
+  -- _cstr: (in n i -- in bytes).  The n bytes at i.  The caller checks that the input holds them.
   ('csi let 'csn let
-   [] csi (dup csi csn plus lt) ('csk let csk _cc push csk 1 plus) while drop) '_cstr let
+   [] swap csi (dup csi csn plus lt) ('csk let csk get must 'csc let (csc push) dip csk 1 plus) while drop swap) '_cstr let
 
-  -- _cv-at: (i depth -- cv st).  One value at i.  A list or map reads each element with _cv-at one level
+  -- _cv-at: (in i depth -- in cv st).  One value at i.  A list or map reads each element with _cv-at one level
   -- deeper; nesting past 256 is refused before it can exhaust the interpreter's recursion limit.
   -- A map entry is {'key str 'value cv}.
   ('cd let 'ci let
    ci _chead
    {'ok ('cni let 'carg let 'cm let
-      {(cm 6 eq) ({} 'null tag "cbor: tags are not supported" ci _cat no)
+      {(cm 6 eq) ("cbor: tags are not supported" ci _cbad)
       (cm 0 eq) (
-        carg 0 lt ({} 'null tag "cbor: integer past the int64 range" ci _cat no) (carg 'int tag cni ok) if)
+        carg 0 lt ("cbor: integer past the int64 range" ci _cbad) (carg 'int tag cni ok) if)
       (cm 1 eq) (
-        carg 0 lt ({} 'null tag "cbor: integer past the int64 range" ci _cat no) (-1 carg sub 'int tag cni ok) if)
+        carg 0 lt ("cbor: integer past the int64 range" ci _cbad) (-1 carg sub 'int tag cni ok) if)
       (cm 2 eq cm 3 eq or) (
-        carg 0 lt carg _cn cni sub gt or ({} 'null tag "cbor: length past the end of the input" ci _cat no) (
+        carg 0 lt carg _cn cni sub gt or ("cbor: length past the end of the input" ci _cbad) (
           cm 2 eq (carg cni _cstr 'bytes tag cni carg plus ok) (
-            carg cni _cstr 'cu let cu utf8-check
-            {'ok (drop cu 'str tag cni carg plus ok)
-             'no ('cuo let {} 'null tag "cbor: text string is not UTF-8" cni cuo plus _cat no)} case) if) if)
+            carg cni _cstr dup utf8-check
+            {'ok (drop 'str tag cni carg plus ok)
+             'no ('cuo let drop "cbor: text string is not UTF-8" cni cuo plus _cbad)} case) if) if)
       (cm 4 eq cm 5 eq or) (
         {(cd 255 gt) ({} 'null tag "cbor: nested deeper than 256" ci _cpos no)
-        (carg 0 lt carg _cn cni sub gt or) ({} 'null tag "cbor: length past the end of the input" ci _cat no)
+        (carg 0 lt carg _cn cni sub gt or) ("cbor: length past the end of the input" ci _cbad)
           (cm 4 eq) (
-            [] cni ok carg
+            -- stack: items in st n
+            [] swap cni ok carg
             (dup 0 gt) (
               1 sub 'ckk let
-              {} 'null tag (cd 1 plus _cv-at) pthen (push) dip
+              {} 'null tag (cd 1 plus _cv-at) pthen (swap (push) dip) dip
               {'ok (ok ckk) 'no (no 0)} case) while
-            drop swap 'list tag swap)
-            ([] dict cni ok carg
+            drop (swap 'list tag) dip)
+            -- stack: entries keys in st n
+            (([] dict) dip cni ok carg
             (dup 0 gt) (
               1 sub 'ckk let
               dup {'ok () 'no (drop 0)} case 'ckp let
-              ('cki let cki _cc 0 lt ("cbor: unexpected end of input; expected a value" cki _cpos no) (cki _cc 5 shr 3 eq (cki ok) ("cbor: map key is not a text string" cki _cat no) if) if) then
+              ('cki let cki _cc 'ckc let ckc 0 lt ("cbor: unexpected end of input; expected a value" cki _cpos no) (ckc 5 shr 3 eq (cki ok) ("cbor: map key is not a text string" cki _cat no) if) if) then
               -- the head above is a text string's, so a key that is no 'str failed to parse, and its 'no passes on
               "" ('cki let cki cd 1 plus _cv-at swap {'str () '_ (drop "")} case swap) pthen swap 'cks let
-              (cks of {'ok (drop 1) 'no (drop 0)} case 'cdf let cks 0 insert cdf) dip swap 'cdp let
+              ((cks of {'ok (drop 1) 'no (drop 0)} case 'cdf let cks 0 insert cdf) dip swap) dip swap 'cdp let
               ('cki let cdp ("cbor: duplicate key \"" cks cat "\"" cat ckp _cpos no) (cki ok) if) then
               {} 'null tag (cd 1 plus _cv-at) pthen swap 'cv let
-              (({'key cks 'value cv} push) dip) dip
+              ((({'key cks 'value cv} push) dip) dip) dip
               {'ok (ok ckk) 'no (no 0)} case) while
-            drop swap drop swap 'map tag swap)} if)
+            drop (nip swap 'map tag) dip)} if)
       (ci _cc 31 band 'ca let
       {(ca 20 eq) (0 'bool tag cni ok)
       (ca 21 eq) (1 'bool tag cni ok)
@@ -94,13 +98,13 @@
       (ca 25 eq) (carg 5 10 15 _cfloat 'float tag cni ok)
       (ca 26 eq) (carg 8 23 127 _cfloat 'float tag cni ok)
       (ca 27 eq) (carg bits-float 'float tag cni ok)
-        ({} 'null tag "cbor: only false, true and null are supported as simple values" ci _cat no
+        ("cbor: only false, true and null are supported as simple values" ci _cbad
       )} if)} if)
     'no ('cm2 let drop drop {} 'null tag cm2 no)} case) '_cv-at let
 
-  -- _cend: (i -- st).  No bytes may follow the value.
+  -- _cend: (in i -- in st).  No bytes may follow the value.
   ('cti let cti _cc 0 lt (0 ok) ("cbor: expected the end of input after the value" cti _cat no) if) '_cend let
-  0 0 _cv-at swap 'cv0 let (_cend) then (drop cv0 ok) then) '_cbor-parse let
+  0 0 _cv-at (swap) dip (_cend) then nip {'ok (drop ok) 'no (nip no)} case) '_cbor-parse let
 
 -- ========== Decoders ==========
 -- A decoder is a body (cv -- value ok | msg no).  A failure message starts with the path below the

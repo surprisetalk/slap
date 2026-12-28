@@ -9,16 +9,18 @@
 -- OFF holds where each glyph's runs start, 257 entries.
 "fonts/chicago12.uf2" read must ufx-decode must 'FONT let
 FONT 'widths at 'FW let
-FONT 'glyphs at flatten 'GL let
-('px-c let 'px-y let 'px-x let
- GL px-c 4 mul px-x 8 div 2 mul plus px-y 8 div plus 64 mul
+FONT 'glyphs at flatten 256 chunks 'GL let
+-- glyph-px: (x y tiles -- pixel).  A pixel of one glyph's 256.
+('px-g let 'px-y let 'px-x let
+ px-g px-x 8 div 2 mul px-y 8 div plus 64 mul
  px-y 8 mod 8 mul plus px-x 8 mod plus get must nip) 'glyph-px let
 [] [] 0 (dup 256 lt) ('fr-c let 'fr-o let
+  GL fr-c get must nip 'fr-g let
   len 'fr-n let fr-o fr-n push swap
   0 (dup 16 lt) ('fr-y let
     -- a run's start x, or -1 outside a run; column 16 ends the last run
     -1 0 (dup 17 lt) ('fr-x let 'fr-s let
-      fr-x 16 lt (fr-x fr-y fr-c glyph-px) (0) if
+      fr-x 16 lt (fr-x fr-y fr-g glyph-px) (0) if
         (fr-s 0 lt (fr-x) (fr-s) if)
         (fr-s 0 ge (fr-s push fr-y push fr-x fr-s sub push -1) (-1) if) if
       fr-x 1 plus) while drop drop

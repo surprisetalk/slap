@@ -1,49 +1,62 @@
 -- sort.slap: print the lines of a file in byte order, like LC_ALL=C sort.
 --   cat examples/lib/strings.slap examples/utils/sort.slap | ./slap FILE
 --
--- A list is a flat run of values on the stack, so moving one past another costs its length.
--- The sort therefore moves only line numbers: it reads the text and the line ends by index
--- from bound names, pushes onto one list at the top of the stack, and keeps its counters above it.
+-- The sort moves no text. It moves two ints a line, its key and where it starts, in one flat
+-- list. The text and the lists stay on the stack, read by index: a name would copy them.
 1 "FILE" arg-count
-0 arg-bytes 'in let
-in len nip 'n let
--- Where each line ends: every newline, and the end of the text when it has no final newline.
-[] 0 (dup n lt) (dup in swap get must nip 10 eq (dup (push) dip) () if 1 plus) while drop
-n 0 gt (in n 1 sub get must nip 10 eq not) (0) if (n push) () if 'ends let
-ends len nip 'lines let
-('k let k 0 eq (0) (ends k 1 sub get must nip 1 plus) if) 'start let
+0 arg-bytes len 'n let
+-- line-byte: (text i -- text c).  The byte at i, or -1 at the end of its line.
+('i let i n lt (i get must dup 10 eq (drop -1) () if) (-1) if) 'line-byte let
 -- A line's first 7 bytes as one int, with 0 past its end, so most pairs compare as two ints.
-0 lines range ('k let k start 'p let  ends k get must nip 'e let
-  0 7 range 0 ('o let 256 mul p o plus e lt (in p o plus get must nip plus) () if) fold) each 'keys let
--- Byte order: the first differing byte decides, and a prefix comes first.
-('b let 'a let
- a start 'sa let  ends a get must nip sa sub 'la let
- b start 'sb let  ends b get must nip sb sub 'lb let
- la lb min 'm let
- 0 (dup m lt (dup sa plus in swap get must nip over sb plus in swap get must nip eq) (0) if) (1 plus) while 'k let
- k m lt (in sa k plus get must nip in sb k plus get must nip lt) (la lb lt) if
-) 'bytes-lt let
-('b let 'a let  keys a get must nip 'ka let  keys b get must nip 'kb let
- ka kb eq (a b bytes-lt) (ka kb lt) if) 'line-lt let
--- Bottom-up merge sort of the line numbers: each pass merges runs of width w in src into runs of 2w.
-0 lines range 1
+('count let 'key let key 7 count sub 8 mul shl) 'pad-key let
+-- stack: lines text start key count i
+[] swap 0 0 0 0 (dup n lt) ('i let 'count let 'key let 'start let
+  i get must 'c let
+  c 10 eq
+    ((key count pad-key push start push) dip i 1 plus 0 0)
+    (start count 7 lt (key 8 shl c bor count 1 plus) (key count) if) if
+  i 1 plus) while
+drop 'count let 'key let 'start let
+-- the last line has no newline to end it
+start n lt ((key count pad-key push start push) dip) () if
+swap len 2 div 'lines let
+-- bytes-lt: (text a b -- text int).  1 when the line at a sorts before the one at b: the first
+-- differing byte decides, and a prefix comes first.
+(0 (dup 0 eq) (drop 'b let 'a let
+   a line-byte 'x let b line-byte 'y let
+   a 1 plus b 1 plus {(x y lt) (1) (y x lt x 0 lt or) (2) (0)} if) while nip nip 1 eq) 'bytes-lt let
+-- Bottom-up merge sort: each pass merges runs of w lines in src into runs of 2w in out.
+-- stack: text src w
+1
 (dup lines lt) (
-  'w let 'src let
-  [] 0
+  'w let
+  [] swap 0
+  -- stack: text out src lo
   (dup lines lt) (
     'lo let
     lo w plus lines min 'mid let  mid w plus lines min 'hi let
     lo mid
     (over mid lt over hi lt or) (
       'j let 'i let
-      j hi lt (i mid lt (src j get must nip src i get must nip line-lt) (1) if) (0) if
-      (src j get must nip push  i j 1 plus) (src i get must nip push  i 1 plus j) if
+      {(j hi ge) (0) (i mid ge) (1)
+        (i 2 mul get must 'ki let j 2 mul get must 'kj let
+         ki kj eq
+           (i 2 mul 1 plus get must 'a let j 2 mul 1 plus get must 'b let
+            ((b a bytes-lt) dip swap) dip swap)
+           (kj ki lt) if)} if 'right let
+      right (j) (i) if 2 mul 'm let
+      m get must 'mk let m 1 plus get must 'ms let
+      (mk push ms push) dip
+      right (i j 1 plus) (i 1 plus j) if
     ) while
     drop drop hi
   ) while
-  drop w 2 mul
+  drop drop w 2 mul
 ) while
 drop
-[] ('k let  ends k get must nip 'e let  k start
-  (dup e lt) ('p let in p get must nip push p 1 plus) while drop 10 push) fold
-stdout-write
+-- stack: out src text k
+swap ([] swap) dip 0 (dup lines lt) ('k let
+  (k 2 mul 1 plus get must) dip swap
+  ('p let p line-byte 'c let p c 0 ge) ('p let p get must 'c let ((c push) dip) dip p 1 plus) while drop
+  ((10 push) dip) dip k 1 plus) while
+drop drop drop stdout-write

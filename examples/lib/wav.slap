@@ -1,8 +1,8 @@
 -- wav.slap: RIFF WAVE files as the audio record play takes. Requires strings.slap.
 
 -- A WAV plays as it decodes, a chunk at a time, so the first sound waits only
--- for the header. The file's bytes travel apart from the decoder's state: a
--- lookup of a bound record copies all of it, the bytes too.
+-- for the header. The file's bytes stay on top of the stack, under what is read
+-- from them, and apart from the decoder's state: a name copies all it holds.
 -- wav-open: (bytes -- bytes res).  res is dec ok, or msg no. dec is {'rate
 --   'dp 'k 'f 'c 'n 'at}: the rate, where the data starts, the bytes in a
 --   sample, the format, the channels, the frames, and the next frame.
@@ -35,13 +35,14 @@
  d-e 1023 ge (d-x 0 lt (-32768) (32767) if) (
  1060 d-e sub 'd-sh let d-sh 52 gt (0) (d-m 4503599627370496 bor d-sh shr) if 'd-v let
  d-x 0 lt (d-v neg) (d-v) if) if) if) 'wv-f64 let
-('wb let wb len nip 'wn let
- -- wv-u: (i k -- n).  k bytes from i, little-endian; the caller checked they are there.
- ('wu-k let 'wu-i let wu-i wu-i wu-k plus range reverse 0 ('wu-j let 8 shl wb wu-j get must nip bor) fold) 'wv-u let
- (dup 4 plus range (wb swap get must nip) each) 'wv-id let
- wb
+-- wv-u: (wb i k -- wb n).  k bytes of wb from i, little-endian; the caller checked they are there.
+('wu-k let 'wu-i let 0 wu-k (dup 0 gt) (1 sub 'wu-j let 'wu-n let wu-i wu-j plus get must wu-n 8 shl bor wu-j) while drop) 'wv-u let
+-- wv-id: (wb i -- wb bytes).  The 4 bytes at i.
+('wd-i let wd-i get must 'wd-a let wd-i 1 plus get must 'wd-b let wd-i 2 plus get must 'wd-c let wd-i 3 plus get must 'wd-d let [wd-a wd-b wd-c wd-d]) 'wv-id let
+(len 'wn let
  wn 12 lt ("wav: " wn int-str cat " bytes; the RIFF header alone holds 12" cat no) (
- 0 wv-id "RIFF" eq 8 wv-id "WAVE" eq and not ("wav: not a WAV file: it starts " 0 wv-id cat " ... " cat 8 wv-id cat ", not RIFF ... WAVE" cat no) (
+ 0 wv-id 'w-riff let 8 wv-id 'w-wave let
+ w-riff "RIFF" eq w-wave "WAVE" eq and not ("wav: not a WAV file: it starts " w-riff cat " ... " cat w-wave cat ", not RIFF ... WAVE" cat no) (
  -- the chunks, as p fp fl dp dl: the next chunk, the last fmt chunk's data and
  -- length, and the data chunk's. dp is -1 until the data chunk, which ends the
  -- walk, and -2 for a bad fmt chunk, which ends it too. The walk stops where
@@ -51,26 +52,28 @@
   wc-p wc-fp wc-fl wc-dp wc-dl wc-dp -1 eq wc-p 8 plus wn le and)
  ('wk-dl let 'wk-dp let 'wk-fl let 'wk-fp let 'wk-p let
   wk-p 4 plus 4 wv-u 'wk-n let wk-p 8 plus 'wk-q let
-  wk-p wv-id "data" eq (wk-p wk-fp wk-fl wk-q wk-n) (
+  wk-p wv-id 'wk-id let
+  wk-id "data" eq (wk-p wk-fp wk-fl wk-q wk-n) (
   -- a chunk's data is padded to an even length
   wk-q wk-n plus wk-n 1 band plus 'wk-next let
-  wk-p wv-id "fmt " eq (
+  wk-id "fmt " eq (
     -- past 16 bytes, two hold the size of an extension that must fit after them
     wk-n 16 lt wk-q wk-n plus wn gt or (1) (wk-n 16 gt (wk-n 18 lt (1) (wk-q 16 plus 2 wv-u wk-n 18 sub gt) if) (0) if) if
       (wk-p wk-fp wk-fl -2 wk-p) (wk-next wk-q wk-n wk-dp wk-dl) if) (
   wk-next wk-fp wk-fl wk-dp wk-dl) if) if) while
  'w-dl let 'w-dp let 'w-fl let 'w-fp let drop
  {(w-dp -1 eq) ("wav: no data chunk" no)
- (w-dp -2 eq) (w-dl 4 plus 4 wv-u 'w-bn let "wav: the fmt chunk at byte " w-dl int-str cat
+ (w-dp -2 eq) (w-dl 4 plus 4 wv-u 'w-bn let
    {(w-bn 16 lt) (" says " w-bn int-str cat " bytes; it holds at least 16" cat)
    (w-dl 8 plus w-bn plus wn gt) (" says " w-bn int-str cat " bytes, but " cat wn w-dl 8 plus sub int-str cat " remain" cat)
    (w-bn 18 lt) (" says 17 bytes; past 16 it holds at least 18, two naming its extension's size")
-   (" says its extension holds " w-dl 24 plus 2 wv-u int-str cat " bytes, but " cat w-bn 18 sub int-str cat " remain in it" cat)} if cat no)
+   (w-dl 24 plus 2 wv-u 'w-xn let " says its extension holds " w-xn int-str cat " bytes, but " cat w-bn 18 sub int-str cat " remain in it" cat)} if 'w-why let "wav: the fmt chunk at byte " w-dl int-str cat w-why cat no)
  (w-fp 0 lt) ("wav: no fmt chunk before the data chunk" no)
  (w-fp 2 wv-u 'w-tag let w-fp 2 plus 2 wv-u 'w-c let w-fp 4 plus 4 wv-u 'w-rate let w-fp 14 plus 2 wv-u 'w-bits let
- w-tag 65534 eq w-fl 40 lt w-fl 40 lt (0) (w-fp 16 plus 2 wv-u) if 22 eq not or and
+ w-fl 18 lt (0) (w-fp 16 plus 2 wv-u) if 'w-x let
+ w-tag 65534 eq w-fl 40 lt w-x 22 eq not or and
    ("wav: a WAVE_FORMAT_EXTENSIBLE fmt chunk holds 40 bytes, 22 of them its extension, but this one holds " w-fl int-str cat
-     w-fl 18 lt ("") (", " w-fp 16 plus 2 wv-u int-str cat " of them its extension" cat) if cat no) (
+     w-fl 18 lt ("") (", " w-x int-str cat " of them its extension" cat) if cat no) (
  -- an extensible format names its own in the first two bytes of its GUID
  w-tag 65534 eq (w-fp 24 plus 2 wv-u) (w-tag) if 'w-f let
  {(w-rate 0 eq w-rate 384000 gt or) ("wav: " w-rate int-str cat " Hz; a WAV holds 1 to 384000" cat no)
@@ -86,24 +89,27 @@
  w-n 4 mul 1073741824 gt ("wav: decodes to " w-n 4 mul int-str cat " bytes of audio; a string holds 1073741824" cat no) (
  {'rate w-rate 'dp w-dp 'k w-k 'f w-f 'c w-c 'n w-n 'at 0} ok) if) if)} if) if)} if) if) if) 'wav-open let
 -- wv-take: (bytes dec k -- bytes dec chunk).  The next k frames or fewer.
-('wn-k let 'wn-d let 'wb let
- ('wu-k let 'wu-i let wu-i wu-i wu-k plus range reverse 0 ('wu-j let 8 shl wb wu-j get must nip bor) fold) 'wv-u let
+('wn-k let 'wn-d let
  wn-d 'k at 'w-k let wn-d 'f at 'w-f let wn-d 'c at 'w-c let w-c w-k mul 'w-fb let
  wn-d 'at at 'w-at let w-at wn-k plus wn-d 'n at min 'w-to let
  wn-d 'dp at w-at w-fb mul plus 'w-from let wn-d 'dp at w-to w-fb mul plus 'w-end let
- -- wv-px: (out i -- out).  The 8-bit or float sample at byte i as two bytes, low first.
+ -- wv-px: (wb i -- wb lo hi).  The 8-bit or float sample at byte i as two bytes, low first.
  ('px-i let
-  w-k 1 eq (0 push wb px-i get must nip 128 bxor push) (
-  w-k 4 eq (px-i 4 wv-u wv-f32) (px-i 8 wv-u wv-f64) if 'px-v let px-v 255 band push px-v 8 shr 255 band push) if) 'wv-px let
+  w-k 1 eq (px-i get must 128 bxor 'px-h let 0 px-h) (
+  w-k 4 eq (px-i 4 wv-u wv-f32) (px-i 8 wv-u wv-f64) if 'px-v let px-v 255 band px-v 8 shr 255 band) if) 'wv-px let
  -- the right channel's sample is w-r bytes after the left's; mono plays it twice
  w-c 2 eq (w-k) (0) if 'w-r let
- wb wn-d w-to 'at into
+ -- the chunk grows under the file's bytes
+ [] swap
  -- PCM keeps the top two bytes of each sample, w-k minus 2 bytes into it: one loop, with no test per sample
  w-f 1 eq w-k 1 gt and (
-   w-k 2 sub 'w-o let
-   [] w-from w-o plus (dup w-end lt) ('fr-j let wb fr-j get must nip push wb fr-j 1 plus get must nip push
-     wb fr-j w-r plus get must nip push wb fr-j w-r plus 1 plus get must nip push fr-j w-fb plus) while drop) (
-   [] w-from (dup w-end lt) ('fr-i let fr-i wv-px fr-i w-r plus wv-px fr-i w-fb plus) while drop) if ok) 'wv-take let
+   w-from w-k 2 sub plus (dup w-end lt) ('fr-j let
+     fr-j get must 'fr-a let fr-j 1 plus get must 'fr-b let fr-j w-r plus get must 'fr-c let fr-j w-r plus 1 plus get must 'fr-d let
+     (fr-a push fr-b push fr-c push fr-d push) dip fr-j w-fb plus) while drop) (
+   w-from (dup w-end lt) ('fr-i let
+     fr-i wv-px 'fr-h let 'fr-l let fr-i w-r plus wv-px 'fr-rh let 'fr-rl let
+     (fr-l push fr-h push fr-rl push fr-rh push) dip fr-i w-fb plus) while drop) if
+ swap wn-d w-to 'at into swap ok) 'wv-take let
 (8192 wv-take) 'wav-next let
 ('sk-f let 'sk-d let sk-d 0 sk-f max sk-d 'n at min 'at into) 'wav-seek let
 -- one chunk of every frame: each chunk copies the file once

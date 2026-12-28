@@ -3,59 +3,46 @@
 -- Answer: 748317
 --
 -- All 11 truncatable primes are < 10^6. Sieve once, then every primality
--- check (including during left/right truncation walks) is one O(1) read.
+-- check (including during left/right truncation walks) is one O(1) read. The sieve stays on
+-- the stack under every word that reads it; a name would copy it.
 
-[0 0] 999998 (1 push) repeat box
+[0 0] 999998 (1 push) repeat
 
+2
+(dup dup mul 1000000 lt)
 (
-  2
-  (dup dup mul 1000000 lt)
-  (
-    'i let
-    i i mul
-    (dup 1000000 lt)
-    (dup (0 swap put must) dip i plus) while
-    drop
-    i 1 plus
-  ) while
+  'i let
+  i i mul
+  (dup 1000000 lt)
+  (dup (0 swap put must) dip i plus) while
   drop
-) mutate
+  i 1 plus
+) while
+drop
 
+-- prime?: (sieve n -- sieve int)
+(get must) 'prime? let
+
+-- left-trunc: (sieve n -- sieve int).  Every suffix of n is prime. m is the
+-- power of ten that cuts the next suffix, or 0 after one that is not prime.
 (
-  'data let
-  (data swap get must nip 1 eq) 'prime? let
+  'n let
+  1 (dup 10 mul n le) (10 mul) while
+  (dup 1 gt)
+  ('m let n m mod prime? (m 10 div) (0) if) while
+  1 eq
+) 'left-trunc let
 
-  (
-    'ltn let
-    1 (dup 10 mul ltn le) (10 mul) while
-    1 swap
-    (dup 1 gt (over) dip and)
-    (
-      ltn over mod
-      dup 0 eq (drop (drop 0) dip) (
-        prime? not ((drop 0) dip) () if
-      ) if
-      10 div
-    ) while
-    drop
-  ) 'left-trunc let
+-- right-trunc: (sieve n -- sieve int).  Every prefix of n is prime.
+((dup 9 gt) (10 div 'q let q prime? (q) (0) if) while 0 gt) 'right-trunc let
 
-  (
-    1 swap
-    (dup 9 gt (over) dip and)
-    (10 div dup prime? not ((drop 0) dip) () if) while
-    drop
-  ) 'right-trunc let
-
-  0 0 11
-  (over 11 lt)
-  (
-    dup prime? (dup right-trunc (dup left-trunc) (0) if) (0) if (
-      dup (rot) dip plus rot rot swap inc swap
-    ) () if
-    2 plus
-  )
-  while
-  drop drop
-) lend
-swap free print
+-- stack: sieve total count n
+0 0 11
+(over 11 lt)
+(
+  'n let 'count let 'total let
+  n prime? (n right-trunc (n left-trunc) (0) if) (0) if
+    (total n plus count 1 plus) (total count) if
+  n 2 plus
+) while
+drop drop nip print
