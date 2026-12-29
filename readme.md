@@ -405,7 +405,7 @@ A body's type is its stack effect: `(1 plus)` takes an int and leaves an int, an
 
 A list takes one place on the stack at any length, so moving one costs the same for ten elements as for a million. An int or float takes 8 bytes, or one byte each while all are ints in 0-255, so a string is as large as its text. A list holds at most 1 GiB: `read` refuses a larger file.
 
-Two things copy a list: `dup` (and `over`, which dups the value below), and looking up a name. A copy is whole, with every string, list and dict in it. `get` copies the one element it reads. A body that only reads something also gets its own copy: `lend`'s of a box's contents, `filter`'s of each element, `show`'s of the model at each frame, and `of` copies the entry it finds. Everything else moves the list or writes it in place. So a name suits a small value, and a big list stays on the stack:
+Two things copy a list: `dup` (and `over`, which dups the value below), and looking up a name. A copy is whole, with every string, list and dict in it. `get` copies the one element it reads. A body that only reads something also gets its own copy: `lend`'s of a box's contents, `filter`'s of each element, `show`'s of the model at each frame, `of` copies the entry it finds, and `dict-entries` copies every entry of the dict it leaves. Everything else moves the list or writes it in place. So a name suits a small value, and a big list stays on the stack:
 
 ```slap
 -- each lookup of 'xs copies the list, so this loop copies it 1000 times

@@ -1427,35 +1427,52 @@ TSIDE-B 272 plus 'CODE-B let
 ('h let DT-I mget 'dt let 3 dt sub 'm let
  h 1 eq h 15 m mul gt h 15 m mul sub 1 sub 4 m mul mod 0 eq and or) '_rep let
 
--- The API's builtins, numbered after the core ones, each a name and a body (callee nargs -- nresults).
+-- The API's builtins, numbered after the core ones, by the order of their names: _api-p8 is (callee nargs i -- nresults).
 -- sfx and music do nothing: lua.slap has no audio.
 ('n let 'f let SP-I f mset n) '_ret0 let
 ('rv let 'f let SP-I f mset rv vpush 1) '_ret1 let
-[
-  {'name "cls" 'body ('nn let 'nf let nf nn 0 _ia 15 band _cls
-   CURX-I 0 mset CURY-I 0 mset PSX-I 0 mset CLIPX0-I 0 mset CLIPY0-I 0 mset CLIPX1-I 128 mset CLIPY1-I 128 mset nf 0 _ret0)}
-  {'name "pset" 'body ('nn let 'nf let nf nn 0 _ia 'x let nf nn 1 _ia 'y let nf nn 2 _arg _pen 'c let
-   _cam 'ky let 'kx let x kx sub _w16 y ky sub _w16 c _px nf 0 _ret0)}
-  {'name "pget" 'body ('nn let 'nf let nf nn 0 _ia 'x let nf nn 1 _ia 'y let _cam 'ky let 'kx let x kx sub _w16 'gx let y ky sub _w16 'gy let
+["cls" "pset" "pget" "rectfill" "rect" "circfill" "circ" "line" "spr" "sspr" "map" "mget" "mset" "fget" "fset"
+ "__pal" "palt" "color" "camera" "clip" "cursor" "print" "btn" "btnp" "__rnd" "srand" "sin" "cos" "atan2" "sqrt"
+ "time" "tostr" "tonum" "sub" "chr" "ord" "printh" "sfx" "music" "__num" "sget" "sset"] 'API-P8 let
+API-P8 len nip 42 eq () ("lua: API-P8 needs a name for each of its 42 branches, got " API-P8 len nip int-str cat " names" cat fail) if
+('bi let
+ {
+  (bi 8 lt) ({
+   -- cls
+   (bi 0 eq) ('nn let 'nf let nf nn 0 _ia 15 band _cls
+   CURX-I 0 mset CURY-I 0 mset PSX-I 0 mset CLIPX0-I 0 mset CLIPY0-I 0 mset CLIPX1-I 128 mset CLIPY1-I 128 mset nf 0 _ret0)
+   -- pset
+   (bi 1 eq) ('nn let 'nf let nf nn 0 _ia 'x let nf nn 1 _ia 'y let nf nn 2 _arg _pen 'c let
+   _cam 'ky let 'kx let x kx sub _w16 y ky sub _w16 c _px nf 0 _ret0)
+   -- pget
+   (bi 2 eq) ('nn let 'nf let nf nn 0 _ia 'x let nf nn 1 _ia 'y let _cam 'ky let 'kx let x kx sub _w16 'gx let y ky sub _w16 'gy let
    _clip 'k3 let 'k2 let 'k1 let 'k0 let
-   gx k0 ge gx k2 lt and gy k1 ge and gy k3 lt and (SCREEN-B gy 128 mul plus gx plus 'ga let ga mget) (0) if _inum 'r let nf r _ret1)}
-  {'name "rectfill" 'body ('nn let 'nf let nf nn 0 _ia 'x0 let nf nn 1 _ia 'y0 let nf nn 2 _ia 'x1 let nf nn 3 _ia 'y1 let
-   nf nn 4 _arg _pen 'c let x0 y0 x1 y1 c 1 _rect nf 0 _ret0)}
-  {'name "rect" 'body ('nn let 'nf let nf nn 0 _ia 'x0 let nf nn 1 _ia 'y0 let nf nn 2 _ia 'x1 let nf nn 3 _ia 'y1 let
-   nf nn 4 _arg _pen 'c let x0 y0 x1 y1 c 0 _rect nf 0 _ret0)}
-  {'name "circfill" 'body ('nn let 'nf let nf nn 0 _ia 'x let nf nn 1 _ia 'y let nf nn 2 _ia 'r let nf nn 3 _arg _pen 'c let
-   x y r c 1 _circle nf 0 _ret0)}
-  {'name "circ" 'body ('nn let 'nf let nf nn 0 _ia 'x let nf nn 1 _ia 'y let nf nn 2 _ia 'r let nf nn 3 _arg _pen 'c let
-   x y r c 0 _circle nf 0 _ret0)}
-  {'name "line" 'body ('nn let 'nf let nf nn 3 _has not ("line with fewer than 4 coordinates (polyline) is not supported" _rfail) () if
+   gx k0 ge gx k2 lt and gy k1 ge and gy k3 lt and (SCREEN-B gy 128 mul plus gx plus 'ga let ga mget) (0) if _inum 'r let nf r _ret1)
+   -- rectfill
+   (bi 3 eq) ('nn let 'nf let nf nn 0 _ia 'x0 let nf nn 1 _ia 'y0 let nf nn 2 _ia 'x1 let nf nn 3 _ia 'y1 let
+   nf nn 4 _arg _pen 'c let x0 y0 x1 y1 c 1 _rect nf 0 _ret0)
+   -- rect
+   (bi 4 eq) ('nn let 'nf let nf nn 0 _ia 'x0 let nf nn 1 _ia 'y0 let nf nn 2 _ia 'x1 let nf nn 3 _ia 'y1 let
+   nf nn 4 _arg _pen 'c let x0 y0 x1 y1 c 0 _rect nf 0 _ret0)
+   -- circfill
+   (bi 5 eq) ('nn let 'nf let nf nn 0 _ia 'x let nf nn 1 _ia 'y let nf nn 2 _ia 'r let nf nn 3 _arg _pen 'c let
+   x y r c 1 _circle nf 0 _ret0)
+   -- circ
+   (bi 6 eq) ('nn let 'nf let nf nn 0 _ia 'x let nf nn 1 _ia 'y let nf nn 2 _ia 'r let nf nn 3 _arg _pen 'c let
+   x y r c 0 _circle nf 0 _ret0)
+   -- line
+   ('nn let 'nf let nf nn 3 _has not ("line with fewer than 4 coordinates (polyline) is not supported" _rfail) () if
    nf nn 0 _ia 'x0 let nf nn 1 _ia 'y0 let nf nn 2 _ia 'x1 let nf nn 3 _ia 'y1 let nf nn 4 _arg _pen 'c let
-   x0 y0 x1 y1 c _line nf 0 _ret0)}
-  {'name "spr" 'body ('nn let 'nf let nf nn 0 _ia 'n let nf nn 1 _ia 'x let nf nn 2 _ia 'y let
+   x0 y0 x1 y1 c _line nf 0 _ret0)} if)
+  (bi 16 lt) ({
+   -- spr
+   (bi 8 eq) ('nn let 'nf let nf nn 0 _ia 'n let nf nn 1 _ia 'x let nf nn 2 _ia 'y let
    nf nn 3 _has (nf nn 3 _arg _num0 8 mul 65536 _fdiv _w16) (8) if 'w8 let
    nf nn 4 _has (nf nn 4 _arg _num0 8 mul 65536 _fdiv _w16) (8) if 'h8 let
    nf nn 5 _arg _falsy not 'fx let nf nn 6 _arg _falsy not 'fy let
-   n x y w8 h8 fx fy _spr nf 0 _ret0)}
-  {'name "sspr" 'body ('nn let 'nf let nf nn 0 _ia 'ssx let nf nn 1 _ia 'ssy let nf nn 2 _ia 'sw let nf nn 3 _ia 'sh let
+   n x y w8 h8 fx fy _spr nf 0 _ret0)
+   -- sspr
+   (bi 9 eq) ('nn let 'nf let nf nn 0 _ia 'ssx let nf nn 1 _ia 'ssy let nf nn 2 _ia 'sw let nf nn 3 _ia 'sh let
    nf nn 4 _ia 'dx0 let nf nn 5 _ia 'dy0 let
    nf nn 6 _has (nf nn 6 _ia) (sw) if 'dw0 let nf nn 7 _has (nf nn 7 _ia) (sh) if 'dh0 let
    nf nn 8 _arg _falsy not 'fx0 let nf nn 9 _arg _falsy not 'fy0 let _cam 'ky let 'kx let
@@ -1465,24 +1482,30 @@ TSIDE-B 272 plus 'CODE-B let
      0 dy sub 0 max (dup dh 128 dy sub min lt) ('j let
        0 dx sub 0 max (dup dw 128 dx sub min lt) ('i let fx (dw 1 sub i sub) (i) if 'di let fy (dh 1 sub j sub) (j) if 'dj let
          ssx sw di mul dw div plus ssy sh dj mul dh div plus _sget 'col let dx i plus dy j plus col _spx i 1 plus) while drop
-       j 1 plus) while drop) if nf 0 _ret0)}
-  {'name "map" 'body ('nn let 'nf let nf nn 0 _ia 'cx let nf nn 1 _ia 'cy let nf nn 2 _ia 'sx let nf nn 3 _ia 'sy let
+       j 1 plus) while drop) if nf 0 _ret0)
+   -- map
+   (bi 10 eq) ('nn let 'nf let nf nn 0 _ia 'cx let nf nn 1 _ia 'cy let nf nn 2 _ia 'sx let nf nn 3 _ia 'sy let
    nf nn 4 _has 'h4 let nf nn 5 _has 'h5 let nf nn 4 _ia 'cw0 let nf nn 5 _ia 'ch0 let nf nn 6 _ia 'ly let
    h4 h5 or (cw0 ch0) (-1 -1) if 'ch let 'cw let
-   cx cy sx sy cw ch ly _map nf 0 _ret0)}
-  {'name "mget" 'body ('nn let 'nf let nf nn 0 _ia 'x let nf nn 1 _ia 'y let
-   x 0 ge x 128 lt and y 0 ge and y 64 lt and (x y _mtile) (0) if _inum 'r let nf r _ret1)}
-  {'name "mset" 'body ('nn let 'nf let nf nn 0 _ia 'x let nf nn 1 _ia 'y let nf nn 2 _ia 255 band 'v let
-   x 0 ge x 128 lt and y 0 ge and y 64 lt and (x y v _mtile!) () if nf 0 _ret0)}
-  {'name "fget" 'body ('nn let 'nf let nf nn 0 _has not (nf 0 _ret0) (
+   cx cy sx sy cw ch ly _map nf 0 _ret0)
+   -- mget
+   (bi 11 eq) ('nn let 'nf let nf nn 0 _ia 'x let nf nn 1 _ia 'y let
+   x 0 ge x 128 lt and y 0 ge and y 64 lt and (x y _mtile) (0) if _inum 'r let nf r _ret1)
+   -- mset
+   (bi 12 eq) ('nn let 'nf let nf nn 0 _ia 'x let nf nn 1 _ia 'y let nf nn 2 _ia 255 band 'v let
+   x 0 ge x 128 lt and y 0 ge and y 64 lt and (x y v _mtile!) () if nf 0 _ret0)
+   -- fget
+   (bi 13 eq) ('nn let 'nf let nf nn 0 _has not (nf 0 _ret0) (
    nf nn 0 _ia 'n let n 0 ge n 256 lt and (FLAGS-B n plus 'fa let fa mget) (0) if 'bits let
-   nf nn 1 _has (nf nn 1 _ia 'f let f 0 ge f 8 lt and (bits 1 f shl band 0 eq not) (0) if (9) (1) if 'r let nf r _ret1) (bits _inum 'r2 let nf r2 _ret1) if) if)}
-  {'name "fset" 'body ('nn let 'nf let nf nn 0 _ia 'n let nf nn 1 _ia 'f let
+   nf nn 1 _has (nf nn 1 _ia 'f let f 0 ge f 8 lt and (bits 1 f shl band 0 eq not) (0) if (9) (1) if 'r let nf r _ret1) (bits _inum 'r2 let nf r2 _ret1) if) if)
+   -- fset
+   (bi 14 eq) ('nn let 'nf let nf nn 0 _ia 'n let nf nn 1 _ia 'f let
    nf nn 0 _has 'hn let nf nn 1 _has 'hf let hn hf and n 0 ge and n 256 lt and (
      FLAGS-B n plus 'fa let nf nn 2 _arg 'b let
      b 0 eq (f 255 band) (fa mget 'old let b _falsy (old 1 f 15 band shl -1 bxor band) (old 1 f 15 band shl bor) if 255 band) if 'nv let fa nv mset) () if
-   nf 0 _ret0)}
-  {'name "__pal" 'body ('nn let 'nf let nf nn 0 _has 'h0 let nf nn 1 _has 'h1 let
+   nf 0 _ret0)
+   -- __pal
+   ('nn let 'nf let nf nn 0 _has 'h0 let nf nn 1 _has 'h1 let
    h0 h1 and not (
      nf nn 0 _ia 'a0 let h0 a0 0 eq not and () (
        0 (dup 16 lt) ('i let DPAL-B i plus 'da let da i i 0 eq (16) (0) if bor mset SPAL-B i plus 'sa let sa i mset i 1 plus) while drop) if
@@ -1490,56 +1513,76 @@ TSIDE-B 272 plus 'CODE-B let
      nf nn 0 _ia 15 band 'c0 let nf nn 1 _ia 'c1 let nf nn 2 _ia 'p let
      p 2 eq ("pal's raster palette (p = 2) is not supported" _rfail) () if
      p 1 eq (SPAL-B c0 plus) (DPAL-B c0 plus) if 'pa let pa mget 'prev let
-     p 1 eq (c1 255 band) (prev 16 band c1 15 band bor) if 'nv let pa nv mset prev 15 band _inum 'r let nf r _ret1) if)}
-  {'name "palt" 'body ('nn let 'nf let nf nn 1 _has (
+     p 1 eq (c1 255 band) (prev 16 band c1 15 band bor) if 'nv let pa nv mset prev 15 band _inum 'r let nf r _ret1) if)} if)
+  (bi 24 lt) ({
+   -- palt
+   (bi 16 eq) ('nn let 'nf let nf nn 1 _has (
      nf nn 0 _ia 15 band 'c let DPAL-B c plus 'pa let pa mget 'old let nf nn 1 _arg _falsy not 't let
      pa old 15 band t (16) (0) if bor mset old 16 band 0 eq (1) (9) if 'r let nf r _ret1) (
      nf nn 0 _has 'hc let nf nn 0 _ia 'cbits let
      0 0 (dup 16 lt) ('i let 'acc let DPAL-B i plus 'pa let pa mget 'old let
        hc (cbits 1 15 i sub shl band 0 eq not) (i 0 eq) if 'tr let pa old 15 band tr (16) (0) if bor mset
-       acc old 240 band 0 eq not (1 15 i sub shl) (0) if bor i 1 plus) while drop _inum 'r let nf r _ret1) if)}
-  {'name "color" 'body ('nn let 'nf let COLOR-I mget 'prev let nf nn 0 _has (nf nn 0 _ia) (6) if 255 band 'c let COLOR-I c mset
-   prev _inum 'r let nf r _ret1)}
-  {'name "camera" 'body ('nn let 'nf let _cam 'py let 'px let nf nn 0 _ia 'x let nf nn 1 _ia 'y let CAMX-I x mset CAMY-I y mset
-   SP-I nf mset px _inum vpush py _inum vpush 2)}
-  {'name "clip" 'body ('nn let 'nf let _clip 'p3 let 'p2 let 'p1 let 'p0 let nf nn 4 _arg _falsy not 'isect let
+       acc old 240 band 0 eq not (1 15 i sub shl) (0) if bor i 1 plus) while drop _inum 'r let nf r _ret1) if)
+   -- color
+   (bi 17 eq) ('nn let 'nf let COLOR-I mget 'prev let nf nn 0 _has (nf nn 0 _ia) (6) if 255 band 'c let COLOR-I c mset
+   prev _inum 'r let nf r _ret1)
+   -- camera
+   (bi 18 eq) ('nn let 'nf let _cam 'py let 'px let nf nn 0 _ia 'x let nf nn 1 _ia 'y let CAMX-I x mset CAMY-I y mset
+   SP-I nf mset px _inum vpush py _inum vpush 2)
+   -- clip
+   (bi 19 eq) ('nn let 'nf let _clip 'p3 let 'p2 let 'p1 let 'p0 let nf nn 4 _arg _falsy not 'isect let
    isect (p0 p1 p2 p3) (0 0 128 128) if 'y2 let 'x2 let 'y1 let 'x1 let
    nf nn 3 _has (nf nn 0 _ia 'x let nf nn 1 _ia 'y let nf nn 2 _ia 'w let nf nn 3 _ia 'h let
      x1 x max x2 x w 0 max plus min y1 y max y2 y h 0 max plus min) (x1 x2 y1 y2) if
    'ny2 let 'ny1 let 'nx2 let 'nx1 let
    -- zepto8 keeps the bounds in bytes, so they wrap; here they also stay on the screen, past which drawing would land in the sprite sheet.
    CLIPX0-I nx1 255 band 128 min mset CLIPY0-I ny1 255 band 128 min mset CLIPX1-I nx2 255 band 128 min mset CLIPY1-I ny2 255 band 128 min mset
-   SP-I nf mset p0 _inum vpush p1 _inum vpush p2 _inum vpush p3 _inum vpush 4)}
-  {'name "cursor" 'body ('nn let 'nf let CURX-I mget 'ox let CURY-I mget 'oy let COLOR-I mget 'oc let
+   SP-I nf mset p0 _inum vpush p1 _inum vpush p2 _inum vpush p3 _inum vpush 4)
+   -- cursor
+   (bi 20 eq) ('nn let 'nf let CURX-I mget 'ox let CURY-I mget 'oy let COLOR-I mget 'oc let
    nf nn 0 _ia 255 band 'x let nf nn 1 _ia 255 band 'y let CURX-I x mset CURY-I y mset PSX-I x mset
    nf nn 2 _has (nf nn 2 _ia 255 band 'c let COLOR-I c mset) () if
-   SP-I nf mset ox _inum vpush oy _inum vpush oc _inum vpush 3)}
-  {'name "print" 'body ('nn let 'nf let nn 0 eq (nf 0 _ret0) (
+   SP-I nf mset ox _inum vpush oy _inum vpush oc _inum vpush 3)
+   -- print
+   (bi 21 eq) ('nn let 'nf let nn 0 eq (nf 0 _ret0) (
    nf nn 0 _arg _p8str 'pb let nf nn 2 _has 'co let
    co (nf nn 1 _ia 'x1 let nf nn 2 _ia 'y1 let nf nn 3 _arg 'c1 let x1 y1 c1) (CURX-I mget 'kx0 let CURY-I mget 'ky0 let nf nn 1 _arg 'c2 let kx0 ky0 c2) if
-   'cv let 'y let 'x let cv _pen 'c let pb x y c co _print _inum 'r let nf r _ret1) if)}
-  {'name "btn" 'body ('nn let 'nf let nf nn 0 _has (
+   'cv let 'y let 'x let cv _pen 'c let pb x y c co _print _inum 'r let nf r _ret1) if)
+   -- btn
+   (bi 22 eq) ('nn let 'nf let nf nn 0 _has (
      nf nn 0 _ia 'b let nf nn 1 _ia 'p let b 0 ge b 8 lt and p 0 eq and (b _sbtn 0 gt) (0) if (9) (1) if 'r let nf r _ret1) (
-     0 0 (dup 8 lt) ('i let 'acc let i _sbtn 0 gt (acc 1 i shl bor) (acc) if i 1 plus) while drop _inum 'r2 let nf r2 _ret1) if)}
-  {'name "btnp" 'body ('nn let 'nf let nf nn 0 _has (
+     0 0 (dup 8 lt) ('i let 'acc let i _sbtn 0 gt (acc 1 i shl bor) (acc) if i 1 plus) while drop _inum 'r2 let nf r2 _ret1) if)
+   -- btnp
+   ('nn let 'nf let nf nn 0 _has (
      nf nn 0 _ia 'b let nf nn 1 _ia 'p let b 0 ge b 8 lt and p 0 eq and (b _sbtn _rep) (0) if (9) (1) if 'r let nf r _ret1) (
-     0 0 (dup 8 lt) ('i let 'acc let i _sbtn _rep (acc 1 i shl bor) (acc) if i 1 plus) while drop _inum 'r2 let nf r2 _ret1) if)}
-  {'name "__rnd" 'body ('nn let 'nf let nf nn 0 _has 'hr let nf nn 0 _arg _num0 'rb let
+     0 0 (dup 8 lt) ('i let 'acc let i _sbtn _rep (acc 1 i shl bor) (acc) if i 1 plus) while drop _inum 'r2 let nf r2 _ret1) if)} if)
+  (bi 32 lt) ({
+   -- __rnd
+   (bi 24 eq) ('nn let 'nf let nf nn 0 _has 'hr let nf nn 0 _arg _num0 'rb let
    hr rb 0 eq and (0) (_prng RNGA-I mget 'a let hr (rb 4294967295 band) (65536) if 'rrange let rrange 0 gt (a rrange mod) (0) if) if
-   _wrap _num 'r let nf r _ret1)}
-  {'name "srand" 'body ('nn let 'nf let nf nn 0 _arg _srand nf 0 _ret0)}
-  {'name "sin" 'body ('nn let 'nf let nf nn 0 _arg _num0 _sin _wrap _num 'r let nf r _ret1)}
-  {'name "cos" 'body ('nn let 'nf let nf nn 0 _arg _num0 16384 sub _sin _wrap _num 'r let nf r _ret1)}
-  {'name "atan2" 'body ('nn let 'nf let nf nn 0 _arg _num0 'ax0 let nf nn 1 _arg _num0 'ay0 let ax0 ay0 _atan2 _num 'r let nf r _ret1)}
-  {'name "sqrt" 'body ('nn let 'nf let nf nn 0 _arg _num0 _sqrt _wrap _num 'r let nf r _ret1)}
-  {'name "time" 'body ('nn let 'nf let TICK-I mget 65536 mul 60 div _wrap _num 'r let nf r _ret1)}
-  {'name "tostr" 'body ('nn let 'nf let nn 0 eq ("") (nf nn 0 _arg 'v let nf nn 1 _arg 'fl let
+   _wrap _num 'r let nf r _ret1)
+   -- srand
+   (bi 25 eq) ('nn let 'nf let nf nn 0 _arg _srand nf 0 _ret0)
+   -- sin
+   (bi 26 eq) ('nn let 'nf let nf nn 0 _arg _num0 _sin _wrap _num 'r let nf r _ret1)
+   -- cos
+   (bi 27 eq) ('nn let 'nf let nf nn 0 _arg _num0 16384 sub _sin _wrap _num 'r let nf r _ret1)
+   -- atan2
+   (bi 28 eq) ('nn let 'nf let nf nn 0 _arg _num0 'ax0 let nf nn 1 _arg _num0 'ay0 let ax0 ay0 _atan2 _num 'r let nf r _ret1)
+   -- sqrt
+   (bi 29 eq) ('nn let 'nf let nf nn 0 _arg _num0 _sqrt _wrap _num 'r let nf r _ret1)
+   -- time
+   (bi 30 eq) ('nn let 'nf let TICK-I mget 65536 mul 60 div _wrap _num 'r let nf r _ret1)
+   -- tostr
+   ('nn let 'nf let nn 0 eq ("") (nf nn 0 _arg 'v let nf nn 1 _arg 'fl let
      fl 1 eq fl 0 eq or (0) (fl 9 eq (1) (fl _int0) if) if 'flags let
      v _isnum flags 0 gt and (v _raw 4294967295 band 'b let
        flags 3 band 3 eq ("0x" b 16 shr _hex4 cat b 65535 band _hex4 cat) (
        flags 2 band 2 eq (b _wrap int-str) (
-         "0x" b 16 shr _hex4 cat "." cat b 65535 band _hex4 cat) if) if) (v _p8str) if) if _snew 'r let nf r _ret1)}
-  {'name "tonum" 'body ('nn let 'nf let nf nn 0 _arg 'v let nf nn 1 _ia 'fl let
+         "0x" b 16 shr _hex4 cat "." cat b 65535 band _hex4 cat) if) if) (v _p8str) if) if _snew 'r let nf r _ret1)} if)
+  (bi 40 lt) ({
+   -- tonum
+   (bi 32 eq) ('nn let 'nf let nf nn 0 _arg 'v let nf nn 1 _ia 'fl let
    {(v _isnum) (nf v _ret1) (v 7 band 1 eq) (v 9 eq (65536) (0) if _num 'r let nf r _ret1)
    (v _isstr) (
      v _sbytes 'tb let
@@ -1547,27 +1590,37 @@ TSIDE-B 272 plus 'CODE-B let
      -- 2 then keeps the top 16 bits: the result is that integer.
      fl 3 band 0 eq (tb _tonum 'tok let 'tn let tok (tn _num 'r let nf r _ret1) (nf 0 _ret0) if) (
        fl 1 band 0 eq not (tb 8 take-n 0 ('c let 16 mul c _hexv 0 max plus) fold) (tb _strtol10) if 4294967295 band
-       fl 2 band 0 eq not (16 shr) () if 65536 mul _wrap _num 'r2 let nf r2 _ret1) if) (nf 0 _ret0)} if)}
-  {'name "sub" 'body ('nn let 'nf let nf nn 0 _arg 'sv let
+       fl 2 band 0 eq not (16 shr) () if 65536 mul _wrap _num 'r2 let nf r2 _ret1) if) (nf 0 _ret0)} if)
+   -- sub
+   (bi 33 eq) ('nn let 'nf let nf nn 0 _arg 'sv let
    sv _isstr sv _isnum or not ("bad argument #1 to 'sub' (string expected, got " sv _tname cat ")" cat _rfail) () if
    sv _p8str 'sb let sb len nip 'sl let nf nn 1 _has (nf nn 1 _ia) (1) if 'i0 let nf nn 2 _has (nf nn 2 _ia) (-1) if 'j0 let
    i0 0 lt (sl i0 plus 1 plus 1 max) (i0 0 eq (1) (i0) if) if 'i let j0 0 lt (sl j0 plus 1 plus) (j0 sl min) if 'j let
-   i j gt ("") (sb i 1 sub drop-n j i sub 1 plus take-n) if _snew 'r let nf r _ret1)}
-  {'name "chr" 'body ('nn let 'nf let [] 0 (dup nn lt) ('ci let 'cl let nf nn ci _ia 255 band 'cb let cl cb push ci 1 plus) while drop
-   _snew 'r let nf r _ret1)}
-  {'name "ord" 'body ('nn let 'nf let nf nn 0 _arg 'sv let
+   i j gt ("") (sb i 1 sub drop-n j i sub 1 plus take-n) if _snew 'r let nf r _ret1)
+   -- chr
+   (bi 34 eq) ('nn let 'nf let [] 0 (dup nn lt) ('ci let 'cl let nf nn ci _ia 255 band 'cb let cl cb push ci 1 plus) while drop
+   _snew 'r let nf r _ret1)
+   -- ord
+   (bi 35 eq) ('nn let 'nf let nf nn 0 _arg 'sv let
    sv _isstr (sv _sbytes) ([]) if 'sb let nf nn 1 _has (nf nn 1 _ia) (1) if 'i let nf nn 2 _has (nf nn 2 _ia) (1) if 'n let
    SP-I nf mset 0 (dup n lt) ('k let i k plus 'p let p 1 ge p sb len nip le and (sb p 1 sub get must nip _inum vpush) () if k 1 plus) while drop
-   0 n range (i plus 'p let p 1 ge p sb len nip le and) filter len nip)}
-  {'name "printh" 'body ('nn let 'nf let nf nn 0 _arg _p8str "\n" cat stdout-write nf 0 _ret0)}
-  {'name "sfx" 'body ('nn let 'nf let nf 0 _ret0)}
-  {'name "music" 'body ('nn let 'nf let nf 0 _ret0)}
-  {'name "__num" 'body ('nn let 'nf let nf nn 0 _arg _num0 _num 'r let nf r _ret1)}
-  {'name "sget" 'body ('nn let 'nf let nf nn 0 _ia 'gx0 let nf nn 1 _ia 'gy0 let gx0 gy0 _sget _inum 'r let nf r _ret1)}
-  {'name "sset" 'body ('nn let 'nf let nf nn 0 _ia 'x let nf nn 1 _ia 'y let nf nn 2 _has (nf nn 2 _ia) (COLOR-I mget) if 15 band 'c let
+   0 n range (i plus 'p let p 1 ge p sb len nip le and) filter len nip)
+   -- printh
+   (bi 36 eq) ('nn let 'nf let nf nn 0 _arg _p8str "\n" cat stdout-write nf 0 _ret0)
+   -- sfx
+   (bi 37 eq) ('nn let 'nf let nf 0 _ret0)
+   -- music
+   (bi 38 eq) ('nn let 'nf let nf 0 _ret0)
+   -- __num
+   ('nn let 'nf let nf nn 0 _arg _num0 _num 'r let nf r _ret1)} if)
+  ({
+   -- sget
+   (bi 40 eq) ('nn let 'nf let nf nn 0 _ia 'gx0 let nf nn 1 _ia 'gy0 let gx0 gy0 _sget _inum 'r let nf r _ret1)
+   -- sset
+   ('nn let 'nf let nf nn 0 _ia 'x let nf nn 1 _ia 'y let nf nn 2 _has (nf nn 2 _ia) (COLOR-I mget) if 15 band 'c let
    DPAL-B c plus 'pa let pa mget 15 band 'pc let
-   x 0 ge x 128 lt and y 0 ge and y 128 lt and (GFX-B y 128 mul plus x plus 'ga let ga pc mset) () if nf 0 _ret0)}
-] 'API-P8 let
+   x 0 ge x 128 lt and y 0 ge and y 128 lt and (GFX-B y 128 mul plus x plus 'ga let ga pc mset) () if nf 0 _ret0)} if)
+ } if) '_api-p8 let
 -- pico8 functions lua.slap leaves out: a call dies naming it.
 ["peek" "poke" "peek2" "poke2" "peek4" "poke4" "memcpy" "memset" "reload" "cstore" "fillp" "tline" "oval" "ovalfill"
  "stat" "cartdata" "dget" "dset" "menuitem" "extcmd" "serial" "setmetatable" "getmetatable" "rawset" "rawget"
@@ -1720,71 +1773,104 @@ TSIDE-B 272 plus 'CODE-B let
 (_tic-num 65536 div) '_tic-int let
 (_tic-num itof 65536.0 fdiv _f32) '_tic-float let
 -- A wrong count of arguments dies as TIC-80's does.
-[
-  {'name "cls" 'body ('nn let 'nf let nn 1 eq (nf nn 0 _tic-int 15 band) (0) if _tic-cls nf 0 _ret0)}
-  {'name "pix" 'body ('nn let 'nf let nn 2 lt ("invalid parameters, pix(x y [color])" _rfail) () if
+["cls" "pix" "rect" "rectb" "circ" "circb" "line" "tri" "time" "trace" "btn" "btnp" "peek" "poke"] 'API-TIC let
+API-TIC len nip 14 eq () ("lua: API-TIC needs a name for each of its 14 branches, got " API-TIC len nip int-str cat " names" cat fail) if
+('bi let
+ {
+  (bi 8 lt) ({
+   -- cls
+   (bi 0 eq) ('nn let 'nf let nn 1 eq (nf nn 0 _tic-int 15 band) (0) if _tic-cls nf 0 _ret0)
+   -- pix
+   (bi 1 eq) ('nn let 'nf let nn 2 lt ("invalid parameters, pix(x y [color])" _rfail) () if
    nf nn 0 _tic-int 'x let nf nn 1 _tic-int 'y let
    nn 3 ge (nf nn 2 _tic-int 15 band 'c let x y c _tic-px nf 0 _ret0) (
-     x 0 ge x 240 lt and y 0 ge and y 136 lt and (SCREEN-B y 240 mul plus x plus mget) (0) if _inum 'r let nf r _ret1) if)}
-  {'name "rect" 'body ('nn let 'nf let nn 5 eq not ("invalid parameters, rect(x,y,w,h,color)" _rfail) () if
+     x 0 ge x 240 lt and y 0 ge and y 136 lt and (SCREEN-B y 240 mul plus x plus mget) (0) if _inum 'r let nf r _ret1) if)
+   -- rect
+   (bi 2 eq) ('nn let 'nf let nn 5 eq not ("invalid parameters, rect(x,y,w,h,color)" _rfail) () if
    nf nn 0 _tic-int 'x let nf nn 1 _tic-int 'y let nf nn 2 _tic-int 'w let nf nn 3 _tic-int 'h let nf nn 4 _tic-int 15 band 'c let
-   x y w h c _tic-rect nf 0 _ret0)}
-  {'name "rectb" 'body ('nn let 'nf let nn 5 eq not ("invalid parameters, rectb(x,y,w,h,color)" _rfail) () if
+   x y w h c _tic-rect nf 0 _ret0)
+   -- rectb
+   (bi 3 eq) ('nn let 'nf let nn 5 eq not ("invalid parameters, rectb(x,y,w,h,color)" _rfail) () if
    nf nn 0 _tic-int 'x let nf nn 1 _tic-int 'y let nf nn 2 _tic-int 'w let nf nn 3 _tic-int 'h let nf nn 4 _tic-int 15 band 'c let
-   x y w h c _tic-rectb nf 0 _ret0)}
-  {'name "circ" 'body ('nn let 'nf let nn 4 eq not ("invalid parameters, circ(x y radius color)" _rfail) () if
+   x y w h c _tic-rectb nf 0 _ret0)
+   -- circ
+   (bi 4 eq) ('nn let 'nf let nn 4 eq not ("invalid parameters, circ(x y radius color)" _rfail) () if
    nf nn 0 _tic-int 'x let nf nn 1 _tic-int 'y let nf nn 2 _tic-int 'r let nf nn 3 _tic-int 15 band 'c let
-   x y r c 1 _tic-circ nf 0 _ret0)}
-  {'name "circb" 'body ('nn let 'nf let nn 4 eq not ("invalid parameters, circb(x y radius color)" _rfail) () if
+   x y r c 1 _tic-circ nf 0 _ret0)
+   -- circb
+   (bi 5 eq) ('nn let 'nf let nn 4 eq not ("invalid parameters, circb(x y radius color)" _rfail) () if
    nf nn 0 _tic-int 'x let nf nn 1 _tic-int 'y let nf nn 2 _tic-int 'r let nf nn 3 _tic-int 15 band 'c let
-   x y r c 0 _tic-circ nf 0 _ret0)}
-  {'name "line" 'body ('nn let 'nf let nn 5 eq not ("invalid parameters, line(x0,y0,x1,y1,color)" _rfail) () if
+   x y r c 0 _tic-circ nf 0 _ret0)
+   -- line
+   (bi 6 eq) ('nn let 'nf let nn 5 eq not ("invalid parameters, line(x0,y0,x1,y1,color)" _rfail) () if
    nf nn 0 _tic-float 'x0 let nf nn 1 _tic-float 'y0 let nf nn 2 _tic-float 'x1 let nf nn 3 _tic-float 'y1 let nf nn 4 _tic-int 15 band 'c let
-   x0 y0 x1 y1 c _tic-line nf 0 _ret0)}
-  {'name "tri" 'body ('nn let 'nf let nn 7 eq not ("invalid parameters, tri(x1,y1,x2,y2,x3,y3,color)" _rfail) () if
+   x0 y0 x1 y1 c _tic-line nf 0 _ret0)
+   -- tri
+   ('nn let 'nf let nn 7 eq not ("invalid parameters, tri(x1,y1,x2,y2,x3,y3,color)" _rfail) () if
    nf nn 0 _tic-float 'x1 let nf nn 1 _tic-float 'y1 let nf nn 2 _tic-float 'x2 let nf nn 3 _tic-float 'y2 let
    nf nn 4 _tic-float 'x3 let nf nn 5 _tic-float 'y3 let nf nn 6 _tic-int 15 band 'c let
-   x1 y1 x2 y2 x3 y3 c _tic-tri nf 0 _ret0)}
-  -- time() is in milliseconds, 1000/60 a frame, from the first frame, and 0 before it; the 16.16 number wraps at 32768 ms.
-  {'name "time" 'body ('nn let 'nf let TICK-I mget 1 sub 0 max 65536000 mul 60 div _wrap _num 'r let nf r _ret1)}
-  {'name "trace" 'body ('nn let 'nf let nf nn 0 _arg _tostr "\n" cat stdout-write nf 0 _ret0)}
-  -- No input reaches a cart: every button is up.
-  {'name "btn" 'body ('nn let 'nf let nn 0 eq (0 _inum) (1) if 'r let nf r _ret1)}
-  {'name "btnp" 'body ('nn let 'nf let nn 0 eq (0 _inum) (1) if 'r let nf r _ret1)}
-  -- RAM holds only the palette, 48 bytes at 0x3FC0 (16320).
-  {'name "peek" 'body ('nn let 'nf let nn 1 lt ("invalid parameters, peek(addr [bits])" _rfail) () if
+   x1 y1 x2 y2 x3 y3 c _tic-tri nf 0 _ret0)} if)
+  ({
+   -- time() is in milliseconds, 1000/60 a frame, from the first frame, and 0 before it; the 16.16 number wraps at 32768 ms.
+   -- time
+   (bi 8 eq) ('nn let 'nf let TICK-I mget 1 sub 0 max 65536000 mul 60 div _wrap _num 'r let nf r _ret1)
+   -- trace
+   (bi 9 eq) ('nn let 'nf let nf nn 0 _arg _tostr "\n" cat stdout-write nf 0 _ret0)
+   -- No input reaches a cart: every button is up.
+   -- btn
+   (bi 10 eq) ('nn let 'nf let nn 0 eq (0 _inum) (1) if 'r let nf r _ret1)
+   -- btnp
+   (bi 11 eq) ('nn let 'nf let nn 0 eq (0 _inum) (1) if 'r let nf r _ret1)
+   -- RAM holds only the palette, 48 bytes at 0x3FC0 (16320).
+   -- peek
+   (bi 12 eq) ('nn let 'nf let nn 1 lt ("invalid parameters, peek(addr [bits])" _rfail) () if
    nn 2 ge (nf nn 1 _tic-int 'pb let pb 8 eq not ("tic80's peek reads only 8 bits, not " pb int-str cat _rfail) () if) () if
    nf nn 0 _tic-int 'a let
    a 16320 ge a 16368 lt and not ("tic80's peek reads only the palette, 16320 to 16367 (0x3FC0 to 0x3FEF), not " a int-str cat _rfail) () if
-   TPAL-B a plus 16320 sub mget _inum 'r let nf r _ret1)}
-  {'name "poke" 'body ('nn let 'nf let nn 2 lt ("invalid parameters, poke(addr value [bits])" _rfail) () if
+   TPAL-B a plus 16320 sub mget _inum 'r let nf r _ret1)
+   -- poke
+   ('nn let 'nf let nn 2 lt ("invalid parameters, poke(addr value [bits])" _rfail) () if
    nn 3 ge (nf nn 2 _tic-int 'pb let pb 8 eq not ("tic80's poke writes only 8 bits, not " pb int-str cat _rfail) () if) () if
    nf nn 0 _tic-int 'a let nf nn 1 _tic-int 255 band 'v let
    a 16320 ge a 16368 lt and not ("tic80's poke writes only the palette, 16320 to 16367 (0x3FC0 to 0x3FEF), not " a int-str cat _rfail) () if
-   TPAL-B a plus 16320 sub 'pa let pa v mset nf 0 _ret0)}
-] 'API-TIC let
+   TPAL-B a plus 16320 sub 'pa let pa v mset nf 0 _ret0)} if)
+ } if) '_api-tic let
 ["print" "font" "spr" "map" "mget" "mset" "sfx" "music" "clip" "elli" "ellib" "trib" "ttri" "textri" "peek1" "peek2" "peek4"
  "poke1" "poke2" "poke4" "memcpy" "memset" "pmem" "sync" "reset" "exit" "vbank" "fget" "fset" "mouse" "key" "keyp" "tstamp"
  "assert" "select" "error" "setmetatable" "getmetatable" "rawset" "rawget" "rawequal" "rawlen" "load"] 'UNSUPPORTED-TIC let
 IS-TIC (API-TIC) (API-P8) if 'API let
 IS-TIC (UNSUPPORTED-TIC) (UNSUPPORTED-P8) if 'UNSUPPORTED let
 
-[ ('pn let 'pf let                                                              -- 1 print
+-- _core: (callee nargs i -- nresults).
+('bi let
+ {
+   -- print
+   (bi 0 eq) ('pn let 'pf let
    ARGI-I 0 mset
    (ARGI-I mget pn lt)
    (ARGI-I mget 'ai let ai 0 gt ("\t" stdout-write) () if pf 1 plus ai plus 'pa let pa mget _tostr stdout-write ARGI-I ai 1 plus mset) while
    "\n" stdout-write SP-I pf mset 0)
-  ('nn let 'nf let nf nn 0 _arg "next" _targ 'nt let nf nn 1 _arg 'nk let      -- 2 next
+   -- next
+   (bi 1 eq) ('nn let 'nf let nf nn 0 _arg "next" _targ 'nt let nf nn 1 _arg 'nk let
    nt nk _tnext 'nv let 'nk2 let SP-I nf mset nk2 0 eq (0 vpush 1) (nk2 vpush nv vpush 2) if)
-  ('nn let 'nf let nf nn 0 _arg 'pv let pv "pairs" _targ drop                   -- 3 pairs
+   -- pairs
+   (bi 2 eq) ('nn let 'nf let nf nn 0 _arg 'pv let pv "pairs" _targ drop
    SP-I nf mset 22 vpush pv vpush 0 vpush 3)
-  ('nn let 'nf let nf nn 0 _arg 'pv let pv "ipairs" _targ drop                  -- 4 ipairs
+   -- ipairs
+   (bi 3 eq) ('nn let 'nf let nf nn 0 _arg 'pv let pv "ipairs" _targ drop
    SP-I nf mset 46 vpush pv vpush 0 _num vpush 3)
-  ('nn let 'nf let nf nn 0 _arg _tid 'it let nf nn 1 _arg _raw 65536 plus _num 'ii let   -- 5 ipairs' iterator
+   -- ipairs' iterator
+   (bi 4 eq) ('nn let 'nf let nf nn 0 _arg _tid 'it let nf nn 1 _arg _raw 65536 plus _num 'ii let
    it ii _hkey 'ik let ik hget 'iv let SP-I nf mset iv 0 eq (0 vpush 1) (ii vpush iv vpush 2) if)
-  ('nn let 'nf let nf nn 0 _arg _tname _snew 'tv let SP-I nf mset tv vpush 1)  -- 6 type
-  ('nn let 'nf let nf nn 0 _arg _tostr _snew 'tv let SP-I nf mset tv vpush 1)  -- 7 tostring
-] API ('body at) each cat UNSUPPORTED ('un let ('nn let 'nf let IS-TIC ("tic80's '") ("pico8's '") if un cat "' is not supported" cat _rfail)) each cat 'BUILTINS let
+   -- type
+   (bi 5 eq) ('nn let 'nf let nf nn 0 _arg _tname _snew 'tv let SP-I nf mset tv vpush 1)
+   -- tostring
+   ('nn let 'nf let nf nn 0 _arg _tostr _snew 'tv let SP-I nf mset tv vpush 1)} if) '_core let
+-- _builtin: (callee nargs i -- nresults).  The core ones, then the API, then the unsupported ones.
+('bid let {
+  (bid 7 lt) (bid _core)
+  (bid 7 sub API len nip lt) (bid 7 sub IS-TIC (_api-tic) (_api-p8) if)
+  (drop drop IS-TIC ("tic80's '") ("pico8's '") if UNSUPPORTED bid 7 sub API len nip sub get must nip cat "' is not supported" cat _rfail)} if) '_builtin let
 -- The globals that hold builtins, with their ids: the core ones, then the API from 8, then the unsupported ones.
 [{'name "next" 'id 2} {'name "pairs" 'id 3} {'name "ipairs" 'id 4}
  {'name "type" 'id 6} {'name "tostring" 'id 7}] 'BUILTIN-NAMES let
@@ -1795,7 +1881,7 @@ IS-TIC (UNSUPPORTED-TIC) (UNSUPPORTED-P8) if 'UNSUPPORTED let
  cx 2 div 'ck let cx 1 band (MRET-I mget ck plus) (ck) if 'cn let
  SP-I mget cn sub 1 sub 'cf let cf mget 'fv let
  fv 7 band 6 eq (
-   fv 6 sub 8 div 1 sub 'bid let cf cn BUILTINS bid get must nip apply 'bn2 let cf bn2 cr _results) (
+   fv 6 sub 8 div 1 sub 'bid let cf cn bid _builtin 'bn2 let cf bn2 cr _results) (
  fv 7 band 5 eq (
    fv 5 sub 8 div 'fpay let fpay PROTO-SPAN mod 'fa let fpay PROTO-SPAN div 'fcl let
    CODE-B fa plus 'fh let fh mget 'np let fh 1 plus mget 'nl let
@@ -1843,8 +1929,9 @@ IS-TIC (UNSUPPORTED-TIC) (UNSUPPORTED-P8) if 'UNSUPPORTED let
  fnx fnx _wrap eq (fnx _num 'fv let fb fv mset 9) (1) if vpush) '_forinc let
 
 -- _op: (arg op --).  Runs one instruction, by its number in OPS.
--- NOTE: The handlers are branches, which run where they are written. Alternative: a list of bodies indexed by op, as the
--- builtins have. A list of bodies must have a name to be applied, and the name copies all of them at each step.
+-- NOTE: The handlers are branches, which run where they are written. Alternative: a list of bodies indexed by op.
+-- A list of bodies must have a name to be applied, and the name copies all of them at each step.
+OPS len nip 63 eq () ("lua: _op has 63 branches, one for each name in OPS, got " OPS len nip int-str cat " names" cat fail) if
 ('op let
  {
   (op 8 lt) ({
@@ -2020,7 +2107,7 @@ CART 'flags at 'CFLAGS let
 ([0] GLOBALS _t3 cat [3] cat swap cat) '_gkey let
 (8 mul 6 plus) '_bval let
 BUILTIN-NAMES dict ('b let b 'name at _gkey b 'id at _bval insert) fold
- 0 API len nip range swap ('i let API i get must nip 'name at _gkey i 8 plus _bval insert) fold
+ 0 API len nip range swap ('i let API i get must nip _gkey i 8 plus _bval insert) fold
  0 UNSUPPORTED len nip range swap ('i let UNSUPPORTED i get must nip _gkey i API len nip 8 plus plus _bval insert) fold
  -- print writes to stdout in a .lua program and to the screen in a cart.
  IS-CART IS-TIC or () ("print" _gkey 1 _bval insert) if
