@@ -212,7 +212,7 @@ function t() return time() end
  "rawequal" "rawlen" "cocreate" "coresume" "costatus" "yield" "load" "run" "split" "flip" "assert" "select" "error"] 'UNSUPPORTED let
 
 args len nip 1 eq () ("usage: /tmp/pile prog.lua < prototype/lua.slap" fail) if
-args 0 get must nip read {'ok () 'no ('e let "lua: cannot read " e cat fail)} case 'SRC let
+args 0 get must nip read {'ok () 'no ('e let "lua: " e cat fail)} case 'SRC let
 -- A keyword's number is its place in KW, so the lexer tells one from a name by its number. The builtins follow.
 {'strs strs-new 'toks pile}
  ([KW PRIMS UNSUPPORTED ["self"]] (('w let (w add-str seal drop) 'strs edit) each) each
@@ -368,7 +368,9 @@ PRIM-0 'PRINT let
   (k K-FALSE eq) (0 'bool tag 'pushk tag l emit next)
   (k K-TRUE eq) (1 'bool tag 'pushk tag l emit next)
   (k T-NAME eq) (num get-var l emit next d suffixes)
-  (k S-LPAR eq) (next 0 d 1 plus exp S-RPAR "')' to close the parenthesis" skip l one-value d suffixes)
+  (k S-LPAR eq) (next 0 d 1 plus exp S-RPAR "')' to close the parenthesis" skip
+   -- the nop keeps a call from giving more than one value, and a name from being assigned to
+   last-op {'call (drop 1) 'getg (drop 1) 'getl (drop 1) 'getu (drop 1) 'gett (drop 1) '_ (0)} case ({} 'nop tag l emit) () if d suffixes)
   (k S-DOTS eq) ("varargs (...) are not supported" refuse)
   (k K-FUNCTION eq) (next 0 function)
   (k S-LCUR eq) (d table d suffixes)
@@ -624,17 +626,15 @@ PROGRAM 'code at ('x let
 'index [mach int int int val] [mach] effect
 ('k let 'n let 'cap let 'a let cap 2 mul 1 sub 'mask let
  (k hash-of mask band ('i let a 2 mul i plus get must 'e let i e 0 eq not) (1 plus mask band) while 'i let n 1 plus a 2 mul i plus set must drop) 'idx edit) 'index let
--- a run twice as long, or as long if half its entries are nil. The keys set to nil stay behind.
+-- NOTE: A key set to nil keeps its entry, as in examples/lua.slap, so a loop over pairs may clear keys while the table grows. Alternative: drop it here. The loop then loses its place.
 -- NOTE: The old run is never used again. Alternative: a list of free runs. The old runs of a table add up to less than its present one.
 'grow [mach int] [mach] effect
 ('t let (t get must swap) 'tabs edit swap 'r let r 'at at 'a let r 'n at 'n let
- (0 0 (dup n lt) ('i let 'live let a i plus get must 'v at NIL eq (live) (live 1 plus) if i 1 plus) while drop swap) 'ents edit swap 'live let
- live 0 eq (4) (live 2 mul r 'cap at gt (r 'cap at 2 mul) (r 'cap at) if) if 'cap let
+ r 'cap at 0 eq (4) (r 'cap at 2 mul) if 'cap let
  (len swap) 'ents edit swap 'b let
  (cap ({'k NIL 'v NIL} push) repeat) 'ents edit (cap 2 mul (0 push) repeat) 'idx edit
- 0 0 (dup n lt) ('i let 'w let (a i plus get must swap) 'ents edit swap 'e let
-   e 'v at NIL eq (w) ((e b w plus set must drop) 'ents edit b cap w e 'k at index w 1 plus) if i 1 plus) while drop 'w let
- ({'at b 'cap cap 'n w 'high r 'high at} t set must drop) 'tabs edit) 'grow let
+ 0 (dup n lt) ('i let (a i plus get must 'e let e b i plus set must drop e 'k at swap) 'ents edit swap 'k let b cap i k index i 1 plus) while drop
+ (r (drop b) 'at edit (drop cap) 'cap edit t set must drop) 'tabs edit) 'grow let
 'table-set [mach int val val] [mach] effect
 ('v let 'k let 't let
  k NIL eq ("table index is nil" die) () if

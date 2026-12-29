@@ -238,8 +238,8 @@ static int opt(int t) { return mk(T_TAG, rext(sym("ok"), t, rext(sym("no"), tuni
 
 enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_PUSH, P_POP, P_LEN, P_GET, P_SET, P_EACH, P_SLICE, P_EQ, P_PRINT, P_WRITE, P_READ, P_ARGS, P_MILLIS, P_BIN };
 static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "push", "pop", "len", "get", "set", "each", "slice", "eq", "print", "write", "read", "args", "millis",
-    "plus", "sub", "mul", "band", "bor", "bxor", "shl", "shr", "lt", "div", "mod", "fplus", "fsub", "fmul", "fdiv", "flt", "itof", "ftoi", "fsqrt", "btoi", "itob", NULL };
-enum { B_PLUS, B_SUB, B_MUL, B_BAND, B_BOR, B_BXOR, B_SHL, B_SHR, B_LT, B_DIV, B_MOD, B_FPLUS, B_FSUB, B_FMUL, B_FDIV, B_FLT, U_ITOF, U_FTOI, U_FSQRT, U_BTOI, U_ITOB };
+    "plus", "sub", "mul", "band", "bor", "bxor", "shl", "shr", "lt", "div", "mod", "fplus", "fsub", "fmul", "fdiv", "flt", "itof", "ftoi", "fsqrt", "itob", "btoi", NULL };
+enum { B_PLUS, B_SUB, B_MUL, B_BAND, B_BOR, B_BXOR, B_SHL, B_SHR, B_LT, B_DIV, B_MOD, B_FPLUS, B_FSUB, B_FMUL, B_FDIV, B_FLT, U_ITOF, U_FTOI, U_FSQRT, U_ITOB, U_BTOI };
 static int *prim_of, cprim;
 static int is_prim(int s) { return s < cprim ? prim_of[s] : 0; }
 
@@ -299,7 +299,7 @@ static void walk1(Node *n, Bind **env) { if (!n->prelude) user_line = n->line; i
         if (o && o->sig && !o->body) { if (!elab) { lvl++; tenv = *env; int sg = tsig(o->sig, 1); int c = cur; cur = ty[sg].a; char q[160]; walk(&n->x, *env); snprintf(q, 160, "'%s", syms[n->sym]); if (!n->prelude) user_line = n->line; want(cur, ty[sg].b, q); own_piles(cur, s, q); cur = c; lvl--; } o->body = &n->x; o->env = *env; break; }
         int f = -1; if (!elab) { lvl++; f = infer(&n->x, *env, 0); lvl--; gen(f); } b = bind_(env, n->sym); b->body = &n->x; b->env = b->next; b->scheme = f; 
         if (show_ && !elab && !n->prelude) { nshown = 0; hide_rest = same_rest(ty[f].a, ty[f].b); const char *i = str_of(ty[f].a), *o = str_of(ty[f].b); hide_rest = 0; printf("'%s %s %s effect\n", syms[n->sym], i, o); } break; }
-    case N_TYPE: { Bind *b = bind_(env, n->sym); b->type = &n->x; if (!n->x.n) err("'%s stands for no type", syms[n->sym]); break; }
+    case N_TYPE: { static const char *own[] = { "int", "float", "sym", "byte", "str", "list", "pile", "either" }; for (int i = 0; i < 8; i++) if (!strcmp(own[i], syms[n->sym])) err("'%s is already a type", own[i]); Bind *b = bind_(env, n->sym); b->type = &n->x; if (!n->x.n) err("'%s stands for no type", syms[n->sym]); break; }
     case N_SIG: { tenv = *env; Bind *b = bind_(env, n->sym); b->sig = n; b->scheme = tsig(n, 0); break; }
     case N_AT: { int q = pop("at"), t = var_f(NOPILE), rest = var_f(NOPILE); want(q, mk(T_REC, rext(n->sym, t, rest), 0), "at"); push(t); r = emit(IR_AT, s0); r->a = n->sym; r->t = q; break; }
     case N_EDIT: { int f = pop("edit"), q = pop("edit"), t = var(), rest = var(); want(q, mk(T_REC, rext(n->sym, t, rest), 0), "edit"); r = emit(IR_EDIT, s0); r->i = n->sym; r->t = q; int below = count(cur), l0 = low; push(t); r->a = cur; low = below + 1; run(f, &r->x, "edit"); r->nres = low < below; if (low > l0) low = l0; r->b = cur; int g = pop("edit"); push(mk(T_REC, rext(n->sym, g, rest), 0)); r->s1 = cur; break; }
@@ -380,7 +380,7 @@ static U touched(IRs *l) { U m = 0; for (int i = 0; i < l->n; i++) { IR *r = l->
 #define OPS(X) X(MOVI) X(MOV1) X(MOV2) X(MOVN) X(MOVG) X(SWAP1) X(SWAPN) X(STR) \
     X(PLUS) X(SUB) X(MUL) X(BAND) X(BOR) X(BXOR) X(SHL) X(SHR) X(LT) X(DIV) X(MOD) X(FPLUS) X(FSUB) X(FMUL) X(FDIV) X(FLT) X(EQ) \
     X(PLUSK) X(SUBK) X(MULK) X(BANDK) X(BORK) X(BXORK) X(SHLK) X(SHRK) X(LTK) X(DIVK) X(MODK) X(EQK) \
-    X(ITOF) X(FTOI) X(FSQRT) X(BTOI) X(ITOB) X(EQB) X(EQS) X(EQT) X(JMP) X(JZ) X(JNLT) X(JNLTK) X(JNEQ) X(JNEQK) X(JNZ) X(JNTAG) X(SWITCH) \
+    X(ITOF) X(FTOI) X(FSQRT) X(ITOB) X(EQB) X(EQS) X(EQT) X(JMP) X(JZ) X(JNLT) X(JNLTK) X(JNEQ) X(JNEQK) X(JNZ) X(JNTAG) X(SWITCH) \
     X(EACHI) X(EACHN) X(EACHB) X(PILE) X(TOP) X(PUSH1) X(PUSHN) X(PUSHB) X(APPEND) X(POP) X(GET) X(GETB) X(SET) X(SLICE) X(LIST) X(ZERO) \
     X(PRINT) X(WRITE) X(READ) X(ARGS) X(MILLIS) X(FAIL) X(MARK) X(REWIND) X(CALL) X(RET) X(HALT)
 enum {
@@ -431,7 +431,7 @@ static void ir(IR *r, IR *nx, int *skip) { user_line = r->line; int o = E(r->s0)
     switch (r->k) {
     case IR_CONST: movi(o, r->i); break;
     case IR_STR: strs = realloc(strs, sizeof *strs * (size_t)(nstrs + 1)); strs[nstrs].w = r->w; strs[nstrs].n = r->i; op(O_STR); sl(o); raw(nstrs++); break;
-    case IR_NAME: { int g = r->var->inst != cfn, s = r->var->slot, n = size(r->var->t); if (nx && nx->k == IR_AT) { Field f[256]; int m = fields(ty[find(nx->t)].a, f); for (int i = 0; i < m; i++) if (f[i].s == nx->a) { s += f[i].o; n = size(f[i].t); } *skip = 1; }
+    case IR_NAME: { int g = r->var->inst != cfn, s = r->var->slot, n = size(r->var->t); if (nx && nx->k == IR_AT && ty[find(r->var->t)].k == T_REC) { Field f[256]; int m = fields(ty[find(nx->t)].a, f); for (int i = 0; i < m; i++) if (f[i].s == nx->a) { s += f[i].o; n = size(f[i].t); } *skip = 1; }
         room(o + n); if (g) { if (n) { op(O_MOVG); sl(o); raw(s - LOC); raw(n); } } else mov(o, s, n); break; }
     case IR_LET: { int n = size(r->t); r->var->slot = local(n); take(r->var->slot, e, n); break; }
     case IR_SWAP: { int s = find(r->s0), b = size(ty[s].b), a = size(ty[find(ty[s].a)].b), q = o - a - b; if (!a || !b) break; if (a == 1 && b == 1) { op(O_SWAP1); sl(q); sl(q+1); } else { op(O_SWAPN); sl(q); raw(a); raw(b); } break; }
@@ -524,7 +524,9 @@ OPS(X)
     Z_MOVN: memmove(&F(1), &F(2), sizeof(I) * (size_t)pc[3]); pc += 4; NEXT;
     Z_MOVG: { I *d = &F(1), *s = G + pc[2]; for (int i = 0; i < pc[3]; i++) d[i] = s[i]; pc += 4; NEXT; }
     Z_SWAP1: { I t = F(1); F(1) = F(2); F(2) = t; pc += 3; NEXT; }
-    Z_SWAPN: { I *p = &F(1), t[600]; int a = pc[2], b = pc[3]; if (a <= 600) { memcpy(t, p, sizeof(I) * (size_t)a); memmove(p, p + a, sizeof(I) * (size_t)b); memcpy(p + b, t, sizeof(I) * (size_t)a); } else at_pc = pc, die(0, "swap: a value of %d words", a); pc += 4; NEXT; }
+    Z_SWAPN: { I *p = &F(1), t[600]; int a = pc[2], b = pc[3], n = a + b; if (a <= 600) { memcpy(t, p, sizeof(I) * (size_t)a); memmove(p, p + a, sizeof(I) * (size_t)b); memcpy(p + b, t, sizeof(I) * (size_t)a); } else for (int k = 0; k < 3; k++) /* turn round the whole, then each part */
+        for (int i = k == 2 ? b : 0, j = (k == 1 ? b : n) - 1; i < j; i++, j--) { I x = p[i]; p[i] = p[j]; p[j] = x; }
+        pc += 4; NEXT; }
     Z_STR: F(1) = (I)strs[pc[2]].w; fp[pc[1]+1] = strs[pc[2]].n; pc += 3; NEXT;
     BINOP(PLUS, (U)a + (U)b) BINOP(SUB, (U)a - (U)b) BINOP(MUL, (U)a * (U)b) BINOP(BAND, a & b) BINOP(BOR, a | b) BINOP(BXOR, a ^ b)
     BINOP(SHL, b < 0 || b > 63 ? (at_pc = pc, at_pc = pc, die(0, "shl: a shift by %lld", (long long)b), 0) : (U)a << b) BINOP(SHR, b < 0 || b > 63 ? (at_pc = pc, at_pc = pc, die(0, "shr: a shift by %lld", (long long)b), 0) : (U)a >> b) BINOP(LT, a < b) BINOP(EQ, a == b)
@@ -533,7 +535,6 @@ OPS(X)
     Z_ITOF: F(1) = B((double)F(2)); pc += 3; NEXT;
     Z_FTOI: { double d = D(F(2)); if (!(d >= -9223372036854775808.0 && d < 9223372036854775808.0)) at_pc = pc, die(0, "ftoi: %g does not fit an int", d); F(1) = (I)d; pc += 3; NEXT; }
     Z_FSQRT: F(1) = B(__builtin_sqrt(D(F(2)))); pc += 3; NEXT;
-    Z_BTOI: F(1) = F(2); pc += 3; NEXT;
     Z_ITOB: { I v = F(2); if ((U)v > 255) at_pc = pc, die(0, "itob: %lld is not a byte: 0 to 255", (long long)v); F(1) = v; pc += 3; NEXT; }
     Z_EQB: { I *a = &F(2), *b = &F(3); F(1) = a[1] == b[1] && !memcmp((void*)a[0], (void*)b[0], (size_t)a[1]); pc += 5; NEXT; }
     Z_EQS: { I *a = &F(2), *b = &F(3); F(1) = a[1] == b[1] && !memcmp((void*)a[0], (void*)b[0], sizeof(I) * (size_t)a[1]); pc += 5; NEXT; }
@@ -566,12 +567,12 @@ OPS(X)
     Z_PRINT: at_pc = pc; prt(pc[2], &F(1), 0); putchar('\n'); pc += 3; NEXT;
     Z_WRITE: fwrite((void *)F(1), 1, (size_t)fp[pc[1]+1], stdout); pc += 2; NEXT;
     Z_READ: { I *s = &F(2); char name[4096]; if (s[1] > 4095) at_pc = pc, die(0, "read: a path of %lld bytes", (long long)s[1]); for (I i = 0; i < s[1]; i++) name[i] = ((char *)s[0])[i]; name[s[1]] = 0; FILE *f = fopen(name, "rb"); 
-        if (!f || fseek(f, 0, SEEK_END)) { char b[4200]; int n = snprintf(b, sizeof b, "read: can't open %s", name); s[1] = (I)bytes_to(pc[1], L, b, (size_t)n); s[0] = nos; s[2] = n; } else { long n = ftell(f); if (n < 0 || n > 500000000) at_pc = pc, die(0, "read: %s is too large for one stack", name); rewind(f); if (fread(L[pc[1]], 1, (size_t)n, f) != (size_t)n) at_pc = pc, die(0, "read: %s: short read", name); s[1] = (I)L[pc[1]]; L[pc[1]] += n; s[0] = oks; s[2] = n; fclose(f); } pc += 3; NEXT; }
+        if (!f || fseek(f, 0, SEEK_END)) { char b[4200]; int n = snprintf(b, sizeof b, "cannot open %s", name); s[1] = (I)bytes_to(pc[1], L, b, (size_t)n); s[0] = nos; s[2] = n; } else { long n = ftell(f); if (n < 0 || n > 500000000) at_pc = pc, die(0, "read: %s is too large for one stack", name); rewind(f); if (fread(L[pc[1]], 1, (size_t)n, f) != (size_t)n) at_pc = pc, die(0, "read: %s: short read", name); s[1] = (I)L[pc[1]]; L[pc[1]] += n; s[0] = oks; s[2] = n; fclose(f); } pc += 3; NEXT; }
     Z_ARGS: { I h[512]; int n = gargc; if (n > 256) at_pc = pc, die(0, "args: %d arguments; the limit is 256", n); for (int i = 0; i < n; i++) { h[2*i+1] = (I)strlen(gargv[i]); h[2*i] = (I)bytes_to(pc[1], L, gargv[i], strlen(gargv[i])); } I *p = words_at(pc[1], L); memcpy(p, h, sizeof(I) * 2 * (size_t)n); L[pc[1]] = (char *)(p + 2*n); F(2) = (I)p; fp[pc[2]+1] = n; pc += 3; NEXT; }
     Z_MILLIS: { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); F(1) = (I)t.tv_sec * 1000 + t.tv_nsec / 1000000; pc += 2; NEXT; }
     Z_FAIL: { fflush(stdout); fprintf(stderr, "-- line %d: ", pc[2]); fwrite((void *)F(1), 1, (size_t)fp[pc[1]+1], stderr); fputc('\n', stderr); exit(1); }
-    Z_MARK: { I *s = &F(1); for (int m = pc[2]; m; m &= m-1) *s++ = (I)L[__builtin_ctz((unsigned)m)]; pc += 3; NEXT; }
-    Z_REWIND: { I *s = &F(1); for (int m = pc[2]; m; m &= m-1) { char **t = &L[__builtin_ctz((unsigned)m)], *to = (char *)*s++; if (*t > high_[t - top_]) high_[t - top_] = *t;
+    Z_MARK: { I *s = &F(1); for (unsigned m = (unsigned)pc[2]; m; m &= m-1) *s++ = (I)L[__builtin_ctz(m)]; pc += 3; NEXT; }
+    Z_REWIND: { I *s = &F(1); for (unsigned m = (unsigned)pc[2]; m; m &= m-1) { char **t = &L[__builtin_ctz(m)], *to = (char *)*s++; if (*t > high_[t - top_]) high_[t - top_] = *t;
 #ifdef POISON
         if (*t < to) at_pc = pc, die(0, "a release went up: a bug in the prototype"); memset(to, 0xbd, (size_t)(*t - to));
 #endif
