@@ -1,0 +1,9 @@
+-- an endless program in small: its text is new every turn, in a byte pile it empties and refills
+((len 0 eq not) (pop must drop) while) 'clear let
+('n let 1 (dup 10 mul n gt not) (10 mul) while
+ (dup 0 gt) ('d let n d div 10 mod 48 plus push d 10 div) while drop) 'push-int let
+
+{'text pile 'frame 0}
+( ((dup 300000 lt swap) 'frame edit swap)
+  ((dup 1 plus) 'frame edit swap 'now let
+   (clear "turn " (push) each now push-int) 'text edit) while ) build print

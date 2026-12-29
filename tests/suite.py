@@ -1012,6 +1012,7 @@ def steps(slow):
                 None,
             ),
             "errors": ("python3 tests/run_errors.py", None),
+            "pile prototype": ("python3 prototype/test.py", None),
             "steady memory": (steady, None),
             "chip8 refuses a ROM that leaves the machine": (
                 refuses(

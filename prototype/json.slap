@@ -1,0 +1,108 @@
+-- a json reader. A tree is one flat list of nodes in reading order. A node's end is the index after its
+-- last descendant, so skipping a subtree is one read. In an object each key is a node before its value.
+-- The reader's state is on the stack: {'nodes pile 'pos int 'bad int}. bad is 1 plus the first bad byte.
+('at-i let 'src let src len nip at-i gt at-i 0 ge band (src at-i get must nip) (-1) if) 'byte-at let
+((dup) 'pos edit swap) 'where let
+('to-i let (drop to-i) 'pos edit) 'goto let
+((dup) 'bad edit swap 0 eq) 'fine let
+(where 1 plus 'b let (dup 0 eq (drop b) () if) 'bad edit) 'refuse let
+('v let (len 1 plus 'e let {'val v 'end e} push) 'nodes edit) 'add-leaf let
+('lo let 'hi let 'c let c lo ge c hi le band) 'within let          -- c hi lo
+
+('s let where ('i let s i byte-at 'c let i c 32 eq c 10 eq bor c 13 eq bor c 9 eq bor) (1 plus) while goto) 'spaces let
+
+-- [state str want] [state]: the byte want must be next
+('w let 's let where 'i let s i byte-at w eq (i 1 plus goto) (refuse) if) 'expect let
+
+-- [state str]: digits from here on, as [state value count]. The value is that of the first 18
+('s let where 'from-i let
+ 0 from-i ('i let s i byte-at 57 48 within i swap) ('i let i from-i sub 18 lt (10 mul s i byte-at plus 48 sub) () if i 1 plus) while
+ 'to-i let 'n let to-i goto n to-i from-i sub) 'digits let
+
+-- an int if it has no point or exponent, else a float
+('s let where 'i let s i byte-at 45 eq 'minus let minus (i 1 plus goto) () if
+ where 'z let s digits 'nd let 'whole let
+ nd 0 eq s z byte-at 48 eq nd 1 gt band bor nd 18 gt bor (refuse) () if
+ where 'j let s j byte-at 46 eq 'point let
+ point (j 1 plus goto s digits) (0 0) if 'nf let 'frac let
+ point nf 0 eq band (refuse) () if
+ where 'k let s k byte-at 32 bor 101 eq 'expo let
+ expo (k 1 plus goto s k 1 plus byte-at 'c let c 45 eq c 43 eq bor (k 2 plus goto) () if
+       s digits 'ne let 'big-ev let ne 0 eq big-ev 300 gt bor (refuse 0) (big-ev) if 'ev let c 45 eq (0 ev sub) (ev) if) (0) if 'ex let
+ point expo bor
+ (1.0 nf 18 min (10.0 fmul) repeat 'scale let 1.0 ex 0 lt (0 ex sub) (ex) if (10.0 fmul) repeat 'p10 let
+  whole itof frac itof scale fdiv fplus 'm let
+  ex 0 lt (m p10 fdiv) (m p10 fmul) if 'f let minus (0.0 f fsub) (f) if 'v let v 'num tag add-leaf)
+ (minus (0 whole sub) (whole) if 'v let v 'int tag add-leaf) if) 'number let
+
+-- [str int] [int]: the four hex digits at an index, or -1
+('at-h let 's let 0 0 (dup 4 lt)
+ ('h let 'n let s at-h h plus byte-at 'c let
+  n 0 lt (-1) (c 57 48 within (n 16 mul c plus 48 sub) (c 32 bor 'l let l 102 97 within (n 16 mul l plus 87 sub) (-1) if) if) if h 1 plus) while drop) 'hex4 let
+
+('cp let
+ cp 128 lt (cp push) (cp 2048 lt (cp 6 shr 192 bor push)
+ (cp 65536 lt (cp 12 shr 224 bor push) (cp 18 shr 240 bor push cp 12 shr 63 band 128 bor push) if cp 6 shr 63 band 128 bor push) if
+ cp 63 band 128 bor push) if) 'push-utf8 let
+
+-- [pile str int] [pile int]: one escape, from its backslash; gives the index after it, or a huge one if it is bad
+('i let 's let s i 1 plus byte-at 'e let
+ e 34 eq e 92 eq bor e 47 eq bor (e push i 2 plus) (
+ e 110 eq (10 push i 2 plus) (e 116 eq (9 push i 2 plus) (e 114 eq (13 push i 2 plus) (
+ e 98 eq (8 push i 2 plus) (e 102 eq (12 push i 2 plus) (
+ e 117 eq
+  (s i 2 plus hex4 'hi let
+   hi 0 lt hi 57343 56320 within bor (1000000000)
+   (hi 56319 55296 within
+    (s i 6 plus byte-at 92 eq s i 7 plus byte-at 117 eq band (s i 8 plus hex4) (-1) if 'low let
+     low 57343 56320 within (hi 55296 sub 1024 mul low 56320 sub plus 65536 plus push-utf8 i 12 plus) (1000000000) if)
+    (hi push-utf8 i 6 plus) if) if)
+  (1000000000) if) if) if) if) if) if) if) 'escape let
+
+-- [state str] [state str]: from after the opening quote. With no escape it is a slice of the source.
+('s let where 'i let
+ i ('j let s j byte-at 'c let j c 31 gt c 34 eq not band c 92 eq not band) (1 plus) while 'q let
+ s q byte-at 34 eq (q 1 plus goto s i q slice)
+ (pile (i ('j let s j byte-at 'c let j c 31 gt c 34 eq not band)
+         ('j let s j byte-at 'c let c 92 eq (s j escape) (c push j 1 plus) if) while swap) build 'text let 'q2 let
+  s q2 byte-at 34 eq (q2 1 plus goto) (refuse) if text) if) 'string let
+
+('v let (len swap {'val v 'end 0} push) 'nodes edit swap) 'open let                  -- [state val] [state index]
+('v let 'at-n let (len 'e let {'val v 'end e} at-n set must drop) 'nodes edit) 'close let   -- [state index val] [state]
+('lit let 's let lit ('c let s c expect) each) 'literal let
+
+'value [{'nodes {'val {'null {} 'bool int 'int int 'num float 'str str 'key str 'arr int 'obj int} either 'end int} pile
+         'pos int 'bad int} str int]
+       [{'nodes {'val {'null {} 'bool int 'int int 'num float 'str str 'key str 'arr int 'obj int} either 'end int} pile
+         'pos int 'bad int}] effect
+
+-- [state count str] [state count more]: whether a comma comes next
+('s let 'n let s spaces where 'p let fine s p byte-at 44 eq band n swap) 'more let
+
+('d let 's let 0 'arr tag open 'n let where 1 plus goto s spaces where 'i let
+ s i byte-at 93 eq (i 1 plus goto n 0 'arr tag close)
+ (s d 1 plus value 1 (s more) ('m let where 1 plus goto s d 1 plus value m 1 plus) while 'm let
+  s 93 expect n m 'arr tag close) if) 'array let
+
+('d let 's let s spaces s 34 expect s string 'k let k 'key tag add-leaf s spaces s 58 expect s d value) 'pair let
+('d let 's let 0 'obj tag open 'n let where 1 plus goto s spaces where 'i let
+ s i byte-at 125 eq (i 1 plus goto n 0 'obj tag close)
+ (s d 1 plus pair 1 (s more) ('m let where 1 plus goto s d 1 plus pair m 1 plus) while 'm let
+  s 125 expect n m 'obj tag close) if) 'object let
+
+('d let 's let s spaces where 'i let s i byte-at 'c let
+ d 1000 gt (refuse) (
+ c 34 eq (i 1 plus goto s string 'v let v 'str tag add-leaf) (
+ c 91 eq (s d array) (
+ c 123 eq (s d object) (
+ c 116 eq (s "true" literal 1 'bool tag add-leaf) (
+ c 102 eq (s "false" literal 0 'bool tag add-leaf) (
+ c 110 eq (s "null" literal {} 'null tag add-leaf) (
+ s number) if) if) if) if) if) if) if) 'value let
+
+-- [str] [{'ok nodes 'no int} either]: 'no carries the index of the first bad byte
+('s let {'nodes pile 'pos 0 'bad 0}
+ (s 0 value s spaces where 's-end let s len nip s-end eq () (refuse) if) build 't let
+ t 'bad at 0 eq (t 'nodes at 'ok tag) (t 'bad at 1 sub 'no tag) if) 'json let
+
+args 0 get must nip read {'ok (json {'ok (dup len print drop 'tree let args len nip 1 gt (tree print) () if) 'no ("bad byte at" say print)} case) 'no (say)} case

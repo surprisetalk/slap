@@ -951,6 +951,23 @@ With a TTY on stdin and no `--check`, `./slap` is a shell (`shell`): each line i
 - **Lists** are one `Value` that points to a block (`Pack`) of bytes, ints, floats or `Value`s, and each block has one owner. A block of `Value`s holds its elements end to end; `width` is their size when all have the same, so `get` finds one directly, and it is 0 when tagged elements differ in size, so finding one walks from the end. A string literal in a body is a `VAL_LIT`, whose block the program owns: running it pushes a copy. Copies, frees and comparisons of nested values recurse in C, and `c_stack_check` ends one nested too deep with an error.
 - **Frames** are lexical. Each run of a body that binds names (`VF_BINDS` on its tuple header, set by `build_tuple`) gets a frame from a pool whose parent is the frame the body was made in; top-level code binds straight into the global frame. A frame counts what keeps it (`refs`): its run, the tuples that close over it (`deep_copy_values`/`deep_free_values` count them, and a lookup's copy counts again) and its child frames. Tuples in its own bindings do not count, so a word's local words do not keep it. At zero it waits on a list, and one loop releases the bindings of every waiting frame, so a chain of closures frees without C recursion. Then the frame goes back to the pool. A run's frame that only the run holds (refs 1, no hash table) skips the waiting list: `frame_end_run` releases its bindings and pools it. A primitive's `POP_BODY` bodies, and `case`'s clause list, lose their reference when it returns (`staged`). `case` clauses run in the frame that runs `case`. Refcounts free no cycle, so the checker forbids the binding that would close one (`ty_taint`, `ty_no_body`, `P_NOFN`): once a body that makes a frame has pushed a body as a value (not an in-place if, while, dip, pthen or case body), a `let` in it may not bind a value that holds a body. A body bound before that point, or as a word, is fine; a generic word's variable bound there takes `P_NOFN`, so a caller that passes a body is refused. The top level's frame is never freed and is exempt. Each binding owns a heap block of its values. The hot lookup and bind paths are forced inline.
 
+### The pile prototype
+
+`prototype/pile.c` is a trial of the next design, apart from `slap.c`. Run a program with `cc -O3 -o /tmp/pile prototype/pile.c -lm && /tmp/pile --show < prototype/dict.slap`; `--show` prints each word's type, the loops that keep what each turn makes, and the bytes each stack held.
+
+```
+pile (0 (dup 5 lt) ('i let i i mul push i 1 plus) while drop) build print      -- [0 1 4 9 16]
+{'odd pile 'even pile} ([1 2 3] ('x let x 2 mod ((x push) 'odd edit) ((x push) 'even edit) if) each) build print
+```
+
+- A list grows as a `pile`, which has one owner, and ends as a list, which is read-only. A name, `dup` and `slice` share a list's address, so nothing copies one. `NOTE:` Finished lists never change. Alternative: change them in place. It needs a borrow checker, since names share them.
+- `START (body) build` turns each pile in START into a list. Each open pile has a stack of its own, so a push never moves it. There is no heap.
+- `NOTE:` A body releases what it made, unless it hands back a list, a body, or a pile that holds lists. Alternative: lifetimes on each list type. They release sooner, but each signature carries them. The cost here is a loop that touches a pile of lists each turn: it keeps its scratch until the build ends. Read a finished dict by name, not from the stack, and the loop releases again.
+- A pile carries a hidden identity, so a body cannot hand back some other pile of the same type.
+- `NOTE:` Words are written out at each call with concrete types, and a word that calls itself is compiled once for each set of types. Alternative: tags at runtime, as in `slap.c`. They cost a header on each value. The cost here: which body runs must be known before the start, so an `if` cannot choose between two bodies.
+- A word that calls itself needs `'name [takes] [gives] effect` first. It cannot take a body, make a pile and hand it back, or call itself inside an open `build`.
+- Every value is 8-byte words, so a string takes 8 bytes a character.
+
 ### Fallible operations
 
 These return `value ok` on success and `none` (or `payload no`) on failure:
