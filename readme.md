@@ -57,16 +57,22 @@ CLI:
 slap [--check] [--headless] [--profile] [args...] < file.slap
   --check      type-check only, no execution
   --headless   (SDL) run without a window: show runs the tick handlers and the render body each frame until a handler fails
-  --profile    at exit, print one `word;word;word nanoseconds` line per call path to stderr
+  --profile    at exit, print to stderr one `word;word;word nanoseconds` line per call path, then the words that copied the most bytes
 ```
 
 A run (not `--check`) dies before anything executes if the program names a word this build lacks: the SDL words in the terminal build, `tcp-*` in the wasm build. The scan reads every token, so a word in a branch that never runs is refused too.
 
-`--profile` output is folded stacks. Recursion folds into one frame, and primitives are frames (a fused `X must`, such as `get must`, is charged to its caller), so time spent in a body that `each` or `if` runs goes to the words in that body. Draw it with [FlameGraph](https://github.com/brendangregg/FlameGraph):
+`--profile` output is folded stacks. Recursion folds into one frame, and primitives are frames, and so is a name that copies a list, so time spent in a body that `each` or `if` runs goes to the words in that body. Draw it with [FlameGraph](https://github.com/brendangregg/FlameGraph):
 
 ```bash
 ./slap --profile args < prog.slap 2> prog.folded
 flamegraph.pl --countname=ns prog.folded > prog.svg
+```
+
+Below the stacks come the 20 words that copied the most bytes of lists, dicts and boxes, each with the word around it. A big list read by name in a loop shows up first (`flamegraph.pl` skips these lines and says how many):
+
+```
+copied 310600000 bytes, 121347 times: xs in fill-row
 ```
 
 System primitives:

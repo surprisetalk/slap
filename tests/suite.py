@@ -478,6 +478,21 @@ def profile():
         return False, "nested words under if must keep their own frames:\n" + "\n".join(
             lines[:20]
         )
+    # Each copy of a list is charged to the word that made it; `r 'n at` copies one field, a scalar.
+    code, lines = run(
+        "0 1000 range (drop 1000) each 'xs let {'n 7 'xs xs} 'r let [[1000] [2000]] 'ys let\n"
+        "(xs len nip) 'by-name let (r 'n at) 'by-field let (dup len nip nip) 'by-dup let\n"
+        "3 (by-name drop by-field drop) repeat [1 2 3] by-dup drop ys 1 get must drop drop\n"
+    )
+    copies = [l for l in lines if l.startswith("copied ")]
+    want = [
+        "copied 24000 bytes, 3 times: xs in by-name",
+        "copied 8000 bytes, 1 time: xs in the top level",
+        "copied 3 bytes, 1 time: dup in by-dup",
+        "copied 8 bytes, 1 time: get in the top level",
+    ]
+    if code != 0 or any(w not in copies for w in want) or any("by-field" in c for c in copies):
+        return False, f"copy counts: exit {code}\nwant {want}\n" + "\n".join(copies)
     code, lines = run("(1 0 div) 'boom let boom\n")
     if code != 1 or not any(re.match(r"^boom;div [0-9]+$", l) for l in lines):
         return False, f"dying run: exit {code}\n" + "\n".join(lines[-20:])

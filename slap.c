@@ -187,6 +187,7 @@ static Value speek(void) { return stack[sp - 1]; }
 #define VF_AT 16u
 /* On a tuple header: the tests and branches of `{...} if`, which runs them where they are written. */
 #define VF_COND 32u
+#define VF_MUST 64u /* X of a fused `X must`, unresolved under --profile */
 static Value val_int(int64_t i){MKVAL(VAL_INT);v.as.i=i;return v;}
 static Value val_float(double f){MKVAL(VAL_FLOAT);v.as.f=f;return v;}
 static Value val_sym(uint32_t s){MKVAL(VAL_SYM);v.as.sym=s;return v;}
@@ -2030,7 +2031,7 @@ static inline void stage_body(int at) {
     staged[staged_n++] = at;
 }
 #define POP_BODY(name) POP_VAL(name); stage_body(asp-1)
-static void deep_copy_values(Value *dst, const Value *src, int slots);
+static void deep_copy_values(Value *dst, const Value *src, int slots); static void copy_in(Value *dst, const Value *src, int slots);
 static void prim_dup(Frame *e) { (void)e; Value top=stack[sp-1]; if(top.tag<=VAL_XT){spush(top);return;} int s=val_slots(top); stack_room(s,"dup"); deep_copy_values(&stack[sp],&stack[sp-s],s); sp+=s; }
 static void prim_drop(Frame *e) { (void)e; Value top=stack[sp-1]; if(top.tag<=VAL_XT){sp--;return;} int s=val_slots(top); deep_free_values(&stack[sp-s],s); sp-=s; }
 static void slot_reverse(Value *a,int n){for(int i=0,j=n-1;i<j;i++,j--){Value t=a[i];a[i]=a[j];a[j]=t;}}
@@ -2377,23 +2378,31 @@ static void prim_mutate(Frame *env) {
     bd->slots=ns; VCPY(bd->data,&stack[sp-ns],ns); sp-=ns; spush(box_val);
 }
 static DictData *dict_clone(DictData *orig);
+static uint64_t copied; /* heap bytes copied since the start, which --profile charges to the word that runs */
 /* Lists, boxes and dicts nest through their contents, and these walks recurse in C. */
-static void deep_copy_values(Value *dst, const Value *src, int slots) {
+static void copy_in(Value *dst, const Value *src, int slots) {
     VCPY(dst,src,slots);
     for(int i=0;i<slots;i++){
         if(dst[i].tag==VAL_TUPLE) frame_ref(dst[i].as.compound.env);
         else if(dst[i].tag==VAL_PACK){ Pack *o=PACK(dst[i]),*c;
             if(o->kind!=PK_VALUE) c=pack_slice(o,0,o->len,o->len);
             else { c_stack_check("while copying a deeply nested value"); c=pack_alloc(PK_VALUE,o->used); c->len=o->len; c->used=o->used; c->width=o->width;
-                deep_copy_values(PACK_V(c),PACK_V(o),o->used); }
+                copy_in(PACK_V(c),PACK_V(o),o->used); }
+            copied+=(uint64_t)(o->kind==PK_VALUE?o->used:o->len)*(uint64_t)pack_size(o->kind);
             dst[i].as.box=c;
         } else if(dst[i].tag==VAL_BOX){ c_stack_check("while copying a deeply nested value");
             BoxData *o=(BoxData*)dst[i].as.box; BoxData *c=xalloc(sizeof(BoxData),"a copy of a box");
             c->slots=o->slots; c->data=xalloc((size_t)o->slots*sizeof(Value),"the values of a copy of a box");
-            deep_copy_values(c->data,o->data,o->slots); dst[i].as.box=c;
+            copied+=(uint64_t)o->slots*sizeof(Value);
+            copy_in(c->data,o->data,o->slots); dst[i].as.box=c;
         } else if(dst[i].tag==VAL_DICT){ c_stack_check("while copying a deeply nested value");
             dst[i].as.box=dict_clone((DictData*)dst[i].as.box); }
     }
+}
+static int prof_on, prof_cur; static void prof_copied(uint64_t bytes);
+static void deep_copy_values(Value *dst, const Value *src, int slots) {
+    uint64_t was=copied; copy_in(dst,src,slots);
+    if(prof_on&&copied>was) prof_copied(copied-was);
 }
 static void deep_free_owned(Value *vals, int slots) {
     /* The walk has freed part of what the stack holds, so die prints no stack. */
@@ -2476,7 +2485,7 @@ static DictData *dict_clone(DictData *orig) {
     for(int i=0;i<orig->cap;i++){
         DictEntry *o=&orig->entries[i],*n=&c->entries[i]; if(!o->key) continue;
         n->key=xalloc((size_t)o->klen,"a dict key"); memcpy(n->key,o->key,o->klen); n->klen=o->klen;
-        n->vals=xalloc((size_t)o->nvals*sizeof(Value),"a dict value"); n->nvals=o->nvals; deep_copy_values(n->vals,o->vals,o->nvals);
+        n->vals=xalloc((size_t)o->nvals*sizeof(Value),"a dict value"); n->nvals=o->nvals; copied+=sizeof(DictEntry)+o->klen+(uint64_t)o->nvals*sizeof(Value); copy_in(n->vals,o->vals,o->nvals);
     }
     return c;
 }
@@ -2547,9 +2556,9 @@ static void dict_data_free(DictData *dd) {
    path points back at that ancestor, so recursion folds into one node. */
 #define PROF_NODES (1<<18)
 #define PROF_SLOTS (1<<19)
-static int prof_on, prof_cur, prof_nodes = 1, prof_edges, prof_sp;
+static int prof_nodes = 1, prof_edges, prof_sp;
 static int prof_parent[PROF_NODES], prof_stack[4*EVAL_DEPTH_MAX];
-static uint32_t prof_sym[PROF_NODES]; static uint64_t prof_ns[PROF_NODES], prof_last;
+static uint32_t prof_sym[PROF_NODES]; static uint64_t prof_ns[PROF_NODES], prof_last, prof_bytes[PROF_NODES], prof_copies[PROF_NODES];
 static int slot_from[PROF_SLOTS], slot_to[PROF_SLOTS]; static uint32_t slot_sym[PROF_SLOTS];
 static uint64_t prof_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec*1000000000u + (uint64_t)t.tv_nsec; }
 static void prof_charge(void) { uint64_t now = prof_now(); prof_ns[prof_cur] += now - prof_last; prof_last = now; }
@@ -2569,7 +2578,28 @@ static void prof_enter(uint32_t sym) {
     if (++prof_edges > PROF_SLOTS/2) die("--profile: more than %d call edges", PROF_SLOTS/2);
     slot_from[h] = prof_cur; slot_sym[h] = sym; slot_to[h] = to+1; prof_cur = to;
 }
+static void prof_copied(uint64_t bytes) { prof_bytes[prof_cur] += bytes; prof_copies[prof_cur]++; }
 static void prof_leave(void) { prof_charge(); prof_cur = prof_stack[--prof_sp]; }
+/* The nearest word around a node: what a reader searches the program for. 0 is the top level. */
+static uint32_t prof_owner(int n) { do n = prof_parent[n]; while (n && prim_fns[prof_sym[n]]); return n ? prof_sym[n] : 0; }
+typedef struct { uint32_t sym, owner; uint64_t bytes, copies; } ProfCopy;
+static int by_site(const void *a, const void *b) { const ProfCopy *x = a, *y = b; return x->sym != y->sym ? (x->sym > y->sym) - (x->sym < y->sym) : (x->owner > y->owner) - (x->owner < y->owner); }
+static int by_bytes(const void *a, const void *b) { const ProfCopy *x = a, *y = b; return x->bytes != y->bytes ? (x->bytes < y->bytes) - (x->bytes > y->bytes) : by_site(a, b); }
+/* NOTE: The 20 sites that copied the most bytes. Alternative: every site. A big program has hundreds, and the slow ones are at the top. */
+static void prof_report_copies(void) {
+    ProfCopy *c = malloc(sizeof(ProfCopy) * (size_t)prof_nodes); if (!c) return;
+    int n = 0, m = 0;
+    for (int i = 0; i < prof_nodes; i++) if (prof_copies[i]) c[n++] = (ProfCopy){prof_sym[i], i ? prof_owner(i) : 0, prof_bytes[i], prof_copies[i]};
+    qsort(c, (size_t)n, sizeof *c, by_site);
+    for (int i = 0; i < n; i++) {
+        if (m && !by_site(&c[m-1], &c[i])) { c[m-1].bytes += c[i].bytes; c[m-1].copies += c[i].copies; }
+        else c[m++] = c[i];
+    }
+    qsort(c, (size_t)m, sizeof *c, by_bytes);
+    for (int i = 0; i < m && i < 20; i++)
+        fprintf(stderr, "copied %llu bytes, %llu time%s: %s in %s\n", (unsigned long long)c[i].bytes, (unsigned long long)c[i].copies, c[i].copies == 1 ? "" : "s", sym_name(c[i].sym), c[i].owner ? sym_name(c[i].owner) : "the top level");
+    free(c);
+}
 /* Folded stacks for flamegraph.pl: one `a;b;c nanoseconds` line per node that took time. */
 static void prof_report(void) {
     prof_charge();
@@ -2581,6 +2611,7 @@ static void prof_report(void) {
         fprintf(stderr, "%llu\n", (unsigned long long)prof_ns[n]);
     }
     free(path);
+    prof_report_copies();
 }
 static inline __attribute__((always_inline)) void dispatch_word(uint32_t sym, Frame *env) {
     Binding *b=frame_lookup(env,sym); Value *v=b->vals; int s=b->slots;
@@ -2592,11 +2623,13 @@ static inline __attribute__((always_inline)) void dispatch_word(uint32_t sym, Fr
 }
 /* Under --profile, build_tuple leaves primitives unresolved, so every word arrives here.
    A separate function keeps eval_in's hot loop as it is. */
-__attribute__((noinline)) static void prof_dispatch(uint32_t sym, Frame *env) {
+__attribute__((noinline)) static void prof_dispatch(const Value *xt, Frame *env) {
+    uint32_t sym=xt->as.xt.sym;
+    if(xt->flags&VF_MUST){ prof_enter(sym); prim_must_fns[sym](env); prof_leave(); return; }
     /* The checker refuses a binding named like a primitive, so a primitive is never shadowed. */
     if(prim_fns[sym]){ prof_enter(sym); prim_fns[sym](env); prof_leave(); return; }
     Binding *b=frame_lookup(env,sym);
-    if(!b || !b->word){ dispatch_word(sym,env); return; }
+    if(!b->word&&!b->heap){ dispatch_word(sym,env); return; }
     prof_enter(sym); dispatch_word(sym,env); prof_leave();
 }
 static void eval_body(Value *body, int slots, Frame *env) {
@@ -2624,9 +2657,13 @@ __attribute__((noinline)) static void lit_run(Value *code, int slots, Frame *ee)
 static int body_starts_n = 1, body_starts_cap;
 /* The word before `key at`, and the read, in one step; 0 when the name is a word, which runs first. */
 __attribute__((noinline)) static int at_run(uint32_t sym, uint32_t key, Frame *ee) {
-    if(sym!=S_DUP&&sym!=S_OVER){ Binding *b=frame_lookup(ee,sym); if(b->word) return 0; at_copy(b->vals,b->slots,key); return 1; }
-    int end=sp; if(sym==S_OVER) end-=val_slots(stack[sp-1]);
-    int s=val_slots(stack[end-1]); at_copy(&stack[end-s],s,key); return 1;
+    Value *v; int s;
+    if(sym!=S_DUP&&sym!=S_OVER){ Binding *b=frame_lookup(ee,sym); if(b->word) return 0; v=b->vals; s=b->slots; }
+    else { int end=sp; if(sym==S_OVER) end-=val_slots(stack[sp-1]); s=val_slots(stack[end-1]); v=&stack[end-s]; }
+    if(prof_on) prof_enter(sym);
+    at_copy(v,s,key);
+    if(prof_on) prof_leave();
+    return 1;
 }
 static void eval_run(Value *body, int slots, Frame *ee) {
     if(++eval_depth > EVAL_DEPTH_MAX) die("recursion depth exceeded (%d levels)", EVAL_DEPTH_MAX);
@@ -2652,7 +2689,7 @@ static void eval_run(Value *body, int slots, Frame *ee) {
                 sp-=ds; frame_bind(ee,n,&stack[sp],ds,word);
             }
             else if(ep->flags&VF_AT && at_run(ep->as.xt.sym,body[st?st[k+1]:k+1].as.sym,ee)){ k+=2; continue; }
-            else if(__builtin_expect(prof_on,0)) prof_dispatch(ep->as.xt.sym,ee);
+            else if(__builtin_expect(prof_on,0)) prof_dispatch(ep,ee);
             else dispatch_word(ep->as.xt.sym,ee);
             /* the bodies the primitive took are used up */
             while(staged_n>s0){ Value *h=&aux[staged[--staged_n]]; if(h->tag==VAL_TUPLE) frame_drop(h->as.compound.env); }
@@ -2745,12 +2782,12 @@ static void build_tuple(Token *toks, int start, int end, int tc, Frame *env, int
         case TOK_WORD:
             {
                 uint32_t s=tt->as.sym; binds|=s==S_LET;
-                /* A fused `X must` runs directly even under --profile, so a body holds the same values either way. */
-                if(prim_must_fns[s] && j+1<end && toks[j+1].tag==TOK_WORD && toks[j+1].as.sym==S_MUST){spush(with_tok(val_xt(s,prim_must_fns[s]),tt));ec++;j++;break;}
-                if(prof_on){spush(with_tok(val_xt(s,NULL),tt));ec++;break;}
+                if(prim_must_fns[s] && j+1<end && toks[j+1].tag==TOK_WORD && toks[j+1].as.sym==S_MUST){
+                    spush(with_tok(val_xt(s,prof_on?NULL:prim_must_fns[s]),tt)); stack[sp-1].flags=VF_MUST; ec++; j++; break; }
                 PrimFn pf=prim_fns[s];
                 if((!pf||pf==prim_dup||pf==prim_over)&&s!=S_LET&&j+2<end&&toks[j+1].span==0&&toks[j+2].tag==TOK_WORD&&toks[j+2].as.sym==S_AT&&!inline_ok(s,0)){
                     spush(with_tok(val_xt(s,NULL),tt)); stack[sp-1].flags=VF_AT; ec++; break; }
+                if(prof_on){spush(with_tok(val_xt(s,NULL),tt));ec++;break;}
                 if(run&&inline_ok(s,0)){ec+=inline_emit(s,LOC_PACK(tt->fid,tt->line,tt->col));break;}
                 spush(with_tok(val_xt(s,prim_fns[s]),tt));ec++;
             }
