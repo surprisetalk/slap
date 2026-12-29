@@ -1,7 +1,7 @@
 -- a json reader. A tree is one flat list of nodes in reading order. A node's end is the index after its
 -- last descendant, so skipping a subtree is one read. In an object each key is a node before its value.
 -- The reader's state is on the stack: {'nodes pile 'pos int 'bad int}. bad is 1 plus the first bad byte.
-('at-i let 'src let src len nip at-i gt at-i 0 ge band (src at-i get must nip) (-1) if) 'byte-at let
+('at-i let 'src let src len nip at-i gt at-i 0 ge band (src at-i get must nip btoi) (-1) if) 'byte-at let
 ((dup) 'pos edit swap) 'where let
 ('to-i let (drop to-i) 'pos edit) 'goto let
 ((dup) 'bad edit swap 0 eq) 'fine let
@@ -41,15 +41,15 @@
   n 0 lt (-1) (c 57 48 within (n 16 mul c plus 48 sub) (c 32 bor 'l let l 102 97 within (n 16 mul l plus 87 sub) (-1) if) if) if h 1 plus) while drop) 'hex4 let
 
 ('cp let
- cp 128 lt (cp push) (cp 2048 lt (cp 6 shr 192 bor push)
- (cp 65536 lt (cp 12 shr 224 bor push) (cp 18 shr 240 bor push cp 12 shr 63 band 128 bor push) if cp 6 shr 63 band 128 bor push) if
- cp 63 band 128 bor push) if) 'push-utf8 let
+ cp 128 lt (cp itob push) (cp 2048 lt (cp 6 shr 192 bor itob push)
+ (cp 65536 lt (cp 12 shr 224 bor itob push) (cp 18 shr 240 bor itob push cp 12 shr 63 band 128 bor itob push) if cp 6 shr 63 band 128 bor itob push) if
+ cp 63 band 128 bor itob push) if) 'push-utf8 let
 
 -- [pile str int] [pile int]: one escape, from its backslash; gives the index after it, or a huge one if it is bad
 ('i let 's let s i 1 plus byte-at 'e let
- e 34 eq e 92 eq bor e 47 eq bor (e push i 2 plus) (
- e 110 eq (10 push i 2 plus) (e 116 eq (9 push i 2 plus) (e 114 eq (13 push i 2 plus) (
- e 98 eq (8 push i 2 plus) (e 102 eq (12 push i 2 plus) (
+ e 34 eq e 92 eq bor e 47 eq bor (e itob push i 2 plus) (
+ e 110 eq (10 itob push i 2 plus) (e 116 eq (9 itob push i 2 plus) (e 114 eq (13 itob push i 2 plus) (
+ e 98 eq (8 itob push i 2 plus) (e 102 eq (12 itob push i 2 plus) (
  e 117 eq
   (s i 2 plus hex4 'hi let
    hi 0 lt hi 57343 56320 within bor (1000000000)
@@ -64,12 +64,12 @@
  i ('j let s j byte-at 'c let j c 31 gt c 34 eq not band c 92 eq not band) (1 plus) while 'q let
  s q byte-at 34 eq (q 1 plus goto s i q slice)
  (pile (i ('j let s j byte-at 'c let j c 31 gt c 34 eq not band)
-         ('j let s j byte-at 'c let c 92 eq (s j escape) (c push j 1 plus) if) while swap) build 'text let 'q2 let
+         ('j let s j byte-at 'c let c 92 eq (s j escape) (c itob push j 1 plus) if) while swap) build 'text let 'q2 let
   s q2 byte-at 34 eq (q2 1 plus goto) (refuse) if text) if) 'string let
 
 ('v let (len swap {'val v 'end 0} push) 'nodes edit swap) 'open let                  -- [state val] [state index]
 ('v let 'at-n let (len 'e let {'val v 'end e} at-n set must drop) 'nodes edit) 'close let   -- [state index val] [state]
-('lit let 's let lit ('c let s c expect) each) 'literal let
+('lit let 's let lit ('c let s c btoi expect) each) 'literal let
 
 'value [{'nodes {'val {'null {} 'bool int 'int int 'num float 'str str 'key str 'arr int 'obj int} either 'end int} pile
          'pos int 'bad int} str int]

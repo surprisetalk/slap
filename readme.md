@@ -966,7 +966,17 @@ pile (0 (dup 5 lt) ('i let i i mul push i 1 plus) while drop) build print      -
 - A pile carries a hidden identity, so a body cannot hand back some other pile of the same type.
 - `NOTE:` Words are written out at each call with concrete types, and a word that calls itself is compiled once for each set of types. Alternative: tags at runtime, as in `slap.c`. They cost a header on each value. The cost here: which body runs must be known before the start, so an `if` cannot choose between two bodies.
 - A word that calls itself needs `'name [takes] [gives] effect` first. It cannot take a body, make a pile and hand it back, or call itself inside an open `build`.
-- Every value is 8-byte words, so a string takes 8 bytes a character.
+- `'point [{'x int 'y int}] type` names a type for later effects. A pile in it is a new pile at each use.
+- `byte` is a type of its own, packed in a list or a pile, and `str` is a list of them. `itob` and `btoi` convert. Every other value is 8-byte words.
+- `NOTE:` An `edit` leaves its record in place when its body uses only the field, and `xs (push) each` is one block copy. Alternative: move the record each time. The state of a large program is one record, so each read of a field then costs the whole record.
+
+`prototype/lua.slap` ports the plain-Lua half of `examples/lua.slap`: run it with `/tmp/pile prog.lua < prototype/lua.slap`. It has no carts, screen, `sin`, `cos`, `atan2` or `sqrt`. Its state is one record of piles, and a Lua table is an index into three of them. What it shows about the design:
+
+- Each phase finishes its lists, and every later word reads them by name. Nothing threads the source, the tokens or the code through the stack.
+- A Lua value and an instruction are tagged types, so `case` runs each instruction and the checker sees that a handler fits its operand.
+- A value above the state hides it, so a word names what it read before it reads more: `kind 'k let kind2 'k2 let k k2 eq`.
+- A word with an effect can read only names bound before the effect line, so its constants stand above it.
+- A string is copied byte by byte when it lies in a pile, since `slice` takes only finished lists. A program that joins very long strings is slower here than on `slap.c`.
 
 ### Fallible operations
 

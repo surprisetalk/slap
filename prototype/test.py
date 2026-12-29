@@ -1,7 +1,7 @@
-"""python3 prototype/test.py [first last]: the four programs, the refusals, then random typed programs.
+"""python3 prototype/test.py [first last]: the programs, the refusals, the Lua port, then random typed programs.
 Each runs on a plain build and on an ASan build that overwrites what it releases, and the random ones
 also on an interpreter below that never frees anything."""
-import atexit, os, random, re, shutil, subprocess, sys, tempfile
+import ast, atexit, glob, os, random, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -238,7 +238,9 @@ C=[ # (program, text the refusal must hold)
 ("[1 2] ('i let 'f [int] [int] effect 5 f print [i i] 'k let (k sum plus) 'f let) each","before its body"),
 ("'f [int] [int] effect [1 2] 'k let (k sum plus) 'f let 5 f print","before 'f's effect"),
 ("[] 'g let 'f ['a] [] effect ('x let g [x] cat drop) 'f let","caller"),
-("99999999999999999999 print","64 bits"),("[300 72] say","byte"),("1 'case let","already defined"),("1 0 div print","line 1"),
+("99999999999999999999 print","64 bits"),
+("300 itob print","not a byte"),("'f [{'a int 'b {'c int pile 'd str}}] [{'a int 'b {'c int pile 'd str}}] effect () 'f let {'a 1 'b {'c pile 'd 5}} f","in 'b: in 'd: "),("[72] say","it takes"),("'x [int int] type 'f [x] [x] effect","more than one type"),("'x [x list] type 'f [x] [x] effect","not a type"),("'x [int] type x","is a type"),
+("1 {(1) (2)} if","then an (else)"),("pile (65 push) build say","it takes"),("1 'case let","already defined"),("1 0 div print","line 1"),
 ("("*5000,"deep"),("(pile) (apply) 'g let g","still open"),
 ("pile pile (swap) build","same pile"),("[] 'e let e len print e print",None),("\"a\" \"b\" cat \"ab\" eq print",None),
 ("pile ([1 2] push [3] push) build ('q let q sum) map print",None),
@@ -257,6 +259,11 @@ RUNS = [
 ("'p ['a] [] effect (print) 'p let \"ab\" p [65 66] p", "ab\n[65 66]\n"),
 ("([1 2 3 4 5 6 7 8] drop) 'a let a (pile 5 push 6 push) 'mk let mk (7 push) build print", "[5 6 7]\n"),
 ("pile (4 push 5 push len push) build print", "[4 5 2]\n"),
+("'pt [{'x int 'y int}] type 'far [pt list] [int] effect (0 swap ('x at max) each) 'far let [{'x 3 'y 1} {'x 7 'y 2}] far print", "7\n"),
+("pile ([104 105 10] ('i let i itob push) each 33 itob 1 set print) build dup write len print 0 get must btoi print print", "{} 'ok\nh!\n3\n104\nh!\n\n"),
+("[1 5 9] ('n let {(n 3 lt) (\"small\") (n 6 lt) (\"mid\") (\"big\")} if say) each", "small\nmid\nbig\n"),
+("{} 'a tag 'z let [z 1 'b tag 2 'c tag 3 'd tag {} 'e tag 6 'f tag] ({'a (drop 10) 'c (20 plus) 'd (30 plus) 'e (drop 40) '_ (0)} case print) each", "10\n0\n22\n33\n40\n0\n"),
+("7 {'n 1 'xs pile 'm 2} ((len swap) 'xs edit swap 'k let (k push 9 push) 'xs edit (5 plus) 'n edit ('v let v v) 'm edit (plus) dip) build print print", "{'xs [0 9] 'n 6 'm 2}\n9\n"),
 ]
 def runs(c):
     for b in BINS:
@@ -268,25 +275,45 @@ def refusal(c):
     ok = r.returncode == 0 and not r.stderr if c[1] is None else r.returncode == 1 and c[1] in e and "runtime error" not in e and "a bug" not in e
     return None if ok else f"{c[0]}\n  wanted {c[1]!r}, got {e[:400]}"
 DOC = '{"a":[1,2.5,-3e2,{"b":"x\\n\\u20ac\\ud83d\\ude00"}],"c":null,"d":[]}'
+# prototype/lua.slap against the cases of examples/lua.slap. The cases that draw are left out: the port has no screen.
+def lua(c):
+    path, want, code, b = c
+    r = subprocess.run([b, path], stdin=open(HERE + "/lua.slap"), capture_output=True, timeout=60)
+    out = r.stdout if code == 0 else r.stderr
+    if r.returncode != code or (out != want.encode() if code == 0 else want.encode() not in out): return f"lua {os.path.basename(path)}: wanted {want[-300:]!r}, got exit {r.returncode} {out[-300:]!r} {r.stderr[-300:]!r}"
+def lua_cases():
+    cases, tests = {}, os.path.join(HERE, "..", "tests")
+    for n in ast.parse(open(tests + "/run_lua.py").read()).body:
+        if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") in ("PICO8", "ERRORS"): exec(compile(ast.Module([n], []), "run_lua.py", "exec"), cases)
+    def write(name, text):
+        with open(f"{TMP}/{name}.lua", "w") as f: f.write(text)
+        return f"{TMP}/{name}.lua"
+    draws = re.compile(r"pset|pget|fset|fget|spr\(|mget|mset|camera")
+    kept = [c for c in cases["PICO8"] if not draws.search(c[1])]
+    p8 = write("pico8", "\n".join(f"print('#{i}')\ndo\n{t}\nend" for i, (_, t, _) in enumerate(kept))), "".join(f"#{i}\n{w}" for i, (_, _, w) in enumerate(kept))
+    both = [(f, subprocess.run(["lua", f], capture_output=True, text=True, check=True).stdout) for f in sorted(glob.glob(tests + "/lua/*.lua"))] + [p8]
+    errors = sorted(cases["ERRORS"], key=lambda c: c[0] != "string bytes")  # the slowest first
+    return [(write("error-" + name.replace(" ", "-"), text), want, 1, BINS[0]) for name, text, want in errors] + [(*c, 0, b) for c in both for b in BINS]
 def program(c):
     name, args, want = c
     out = [subprocess.run([b, *args], stdin=open(f"{HERE}/{name}.slap"), capture_output=True, text=True, timeout=60) for b in BINS]
     for r in out:
         if r.returncode or r.stderr or want not in r.stdout: return f"{name}: wanted {want!r}, got {(r.stdout + r.stderr)[:600]}"
 def main():
-    builds = [subprocess.Popen(["cc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", *f, "-o", b, HERE + "/pile.c", "-lm"]) for f, b in ((["-O0"], BINS[0]), (["-g", "-O1", "-fsanitize=address,undefined", "-DPOISON"], BINS[1]))]
+    builds = [subprocess.Popen(["cc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", *f, "-o", b, HERE + "/pile.c", "-lm"]) for f, b in ((["-O1"], BINS[0]), (["-g", "-O1", "-fsanitize=address,undefined", "-DPOISON"], BINS[1]))]
     if any(b.wait() for b in builds): sys.exit("prototype: pile.c does not compile")
     with open(TMP + "/ok.json", "w") as f: f.write(DOC)
     with open(TMP + "/bad.json", "w") as f: f.write('[1,2,]')
     first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 30)
     progs = [("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]"), ("dict", [], "49995000"), ("loop", [], "'frame 50000"), ("json", [TMP + "/ok.json", "p"], "x\n€😀"), ("json", [TMP + "/bad.json"], "bad byte at\n5")]
+    luas = lua_cases()
     with ThreadPoolExecutor(8) as ex:
-        bad = [b for b in [*ex.map(program, progs), *ex.map(refusal, C), *ex.map(runs, RUNS)] if b]
+        bad = [b for m in [ex.map(lua, luas), ex.map(program, progs), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
         done = 0
         for r in ex.map(one, range(first, last)):
             done += r == 'checked'
             if isinstance(r, tuple): bad.append("random program %d: %s\n%s\n%s\n%s" % (r[1], r[0], r[2], r[3], r[4]))
     for b in bad: print(b)
-    print(f"prototype: {len(progs)} programs, {len(C)} refusals, {len(RUNS)} fixed bugs, {done} random programs, {len(bad)} failed")
+    print(f"prototype: {len(progs)} programs, {len(C)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {len(bad)} failed")
     sys.exit(bool(bad))
 main()

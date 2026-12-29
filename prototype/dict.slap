@@ -1,6 +1,6 @@
 -- a dict with string keys: open addressing; a slot holds an entry's index plus one, or 0
 ({'keys pile 'vals pile 'slots pile}) 'dict-new let
-(5381 swap ('c let 33 mul c bxor 1073741823 band) each) 'hash let
+(5381 swap ('c let 33 mul c btoi bxor 1073741823 band) each) 'hash let
 
 -- [dict key] [dict slot]: the key's slot, or the free one where it would go
 ('key let
@@ -33,7 +33,7 @@
 ('k let k slot-of 'i let (i get must swap) 'slots edit swap 'e let
  e 0 eq (none) ((e 1 sub get must swap) 'vals edit swap ok) if) 'dict-get let
 
-('n let n 0 eq ("0") (pile (n (dup 0 gt) (dup 10 mod 48 plus rot swap push swap 10 div) while drop) build reverse) if) 'int-str let
+('n let n 0 eq ("0") (pile (n (dup 0 gt) (dup 10 mod 48 plus itob rot swap push swap 10 div) while drop) build reverse) if) 'int-str let
 
 -- 10,000 different keys in, then all read back
 dict-new
