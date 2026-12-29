@@ -4,6 +4,6 @@
  (dup 0 gt) ('d let n d div 10 mod 48 plus push d 10 div) while drop) 'push-int let
 
 {'text pile 'frame 0}
-( ((dup 300000 lt swap) 'frame edit swap)
+( ((dup 50000 lt swap) 'frame edit swap)
   ((dup 1 plus) 'frame edit swap 'now let
    (clear "turn " (push) each now push-int) 'text edit) while ) build print

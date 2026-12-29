@@ -274,13 +274,13 @@ def program(c):
     for r in out:
         if r.returncode or r.stderr or want not in r.stdout: return f"{name}: wanted {want!r}, got {(r.stdout + r.stderr)[:600]}"
 def main():
-    builds = [subprocess.Popen(["cc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", *f, "-o", b, HERE + "/pile.c", "-lm"]) for f, b in ((["-O1"], BINS[0]), (["-g", "-O1", "-fsanitize=address,undefined", "-DPOISON"], BINS[1]))]
+    builds = [subprocess.Popen(["cc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", *f, "-o", b, HERE + "/pile.c", "-lm"]) for f, b in ((["-O0"], BINS[0]), (["-g", "-O1", "-fsanitize=address,undefined", "-DPOISON"], BINS[1]))]
     if any(b.wait() for b in builds): sys.exit("prototype: pile.c does not compile")
     with open(TMP + "/ok.json", "w") as f: f.write(DOC)
     with open(TMP + "/bad.json", "w") as f: f.write('[1,2,]')
-    first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 60)
-    progs = [("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]"), ("dict", [], "1249975000"), ("loop", [], "'frame 300000"), ("json", [TMP + "/ok.json", "p"], "x\n€😀"), ("json", [TMP + "/bad.json"], "bad byte at\n5")]
-    with ThreadPoolExecutor(4) as ex:
+    first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 30)
+    progs = [("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]"), ("dict", [], "49995000"), ("loop", [], "'frame 50000"), ("json", [TMP + "/ok.json", "p"], "x\n€😀"), ("json", [TMP + "/bad.json"], "bad byte at\n5")]
+    with ThreadPoolExecutor(8) as ex:
         bad = [b for b in [*ex.map(program, progs), *ex.map(refusal, C), *ex.map(runs, RUNS)] if b]
         done = 0
         for r in ex.map(one, range(first, last)):

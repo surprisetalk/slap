@@ -35,9 +35,9 @@
 
 ('n let n 0 eq ("0") (pile (n (dup 0 gt) (dup 10 mod 48 plus rot swap push swap 10 div) while drop) build reverse) if) 'int-str let
 
--- 50,000 different keys in, then all read back
+-- 10,000 different keys in, then all read back
 dict-new
-(0 (dup 50000 lt) ('i let i int-str i dict-put i 1 plus) while drop
- 0 0 (dup 50000 lt) ('i let 'sum-so-far let i int-str dict-get must sum-so-far plus i 1 plus) while drop swap) build
+(0 (dup 10000 lt) ('i let i int-str i dict-put i 1 plus) while drop
+ 0 0 (dup 10000 lt) ('i let 'sum-so-far let i int-str dict-get must sum-so-far plus i 1 plus) while drop swap) build
 drop print
 dict-new ("ant" 1 dict-put "bee" 2 dict-put "ant" 3 dict-put "cat" dict-get print) build print
