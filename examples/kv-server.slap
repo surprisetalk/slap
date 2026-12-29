@@ -19,10 +19,8 @@
 args 0 get nip {'ok (parse-port must) 'no (drop 4321)} case 'PORT let
 args 1 get nip "kv.snap" default 'SNAP let
 4096 'LINE-CAP let
--- SAVE lists the store on the stack, which holds 2097152 slots (STACK_MAX in
--- slap.c). A pair's record takes 3 slots more than its snapshot line, and past
--- the 94 one-byte keys a line is at least 5 bytes, so the list stays under 1.6
--- slots a byte. KEYS and the reply fit beside it.
+-- NOTE: The store holds at most a million bytes of snapshot. Alternative: no cap. Any client could then fill the
+-- memory, and each SAVE writes the whole store while the other clients wait.
 1000000 'STORE-CAP let
 -- pair-bytes: (key value -- n).  The pair's line in the snapshot: key, TAB, value, LF.
 ('pv let 'pk let pk len nip pv len nip plus 2 plus) 'pair-bytes let

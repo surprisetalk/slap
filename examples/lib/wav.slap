@@ -22,7 +22,7 @@
 -- gives what is left. A refusal names the reason:
 -- "wav: format 2 is not PCM (1) or float (3)".
 -- REVIEW: Refuse RF64, W64, RIFX, AIFF, ADPCM, a-law and mu-law, which dr_wav reads. Alternative: port them. It costs about 400 lines for formats no file under ~/Music uses.
--- REVIEW: Decode 8192 frames a chunk. Alternative: a smaller chunk. wav-next copies the file once when it gives the bytes back, and a chunk of 186 ms at 44.1 kHz keeps that copy small beside the decode.
+-- REVIEW: Decode 8192 frames a chunk. Alternative: the whole file at once. The first sound then waits for all of it, where a chunk is 186 ms at 44.1 kHz.
 -- wv-f32, wv-f64: (bits -- v).  A float's bits as dr_wav's 16-bit sample, in
 -- integers: x times 32768 is the mantissa shifted by the exponent.
 ('f-x let f-x 23 shr 255 band 'f-e let f-x 8388607 band 'f-m let
@@ -112,7 +112,7 @@
  swap wn-d w-to 'at into swap ok) 'wv-take let
 (8192 wv-take) 'wav-next let
 ('sk-f let 'sk-d let sk-d 0 sk-f max sk-d 'n at min 'at into) 'wav-seek let
--- one chunk of every frame: each chunk copies the file once
+-- one chunk of every frame
 (wav-open {'ok (dup 'n at wv-take must 'wd-pcm let 'wd-d let drop {'rate wd-d 'rate at 'pcm wd-pcm} ok) 'no (nip no)} case) 'wav-decode let
 
 -- ===== tests =====

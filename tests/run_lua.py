@@ -220,6 +220,7 @@ if os.path.exists("./slap-sdl"):
     hold = "('tf let tf 0 eq (1073741904 1 key!) () if tf 50 eq (\"test-done\" fail) () if) 'tick on show\n"
     BTNP_RUN = slap("--headless", btnp, cmd="./slap-sdl", input=SRC + sdl.encode() + b"(render)" + hold.encode())
     SDL_RUN = slap("--headless", btn, cmd="./slap-sdl", input=SRC + sdl.encode() + b"(render)" + driver.encode())
+LONG_RUN = slap(write("long.lua", "local s = 0\n" + "".join(f"function u{i}(a) local c = a * 2 return c end s = s + u{i}(2)\n" for i in range(4000)) + "print(s)\n"))
 NEED_CART_RUN = slap(write("frames-need-a-cart.lua", "print(1)"), "3")
 NO_ARG_RUN = slap()
 MISSING_RUN = slap(os.path.join(tmp, "missing.lua"))
@@ -298,6 +299,10 @@ if os.path.exists("./slap-sdl"):
     b = BTNP_RUN.result()
     check("btnp repeats at 60 updates a second", b.stdout.split() == [b"2", b"32", b"40", b"48"] and b"test-done" in b.stderr, f"{b.stdout!r}\n{b.stderr.decode()[-600:]}")
     check("lua-sdl headless", r.returncode == 1 and r.stdout == b"8\n3\n3\n" and b"test-done" in r.stderr, f"exit {r.returncode} {r.stdout!r}\n{r.stderr.decode()[-600:]}")
+
+# A read of the code or of a token copies neither, so a long program compiles in about the time its length takes.
+r = LONG_RUN.result()
+check("a long program", r.returncode == 0 and r.stdout == b"16000\n", r.stdout[:200] + r.stderr[-600:])
 
 r = NEED_CART_RUN.result()
 check("frames need a cart", r.returncode == 1 and b"lua: a frame count needs a .p8 cart" in r.stderr, r.stderr.decode()[-600:])

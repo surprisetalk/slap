@@ -9,9 +9,7 @@
 -- midi-decode: (bytes -- {'division 'events} ok | msg no).  'division is the
 -- ticks in a quarter note. 'events is a string of 10-byte events, track after
 -- track, each track's ticks counted from the file's start: tick (4 bytes),
--- status, channel, a (3 bytes), b, each number big-endian. A string is one
--- value however long, where a list takes a stack slot a number, and an
--- orchestral movement's events pass the stack's 2,097,152 slots. The statuses:
+-- status, channel, a (3 bytes), b, each number big-endian. The statuses:
 --   128 note off and 144 note on (a the key, b the velocity), 176 control
 --   change (a the controller, b the value), 192 program change (a the
 --   program), 224 pitch bend (a the 14-bit value), and 81 tempo (channel 0, a
@@ -27,9 +25,6 @@
 -- channel, 240 and 247 sysex, 255 meta); 'type is the meta type, else 0; 'data
 -- holds the bytes after the status (the data bytes, the sysex bytes, the meta
 -- bytes). Running status comes out explicit. The end-of-track event stays.
--- midi-tracks holds a record per event, each several stack slots, so it stops
--- near the stack's 2,097,152 slots on a very long file. midi-decode does not:
--- it builds its string without a record per event.
 (len 'md-n let
  -- The file, b, stays on the stack, under what is read from it: a name would copy it at each read.
  -- md-u: (b i k -- b n).  k bytes from i, big-endian; the caller checked they are there.
@@ -257,8 +252,11 @@
 -- midi-events: (ints -- events).  Five ints an event, tick status channel a
 -- b, as the 10-byte events midi-decode gives: for events a program writes.
 (len 5 mod 0 eq () ("midi-events: expected a multiple of 5 ints (tick status channel a b an event), got " over len nip int-str cat fail) if
- 'mv-l let 0 mv-l len nip 5 div range "" (5 mul 'mv-i let
-  mv-l mv-i get must nip mv-l mv-i 1 plus get must nip mv-l mv-i 2 plus get must nip mv-l mv-i 3 plus get must nip mv-l mv-i 4 plus get must nip md-put) fold) 'midi-events let
+ len 'mv-n let
+ -- the ints stay on the stack, over the events: a name would copy them at each read
+ "" swap 0 (dup mv-n lt) ('mv-i let
+  mv-i get must 'mv-t let mv-i 1 plus get must 'mv-s let mv-i 2 plus get must 'mv-c let mv-i 3 plus get must 'mv-a let mv-i 4 plus get must 'mv-b let
+  (mv-t mv-s mv-c mv-a mv-b md-put) dip mv-i 5 plus) while drop drop) 'midi-events let
 
 -- midi-stretch: ({'format 'division 'tracks} num den -- {'format 'division 'tracks}).
 -- Every tempo (FF 51) times num/den, rounded to nearest: num/den 3/2 makes the

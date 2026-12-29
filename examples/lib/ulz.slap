@@ -3,26 +3,26 @@
 -- ulz-decode: (bytes -- bytes ok | msg no).  An op byte with the high bit clear starts
 -- a literal run of (op&127)+1 bytes. Otherwise it copies from the output: (op&63)+4
 -- bytes if bit 6 is clear, else ((op&63)<<8 | next byte)+4, from the offset byte+1
--- back. Loop state: output, its length (`dup len` would copy it), index, and 1 to go on, 0 when done,
+-- back. Loop state: output, source, the output's length, index, and 1 to go on, 0 when done,
 -- 2-4 on a failure.
-('src let src len nip 'sn let
- [] 0 0 sn 0 gt
- (dup 1 eq) (drop 'ui let 'un let src ui get must nip 'op let
+(len 'sn let
+ [] swap 0 0 sn 0 gt
+ (dup 1 eq) (drop 'ui let 'un let ui get must 'op let
    op 128 band 0 eq (
      op 127 band 1 plus 'cnt let
      ui 1 plus cnt plus sn gt (un ui 2) (
-       ui 1 plus cnt (dup src swap get must nip swap (push) dip 1 plus) repeat 'uj let un cnt plus uj uj sn lt (1) (0) if) if
+       ui 1 plus cnt ('uj let uj get must 'ub let (ub push) dip uj 1 plus) repeat 'uj let un cnt plus uj uj sn lt (1) (0) if) if
    ) (
      op 64 band 0 eq (op 63 band 4 plus ui 1 plus) (
-       ui 1 plus sn lt (op 63 band 8 shl src ui 1 plus get must nip bor 4 plus ui 2 plus) (0 sn) if) if
+       ui 1 plus sn lt (ui 1 plus get must 'ulo let op 63 band 8 shl ulo bor 4 plus ui 2 plus) (0 sn) if) if
      'uo let 'lng let
      uo sn lt not (un ui 3) (
-       src uo get must nip 1 plus 'off let
+       uo get must 1 plus 'off let
        un off lt (un ui 4) (
-         un off sub lng ('uk let uk get must push uk 1 plus) repeat drop
+         (un off sub lng ('uk let uk get must push uk 1 plus) repeat drop) dip
          un lng plus uo 1 plus uo 1 plus sn lt (1) (0) if) if) if
    ) if) while
- 'uf let drop drop
+ 'uf let drop drop drop
  uf 0 eq (ok) (drop uf 2 eq ("ulz: a literal run goes past the end" no) (
    uf 3 eq ("ulz: a copy is missing its offset" no) ("ulz: a copy reaches back before the start" no) if) if) if) 'ulz-decode let
 

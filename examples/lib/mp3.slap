@@ -1,7 +1,7 @@
 -- mp3.slap: MPEG audio layer III files as the audio record play takes. Requires strings.slap.
 
 -- An MP3 plays as it decodes, a chunk at a time, so the first sound waits only for the first frame. The file's bytes travel apart from the decoder's state:
--- a lookup of a bound record or list copies all of it, and each call copies the file once, when it gives the bytes back.
+-- a lookup of a bound record or list copies all of it.
 -- mp3-open: (bytes -- bytes res).  res is dec ok, or msg no. dec is {'rate ...}: the rate and the decoder's state (the overlap, the filter rows, the reservoir, the position), never the file.
 -- mp3-next: (bytes dec -- bytes dec chunk).  chunk is the next whole frames' pcm, ok, 8192 sample frames or a little more, fewer at the end; "" ok after the last; msg no when the stream fails, as mp3-decode would refuse it.
 -- mp3-seek: (bytes dec frame -- bytes dec).  The next chunk starts at that sample frame of the audio, or at the end past it. A damaged stream seeks as if it were whole (see the second REVIEW).

@@ -365,8 +365,8 @@
 -- xml-unescape: (markup -- text ok | msg no).  Decodes each entity and keeps the rest, tags
 -- included: "A <b>AT&amp;T</b>" gives "A <b>AT&T</b>".  It undoes xe-text xml-render.
 -- The text grows on the stack: a lookup of a bound text would copy it once per entity.  The
--- first part comes off the split list in place (reverse, pop), since a copy of the list could
--- overflow the stack.  str-split gives at least one part.
+-- first part comes off the split list in place (reverse, pop), since a name would copy
+-- the list.  str-split gives at least one part.
 ("&" str-split reverse pop must ok swap reverse swap
  ('xup let (xup ";" str-find
    {'ok ('xk let xup xk take-n _x-entity {'ok (cat xup xk 1 plus drop-n cat ok) 'no (swap drop no)} case)

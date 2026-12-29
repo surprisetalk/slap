@@ -62,3 +62,12 @@
 
 -- midi.slap: midi-decode reads 200000 note events, which midi-tracks' record a event would not fit
 "MThd" [0 0 0 6 0 0 0 1 0 96] cat "MTrk" cat [0 12 53 4] cat [] 200000 (0 push 144 push 60 push 100 push) repeat cat [0 255 47 0] cat midi-decode must 'events at len nip 2000000 eq assert
+
+-- json.slap: a megabyte of records reads its input in place
+"[" 20000 ("{\"a\":1,\"b\":\"hello\",\"c\":[1.5,true,null]}," cat) repeat "1]" cat _json-parse {'ok (drop 1) 'no (drop 0)} case 1 eq assert
+
+-- midi.slap: 200000 events
+0 1000000 range (128 mod) each midi-events len nip 2000000 eq assert
+
+-- ulz.slap: 1536000 literal bytes
+[] 12000 ([127] cat 0 128 range cat) repeat ulz-decode {'ok (len nip) 'no (drop 0)} case 1536000 eq assert

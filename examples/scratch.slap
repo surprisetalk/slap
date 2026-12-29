@@ -140,59 +140,45 @@ argv len nip 0 gt (
   drop
 ) 'draw-rules let
 
--- Render gap buffer text
+-- Render gap buffer text: (before after tw th --).  The text stays on the stack, read by index.
 (
-  'th let 'tw let 'aft let 'bef let
+  'th let 'tw let
   tw PAD-X 2 mul sub 'lw let
+  -- place: (x y ch -- x' y').  Draw a character and step past it.
+  (
+    'rch let 'rcy-cur let 'rcx-cur let
+    rch 10 eq (
+      PAD-X rcy-cur LH plus
+    ) (
+      rcy-cur th lt (
+        body-font FN rch rcx-cur rcy-cur 0 draw-char
+        rcx-cur body-font rch get must nip plus 1 plus 'rcx-new let
+        rcx-new PAD-X lw plus gt
+          (PAD-X rcy-cur LH plus) (rcx-new rcy-cur) if
+      ) (rcx-cur rcy-cur) if
+    ) if
+  ) 'place let
 
-  -- Before cursor: stack carries rcx, rcy, ri
-  bef len nip 'nb let
+  -- Before the cursor.  stack: after before x y i
+  swap len 'nb let
   PAD-X PAD-Y 2 plus 0
   (dup nb lt) (
-    dup 'ri let
-    rot 'rcx-cur let swap 'rcy-cur let
-    bef ri get must nip 'rch let
-    rch 10 eq (
-      PAD-X rcy-cur LH plus
-    ) (
-      rcy-cur th lt (
-        body-font FN rch rcx-cur rcy-cur 0 draw-char
-        rcx-cur body-font rch get must nip plus 1 plus 'rcx-new let
-        rcx-new PAD-X lw plus gt
-          (PAD-X rcy-cur LH plus) (rcx-new rcy-cur) if
-      ) (rcx-cur rcy-cur) if
-    ) if
-    rot 1 plus
+    'ri let 'ry let 'rx let
+    ri get must 'rch let rx ry rch place ri 1 plus
   ) while
-  drop
-  -- stack: rcx, rcy
+  drop 'cy let 'cx let drop
 
   -- Cursor
-  over over
-  millis 500 div 2 mod 1 eq (
-    1 FH 0 fill-rect
-  ) (drop drop) if
+  millis 500 div 2 mod 1 eq (cx cy 1 FH 0 fill-rect) () if
 
-  -- After cursor (reversed): stack carries rcx, rcy, ra
-  aft len nip 1 sub
+  -- After the cursor, which is reversed.  stack: after x y i
+  len 'na let
+  cx cy na 1 sub
   (dup 0 ge) (
-    dup 'ra let
-    rot 'rcx-cur let swap 'rcy-cur let
-    aft ra get must nip 'rch let
-    rch 10 eq (
-      PAD-X rcy-cur LH plus
-    ) (
-      rcy-cur th lt (
-        body-font FN rch rcx-cur rcy-cur 0 draw-char
-        rcx-cur body-font rch get must nip plus 1 plus 'rcx-new let
-        rcx-new PAD-X lw plus gt
-          (PAD-X rcy-cur LH plus) (rcx-new rcy-cur) if
-      ) (rcx-cur rcy-cur) if
-    ) if
-    rot 1 sub
+    'ri let 'ry let 'rx let
+    ri get must 'rch let rx ry rch place ri 1 sub
   ) while
-  drop
-  drop drop
+  drop drop drop drop
 ) 'render-text let
 
 -- Click to move cursor
@@ -201,16 +187,15 @@ argv len nip 0 gt (
   my PAD-Y ge (
     dup 'w at PAD-X 2 mul sub 'lw let
     -- Build full text: before + reversed after
-    dup 'before at over 'after at reverse cat 'full let
+    dup 'before at over 'after at reverse cat len 'nf let
     -- Walk text computing positions, find closest index
     -- Walk state record: hx, hy, best, bestd
     {'hx PAD-X 'hy PAD-Y 2 plus 'best 0 'bestd 9223372036854775807}
-    full len nip 'nf let
     0
+    -- stack: the text, the walk state, i
     (dup nf lt) (
-      dup 'hi let
-      swap 'ws let
-      full hi get must nip 'hch let
+      'hi let 'ws let
+      hi get must 'hch let
       mx ws 'hx at sub dup mul my ws 'hy at sub dup mul plus 'hd let
       hd ws 'bestd at lt
         (ws hi 'best into hd 'bestd into)
@@ -227,19 +212,19 @@ argv len nip 0 gt (
           ) () if
         ) () if
       ) if
-      swap
-      1 plus
+      hi 1 plus
     ) while
     drop
     -- Check end-of-text position
     'ws-end let
     mx ws-end 'hx at sub dup mul my ws-end 'hy at sub dup mul plus 'end-d let
     end-d ws-end 'bestd at lt
-      (full len nip) (ws-end 'best at) if
+      (nf) (ws-end 'best at) if
     'best-pos let
     -- Rebuild gap buffer at best-pos
-    full best-pos take-n 'before into
-    full best-pos drop-n reverse 'after into
+    dup best-pos take-n 'new-before let
+    best-pos drop-n reverse 'after into
+    new-before 'before into
   ) () if
 ) 'mousedown on
 

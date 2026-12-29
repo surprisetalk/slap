@@ -99,9 +99,9 @@
  {(en-p -2 eq) ("flac: decodes to more than 1073741824 bytes of audio, the most a string holds" no)
  (en-t 0 eq not en-n en-t lt and) ("flac: cut short: " en-n int-str cat " of " cat en-t int-str cat " frames" cat no)
  (en-n 0 eq) ("flac: holds no audio" no) ("" ok)} if) 'fx-end let
--- fv-c8, fv-c16: (fb i j -- fb crc).  The CRC of the bytes from i up to j. The CRC-16 of a frame folds over a copy of it.
+-- fv-c8, fv-c16: (fb i j -- fb crc).  The CRC of the bytes from i up to j.
 ('c8-j let 'c8-i let 0 c8-i (dup c8-j lt) ('c8-x let 'c8-c let c8-x get must c8-c bxor fq-c8 swap get must nip c8-x 1 plus) while drop) 'fv-c8 let
-('c6-j let 'c6-i let dup c6-j take-n c6-i drop-n 0 (over 8 shr bxor fq-c16 swap get must nip swap 8 shl 65535 band bxor) fold) 'fv-c16 let
+('c6-j let 'c6-i let 0 c6-i (dup c6-j lt) ('c6-x let 'c6-c let c6-x get must c6-c 8 shr bxor fq-c16 swap get must nip c6-c 8 shl 65535 band bxor c6-x 1 plus) while drop) 'fv-c16 let
 -- The bit reader holds a and s over the file: a has the bits of the bytes read so far, and s is the next byte's
 -- index times 64 plus the count of bits in a that are still unread, 63 at most.
 -- fv-rf: (fb a s -- fb a s).  Reads bytes until at least 40 bits are unread.

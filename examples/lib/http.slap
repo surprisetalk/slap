@@ -35,7 +35,6 @@
       -- The fold keeps its list on the stack: a bound name copies the list at each header.
       ph-ls (":" str-find {'ok (drop 1) 'no (drop 0)} case) filter len nip ph-ls len nip eq
         (ph-ls [] (ph-header must push) fold 'ph-hs let
-          -- The body goes in first: a copy of ph-raw beside a long headers list overflows the stack.
           {'body ph-raw ph-s 4 plus drop-n 'status ph-code 'headers ph-hs} ok)
         ("header line has no colon" no) if) then)
   } case) 'parse-http let

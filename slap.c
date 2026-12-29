@@ -168,14 +168,14 @@ static int headless_mode=0;
 static void spush(Value v) { if (sp >= STACK_MAX) die("stack overflow: all %d value slots are in use. Recursion that leaves values behind, or one value this large, fills it.", STACK_MAX); stack[sp++] = v; }
 /* Room for n more slots on the stack, or die naming who needed them. */
 static void stack_room(int n, const char *who) {
-    if (sp + n > STACK_MAX) die("%s: stack overflow: this needs %d more value slots, but only %d of %d are free. One value this large, or recursion that leaves values behind, fills the stack; read a large input in parts.", who, n, STACK_MAX - sp, STACK_MAX);
+    if (sp + n > STACK_MAX) die("%s: stack overflow: this needs %d more value slots, but only %d of %d are free. One value this large, or recursion that leaves values behind, fills the stack. A list takes one slot at any length.", who, n, STACK_MAX - sp, STACK_MAX);
 }
 static Value spop(void) { return stack[--sp]; }
 static Value speek(void) { return stack[sp - 1]; }
 #define VCPY(d,s,n) memcpy(d,s,(n)*sizeof(Value))
 #define SPUSH(src,n) do{ if(sp+(int)(n)>STACK_MAX) die("stack overflow: %d of %d value slots are in use and this pushes %d more.\n" \
-    "  The operand stack is a fixed array. A list being built one element at a time sits on it,\n" \
-    "  so a single value near this size is enough to fill it.", sp, STACK_MAX, (int)(n)); \
+    "  The operand stack is a fixed array. Recursion that leaves values behind fills it, and so does one value\n" \
+    "  this large: a list takes one slot, but a record or a nested tag takes a slot for each part.", sp, STACK_MAX, (int)(n)); \
     VCPY(&stack[sp],src,n);sp+=(n);}while(0)
 #define MKVAL(t) Value v={0};v.tag=t
 #define VF_BINDS 1u

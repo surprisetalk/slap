@@ -1385,7 +1385,7 @@ def steps(slow):
             with open(path, "w") as f:
                 f.write(sec + "\n")
             out[f"tests/scale.slap:{line}"] = (
-                f"cat {lib('strings', 'parse', 'json', 'xml', 'rss', 'http', 'cbor', 'midi')} {path} | ./slap",
+                f"cat {lib('strings', 'parse', 'json', 'xml', 'rss', 'http', 'cbor', 'midi', 'ulz')} {path} | ./slap",
                 None,
             )
         line += sec.count("\n") + 2
