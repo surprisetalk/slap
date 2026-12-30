@@ -34,7 +34,7 @@
  (len swap) 'ends edit swap 'n let
  -- the hash of a long text reads its last 32 bytes and some 32 of the others
  size 32 sub 'tail let size 5 shr 1 plus 'step let
- size 0 (dup size lt) ('i let 'h let s i get must nip btoi h 33 mul bxor 1073741823 band i i tail lt (step plus tail min) (1 plus) if) while drop 'h let
+ size 0 (dup size lt) ('i let 'h let s i nth btoi h 33 mul bxor 1073741823 band i i tail lt (step plus tail min) (1 plus) if) while drop 'h let
  (len swap) 'slots edit swap 'cap let
  n 1 plus 2 mul cap gt (
    (0 (dup cap lt) ('j let 0 j set must drop j 1 plus) while drop cap 0 eq (64) (cap) if (0 push) repeat) 'slots edit
@@ -60,10 +60,10 @@
  "|=" "|" "&=" "&" "::" ":" "#" "(" ")" "{" "}" "[" "]" ";" "," "?"] list 'SY let
 -- [str list str] [int]: where a word is in a list, or the list's length
 'index-of [str list str] [int] effect
-('w let 'l let 0 ('i let i i l len nip lt (l i get must nip w eq not) (0) if) (1 plus) while) 'index-of let
+('w let 'l let 0 ('i let i i l len nip lt (l i nth w eq not) (0) if) (1 plus) while) 'index-of let
 (KW swap index-of 10 plus) 'kw let   (SY swap index-of 40 plus) 'sy let
 1 'T-NAME let  2 'T-NUM let  3 'T-STR let  4 'T-EOF let
-0 128 range ('c let 0 ('i let i i SY len nip lt (SY i get must nip 0 get must nip btoi c eq not) (0) if) (1 plus) while) map 'SYS let
+0 128 range ('c let 0 ('i let i i SY len nip lt (SY i nth 0 nth btoi c eq not) (0) if) (1 plus) while) map 'SYS let
 SY len nip 'SY-LEN let
 
 ('c let {(c 48 ge c 57 le band) (c 48 sub) (c 97 ge c 102 le band) (c 87 sub) (c 65 ge c 70 le band) (c 55 sub) (-1)} if) 'hex-digit let
@@ -85,7 +85,7 @@ SY len nip 'SY-LEN let
 -- [lexer str int] [lexer int]: the tokens of a source whose first line has that number, and its last line
 'lex [lexer str int] [lexer int] effect
 ('line0 let 'src let src len nip 'end let
- ('i let i end lt (src i get must nip btoi) (-1) if) 'byte let                              -- -1 past the end
+ ('i let i end lt (src i nth btoi) (-1) if) 'byte let                              -- -1 past the end
  (at-line fail) 'refuse let
  (('i let i byte 'c let i c 10 eq not c 13 eq not band c 0 ge band) (1 plus) while) 'to-eol let
  -- past a newline: LF, CR, CR LF or LF CR
@@ -140,10 +140,10 @@ SY len nip 'SY-LEN let
     (c add-byte i 1 plus l 0)} if) while drop) 'quoted let
  -- [i line] [i kind]
  ('l let 'i let i byte 'c let
-  c 0 ge c 128 lt band (SYS c get must nip) (SY-LEN) if
-  ('k let k k SY-LEN lt (SY k get must nip 's let s 0 get must nip btoi c eq
-     (0 ('j let j j s len nip lt (s j get must nip btoi i j plus byte eq) (0) if) (1 plus) while s len nip eq not) (0) if) (0) if) (1 plus) while 'k let
-  k SY-LEN lt (SY k get must nip 0 get must nip btoi c eq) (0) if (i SY k get must nip len nip plus k 40 plus)
+  c 0 ge c 128 lt band (SYS c nth) (SY-LEN) if
+  ('k let k k SY-LEN lt (SY k nth 's let s 0 nth btoi c eq
+     (0 ('j let j j s len nip lt (s j nth btoi i j plus byte eq) (0) if) (1 plus) while s len nip eq not) (0) if) (0) if) (1 plus) while 'k let
+  k SY-LEN lt (SY k nth 0 nth btoi c eq) (0) if (i SY k nth len nip plus k 40 plus)
     ("unexpected character " c int-str cat l refuse) if) 'symbol let
 
  0 line0
@@ -206,7 +206,7 @@ function t() return time() end
  "rawequal" "rawlen" "cocreate" "coresume" "costatus" "yield" "load" "run" "split" "flip" "assert" "select" "error"] list 'UNSUPPORTED let
 
 args len nip 1 eq () ("usage: /tmp/pile prog.lua < prototype/lua.slap" fail) if
-args 0 get must nip read {'ok () 'no ('e let "lua: " e cat fail)} case 'SRC let
+args 0 nth read {'ok () 'no ('e let "lua: " e cat fail)} case 'SRC let
 -- A keyword's number is its place in KW, so the lexer tells one from a name by its number. The builtins follow.
 {'strs strs-new 'toks pile}
  ([KW PRIMS UNSUPPORTED ["self"] list] (('w let (w intern drop) 'strs edit) each) each
@@ -215,8 +215,8 @@ LEXED 'toks at 'TOKS let
 LEXED 'strs at 'text at 'TEXT let
 LEXED 'strs at 'ends at 'ENDS let
 KW len nip 'PRIM-0 let   PRIM-0 PRIMS len nip plus UNSUPPORTED len nip plus 'SELF let
-('n let TEXT n 0 eq (0) (ENDS n 1 sub get must nip 'to at) if ENDS n get must nip 'to at slice) 'name-text let
-(TOKS swap get must nip) 'tok let
+('n let TEXT n 0 eq (0) (ENDS n 1 sub nth 'to at) if ENDS n nth 'to at slice) 'name-text let
+(TOKS swap nth) 'tok let
 
 -- ===== instructions =====
 'val [{'nil {} 'bool int 'num int 'str int 'tab int 'fn int 'prim int 'cell int} either] type
@@ -252,10 +252,10 @@ PRIM-0 'PRINT let
  (w "*" eq) ({} 'mul tag 11 11 bin)  (w "/" eq) ({} 'div tag 11 11 bin)  (w "%" eq) ({} 'mod tag 11 11 bin)  (w "\\" eq) ({} 'idiv tag 11 11 bin)
  (w "^" eq) ({} 'pow tag 14 13 bin)  (none)} if) 'bin-of let
 -- the word of a kind, or "" for a name, a number, a string and the end
-('k let k 40 ge (SY k 40 sub get must nip) (k 10 ge (k 32 lt) (0) if (KW k 10 sub get must nip) ("") if) if) 'word-of let
+('k let k 40 ge (SY k 40 sub nth) (k 10 ge (k 32 lt) (0) if (KW k 10 sub nth) ("") if) if) 'word-of let
 0 95 range (word-of bin-of) map 'BINS let
 -- a compound assignment's operator is the word less its =
-0 95 range (word-of 'w let w len nip 'n let n 2 ge (w n 1 sub get must nip btoi 61 eq w "<=" eq not band w ">=" eq not band w "~=" eq not band w "!=" eq not band w "==" eq not band) (0) if
+0 95 range (word-of 'w let w len nip 'n let n 2 ge (w n 1 sub nth btoi 61 eq w "<=" eq not band w ">=" eq not band w "~=" eq not band w "!=" eq not band w "==" eq not band) (0) if
   (w 0 n 1 sub slice bin-of) (none) if) map 'CMPDS let
 12 'UNARY let
 
@@ -375,8 +375,8 @@ PRIM-0 'PRINT let
  kind 'k let line 'l let
  {(k K-NOT eq) ({} 'not tag ok) (k S-MINUS eq) ({} 'neg tag ok) (k S-HASH eq) ({} 'len tag ok) (k S-TILDE eq) ({} 'bnot tag ok) (none)} if
  {'ok ('o let next UNARY d 1 plus exp o l emit) 'no (drop d primary)} case
- (kind 'k2 let BINS k2 get must nip {'ok ('l at low gt) 'no (drop 0)} case)
- (kind 'k2 let line 'l2 let BINS k2 get must nip must 'b let next
+ (kind 'k2 let BINS k2 nth {'ok ('l at low gt) 'no (drop 0)} case)
+ (kind 'k2 let line 'l2 let BINS k2 nth must 'b let next
   b 'l at 3 lt
   (here 'j let b 'op at l2 emit b 'r at d 1 plus exp l2 one-value j patch)
   (b 'r at d 1 plus exp b 'op at l2 emit) if) while) 'exp let
@@ -509,7 +509,7 @@ PRIM-0 'PRINT let
   block K-END "'end' to close 'for'" skip top 'jmp tag l emit j patch s a scope-out b lp loop-out) if) 'for-stat let
 
 -- a call, an assignment, or pico8's a += b
-(at-tok 't0 let 0 primary kind 'k let line 'l let CMPDS k get must nip {'ok ('op at) 'no (drop {} 'nop tag)} case 'co let
+(at-tok 't0 let 0 primary kind 'k let line 'l let CMPDS k nth {'ok ('op at) 'no (drop {} 'nop tag)} case 'co let
  {(k S-EQ eq k S-COMMA eq bor) (
    ('t1 let t1 take-target 'o let (o push) 'targets edit) 'target let t0 target
    1 ('n let kind S-COMMA eq n swap) ('n let next at-tok 't1 let 0 primary t1 target n 1 plus) while 'n let
@@ -533,8 +533,8 @@ PRIM-0 'PRINT let
 PROGRAM 'vars at 'VARS let
 -- every local's cell is known now, so each instruction gets a slot in place of its local's number
 PROGRAM 'code at ('x let
- ('v let VARS v get must nip 'slot at) 'slot let
- ('v let VARS v get must nip 'cell at) 'cell let
+ ('v let VARS v nth 'slot at) 'slot let
+ ('v let VARS v nth 'cell at) 'cell let
  x 'op at {
   'getl ('v let v cell (v slot 'getc tag) (v slot 'getl tag) if)
   'setl ('v let v cell (v slot 'setc tag) (v slot 'setl tag) if)
@@ -552,7 +552,7 @@ PROGRAM 'code at ('x let
         'fns {'at int 'params int 'slots int 'ups int} pile 'ups int pile 'cells val pile
         'pc int 'base int 'top int 'up int 'more int 'rng-a int 'rng-b int}] type
 {} 'nil tag 'NIL let
-('s let (dup) 'pc edit swap 1 sub 'p let s CODE p get must nip 'line at at-line fail) 'die let   -- [mach str]
+('s let (dup) 'pc edit swap 1 sub 'p let s CODE p nth 'line at at-line fail) 'die let   -- [mach str]
 ('v let (v push) 'vals edit) 'vpush let                                                     -- [mach val] [mach]
 ((pop must swap) 'vals edit swap) 'vpop let                                                 -- [mach] [mach val]
 ('i let (i get must swap) 'vals edit swap) 'val-at let                                      -- [mach int] [mach val]
@@ -570,7 +570,7 @@ PROGRAM 'code at ('x let
  rest 32768 gt rest 32768 eq q 2 mod 1 eq band bor (q 1 plus) (q) if 'f let
  a 65536 div f 10000 eq (1 plus 0) (f) if 'frac let 'whole let
  r 0 lt ("-") ("") if whole int-str cat
- frac 0 eq () (frac 10000 plus int-str 'd let 5 ('n let d n 1 sub get must nip btoi 48 eq n swap) (1 sub) while 'n let "." cat d 1 n slice cat) if) 'num-str let
+ frac 0 eq () (frac 10000 plus int-str 'd let 5 ('n let d n 1 sub nth btoi 48 eq n swap) (1 sub) while 'n let "." cat d 1 n slice cat) if) 'num-str let
 -- [mach val] [mach str]: a value's text
 ({'nil (drop "nil") 'bool (("true") ("false") if) 'num (num-str) 'str (text-of)
   'tab (int-str 'i let "table: " i cat) 'fn (int-str 'i let "function: " i cat)
@@ -583,7 +583,7 @@ PROGRAM 'code at ('x let
 
 -- [str] [int or nothing]: reads a number: a minus, digits or 0x and hex digits, a point and a fraction
 'to-num [str] [{'ok int 'no {}} either] effect
-('s let ('i let i s len nip lt (s i get must nip btoi) (-1) if) 'at-c let
+('s let ('i let i s len nip lt (s i nth btoi) (-1) if) 'at-c let
  0 at-c 45 eq 'minus let
  minus at-c 48 eq minus 1 plus at-c 32 bor 120 eq band (16 minus 2 plus) (10 minus) if 'p1 let 'b let
  0 p1 ('i let i i at-c b digit-in 0 ge) ('i let 'n let n 1099511627776 lt (n b mul i at-c b digit-in plus) (n) if i 1 plus) while 'p2 let 'whole let
@@ -596,7 +596,7 @@ PROGRAM 'code at ('x let
 -- tables
 ({'nil (drop 0) 'bool (3 plus) 'num ('n let n 16 shr n bxor) 'str (5 mul 1 plus) 'tab (7 mul 2 plus) 'fn (11 mul) 'prim (13 mul) 'cell ()} case) 'hash-of let
 -- [mach table key] [mach entry]: or -1
-'find [mach int val] [mach int] effect
+'entry-of [mach int val] [mach int] effect
 ('k let 't let (t get must swap) 'tabs edit swap 'r let r 'cap at 'cap let
  cap 0 eq (-1) (
   cap 2 mul 1 sub 'mask let r 'at at 'a let
@@ -604,9 +604,9 @@ PROGRAM 'code at ('x let
   ('i let (a 2 mul i plus get must swap) 'idx edit swap 'e let
    e 0 eq (0) ((a e plus 1 sub get must swap) 'ents edit swap 'k at k eq not) if i swap)
   (1 plus mask band) while 'i let
-  (a 2 mul i plus get must swap) 'idx edit swap 'e let e 0 eq (-1) (a e plus 1 sub) if) if) 'find let
+  (a 2 mul i plus get must swap) 'idx edit swap 'e let e 0 eq (-1) (a e plus 1 sub) if) if) 'entry-of let
 'table-get [mach int val] [mach val] effect
-(find 'e let e 0 lt (NIL) ((e get must swap) 'ents edit swap 'v at) if) 'table-get let
+(entry-of 'e let e 0 lt (NIL) ((e get must swap) 'ents edit swap 'v at) if) 'table-get let
 -- [mach at cap n key]: hashes the key to the table's entry n
 'index [mach int int int val] [mach] effect
 ('k let 'n let 'cap let 'a let cap 2 mul 1 sub 'mask let
@@ -625,7 +625,7 @@ PROGRAM 'code at ('x let
  k NIL eq ("table index is nil" die) () if
  v NIL eq (0) (k {'num ('n let n 65535 band 0 eq (n 65536 div) (0) if) '_ (0)} case) if 'whole let
  whole 0 gt ((t get must (whole max) 'high edit t set must drop) 'tabs edit) () if
- t k find 'e let
+ t k entry-of 'e let
  e 0 ge ((e get must (drop v) 'v edit e set must drop) 'ents edit) (
  v NIL eq () (
   (t get must swap) 'tabs edit swap 'r let r 'n at r 'cap at eq (t grow) () if
@@ -636,7 +636,7 @@ PROGRAM 'code at ('x let
 -- [mach table key] [mach key value]: the entry after the key's, or two nils
 'table-next [mach int val] [mach val val] effect
 ('k let 't let (t get must swap) 'tabs edit swap 'r let r 'at at r 'n at plus 'end let
- k NIL eq (r 'at at) (t k find 'e let e 0 lt ("invalid key to 'next'" die) () if e 1 plus) if
+ k NIL eq (r 'at at) (t k entry-of 'e let e 0 lt ("invalid key to 'next'" die) () if e 1 plus) if
  ('i let i end lt ((i get must swap) 'ents edit swap 'v at NIL eq) (0) if i swap) (1 plus) while 'i let
  i end lt ((i get must swap) 'ents edit swap 'e let e 'k at e 'v at) (NIL NIL) if) 'table-next let
 -- [mach table] [mach int]: where t[n] is not nil and t[n+1] is, walking down from the highest whole key ever set
@@ -673,8 +673,8 @@ PROGRAM 'code at ('x let
  a {'num ('x let b {'num ('y let x y lt (-1) (y x lt) if) '_ (cannot)} case)
     'str ('x let b {'str ('y let x text-of 'p let y text-of 'q let
       p len nip 'm let q len nip 'n let
-      0 ('i let i i m n min lt (p i get must nip q i get must nip eq) (0) if) (1 plus) while 'i let
-      i m n min lt (p i get must nip btoi q i get must nip btoi lt (-1) (1) if) (m n lt (-1) (n m lt) if) if) '_ (cannot)} case)
+      0 ('i let i i m n min lt (p i nth q i nth eq) (0) if) (1 plus) while 'i let
+      i m n min lt (p i nth btoi q i nth btoi lt (-1) (1) if) (m n lt (-1) (n m lt) if) if) '_ (cannot)} case)
     '_ (cannot)} case) 'compare let
 
 -- calls
@@ -690,7 +690,7 @@ PROGRAM 'code at ('x let
 -- [mach n at want] [mach]: calls the value at that place with the n values above it
 'invoke [mach int int int] [mach] effect
 
-('n let pile (12 (dup 0 ge) ('s let "0123456789abcdef" n s shr 15 band get must nip push s 4 sub) while drop) build) 'hex4 let   -- [int] [str]
+('n let pile (12 (dup 0 ge) ('s let "0123456789abcdef" n s shr 15 band nth push s 4 sub) while drop) build) 'hex4 let   -- [int] [str]
 ((dup) 'rng-a edit swap 'a let (dup) 'rng-b edit swap 'b let a 16 shr a 16 shl 4294967295 band bor b plus 4294967295 band 'a2 let
  (drop a2) 'rng-a edit (drop b a2 plus 4294967295 band) 'rng-b edit a2) 'random let
 ('s let (drop s) 'rng-b edit (drop s 48813 16 shl 10682 bor bxor) 'rng-a edit 32 (random drop) repeat) 'seed let
@@ -701,11 +701,11 @@ PROGRAM 'code at ('x let
  ('i let i n lt (f 1 plus i plus val-at) (NIL) if) 'arg let                                 -- [mach int] [mach val]
  ('v let v {'num () 'str (text-of to-num {'ok () 'no (drop 0)} case) '_ (0)} case) 'as-num let
  (arg as-num 65536 div) 'int-arg let
- (arg NIL eq not) 'has let
+ (arg NIL eq not) 'given let
  (65536 mul 'num tag vpush) 'push-int let
  ('what let 0 arg 'v let v {'tab () '_ ("bad argument #1 to '" what cat "' (table expected, got " cat v type-name cat ")" cat die)} case) 'table-arg let
  (0 arg str-p8) 'text-arg let
- (PRIMS id PRIM-0 sub get must nip) 'name let
+ (PRIMS id PRIM-0 sub nth) 'name let
  id PRIM-0 sub PRIMS len nip ge ("pico8's '" id name-text cat "' is not supported" cat die) (
  {(name "print" eq) (0 (dup n lt) ('i let i 0 gt ("\t" out) () if i arg str-of out i 1 plus) while drop "\n" out)
   (name "next" eq) ("next" table-arg 't let 1 arg 'k0 let t k0 table-next 'v let 'k let k vpush k NIL eq () (v vpush) if)
@@ -714,7 +714,7 @@ PROGRAM 'code at ('x let
   (name "ipairs iterator" eq) ("ipairs" table-arg 't let 1 arg as-num 65536 plus 'num tag 'k let t k table-get 'v let v NIL eq (NIL vpush) (k vpush v vpush) if)
   (name "type" eq) (0 arg type-name new-str vpush)
   (name "tostring" eq) (0 arg str-of new-str vpush)
-  (name "__rnd" eq) (0 has 'h let 0 arg as-num 'r let h r 0 eq band (0) (random 'a let h (r 4294967295 band) (65536) if 'm let m 0 gt (a m mod) (0) if) if wrap32 'num tag vpush)
+  (name "__rnd" eq) (0 given 'h let 0 arg as-num 'r let h r 0 eq band (0) (random 'a let h (r 4294967295 band) (65536) if 'm let m 0 gt (a m mod) (0) if) if wrap32 'num tag vpush)
   (name "srand" eq) (0 arg as-num 2147483647 band 's let s 0 eq (57005 16 shl 48879 bor) (s) if seed)
   (name "time" eq) (0 push-int)
   (name "tostr" eq) (n 0 eq ("") (
@@ -729,20 +729,20 @@ PROGRAM 'code at ('x let
     'num (drop v vpush) 'bool ('b let b push-int)
     'str (text-of 's let flags 3 band 0 eq (s to-num {'ok ('num tag vpush) 'no (drop)} case) (
       flags 1 band 0 eq
-      (0 s len nip 0 gt (s 0 get must nip btoi 45 eq) (0) if 'minus let minus (dup 'i let i s len nip lt (s i get must nip btoi digit) (0) if)
-        ('i let 'r let r 1099511627776 lt (r 10 mul s i get must nip btoi 48 sub plus) (r) if i 1 plus) while drop 'r let minus (0 r sub) (r) if)
-      (0 0 (dup s len nip 8 min lt) ('i let 'r let r 16 mul s i get must nip btoi hex-digit 0 max plus i 1 plus) while drop) if
+      (0 s len nip 0 gt (s 0 nth btoi 45 eq) (0) if 'minus let minus (dup 'i let i s len nip lt (s i nth btoi digit) (0) if)
+        ('i let 'r let r 1099511627776 lt (r 10 mul s i nth btoi 48 sub plus) (r) if i 1 plus) while drop 'r let minus (0 r sub) (r) if)
+      (0 0 (dup s len nip 8 min lt) ('i let 'r let r 16 mul s i nth btoi hex-digit 0 max plus i 1 plus) while drop) if
       4294967295 band 'r let flags 2 band 0 eq (r) (r 16 shr) if 65536 mul wrap32 'num tag vpush) if)
     '_ ()} case)
   (name "sub" eq) (0 arg 'v let v {'str (drop 1) 'num (drop 1) '_ (0)} case () ("bad argument #1 to 'sub' (string expected, got " v type-name cat ")" cat die) if
-    1 has 'h1 let 1 int-arg 'x1 let 2 has 'h2 let 2 int-arg 'x2 let text-arg 's let s len nip 'l let
+    1 given 'h1 let 1 int-arg 'x1 let 2 given 'h2 let 2 int-arg 'x2 let text-arg 's let s len nip 'l let
     h1 (x1) (1) if 'i0 let h2 (x2) (-1) if 'j0 let
     {(i0 0 lt) (l i0 plus 1 plus 1 max) (i0 0 eq) (1) (i0)} if 'i let j0 0 lt (l j0 plus 1 plus) (j0 l min) if 'j let
     i j gt ("") (s i 1 sub j slice) if new-str vpush)
   (name "chr" eq) (0 (dup n lt) ('i let i int-arg 255 band itob 'c let ((c push) 'new edit) 'strs edit i 1 plus) while drop (take-new swap) 'strs edit swap new-str vpush)
   (name "ord" eq) (0 arg {'str (drop 1) '_ (0)} case (text-arg) ("") if 's let
-    1 has 'h1 let 1 int-arg 'x1 let 2 has 'h2 let 2 int-arg 'x2 let h1 (x1) (1) if 'i let h2 (x2) (1) if 'm let
-    0 (dup m lt) ('k let i k plus 'p let p 1 ge p s len nip le band (s p 1 sub get must nip btoi push-int) () if k 1 plus) while drop)
+    1 given 'h1 let 1 int-arg 'x1 let 2 given 'h2 let 2 int-arg 'x2 let h1 (x1) (1) if 'i let h2 (x2) (1) if 'm let
+    0 (dup m lt) ('k let i k plus 'p let p 1 ge p s len nip le band (s p 1 sub nth btoi push-int) () if k 1 plus) while drop)
   (name "printh" eq) (0 arg str-p8 say)
   (name "__num" eq) (0 arg as-num 'num tag vpush)
   ()} if) if) 'builtin let
@@ -773,7 +773,7 @@ PROGRAM 'code at ('x let
 -- [mach int] [mach val]: the value that many places below the top
 ('n let (len 1 sub n sub get must swap) 'vals edit swap) 'under let
 
-((dup) 'pc edit swap 'pc let CODE pc get must nip 'op at 'o let (1 plus) 'pc edit
+((dup) 'pc edit swap 'pc let CODE pc nth 'op at 'o let (1 plus) 'pc edit
  o {
   'nop (drop) 'pushk (vpush) 'pop ('n let (len n sub cut) 'vals edit) 'nils ((NIL vpush) repeat)
   'getl (slot-at val-at vpush)
@@ -799,7 +799,7 @@ PROGRAM 'code at ('x let
       a c 'at at c 'want at results)
     'no (drop -1 jump)} case)
   'fn ('fn let (len swap) 'ups edit swap 'u let
-    0 (dup fn 'ups at lt) ('i let (dup) 'pc edit swap 'p let CODE p get must nip 'op at {
+    0 (dup fn 'ups at lt) ('i let (dup) 'pc edit swap 'p let CODE p nth 'op at {
       'takel (slot-at val-at cell-of) 'takeu (outer) '_ ("a closure's list is short" fail)} case 'c let
       (c push) 'ups edit (1 plus) 'pc edit i 1 plus) while drop
     (len 'id let fn (drop u) 'ups edit push id swap) 'fns edit swap 'fn tag vpush)

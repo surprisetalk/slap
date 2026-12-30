@@ -8,8 +8,6 @@
 1000000 'STORE-CAP let
 
 -- ===== text =====
--- [str int] [int]: where a byte is in a text, or -1
-('c let 's let 0 ('i let i s len nip lt (s i get must nip btoi c eq not) (0) if i swap) (inc) while 'i let i s len nip lt (i) (-1) if) 'byte-in let
 ('s let 0 s (btoi 32 lt (inc) () if) each 0 gt) 'has-control let
 ('s let s len nip 1 ge s len nip 64 le band 0 s (btoi 'c let c 33 ge c 126 le band () (inc) if) each 0 eq band) 'valid-key let
 ((btoi 'c let c 97 ge c 122 le band (c 32 sub) (c) if itob) map) 'upper let
@@ -42,7 +40,7 @@
 
 -- [dict e str] [dict int]: the entry's key is this text
 ('key let 'e let
- (e 'key at key len nip eq (0 ('i let i key len nip lt (e 'at at i plus get must key i get must nip eq) (0) if i swap) (inc) while key len nip eq) (0) if swap) 'text edit swap) 'key-is let
+ (e 'key at key len nip eq (0 ('i let i key len nip lt (e 'at at i plus get must key i nth eq) (0) if i swap) (inc) while key len nip eq) (0) if swap) 'text edit swap) 'key-is let
 -- [dict str hash] [dict slot]: the key's slot, or the free one where it would go
 ('h let 'key let (len swap) 'slots edit swap dec 'mask let h mask band
  ('i let i slot-at 'v let v 0 eq (0) (v dec entry-at 'e let e 'hash at h eq (e key key-is not) (1) if) if i swap) (inc mask band) while) 'slot-of let
@@ -60,7 +58,7 @@
  pile (0 (dup n lt) ('i let swap i entry-at 'e let swap e push i inc) while drop) build 'all let
  (pile (all ('e let e 'at at (dup e 'at at e 'size at plus lt) ('i let swap i get must 'c let swap c push i inc) while drop) each) build
   'kept let empty kept (push) each) 'text edit
- 0 0 (dup n lt) ('i let 'to let (i get must (drop to) 'at edit i set must drop) 'entries edit to all i get must nip 'size at plus i inc) while drop drop) 'pack let
+ 0 0 (dup n lt) ('i let 'to let (i get must (drop to) 'at edit i set must drop) 'entries edit to all i nth 'size at plus i inc) while drop drop) 'pack let
 ((dup) 'live edit swap 2 mul 4096 plus 'most let (len swap) 'text edit swap most gt (pack) () if) 'tidy let
 
 'dict-get [dict str] [dict {'ok str 'no {}} either] effect
@@ -97,8 +95,6 @@ args 0 get nip {'no (drop 4321) 'ok ('s let
   0 s (btoi 'c let c 48 ge c 57 le band (10 mul c plus 48 sub 70000 min) (drop 70000) if) each 'p let
   p 0 gt p 65536 lt band (p) ("expected a port from 1 to 65535, got " s cat fail) if)} case 'PORT let
 args 1 get nip {'ok () 'no (drop "kv.snap")} case 'SNAP let
--- [str int] [str]: a text's part from a place on
-('a let len 'n let a n slice) 'from let
 
 'save [dict] [dict {'ok {} 'no str} either] effect
 (count 'n let pile (0 (dup n lt) ('i let
@@ -115,8 +111,8 @@ args 1 get nip {'ok () 'no (drop "kv.snap")} case 'SNAP let
  ('why let "refusing to load corrupt snapshot " SNAP cat " -- line " cat n int-str cat ": " cat why cat fail) 'corrupt let
  line len nip 0 eq ("the line is empty" corrupt) () if
  line len nip LINE-CAP gt ("the line holds " line len nip int-str cat " bytes, more than a SET can write" cat corrupt) () if
- line 9 byte-in 'tab let tab 0 lt ("the line has no TAB separator" corrupt) () if
- line 0 tab slice 'key let line tab inc from 'val let
+ line "\t" find {'ok () 'no (drop "the line has no TAB separator" corrupt)} case 'tab let
+ line tab take-n 'key let line tab inc drop-n 'val let
  key valid-key () ("bad key: expected 1-64 printable bytes, no spaces" corrupt) if
  val has-control ("the value holds a control byte" corrupt) () if
  key pair-size 0 gt ("key " key cat " appears twice" cat corrupt) () if
@@ -128,21 +124,21 @@ args 1 get nip {'ok () 'no (drop "kv.snap")} case 'SNAP let
 (SNAP read {
   'no ('why let why SNAP ": No such file or directory" cat eq () ("cannot read snapshot " why cat fail) if)
   'ok ('text let text len nip 'end let
-    end 0 gt (text end dec get must nip btoi 10 neq) (0) if ("refusing to load corrupt snapshot " SNAP cat " -- the last line has no newline" cat fail) () if
+    end 0 gt (text end dec nth btoi 10 neq) (0) if ("refusing to load corrupt snapshot " SNAP cat " -- the last line has no newline" cat fail) () if
     1 0 (dup end lt) ('a let 'n let
-      a (dup text swap get must nip btoi 10 neq) (inc) while 'b let text a b slice n load-line n inc b inc) while drop drop)} case) 'restore let
+      a (dup text swap nth btoi 10 neq) (inc) while 'b let text a b slice n load-line n inc b inc) while drop drop)} case) 'restore let
 
 -- ===== protocol =====
 -- [dict str] [dict str int]: the reply, and 0 once the server must stop
 'answer [dict str] [dict str int] effect
-('line let line 32 byte-in 'sp let sp 0 lt (line len nip) (sp) if 'cut let
- line 0 cut slice upper 'cmd let line cut inc line len nip min from 'rest let
+('line let line " " find {'ok () 'no (drop line len nip)} case 'cut let
+ line cut take-n upper 'cmd let line cut inc drop-n 'rest let
  cmd "PING" eq cmd "KEYS" eq bor cmd "SAVE" eq bor cmd "SHUTDOWN" eq bor rest len nip 0 gt band 'extra let
  {(extra) ("ERR " cmd cat " takes no argument" cat 1)
   (cmd "PING" eq) ("PONG" 1)
   (cmd "GET" eq) (rest valid-key (rest dict-get {'ok ("VALUE " swap cat) 'no (drop "NIL")} case) (BAD-KEY) if 1)
   (cmd "SET" eq) (
-    rest 32 byte-in 'gap let gap 0 lt (rest len nip) (gap) if 'e let rest 0 e slice 'key let rest e inc rest len nip min from 'val let
+    rest " " find {'ok () 'no (drop rest len nip)} case 'gap let rest gap take-n 'key let rest gap inc drop-n 'val let
     {(key valid-key not) (BAD-KEY)
      (val has-control) ("ERR value must not contain control bytes (TAB, CR, etc.)")
      (key pair-size 'old let dict-size old sub key len nip plus val len nip plus 2 plus 'size let
@@ -159,17 +155,17 @@ args 1 get nip {'ok () 'no (drop "kv.snap")} case 'SNAP let
 -- sends a byte now and then would hold the others up for hours otherwise. The last read may take 30 s more
 'recv-line [socket] [socket str] effect
 (millis 'start let pile ((swap 4096 tcp-recv {'ok () 'no ('why let "recv failed: " why cat log "")} case 'got let swap got (push) each
-   got 10 byte-in 0 lt got len nip 0 gt band 'more let len LINE-CAP le more band
+   got "\n" has not got len nip 0 gt band 'more let len LINE-CAP le more band
    (millis start sub 30000 lt (1) ("recv failed: no whole line within 30 s" log 0) if) (0) if) () while) build) 'recv-line let
 ('text let pile (text (push) each 10 itob push) build tcp-send {'ok (drop) 'no ('why let "send failed: " why cat log)} case tcp-close) 'reply let
 
 -- [dict socket] [dict int]: one client, and 0 once the server must stop
 'client [dict socket] [dict int] effect
-(recv-line 'got let got 10 byte-in 'lf let -- a client may end its line with CR LF
- lf 0 lt (got len nip) (lf 0 gt (got lf dec get must nip btoi 13 eq) (0) if (lf dec) (lf) if) if 'n let
+(recv-line 'got let got "\n" find {'ok (1) 'no (drop got len nip 0)} case 'ended let 'end let
+ got end take-n "\r" ends-with ended band (end dec) (end) if 'n let                -- a client may end its line with CR LF
  {(n LINE-CAP ge) ("ERR line too long: a command holds at most 4095 bytes before its newline" reply 1)
-  (lf 0 lt) (tcp-close 1)
-  (swap got 0 n slice dup print answer 'go let 'text let swap text reply go)} if) 'client let
+  (ended not) (tcp-close 1)
+  (swap got n take-n dup print answer 'go let 'text let swap text reply go)} if) 'client let
 
 dict-new (
   restore save {'ok (drop) 'no (fail)} case   -- a snapshot that can't be written must stop the start, not the first SAVE

@@ -4,7 +4,7 @@
 -- It reads until the peer closes, and reports a redirect without following it.
 1048576 'REPLY-MAX let
 args len nip 3 lt ("fetch: usage: HOST PORT PATH [-i|-I] [-s]\n  as in: 127.0.0.1 8080 /index.html -i" fail) () if
-args 0 get must nip 'HOST let  args 1 get must nip 'port-text let  args 2 get must nip 'PATH let  args 3 args len nip slice 'flags let
+args 0 nth 'HOST let  args 1 nth 'port-text let  args 2 nth 'PATH let  args 3 drop-n 'flags let
 port-text parse-port {'ok () 'no ("fetch: " swap cat fail)} case 'PORT let
 ('flag let 0 flags (flag eq bor) each) 'given let
 flags ('flag let flag "-i" eq flag "-I" eq flag "-s" eq bor bor () ("fetch: unknown flag; only -i, -I and -s are understood" fail) if) each

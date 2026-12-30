@@ -1,7 +1,6 @@
 -- wav-run.slap: writes the audio of a WAV file to stdout. Without a file it tests wav.slap.
 (wav-decode {'ok (drop "") 'no ()} case) 'why let
 (wav-decode must 'pcm at) 'pcm-of let
-('n let 'f let f 0 n slice) 'first let  ('n let 'f let f n f len nip slice) 'after let
 ((itob) map) 'bytes let  ('f let pile (f apply) build) 'made let
 ('k let 'n let pile (0 (dup k lt) ('i let n i 8 mul shr 255 band itob push i inc) while drop) build) 'little let                 -- [int int] [str]: so many bytes, little-endian
 -- [format channels bits data] [str]: a 44.1 kHz WAV: a fmt chunk, then the data
@@ -27,9 +26,9 @@ pile ([1056964608 3204448256 1065353216 3221225472 2143289344 1 1065353215] (4 l
 -- float64: 0.25 and -1.0
 3 2 64 4598175219545276416 8 little -4616189618054758400 8 little cat wave pcm-of [0 32 0 128] bytes eq assert
 -- an odd-length chunk before fmt is padded
-"RIFF" [0 0 0 0] bytes cat "WAVE" cat "LIST" cat [1 0 0 0 9 0] bytes cat 1 2 16 [9 9 9 9] bytes wave 12 after cat pcm-of [9 9 9 9] bytes eq assert
+"RIFF" [0 0 0 0] bytes cat "WAVE" cat "LIST" cat [1 0 0 0 9 0] bytes cat 1 2 16 [9 9 9 9] bytes wave 12 drop-n cat pcm-of [9 9 9 9] bytes eq assert
 -- a data chunk that claims more than the file gives what is left, in whole frames
-1 2 16 [1 2 3 4 5 6 7 8] bytes wave dup len nip 2 sub first pcm-of [1 2 3 4] bytes eq assert
+1 2 16 [1 2 3 4 5 6 7 8] bytes wave dup len nip 2 sub take-n pcm-of [1 2 3 4] bytes eq assert
 -- an extensible fmt chunk names PCM in its GUID
 "RIFF" [0 0 0 0] bytes cat "WAVEfmt " cat 40 4 little cat 65534 2 little cat 1 2 little cat 44100 4 little cat 88200 4 little cat
   2 2 little cat 16 2 little cat 22 2 little cat 16 2 little cat 4 4 little cat 1 2 little cat (14 (0 itob push) repeat) made cat
@@ -38,8 +37,8 @@ pile ([1056964608 3204448256 1065353216 3221225472 2143289344 1 1065353215] (4 l
 (0 80000 range (255 band itob push) each) made 'long let
 1 2 16 long wave 'big let
 big opened next-chunk len nip 32768 eq assert next-chunk len nip 32768 eq assert next-chunk len nip 14464 eq assert next-chunk "" eq assert drop drop
-big opened 19999 seek-to next-chunk long 79996 after eq assert next-chunk "" eq assert drop drop
-big opened 99999 seek-to next-chunk "" eq assert -5 seek-to next-chunk 16 first long 16 first eq assert drop drop
+big opened 19999 seek-to next-chunk long 79996 drop-n eq assert next-chunk "" eq assert drop drop
+big opened 99999 seek-to next-chunk "" eq assert -5 seek-to next-chunk 16 take-n long 16 take-n eq assert drop drop
 "RIFF" why "wav: 4 bytes; the RIFF header alone holds 12" eq assert
 "RIFF0000WAVX" why "wav: not a WAV file: it starts RIFF ... WAVX, not RIFF ... WAVE" eq assert
 "RIFF0000WAVE" why "wav: no data chunk" eq assert
@@ -65,4 +64,4 @@ big opened 99999 seek-to next-chunk "" eq assert -5 seek-to next-chunk 16 first 
 "RIFF" [0 0 0 0] bytes cat "WAVEfmt " cat 18 4 little cat 65534 2 little cat (16 (0 itob push) repeat) made cat "data" cat [2 0 0 0 7 8] bytes cat why
   "wav: a WAVE_FORMAT_EXTENSIBLE fmt chunk holds 40 bytes, 22 of them its extension, but this one holds 18, 0 of them its extension" eq assert
 "wav-selftest-ok" print) 'self-test let
-args len nip 0 eq (self-test) (args 0 get must nip read must wav-decode {'ok ('pcm at out) 'no (fail)} case) if
+args len nip 0 eq (self-test) (args 0 nth read must wav-decode {'ok ('pcm at out) 'no (fail)} case) if

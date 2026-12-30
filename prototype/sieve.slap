@@ -4,6 +4,6 @@
        2 (dup dup mul n lt)
          ('p let p get must 1 eq (p p mul (dup n lt) ('k let 0 k set must drop k p plus) while drop) () if p 1 plus) while drop) build
  'marks let
- pile (2 (dup n lt) ('i let marks i get must nip 1 eq (i push) () if i 1 plus) while drop) build) 'primes let
+ pile (2 (dup n lt) ('i let marks i nth 1 eq (i push) () if i 1 plus) while drop) build) 'primes let
 50 primes print
 500000 primes len print drop

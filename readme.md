@@ -993,6 +993,22 @@ pile (7 push 0 ref must 'r let 8 push 9 r store) build print                   -
 - `byte` is a type of its own, packed in a list, a pile or a stack, and `str` is a list of them. `itob` and `btoi` convert. Every other value is 8-byte words.
 - `NOTE:` An `edit` leaves its record in place when its body uses only the field, and `xs (push) each` is one block copy. Alternative: move the record each time. The state of a large program is one record, so each read of a field then costs the whole record.
 
+The words that find, cut and sort are written in slap, over any list, so a text is no special case:
+
+```
+"key: value" ": " find print                                                   -- 3 'ok
+"a,b,,c" "," split print                                                       -- ["a" "b" "" "c"]
+[1 2 3] list 5 take-n print                                                    -- [1 2 3]
+["bb" "a"] list ('b let 'a let a len nip b len nip lt) sort print              -- ["a" "bb"]
+```
+
+- `take-n`, `drop-n` and `split` give slices, so they copy no element. `take-n` takes as many as there are.
+- `find` gives an optional, so a program that forgets the missing case does not compile. `has`, `starts-with` and `ends-with` give 1 or 0.
+- `i nth` stops the program when there is no element `i`. `i get` gives an optional.
+- `sort` takes the order as a body, and equal elements keep their places. `each` with a value under the list is a fold.
+- `prototype/utils` ports `cat`, `wc`, `head`, `grep`, `uniq` and `sort`: `cat prototype/strings.slap prototype/utils/sort.slap | /tmp/pile words.txt`. They pass the same checks, `tests/run_utils.py`.
+- `NOTE:` A dict is a file of slap over piles, `prototype/dict.slap`, and no word of the language. The key/value server and Lua each hold their own, since one deletes and one keeps an order. Alternative: one dict in the prelude. It would carry both, and every program would compile it.
+
 A window is a stream of events. Build it with `cc -O3 -DSLAP_SDL -o /tmp/pile-sdl prototype/pile.c -lm -lobjc $(pkg-config --cflags --libs openssl) $(sdl2-config --cflags --libs)`, or pass `--headless` to any build to run without one:
 
 ```
@@ -1084,8 +1100,7 @@ A connected socket times out: `tcp-recv` after 30 s with no data (`SO_RCVTIMEO`,
 
 - TODO: You run every program of this repo on `prototype/pile.c`, and `slap.c` is gone.
   1. Add `calendar`, `play`, `queued`, `random` and the float words (`ffloor`, `fround`, `fexp`, `flog`, `fpow`, `fatan2`, `float-str`, `float-bits`, `bits-float`) as a ported program needs each. `render-midi` and `utf8-check` come over from `slap.c`.
-  2. Write `fold`, `zip`, `sort`, `index-of`, `str-find`, `str-split` and the dict in slap over piles, not in C.
-  3. Port the other half of `examples/lua.slap`: the carts, the screen and the TIC-80 dialect. Its pixel tests in `tests/pico8` and `tests/tic80` must pass.
-  4. Port the rest of `examples/lib`, then the other examples and `examples/euler`, each with its tests.
-  5. Bring over the shell, `--check`, `--profile` and the wasm build. For wasm, `event` returns from the interpreter loop and the next frame goes on from there.
-  6. Point `tests/run_uxn_refs.py` at the port, move `tests/errors.slap` and `tests/expect.slap`, then delete `slap.c` and rename `prototype/pile.c`.
+  2. Port the other half of `examples/lua.slap`: the carts, the screen and the TIC-80 dialect. Its pixel tests in `tests/pico8` and `tests/tic80` must pass.
+  3. Port the rest of `examples/lib`, then the other examples and `examples/euler`, each with its tests.
+  4. Bring over the shell, `--check`, `--profile` and the wasm build. For wasm, `event` returns from the interpreter loop and the next frame goes on from there.
+  5. Point `tests/run_uxn_refs.py` at the port, move `tests/errors.slap` and `tests/expect.slap`, then delete `slap.c` and rename `prototype/pile.c`.

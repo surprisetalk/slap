@@ -448,6 +448,8 @@ GENERIC="""('cap let {'cap cap 'xs pile} 'array tag) 'array let
   'array ('v let 'cap of 'c let (len c lt (v push) ("array: full" fail) if) 'xs edit 'array tag)
 } ['a 't kind 'a] ['a 't kind] generic 'put let """
 C=[ # (program, text the refusal must hold)
+("[1 2] 5 nth print", "nth: there is no element 5 in a list of 2"), ("[1 2] list -1 nth print", "there is no element -1"),
+('"abc" "" split print', "split: expected a separator of at least 1 element"),
 ("pile 'p let","one owner"),("pile dup","one owner"),("pile drop","one owner"),("pile 1 push","still open"),
 ("pile (drop pile) build","still open"),("(pile) 'mk let mk (1 push) build print",None),
 ("pile (pile (1 push swap) build drop) build","in the place of one it was given"),("pile (pile (2 push) build swap 1 push) build print print",None),
@@ -613,6 +615,15 @@ RUNS += [
 # sockets: a client and its server in one program
 (f"""{PORT} tcp-listen must "127.0.0.1" {PORT} tcp-connect must swap tcp-accept must rot "hi" tcp-send print tcp-close 9 tcp-recv print 9 tcp-recv print tcp-close
     {PORT} tcp-listen {{'ok (tcp-close "" print) 'no (print)}} case tcp-close""", "{} 'ok\n\"hi\" 'ok\n\"\" 'ok\ntcp-listen: port "+f"{PORT}: Address already in use\n"),
+# the words that find, cut and sort, on any list
+("[1 2 3] list 'a let a 5 take-n print a 2 take-n print a 5 drop-n print a 1 drop-n print a 2 nth print [7 8] 1 nth print", "[1 2 3]\n[1 2]\n[]\n[2 3]\n3\n8\n"),
+('"a,b,,c," "," split print "" "," split print "a--b---c" "--" split print [1 0 2] list [0] list split print', '["a" "b" "" "c" ""]\n[""]\n["a" "b" "-c"]\n[[1] [2]]\n'),
+('"hello" "he" starts-with print "he" "hello" starts-with print "hello" "lo" ends-with print "lo" "hello" ends-with print "ho" "" ends-with print', "1\n0\n1\n0\n1\n"),
+('"aab" "ab" find print "aab" "" find print "" "a" find print [1 2 3] list [3] list find print [1 2 3] list [2 1] list has print', "1 'ok\n0 'ok\n{} 'no\n2 'ok\n0\n"),
+("[3 1 2 3 0 -5] list (lt) sort print [] list (lt) sort (1 plus) map print [7] list (gt) sort print", "[-5 0 1 2 3 3]\n[]\n[7]\n"),
+# equal elements keep their order, for each length up to 40
+("0 40 range ('n let pile (n ('i let i 7 mul 5 mod 'key let {'key key 'place i} push) each) build ('y let 'x let x 'key at y 'key at lt) sort".replace("(n (", "(0 n range (")
+ + " 'r let 1 (dup n lt) ('i let r i dec nth 'x let r i nth 'y let x 'key at y 'key at lt x 'key at y 'key at eq x 'place at y 'place at lt band bor assert i inc) while drop r len nip n eq assert) each 1 print", "1\n"),
 # a word that runs a body inside a pile it opens
 ("('f let pile (1 push f apply) build) 'w let (2 push) w print (5 0 set must drop) w print", "[1 2]\n[5]\n"),
 ("'m [{'p int pile 'n int}] type 'g [m] [m] effect ((7 0 set must drop) 'p edit) 'g let ('f let {'p pile 'n 0} ((1 push) 'p edit g f apply) build print) 'w let (g (inc) 'n edit) w () w", "{'n 1 'p [7]}\n{'n 0 'p [7]}\n"),
@@ -725,11 +736,12 @@ def drawn(w, h):
         want = [shade[int(px[76800 + sy * 320 + sx]) or int(px[sy * 320 + sx])] for sx in cols]
         if window[oy + j][ox:ox + dw] != want: return f"uxn-sdl in {w} by {h}: row {oy + j} shows something else than the machine's row {sy} {r.stderr[-300:]}"
     if len(set(px)) < 2 or len(rects) < 500: return f"uxn-sdl in {w} by {h}: drew nothing"
-# the checks of the servers and clients in examples/, on their ports. Each run says how often it tested the port that it names
+# the checks of the programs in examples/, on their ports. Each run says how often it tested the port that it names
 def served(run):
-    test, times, *files = run
-    r = subprocess.run([sys.executable, f"tests/{test}.py", BINS[0], *(f"prototype/{f}.slap" for f in files)], capture_output=True, text=True, timeout=60)
-    if r.returncode or r.stdout.count(f" on prototype/{files[-2]}.slap") != times: return f"{test}.py on the ports: {(r.stdout + r.stderr)[-600:]}"
+    test, times, port, *others = run
+    files = {"run_kv": [port, *others], "run_serve": [others[0], port, *others[1:]], "run_utils": [*others, port]}[test]
+    r = subprocess.run([sys.executable, f"tests/{test}.py", BINS[0], *(f"prototype/{f}" for f in files)], capture_output=True, text=True, timeout=60)
+    if r.returncode or r.stdout.count(f" on prototype/{port}\n") != times: return f"{test}.py on the ports: {(r.stdout + r.stderr)[-600:]}"
 def closed(_):
     for code, want in (("1 print", ""), ("\"/dev/stdout\" \"x\" write {'ok (drop \"said ok\") 'no ()} case \"/dev/stderr\" swap write must drop", "/dev/stdout: Bad file descriptor"), ("0 (dup 9999 lt) (dup print 1 plus) while \"went on\" fail", "-- line 1: print: "),
         ("\"/dev/stdout\" \"x\" write {'ok (drop) 'no (drop)} case \"nofile\" read {'ok (drop) 'no (drop)} case 1 print", "-- line 1: print: cannot write to stdout: Bad file descriptor\n"),
@@ -784,7 +796,7 @@ def main():
         if builds[i].wait(): sys.exit("prototype: pile.c does not compile")
     with ThreadPoolExecutor(8) as ex:
         # the plain build is ready first, and the slowest cases need only that one
-        build(0); server = ex.map(served, [("run_kv", 2, "kv-server", "kv-client"), ("run_serve", 1, "http", "serve", "fetch")]); once = ex.map(lambda f: f(0), [closed, options, decodes, plays, table, together]); plain = ex.map(lua, [c for c in luas if c[3] == BINS[0]]); build(1); build(-1)
+        build(0); server = ex.map(served, [("run_kv", 2, "kv-server.slap", "kv-client.slap"), ("run_serve", 1, "serve.slap", "http.slap", "fetch.slap"), ("run_utils", 1, "utils", "strings.slap")]); once = ex.map(lambda f: f(0), [closed, options, decodes, plays, table, together]); plain = ex.map(lua, [c for c in luas if c[3] == BINS[0]]); build(1); build(-1)
         bad = [b for m in [server, once, plain, ex.map(lua, [c for c in luas if c[3] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):
@@ -796,6 +808,6 @@ def main():
     if done < (last - first) * .9: bad.append(f"only {done} of {last - first} random programs were short enough to check")
     if loose < (last - first) * .2: bad.append(f"only {loose} of {2 * (last - first)} loose programs were accepted, so the checker refuses too much")
     for b in bad: print(b)
-    print(f"prototype: {len(progs)} programs, 2 servers, {len(SHELL) + 2} window runs, {len(C)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {loose} of {2 * (last - first)} loose ones accepted, {len(bad)} failed")
+    print(f"prototype: {len(progs)} programs, {len(SHELL) + 2} window runs, {len(C)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {loose} of {2 * (last - first)} loose ones accepted, {len(bad)} failed")
     sys.exit(bool(bad))
 main()

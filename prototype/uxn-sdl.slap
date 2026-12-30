@@ -64,7 +64,7 @@
    x0 (dup x1 le) ('x let
      x y pixel-of 'c let
      x 1 plus ('e let e x1 le (e y pixel-of c eq) (0) if e swap) (inc) while 'e let
-     x left y top e left x left sub y 1 plus top y top sub greys c get must nip fill-rect
+     x left y top e left x left sub y 1 plus top y top sub greys c nth fill-rect
      e) while drop
    y 1 plus) while drop
  ((drop SCR-W) 'x0 edit (drop SCR-H) 'y0 edit (drop -1) 'x1 edit (drop -1) 'y1 edit) 'm edit) 'draw let
@@ -74,7 +74,7 @@
   'tick (drop (60000 run-more) 'm edit idle ((131 0 dev!) 'm edit) () if deliver
     idle ((32 dev-at2 60000 run-at) 'm edit) () if draw)
   'keydown (key-down) 'keyup (key-up) 'mousemove (move-to) 'mousedown (drop 1 click) 'mouseup (drop 0 click)
-  'text ('s let s len nip 1 eq (s 0 get must nip btoi type-key) () if)} case) 'react let
+  'text ('s let s len nip 1 eq (s 0 nth btoi type-key) () if)} case) 'react let
 
 {'m rom-arg boot 'w 0 'h 0 'btn 0 'x 0 'y 0 'ms 0 'queue stack 'head 0}
 ((256 2000000 run-at) 'm edit

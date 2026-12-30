@@ -1,7 +1,6 @@
 -- mp3-run.slap: writes the audio of an MP3 file to stdout. Without a file it tests mp3.slap.
 (mp3-decode {'ok (drop "") 'no ()} case) 'why let
 (mp3-decode must 'pcm at) 'pcm-of let
-('n let 'f let f 0 n f len nip min slice) 'first let  ('n let 'f let f n f len nip slice) 'after let
 ('i let 'v let copy v itob i set must drop () build) 'put let                         -- [str int int] [str]: a copy with another byte at a place
 ('i let 'f let f i mp3-byte) 'nth-byte let
 ((itob) map) 'bytes let  ('f let pile (f apply) build) 'made let  ('n let pile (n (0 itob push) repeat) build) 'zeros let
@@ -101,22 +100,22 @@ a678e172e221133424a3080335a5903249ce8318b0218f144f18c810d040c20c367ba70a9218be2b
 41171d4eaedb51b2b1a7152a5719aaf3d85ab6517a93fee1bc4eb2b6382143b148f9e68c2662d9094d9e161a62e84891
 22b420a80d298032400d22c2312413e8901e33e097aab74837b305fbd0e1bf7c7e8f2a7000422ca53580000a33765743" bytes-of 'G let
 A 32000 896 1430588079 gives drop
-B 288 first 32000 2304 3350373602 gives 'B1 let
-C 104 first 22050 576 3223048303 gives drop
+B 288 take-n 32000 2304 3350373602 gives 'B1 let
+C 104 take-n 22050 576 3223048303 gives drop
 D 11025 576 1473678006 gives drop
 E 32000 2351 1506881008 gives drop
 G 32000 2304 388419004 gives drop
 -- the mode extension 3, intensity and mid/side stereo, set in the frame after the Info frame
-A 576 first 'info-one let info-one info-one 291 nth-byte 207 band 48 bor 291 put 32000 47 2957104693 gives drop
+A 576 take-n 'info-one let info-one info-one 291 nth-byte 207 band 48 bor 291 put 32000 47 2957104693 gives drop
 -- tags around the stream do not change it: ID3v2 in front, APE and ID3v1 behind
-"ID3" [3 0 0 0 0 2 44] bytes cat 300 zeros cat B 288 first cat 64 zeros cat "APETAGEX" cat [208 7 0 0 64 0 0 0 1 0 0 0 0 0 0 160 0 0 0 0 0 0 0 0] bytes cat "TAG" cat 125 zeros cat pcm-of B1 eq assert
+"ID3" [3 0 0 0 0 2 44] bytes cat 300 zeros cat B 288 take-n cat 64 zeros cat "APETAGEX" cat [208 7 0 0 64 0 0 0 1 0 0 0 0 0 0 160 0 0 0 0 0 0 0 0] bytes cat "TAG" cat 125 zeros cat pcm-of B1 eq assert
 -- bytes before the first header are skipped, and the Info frame behind them plays as audio
-(100 (85 itob push) repeat) made A 576 first cat 32000 2304 2929211667 gives drop
+(100 (85 itob push) repeat) made A 576 take-n cat 32000 2304 2929211667 gives drop
 -- a frame cut short at the end does not hide the frames before it
 B 32000 2304 3350373602 gives drop
 -- junk that is no tag after the last frame hides it from a short file; a gap does not
-B 288 first 128 zeros cat "mp3: not an MP3 stream: no header repeats at its frame length in the 416 bytes from byte 0" refused-as
-B 100 first B 150 after cat "mp3: not an MP3 stream: no header repeats at its frame length in the 338 bytes from byte 0" refused-as
+B 288 take-n 128 zeros cat "mp3: not an MP3 stream: no header repeats at its frame length in the 416 bytes from byte 0" refused-as
+B 100 take-n B 150 drop-n cat "mp3: not an MP3 stream: no header repeats at its frame length in the 338 bytes from byte 0" refused-as
 -- four free-format layer I headers with padding: a frame of size 0 is no frame
 [255 255 2 0] bytes dup cat dup cat "mp3: not an MP3 stream: no header repeats at its frame length in the 16 bytes from byte 0" refused-as
 -- a file too short or without a run of headers
@@ -125,18 +124,18 @@ B 100 first B 150 after cat "mp3: not an MP3 stream: no header repeats at its fr
 -- layer II frames, three of 522 bytes: refused by name
 [255 253 144 0] bytes 518 zeros cat dup dup cat cat "mp3: layer 2 frame at byte 0; mp3-decode reads layer 3" refused-as
 -- a stream keeps its channel count: a stereo frame after a mono frame
-B 144 first A 288 after 576 first cat "mp3: the frame at byte 144 has 2 channels; the first frame has 1 and a stream keeps its channel count" refused-as
+B 144 take-n A 288 drop-n 576 take-n cat "mp3: the frame at byte 144 has 2 channels; the first frame has 1 and a stream keeps its channel count" refused-as
 -- an Info frame alone holds no audio
-A 288 first "mp3: holds no audio: expected at least 1 sample after the delay and padding are cut, received 0 of 2304 samples per channel (delay 1105, padding 303); the stream holds only an Info frame or its LAME tag cuts all of it" refused-as
+A 288 take-n "mp3: holds no audio: expected at least 1 sample after the delay and padding are cut, received 0 of 2304 samples per channel (delay 1105, padding 303); the stream holds only an Info frame or its LAME tag cuts all of it" refused-as
 -- the same frame with its frame count flagged absent names the samples that decoded
-A 288 first 14 43 put "mp3: holds no audio: expected more than 0 samples per channel (the delay that is cut) in the frames that decode, received 0" refused-as
+A 288 take-n 14 43 put "mp3: holds no audio: expected more than 0 samples per channel (the delay that is cut) in the frames that decode, received 0" refused-as
 -- the stream and its Info frame cut after the Info frame: mp3-open succeeds, and the first chunk and a seek then refuse it as mp3-decode does
-A 288 first 'I let
+A 288 take-n 'I let
 I why 'message let
 I opened next-chunk {'ok (drop "") 'no ()} case message eq assert drop drop
 I opened 5 seek-to next-chunk {'ok (drop "") 'no ()} case message eq assert drop drop
 -- chunks: 4 frames of 576 samples come as one chunk, then "". A seek starts the next chunk at its sample, one frame after the 2 that rebuild the filter; a seek past the end gives "".
-D 104 first 'D1 let
+D 104 take-n 'D1 let
 D1 D1 cat dup cat 'D4 let
 D4 opened next-chunk must dup len nip 9216 eq assert print-of 1398251394 eq assert next-chunk must "" eq assert drop drop
 D4 opened 1828 seek-to next-chunk must dup len nip 1904 eq assert print-of 3787455122 eq assert drop drop
@@ -149,4 +148,4 @@ D4 opened 99999 seek-to next-chunk must "" eq assert drop drop
 8 pow43 16.0 0.000001 near 1000 pow43 10000.0 0.02 near 8206 pow43 165516.775 1.0 near 4096 pow43 65536.0 0.01 near
 GAIN 4 nth 0.5 0.0000001 near GAIN 1021 nth GAIN 1017 nth 0.5 fmul 0.0 fsub fdiv 1.0 0.0000001 near
 "mp3-selftest-ok" print) 'self-test let
-args len nip 0 eq (self-test) (args 0 get must nip read must mp3-decode {'ok ('pcm at out) 'no (fail)} case) if
+args len nip 0 eq (self-test) (args 0 nth read must mp3-decode {'ok ('pcm at out) 'no (fail)} case) if

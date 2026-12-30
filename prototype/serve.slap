@@ -16,9 +16,9 @@ args 1 get nip {'ok () 'no (drop ".")} case 'ROOT let
 -- The whole rule for a safe path. It runs after percent-decoding, so %2e%2e and .. are the same text by then. It names the
 -- bytes that are allowed, not those that are not, so a NUL, a backslash or a newline is out from the start
 ('c let c 65 ge c 90 le band c 97 ge c 122 le band bor c 45 ge c 57 le band bor c 95 eq bor) 'path-byte? let                -- 45 to 57 is - . / and the digits
-('p let p len nip 512 le p len nip 0 gt (p 0 http-byte 47 eq) (0) if band p (path-byte? not) count-bytes 0 eq band p ".." find 0 lt band) 'safe-path let
+('p let p len nip 512 le p "/" starts-with band p (path-byte? not) count-bytes 0 eq band p ".." has not band) 'safe-path let
 ('name let name lower 'low let
- ('end let low len nip end len nip lt (0) (low low len nip end len nip sub low len nip slice end eq) if) 'is let
+ (low swap ends-with) 'is let
  {(".html" is ".htm" is bor) ("text/html; charset=utf-8") (".css" is) ("text/css; charset=utf-8") (".js" is) ("text/javascript; charset=utf-8")
   (".json" is) ("application/json") (".xml" is) ("application/xml") (".svg" is) ("image/svg+xml") (".png" is) ("image/png") (".gif" is) ("image/gif")
   (".jpg" is) ("image/jpeg") (".tga" is) ("image/x-targa") (".txt" is ".md" is ".slap" is bor bor) ("text/plain; charset=utf-8")
@@ -38,12 +38,12 @@ args 1 get nip {'ok () 'no (drop ".")} case 'ROOT let
 ('shown let 'path let 'why let
  ('end let why path end cat eq) 'is let
  ": No such file or directory" is ": Not a directory" is ": File name too long" is bor bor (404 "<p>No such file or directory.</p>" "404" page) (
- why log 500 "<p>Cannot read " shown why path len nip why len nip slice cat escape cat ".</p>" cat "500" page) if) 'unread let
+ why log 500 "<p>Cannot read " shown why path len nip drop-n cat escape cat ".</p>" cat "500" page) if) 'unread let
 -- Links are whole paths. A relative one would lead elsewhere from /sub than from /sub/, and one that starts with two
 -- slashes would name another host. A name that safe-path refuses gets no link, since a GET of it is a 403
 'listing [str] [reply] effect
-('path let 0 (dup 2 plus path len nip le (dup path swap dup 2 plus slice "//" eq) (0) if) (inc) while 'cut let path cut path len nip slice 'one let
- one one len nip dec http-byte 47 eq (one) (one "/" cat) if 'base let
+('path let 0 (path over drop-n "//" starts-with) (inc) while 'cut let path cut drop-n 'one let
+ one "/" ends-with (one) (one "/" cat) if 'base let
  ROOT base cat ls {
    'no (ROOT base cat base unread)
    'ok ('names let 200
@@ -61,12 +61,10 @@ args 1 get nip {'ok () 'no (drop ".")} case 'ROOT let
 -- ===== requests =====
 -- [str] [{'ok {'method str 'path str} 'no str}]: a request's first line, without the query
 'parse-request [str] [{'ok {'method str 'path str} 'no str} either] effect
-('text let text CRLF find 'end let end 0 lt ("bad request: no request line" 'no tag) (
- text 0 end slice 'line let line " " find 'gap let gap 0 lt ("bad request: malformed request line" 'no tag) (
- line gap inc line len nip slice 'rest let
- ('mark let rest mark find dup 0 lt (drop rest len nip) () if) 'up-to let
- {'method line 0 gap slice 'path rest 0 " " up-to "?" up-to min slice} 'ok tag) if) if) 'parse-request let
-("\r\n\r\n" find 0 ge) 'whole-request let                                      -- no body comes with GET or HEAD
+('text let text CRLF find {'no (drop "bad request: no request line" 'no tag) 'ok ('end let
+ text end take-n " " split 'parts let parts len nip 2 lt ("bad request: malformed request line" 'no tag) (
+ {'method parts 0 nth 'path parts 1 nth "?" split 0 nth} 'ok tag) if)} case) 'parse-request let
+("\r\n\r\n" has) 'whole-request let                                      -- no body comes with GET or HEAD
 -- HEAD names the length that the body would have had, so only the body itself is left out
 'respond [socket reply int] [socket] effect
 ('bare let 'r let
@@ -95,7 +93,7 @@ args 1 get nip {'ok () 'no (drop ".")} case 'ROOT let
 "/../etc/passwd" safe-path not assert  "/a/../../etc" safe-path not assert
 "/a/..%2fb" url-decode safe-path not assert  "/%2e%2e/etc/passwd" url-decode safe-path not assert    -- decoded first, then tested
 "/a b" safe-path not assert  "/a\\b" safe-path not assert  "/a?b" safe-path not assert  "/%00" url-decode safe-path not assert
-pile (47 itob push 512 (97 itob push) repeat) build 'long let long safe-path not assert  long 0 512 slice safe-path assert
+pile (47 itob push 512 (97 itob push) repeat) build 'long let long safe-path not assert  long 512 take-n safe-path assert
 "%41%4a%4Az%2%zz%" url-decode "AJJz%2%zz%" eq assert
 "x.HTML" type-of "text/html; charset=utf-8" eq assert  "x.png" type-of "image/png" eq assert  "x" type-of "application/octet-stream" eq assert
 "a<b" escape "a&lt;b" eq assert

@@ -1,0 +1,5 @@
+-- uniq.slap: print a file, dropping each line that repeats the one before it.
+--   cat prototype/strings.slap prototype/utils/uniq.slap | /tmp/pile FILE
+1 "FILE" arg-count
+0 arg-bytes lines 'all let
+pile (0 all ('line let 'i let i 0 gt (all i dec nth line eq) (0) if () (line push) if i inc) each drop) build say-all

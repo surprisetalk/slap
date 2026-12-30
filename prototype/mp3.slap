@@ -18,7 +18,7 @@
 268435456 'MP3-MAX let               -- bytes of audio in one list: half of what a stack holds
 1 62 shl 'NEVER let                  -- a sample past the end of any file
 
-(get must nip) 'nth let  (swap flt) 'fgt let  (-1.0 fmul) 'fneg let
+(swap flt) 'fgt let  (-1.0 fmul) 'fneg let
 -- ===== tables =====
 -- [str width bias] [int list]: every so many hex digits are a number, less the bias
 ('bias let 'w let 's let pile (0 (dup s len nip lt) ('i let
@@ -451,10 +451,10 @@ pile (576 (0.0 push) repeat) build 'SILENCE let
  id-at 8 plus size gt (d 0) (
    f p id-at plus dup 4 plus slice
    'id let id "Xing" eq id "Info" eq bor not (d 0) (
-     id-at 7 plus u8 'has let
-     id-at 8 plus has 1 band (4 skip) () if 'a let
-     has 1 band 0 neq a 0 ge band (f p a plus 4 sub 4 mp3-number) (-1) if 'frames let
-     a has 2 band (4 skip) () if has 4 band (100 skip) () if has 8 band (4 skip) () if 'b let
+     id-at 7 plus u8 'has-parts let
+     id-at 8 plus has-parts 1 band (4 skip) () if 'a let
+     has-parts 1 band 0 neq a 0 ge band (f p a plus 4 sub 4 mp3-number) (-1) if 'frames let
+     a has-parts 2 band (4 skip) () if has-parts 4 band (100 skip) () if has-parts 8 band (4 skip) () if 'b let
      d (drop frames) 'frames edit 'd2 let
      {(b 1 skip 0 lt) (d2 0) (b u8 0 eq) (d2 1) (b 36 plus size gt) (d2 0)
       (b 21 plus u8 'x let b 22 plus u8 'y let b 23 plus u8 'z let
@@ -556,7 +556,7 @@ pile (576 (0.0 push) repeat) build 'SILENCE let
    ('k let f k byte-of mp3-side 'length at 8 div 4 plus k size-of min) 'main-at let
    from dec 0 (over again ge over 511 lt band) ('turn let 'k let k dec turn k size-of plus k main-at sub) while drop inc 'k0 let
    pile (k0 (dup from lt) ('k let f k byte-of k main-at plus k byte-of k size-of plus slice (push) each k inc) while drop) build 'main let
-   {'left QUIET 'right QUIET 'held 511 slots main main len nip 511 sub 0 max main len nip slice (push) each} 'before let
+   {'left QUIET 'right QUIET 'held 511 slots main main len nip 511 sub 0 max drop-n (push) each} 'before let
    d (drop before) 'sound edit (drop from per mul) 'at edit (drop NEVER) 'from edit
      from 0 eq ((drop d 'start at) 'next edit (drop -1) 'last edit (drop 0) 'free edit)
        ((drop from dec byte-of from dec size-of plus) 'next edit (drop from dec byte-of) 'last edit (drop frames from dec 3 mul 2 plus nth) 'free edit) if 'd2 let

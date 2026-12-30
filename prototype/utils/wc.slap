@@ -1,0 +1,9 @@
+-- wc.slap: count the lines, words and bytes of a file.
+--   cat prototype/strings.slap prototype/utils/wc.slap | /tmp/pile FILE
+1 "FILE" arg-count
+0 arg-bytes 'text let
+('c let c 32 eq c 9 ge c 13 le band bor) 'space? let
+-- a word starts at a byte that is no space, after one that is or at the start
+0 0 text (btoi space? not 'in let 0 eq in band plus in) each drop 'words let
+0 text (btoi 10 eq plus) each 'newlines let
+[newlines words text len nip] (int-str 'n let n n len nip 8 min 8 swap sub (" " out) repeat out) each " " args 0 nth cat say

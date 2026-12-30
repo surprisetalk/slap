@@ -7,7 +7,10 @@ import atexit, os, random, shutil, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(__file__))
 import harness
 
-LIBS = ["examples/lib/strings.slap"]
+LIBS, UTILS = ["examples/lib/strings.slap"], "examples/utils"
+# run_utils.py BINARY STRINGS UTILS tests the ports of the prototype
+if len(sys.argv) > 1:
+    harness.BIN, LIBS, UTILS = sys.argv[1], sys.argv[2:3], sys.argv[3]
 check, count = harness.make_check("utils")
 tmp = tempfile.mkdtemp(prefix="slap-utils-")
 atexit.register(shutil.rmtree, tmp)
@@ -39,7 +42,7 @@ INPUTS = {
     "unterminated": "hello",
     "blank": "\n\na\n\n",
     "duplicates": "a\na\nb\nb\nb\na\n",
-    "utf8": "héllo wörld\n日本語 テキスト\n  spaced   out\t\ttabs\r\n",
+    "utf8": "héllo wörld\n日本語 テキスト\n  spaced   out\t\ttabs\r\none\rtwo\vthree\ffour\n",
     "many": words(3000),
 }
 PATHS = {}
@@ -52,8 +55,8 @@ ENV = dict(os.environ, LC_ALL="C")
 
 
 def slap(util, *argv):
-    src = b"".join(open(f, "rb").read() for f in LIBS + [f"examples/utils/{util}.slap"])
-    return subprocess.run(["./slap", *argv], input=src, capture_output=True, timeout=60)
+    src = b"".join(open(f, "rb").read() for f in LIBS + [f"{UTILS}/{util}.slap"])
+    return subprocess.run([harness.BIN, *argv], input=src, capture_output=True, timeout=60)
 
 
 def system(*argv):
@@ -91,7 +94,7 @@ for name, path in PATHS.items():
 
 r = slap("cat", os.path.join(tmp, "missing.txt"))
 check("cat missing file", r.returncode == 1 and b"cannot read" in r.stderr and b"missing.txt" in r.stderr, r.stderr.decode()[-600:])
-r = subprocess.run(["./slap"], input=open(LIBS[0], "rb").read() + b"0 arg-bytes drop", capture_output=True, timeout=60)
+r = subprocess.run([harness.BIN], input=open(LIBS[0], "rb").read() + b"0 arg-bytes drop", capture_output=True, timeout=60)
 check("arg-bytes no argument", r.returncode == 1 and b"must:" not in r.stderr and b"expected a file name as argument" in r.stderr, r.stderr.decode()[-600:])
 r = slap("cat")
 check("cat no argument", r.returncode == 1 and b"expected 1 argument(s): FILE" in r.stderr, r.stderr.decode()[-600:])
@@ -110,4 +113,4 @@ check("sort a file past 2 MB", r.returncode == 0 and r.stdout == system("sort", 
 r = slap("sort", big)
 check("sort 40000 lines", r.returncode == 0 and r.stdout == system("sort", big), r.stderr.decode()[-600:])
 
-print(f"utils: {count[0]} checks passed")
+print(f"utils: {count[0]} checks passed on {UTILS}")

@@ -150,7 +150,7 @@ args len nip 0 eq (
   ) build 'end let
   end 'con-open at ("" print) () if
   "INS " end 'steps at int-str cat print
-  ('p let ('i let end 'dev at i get must nip btoi) 'byte-of let p byte-of 8 shl p 1 plus byte-of bor) 'port let
+  ('p let ('i let end 'dev at i nth btoi) 'byte-of let p byte-of 8 shl p 1 plus byte-of bor) 'port let
   8 port 'r let 10 port 'g let 12 port 'b let
   pile ("PAL " (push) each 0 (dup 4 lt) ('i let 12 i 4 mul sub 'sh let
     r sh shr 15 band hex push g sh shr 15 band hex push b sh shr 15 band hex push i 1 plus) while drop) build print
@@ -158,6 +158,6 @@ args len nip 0 eq (
   end 'px at 'px let
   0 (dup SCR-H lt) ('y let
     pile (y SCR-W mul (dup y 1 plus SCR-W mul lt) ('k let
-      px SCR-N k plus get must nip btoi 'f let
-      f 0 eq (px k get must nip btoi) (f) if 48 plus itob push k 1 plus) while drop) build print y 1 plus) while drop
+      px SCR-N k plus nth btoi 'f let
+      f 0 eq (px k nth btoi) (f) if 48 plus itob push k 1 plus) while drop) build print y 1 plus) while drop
 ) if

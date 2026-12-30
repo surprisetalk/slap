@@ -1,13 +1,11 @@
 -- flac-run.slap: writes the audio of a FLAC file to stdout. Without a file it tests flac.slap.
 (flac-decode {'ok (drop "") 'no ()} case) 'why let
 (flac-decode must 'pcm at) 'pcm-of let
-('n let 'f let f 0 n slice) 'first let  ('n let 'f let f n f len nip slice) 'after let
 -- [str int int] [str]: a copy with another byte at a place
 ('i let 'v let copy v itob i set must drop () build) 'put let
-('i let 'f let f i get must nip btoi) 'nth let
 ((itob) map) 'bytes let
 -- the STREAMINFO length becomes 0, which means unknown
-('f let f 22 first [0 0 0 0] bytes cat f 26 after cat) 'no-length let
+('f let f 22 take-n [0 0 0 0] bytes cat f 26 drop-n cat) 'no-length let
 -- the file stays under its flac: [str] [str flac], [str flac] [str flac result], [str flac int] [str flac]
 ('f let f f flac-open must) 'opened let  (over swap flac-next) 'next-chunk let  ('k let over swap k flac-seek) 'seek-to let
 'self-test [] [] effect
@@ -32,33 +30,33 @@ ft-f3 pcm-of ft-p3 eq assert
 ft-f4 pcm-of ft-p4 eq assert
 -- an ID3v2 tag before fLaC, junk between frames, and bytes after the last one
 "ID3" [4 0 0 0 0 0 5 1 2 3 4 5] bytes cat ft-f1 cat pcm-of ft-p1 eq assert
-ft-f1 71 first [7 255 7] bytes cat ft-f1 71 after cat pcm-of ft-p1 eq assert
+ft-f1 71 take-n [7 255 7] bytes cat ft-f1 71 drop-n cat pcm-of ft-p1 eq assert
 ft-f1 [0 0 255 7 1] bytes cat pcm-of ft-p1 eq assert
 -- a padding block, and an invalid block that sends the scan for frames to byte 42, as in dr_flac
-ft-f1 0 4 put 42 first [129 0 0 2 0 0] bytes cat ft-f1 42 after cat pcm-of ft-p1 eq assert
-ft-f1 0 4 put 42 first [255 0 0 0] bytes cat ft-f1 42 after cat pcm-of ft-p1 eq assert
+ft-f1 0 4 put 42 take-n [129 0 0 2 0 0] bytes cat ft-f1 42 drop-n cat pcm-of ft-p1 eq assert
+ft-f1 0 4 put 42 take-n [255 0 0 0] bytes cat ft-f1 42 drop-n cat pcm-of ft-p1 eq assert
 -- a frame with a bad CRC-16 gives no audio: the file is cut short, or when STREAMINFO gives no length, it is the shorter audio
-ft-f1 ft-f1 100 nth 255 bxor 100 put 'ft-bad let
+ft-f1 ft-f1 100 nth btoi 255 bxor 100 put 'ft-bad let
 ft-bad why "flac: cut short: 24 of 32 frames" eq assert
-ft-bad no-length pcm-of ft-p1 32 first ft-p1 64 after cat eq assert
+ft-bad no-length pcm-of ft-p1 32 take-n ft-p1 64 drop-n cat eq assert
 -- a frame dr_flac cannot decode ends an ask for 4096 frames that already holds frames, and the next ask scans on: one retry, then the end
-ft-f1 128 78 put no-length pcm-of ft-p1 32 first ft-p1 64 after cat eq assert
-ft-f1 128 78 put 128 125 put no-length pcm-of ft-p1 32 first eq assert
-ft-f1 len 10 sub first why "flac: cut short: 24 of 32 frames" eq assert
-ft-f1 len 10 sub first no-length pcm-of ft-p1 96 first eq assert
-ft-f1 42 first why "flac: cut short: 0 of 32 frames" eq assert
-ft-f1 42 first no-length why "flac: holds no audio" eq assert
+ft-f1 128 78 put no-length pcm-of ft-p1 32 take-n ft-p1 64 drop-n cat eq assert
+ft-f1 128 78 put 128 125 put no-length pcm-of ft-p1 32 take-n eq assert
+ft-f1 len 10 sub take-n why "flac: cut short: 24 of 32 frames" eq assert
+ft-f1 len 10 sub take-n no-length pcm-of ft-p1 96 take-n eq assert
+ft-f1 42 take-n why "flac: cut short: 0 of 32 frames" eq assert
+ft-f1 42 take-n no-length why "flac: holds no audio" eq assert
 "" why "flac: the file holds 0 bytes, but fLaC starts at byte 0" eq assert
 "RIFF" why "flac: not a FLAC file: it starts RIFF, not fLaC" eq assert
 "OggS" why "flac: an Ogg FLAC file; flac-decode reads native FLAC" eq assert
 "fLaC" why "flac: the file ends at byte 4, before the STREAMINFO block header at byte 4" eq assert
 "fLaC" [1 0 0 4 0 0 0 0] bytes cat why "flac: the first metadata block is type 1 of 4 bytes; a FLAC file starts with STREAMINFO, type 0 of 34 bytes" eq assert
-ft-f1 40 first why "flac: STREAMINFO holds 34 bytes, but 32 remain" eq assert
+ft-f1 40 take-n why "flac: STREAMINFO holds 34 bytes, but 32 remain" eq assert
 ft-f1 68 20 put why "flac: 3 channels; flac-decode reads mono or stereo" eq assert
 -- the CRC-8 of a frame header, a reserved header bit, block size code 0 and a frame bps that STREAMINFO does not give: each skips the header, and the file is cut short as in dr_flac
-ft-f1 ft-f1 77 nth 1 bxor 77 put 'ft-c8 let
+ft-f1 ft-f1 77 nth btoi 1 bxor 77 put 'ft-c8 let
 ft-c8 why "flac: cut short: 24 of 32 frames" eq assert
-ft-c8 no-length pcm-of ft-p1 32 first ft-p1 64 after cat eq assert
+ft-c8 no-length pcm-of ft-p1 32 take-n ft-p1 64 drop-n cat eq assert
 ft-f1 250 72 put why "flac: cut short: 24 of 32 frames" eq assert
 ft-f1 9 73 put why "flac: cut short: 24 of 32 frames" eq assert
 ft-f1 174 74 put why "flac: cut short: 24 of 32 frames" eq assert
@@ -81,15 +79,15 @@ ft-s5 pcm-of len nip 32 eq assert
 [102 76 97 67 128 0 0 34 14 32 16 0 0 0 0 0 0 0 10 196 66 240 0 0 78 32 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 255 249 201 24 0 212 20 216 240 216 241 3 192 41 21 161 21 166 7 128 142 151 255 249 201 24 225 128 128 116 20 232 240 232 241 3 192 41 117 161 117 166 7 128 79 144 255 249 201 24 226 128 128 201 20 248 240 248 241 3 192 41 213 161 213 166 7 128 97 175 255 249 201 24 227 128 128 162 20 8 240 8 241 3 192 40 53 160 53 166 7 128 186 177 255 249 121 24 228 128 128 14 31 104 20 24 240 24 241 3 192 40 149 160 149 166 7 128 86 186] bytes 'ft-r2 let
 pile (0 20000 range ('rn let rn 10000 sub 'rl let rn 3 mul 30000 sub 'rr let rl 255 band itob push rl 8 shr 255 band itob push rr 255 band itob push rr 8 shr 255 band itob push) each) build 'ft-x let
 -- ft-from: [str int] [int].  The chunk after a seek to k is the pcm from k, as far as it goes, and holds audio.
-('fs-k let opened fs-k seek-to next-chunk must 'fs-c let drop drop fs-c len nip 0 gt fs-c ft-x fs-k 4 mul after fs-c len nip first eq band) 'ft-from let
+('fs-k let opened fs-k seek-to next-chunk must 'fs-c let drop drop fs-c len nip 0 gt fs-c ft-x fs-k 4 mul drop-n fs-c len nip take-n eq band) 'ft-from let
 ft-r1 pcm-of ft-x eq assert
 -- chunks of two blocks, then the rest, then "" for good
 ft-r1 opened next-chunk must len nip 32768 eq assert next-chunk must len nip 32768 eq assert
   next-chunk must len nip 14464 eq assert next-chunk must "" eq assert drop drop
 -- a seek starts the next chunk at its sample frame, inside a block or at its start, or at the end past it
-ft-r1 opened 19999 seek-to next-chunk must ft-x 79996 after eq assert next-chunk must "" eq assert drop drop
+ft-r1 opened 19999 seek-to next-chunk must ft-x 79996 drop-n eq assert next-chunk must "" eq assert drop drop
 ft-r2 4096 ft-from assert
-ft-r1 opened 99999 seek-to next-chunk must "" eq assert -5 seek-to next-chunk must 16 first ft-x 16 first eq assert drop drop
+ft-r1 opened 99999 seek-to next-chunk must "" eq assert -5 seek-to next-chunk must 16 take-n ft-x 16 take-n eq assert drop drop
 ft-r1 no-length opened 4611686018427392000 seek-to next-chunk must "" eq assert drop drop
 "ID3" [4 0 0 0 0 0 5 1 2 3 4 5] bytes cat ft-r1 cat 15000 ft-from assert
 -- ft-s0: [str] [].  The chunk after a seek to 0 is the chunk of a file that was never seeked.
@@ -101,13 +99,13 @@ ft-mm 10000 ft-from assert
 ft-r1 0 24 put 8 25 put ft-s0
 -- a first frame twice: a seek to 0 plays both
 ft-r1 44 (248 eq) sync-from 'ft-i let
-ft-r1 ft-i first ft-r1 42 after cat ft-s0
+ft-r1 ft-i take-n ft-r1 42 drop-n cat ft-s0
 -- a block with a bad CRC gives no audio, and the chunk that reaches the end of the file refuses it
-ft-r1 ft-r1 107 nth 255 bxor 107 put 'ft-bad2 let
+ft-r1 ft-r1 107 nth btoi 255 bxor 107 put 'ft-bad2 let
 ft-bad2 opened next-chunk must len nip 32768 eq assert next-chunk must len nip 30848 eq assert next-chunk {'ok (drop "") 'no ()} case "flac: cut short: 15904 of 20000 frames" eq assert drop drop
 -- a block of 4 samples with a fixed predictor of order 4 has all its samples before the residual, whose code is reserved here
 [102 76 97 67 128 0 0 34 0 16 0 16 0 0 0 0 0 0 10 196 64 240 0 0 0 4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 255 248 96 8 0 3 178 24 0 1 0 2 0 3 0 4 192 4 24] bytes why "flac: cut short: 0 of 4 frames" eq assert
 -- an LPC precision of 16 ends the frame before its shift is read: the next frame starts on that byte, and is found
 [102 76 97 67 128 0 0 34 0 16 0 16 0 0 0 0 0 0 10 196 64 240 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 255 248 96 8 0 7 174 2 0 100 0 101 0 102 0 103 0 104 0 105 0 106 0 107 237 107 255 248 96 8 1 7 187 64 0 1 240 255 248 96 8 1 7 187 2 0 200 0 201 0 202 0 203 0 204 0 205 0 206 0 207 59 68 255 248 96 8 2 7 132 2 1 44 1 45 1 46 1 47 1 48 1 49 1 50 1 51 140 231] bytes pcm-of len nip 96 eq assert
 "flac-selftest-ok" print) 'self-test let
-args len nip 0 eq (self-test) (args 0 get must nip read must flac-decode {'ok ('pcm at out) 'no (fail)} case) if
+args len nip 0 eq (self-test) (args 0 nth read must flac-decode {'ok ('pcm at out) 'no (fail)} case) if

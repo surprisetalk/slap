@@ -1116,6 +1116,27 @@ static const char *PRELUDE =
     "('xs let pile (xs len nip (dup 0 gt) (dec 'i let xs i get must nip push i) while drop) build) 'reverse let\n"
     "('n let n 0 eq (\"0\") (pile (n 0 gt (0 n sub) (n) if (dup 0 lt) ('a let 10 a 10 mod sub 10 mod 'd let d 48 plus itob push a d plus 10 div) while drop n 0 lt (45 itob push) () if) build reverse) if) 'int-str let\n"
     "(() (\"assertion failed: expected a nonzero int, got 0\" fail) if) 'assert let\n"
+    /* the element at a place, for a place that the program knows is there: get is for the others */
+    "'no-place [int int] [] effect ('n let 'i let \"nth: there is no element \" i int-str cat \" in a list of \" cat n int-str cat fail) 'no-place let\n"
+    "('i let i get {'ok () 'no (drop len i swap no-place \"\" fail)} case nip) 'nth let\n"
+    /* at most n elements, as many as there are */
+    "(swap len rot min 0 swap slice) 'take-n let  (swap len rot over min swap slice) 'drop-n let\n"
+    "('p let p len nip take-n p eq) 'starts-with let  ('p let len p len nip sub 0 max drop-n p eq) 'ends-with let\n"
+    /* where the second list first starts in the first */
+    "('what let 'in let what len nip 'n let in len nip n sub 'last let\n"
+    " 0 (dup last le (dup in swap dup n plus slice what neq) (0) if) (inc) while dup last gt (drop none) (ok) if) 'find let\n"
+    "(find {'ok (drop 1) 'no (drop 0)} case) 'has let\n"
+    /* the parts between the places where the second list lies in the first: n + 1 parts for n places */
+    "('sep let 'xs let sep len nip 0 eq (\"split: expected a separator of at least 1 element, got none\" fail) () if\n"
+    " pile (0 1 (dup) (drop 'from let xs from drop-n 'rest let rest sep find {'ok ('n let rest n take-n push from n plus sep len nip plus 1) 'no (drop rest push 0 0)} case) while drop drop) build) 'split let\n"
+    /* NOTE: A merge sort in slap, whose body says whether one element goes before another. Alternative: qsort in C. It is some
+       20 times as fast on ints, and knows no other order. Two halves of one pile take turns as source and target, from runs of
+       1, 2, 4 ... elements. The right one goes first only when it must, so equal elements keep their order. */
+    "('before let 'xs let xs len nip 'n let pile (xs (push) each xs (push) each 0 1 (dup n lt) ('w let 'from let n from sub 'to let\n"
+    "  0 (dup n lt) ('lo let lo w plus n min 'mid let mid w plus n min 'hi let lo mid lo (dup hi lt) ('k let 'j let 'i let\n"
+    "    {(i mid ge) (0) (j hi ge) (1) (from i plus get must 'a let from j plus get must 'b let b a before apply not)} if 'left let\n"
+    "    from left (i) (j) if plus get must 'v let v to k plus set must drop left (i inc j) (i j inc) if k inc) while drop drop drop hi) while drop\n"
+    "  to w 2 mul) while drop swap) build 'both let 'from let both from dup n plus slice) 'sort let\n"
     "('b let 'a let pile (a (dup b lt) ('i let i push i inc) while drop) build) 'range let\n"
     "('f let (dup 0 gt) (dec (f apply) dip) while drop) 'repeat let\n"
     "(0 swap (plus) each) 'sum let  (\"/dev/stdout\" swap write must drop) 'out let  (out \"\\n\" out) 'say let\n";

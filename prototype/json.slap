@@ -1,7 +1,7 @@
 -- a json reader. A tree is one flat list of nodes in reading order. A node's end is the index after its
 -- last descendant, so skipping a subtree is one read. In an object each key is a node before its value.
 -- The reader's state is on the stack: {'nodes pile 'pos int 'bad int}. bad is 1 plus the first bad byte.
-('at-i let 'src let src len nip at-i gt at-i 0 ge band (src at-i get must nip btoi) (-1) if) 'byte-at let
+('at-i let 'src let src len nip at-i gt at-i 0 ge band (src at-i nth btoi) (-1) if) 'byte-at let
 ((dup) 'pos edit swap) 'where let
 ('to-i let (drop to-i) 'pos edit) 'goto let
 ((dup) 'bad edit swap 0 eq) 'fine let
@@ -105,4 +105,4 @@
  (s 0 value s spaces where 's-end let s len nip s-end eq () (refuse) if) build 't let
  t 'bad at 0 eq (t 'nodes at 'ok tag) (t 'bad at 1 sub 'no tag) if) 'json let
 
-args 0 get must nip read {'ok (json {'ok (dup len print drop 'tree let args len nip 1 gt (tree print) () if) 'no ("bad byte at" say print)} case) 'no (say)} case
+args 0 nth read {'ok (json {'ok (dup len print drop 'tree let args len nip 1 gt (tree print) () if) 'no ("bad byte at" say print)} case) 'no (say)} case
