@@ -1,0 +1,164 @@
+-- uxn-run.slap: tests the machine of uxn.slap, or prints what a ROM draws.
+--   cat prototype/uxn.slap prototype/uxn-run.slap | /tmp/pile                      prints uxn-selftest-ok
+--   cat prototype/uxn.slap prototype/uxn-run.slap | /tmp/pile game.rom [frames]    prints the palette and the screen
+
+-- ===== self-test: each case is a ROM and what holds after it ran =====
+('ok? let 'rom let rom boot (256 20000 run-at ok? apply) build drop) 'try-rom let
+('ok? let (itob) map ok? try-rom) 'try let
+(0 ptr-at) 'wn let   (1 ptr-at) 'rn let
+('i let 'r let r ptr-at 1 sub i sub 255 band r 8 shl bor 'k let (k get must swap) 'stk edit swap btoi) 'under let
+('i let 0 i under) 'wat let   ('i let 1 i under) 'rat let
+(1 wat 'hi let 0 wat hi 8 shl bor) 'ws2 let
+('y let 'x let 'lay let (lay y SCR-W mul plus x plus get must swap) 'px edit swap btoi) 'dot-at let
+0 'BG let  SCR-N 'FG let
+('v let v eq assert) 'is let
+('i let (i get must swap) 'shade edit swap) 'shade-at let
+
+args len nip 0 eq (
+  [128 3 128 5 24 0] (wn 1 is 0 wat 8 is) try
+  [128 3 128 5 25 0] (0 wat 254 is) try                                   -- SUB wraps
+  [128 3 128 5 26 0] (0 wat 15 is) try
+  [128 9 128 2 27 0] (0 wat 4 is) try
+  [128 9 128 0 27 0] (0 wat 0 is) try                                     -- DIV by zero is 0
+  [128 12 128 10 28 0] (0 wat 8 is) try
+  [128 12 128 10 29 0] (0 wat 14 is) try
+  [128 12 128 10 30 0] (0 wat 6 is) try
+  [128 8 128 1 31 0] (0 wat 4 is) try
+  [128 8 128 16 31 0] (0 wat 16 is) try
+  [128 5 1 0] (0 wat 6 is) try
+  [128 5 128 6 2 0] (wn 1 is 0 wat 5 is) try
+  [128 1 128 2 3 0] (wn 1 is 0 wat 2 is) try
+  [128 1 128 2 4 0] (0 wat 1 is 1 wat 2 is) try
+  [128 1 128 2 128 3 5 0] (0 wat 1 is 1 wat 3 is 2 wat 2 is) try
+  [128 7 6 0] (wn 2 is 0 wat 7 is) try
+  [128 1 128 2 7 0] (wn 3 is 0 wat 1 is 1 wat 2 is) try
+  [128 2 128 2 8 0] (0 wat 1 is) try
+  [128 1 128 2 8 0] (0 wat 0 is) try
+  [128 1 128 2 9 0] (0 wat 1 is) try
+  [128 3 128 2 10 0] (0 wat 1 is) try
+  [128 2 128 3 10 0] (0 wat 0 is) try
+  [128 2 128 3 11 0] (0 wat 1 is) try
+  [128 3 128 2 11 0] (0 wat 0 is) try
+  -- shorts
+  [160 0 3 160 0 5 56 0] (wn 2 is ws2 8 is) try
+  [160 1 0 160 0 2 57 0] (ws2 254 is) try
+  [160 255 255 128 1 63 0] (ws2 32767 is) try
+  [160 18 52 33 0] (wn 2 is ws2 4661 is) try
+  [160 18 52 38 0] (wn 4 is ws2 4660 is) try
+  [160 0 1 160 0 2 40 0] (wn 1 is 0 wat 0 is) try                         -- EQU2 leaves one byte
+  [160 1 2 34 0] (wn 0 is) try
+  -- keep and return
+  [128 3 128 5 152 0] (wn 3 is 0 wat 8 is 1 wat 5 is 2 wat 3 is) try
+  [128 7 134 0] (wn 3 is) try
+  [192 9 0] (rn 1 is 0 rat 9 is) try
+  [192 9 79 0] (wn 1 is rn 0 is 0 wat 9 is) try
+  [128 9 15 0] (rn 1 is wn 0 is) try
+  [192 3 192 5 88 0] (rn 1 is 0 rat 8 is) try
+  [128 3 128 5 207 0] (wn 3 is) try
+  -- memory
+  [128 66 128 20 17 128 20 16 0] (0 wat 66 is) try
+  [128 77 160 32 0 21 160 32 0 20 0] (0 wat 77 is) try
+  [160 18 52 160 32 0 53 160 32 0 52 0] (ws2 4660 is) try
+  [128 99 128 7 19 128 4 18 0] (0 wat 99 is) try                          -- STR and LDR meet at 0x10c
+  [160 65 66 128 255 49 128 255 48 128 0 16 0] (0 wat 66 is 1 wat 66 is) try   -- STZ2 and LDZ2 wrap in the zero page
+  -- jumps: falling through leaves 9, the target 7
+  [128 0 32 0 3 128 9 0 128 7 0] (0 wat 9 is) try
+  [128 1 32 0 3 128 9 0 128 7 0] (0 wat 7 is) try
+  [64 0 3 128 9 0 128 7 0] (0 wat 7 is wn 1 is) try
+  [96 0 3 128 9 0 24 0] (rn 2 is) try
+  [128 3 12 128 9 0 128 7 0] (0 wat 7 is) try
+  [160 1 7 44 128 9 0 128 7 0] (0 wat 7 is) try
+  [128 1 128 3 13 128 9 0 128 7 0] (0 wat 7 is) try
+  [128 0 128 3 13 128 9 0 128 7 0] (0 wat 9 is) try
+  -- System
+  [128 1 128 15 23 0] ((dup) 'halt edit swap 1 is) try
+  [160 1 12 128 32 55 128 1 128 15 23 0 1] (32 dev-at2 60000 run-at (dup) 'run edit swap 0 is) try   -- halted for good
+  [128 3 128 4 23 0] (wn 3 is) try
+  [160 15 240 128 8 55 0] (8 dev-at 15 is 9 dev-at 240 is) try
+  [128 240 128 8 23 0] (8 dev-at 240 is) try
+  [160 15 240 128 8 55 160 15 0 128 10 55 160 15 15 128 12 55 0] (0 shade-at 0 is 1 shade-at 3 is) try
+  [128 255 128 8 23 128 255 128 10 23 128 255 128 12 23 0]
+    (0 shade-at 3 is (dup) 'x0 edit swap 0 is (dup) 'x1 edit swap SCR-W 1 sub is) try
+  [128 66 128 4 23 128 4 22 0] (0 wat 66 is) try
+  -- Screen/pixel
+  [160 0 5 128 40 55 160 0 6 128 42 55 128 1 128 46 23 0]
+    (BG 5 6 dot-at 1 is (dup) 'x0 edit swap 5 is (dup) 'y0 edit swap 6 is) try
+  [160 0 5 128 40 55 160 0 6 128 42 55 128 65 128 46 23 0] (FG 5 6 dot-at 1 is) try
+  [128 129 128 46 23 0] (BG 0 0 dot-at 1 is BG SCR-W 1 sub 0 dot-at 1 is BG SCR-W 1 sub SCR-H 1 sub dot-at 1 is) try
+  [160 0 10 128 40 55 160 0 5 128 42 55 128 146 128 46 23 0]
+    (BG 9 5 dot-at 2 is BG 10 5 dot-at 0 is BG 9 4 dot-at 0 is) try       -- a flipped fill stops before x
+  [160 255 255 128 40 55 160 255 255 128 42 55 128 177 128 46 23 0] (BG 319 239 dot-at 1 is) try
+  -- Screen/sprite: row 0 is 00111100. Blend 1 is opaque, and blend 0 leaves what lies under a 0 bit
+  [128 60 128 0 17 160 0 8 128 40 55 160 0 8 128 42 55 160 0 0 128 44 55 128 1 128 47 23 0]
+    (BG 8 8 dot-at 0 is BG 10 8 dot-at 1 is BG 15 8 dot-at 0 is) try
+  [128 60 128 0 17 160 0 8 128 40 55 160 0 8 128 42 55 160 0 0 128 44 55 128 1 128 47 23 128 0 128 47 23 0]
+    (BG 10 8 dot-at 0 is BG 8 8 dot-at 0 is) try
+  [128 15 128 0 17 160 0 8 128 40 55 160 0 8 128 42 55 160 0 0 128 44 55 128 17 128 47 23 0]
+    (BG 8 8 dot-at 1 is BG 15 8 dot-at 0 is) try                          -- flip-x
+  -- from here the sprite's bytes follow the code, at 0x011d. Length 1 with auto-y lays two tiles along x
+  [160 0 0 128 40 55 160 0 0 128 42 55 160 1 29 128 44 55 128 18 128 38 23 128 1 128 47 23 0 255 255 255 255 255 255 255 255]
+    (BG 0 0 dot-at 1 is BG 15 0 dot-at 1 is BG 0 8 dot-at 0 is 40 dev-at2 0 is 42 dev-at2 8 is) try
+  [160 0 0 128 40 55 160 0 0 128 42 55 160 1 29 128 44 55 128 17 128 38 23 128 1 128 47 23 0 255 255 255 255 255 255 255 255]
+    (BG 0 15 dot-at 1 is BG 8 0 dot-at 0 is 40 dev-at2 8 is 42 dev-at2 0 is) try
+  [160 0 0 128 40 55 160 0 0 128 42 55 160 1 29 128 44 55 128 0 128 38 23 128 130 128 47 23 0
+   255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255] (BG 0 0 dot-at 1 is) try   -- colour 3, blend 2
+  [160 0 0 128 40 55 160 0 0 128 42 55 160 1 29 128 44 55 128 0 128 38 23 128 131 128 47 23 0
+   0 0 0 0 0 0 0 0 255 255 255 255 255 255 255 255] (BG 0 0 dot-at 1 is) try                   -- colour 2, blend 3
+  [160 0 0 128 40 55 160 0 0 128 42 55 160 1 29 128 44 55 128 0 128 38 23 128 128 128 47 23 0
+   0 0 0 0 0 0 0 0 255 255 255 255 255 255 255 255] (BG 0 0 dot-at 1 is) try                   -- colour 2, blend 0: only colour 0 is clear
+  [160 255 252 128 40 55 160 0 0 128 42 55 160 1 29 128 44 55 128 0 128 38 23 128 1 128 47 23 0 255 255 255 255 255 255 255 255]
+    (BG 0 0 dot-at 1 is BG 3 0 dot-at 1 is BG 4 0 dot-at 0 is) try        -- the right half of a sprite at 0xfffc
+  [128 34 54 128 0 49 0] (0 mrd2 320 is) try
+  [128 36 54 128 0 49 0] (0 mrd2 240 is) try
+  -- Console: the newline ends the line
+  [128 104 128 24 23 128 105 128 24 23 128 10 128 24 23 0] ((dup) 'con-open edit swap 0 is) try
+  -- Datetime. The time of day may move during the test, so only its range is checked
+  datetime 'now let
+  [128 192 54 0] (ws2 now 'year at is) try
+  [128 194 22 0] (0 wat now 'month at is) try
+  [128 195 22 0] (0 wat now 'day at is) try
+  [128 199 22 0] (0 wat now 'weekday at is) try
+  [128 200 54 0] (ws2 now 'yearday at is) try
+  [128 202 22 0] (0 wat now 'dst at is) try
+  [128 196 22 0] (0 wat 24 lt assert) try
+  [128 197 22 0] (0 wat 60 lt assert) try
+  [128 198 22 0] (0 wat 61 lt assert) try
+  [128 191 22 0] (0 wat 0 is) try
+  [128 203 22 0] (0 wat 0 is) try
+  [128 99 128 194 23 128 194 22 0] (0 wat now 'month at is 194 dev-at 99 is) try   -- a write does not set the clock
+  -- the demo ROM boots, and the arrow keys move its blob
+  DEMO (0 shade-at 0 is 32 dev-at2 0 neq assert BG 0 0 dot-at 1 is 8 mrd 80 is 9 mrd 60 is
+    ('b let 130 b dev! 32 dev-at2 60000 run-at) 'press let
+    128 press 8 mrd 81 is  64 press 8 mrd 80 is  0 press 8 mrd 80 is  32 press 9 mrd 61 is) try-rom
+  "uxn-selftest-ok" print
+) (
+  -- ===== a ROM from the command line =====
+  args 1 get nip {'no (drop 60)
+    'ok ('s let 0 s len nip 0 gt s ('b let b btoi 'c let swap 10 mul c 48 sub plus swap c 48 ge c 58 lt band band) each
+         () (drop "uxn: expected a frame count of digits as argument 2, got " s cat fail) if)} case 'FRAMES let
+  ('n let n 10 lt (n 48 plus) (n 87 plus) if itob) 'hex let
+  ('n let n 0 eq ("0") (pile (n (dup 0 gt) (dup 10 mod 48 plus itob rot swap push swap 10 div) while drop) build reverse) if) 'int-str let
+  rom-arg boot (
+    256 2000000 run-at
+    -- mandelbrot draws for long before its first BRK. For a machine that stopped, this does nothing
+    60 (2000000 run-more) repeat
+    -- the input that raven's harness gives before it draws: the mouse in the middle, its button, then right and a
+    146 SCR-W 2 div dev2! 148 SCR-H 2 div dev2! 150 1 dev! 144 dev-at2 2000000 run-at
+    130 128 dev! 128 dev-at2 2000000 run-at
+    131 97 dev! 128 dev-at2 2000000 run-at 131 0 dev!
+    -- only the steps that draw the frames count
+    (drop 0) 'steps edit FRAMES (32 dev-at2 2000000 run-at) repeat
+  ) build 'end let
+  end 'con-open at ("" print) () if
+  "INS " end 'steps at int-str cat print
+  ('p let ('i let end 'dev at i get must nip btoi) 'byte-of let p byte-of 8 shl p 1 plus byte-of bor) 'port let
+  8 port 'r let 10 port 'g let 12 port 'b let
+  pile ("PAL " (push) each 0 (dup 4 lt) ('i let 12 i 4 mul sub 'sh let
+    r sh shr 15 band hex push g sh shr 15 band hex push b sh shr 15 band hex push i 1 plus) while drop) build print
+  "UXNDUMP" print
+  end 'px at 'px let
+  0 (dup SCR-H lt) ('y let
+    pile (y SCR-W mul (dup y 1 plus SCR-W mul lt) ('k let
+      px SCR-N k plus get must nip btoi 'f let
+      f 0 eq (px k get must nip btoi) (f) if 48 plus itob push k 1 plus) while drop) build print y 1 plus) while drop
+) if

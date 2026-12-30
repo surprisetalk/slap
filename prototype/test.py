@@ -655,9 +655,67 @@ def lua_cases():
     return [(write("error-" + name.replace(" ", "-"), text), want, 1, BINS[0]) for name, text, want in errors] + [(*c, 0, BINS[0]) for c in wants[:-1] + [p8]] + [(*c, 0, BINS[1]) for c in (wants[-1], p8)] + [(write(name, text), want, code, BINS[0]) for name, text, want, code in LUA] + [(TMP + "/missing.lua", "lua: cannot open " + TMP, 1, BINS[0])]
 def program(c):
     name, args, want, code = c
-    out = [subprocess.run([b, *args], stdin=open(f"{HERE}/{name}.slap"), capture_output=True, text=True, timeout=60) for b in BINS]
+    out = [subprocess.run([b, *args], input="".join(open(f"{HERE}/{n}.slap").read() for n in name.split()), capture_output=True, text=True, timeout=60) for b in BINS]
     for r in out:
         if r.returncode != code or (code == 0 and r.stderr) or want not in (r.stderr if code else r.stdout): return f"{name}: wanted {want!r}, got {(r.stdout + r.stderr)[:600]}"
+# prototype/uxn-sdl.slap without a window: a ROM, what is done to the shell at tick tf, and what it all prints
+PAINT = "a0 00 05 80 28 37 a0 00 06 80 2a 37 80 41 80 2e 17 00"  # pixel 5, 6
+SLOW = "a0 40 00 a0 00 01 39 26 1d 20 ff f7 22"  # counts down from 0x4000, so it takes more than one tick
+SHELL = [
+# enter presses Start and types a 13: the Controller vector ors each key into address 0
+("enter", "a0 01 07 80 80 37 00 80 00 10 80 83 16 1d 80 00 11 00", "tf 2 eq (13 key-down (130 dev-at swap) 'm edit swap print 0 show-mem) () if", "8\n13\n"),
+# the pixel that a key paints between ticks 2 and 3 is drawn at tick 3
+("key", "a0 01 07 80 80 37 00 " + PAINT, "tf 2 eq (65 type-key \"typed\" print) () if", "typed\n[10 12 2 2 0]\n"),
+# the Screen vector takes 163,840 steps, so it paints at ticks 2, 4 and 6. A key meanwhile runs the Controller vector afterwards
+("slow", "a0 01 14 80 20 37 a0 01 0d 80 80 37 00 80 83 16 80 00 11 00 a0 80 00 a0 00 01 39 26 1d 20 ff f7 22 " + PAINT, "tf 2 eq (65 type-key) () if tf 5 eq (0 show-mem) () if", "[10 12 2 2 0]\n[10 12 2 2 0]\n65\n[10 12 2 2 0]\n"),
+# a slow Controller vector still reads its key at the end, and the port is 0 after it
+("slow-key", "a0 01 07 80 80 37 00 " + SLOW + " 80 83 16 80 00 11 00", "tf 1 eq (65 type-key) () if tf 5 eq (0 show-mem (131 dev-at swap) 'm edit swap print) () if", "65\n0\n"),
+# one that prints its key first, then takes its time: a button meanwhile runs it again with no key
+("key-then-button", "a0 01 07 80 80 37 00 80 83 16 80 30 1d 80 18 17 " + SLOW + " 00", "tf 1 eq (65 type-key) () if tf 2 eq (122 key-down) () if", "q0"),
+# a click and two keys inside one slow Screen vector all arrive, in order
+("burst", "a0 01 1a 80 80 37 a0 01 13 80 90 37 a0 01 27 80 20 37 00 80 96 16 80 18 17 00 80 82 16 80 18 17 80 83 16 80 18 17 00 " + SLOW + " 00",
+ "tf 1 eq (1 click 0 click 65 type-key 66 type-key 122 key-down 122 key-up) () if", "\x01\x00\x00A\x00B\x01\x00\x00\x00"),
+# moves that wait join into one, but never into a click: the Mouse vector prints x and its state
+("drag", "a0 01 0d 80 90 37 a0 01 20 80 20 37 00 80 93 16 80 30 18 80 18 17 80 96 16 80 30 18 80 18 17 00 " + SLOW + " 00",
+ "tf 1 eq (2 to-x 4 to-x 6 to-x 1 click 8 to-x 10 to-x) () if", "303151"),
+# a held button repeats, but one repeat at most waits for a slow Controller vector
+("held-slow", "a0 01 07 80 80 37 00 80 30 80 18 17 " + SLOW + " 00", "tf 1 eq (6 (122 key-down) repeat) () if", "00"),
+("held-fast", "a0 01 07 80 80 37 00 80 30 80 18 17 00", "tf 1 eq (3 (122 key-down) repeat) () if", "000"),
+# a move after a finished one is its own event
+("hover", "a0 01 07 80 90 37 00 80 93 16 80 30 18 80 18 17 80 96 16 80 30 18 80 18 17 00", "tf 1 eq (2 to-x 4 to-x 1 click) () if", "102021"),
+("key-ends", "a0 01 07 80 80 37 00 00", "tf 1 eq (65 type-key (131 dev-at swap) 'm edit swap print) () if", "0\n"),
+("console", "80 68 80 18 17 80 69 80 18 17 00", "", "hi"),
+]
+def shell_source(driver, end):
+    text = open(HERE + "/uxn.slap").read() + open(HERE + "/uxn-sdl.slap").read(); last = "(react) events) build drop"
+    assert text.count(last) == 1 and text.count("fill-rect") == 1
+    head, main = text.replace("fill-rect", "paint").split("{'m rom-arg boot")
+    return "('c let 'h let 'w let 'y let 'x let [x y w h c] print) 'paint let\n" + head + """
+('a let (a mrd swap) 'm edit swap print) 'show-mem let  ('x let {'x x 'y 0} move-to) 'to-x let
+{'m rom-arg boot""" + main.replace(last, "(event must {'tick ('tf let tf 'tick tag react " + driver + " tf 6 lt) 'resize ('resize tag react 1) '_ (1)} case) () while) build " + end)
+def shell(c):
+    name, rom, driver, want = c
+    with open(f"{TMP}/shell-{name}.rom", "wb") as f: f.write(bytes.fromhex(rom))
+    for b in BINS:
+        r = subprocess.run([b, "--headless", f"{TMP}/shell-{name}.rom"], input=shell_source(driver, "drop"), capture_output=True, text=True, timeout=60)
+        out = re.sub(r"\[0 \d+ 640 2 0\]\n", "", r.stdout)  # the first tick draws every row
+        if (r.returncode, out, r.stderr) != (0, want, "") or r.stdout.count(" 640 2 0]") != 240: return f"uxn-sdl {name}: wanted {want!r}, got {(r.stdout + r.stderr)[-400:]!r}"
+# the demo's blob moves in a window of an odd size. The rectangles, painted here, must show the machine's own screen
+def drawn(w, h):
+    source = shell_source(f"tf 1 eq ({{'w {w} 'h {h}}} 'resize tag react 1073741903 key-down) () if", "'end let end 'm at 'shade at print end 'm at 'px at (btoi 48 plus itob) map print")
+    r = subprocess.run([BINS[0], "--headless"], input=source, capture_output=True, text=True, timeout=60)
+    if r.returncode: return f"uxn-sdl in {w} by {h}: {r.stderr[-400:]}"
+    *rects, shade, px = r.stdout.split("\n")[:-1]; shade = eval(shade.replace(" ", ",")); window = [[None] * 640 for _ in range(480)]
+    for q in rects:
+        x, y, rw, rh, c = map(int, q[1:-1].split())
+        for j in range(max(y, 0), min(y + rh, 480)): window[j][max(x, 0):x + rw] = [c] * (min(x + rw, 640) - max(x, 0))
+    dw, dh = (w, w * 240 // 320) if w * 240 <= h * 320 else (h * 320 // 240, h); ox, oy = (w - dw) // 2, (h - dh) // 2
+    # source pixel i fills the window's columns from i*dw/320 up to (i+1)*dw/320
+    cols = [i for i in range(320) for _ in range(i * dw // 320, (i + 1) * dw // 320)]; rows = [i for i in range(240) for _ in range(i * dh // 240, (i + 1) * dh // 240)]
+    for j, sy in enumerate(rows):
+        want = [shade[int(px[76800 + sy * 320 + sx]) or int(px[sy * 320 + sx])] for sx in cols]
+        if window[oy + j][ox:ox + dw] != want: return f"uxn-sdl in {w} by {h}: row {oy + j} shows something else than the machine's row {sy} {r.stderr[-300:]}"
+    if len(set(px)) < 2 or len(rects) < 500: return f"uxn-sdl in {w} by {h}: drew nothing"
 def main():
     builds = [subprocess.Popen(["cc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", *f, "-o", b, HERE + "/pile.c", "-lm"]) for f, b in ((["-O1"], BINS[0]), (["-gline-tables-only", "-O1", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-DPOISON"], BINS[1]))]
     with open(TMP + "/ok.json", "w") as f: f.write(DOC)
@@ -666,15 +724,17 @@ def main():
     with open(TMP + "/bad.json", "w") as f: f.write('[1,2,]')
     first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 30)
     progs = [("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("json", [TMP + "/ok.json", "p"], "x\n€😀", 0), ("json", [TMP + "/bad.json"], "bad byte at\n5", 0),
-        ("uxn", [], "uxn-selftest-ok", 0), ("uxn", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
-        ("uxn", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn", [TMP + "/no.rom"], "uxn: cannot read ", 1)]
+        ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
+        ("uxn uxn-run", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn uxn-run", [TMP + "/no.rom"], "uxn: cannot read ", 1)]
     luas = lua_cases()
+    # the window code compiles where SDL2 is installed. The tests run without a window
+    if shutil.which("sdl2-config"): builds.append(subprocess.Popen(["cc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "-DSLAP_SDL", *subprocess.run(["sdl2-config", "--cflags"], capture_output=True, text=True, check=True).stdout.split(), HERE + "/pile.c"]))
     def build(i):
         if builds[i].wait(): sys.exit("prototype: pile.c does not compile")
     with ThreadPoolExecutor(8) as ex:
         # the plain build is ready first, and the slowest cases need only that one
-        build(0); plain = ex.map(lua, [c for c in luas if c[3] == BINS[0]]); build(1)
-        bad = [b for m in [plain, ex.map(lua, [c for c in luas if c[3] == BINS[1]]), ex.map(program, progs), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
+        build(0); plain = ex.map(lua, [c for c in luas if c[3] == BINS[0]]); build(1); build(-1)
+        bad = [b for m in [plain, ex.map(lua, [c for c in luas if c[3] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):
             done += r == 'checked'
@@ -685,6 +745,6 @@ def main():
     if done < (last - first) * .9: bad.append(f"only {done} of {last - first} random programs were short enough to check")
     if loose < (last - first) * .2: bad.append(f"only {loose} of {2 * (last - first)} loose programs were accepted, so the checker refuses too much")
     for b in bad: print(b)
-    print(f"prototype: {len(progs)} programs, {len(C)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {loose} of {2 * (last - first)} loose ones accepted, {len(bad)} failed")
+    print(f"prototype: {len(progs)} programs, {len(SHELL) + 2} window runs, {len(C)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {loose} of {2 * (last - first)} loose ones accepted, {len(bad)} failed")
     sys.exit(bool(bad))
 main()

@@ -993,11 +993,22 @@ pile (7 push 0 ref must 'r let 8 push 9 r store) build print                   -
 - `byte` is a type of its own, packed in a list, a pile or a stack, and `str` is a list of them. `itob` and `btoi` convert. Every other value is 8-byte words.
 - `NOTE:` An `edit` leaves its record in place when its body uses only the field, and `xs (push) each` is one block copy. Alternative: move the record each time. The state of a large program is one record, so each read of a field then costs the whole record.
 
-`prototype/uxn.slap` ports the headless half of `examples/uxn.slap`: `/tmp/pile game.rom 60 < prototype/uxn.slap` prints the same palette and pixels. Its machine is one record, `{'mem byte pile 'px byte pile 'pc int ...}`. What it shows about the design:
+A window is a stream of events. Build it with `cc -O3 -DSLAP_SDL -o /tmp/pile-sdl prototype/pile.c -lm -lobjc $(sdl2-config --cflags --libs)`, or pass `--headless` to any build to run without one:
+
+```
+{'x 0} ({'keydown (drop (1 plus) 'x edit) 'tick (drop 0 clear (dup) 'x edit swap 50 3 pixel) '_ ()} case) events
+```
+
+- `event` gives the next event as `'ok`, or `'no` once the window is closed, as `pop` does at the end of a stack. The events are `tick`, `keydown`, `keyup`, `text`, `mousedown`, `mouseup`, `mousemove` (`{'x int 'y int}`) and `resize` (`{'w int 'h int}`), which comes first. `(body) events` runs the body on each. The program's state stays in place below the event.
+- `NOTE:` With no event waiting, `event` shows the canvas, waits for the next frame and gives `tick`. Alternative: `on` and `show`, as in `slap.c`. They take over the loop, and the render body then gets a copy of the state and can't change it.
+- `x y w h colour fill-rect` is the one word that draws. `pixel` and `clear` are words over it.
+
+`prototype/uxn.slap` ports the machine of `examples/uxn.slap`. With `uxn-run.slap` after it, `/tmp/pile game.rom 60` prints the same palette and pixels, and with `uxn-sdl.slap` it runs in a window. Its machine is one record, `{'mem byte pile 'px byte pile 'pc int ...}`. What it shows about the design:
 
 - An opcode is a number from the ROM, and `case` takes tags. So a list of 32 tags turns the number into one, `OPS op get must nip {'add (...) 'sub (...)} case`, and the 32 bodies become a jump table.
 - A word may take a body and run it inside a pile that it opens: `('ok? let 'rom let rom boot (256 20000 run-at ok? apply) build drop) 'try let` tests one ROM on a machine of its own.
 - A new machine is five block copies from a list of zeros, so each test makes one instead of clearing the last.
+- The window's shell holds the machine in its own record, and draws straight from it. The old shell got a copy to draw from, so it handed the changed part of the screen from one body to the other.
 
 `prototype/lua.slap` ports the plain-Lua half of `examples/lua.slap`: run it with `/tmp/pile prog.lua < prototype/lua.slap`. It has no carts, screen, `sin`, `cos`, `atan2` or `sqrt`. Its state is one record of piles and stacks, and a Lua table is an index into three of the piles. What it shows about the design:
 
@@ -1027,3 +1038,14 @@ These return `value ok` on success and `none` (or `payload no`) on failure:
 | `tcp-connect` / `tls-connect` / `tcp-send` / `tcp-recv` / `tcp-listen` / `tcp-accept` | `socket ok` / `socket ok` / `1 ok` / `data ok` / `socket ok` / `client ok` | `message no` |
 
 A connected socket times out: `tcp-recv` after 30 s with no data (`SO_RCVTIMEO`, set in `sock_setup`, so never on a listening socket); `tcp-send` 30 s after it starts (it sends without blocking and polls, since a blocking send restarts its timeout on any progress); `tcp-connect` after 10 s, and `tls-connect` when the connect and the handshake together pass 10 s. A TLS socket keeps its `SSL*` in `tls_of[fd]`; `tcp-send`, `tcp-recv` and `tcp-close` (`sock_close`) branch on it, and every OpenSSL call ignores SIGPIPE while it runs (`tls_enter`), since OpenSSL sends with write(2). `tcp-accept` blocks, and skips a client that resets before it is done (a failed accept, or on macOS a refused socket option); `tcp-listen` binds loopback. `write` replaces a regular file atomically (`write_atomic`: a `.slapXXXXXX` temp in its directory, fsync, rename; mode and group kept, a symlink followed, a file the user may not write refused). Where a replacement could not match the file (another owner, a hard link, a directory the user may not write, a refused fchmod or fchown) and for a device, FIFO or directory, it writes in place (`write_in_place`). slap ignores SIGXFSZ, so a size limit fails the write. A SIGKILL between mkstemp and rename leaves the temp. `read`, `write`, `ls`, `tcp-connect` and `tls-connect` give `'no` for a path or host with a NUL byte (`"path: contains a NUL byte"`). `at` and `edit` are not fallible: the checker proves the key, and `at must` is an error unless the field holds a result. `take-n`/`drop-n` clamp a count past the end; a negative count is an error. `must` unwraps `'ok` and dies on anything else. Bodies given to `each`, `filter`, `fold`, `edit`, `mutate` and `lend` must leave exactly one value; the checker proves it.
+
+## TODO
+
+- TODO: You run every program of this repo on `prototype/pile.c`, and `slap.c` is gone.
+  1. Port one program for each thing the prototype lacks. A server needs sockets: `tcp-listen`, `tcp-accept`, `tcp-connect`, `tcp-recv`, `tcp-send`, `tls-connect`. Make a socket a value with one owner, as a pile is, that `close` ends.
+  2. Add `ls`, `calendar`, `play`, `queued`, `random` and the float words (`ffloor`, `fround`, `fexp`, `flog`, `fpow`, `fatan2`, `float-str`, `float-bits`, `bits-float`) as a ported program needs each. `render-midi` and `utf8-check` come over from `slap.c`.
+  3. Write `fold`, `zip`, `sort`, `index-of`, `str-find`, `str-split` and the dict in slap over piles, not in C.
+  4. Port the other half of `examples/lua.slap`: the carts, the screen and the TIC-80 dialect. Its pixel tests in `tests/pico8` and `tests/tic80` must pass.
+  5. Port `examples/lib`, then the other examples and `examples/euler`, each with its tests.
+  6. Bring over the shell, `--check`, `--profile` and the wasm build. For wasm, `event` returns from the interpreter loop and the next frame goes on from there.
+  7. Point `tests/run_uxn_refs.py` at the port, move `tests/errors.slap` and `tests/expect.slap`, then delete `slap.c` and rename `prototype/pile.c`.

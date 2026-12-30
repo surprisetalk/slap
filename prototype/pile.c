@@ -16,6 +16,13 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <sys/stat.h>
+#ifdef SLAP_SDL
+#include <SDL.h>
+#include <SDL_syswm.h>
+#ifdef __APPLE__
+#include <objc/message.h>
+#endif
+#endif
 typedef int64_t I; typedef uint64_t U;
 
 /* ---- symbols and errors ---- */
@@ -276,7 +283,7 @@ static Bind *bind_(Bind **e, int s) { Bind *o = lookup(*e, s); const char *w = s
     Bind *b = calloc(1, sizeof *b); b->sym = s; b->line = user_line; b->scheme = -1; b->prelude = prelude_on; b->stamp = ++stamps; b->next = *e; *e = b; return b; }
 
 /* ---- the plan: what the second pass leaves for the code writer ---- */
-enum { IR_CONST, IR_STR, IR_NAME, IR_LET, IR_SWAP, IR_BIN, IR_UN, IR_EQ, IR_IF, IR_WHILE, IR_EACH, IR_DIP, IR_EDIT, IR_AT, IR_REC, IR_TAG, IR_CASE, IR_LIST, IR_PILE, IR_BUILD, IR_PUSH, IR_POP, IR_GET, IR_SET, IR_LEN, IR_SLICE, IR_VIEW, IR_REF, IR_LOAD, IR_STORE, IR_SLOTS, IR_PRINT, IR_WRITE, IR_READ, IR_ARGS, IR_MILLIS, IR_DATETIME, IR_FAIL, IR_SCOPE, IR_CALL };
+enum { IR_CONST, IR_STR, IR_NAME, IR_LET, IR_SWAP, IR_BIN, IR_UN, IR_EQ, IR_IF, IR_WHILE, IR_EACH, IR_DIP, IR_EDIT, IR_AT, IR_REC, IR_TAG, IR_CASE, IR_LIST, IR_PILE, IR_BUILD, IR_PUSH, IR_POP, IR_GET, IR_SET, IR_LEN, IR_SLICE, IR_VIEW, IR_REF, IR_LOAD, IR_STORE, IR_SLOTS, IR_PRINT, IR_WRITE, IR_READ, IR_ARGS, IR_MILLIS, IR_DATETIME, IR_EVENT, IR_FILL, IR_FAIL, IR_SCOPE, IR_CALL };
 typedef struct IR IR; typedef struct { IR **v; int n, c; } IRs;
 struct IR { int k, s0, s1, a, b, nres, line, t; I i; char *w; Var *var; IRs x, y; Bind *f; IRs *cl; int ncl; int *cs; };
 static IRs *out; static int cur, low, dead; static U used;
@@ -311,9 +318,11 @@ static int finish(int t) { t = find(t); Ty x = ty[t]; if (own(t)) return t;
 static int lane(void) { int l = 0; while (used >> l & 1) l++; if (l > 40) err("more than 40 piles are open at once"); return l; }
 static int opt(int t) { return mk(T_TAG, rext(sym("ok"), t, rext(sym("no"), tunit, rnil)), 0); }
 
-enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PUSH, P_POP, P_LEN, P_GET, P_SET, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_PRINT, P_WRITE, P_READ, P_ARGS, P_MILLIS, P_DATETIME, P_BIN };
+enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PUSH, P_POP, P_LEN, P_GET, P_SET, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_PRINT, P_WRITE, P_READ, P_ARGS, P_MILLIS, P_DATETIME, P_EVENT, P_FILL, P_BIN };
 static const char *date_names[] = { "year", "month", "day", "hour", "minute", "second", "weekday", "yearday", "dst" };
-static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pop", "len", "get", "set", "each", "slice", "view", "ref", "load", "store", "eq", "print", "write", "read", "args", "millis", "datetime",
+static const char *event_names[] = { "tick", "keydown", "keyup", "text", "mousedown", "mouseup", "mousemove", "resize" };
+static int headless, windows; /* windows: this run may use event and fill-rect */
+static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pop", "len", "get", "set", "each", "slice", "view", "ref", "load", "store", "eq", "print", "write", "read", "args", "millis", "datetime", "event", "fill-rect",
     "plus", "sub", "mul", "band", "bor", "bxor", "shl", "shr", "lt", "div", "mod", "fplus", "fsub", "fmul", "fdiv", "flt", "itof", "ftoi", "fsqrt", "itob", "btoi", NULL };
 enum { B_PLUS, B_SUB, B_MUL, B_BAND, B_BOR, B_BXOR, B_SHL, B_SHR, B_LT, B_DIV, B_MOD, B_FPLUS, B_FSUB, B_FMUL, B_FDIV, B_FLT, U_ITOF, U_FTOI, U_FSQRT, U_ITOB, U_BTOI };
 static int *prim_of, cprim;
@@ -364,6 +373,11 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
     case P_ARGS: push(seq(tstr(), done)); r = emit(IR_ARGS, s0); r->a = lane(); break;
     case P_MILLIS: push(tint); emit(IR_MILLIS, s0); break;
     case P_DATETIME: { int row = rnil; for (int i = 0; i < 9; i++) row = field_in(sym(date_names[i]), tint, row); push(mk(T_REC, row, 0)); r = emit(IR_DATETIME, s0); r->t = row; break; }
+    case P_EVENT: case P_FILL: if (!windows) err("'%s' needs a window, and this is the terminal build. Build it with -DSLAP_SDL, or pass --headless to run without one", w);
+        if (p == P_FILL) { for (int i = 0; i < 5; i++) want(pop(w), tint, "fill-rect"); emit(IR_FILL, s0); break; }
+        { int xy = mk(T_REC, field_in(sym("x"), tint, field_in(sym("y"), tint, rnil)), 0), wh = mk(T_REC, field_in(sym("w"), tint, field_in(sym("h"), tint, rnil)), 0), row = rnil;
+        for (int i = 0; i < 8; i++) row = rext(sym(event_names[i]), i < 3 ? tint : i == 3 ? tstr() : i < 7 ? xy : wh, row);
+        push(opt(mk(T_TAG, row, 0))); r = emit(IR_EVENT, s0); r->a = lane(); break; }
     default: { int b = p - P_BIN; if (b >= U_ITOF) { want(pop(w), b == U_ITOF || b == U_ITOB ? tint : b == U_BTOI ? tbyte : tflt, w); push(b == U_FTOI || b == U_BTOI ? tint : b == U_ITOB ? tbyte : tflt); r = emit(IR_UN, s0); r->a = b; break; }
         int t = b >= B_FPLUS ? tflt : tint; want(pop(w), t, w); want(pop(w), t, w); push(b == B_FLT ? tint : t); r = emit(IR_BIN, s0); r->a = b; } } }
 
@@ -474,7 +488,7 @@ static int instance(IR *r) { int in[64], ou[64]; if (r->a > 64 || r->b > 64) err
 static int exit_holds(IR *r) { return holds_top(r->b, r->nres + count(r->b) - count(r->t)) >= 0; }
 static void each_ir(IRs *l, void (*f)(IR *, void *), void *p) { for (int i = 0; i < l->n; i++) { IR *r = l->v[i]; f(r, p); each_ir(&r->x, f, p); each_ir(&r->y, f, p); for (int k = 0; k < r->ncl; k++) each_ir(&r->cl[k], f, p); } }
 static void resolve(IR *r, void *p) { (void)p; if (r->k == IR_CALL) { if (!r->f->body) { user_line = r->line; err("'%s has an effect but no body", syms[r->f->sym]); } r->t = instance(r); } }
-static void need(IR *r, void *p) { int *m = p, n = 0; if (r->k == IR_CALL) n = (int)r->i + fns[r->t]->stacks; else if (r->k == IR_PILE || r->k == IR_READ || r->k == IR_WRITE || r->k == IR_ARGS) n = r->a + 1; if (n > *m) *m = n; }
+static void need(IR *r, void *p) { int *m = p, n = 0; if (r->k == IR_CALL) n = (int)r->i + fns[r->t]->stacks; else if (r->k == IR_PILE || r->k == IR_READ || r->k == IR_WRITE || r->k == IR_ARGS || r->k == IR_EVENT) n = r->a + 1; if (n > *m) *m = n; }
 enum { LANES = 32 };
 static void bad_call(IR *r, void *p) { (void)p; if (r->k == IR_CALL && r->i > 0 && fns[r->t]->stacks > LANES) { user_line = r->line; err("'%s calls itself while a pile is open here, so each call would need another stack. Pass the pile to it instead", syms[r->f->sym]); } }
 /* What each word does to each pile: its own code first, then what the words it calls do to the piles they take. It is
@@ -499,7 +513,7 @@ static U touched(IRs *l);
 static U spare(IRs *x, IRs *y) { return keeps(x, x) || keeps(y, y) ? 0 : touched(x) | touched(y); }
 /* The stacks a run of code leaves more on, as a mask. A build raises its own piles' stacks when it ends. */
 static U touched(IRs *l) { U m = 0; for (int i = 0; i < l->n; i++) { IR *r = l->v[i]; switch (r->k) {
-    case IR_PILE: case IR_READ: case IR_WRITE: case IR_ARGS: m |= (U)1 << r->a; break;
+    case IR_PILE: case IR_READ: case IR_WRITE: case IR_ARGS: case IR_EVENT: m |= (U)1 << r->a; break;
     case IR_CALL: if (!fns[r->t]->frees) m |= (((U)1 << fns[r->t]->stacks) - 1) << r->i; break;
     case IR_BUILD: m |= own_lanes(r->t); /* fall through */
     case IR_SCOPE: case IR_EACH: case IR_WHILE: if (holds_top(r->k == IR_WHILE ? r->t : r->k == IR_EACH ? r->a : r->k == IR_BUILD ? r->b : r->s1, r->nres) >= 0 || (r->k == IR_WHILE && exit_holds(r)) || keeps(&r->x, &r->x) || keeps(&r->y, &r->y)) m |= touched(&r->x) | touched(&r->y); break;
@@ -512,7 +526,7 @@ static U touched(IRs *l) { U m = 0; for (int i = 0; i < l->n; i++) { IR *r = l->
     X(PLUSK) X(SUBK) X(MULK) X(BANDK) X(BORK) X(BXORK) X(SHLK) X(SHRK) X(LTK) X(DIVK) X(MODK) X(EQK) \
     X(ITOF) X(FTOI) X(FSQRT) X(ITOB) X(EQB) X(EQS) X(EQT) X(JMP) X(JZ) X(JNLT) X(JNLTK) X(JNEQ) X(JNEQK) X(JNZ) X(JNTAG) X(SWITCH) \
     X(EACHI) X(EACHN) X(EACHB) X(PILE) X(TOP) X(PUSH1) X(PUSHN) X(PUSHB) X(PUSHALL) X(POP) X(GET) X(GETB) X(SET) X(SLICE) X(REF) X(LOAD) X(LOADB) X(STORE) X(FPUSH) X(FPOP) X(FGET) X(FSET) X(FEACH) \
-    X(PRINT) X(WRITE) X(READ) X(ARGS) X(MILLIS) X(DATETIME) X(FAIL) X(MARK) X(REWIND) X(CALL) X(RET) X(HALT)
+    X(PRINT) X(WRITE) X(READ) X(ARGS) X(MILLIS) X(DATETIME) X(EVENT) X(FILL) X(FAIL) X(MARK) X(REWIND) X(CALL) X(RET) X(HALT)
 enum {
 #define X(n) O_##n,
 OPS(X)
@@ -609,6 +623,8 @@ static void ir(IR *r, IR *nx, int *skip) { user_line = r->line; int o = E(r->s0)
     case IR_READ: op(O_READ); raw(r->a); sl(e-3); break;
     case IR_ARGS: op(O_ARGS); raw(r->a); sl(o); break;
     case IR_MILLIS: op(O_MILLIS); sl(o); break;
+    case IR_EVENT: op(O_EVENT); raw(r->a); sl(o); break;
+    case IR_FILL: op(O_FILL); sl(e); break;
     case IR_DATETIME: op(O_DATETIME); sl(o); raw(r->t); break;
     case IR_FAIL: op(O_FAIL); sl(o-2); raw(r->line); break;
     case IR_SCOPE: { U m = holds_top(r->s1, r->nres) < 0 ? spare(&r->x, &r->y) : 0; int k = mark(m); write_(&r->x); rewind_(m, k); break; }
@@ -698,6 +714,50 @@ static const char *write_file(const char *path, I n, const unsigned char *buf, s
     if (std == stderr) fflush(stdout);
     if (std ? fwrite(buf, 1, len, std) == len : !write_atomic(name, buf, (int)len)) return NULL;
     snprintf(why, sizeof why, "cannot write %s: %s", name, strerror(errno ? errno : EIO)); return why; }
+
+/* ---- the window ----
+   NOTE: event gives the next event, as pop gives the next element, and 'no once the window is closed. Alternative:
+   show, which runs a body for each event. It takes over the program's loop, and an emulator that must finish a slow
+   step first then keeps its own copy of what came meanwhile.
+   The canvas has one pixel for each point of the window and four greys, 0 black to 3 white. With no event waiting,
+   event shows the canvas, waits for the next frame and gives 'tick. A headless run gets one 'resize, then ticks. */
+typedef struct { int k; I a, b; char text[64]; } Event; /* k: a place in event_names, or -1 for the end */
+static uint8_t *canvas; static int canvas_w = -1, canvas_h, closed; static I frame_;
+static void canvas_size(int w, int h) { free(canvas); canvas = NULL; canvas_w = w > 0 ? w : 0; canvas_h = h > 0 ? h : 0; size_t n = (size_t)canvas_w * (size_t)canvas_h; if (n && !(canvas = calloc(n, 1))) die(0, "event: out of memory for a canvas of %d by %d", w, h); }
+/* v: x y w h colour. Clipped before it draws, so a far or huge rectangle costs nothing. */
+static void fill_rect(const I *v) { if (canvas_w < 0) die(0, "fill-rect: there is no canvas yet. The first event makes it"); if ((U)v[4] > 3) die(0, "fill-rect: colour %lld is not 0 to 3", (long long)v[4]);
+    if (v[2] <= 0 || v[3] <= 0) return; I xe, ye; if (__builtin_add_overflow(v[0], v[2], &xe)) xe = INT64_MAX; if (__builtin_add_overflow(v[1], v[3], &ye)) ye = INT64_MAX;
+    I x0 = v[0] < 0 ? 0 : v[0], x1 = xe < canvas_w ? xe : canvas_w, y0 = v[1] < 0 ? 0 : v[1], y1 = ye < canvas_h ? ye : canvas_h; if (x0 < x1) for (I r = y0; r < y1; r++) memset(canvas + r * canvas_w + x0, (int)v[4], (size_t)(x1 - x0)); }
+#ifdef SLAP_SDL
+static SDL_Window *window; static SDL_Renderer *renderer; static SDL_Texture *texture;
+#define SDL(what, ok) do { if (!(ok)) die(0, "event: %s: %s", what, SDL_GetError()); } while (0)
+static Event resized(void) { Event v = { .k = 7 }; int w, h; SDL_GetWindowSize(window, &w, &h); canvas_size(w, h); if (texture) SDL_DestroyTexture(texture); texture = NULL;
+    if (canvas) SDL("SDL_CreateTexture", texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, w, h)); v.a = canvas_w; v.b = canvas_h; return v; }
+static Event open_window(void) { SDL_Rect b; SDL("SDL_Init", SDL_Init(SDL_INIT_VIDEO) >= 0); SDL("SDL_GetDisplayUsableBounds", SDL_GetDisplayUsableBounds(0, &b) >= 0);
+    SDL("SDL_CreateWindow", window = SDL_CreateWindow("slap", b.x, b.y, b.w, b.h, SDL_WINDOW_BORDERLESS|SDL_WINDOW_RESIZABLE)); SDL_StartTextInput(); /* sdl2-compat over SDL3 does not start it */
+#ifdef __APPLE__
+    SDL_SysWMinfo i; SDL_VERSION(&i.version); if (SDL_GetWindowWMInfo(window, &i)) ((void (*)(id, SEL, BOOL))objc_msgSend)((id)i.info.cocoa.window, sel_getUid("setHasShadow:"), NO);
+#endif
+    SDL("SDL_CreateRenderer", renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED)); return resized(); }
+static void present(void) { SDL_RenderClear(renderer); if (texture) { void *to; int pitch; SDL("SDL_LockTexture", !SDL_LockTexture(texture, NULL, &to, &pitch));
+        for (int y = 0; y < canvas_h; y++) { uint8_t *d = (uint8_t *)to + y * pitch, *c = canvas + (size_t)y * (size_t)canvas_w; for (int x = 0; x < canvas_w; x++) { d[3*x] = d[3*x+1] = d[3*x+2] = (uint8_t)(c[x] * 85); } }
+        SDL_UnlockTexture(texture); SDL_RenderCopy(renderer, texture, NULL, NULL); } SDL_RenderPresent(renderer); }
+static Event window_event(void) { if (!window) return open_window(); SDL_Event e; Event v = {0};
+    while (SDL_PollEvent(&e)) switch (e.type) {
+        case SDL_QUIT: closed = 1; SDL_DestroyWindow(window); SDL_Quit(); return (Event){ .k = -1 };
+        case SDL_WINDOWEVENT: { int w, h; if (e.window.event != SDL_WINDOWEVENT_SIZE_CHANGED) break; SDL_GetWindowSize(window, &w, &h); if (w == canvas_w && h == canvas_h) break; return resized(); }
+        case SDL_KEYDOWN: case SDL_KEYUP: v.k = e.type == SDL_KEYDOWN ? 1 : 2; v.a = e.key.keysym.sym; return v;
+        case SDL_TEXTINPUT: v.k = 3; snprintf(v.text, sizeof v.text, "%s", e.text.text); return v;
+        /* the event's own point: SDL_GetMouseState is already past the events still waiting */
+        case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP: v.k = e.type == SDL_MOUSEBUTTONDOWN ? 4 : 5; v.a = e.button.x; v.b = e.button.y; return v;
+        case SDL_MOUSEMOTION: v.k = 6; v.a = e.motion.x; v.b = e.motion.y; return v; }
+    present(); SDL_Delay(16); v.a = frame_++; return v; }
+#endif
+static Event next_event(void) { if (closed) return (Event){ .k = -1 };
+#ifdef SLAP_SDL
+    if (!headless) return window_event();
+#endif
+    if (canvas_w < 0) { canvas_size(640, 480); return (Event){ .k = 7, .a = 640, .b = 480 }; } return (Event){ .a = frame_++ }; }
 
 /* The POISON build tests the checker: it overwrites what is given back, and stops when a program breaks a rule of
    memory that the checker should have proved, whether or not the output shows it. */
@@ -796,6 +856,9 @@ OPS(X)
     Z_MILLIS: { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); F(1) = (I)t.tv_sec * 1000 + t.tv_nsec / 1000000; pc += 2; NEXT; }
     Z_DATETIME: { at_pc = pc; time_t t = time(NULL); struct tm d; if (t == (time_t)-1 || !localtime_r(&t, &d)) die(0, "datetime: the system clock cannot be read"); I v[9] = { (I)d.tm_year + 1900, d.tm_mon, d.tm_mday, d.tm_hour, d.tm_min, d.tm_sec, d.tm_wday, d.tm_yday, d.tm_isdst > 0 };
         Field f[256]; int n = fields(pc[2], f); for (int i = 0; i < n; i++) for (int k = 0; k < 9; k++) if (!strcmp(syms[f[i].s], date_names[k])) (&F(1))[f[i].o] = v[k]; pc += 3; NEXT; }
+    Z_EVENT: { at_pc = pc; I *d = &F(2); Event v = next_event(); if (v.k < 0) d[0] = nos; else { d[0] = oks; d[1] = sym(event_names[v.k]);
+        if (v.k == 3) { d[2] = (I)bytes_to(pc[1], L, v.text, strlen(v.text)); d[3] = (I)strlen(v.text); } else if (v.k < 3) d[2] = v.a; else { int swapped = v.k == 7 ? sym("h") < sym("w") : sym("y") < sym("x"); d[2 + swapped] = v.a; d[3 - swapped] = v.b; } } pc += 3; NEXT; }
+    Z_FILL: at_pc = pc; fill_rect(&F(1)); pc += 2; NEXT;
     Z_FAIL: { fflush(stdout); fprintf(stderr, "-- line %d: ", pc[2]); fwrite((void *)F(1), 1, (size_t)fp[pc[1]+1], stderr); fputc('\n', stderr); exit(1); }
     Z_MARK: { I *s = &F(1); for (unsigned m = (unsigned)pc[2]; m; m &= m-1) *s++ = (I)L[__builtin_ctz(m)]; pc += 3; NEXT; }
     Z_REWIND: { I *s = &F(1); for (unsigned m = (unsigned)pc[2]; m; m &= m-1) { char **t = &L[__builtin_ctz(m)], *to = (char *)*s++; if (*t > high_[t - top_]) high_[t - top_] = *t;
@@ -807,6 +870,10 @@ OPS(X)
     Z_HALT: return;
 }
 
+/* read only when the program may open a window */
+static const char *PRELUDE_WINDOW =
+    "('c let 'y let 'x let x y 1 1 c fill-rect) 'pixel let  ('c let 0 0 1000000 1000000 c fill-rect) 'clear let\n"
+    "('f let (event {'ok (f apply 1) 'no (drop 0)} case) () while) 'events let\n";
 static const char *PRELUDE =
     "('x let) 'drop let  ('x let x x) 'dup let  ((dup) dip swap) 'over let  (swap drop) 'nip let  ((swap) dip swap) 'rot let\n"
     "(0 eq) 'not let  (swap lt) 'gt let  (lt not) 'ge let  (gt not) 'le let  (eq not) 'neq let\n"
@@ -826,12 +893,15 @@ static void loops(IR *r, void *p) { (void)p; if ((r->k != IR_WHILE && r->k != IR
     if (t >= 0) printf("line %d: %s keeps what each turn makes, because its state holds %s\n", r->line, w, str_of(t)); else if (!spare(&r->x, &r->y)) printf("line %d: %s keeps what each turn makes, because it stores a list or a ref into a pile from outside\n", r->line, w); }
 int main(int argc, char **argv) {
     static char alt[1 << 17]; cstack = __builtin_frame_address(0); sigaltstack(&(stack_t){ .ss_sp = alt, .ss_size = sizeof alt }, NULL); struct sigaction sa = {0}; sa.sa_sigaction = on_fault; sa.sa_flags = SA_SIGINFO|SA_ONSTACK; sigaction(SIGSEGV, &sa, NULL); sigaction(SIGBUS, &sa, NULL);
-    int a = 1; if (a < argc && !strcmp(argv[a], "--show")) { show_ = 1; a++; } gargc = argc - a; gargv = argv + a;
+#ifdef SLAP_SDL
+    windows = 1;
+#endif
+    int a = 1; if (a < argc && !strcmp(argv[a], "--show")) { show_ = 1; a++; } if (a < argc && !strcmp(argv[a], "--headless")) { headless = windows = 1; a++; } gargc = argc - a; gargv = argv + a;
     sym(""); int np = 0; for (int i = 1; prim_names[i]; i++) { int s = sym(prim_names[i]); if (s >= np) np = s + 1; } prim_of = calloc((size_t)np, sizeof(int)); cprim = np; for (int i = 1; prim_names[i]; i++) prim_of[sym(prim_names[i])] = i;
     tint = mk(T_INT, 0, 0); tflt = mk(T_FLT, 0, 0); tsym = mk(T_SYM, 0, 0); tbyte = mk(T_BYTE, 0, 0); snil = mk(S_NIL, 0, 0); rnil = mk(R_NIL, 0, 0); done = mk(ID_DONE, 0, 0); far = mk(ID_DONE, 0, 0); self_ = mk(T_RIGID, 0, 0); tunit = mk(T_REC, rnil, 0);
-    line_ = 1; src = PRELUDE; Nodes pre = parse(0); prelude_on = 0; line_ = 1; src = slurp(stdin); Nodes prog = parse(0);
+    line_ = 1; src = PRELUDE; Nodes pre = parse(0), win = {0}; if (windows) { src = PRELUDE_WINDOW; win = parse(0); } prelude_on = 0; line_ = 1; src = slurp(stdin); Nodes prog = parse(0);
     for (elab = 0; elab < 2; elab++) { Bind *env = NULL; cur = snil; low = dead = 0; used = 0; Fn *m = calloc(1, sizeof *m); if (elab) { fns = malloc(sizeof *fns); fns[0] = m; nfns = 1; out = &m->ir; m->s0 = snil; }
-        prelude_on = 1; for (int i = 0; i < pre.n; i++) walk1(&pre.v[i], &env); prelude_on = 0; for (int i = 0; i < prog.n; i++) walk1(&prog.v[i], &env); own_piles(cur, 0, "the program"); m->s1 = cur; }
+        prelude_on = 1; for (int i = 0; i < pre.n; i++) walk1(&pre.v[i], &env); for (int i = 0; i < win.n; i++) walk1(&win.v[i], &env); prelude_on = 0; for (int i = 0; i < prog.n; i++) walk1(&prog.v[i], &env); own_piles(cur, 0, "the program"); m->s1 = cur; }
     elab = 1;
     for (int i = 0; i < nfns; i++) { Fn *f = fns[i]; if (i) { instn = i; planning = f->b; settled = nty; used = 0; dead = low = 0; cur = snil; for (int k = 0; k < f->nin; k++) push(f->in[k]); f->s0 = cur; out = &f->ir; user_line = f->b->line; walk(f->b->body, f->b->env); int s = snil; for (int k = 0; k < f->nout; k++) s = mk(S_EXT, s, f->out[k]); want(cur, s, syms[f->b->sym]); f->s1 = s; f->frees = holds_top(s, f->nout) < 0; settled = 0; } each_ir(&f->ir, resolve, NULL); }
     do { carried = 0; for (carry_in = 0; carry_in < nfns; carry_in++) each_ir(&fns[carry_in]->ir, carry, NULL); } while (carried);
