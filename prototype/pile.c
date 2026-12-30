@@ -357,11 +357,11 @@ static int finish(int t) { t = find(t); Ty x = ty[t]; if (own(t)) return t;
 static int lane(void) { int l = 0; while (used >> l & 1) l++; if (l > 40) err("more than 40 piles are open at once"); return l; }
 static int opt(int t) { return mk(T_TAG, rext(sym("ok"), t, rext(sym("no"), tunit, rnil)), 0); }
 
-enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PUSH, P_POP, P_LEN, P_GET, P_SET, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_PRINT, P_WRITE, P_READ, P_LS, P_FLTSTR, P_STRFLT, P_UTF8, P_ARGS, P_MILLIS, P_DATETIME, P_EVENT, P_FILL, P_CONNECT, P_TLS, P_LISTEN, P_ACCEPT, P_RECV, P_SEND, P_CLOSE, P_BIN };
+enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PUSH, P_POP, P_LEN, P_GET, P_SET, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_PRINT, P_WRITE, P_READ, P_LS, P_FLTSTR, P_STRFLT, P_UTF8, P_ARGS, P_MILLIS, P_DATETIME, P_CALENDAR, P_EVENT, P_FILL, P_CONNECT, P_TLS, P_LISTEN, P_ACCEPT, P_RECV, P_SEND, P_CLOSE, P_BIN };
 static const char *date_names[] = { "year", "month", "day", "hour", "minute", "second", "weekday", "yearday", "dst" };
 static const char *event_names[] = { "tick", "keydown", "keyup", "text", "mousedown", "mouseup", "mousemove", "resize" };
 static int headless, windows; /* windows: this run may use event and fill-rect */
-static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pop", "len", "get", "set", "each", "slice", "view", "ref", "load", "store", "eq", "print", "write", "read", "ls", "float-str", "str-float", "utf8-check", "args", "millis", "datetime", "event", "fill-rect", "tcp-connect", "tls-connect", "tcp-listen", "tcp-accept", "tcp-recv", "tcp-send", "tcp-close",
+static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pop", "len", "get", "set", "each", "slice", "view", "ref", "load", "store", "eq", "print", "write", "read", "ls", "float-str", "str-float", "utf8-check", "args", "millis", "datetime", "calendar", "event", "fill-rect", "tcp-connect", "tls-connect", "tcp-listen", "tcp-accept", "tcp-recv", "tcp-send", "tcp-close",
     "plus", "sub", "mul", "band", "bor", "bxor", "shl", "shr", "lt", "div", "mod", "fplus", "fsub", "fmul", "fdiv", "fatan2", "flt", "itof", "ftoi", "fsqrt", "fexp", "flog", "itob", "btoi", "float-bits", "bits-float", NULL };
 enum { B_PLUS, B_SUB, B_MUL, B_BAND, B_BOR, B_BXOR, B_SHL, B_SHR, B_LT, B_DIV, B_MOD, B_FPLUS, B_FSUB, B_FMUL, B_FDIV, B_FATAN2, B_FLT, U_ITOF, U_FTOI, U_FSQRT, U_FEXP, U_FLOG, U_ITOB, U_BTOI, U_FBITS, U_BITSF }; /* from U_BTOI on, only the type changes */
 static int *prim_of, cprim;
@@ -414,7 +414,7 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
     case P_UTF8: want(pop(w), tstr(), w); push(mk(T_TAG, rext(sym("ok"), tunit, rext(sym("no"), tint, rnil)), 0)); r = emit(IR_READ, s0); r->i = p; r->a = lane(); break;
     case P_ARGS: push(seq(tstr(), done)); r = emit(IR_ARGS, s0); r->a = lane(); break;
     case P_MILLIS: push(tint); emit(IR_MILLIS, s0); break;
-    case P_DATETIME: { int row = rnil; for (int i = 0; i < 9; i++) row = field_in(sym(date_names[i]), tint, row); push(mk(T_REC, row, 0)); r = emit(IR_DATETIME, s0); r->t = row; break; }
+    case P_DATETIME: case P_CALENDAR: { if (p == P_CALENDAR) for (int i = 0; i < 3; i++) want(pop(w), tint, w); int row = rnil; for (int i = 0; i < 9; i++) row = field_in(sym(date_names[i]), tint, row); push(mk(T_REC, row, 0)); r = emit(IR_DATETIME, s0); r->t = row; r->i = p; break; }
     case P_CONNECT: case P_TLS: case P_LISTEN: case P_ACCEPT: case P_RECV: case P_SEND: case P_CLOSE: { int own = p == P_ACCEPT ? tlisten : tsock, ok = p == P_CONNECT || p == P_TLS || p == P_ACCEPT ? tsock : p == P_LISTEN ? tlisten : p == P_RECV ? tstr() : tunit;
         if (p == P_CLOSE) { int q = find(pop(w)); if (ty[q].k != T_SOCK && (elab || ty[q].k != T_VAR)) want(q, tsock, w); /* or a listener: the second pass knows */ r = emit(IR_TCP, s0); r->i = p; r->a = lane(); break; }
         if (p == P_CONNECT || p == P_TLS || p == P_LISTEN || p == P_RECV) want(pop(w), tint, p == P_RECV ? "tcp-recv's most bytes" : "the port"); if (p == P_CONNECT || p == P_TLS || p == P_SEND) want(pop(w), tstr(), w);
@@ -675,7 +675,7 @@ static void ir(IR *r, IR *nx, int *skip) { user_line = r->line; int o = E(r->s0)
     case IR_EVENT: op(O_EVENT); raw(r->a); sl(o); break;
     case IR_TCP: { int in = (int)r->i == P_CONNECT || (int)r->i == P_TLS || (int)r->i == P_SEND ? 3 : (int)r->i == P_RECV ? 2 : 1; op(O_TCP); raw(r->a); sl(o - in); raw((int)r->i); break; }
     case IR_FILL: op(O_FILL); sl(e); break;
-    case IR_DATETIME: op(O_DATETIME); sl(o); raw(r->t); break;
+    case IR_DATETIME: { int day = r->i == P_CALENDAR; op(O_DATETIME); sl(day ? o-3 : o); raw(r->t); raw(day); break; }
     case IR_FAIL: op(O_FAIL); sl(o-2); raw(r->line); break;
     case IR_SCOPE: { U m = holds_top(r->s1, r->nres) < 0 ? spare(&r->x, &r->y) : 0; int k = mark(m); write_(&r->x); rewind_(m, k); break; }
     case IR_CALL: { int n = 0; Fn *f = fns[r->t]; for (int i = 0; i < f->nin; i++) n += size(f->in[i]); op(O_CALL); raw(r->t); sl(o - n); raw((int)r->i); raw(cfn); barrier(); break; }
@@ -1009,7 +1009,7 @@ static int lane_of(I p) { char *a = (char *)p; return a < lanes || a >= lanes + 
 static void reads(I p, I bytes) { int l = lane_of(p); if (l >= 0 && bytes && !open_[l] && (char *)p + bytes > top_[l]) die(0, "this reads memory that was given back: a bug in the prototype"); }
 static void writes(I p) { int l = lane_of(p); if (l >= 0 && (char *)p < ends[l]) die(0, "this changes a finished list: a bug in the prototype"); }
 /* headless with SHOTS set, a hash of the canvas after each tick */
-static void shot(void) { if (!frame_ || !getenv("SHOTS")) return; U h = 14695981039346656037u; for (size_t i = 0, n = (size_t)canvas_w * (size_t)canvas_h; i < n; i++) h = (h ^ canvas[i]) * 1099511628211u; printf("shot %016llx\n", (unsigned long long)h); }
+static void shot(void) { if (!frame_ || !getenv("SHOTS")) return; U h = 14695981039346656037u, x = 0; for (size_t i = 0, n = (size_t)canvas_w * (size_t)canvas_h; i < n; i += 8) { memcpy(&x, canvas + i, n - i < 8 ? n - i : 8); h = (h ^ x) * 1099511628211u; h ^= h >> 32; } printf("shot %016llx\n", (unsigned long long)h); }
 #else
 #define TEST(x)
 #endif
@@ -1124,8 +1124,13 @@ OPS(X)
     Z_UTF8: { I *d = &F(2); at_pc = pc; TEST(reads(d[0], d[1]);) I at = utf8_bad((char *)d[0], d[1]); d[0] = at < 0 ? oks : nos; d[1] = at; pc += 3; NEXT; }
     Z_ARGS: { I h[512]; int n = gargc; if (n > 256) at_pc = pc, die(0, "args: %d arguments; the limit is 256", n); for (int i = 0; i < n; i++) { h[2*i+1] = (I)strlen(gargv[i]); h[2*i] = (I)bytes_to(pc[1], L, gargv[i], strlen(gargv[i])); } I *p = words_at(pc[1], L); memcpy(p, h, sizeof(I) * 2 * (size_t)n); L[pc[1]] = (char *)(p + 2*n); F(2) = (I)p; fp[pc[2]+1] = n; pc += 3; NEXT; }
     Z_MILLIS: { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); F(1) = (I)t.tv_sec * 1000 + t.tv_nsec / 1000000; pc += 2; NEXT; }
-    Z_DATETIME: { at_pc = pc; time_t t = time(NULL); struct tm d; if (t == (time_t)-1 || !localtime_r(&t, &d)) die(0, "datetime: the system clock cannot be read"); I v[9] = { (I)d.tm_year + 1900, d.tm_mon, d.tm_mday, d.tm_hour, d.tm_min, d.tm_sec, d.tm_wday, d.tm_yday, d.tm_isdst > 0 };
-        Field f[256]; int n = fields(pc[2], f); for (int i = 0; i < n; i++) for (int k = 0; k < 9; k++) if (!strcmp(syms[f[i].s], date_names[k])) (&F(1))[f[i].o] = v[k]; pc += 3; NEXT; }
+    Z_DATETIME: { at_pc = pc; struct tm d; I *v = &F(1); if (!pc[3]) { time_t t = time(NULL); if (t == (time_t)-1 || !localtime_r(&t, &d)) die(0, "datetime: the system clock cannot be read"); } else {
+            /* a day at midnight UTC. timegm carries a month or a day past its end over into the next, so a calendar needs no arithmetic of
+               its own. macOS counts no year before 1900, so no platform does */
+            I y = v[0], m = v[1], day = v[2], most = 10000000; struct tm in = {0}; time_t t = -1; if (y >= -most && y <= most && m >= -most && m <= most && day >= -most && day <= most) { in.tm_year = (int)(y - 1900); in.tm_mon = (int)m; in.tm_mday = (int)day; t = timegm(&in); }
+            if (t == (time_t)-1 || !gmtime_r(&t, &d) || d.tm_year < 0 || d.tm_year > 8099) die(0, "calendar: expected a day in the years 1900 to 9999, got year %lld, month %lld (0 is January), day %lld", (long long)y, (long long)m, (long long)day); }
+        I w[9] = { (I)d.tm_year + 1900, d.tm_mon, d.tm_mday, d.tm_hour, d.tm_min, d.tm_sec, d.tm_wday, d.tm_yday, d.tm_isdst > 0 };
+        Field f[256]; int n = fields(pc[2], f); for (int i = 0; i < n; i++) for (int k = 0; k < 9; k++) if (!strcmp(syms[f[i].s], date_names[k])) v[f[i].o] = w[k]; pc += 4; NEXT; }
     Z_EVENT: { at_pc = pc; I *d = &F(2); TEST(shot();) Event v = next_event(); if (v.k < 0) d[0] = nos; else { d[0] = oks; d[1] = sym(event_names[v.k]);
         if (v.k == 3) { d[2] = (I)bytes_to(pc[1], L, v.text, strlen(v.text)); d[3] = (I)strlen(v.text); } else if (v.k < 3) d[2] = v.a; else { d[2] = v.k == 7 ? v.b : v.a; d[3] = v.k == 7 ? v.a : v.b; } } /* {'h 'w} and {'x 'y} */ pc += 3; NEXT; }
     /* a word that takes a socket leaves it there, and its answer above it */
@@ -1189,15 +1194,16 @@ static const char *PRELUDE =
     "  to w 2 mul) while drop swap) build 'both let 'from let both from dup n plus slice) 'sort let\n"
     "('b let 'a let pile (a (dup b lt) ('i let i push i inc) while drop) build) 'range let\n"
     "('f let (dup 0 gt) (dec (f apply) dip) while drop) 'repeat let\n"
+    "(swap flt) 'fgt let  (dup 0.0 flt (0.0 swap fsub) () if) 'fabs let\n"
     "(dup 0 lt (neg) () if) 'abs let  ('x let 0 x lt x 0 lt sub) 'sign let  ('hi let 'lo let lo max hi min) 'clamp let\n"
     "(len (pop must drop) repeat) 'empty let\n"
     /* C's division, which rounds toward 0 on both sides of it; div rounds down */
-    "('b let 'a let a 0 lt (a neg b div neg) (a b div) if) 'quot let\n"
+    "('b let 'a let a b div a 0 lt a b mod 0 neq band (b sign plus) () if) 'quot let\n"
     /* each element of a pile, a stack or slots, changed in place */
     "('f let len 'n let 0 (dup n lt) ('i let i get must f apply i put i inc) while drop) 'update let\n"
     /* splitmix64 (Steele, Lea & Flood 2014): a seed and n give the next seed and a number from 0 to n - 1. Not for secrets.
        NOTE: The seed is a value of the program. Alternative: a primitive that hides it. A run could then not be repeated. */
-    "('n let -7046029254386353131 plus dup dup 30 shr 17179869183 band bxor -4658895280553007687 mul dup 27 shr 137438953471 band bxor\n"
+    "('n let n 1 lt (\"random: expected at least 1, got \" n int-str cat fail) () if -7046029254386353131 plus dup dup 30 shr 17179869183 band bxor -4658895280553007687 mul dup 27 shr 137438953471 band bxor\n"
     " -7723592293110705685 mul dup 31 shr 8589934591 band bxor 1 shr 9223372036854775807 band n mod) 'random let\n"
     "(0 swap (plus) each) 'sum let  (\"/dev/stdout\" swap write must drop) 'out let  (out \"\\n\" out) 'say let\n";
 static char *slurp(FILE *f) { size_t n = 0, c = 65536; char *b = malloc(c); size_t r; while ((r = fread(b + n, 1, c - n - 1, f)) > 0) { n += r; if (c - n < 2) b = realloc(b, c *= 2); } b[n] = 0; if (memchr(b, 0, n)) err("the program holds a NUL byte"); return b; }

@@ -129,17 +129,17 @@
 ((xml-tag ok)) 'xd-tag let
 -- the texts under an element, joined
 (('v let pile (0 v ('part let 'other let part node-is {'text (append other) 'attr (drop other) 'elem (drop 1)} case) each-part swap) build 'text let
- ("/text(): element has non-text children" 'no tag) (text trimmed ok) if)) 'xd-text let
+ ("/text(): element has non-text children" d-no) (text trimmed ok) if)) 'xd-text let
 -- the children as XML: a text stays escaped, and an element stays markup, so <t>A <b>AT&amp;T</b></t> gives "A <b>AT&amp;T</b>"
 (('v let pile (v ('part let part node-is {'attr (drop) '_ (part xml-write)} case) each-part) build trimmed ok)) 'xd-markup let
-('name let (name xml-attr {'ok (ok) 'no (drop ": missing @" name cat 'no tag)} case)) 'xd-attr let             -- [str] [decoder]
+('name let (name xml-attr {'ok (ok) 'no (drop ": missing @" name cat d-no)} case)) 'xd-attr let             -- [str] [decoder]
 ('name let (name xml-attr ok)) 'xd-maybe-attr let                                                  -- [str] [decoder]: 'no when it is missing
-('d let 'name let (name xml-child {'ok (d apply {'ok (ok) 'no ("/" name cat swap "\n" d-steps 'no tag)} case) 'no (drop ": missing <" name cat ">" cat 'no tag)} case)) 'xd-child let   -- [str decoder] [decoder]
+('d let 'name let (name xml-child {'ok (d apply {'ok (ok) 'no ("/" name cat d-under)} case) 'no (drop ": missing <" name cat ">" cat d-no)} case)) 'xd-child let   -- [str decoder] [decoder]
 -- [str decoder] [decoder]: 'no when the child is missing. One that is there must still pass its decoder
-('d let 'name let (name xml-child {'ok (d apply {'ok (ok ok) 'no ("/" name cat swap "\n" d-steps 'no tag)} case) 'no (drop none ok)} case)) 'xd-maybe-child let
+('d let 'name let (name xml-child {'ok (d apply {'ok (ok ok) 'no ("/" name cat d-under)} case) 'no (drop none ok)} case)) 'xd-maybe-child let
 -- [str decoder] [decoder]: each child element with a name, up to the first that fails
 ('d let 'name let ('v let
  pile (0 none v ('part let 'why let 'n let part node-is name 'elem tag eq why {'ok (drop 0) 'no (drop 1)} case band (
-   part d apply {'ok (push n inc none) 'no ('w let n "/" name cat "[" cat n int-str cat "]" cat w "\n" d-steps ok)} case) (n why) if) each-part nip swap) build 'items let
+   part d apply {'ok (push n inc none) 'no ('reasons let n reasons ("/" name cat "[" cat n int-str cat "]" cat swap cat) map ok)} case) (n why) if) each-part nip swap) build 'items let
  {'ok ('no tag) 'no (drop items 'ok tag)} case)) 'xd-children let
-('d let xml-parse {'ok ('v let v d apply {'ok (ok) 'no ('why let "/" v xml-tag cat why "; or " d-steps 'no tag)} case) 'no ('no tag)} case) 'xd-run let
+('d let xml-parse {'ok ('v let v d apply {'ok (ok) 'no ("/" v xml-tag cat d-top)} case) 'no ('no tag)} case) 'xd-run let

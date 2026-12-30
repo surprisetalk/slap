@@ -1037,9 +1037,7 @@ SCREEN-PAL 16 plus 'TIC-PAL let
 ('c let (0 SCR-N 1 c itob stripe drop) 'px edit) 'wipe let                                  -- [mach c] [mach]
 
 -- The quotient and the rest as C gives them, cut toward zero: div and mod round down.
-('b let 'a let a 0 lt (0 0 a sub b div sub) (a b div) if) 'cdiv let
-('b let 'a let a a b cdiv b mul sub) 'crem let
-('x let x 0.0 flt (0.0 x fsub) (x) if) 'fabs let
+('b let 'a let a a b quot b mul sub) 'crem let
 ('x let x ftoi 'n let x n itof flt (n 1 sub) (n) if) 'floor let                             -- [float] [int]
 -- [float] [int]: the nearest int, and a half goes away from zero, as C's round does
 ('x let x ftoi 'n let x n itof fsub 'f let {(f 0.5 flt not) (n 1 plus) (-0.5 f flt not) (n 1 sub) (n)} if) 'round let
@@ -1106,9 +1104,9 @@ SCREEN-PAL 16 plus 'TIC-PAL let
 'stretch [mach {'sx int 'sy int 'sw int 'sh int 'x int 'y int 'w int 'h int 'fx int 'fy int}] [mach] effect
 ('s let s 'x at 'x let s 'y at 'y let s 'w at 'w let s 'h at 'h let
  0 y sub 0 max (dup h 128 y sub min lt) ('j let
-  s 'fy at (h 1 sub j sub) (j) if s 'sh at mul h cdiv s 'sy at plus 'v let
+  s 'fy at (h 1 sub j sub) (j) if s 'sh at mul h quot s 'sy at plus 'v let
   0 x sub 0 max (dup w 128 x sub min lt) ('i let
-   s 'fx at (w 1 sub i sub) (i) if s 'sw at mul w cdiv s 'sx at plus v sheet-at 'c let
+   s 'fx at (w 1 sub i sub) (i) if s 'sw at mul w quot s 'sx at plus v sheet-at 'c let
    x i plus y j plus c sprite-dot i 1 plus) while drop
   j 1 plus) while drop) 'stretch let
 
@@ -1249,7 +1247,7 @@ SCREEN-PAL 16 plus 'TIC-PAL let
  ('usage let () ("invalid parameters, " usage cat die) if) 'takes let
  ('i let i arg 'v let ("tic80: argument " i 1 plus int-str cat " must be a number, got " cat v type-name cat die) 'refuse-it let
   v {'num () 'str (text-of to-num {'ok () 'no (drop refuse-it)} case) '_ (refuse-it)} case) 'tic-arg let
- (tic-arg 65536 cdiv) 'tic-int let   (tic-int 15 band) 'tic-color let   (tic-arg itof 65536.0 fdiv f32) 'tic-float let
+ (tic-arg 65536 quot) 'tic-int let   (tic-int 15 band) 'tic-color let   (tic-arg itof 65536.0 fdiv f32) 'tic-float let
  (0 tic-int 'x let 1 tic-int 'y let 2 tic-int 'w let 3 tic-int 'h let 4 tic-color 'c let x y w h c) 'tic-box-args let
  ('solid let 0 tic-int 'x let 1 tic-int 'y let 2 tic-int 'r let 3 tic-color 'c let x y r c solid zingl-circle) 'tic-circle let
  ('i let i tic-float 'x let i 1 plus tic-float 'y let {'x x 'y y}) 'tic-point let
@@ -1306,7 +1304,7 @@ SCREEN-PAL 16 plus 'TIC-PAL let
   'line (drop 3 given () ("line with fewer than 4 coordinates (polyline) is not supported" die) if box-args segment)
   'spr (drop 0 int-arg 'k let 1 two-args to-screen 'y let 'x let
     ('i let i given (i arg as-num 8 mul 65536 div wrap16) (8) if) 'size-arg let 3 size-arg 'w let 4 size-arg 'h let 5 truthy 'fx let 6 truthy 'fy let
-    {'sx k 16 crem 8 mul 'sy k 16 cdiv 8 mul 'sw w 'sh h 'x x 'y y 'w w 'h h 'fx fx 'fy fy} stretch)
+    {'sx k 16 crem 8 mul 'sy k 16 quot 8 mul 'sw w 'sh h 'x x 'y y 'w w 'h h 'fx fx 'fy fy} stretch)
   -- a negative width or height flips the sprite and draws it to the left of x or above y
   'sspr (drop 0 two-args 'v let 'u let 2 two-args 'sh let 'sw let 4 two-args to-screen 'y let 'x let
     6 given (6 int-arg) (sw) if 'w let 7 given (7 int-arg) (sh) if 'h let 8 truthy 'fx let 9 truthy 'fy let

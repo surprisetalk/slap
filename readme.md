@@ -1014,6 +1014,7 @@ The words that find, cut and sort are written in slap, over any list, so a text 
 - `sort` takes the order as a body, and equal elements keep their places. `each` with a value under the list is a fold.
 - `(inc) update` changes each element of a pile, a stack or slots in place, and `empty` pops all of a stack.
 - `-7 2 quot` is -3, C's division, where `div` gives -4. `x lo hi clamp`, `abs` and `sign` are words of the prelude too.
+- `2026 9 23 calendar` gives a day at midnight as the record that `datetime` gives, with its weekday. Months count from 0. A day past the end of its month is one of the next. The years 1900 to 9999 work.
 - `seed 6 random` gives the next seed and a number from 0 to 5. `NOTE:` The seed is a value that the program keeps, `(6 random swap) 'seed edit`, and starts from `millis`. Alternative: a primitive that hides it. A run could then not be repeated in a test. It is no source of secrets.
 - `prototype/utils` ports `cat`, `wc`, `head`, `grep`, `uniq` and `sort`: `cat prototype/strings.slap prototype/utils/sort.slap | /tmp/pile words.txt`. They pass the same checks, `tests/run_utils.py`.
 - `NOTE:` A dict is a file of slap over piles, `prototype/dict.slap`, and no word of the language. The key/value server and Lua each hold their own, since one deletes and one keeps an order. Alternative: one dict in the prelude. It would carry both, and every program would compile it.
@@ -1027,9 +1028,9 @@ A window is a stream of events. Build it with `cc -O3 -DSLAP_SDL -o /tmp/pile-sd
 - `event` gives the next event as `'ok`, or `'no` once the window is closed, as `pop` does at the end of a stack. The events are `tick`, `keydown`, `keyup`, `text`, `mousedown`, `mouseup`, `mousemove` (`{'x int 'y int}`) and `resize` (`{'w int 'h int}`), which comes first. `(body) events` runs the body on each. The program's state stays in place below the event.
 - `NOTE:` With no event waiting, `event` shows the canvas, waits for the next frame and gives `tick`. Alternative: `on` and `show`, as in `slap.c`. They take over the loop, and the render body then gets a copy of the state and can't change it.
 - `x y w h colour fill-rect` is the one word that draws. `pixel` and `clear` are words over it.
-- A program with a window is one file: its words, then `(... case) 'react let`, then the state and `(react) events`. The old ones were two, since the terminal build refuses a drawing word. Here `--headless` runs any of them. `prototype/test.py` runs each without a window, sends it keys, clicks and sizes, and compares a hash of all it drew.
-- `gradient`, `ant`, `life`, `dots`, `snake`, `fish`, `flock`, `maze`, `raycast` and `chip8` run alone: `/tmp/pile-sdl < prototype/snake.slap`. `fonts` and `scratch` need `prototype/ui.slap` before them, which measures, wraps and draws text in the fonts of `fonts/`.
-- Each draws the same pixels as the old one, but for the raycaster, whose exact distances move the edge of a wall by a pixel now and then.
+- A program with a window is one file: its words, then `(... case) 'react let`, then the state and `(react) events`. The larger old ones are two, since the terminal build refuses a drawing word. Here `--headless` runs any of them. `prototype/test.py` runs each without a window, sends it keys, clicks and sizes, and compares a hash of all it drew.
+- `gradient`, `ant`, `life`, `dots`, `snake`, `fish`, `flock`, `maze`, `raycast`, `chip8` and `zoom` run alone: `/tmp/pile-sdl < prototype/snake.slap`. `fonts`, `scratch` and `clock-app` need `prototype/ui.slap` before them, which measures, wraps and draws text in the fonts of `fonts/`.
+- Each draws the same pixels as the old one, with three exceptions. The raycaster's exact distances move the edge of a wall by a pixel now and then. Zoom's powers come from `fexp` and `flog`, which can move the edge of a shade. And the flock follows a mouse dragged out of the window along the window's edge, no longer out of sight.
 
 A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a container refuses it, and a program that could end with one open is refused too:
 
@@ -1142,7 +1143,7 @@ A connected socket times out: `tcp-recv` after 30 s with no data (`SO_RCVTIMEO`,
 ## TODO
 
 - TODO: You run every program of this repo on `prototype/pile.c`, and `slap.c` is gone.
-  1. Add `calendar`, `play` and `queued` as a ported program needs each. `render-midi` comes over from `slap.c`.
+  1. Add `play` and `queued` for `audio-app`. `render-midi` comes over from `slap.c`.
   2. Port the rest of `examples/lib`, then the other examples, each with its tests.
   3. Bring over the shell, `--check`, `--profile` and the wasm build. For wasm, `event` returns from the interpreter loop and the next frame goes on from there.
   4. Point `tests/run_uxn_refs.py` at the port, move `tests/errors.slap` and `tests/expect.slap`, then delete `slap.c` and rename `prototype/pile.c`.

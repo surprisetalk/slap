@@ -49,7 +49,7 @@
 (('v let v xml-tag 'root let
  {(root "rss" eq) (v "channel" "item" rss-item-in xd-children rss-channel-in xd-child apply) (root "feed" eq) (v atom-feed-in apply)
   (root "rdf:RDF" eq) (v "item" rss-item-in xd-children apply ('items let v "channel" items d-succeed rss-channel-in xd-child apply) then)          -- its items lie beside the channel
-  (": unknown feed format: " root cat 'no tag)} if) xd-run) 'rss-parse let
+  (": unknown feed format: " root cat d-no)} if) xd-run) 'rss-parse let
 
 -- ===== writing =====
 ((xe-text xml-render ok) then) 'rss-escaped let                                                    -- [{'ok str 'no {}}] [the same]: a text as markup

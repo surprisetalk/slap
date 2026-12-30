@@ -25,7 +25,6 @@
 ('t let t TAU fdiv ffloor TAU fmul 't0 let t t0 fsub 'u let PI u flt 'low let low (u PI fsub) (u) if 'v let v PI v fsub fmul 'q let
  16.0 q fmul 5.0 PI PI fmul fmul 4.0 q fmul fsub fdiv low (0.0 swap fsub) () if) 'sine let         -- [float] [float]
 (PI 2.0 fdiv fplus sine) 'cosine let
-(dup 0.0 flt (0.0 swap fsub) () if) 'fabs let
 ('y let 'x let MAP y ROW mul x plus nth btoi 35 eq) 'wall? let                                     -- [int int] [bool]: the map has a wall all around
 
 -- [x y angle] [float]: how far a ray goes from there to a wall, or 0 from inside one. It steps from one edge between two cells

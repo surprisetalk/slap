@@ -31,7 +31,7 @@ FILE {'ok ('name let name read {'ok () 'no ("scratch: cannot read " swap cat fai
  -- the title bar: stripes, a box to close, which does nothing, and the name
  0 0 w BAR 1 fill-rect 2 (dup BAR 2 sub lt) ('y let 0 y w 1 2 fill-rect y 2 plus) while drop
  4 4 12 12 0 fill-rect 5 5 10 10 3 fill-rect
- w 120 sub 2 div 'left let left 2 120 16 3 fill-rect FONT "Note Pad" left 8 plus 3 0 label 0 BAR dec w 1 0 fill-rect
+ w 120 sub 2 quot 'left let left 2 120 16 3 fill-rect FONT "Note Pad" left 8 plus 3 0 label 0 BAR dec w 1 0 fill-rect
  -- the edge of a torn page, and a rule under each line
  0 (dup w lt) ('x let x BAR 4 2 x 8 mod 0 eq (2) (3) if fill-rect x 4 plus) while drop 0 BAR 2 plus w 1 1 fill-rect
  TOP LINE plus 2 sub (dup h lt) ('y let 0 y w 1 2 fill-rect y LINE plus) while drop

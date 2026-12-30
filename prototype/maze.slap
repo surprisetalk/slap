@@ -5,17 +5,16 @@ COLS 2 mul inc 'W let ROWS 2 mul inc 'H let                 -- the map, with a w
 
 ('cell let cell COLS div 2 mul inc W mul cell COLS mod 2 mul inc plus) 'spot let                   -- [cell] [int]: its place on the map
 ('b let 'a let a spot b spot plus 2 div) 'between let                                              -- [cell cell] [int]: the place between neighbours
--- [cell int] [cell]: the neighbour above, below, right or left, or -1 past the edge
-('side let 'cell let cell COLS mod [0 0 1 -1] side nth plus 'x let cell COLS div [-1 1 0 0] side nth plus 'y let
- x 0 lt x COLS ge bor y 0 lt bor y ROWS ge bor (-1) (y COLS mul x plus) if) 'beside let
 
 -- The stack holds the seed, then the state. 'map has a 1 for a wall, 0 for a way and 2 for the way out, row by row, and 'from
 -- has the cell from which each cell was first reached.
 -- NOTE: Aldous-Broder: walk at random, and open the wall at each step into a new cell. Alternative: a depth-first walk, which is
 -- faster and makes long corridors. This one gives every maze the same chance, and 'from is then the way back to the start.
 ((empty W H mul (1 push) repeat 0 0 spot put) 'map edit
- 0 1 (dup CELLS lt) ('seen let 'cell let (4 random) dip swap cell swap beside 'next let
-  next 0 lt (cell seen) ((next spot get must swap) 'map edit swap 'new let
+ 0 1 (dup CELLS lt) ('seen let 'cell let (4 random) dip swap 'side let
+  -- the cell above, below, right or left
+  cell COLS mod [0 0 1 -1] side nth plus 'x let cell COLS div [-1 1 0 0] side nth plus 'y let y COLS mul x plus 'next let
+  x 0 lt x COLS ge bor y 0 lt bor y ROWS ge bor (cell seen) ((next spot get must swap) 'map edit swap 'new let
    new ((0 next spot put 0 cell next between put) 'map edit (cell next put) 'from edit) () if next seen new plus) if) while drop drop
  CELLS dec (dup 0 neq) ('cell let (cell get must swap) 'from edit swap 'back let
   (2 cell spot put 2 cell back between put) 'map edit back) while spot 'start let (2 start put) 'map edit) 'dig let

@@ -4,7 +4,8 @@
 
 -- The stack holds the seed, then the state: a board of 'w by 'h cells, numbered row by row. 'body holds each cell that a head
 -- was on, and the snake is those from 'tail on. 'mode is 0 before the game, 1 in it and 2 for a while after it, from tick
--- 'died on. 'dir is where the snake heads, 0 up, 1 right, 2 down and 3 left, and 'moved is where it went last
+-- 'died on. NOTE: 'body only grows, by 8 bytes for each step, or 7 MB for a day of play. Alternative: a ring of cells. It takes a
+-- second index, and a size known before the window is. 'dir is where the snake heads, 0 up, 1 right, 2 down and 3 left, and 'moved is where it went last
 ('w of 'w let 'h of 'h let (w h mul random) dip swap 'cell let (drop cell) 'food edit) 'feed let
 -- three cells that end in the middle of the board, or fewer on a narrow one
 ('w of 'w let 'h of 'h let w 2 div 2 max w dec min 'x let h 2 div w mul x plus 'head let

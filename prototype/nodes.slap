@@ -50,15 +50,15 @@
   (r 'why at 'no tag) if) 'rd-whole let
 
 -- ===== decoders =====
--- [str str str] [str]: the step, then a reason. A d-or gives a line for each of its reasons, and each of them takes the step. The
--- lines come out with the third text between them
-('between let 'why let 'step let pile (0 why "\n" split ('line let 0 gt (between append) () if step append line append 1) each drop) build) 'd-steps let
--- A decoder is a body, [nodes] [{'ok value 'no str}]. A reason starts with the path below the decoder, and each decoder on the way
--- out puts its own step before it: "$.a.b[0].c: expected int, got string". All bodies are known before the program starts, so a
--- decoder can't be picked by an `if`, or lie in a list.
+-- A decoder is a body, [nodes] [{'ok value 'no str list}]. A reason starts with the path below the decoder, and each decoder on the
+-- way out puts its own step before it: "$.a.b[0].c: expected int, got string". A d-or gives the reasons of both. All bodies are
+-- known before the program starts, so a decoder can't be picked by an `if`, or lie in a list.
+('why let [why] list 'no tag) 'd-no let                                                            -- [str] [{'ok ... 'no str list}]
+('step let (step swap cat) map 'no tag) 'd-under let                                               -- [str list str] [{'ok ... 'no str list}]
+('step let 'reasons let pile (0 reasons ('why let 0 gt ("; or " append) () if step append why append 1) each drop) build 'no tag) 'd-top let      -- [str list str] [{'ok ... 'no str}]
 ('f let 'd let (d apply {'ok (f apply ok) 'no ('no tag)} case)) 'd-map let                         -- [decoder (value -- value)] [decoder]
 -- [decoder (value -- {'ok value 'no str})] [decoder]: a further check, which gives its own reason
-('f let 'd let (d apply {'ok (f apply {'ok (ok) 'no (": " swap cat 'no tag)} case) 'no ('no tag)} case)) 'd-and-then let
+('f let 'd let (d apply {'ok (f apply {'ok (ok) 'no (": " swap cat d-no)} case) 'no ('no tag)} case)) 'd-and-then let
 -- [decoder decoder] [decoder]: the first that passes
-('e let 'd let ('v let v d apply {'ok (ok) 'no ('why let v e apply {'ok (ok) 'no ('or-why let why "\n" cat or-why cat 'no tag)} case)} case)) 'd-or let
+('e let 'd let ('v let v d apply {'ok (ok) 'no ('why let v e apply {'ok (ok) 'no ('or-why let why or-why cat 'no tag)} case)} case)) 'd-or let
 ('x let (drop x ok)) 'd-succeed let

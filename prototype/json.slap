@@ -32,7 +32,8 @@
 ('word let 'src of 'src let 'pos of 'from let
  0 (dup word len nip lt (dup from plus src swap rd-byte over word swap nth btoi eq) (0) if) (inc) while 'n let (drop from n plus) 'pos edit
  n word len nip eq () ("json: expected " word cat from n plus rd-found) if) 'json-word let
--- [reader] [reader]: an int, or a float if a fraction or an exponent follows. A number too large for an int comes out as another one
+-- [reader] [reader]: an int, or a float if a fraction or an exponent follows. The digits wrap past 64 bits, so a long
+-- number is compared with its own text
 ('src of 'src let 'pos of 'from let rd-here 45 eq 'minus let minus (rd-next) () if 'pos of 'first let json-digits 'pos of 'to let rd-here 'c let
  {(to first eq) ("json: expected a digit" to rd-found)
   (to first sub 1 gt src first rd-byte 48 eq band) ("json: leading zero in a number" first rd-stop)
@@ -69,7 +70,7 @@
 
 -- ===== decoders =====
 ({'null (drop "null") 'bool (drop "bool") 'int (drop "int") 'float (drop "float") 'str (drop "string") 'arr (drop "array") 'obj (drop "object") '_ ("bytes")} case) 'json-kind let      -- only CBOR has bytes
-('want let node-is json-kind 'got let ": expected " want cat ", got " cat got cat 'no tag) 'jd-not let
+('want let node-is json-kind 'got let ": expected " want cat ", got " cat got cat d-no) 'jd-not let
 (('v let v node-is {'int (ok) '_ (v "int" jd-not)} case)) 'jd-int let
 (('v let v node-is {'float (ok) '_ (v "float" jd-not)} case)) 'jd-float let
 (('v let v node-is {'str (ok) '_ (v "string" jd-not)} case)) 'jd-str let
@@ -78,22 +79,22 @@
 -- [decoder] [decoder]: every item, up to the first that fails
 ('d let ('v let v node-is {'arr (drop
    pile (1 0 none ('why let 'n let 'i let i n why  why {'ok (drop 0) 'no (drop i v len nip lt)} case) (drop 'n let 'i let v i node-part 'part let
-     part d apply {'ok (push i part len nip plus n inc none) 'no ('why let i n "[" n int-str cat "]" cat why "\n" d-steps ok)} case) while nip nip swap) build 'items let
+     part d apply {'ok (push i part len nip plus n inc none) 'no ('why let i n why ("[" n int-str cat "]" cat swap cat) map ok)} case) while nip nip swap) build 'items let
    {'ok ('no tag) 'no (drop items 'ok tag)} case)
   '_ (v "array" jd-not)} case)) 'jd-list let
 -- [json str] [{'ok json 'no {}}]: the value under a key
 ('k let 'v let 1 (dup v len nip lt (dup v swap nth 'is at k 'key tag neq) (0) if) (dup v swap nth 'size at plus) while 'i let
  i v len nip lt (v i inc node-part ok) (none) if) 'json-find let
 -- [str decoder] [decoder]
-('d let 'k let ('v let v node-is {'obj (drop v k json-find {'ok (d apply {'ok (ok) 'no ('why let "." k cat why "\n" d-steps 'no tag)} case) 'no (drop ": missing field \"" k cat "\"" cat 'no tag)} case)
+('d let 'k let ('v let v node-is {'obj (drop v k json-find {'ok (d apply {'ok (ok) 'no ('why let why "." k cat d-under)} case) 'no (drop ": missing field \"" k cat "\"" cat d-no)} case)
   '_ (v "object" jd-not)} case)) 'jd-field let
 -- [str decoder] [decoder]: 'no when the object lacks the field. One that is there must still pass its decoder
-('d let 'k let ('v let v node-is {'obj (drop v k json-find {'ok (d apply {'ok (ok ok) 'no ('why let "." k cat why "\n" d-steps 'no tag)} case) 'no (drop none ok)} case) '_ (v "object" jd-not)} case)) 'jd-maybe let
-('d let {'ok (d apply {'ok (ok) 'no ("$" swap "; or " d-steps 'no tag)} case) 'no ('no tag)} case) 'jd-from let   -- [{'ok json 'no str} decoder]: runs it on what was read
+('d let 'k let ('v let v node-is {'obj (drop v k json-find {'ok (d apply {'ok (ok ok) 'no ('why let why "." k cat d-under)} case) 'no (drop none ok)} case) '_ (v "object" jd-not)} case)) 'jd-maybe let
+('d let {'ok (d apply {'ok (ok) 'no ("$" d-top)} case) 'no ('no tag)} case) 'jd-from let   -- [{'ok json 'no str} decoder]: runs it on what was read
 ('d let json-parse d jd-from) 'jd-run let
 
 -- ===== the writer =====
-({} 'null tag node-one) 'je-null let  
+({} 'null tag node-one) 'je-null let
 ('b let b 0 eq b 1 eq bor () ("json: je-bool: expected 0 or 1, got " b int-str cat fail) if b 'bool tag node-one) 'je-bool let  ('int tag node-one) 'je-int let  ('float tag node-one) 'je-float let  ('str tag node-one) 'je-str let
 ({} 'arr tag node-over) 'je-list let                                                               -- [json list] [json]
 -- [{'key str 'value json} list] [json]

@@ -18,7 +18,7 @@
 268435456 'MP3-MAX let               -- the most bytes that mp3-decode gives: half of what a stack holds. mp3-next has no such limit
 1 62 shl 'NEVER let                  -- a sample past the end of any file
 
-(swap flt) 'fgt let  (-1.0 fmul) 'fneg let
+(-1.0 fmul) 'fneg let
 -- ===== tables =====
 -- [str width bias] [int list]: every so many hex digits are a number, less the bias
 ('bias let 'w let 's let pile (0 (dup s len nip lt) ('i let

@@ -26,6 +26,7 @@ people "data" "name" jd-str jd-field jd-list jd-field jd-run must ["alice" "bob"
 "\"hi\"" int-or-str jd-run "hi" ok eq assert  "42" int-or-str jd-run "42" ok eq assert  "[]" int-or-str jd-run why "$: expected string, got array; or $: expected int, got array" eq assert
 "{\"a\":\"s\",\"b\":true}" "a" jd-int jd-field "b" jd-int jd-field d-or jd-run why "$.a: expected int, got string; or $.b: expected int, got bool" eq assert
 "[{\"v\":true}]" "v" jd-int jd-str (len nip) d-map d-or jd-float (ffloor ftoi) d-map d-or jd-field jd-list jd-run why "$[0].v: expected int, got bool; or $[0].v: expected string, got bool; or $[0].v: expected float, got bool" eq assert
+"{\"a\\nb\":\"c\\nd\"}" "a\nb" jd-str ("bad: " swap cat 'no tag) d-and-then jd-field jd-run why "$.a\nb: bad: c\nd" eq assert                    -- a line break in the document is no second reason
 "{\"a\": 1}" "a" jd-int jd-maybe jd-run 1 ok ok eq assert  "{}" "a" jd-int jd-maybe jd-run none ok eq assert
 "{\"a\":\"x\"}" "a" jd-int jd-maybe jd-run why "$.a: expected int, got string" eq assert  "[]" "a" jd-int jd-maybe jd-run why "$: expected object, got array" eq assert
 "{\"a\":{}}" "a" "b" jd-int jd-field jd-maybe jd-run why "$.a: missing field \"b\"" eq assert

@@ -611,6 +611,11 @@ RUNS += [
 ("none pile (0 (dup 3 lt) ('i let i add 'r let swap {'ok (100 swap store) 'no (drop)} case r ok swap i inc) while drop) build print drop", "[100 100 2]\n"),
 (IDS+"pile (1 push id 2 push) build id print [1 2] id print stack (3 push id pop drop) build print", "[1 2]\n[1 2]\n[]\n"),
 (f'"{TMP}/w" "hi" write print "{TMP}/w" "ho" write print "{TMP}/w" read print "{TMP}/none/w" "a" write {{\'ok (drop) \'no (len nip 0 gt print)}} case', "{} 'ok\n{} 'ok\n\"ho\" 'ok\n1\n"),
+# C's division, and the smallest int, whose opposite is no int
+("[-7 7 -8 8 0] list 'l let l (2 quot) map print l (-2 quot) map print [-7 7] list (-3 quot) map print -9223372036854775808 10 quot print -9223372036854775808 1 quot print", "[-3 3 -4 4 0]\n[3 -3 4 -4 0]\n[2 -2]\n-922337203685477580\n-9223372036854775808\n"),
+# a day past the end of its month is one of the next, and 0 is the last of the month before
+("[[2026 9 23] [1999 11 26] [2024 12 0] [2020 1 29] [2021 1 29] [1900 0 1] [9999 11 31]] ('t let t 0 nth t 1 nth t 2 nth calendar 'd let [d 'year at d 'month at d 'day at d 'weekday at d 'yearday at d 'hour at] print) each",
+ "[2026 9 23 5 295 0]\n[1999 11 26 0 359 0]\n[2024 11 31 2 365 0]\n[2020 1 29 6 59 0]\n[2021 2 1 1 59 0]\n[1900 0 1 1 0 0]\n[9999 11 31 5 364 0]\n"),
 ("datetime 'd let d 'year at 2025 gt d 'month at 12 lt d 'yearday at 366 lt band band print", "1\n"),
 ("[0 7 -7 10 -120 9223372036854775807 -9223372036854775808] ('n let n int-str print) each", "0\n7\n-7\n10\n-120\n9223372036854775807\n-9223372036854775808\n"),
 ('"/none/x" read print "/tmp" read print "/none/x" "a" write print', '"/none/x: No such file or directory" \'no\n"/tmp: Is a directory" \'no\n"/none/x: No such file or directory" \'no\n'),
@@ -724,6 +729,10 @@ REFUSED = [
 ("formats", "{'width 2 'height 2 'pixels pile 4 (0 itob push) repeat} () build gly-encode", "gly: gly-encode: the height is not a multiple of 4"),
 ("formats", "{'width 65536 'height 0 'depth 24 'pixels \"\"} tga-encode", "tga: tga-encode: a side is longer than 65535 pixels"),
 ("formats", "{'width 0 'height 65536 'depth 24 'pixels \"\"} tga-encode", "tga: tga-encode: a side is longer than 65535 pixels"),
+("", "7 0 random", "random: expected at least 1, got 0"),
+("", "1899 11 31 calendar", "calendar: expected a day in the years 1900 to 9999, got year 1899, month 11 (0 is January), day 31"),
+("", "9999 11 32 calendar", "calendar: expected a day in the years 1900 to 9999, got year 9999, month 11 (0 is January), day 32"),
+("", "2026 0 99999999999 calendar", "calendar: expected a day in the years 1900 to 9999"),
 ]
 def refused(c):
     libs, code, want = c
@@ -782,38 +791,53 @@ def shell(c):
         r = subprocess.run([b, "--headless", f"{TMP}/shell-{name}.rom"], input=shell_source(driver, "drop"), capture_output=True, text=True, timeout=60)
         out = re.sub(r"\[0 \d+ 640 2 0\]\n", "", r.stdout)  # the first tick draws every row
         if (r.returncode, out, r.stderr) != (0, want, "") or r.stdout.count(" 640 2 0]") != 240: return f"uxn-sdl {name}: wanted {want!r}, got {(r.stdout + r.stderr)[-400:]!r}"
-# a program with a window, run without one: what happens at which tick, and a hash of what every tick shows and of what it prints.
-# When it was recorded, the old program in examples/ showed the same, but for rounding in raycast
+# a program with a window, run without one: what happens at which tick, and a hash of what every tick shows, of what it prints and
+# of the files that it was given. When it was recorded, the old program in examples/ showed the same, but for rounding in raycast.
+# To keep a run short, a part of a program gives way to another: [(part, other)]
 UP, RIGHT, DOWN, LEFT = 1073741906, 1073741903, 1073741905, 1073741904
 WINDOWS = [
-("gradient", [], 3, [(1, "resize", 100, 50), (2, "resize", 0, 0)], "86fe74638f649754"),
-("ant", [], 12, [(4, "resize", 0, 0), (8, "resize", 1920, 1080)], "0d66fe013966a0cf"),
-("life", [], 16, [(2, "mousedown", 10, 10), (3, "mousemove", 40, 12), (5, "mouseup", 10, 10), (9, "resize", 0, 0), (11, "resize", 1920, 1080)], "4544f48978d19dcf"),
-("dots", [], 30, [(3, "mousemove", 300, 200), (15, "resize", 0, 0), (16, "resize", 200, 300), (17, "mousemove", 5000, 300)], "e2bd9fe5ae6666db"),
-("snake", [], 180, [(1, "resize", 100, 60), (2, "keydown", LEFT), (3, "keydown", RIGHT), (8, "keydown", UP), (20, "keydown", LEFT), (150, "keydown", DOWN), (170, "resize", 0, 0)], "ce1c3a151aedb5cf"),
-("fish", [], 30, [(1, "mousemove", 320, 240), (20, "resize", 0, 0), (24, "resize", 1920, 1080)], "465856d2d534ad04"),
-("flock", [], 30, [(1, "mousemove", 320, 240), (20, "resize", 0, 0), (24, "resize", 1920, 1080)], "bf2b4da1b69b1729"),
-("maze", [], 6, [(2, "keydown", 65), (3, "resize", 200, 100), (4, "resize", 0, 0)], "918a77f960fe558f"),
-("raycast", [], 60, [(1, "keydown", 119), (10, "keyup", 119), (11, "keydown", LEFT), (20, "keydown", 97), (30, "keyup", LEFT), (31, "keyup", 97), (32, "keydown", 115), (40, "keydown", RIGHT), (50, "resize", 0, 0), (55, "resize", 1920, 1080)], "483f82a38bda683c"),
-("chip8", [], 12, [(3, "keydown", 119), (6, "keyup", 119), (7, "keydown", 97), (9, "resize", 0, 0), (10, "resize", 1920, 1080)], "3a543e6def3f7458"),
-# it draws a 0 and beeps for half a second
-("chip8", [TMP + "/beep.ch8"], 35, [(20, "resize", 300, 100)], "d2f42f401acd274c"),
-("ui fonts", [], 12, [(1, "keydown", UP), (2, "keydown", DOWN), (3, "keydown", DOWN), (4, "text", "a word\u00e9"), (5, "keydown", 8), (6, "keydown", DOWN), (9, "resize", 0, 0), (10, "resize", 300, 300)], "1e750d1ff23983e1"),
-("ui scratch", [TMP + "/pad.txt"], 40, [(1, "keydown", 13), (2, "text", "A line that is long enough to run past the right edge of the window, so that it wraps. \u00e9 is left out"), (3, "keydown", LEFT), (4, "keydown", 8),
- (5, "mousedown", 100, 50), (6, "keydown", 127), (7, "keydown", 13), (8, "keydown", RIGHT), (9, "text", "x"), (10, "mousedown", 100, 5), (34, "resize", 0, 0), (36, "resize", 200, 100)], "8870694907a56e78"),
+("gradient", [], [], 3, [(1, "resize", 100, 50), (2, "resize", 0, 0)], "0d93ca54d7b39570"),
+("ant", [], [], 12, [(4, "resize", 0, 0), (8, "resize", 1920, 1080)], "7e891bafef2f0fc8"),
+("life", [], [], 16, [(2, "mousedown", 10, 10), (3, "mousemove", 40, 12), (5, "mouseup", 10, 10), (6, "mousemove", 70, 12), (9, "resize", 0, 0), (11, "resize", 1920, 1080), (12, "mousedown", 639, 479), (13, "mousemove", 640, 481), (14, "mousemove", -1, 5)], "2852cf3ee40f4d8e"),
+("dots", [], [], 60, [(3, "mousemove", 300, 200), (15, "resize", 0, 0), (16, "resize", 200, 300), (17, "mousemove", 170, 260), (24, "mousemove", 20, 30), (30, "mousemove", 185, 285), (36, "mousemove", 100, 150), (40, "mousemove", 5000, 300)], "06a0128a073f5865"),
+# it eats four times, bites itself, and then runs out of the board on each side
+("snake", [], [], 579, [(1, "resize", 120, 100), (3, "keydown", UP), (9, "keydown", LEFT), (27, "keydown", DOWN), (33, "keydown", RIGHT), (37, "keydown", LEFT), (51, "keydown", UP), (63, "keydown", LEFT), (75, "keydown", DOWN), (93, "keydown", RIGHT),
+ (111, "keydown", UP), (117, "keydown", RIGHT), (123, "keydown", DOWN), (129, "keydown", LEFT), (150, "keydown", UP), (225, "keydown", RIGHT), (333, "keydown", UP), (441, "keydown", DOWN), (549, "keydown", UP), (555, "keydown", LEFT)], "8da3d38baee8942d"),
+("fish", [], [], 70, [(i, "mousemove", x, y) for i, (x, y) in enumerate([(320, 240), (100, 100), (550, 90), (500, 400), (200, 380), (330, 60), (60, 300), (420, 200)] * 3)] + [(60, "resize", 0, 0), (64, "resize", 1920, 1080)], "353927ea094d04e2"),
+# the predator comes at tick 500, and again from another side
+("flock", [], [("'t 0", "'t 495")], 60, [(1, "mousemove", 320, 240), (50, "resize", 0, 0), (54, "resize", 1920, 1080)], "08743c7e087f4e1c"),
+("flock", [], [("'t 0", "'t 994")], 60, [(8, "mousemove", 300, 430)], "8422e07f3d3230ee"),
+("maze", [], [], 6, [(2, "keydown", 65), (3, "resize", 200, 100), (4, "resize", 0, 0)], "8ee858ff87fe4340"),
+("raycast", [], [], 90, [(1, "keydown", UP), (7, "keyup", UP), (8, "keydown", 100), (14, "keyup", 100), (15, "keydown", LEFT), (22, "keyup", LEFT), (23, "keydown", DOWN), (29, "keyup", DOWN), (30, "keydown", 97), (36, "keyup", 97), (37, "keydown", RIGHT),
+ (50, "keyup", RIGHT), (51, "keydown", 115), (57, "keyup", 115), (58, "keydown", 119), (76, "resize", 0, 0), (80, "resize", 1920, 1080)], "aa4fec9a1cbcb278"),
+("zoom", [], [("640 'W let", "64 'W let"), ("120 'DEEP let", "3 'DEEP let")], 32, [(26, "resize", 0, 0), (28, "resize", 300, 100)], "c101f9f857ba445d"),
+("chip8", [], [], 12, [(3, "keydown", 119), (6, "keyup", 119), (7, "keydown", 97), (9, "resize", 0, 0), (10, "resize", 1920, 1080)], "f0ccc762c108551e"),
+# it draws a 0 at a random place, and beeps for half a second
+("chip8", ["beep.ch8"], [], 35, [(20, "resize", 300, 100)], "85f1fa37da9203e9"),
+("ui fonts", [], [], 14, [(1, "keydown", UP), (2, "keydown", DOWN), (3, "keydown", DOWN), (4, "text", "a word~\u00e9\t"), (5, "keydown", 8), (6, "keydown", DOWN), (7, "keydown", 127), (8, "keydown", 65), (10, "resize", 0, 0), (11, "resize", 300, 300)] + [(12, "keydown", DOWN)] * 50, "a633f8830c0d4266"),
+# each kind of change saves, so each of them comes last once
+("ui scratch", ["pad1"], [], 40, [(1, "keydown", 13), (2, "text", "A line that is long enough to run past the right edge of the window, so that it wraps. \u00e9 is left out"), (3, "keydown", LEFT), (4, "keydown", 8),
+ (5, "mousedown", 100, 50), (6, "keydown", 127), (7, "keydown", 13), (8, "keydown", RIGHT), (9, "text", "x"), (10, "mousedown", 100, 5), (34, "resize", 0, 0), (36, "resize", 200, 100)], "f9f62ab71496de12"),
+("ui scratch", ["pad2"], [], 6, [(1, "mousedown", 30, 45), (3, "text", "typed~\t")], "9595d156740edf95"),
+("ui scratch", ["pad3"], [], 6, [(1, "mousedown", 30, 45), (3, "keydown", 13)], "2e71f5b22fab12bb"),
+("ui scratch", ["pad4"], [], 6, [(1, "mousedown", 600, 400), (2, "keydown", RIGHT), (3, "keydown", LEFT), (4, "keydown", 8)], "98f42d50e4f03d32"),
+("ui scratch", ["pad5"], [], 6, [(1, "mousedown", 0, 24), (2, "keydown", LEFT), (3, "keydown", 8), (4, "keydown", 127)], "5bbf8ef26f548145"),
+("ui clock-app", [], [], 12, [(2, "keydown", 32), (4, "keydown", 114), (6, "keydown", 65), (8, "resize", 0, 0), (10, "resize", 200, 90)], "a64f2045e26d0ff5"),
 ]
-def scripted(text, frames, script):
+def scripted(text, parts, frames, script):
     say = lambda v: '"%s"' % v if isinstance(v, str) else str(v)
     what = lambda e, a: ("{'x %d 'y %d}" % a if e.startswith("mouse") else "{'w %d 'h %d}" % a if e == "resize" else say(a[0])) + f" '{e} tag"
-    assert text.count("(react) events") == 1
     acts = "[" + " ".join(f"{{'at {f} 'what {what(e, tuple(a))}}}" for f, e, *a in script) + "] list ('act let act 'at at test-tick eq (act 'what at react) () if) each " if script else ""
-    return re.sub(r"\bmillis\b", "7", text).replace("(react) events", f"(event must {{'tick ('test-tick let {acts}test-tick 'tick tag react test-tick {frames} lt) 'resize ('resize tag react 1) '_ (1)}} case) () while")
+    for part, other in (*parts, ("(react) events", f"(event must {{'tick ('test-tick let {acts}test-tick 'tick tag react test-tick {frames} lt) 'resize ('resize tag react 1) '_ (1)}} case) () while")):
+        assert text.count(part) == 1, part
+        text = text.replace(part, other)
+    return re.sub(r"\bmillis\b", "7", re.sub(r"\bdatetime\b", "2026 9 23 calendar", text))
 def window(c):
-    files, args, frames, script, want = c
-    text = "".join(open(f"{HERE}/{n}.slap").read() for n in files.split())
-    r = subprocess.run([BINS[1], "--headless", *args], input=scripted(text, frames, script), env=dict(os.environ, SHOTS="1"), capture_output=True, text=True, timeout=60)
-    got = hashlib.sha256(r.stdout.encode()).hexdigest()[:16]; shots = r.stdout.count("shot ")
-    if r.returncode or r.stderr or shots != frames or got != want: return f"{files}: exit {r.returncode}, {shots} of {frames} ticks shown, {len(set(re.findall('shot .*', r.stdout)))} of them different, hash {got}, not {want} {r.stderr[-500:]}"
+    files, args, parts, frames, script, want = c
+    text = "".join(open(f"{HERE}/{n}.slap").read() for n in files.split()); args = [f"{TMP}/{a}" for a in args]
+    r = subprocess.run([BINS[1], "--headless", *args], input=scripted(text, parts, frames, script), env=dict(os.environ, SHOTS="1"), capture_output=True, text=True, timeout=60)
+    got = hashlib.sha256(r.stdout.encode() + b"".join(open(a, "rb").read() for a in args)).hexdigest()[:16]; shots = r.stdout.count("shot ")
+    if r.returncode or r.stderr or shots != frames or got != want: return f"{files} {' '.join(map(os.path.basename, args))}: exit {r.returncode}, {shots} of {frames} ticks shown, {len(set(re.findall('shot .*', r.stdout)))} of them different, hash {got}, not {want} {r.stderr[-500:]}"
 # the demo's blob moves in a window of an odd size. The rectangles, painted here, must show the machine's own screen
 def drawn(w, h):
     source = shell_source(f"tf 1 eq ({{'w {w} 'h {h}}} 'resize tag react 1073741903 key-down) () if", "'end let end 'm at 'shade at print end 'm at 'px at (btoi 48 plus itob) map print")
@@ -874,9 +898,9 @@ def table(_):
         if (r.returncode, r.stdout) != (0, "40000\n"): return f"a list of 40,000 times {row}: {r.stderr[-300:]!r}"
 # no name of one library is a name inside another, so a program can hold them all
 def together(_):
-    libs = ["\n".join(open(f"{HERE}/{n}.slap").read() for n in g.split()) for g in ("wav", "flac", "mp3", "http", "formats", "nodes json cbor xml rss")]
+    libs = ["\n".join(open(f"{HERE}/{n}.slap").read() for n in g.split()) for g in ("wav", "flac", "mp3", "http", "formats", "ui", "nodes json cbor xml rss")]
     for order in (libs, libs[::-1]):
-        r = subprocess.run([BINS[0]], input="\n".join(order) + "\n1 print", capture_output=True, text=True, timeout=60)
+        r = subprocess.run([BINS[0], "--headless"], input="\n".join(order) + "\n1 print", capture_output=True, text=True, timeout=60)
         if r.stdout != "1\n": return f"the libraries in one program: {r.stderr[-300:]!r}"
 # a player reads chunk after chunk: each turn must let go of its own, 32 KiB of pcm a time here, and what the decoder made on the way
 def plays(_):
@@ -890,14 +914,15 @@ def main():
     builds = [subprocess.Popen(["cc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", *f, "-o", b, HERE + "/pile.c", "-lm", *tls]) for f, b in ((["-O1"], BINS[0]), (["-gline-tables-only", "-O1", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-DPOISON"], BINS[1]))]
     os.makedirs(TMP + "/dir/a b")
     with open(TMP + "/ok.json", "w") as f: f.write(DOC)
-    with open(TMP + "/beep.ch8", "wb") as f: f.write(bytes.fromhex("601ef018a050d0151208"))
+    with open(TMP + "/beep.ch8", "wb") as f: f.write(bytes.fromhex("601ef018a050c01fc10fd015120c"))
     with open(TMP + "/bad.ch8", "wb") as f: f.write(b"\x8a\xb9")
-    with open(TMP + "/pad.txt", "w") as f: f.write("some\ntext")
+    for i in range(1, 6):
+        with open(f"{TMP}/pad{i}", "w") as f: f.write("some\ntext\nin a note")
     for name, rom in (("brk", b"\0"), ("long", b" " * 65281)):
         with open(f"{TMP}/{name}.rom", "wb") as f: f.write(rom)
     first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 30)
     progs = [("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("nodes json json-run", [], "json-selftest-ok", 0), ("nodes json cbor cbor-run", [], "cbor-selftest-ok", 0), ("nodes xml xml-run", [], "xml-selftest-ok", 0), ("nodes xml rss rss-run", [], "rss-selftest-ok", 0), ("nodes json json-run", [TMP + "/ok.json"], DOC.replace("-3e2", "-300.0").replace("\\u20ac\\ud83d\\ude00", "€😀") + "\n", 0),
-        ("flac flac-run", [], "flac-selftest-ok", 0), ("mp3 mp3-run", [], "mp3-selftest-ok", 0), ("wav wav-run", [], "wav-selftest-ok", 0), ("http http-run", [], "http-selftest-ok", 0), ("formats formats-run", [], "formats-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("ui ui-run", [], "ui-selftest-ok", 0), ("chip8. chip8-run", [], "chip8-selftest-ok", 0), ("chip8", [TMP + "/bad.ch8"], "chip8: unknown opcode 0x8ab9 at address 0x0200", 1), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
+        ("flac flac-run", [], "flac-selftest-ok", 0), ("mp3 mp3-run", [], "mp3-selftest-ok", 0), ("wav wav-run", [], "wav-selftest-ok", 0), ("http http-run", [], "http-selftest-ok", 0), ("formats formats-run", [], "formats-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("ui ui-run", [], "ui-selftest-ok", 0), ("ui clock-app. clock-app-run", [], "clock-selftest-ok", 0), ("chip8. chip8-run", [], "chip8-selftest-ok", 0), ("chip8", [TMP + "/bad.ch8"], "chip8: unknown opcode 0x8ab9 at address 0x0200", 1), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
         ("uxn uxn-run", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn uxn-run", [TMP + "/no.rom"], "uxn: cannot read ", 1)]
     luas = lua_cases()
     # the window code compiles where SDL2 is installed. The tests run without a window

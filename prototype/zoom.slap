@@ -1,0 +1,85 @@
+-- zoom.slap: a zoom into the Mandelbrot set, in and out again without end.
+--   /tmp/pile-sdl < prototype/zoom.slap
+640 'W let W 3 mul 4 div 'H let                             -- the image, which the window shows as large as it fits
+1.1 flog 'LOG-F let                                         -- a keyframe is 1.1 times as deep as the last
+120 'DEEP let                                               -- the deepest one, at about 1e5. There a small copy of the set comes up
+4 'STEPS let                                                -- how many ticks it takes to build a keyframe
+-0.743643887037151 'TX let 0.131825904205330 'TY let        -- what the zoom goes to: a point on a spiral
+4.0 'GUESS let                                              -- a level runs from 0 to 3, so a guessed one, stored 4 higher, keeps its level mod 4
+W H plus 'P let P W H mul plus 'SIZE let                    -- a keyframe's columns' and rows' coordinates, then its levels row by row
+
+(LOG-F fmul fexp) 'f-to let                                 -- [float] [float]: 1.1 to a power
+(itof f-to 3.0 H itof fdiv swap fdiv) 'pixel-size let       -- [int] [float]: a pixel's side at a keyframe
+2.0 flog 'LOG-2 let 1000000000 'ESC let
+-- [float float int] [float]: the smooth count of steps that x, y takes to escape, or -1 if it does not within so many. Each turn
+-- makes two steps and tests the first, since the count comes out the same from either. An escape adds ESC, which ends the loop
+'escape [float float int] [float] effect
+('lim let 'cy let 'cx let cx 0.25 fsub 'xm let cy cy fmul 'cy2 let xm xm fmul cy2 fplus 'q let cx 1.0 fplus 'x1 let
+ -- the main heart and the circle left of it never escape
+ q q xm fplus fmul cy2 0.25 fmul flt x1 x1 fmul cy2 fplus 0.0625 flt bor (-1.0) (
+  0.0 0.0 0 (dup lim lt) ('i let 'zy let 'zx let zx zx fmul zy zy fmul fsub cx fplus 'x let zx zy fmul dup fplus cy fplus 'y let x x fmul 'xx let y y fmul 'yy let
+   xx yy fplus 256.0 fgt (xx yy fplus 0.0 i inc ESC plus) (xx yy fsub cx fplus x y fmul dup fplus cy fplus i 2 plus) if) while 'i let drop 'far let
+  i ESC lt (-1.0) (i ESC sub itof 1.0 fplus far flog 0.5 fmul flog LOG-2 fdiv fsub) if) if) 'escape let
+-- [float] [float]: a count's level. Black inside, and a wave in the count's root outside, so that the bands widen as the counts grow
+('n let n 0.0 flt (0.0) (n fsqrt 0.5 fmul 'u let u u ffloor fsub 2.0 fmul 1.0 fsub fabs 3.0 fmul) if) 'shade let
+
+-- One axis of the next keyframe, as XaoS does it: the lines of the last one that lie within a pixel of a free place are kept.
+-- Each old line, in order, takes the nearest place right of the last one taken. In the first list, place i has the old line that
+-- it keeps, or -1, and in the second its coordinate
+-- [old coordinates, middle, pixel size] [lines, coordinates]
+'lines [float list float float] [int list float list] effect
+('s let 't let 'old let old len nip 'n let n dec itof 0.5 fmul 'mid let
+ pile (n (-1 push) repeat 0 -1 (over n lt) ('taken let 'k let old k nth t fsub s fdiv mid fplus 'p let p fround ftoi taken inc max 'place let
+   place n lt p place itof fsub fabs 1.0 flt band (k place put place) (taken) if k inc swap) while drop drop) build 'kept let
+ kept pile (0 kept ('k let 'i let k 0 lt (i itof mid fsub s fmul t fplus) (old k nth) if push i inc) each drop) build) 'lines let
+
+-- [level level x y keyframe] [bool]: whether a new pixel takes the mean of two neighbours. Both were computed and lie within half
+-- a level. One pixel in 8 is computed anyway, so that a detail that both neighbours missed comes up. A guess from guesses would
+-- drift into streaks. 2654435761 is Knuth's multiplicative hash, and bits 29 to 31 of the product pick the pixels
+('n let 'y let 'x let 'b let 'a let a GUESS flt b GUESS flt band a b fsub fabs 0.5 flt band
+ n H mul y plus W mul x plus 2654435761 mul 29 shr 7 band 0 neq band) 'agree let
+
+-- [tick] [int]: how deep the view is, in keyframes times STEPS: up to DEEP and back
+('t let DEEP STEPS mul 'top let t top 2 mul mod 'u let u top gt (top 2 mul u sub) (u) if) 'depth let
+-- [int] [int]: the keyframe that a build draws from, and it makes the one that the next build needs. It is the deepest that is
+-- never deeper than the view, so the view only enlarges it
+('b let b STEPS mul depth b inc STEPS mul dec depth min STEPS div) 'need let
+
+-- The state: 'levels holds two keyframes. 'at says where the finished one starts, and the other is being built
+-- [float pile from count] [float list, float pile]
+('n let 'from let pile (0 (dup n lt) ('i let swap from i plus get must 'v let swap v push i inc) while drop) build swap) 'copied let
+-- [state tick] [state]: a part of the rows of the next keyframe
+('t let t STEPS mod 'part let t STEPS div inc need 'n let n pixel-size 's let 100 8 n mul plus 'lim let 'at of 'old let SIZE old sub 'new let
+ (old W copied swap TX s lines 'xs let 'cols let old W plus H copied swap TY s lines 'ys let 'rows let
+  part H mul STEPS div (dup part inc H mul STEPS div lt) ('y let rows y nth 'r let ys y nth 'cy let r 0 ge 'kept let
+   y 0 gt (rows y dec nth) (-1) if 'up let y H dec lt (rows y inc nth) (-1) if 'down let up 0 ge down 0 ge band 'between let
+   ('line let old P plus line W mul plus) 'row-at let r row-at 'here let up row-at 'above let down row-at 'below let new P plus y W mul plus 'to let
+   0 (dup W lt) ('x let cols x nth 'c let
+    c 0 ge kept band (here c plus get must) (
+     x 0 gt (cols x dec nth) (-1) if 'left let x W dec lt (cols x inc nth) (-1) if 'right let
+     {(kept left 0 ge band right 0 ge band) (here left plus get must 'a let here right plus get must a swap)
+      (kept not between band c 0 ge band) (above c plus get must 'a let below c plus get must a swap) (GUESS GUESS)} if 'b let 'a let
+     a b x y n agree (a b fplus 0.5 fmul GUESS fplus) (xs x nth cy lim escape shade) if) if 'level let
+    level to x plus put x inc) while drop y inc) while drop
+  part STEPS dec eq (new [xs ys] (('v let 'k let v k put k inc) each) each drop) () if) 'levels edit
+ part STEPS dec eq ((drop new) 'at edit) () if) 'build-part let
+
+-- thresholds for four levels of grey, from 0 to 1
+[0 32 8 40 2 34 10 42  48 16 56 24 50 18 58 26  12 44 4 36 14 46 6 38  60 28 52 20 62 30 54 22
+ 3 35 11 43 1 33 9 41  51 19 59 27 49 17 57 25  15 47 7 39 13 45 5 37  63 31 55 23 61 29 53 21] list (itof 0.5 fplus 64.0 fdiv) map 'BAYER let
+-- [state tick] [state]: the finished keyframe, enlarged to the view's depth. Pixels side by side with one colour are one fill-rect
+('t let 'w of 'w let 'h of 'h let 'at of P plus 'from let w H mul h W mul lt (w w H mul W div) (h W mul H div h) if 'high let 'wide let
+ w wide sub 2 div 'left let h high sub 2 div 'top let ('x let x wide mul W div left plus) 'across let ('y let y high mul H div top plus) 'down let
+ t depth itof STEPS itof fdiv t STEPS div need itof fsub f-to 'grow let
+ ('n let n dec itof 0.5 fmul 'mid let 0 n range (itof mid fsub grow fdiv mid fplus fround ftoi) map) 'pull let W pull 'cols let H pull 'rows let
+ (0 (dup H lt) ('y let rows y nth W mul from plus 'row let y 7 band 8 mul 'shades let y down 'y0 let y inc down y0 sub 1 max 'tall let
+   0 -1 0 (dup W le) ('x let 'colour let 'start let
+    x W lt (cols x nth row plus get must BAYER x 7 band shades plus nth fplus ffloor ftoi 3 band) (-1) if 'next let
+    next colour eq (start colour) (colour 0 lt () (start across 'x0 let x0 y0 x across x0 sub 1 max tall colour fill-rect) if x next) if x inc) while drop drop drop y inc) while drop) 'levels edit) 'draw let
+
+({'resize ('size let (drop size 'w at) 'w edit (drop size 'h at) 'h edit)
+ 'tick ('t let t draw t build-part)
+ '_ ()} case) 'react let
+
+-- the first keyframe is built from coordinates far from any view, so nothing is kept
+{'w 0 'h 0 'at 0 'levels pile SIZE 2 mul (1000.0 push) repeat} (0 STEPS range (DEEP 2 mul dec STEPS mul plus build-part) each (react) events) build drop
