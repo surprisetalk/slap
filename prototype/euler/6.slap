@@ -1,0 +1,6 @@
+-- Project Euler #6: Sum Square Difference
+-- Difference between sum-of-squares and square-of-sum for 1-100.
+-- Answer: 25164150
+
+1 101 range 'ns let
+ns sum dup mul ns (dup mul) map sum sub print

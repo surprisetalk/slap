@@ -1,0 +1,9 @@
+-- Project Euler #47: Distinct Prime Factors
+-- First of 4 consecutive integers each having 4 distinct prime factors
+-- Answer: 134043
+
+-- how many primes divide each number. 200000 is past the answer
+200000 'limit let
+pile (limit (0 push) repeat
+  2 limit range ('p let p get must 0 eq (p (dup limit lt) ('m let m get must inc m put m p plus) while drop) () if) each) build
+[4 4 4 4] list find must print

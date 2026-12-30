@@ -118,6 +118,24 @@ with tempfile.TemporaryDirectory() as d:
         repr(r.stdout[:200]) + r.stderr[:200],
     )
 
+    # Each field with an entity or a control byte, texts at and past their cuts, and an item from 10 on
+    fields = os.path.join(d, "fields.xml")
+    with open(fields, "w") as f:
+        f.write(
+            f"<rss><channel><title>{'T' * 600}</title><link>u\n&#1;v</link><description>&lt;{'d' * 600}</description>"
+            f"<item><title>a</title><link>x\n&#1;y</link><description>A &amp; &lt; B</description><pubDate>p &amp; q</pubDate></item>"
+            f"<item><title>b</title><description>{'s' * 64}</description></item><item><title>c</title><description>{'s' * 65}</description></item>"
+            + "<item><title>d</title></item>" * 7
+            + "</channel></rss>"
+        )
+    r = run(fields)
+    want = (
+        f"== {'T' * 512} (rss)\n    u v\n    <{'d' * 511}\n\n 1. a\n    p & q\n    x y\n    A & < B\n\n 2. b\n    {'s' * 64}\n\n 3. c\n    {'s' * 64}...\n"
+        + "".join(f"\n{n:2}. d\n" for n in range(4, 11))
+        + "\n10 items\n"
+    )
+    check("every-field", r.returncode == 0 and r.stdout == want, repr(r.stdout) + r.stderr[:200])
+
     # A feed far past the old ceiling of 116 items, which recursion per element set.
     big = os.path.join(d, "big.xml")
     with open(big, "w") as f:

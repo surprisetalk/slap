@@ -32,17 +32,17 @@
 ('word let 'src of 'src let 'pos of 'from let
  0 (dup word len nip lt (dup from plus src swap rd-byte over word swap nth btoi eq) (0) if) (inc) while 'n let (drop from n plus) 'pos edit
  n word len nip eq () ("json: expected " word cat from n plus rd-found) if) 'json-word let
--- [reader] [reader]: an int, or a float if a fraction or an exponent follows. 18 digits always fit in an int
+-- [reader] [reader]: an int, or a float if a fraction or an exponent follows. A number too large for an int comes out as another one
 ('src of 'src let 'pos of 'from let rd-here 45 eq 'minus let minus (rd-next) () if 'pos of 'first let json-digits 'pos of 'to let rd-here 'c let
  {(to first eq) ("json: expected a digit" to rd-found)
-  (to first sub 18 gt) ("json: number has more than 18 digits before the point" first rd-stop)
   (to first sub 1 gt src first rd-byte 48 eq band) ("json: leading zero in a number" first rd-stop)
   (c 46 eq c 101 eq bor c 69 eq bor) (
     c 46 eq (rd-next json-digits 'pos of to inc eq ("json: expected a digit after ." to inc rd-found) () if) () if
-    rd-here 32 bor 101 eq (rd-next rd-here 'sign let sign 45 eq sign 43 eq bor (rd-next) () if 'pos of 'e let json-digits
+    rd-here 32 bor 101 eq (rd-next rd-here 'mark let mark 45 eq mark 43 eq bor (rd-next) () if 'pos of 'e let json-digits
       'pos of e eq ("json: expected a digit in the exponent" e rd-found) () if) () if
     'pos of 'end let src from end slice str-float {'ok ('float tag rd-leaf) 'no (drop "json: number past the float range" from rd-stop)} case)
-  (0 src first to slice (btoi 48 sub swap 10 mul plus) each minus (neg) () if 'int tag rd-leaf)} if) 'json-number let
+  (0 src first to slice (btoi 48 sub swap 10 mul plus) each minus (neg) () if 'n let
+   to first sub 18 gt n int-str src from to slice neq band ("json: the number does not fit in 64 bits" from rd-stop) (n 'int tag rd-leaf) if)} if) 'json-number let
 
 -- [reader int str str] [reader more]: what follows a part, a comma or the byte that ends them all
 ('want let 'ended let 'close let rd-spaces rd-here 'c let 'pos of 'i let
@@ -78,22 +78,23 @@
 -- [decoder] [decoder]: every item, up to the first that fails
 ('d let ('v let v node-is {'arr (drop
    pile (1 0 none ('why let 'n let 'i let i n why  why {'ok (drop 0) 'no (drop i v len nip lt)} case) (drop 'n let 'i let v i node-part 'part let
-     part d apply {'ok (push i part len nip plus n inc none) 'no ('why let i n "[" n int-str cat "]" cat why cat ok)} case) while nip nip swap) build 'items let
+     part d apply {'ok (push i part len nip plus n inc none) 'no ('why let i n "[" n int-str cat "]" cat why "\n" d-steps ok)} case) while nip nip swap) build 'items let
    {'ok ('no tag) 'no (drop items 'ok tag)} case)
   '_ (v "array" jd-not)} case)) 'jd-list let
 -- [json str] [{'ok json 'no {}}]: the value under a key
 ('k let 'v let 1 (dup v len nip lt (dup v swap nth 'is at k 'key tag neq) (0) if) (dup v swap nth 'size at plus) while 'i let
  i v len nip lt (v i inc node-part ok) (none) if) 'json-find let
 -- [str decoder] [decoder]
-('d let 'k let ('v let v node-is {'obj (drop v k json-find {'ok (d apply {'ok (ok) 'no ('why let "." k cat why cat 'no tag)} case) 'no (drop ": missing field \"" k cat "\"" cat 'no tag)} case)
+('d let 'k let ('v let v node-is {'obj (drop v k json-find {'ok (d apply {'ok (ok) 'no ('why let "." k cat why "\n" d-steps 'no tag)} case) 'no (drop ": missing field \"" k cat "\"" cat 'no tag)} case)
   '_ (v "object" jd-not)} case)) 'jd-field let
 -- [str decoder] [decoder]: 'no when the object lacks the field. One that is there must still pass its decoder
-('d let 'k let ('v let v node-is {'obj (drop v k json-find {'ok (d apply {'ok (ok ok) 'no ('why let "." k cat why cat 'no tag)} case) 'no (drop none ok)} case) '_ (v "object" jd-not)} case)) 'jd-maybe let
-('d let {'ok (d apply {'ok (ok) 'no ("$" swap cat 'no tag)} case) 'no ('no tag)} case) 'jd-from let   -- [{'ok json 'no str} decoder]: runs it on what was read
+('d let 'k let ('v let v node-is {'obj (drop v k json-find {'ok (d apply {'ok (ok ok) 'no ('why let "." k cat why "\n" d-steps 'no tag)} case) 'no (drop none ok)} case) '_ (v "object" jd-not)} case)) 'jd-maybe let
+('d let {'ok (d apply {'ok (ok) 'no ("$" swap "; or " d-steps 'no tag)} case) 'no ('no tag)} case) 'jd-from let   -- [{'ok json 'no str} decoder]: runs it on what was read
 ('d let json-parse d jd-from) 'jd-run let
 
 -- ===== the writer =====
-({} 'null tag node-one) 'je-null let  ('bool tag node-one) 'je-bool let  ('int tag node-one) 'je-int let  ('float tag node-one) 'je-float let  ('str tag node-one) 'je-str let
+({} 'null tag node-one) 'je-null let  
+('b let b 0 eq b 1 eq bor () ("json: je-bool: expected 0 or 1, got " b int-str cat fail) if b 'bool tag node-one) 'je-bool let  ('int tag node-one) 'je-int let  ('float tag node-one) 'je-float let  ('str tag node-one) 'je-str let
 ({} 'arr tag node-over) 'je-list let                                                               -- [json list] [json]
 -- [{'key str 'value json} list] [json]
 ('pairs let pairs ('p let {'in 0 'pos 0 'key p 'key at}) map node-twice {'ok ('k let "json: je-obj: duplicate key \"" k 'key at cat "\"; the parser refuses it" cat fail) 'no (drop)} case

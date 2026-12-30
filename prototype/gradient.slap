@@ -1,0 +1,10 @@
+-- gradient.slap: four diagonal bands that fill the window, black at the top left to white at the bottom right.
+--   /tmp/pile-sdl < prototype/gradient.slap
+
+-- [size] [size]: a band holds the pixels whose x + y falls in its part, so a row is four rectangles
+('size let size 'w at 'w let size 'h at 'h let w h plus 4 div inc 'B let
+ 0 (dup h lt) ('y let [0 1 2 3] ('c let c B mul y sub y B 1 c fill-rect) each y inc) while drop size) 'draw let
+
+({'resize (nip) 'tick (drop draw) '_ ()} case) 'react let
+
+{'w 0 'h 0} (react) events drop

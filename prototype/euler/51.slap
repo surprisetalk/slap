@@ -1,0 +1,15 @@
+-- Project Euler #51: Prime Digit Replacements
+-- Find the smallest prime that, by replacing all occurrences of a repeated
+-- digit with the same other digit, is part of an 8-prime value family.
+-- Answer: 121313 (replacing the three 1s with d=0..9 yields 8 primes).
+-- Simplification: we only replace *all* instances of a digit, not arbitrary
+-- subsets - this is sufficient to find 121313.
+
+('n let 2 (dup dup mul n le (dup n swap mod) (0) if) (inc) while dup mul n gt n 1 gt band) 'prime? let
+-- the places of the digit d in n: 1 and 100 for the 1s in 121 give 101
+('d let 'n let 0 1 n (dup) ('left let 'place let left 10 mod d eq (place plus) () if place 10 mul left 10 div) while drop drop) 'places let
+-- the digit sums of a family are the count of places apart. So unless 3 divides the count, it divides at least 3 of the 10 members.
+-- The smallest member has 0, 1 or 2 there, since 8 members are primes
+('n let 0 [0 1 2] ('d let n d places 'step let step 0 gt step 3 mod 0 eq band
+  (0 0 10 d sub range ('k let k step mul n plus prime? plus) each 8 eq bor) () if) each) 'smallest? let
+3 (dup smallest? (dup prime? not) (1) if) (2 plus) while print

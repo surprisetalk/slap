@@ -1,0 +1,13 @@
+-- Project Euler #23: Non-abundant Sums
+-- Sum of positive integers not expressible as sum of two abundant numbers
+-- Answer: 4179871
+
+28124 'limit let                                                        -- every number from here on is such a sum
+-- the sum of the divisors of n below n, for each n
+pile (limit (0 push) repeat
+  1 limit range ('d let d 2 mul (dup limit lt) ('n let n get must d plus n put n d plus) while drop) each) build 'sums let
+1 limit range ('n let sums n nth n gt) filter 'abundant let
+-- an even number past 46 is 12, 20 or 40 and a multiple of 6 past 6, so an even one needs only the first 7: 12 18 20 24 30 36 40
+pile (limit (0 push) repeat
+  abundant ('a let abundant a 2 mod () (7 take-n) if (a plus 'n let n limit lt (1 n put) () if) each) each) build 'marks let
+1 limit range ('n let marks n nth not) filter sum print

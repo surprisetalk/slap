@@ -26,10 +26,9 @@
 'dict [{'text byte stack 'entries entry stack 'slots int stack 'live int}] type
 ({'text stack 'entries stack 'slots stack 'live 0} (8 (0 push) repeat) 'slots edit) 'dict-new let
 
-((len 0 gt) (pop must drop) while) 'empty let
 ('i let (i get must swap) 'entries edit swap) 'entry-at let
 ('i let (i get must swap) 'slots edit swap) 'slot-at let
-('i let 'v let (v i set must drop) 'slots edit) 'slot! let
+('i let 'v let (v i put) 'slots edit) 'slot! let
 ((len swap) 'entries edit swap) 'count let                                                -- [dict] [dict int]
 (count 2 mul swap (dup) 'live edit swap rot plus) 'dict-size let                         -- [dict] [dict int]: bytes of snapshot
 (5381 swap (btoi swap 33 mul bxor 1073741823 band) each) 'hash-of let
@@ -49,7 +48,7 @@
 
 -- [dict] [dict]: doubles the slots, so that one more entry leaves half of them free
 'more-slots [dict] [dict] effect
-((len 'n let 0 (dup n lt) ('i let 0 i set must drop i inc) while drop n (0 push) repeat) 'slots edit
+((len 'n let 0 (dup n lt) ('i let 0 i put i inc) while drop n (0 push) repeat) 'slots edit
  count 'n let 0 (dup n lt) ('i let i entry-at 'hash at 'h let 0 h slot-with 's let i inc s slot! i inc) while drop) 'more-slots let
 
 -- [dict] [dict]: moves the live text together, over what no entry uses
@@ -58,7 +57,7 @@
  pile (0 (dup n lt) ('i let swap i entry-at 'e let swap e push i inc) while drop) build 'all let
  (pile (all ('e let e 'at at (dup e 'at at e 'size at plus lt) ('i let swap i get must 'c let swap c push i inc) while drop) each) build
   'kept let empty kept (push) each) 'text edit
- 0 0 (dup n lt) ('i let 'to let (i get must (drop to) 'at edit i set must drop) 'entries edit to all i nth 'size at plus i inc) while drop drop) 'pack let
+ 0 0 (dup n lt) ('i let 'to let (i get must (drop to) 'at edit i put) 'entries edit to all i nth 'size at plus i inc) while drop drop) 'pack let
 ((dup) 'live edit swap 2 mul 4096 plus 'most let (len swap) 'text edit swap most gt (pack) () if) 'tidy let
 
 'dict-get [dict str] [dict {'ok str 'no {}} either] effect
@@ -75,7 +74,7 @@
  {'at start 'key key len nip 'size key len nip val len nip plus 'hash h} 'e let
  (e 'size at plus) 'live edit
  v 0 eq (count inc s slot! (e push) 'entries edit)
-        (v dec entry-at 'size at 'old let (old sub) 'live edit (e v dec set must drop) 'entries edit) if tidy) 'dict-set let
+        (v dec entry-at 'size at 'old let (old sub) 'live edit (e v dec put) 'entries edit) if tidy) 'dict-set let
 
 'dict-del [dict str] [dict] effect
 ('key let key key hash-of slot-of 's let s slot-at 'v let
@@ -87,7 +86,7 @@
      i slot-at 'w let w dec entry-at 'hash at mask band 'home let
      i home sub mask band i hole sub mask band ge (w hole slot! i) (hole) if i inc mask band) while drop 'hole let 0 hole slot!
    -- the last entry takes its place
-   count 'n let n v eq () (n dec entry-at 'last let n last 'hash at slot-with 't let v t slot! (last v dec set must drop) 'entries edit) if
+   count 'n let n v eq () (n dec entry-at 'last let n last 'hash at slot-with 't let v t slot! (last v dec put) 'entries edit) if
    (pop must drop) 'entries edit tidy) if) 'dict-del let
 
 -- ===== snapshot: one line for each pair, key TAB value LF =====

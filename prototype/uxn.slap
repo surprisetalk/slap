@@ -22,22 +22,22 @@ SCR-N 2 mul 65280 max zeros 'ZEROS let                          -- as many as th
 
 -- ===== memory, devices and stacks =====
 ('a let (a 65535 band get must swap) 'mem edit swap btoi) 'mrd let                        -- [mach a] [mach byte]
-('v let 'a let (v 255 band itob a 65535 band set must drop) 'mem edit) 'mwr let           -- [mach a v] [mach]
+('v let 'a let (v 255 band itob a 65535 band put) 'mem edit) 'mwr let           -- [mach a v] [mach]
 ('a let a mrd 'h let a 1 plus mrd h 8 shl bor) 'mrd2 let
 ('v let 'a let a v 8 shr mwr a 1 plus v mwr) 'mwr2 let
 ('p let (p 255 band get must swap) 'dev edit swap btoi) 'dev-at let                       -- [mach port] [mach byte]
-('v let 'p let (v 255 band itob p 255 band set must drop) 'dev edit) 'dev! let
+('v let 'p let (v 255 band itob p 255 band put) 'dev edit) 'dev! let
 ('p let p dev-at 'h let p 1 plus dev-at h 8 shl bor) 'dev-at2 let
 ('v let 'p let p v 8 shr dev! p 1 plus v dev!) 'dev2! let
 ((dup) 'pc edit swap) 'pc-now let   ('p let (drop p 65535 band) 'pc edit) 'jump let
 ((dup) 'short edit swap) 'is-short let   ((dup) 'src edit swap) 'src-now let
-('i let (i get must swap) 'ptr edit swap) 'ptr-at let   ('v let 'i let (v i set must drop) 'ptr edit) 'ptr! let
+('i let (i get must swap) 'ptr edit swap) 'ptr-at let   ('v let 'i let (v i put) 'ptr edit) 'ptr! let
 
 ((dup) 'from edit swap 'i let i ptr-at 1 sub 255 band 'q let i q ptr!
  src-now 8 shl q bor 'k let (k get must swap) 'stk edit swap btoi) 'pop1 let              -- [mach] [mach byte]
 (pop1 'lo let pop1 8 shl lo bor) 'pop2 let
 (is-short (pop2) (pop1) if) 'popx let
-('s let 'v let s ptr-at 'q let (v 255 band itob s 8 shl q bor set must drop) 'stk edit s q 1 plus 255 band ptr!) 'push-on let
+('s let 'v let s ptr-at 'q let (v 255 band itob s 8 shl q bor put) 'stk edit s q 1 plus 255 band ptr!) 'push-on let
 ('s let 'v let v 8 shr s push-on v s push-on) 'push2-on let
 ('v let src-now 's let v s push-on) 'push1 let   ('v let src-now 's let v s push2-on) 'push2 let
 ('v let is-short (v push2) (v push1) if) 'pushx let
@@ -55,7 +55,7 @@ SCR-N 2 mul 65280 max zeros 'ZEROS let                          -- as many as th
 
 ('y let 'x let (x min) 'x0 edit (y min) 'y0 edit (x max) 'x1 edit (y max) 'y1 edit) 'mark let
 -- [mach layer x y colour] [mach]: a layer is 0 or SCR-N
-('c let 'y let 'x let 'lay let (c itob lay y SCR-W mul plus x plus set must drop) 'px edit) 'dot let
+('c let 'y let 'x let 'lay let (c itob lay y SCR-W mul plus x plus put) 'px edit) 'dot let
 
 -- Screen/pixel: colour in the low 2 bits, 0x40 layer, 0x80 fill, 0x10 and 0x20 flips. A flipped fill stops before x and y.
 'screen-pixel [mach int] [mach] effect

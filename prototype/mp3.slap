@@ -263,12 +263,12 @@ pile (0.5 fsqrt 'half let half fsqrt 'quarter let 1.0 push quarter push half pus
  -- the highest such band of each window
  [-1 -1 -1] 0 0 (over count lt) ('o let 'b let
    widths b nth 'n let
-   0 r o o n plus slice ('x let x 0.0 flt x 0.0 fgt bor bor) each (b b 3 mod set must drop) () if b inc o n plus) while drop drop 'tops0 let
+   0 r o o n plus slice ('x let x 0.0 flt x 0.0 fgt bor bor) each (b b 3 mod put) () if b inc o n plus) while drop drop 'tops0 let
  g 'long at 0 neq (tops0 0 nth tops0 1 nth max tops0 2 nth max 'top let [top top top]) (tops0) if 'tops let
  -- the top bands take the default position, or the one three bands down
  spots0 0 (dup windows lt) ('k let
    count windows sub k plus 'top let
-   tops k nth top windows sub ge (h 'v1 at (3) (0) if) (spots0 top windows sub nth) if top set must drop k inc) while drop 'spots let
+   tops k nth top windows sub ge (h 'v1 at (3) (0) if) (spots0 top windows sub nth) if top put k inc) while drop 'spots let
  h 'v1 at (7) (64) if 'most let h 'ms-bit at (1.41421356) (1.0) if 's let
  {'l pile 'r pile} (0 0 (over widths swap nth 0 neq) ('o let 'b let
      o widths b nth plus 'end let spots b nth 'pos let
@@ -284,15 +284,15 @@ pile (0.5 fsqrt 'half let half fsqrt 'quarter let 1.0 push quarter push half pus
 ('g let 'off let 'x let g 'widths at 'widths let
  pile (x 0 off slice (push) each off g 'long at (dup widths swap nth 0 neq) ('b let 'o let
    widths b nth 'n let
-   ('i let x o i plus get nip {'ok () 'no (drop 0.0)} case push) 'put let
-   0 (dup n lt) ('i let i put i n plus put i n 2 mul plus put i inc) while drop
+   ('i let x o i plus get nip {'ok () 'no (drop 0.0)} case push) 'lay let
+   0 (dup n lt) ('i let i lay i n plus lay i n 2 mul plus lay i inc) while drop
    o n 3 mul plus b 3 plus) while drop 'o let
    x o 576 min 576 slice (push) each) build 0 576 slice) 'reorder let
 -- [float list int] [float list]: butterflies across the edges of the first bands
 ('edges let 'x let pile (x (push) each 0 (dup edges lt) ('e let e inc 18 mul 'top let
    0 (dup 8 lt) ('i let
      top i plus get must 'u let top dec i sub get must 'd let EDGE-C i nth 'c let EDGE-S i nth 's let
-     u c fmul d s fmul fsub top i plus set must drop u s fmul d c fmul fplus top dec i sub set must drop i inc) while drop
+     u c fmul d s fmul fsub top i plus put u s fmul d c fmul fplus top dec i sub put i inc) while drop
    e inc) while drop) build) 'antialias let
 
 -- [9 floats] [float 9 slots]: minimp3's 9-point DCT-III

@@ -28,7 +28,8 @@
 "<a> AT&amp;T </a>" xd-markup xd-run "AT&amp;T" ok eq assert  "<a x=\"1\">A <b>bold</b> post</a>" xd-markup xd-run "A <b>bold</b> post" ok eq assert
 "<a/>" "id" xd-attr xd-run why "/a: missing @id" eq assert  "<a/>" "b" xd-text xd-child xd-run why "/a: missing <b>" eq assert
 "<a><b>1</b><b><c/></b><b>3</b></a>" "b" xd-text xd-children xd-run why "/a/b[1]/text(): element has non-text children" eq assert
-"<a y=\"1\"/>" "x" xd-attr "y" xd-attr d-or xd-run "1" ok eq assert  "<a/>" "x" xd-attr "y" xd-attr d-or xd-run why "/a: missing @x; or : missing @y" eq assert
+"<a y=\"1\"/>" "x" xd-attr "y" xd-attr d-or xd-run "1" ok eq assert  "<a/>" "x" xd-attr "y" xd-attr d-or xd-run why "/a: missing @x; or /a: missing @y" eq assert
+"<a><b/><b/></a>" "b" "x" xd-attr "c" xd-text xd-child d-or xd-children xd-run why "/a/b[0]: missing @x; or /a/b[0]: missing <c>" eq assert
 "<a>7</a>" xd-text (len nip) d-map xd-run 1 ok eq assert  "<a>" xd-text xd-run why "xml: unexpected end of input inside <a> at byte 3" eq assert
 "A <b x=\"&quot;\">AT&amp;T &#65;&lt;</b>" xml-unescape "A <b x=\"\"\">AT&T A<</b>" ok eq assert
 "a & b" xml-unescape why "xml: unterminated entity" eq assert  "&bogus;" xml-unescape why "xml: unknown entity &bogus;" eq assert

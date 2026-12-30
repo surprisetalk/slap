@@ -45,16 +45,16 @@ IS-CART (0) ("\n" FILE cat "\n-- script: lua" has) if 'IS-TIC let
  size 0 (dup size lt) ('i let 'h let s i nth btoi h 33 mul bxor 1073741823 band i i tail lt (step plus tail min) (1 plus) if) while drop 'h let
  (len swap) 'slots edit swap 'cap let
  n 1 plus 2 mul cap gt (
-   (0 (dup cap lt) ('j let 0 j set must drop j 1 plus) while drop cap 0 eq (64) (cap) if (0 push) repeat) 'slots edit
+   (0 (dup cap lt) ('j let 0 j put j 1 plus) while drop cap 0 eq (64) (cap) if (0 push) repeat) 'slots edit
    0 (dup n lt) ('j let (j get must swap) 'ends edit swap 'hash at 'hj let
      (len swap) 'slots edit swap 1 sub 'mask let
-     (hj mask band ('i let i get must 'e let i e 0 eq not) (1 plus mask band) while 'i let j 1 plus i set must drop) 'slots edit
+     (hj mask band ('i let i get must 'e let i e 0 eq not) (1 plus mask band) while 'i let j 1 plus i put) 'slots edit
      j 1 plus) while drop) () if
  s h str-slot 'i let
  (i get must swap) 'slots edit swap 'e let
  e 0 eq (
   (s (push) each) 'text edit
-  n start-of size plus 'to let ({'to to 'hash h} push) 'ends edit (n 1 plus i set must drop) 'slots edit n) (e 1 sub) if) 'intern let
+  n start-of size plus 'to let ({'to to 'hash h} push) 'ends edit (n 1 plus i put) 'slots edit n) (e 1 sub) if) 'intern let
 
 -- ===== tokens =====
 -- A token's kind is 1 name, 2 number, 3 string, 4 the end, 10 plus a keyword's place in KW, or 40 plus a
@@ -353,7 +353,7 @@ PRIM-0 'PRINT let
 'patch [comp int] [comp] effect
 ('p let here 'h let (p get must 'x let
   x 'op at {'jmp (drop h 'jmp tag) 'jf (drop h 'jf tag) 'jfk (drop h 'jfk tag) 'jtk (drop h 'jtk tag) 'jnil (drop h 'jnil tag) '_ ("patch: not a jump" fail)} case 'o let
-  {'op o 'line x 'line at} p set must drop) 'code edit) 'patch let
+  {'op o 'line x 'line at} p put) 'code edit) 'patch let
 
 ('m let line 'l let m l at-line fail) 'refuse let                                           -- [comp str]
 -- [comp str] [comp str]: "expected ..., found ..." for the token here
@@ -388,7 +388,7 @@ PRIM-0 'PRINT let
  v 0 lt (nm 'getg tag) (
   (v get must swap) 'vars edit swap 'level at 'lv let 'level of 'me let
   lv me eq (v 'getl tag) (
-   (v get must (drop 1) 'cell edit v set must drop) 'vars edit
+   (v get must (drop 1) 'cell edit v put) 'vars edit
    lv 1 plus (dup me lt) ('k let k v up-of drop k 1 plus) while drop me v up-of 'getu tag) if) if) 'get-var let
 -- [comp name] [comp int]: a new local
 ('nm let 'active of 'a let 'level of 'lv let (len swap) 'vars edit swap 'v let
@@ -508,7 +508,7 @@ PRIM-0 'PRINT let
  0 ('i let (i get swap) 'ups edit swap {'ok (drop 1) 'no (drop 0)} case i swap)
  ('i let (i get must swap) 'ups edit swap 'u let u 'level at me eq (u 'var at 'v let
    (v get must swap) 'vars edit swap 'level at me 1 sub eq (v 'takel tag l emit) (me 1 sub v up-of 'takeu tag l emit) if) () if i 1 plus) while drop
- (len 'n let 0 0 (dup n lt) ('i let 'w let i get must 'u let u 'level at me eq (w) (u w set must drop w 1 plus) if i 1 plus) while drop 'w let w cut) 'ups edit
+ (len 'n let 0 0 (dup n lt) ('i let 'w let i get must 'u let u 'level at me eq (w) (u w put w 1 plus) if i 1 plus) while drop 'w let w cut) 'ups edit
  s a scope-out (drop slots0) 'slots edit (drop loop0) 'loop edit (drop one0) 'one edit) 'function let
 
 -- ['targets]: takes the read that ends the code away, so it can become a write. t0 is where the expression began.
@@ -647,7 +647,7 @@ PROGRAM 'code at ('x let
 ('v let (v push) 'vals edit) 'vpush let                                                     -- [mach val] [mach]
 ((pop must swap) 'vals edit swap) 'vpop let                                                 -- [mach] [mach val]
 ('i let (i get must swap) 'vals edit swap) 'val-at let                                      -- [mach int] [mach val]
-('i let 'v let (v i set must drop) 'vals edit) 'val-set let                                 -- [mach val int] [mach]
+('i let 'v let (v i put) 'vals edit) 'val-set let                                 -- [mach val int] [mach]
 ('i let 'base of i plus) 'slot-at let                                                   -- [mach int] [mach int]
 ('v let v {'nil (drop "nil") 'bool (drop "boolean") 'num (drop "number") 'str (drop "string") 'tab (drop "table") 'cell (drop "cell") '_ ("function")} case) 'type-name let
 ('v let v {'nil (drop 1) 'bool (0 eq) '_ (0)} case) 'falsy let
@@ -702,7 +702,7 @@ PROGRAM 'code at ('x let
 -- [mach at cap n key]: hashes the key to the table's entry n
 'index [mach int int int val] [mach] effect
 ('k let 'n let 'cap let 'a let cap 2 mul 1 sub 'mask let
- (k hash-of mask band ('i let a 2 mul i plus get must 'e let i e 0 eq not) (1 plus mask band) while 'i let n 1 plus a 2 mul i plus set must drop) 'idx edit) 'index let
+ (k hash-of mask band ('i let a 2 mul i plus get must 'e let i e 0 eq not) (1 plus mask band) while 'i let n 1 plus a 2 mul i plus put) 'idx edit) 'index let
 -- NOTE: A key set to nil keeps its entry, as in examples/lua.slap, so a loop over pairs may clear keys while the table grows. Alternative: drop it here. The loop then loses its place.
 -- NOTE: The old run is never used again. Alternative: a list of free runs. The old runs of a table add up to less than its present one.
 'grow [mach int] [mach] effect
@@ -710,21 +710,21 @@ PROGRAM 'code at ('x let
  r 'cap at 0 eq (4) (r 'cap at 2 mul) if 'cap let
  (len swap) 'ents edit swap 'b let b cap plus "table slots" in-bounds
  (cap ({'k NIL 'v NIL} push) repeat) 'ents edit (cap 2 mul (0 push) repeat) 'idx edit
- 0 (dup n lt) ('i let (a i plus get must 'e let e b i plus set must drop e 'k at swap) 'ents edit swap 'k let b cap i k index i 1 plus) while drop
- (r (drop b) 'at edit (drop cap) 'cap edit t set must drop) 'tabs edit) 'grow let
+ 0 (dup n lt) ('i let (a i plus get must 'e let e b i plus put e 'k at swap) 'ents edit swap 'k let b cap i k index i 1 plus) while drop
+ (r (drop b) 'at edit (drop cap) 'cap edit t put) 'tabs edit) 'grow let
 'table-set [mach int val val] [mach] effect
 ('v let 'k let 't let
  k NIL eq ("table index is nil" die) () if
  v NIL eq (0) (k {'num ('n let n 65535 band 0 eq (n 65536 div) (0) if) '_ (0)} case) if 'whole let
- whole 0 gt ((t get must (whole max) 'high edit t set must drop) 'tabs edit) () if
+ whole 0 gt ((t get must (whole max) 'high edit t put) 'tabs edit) () if
  t k entry-of 'e let
- e 0 ge ((e get must (drop v) 'v edit e set must drop) 'ents edit) (
+ e 0 ge ((e get must (drop v) 'v edit e put) 'ents edit) (
  v NIL eq () (
   (t get must swap) 'tabs edit swap 'r let r 'n at r 'cap at eq (t grow) () if
   (t get must swap) 'tabs edit swap 'q let q 'n at 'n let
-  ({'k k 'v v} q 'at at n plus set must drop) 'ents edit
+  ({'k k 'v v} q 'at at n plus put) 'ents edit
   q 'at at q 'cap at n k index
-  (q (1 plus) 'n edit t set must drop) 'tabs edit) if) if) 'table-set let
+  (q (1 plus) 'n edit t put) 'tabs edit) if) if) 'table-set let
 -- [mach table key] [mach key value]: the entry after the key's, or two nils
 'table-next [mach int val] [mach val val] effect
 ('k let 't let (t get must swap) 'tabs edit swap 'r let r 'at at r 'n at plus 'end let
@@ -735,7 +735,7 @@ PROGRAM 'code at ('x let
 'table-len [mach int] [mach int] effect
 ('t let (t get must swap) 'tabs edit swap 'high at
  ('n let n 0 gt (t n 65536 mul 'num tag table-get NIL eq) (0) if n swap) (1 sub) while 'n let
- (t get must (drop n) 'high edit t set must drop) 'tabs edit n) 'table-len let
+ (t get must (drop n) 'high edit t put) 'tabs edit n) 'table-len let
 
 -- arithmetic
 'number-in [mach val] [mach int] effect
@@ -743,7 +743,6 @@ PROGRAM 'code at ('x let
   '_ ("attempt to perform arithmetic on a " v type-name cat " value" cat die)} case) 'number-in let
 'two-nums [mach] [mach int int] effect
 (vpop 'b let vpop 'a let a number-in 'x let b number-in 'y let x y) 'two-nums let
-('n let n 0 lt (0 n sub) (n) if) 'abs let
 -- the quotient is cut toward zero, as in C
 ('b let 'a let a b bxor 0 lt (-2147483647) (2147483647) if 'most let
  {(b 65536 eq) (a) (b 0 eq) (most) (a abs 65536 mul b abs div 'u let a b bxor 0 lt (0 u sub) (u) if 'q let q 2147483648 lt q -2147483648 gt band (q) (most) if)} if) 'fix-div let
@@ -775,7 +774,7 @@ PROGRAM 'code at ('x let
 'results [mach int int int] [mach] effect
 ('want let 'at-v let 'a let (len swap) 'vals edit swap a sub 'n let
  want 0 lt ((drop n) 'more edit n) (want) if 'w let
- (0 (dup w n min lt) ('i let a i plus get must 'v let v at-v i plus set must drop i 1 plus) while drop
+ (0 (dup w n min lt) ('i let a i plus get must 'v let v at-v i plus put i 1 plus) while drop
   at-v w n min plus cut w n sub (dup 0 gt) (swap NIL push swap 1 sub) while drop) 'vals edit) 'results let
 ('v let (len swap v push) 'cells edit swap 'n let n 1 plus "cells" in-bounds n 'cell tag) 'new-cell let               -- [mach val] [mach val]
 ({'cell () '_ ("the machine: not a cell" fail)} case) 'cell-of let
@@ -785,8 +784,8 @@ PROGRAM 'code at ('x let
 ('x let x 'num tag vpush) 'push-num let   ('x let x 'bool tag vpush) 'push-bool let
 ('n let pile (12 (dup 0 ge) ('s let "0123456789abcdef" n s shr 15 band nth push s 4 sub) while drop) build) 'hex4 let   -- [int] [str]
 ('rng-a of 'a let 'rng-b of 'b let a 16 shr a 16 shl 4294967295 band bor b plus 4294967295 band 'a2 let
- (drop a2) 'rng-a edit (drop b a2 plus 4294967295 band) 'rng-b edit a2) 'random let
-('s let (drop s) 'rng-b edit (drop s 48813 16 shl 10682 bor bxor) 'rng-a edit 32 (random drop) repeat) 'seed let
+ (drop a2) 'rng-a edit (drop b a2 plus 4294967295 band) 'rng-b edit a2) 'next-rnd let
+('s let (drop s) 'rng-b edit (drop s 48813 16 shl 10682 bor bxor) 'rng-a edit 32 (next-rnd drop) repeat) 'seed let
 
 -- pico8's tables, as hex text. SIN is sin(x)-4x per 4 steps of a quarter turn, one more at its end, which the
 -- reduction reaches. ATAN is atan per 1/2048 of the tangent. Both have 4 digits a value. FONT is the bios font, a
@@ -1019,15 +1018,15 @@ SCREEN-PAL 16 plus 'TIC-PAL let
  41 54 111 59 93 201 65 166 246 115 239 247 244 244 244 148 176 194 86 108 134 51 60 87] (itob) map 'SWEETIE let
 {'x0 0 'y0 0 'x1 SCR-W 'y1 SCR-H} 'WHOLE let
 ('a let (a get must swap) 'mem edit swap btoi) 'mem-at let                                  -- [mach a] [mach byte]
-('a let 'v let (v itob a set must drop) 'mem edit) 'mem! let                                -- [mach v a] [mach]
+('a let 'v let (v itob a put) 'mem edit) 'mem! let                                -- [mach v a] [mach]
 
 -- NOTE: tic80's words draw with pico8's pixels, rows and columns, under a clip that stays the whole screen. Alternative: words of their own. They would say the same twice. The circle, line and rectangle of the two differ, so each has its own.
 ('y let 'x let 'clip of 'q let x q 'x0 at ge x q 'x1 at lt band y q 'y0 at ge band y q 'y1 at lt band) 'in-clip let   -- [mach x y] [mach int]
 -- [mach x y c] [mach]: a pixel, if the clip holds it
-('c let 'y let 'x let x y in-clip ((c itob y SCR-W mul x plus set must drop) 'px edit) () if) 'dot let
+('c let 'y let 'x let x y in-clip ((c itob y SCR-W mul x plus put) 'px edit) () if) 'dot let
 ('y let 'x let x y in-clip ((y SCR-W mul x plus get must swap) 'px edit swap btoi) (0) if) 'dot-at let   -- [mach x y] [mach c]: 0 outside
 -- [pile from end step byte] [pile end]: every step-th pixel up to the end
-('b let 'step let 'end let (dup end lt) ('i let b i set must drop i step plus) while) 'stripe let
+('b let 'step let 'end let (dup end lt) ('i let b i put i step plus) while) 'stripe let
 -- [mach x0 x1 y c] [mach] and [mach x y0 y1 c] [mach]: the pixels from the first to the last, clipped
 ('c let 'y let 'x1 let 'x0 let 'clip of 'q let
  y q 'y0 at ge y q 'y1 at lt band
@@ -1135,7 +1134,7 @@ SCREEN-PAL 16 plus 'TIC-PAL let
    ty 1 plus) while drop) () if) 'tiles let
 
 -- [mach rows] [mach]: moves the screen up, blank rows below
-(128 min 128 mul 'n let (0 (dup 16384 n sub lt) ('i let i n plus get must 'b let b i set must drop i 1 plus) while 16384 1 0 itob stripe drop) 'px edit) 'scroll let
+(128 min 128 mul 'n let (0 (dup 16384 n sub lt) ('i let i n plus get must 'b let b i put i 1 plus) while 16384 1 0 itob stripe drop) 'px edit) 'scroll let
 -- [mach cell x y c] [mach]: 4x5 pixels of the font
 'glyph [mach int int int int] [mach] effect
 ('c let 'y let 'x let 'cell let
@@ -1266,7 +1265,7 @@ SCREEN-PAL 16 plus 'TIC-PAL let
   'inext (drop "ipairs" table-arg 't let 1 arg as-num 65536 plus 'num tag 'k let t k table-get 'v let v NIL eq (NIL vpush) (k vpush v vpush) if)
   'type (drop 0 arg type-name new-str vpush)
   'tostring (drop 0 arg str-of new-str vpush)
-  'rnd (drop 0 given 'h let 0 arg as-num 'r let h r 0 eq band (0) (random 'a let h (r 4294967295 band) (65536) if 'm let m 0 gt (a m mod) (0) if) if wrap32 push-num)
+  'rnd (drop 0 given 'h let 0 arg as-num 'r let h r 0 eq band (0) (next-rnd 'a let h (r 4294967295 band) (65536) if 'm let m 0 gt (a m mod) (0) if) if wrap32 push-num)
   'srand (drop 0 arg as-num 2147483647 band 's let s 0 eq (57005 16 shl 48879 bor) (s) if seed)
   'time (drop 'tick of 65536 mul 60 div wrap32 push-num)
   'tostr (drop n 0 eq ("") (
@@ -1391,7 +1390,7 @@ SCREEN-PAL 16 plus 'TIC-PAL let
 -- [mach int] [mach cell]: the running function's outer local
 ('i let 'up of i plus 'j let (j get must swap) 'ups edit swap) 'outer let
 ('c let (c get must swap) 'cells edit swap) 'cell-get let                                   -- [mach cell] [mach val]
-('c let 'v let (v c set must drop) 'cells edit) 'cell-set let                               -- [mach val cell] [mach]
+('c let 'v let (v c put) 'cells edit) 'cell-set let                               -- [mach val cell] [mach]
 ('p let (drop p) 'pc edit) 'jump let
 ({'num () '_ ("the machine: not a number" fail)} case) 'raw-num let
 
@@ -1410,7 +1409,7 @@ SCREEN-PAL 16 plus 'TIC-PAL let
   'getl (slot-at val-at vpush)
   'setl (slot-at 's let vpop s val-set)
   'getg ('g let (g get must swap) 'globals edit swap vpush)
-  'setg ('g let vpop 'v let (v g set must drop) 'globals edit)
+  'setg ('g let vpop 'v let (v g put) 'globals edit)
   'getc (slot-at val-at cell-of cell-get vpush)
   'setc (slot-at val-at cell-of 'c let vpop c cell-set)
   'newc (slot-at 's let vpop new-cell s val-set)
@@ -1485,7 +1484,7 @@ SCREEN-PAL 16 plus 'TIC-PAL let
 -- [mach val] [mach]: one frame of a cart, a call of the frame loop's function
 'frame [mach val] [mach] effect
 ('loop let IS-TIC (1) ((UPDATE60 get must swap) 'globals edit swap NIL eq (2) (1) if) if 'd let (drop d) 'dt edit (d plus) 'tick edit
- 'buttons of 'b let (0 (dup 8 lt) ('i let i get must 'h let b i shr 1 band 0 eq (0) (h 1 plus) if i set must drop i 1 plus) while drop) 'held edit
+ 'buttons of 'b let (0 (dup 8 lt) ('i let i get must 'h let b i shr 1 band 0 eq (0) (h 1 plus) if i put i 1 plus) while drop) 'held edit
  (len swap) 'vals edit swap 'f let loop vpush 0 f 0 invoke run) 'frame let
 
 PROGRAM 'slots at 'MAIN let
@@ -1495,7 +1494,7 @@ MAIN 16384 gt ("lua: the main chunk needs more than 16384 local slots" fail) () 
  'px pile 'mem pile 'clip WHOLE 'color 6 'cam-x 0 'cam-y 0 'cur-x 0 'cur-y 0 'tick 0 'dt 0 'buttons 0 'held [0 0 0 0 0 0 0 0]}
  (((TEXT (push) each) 'text edit (ENDS (push) each) 'ends edit (LEXED 'strs at 'slots at (push) each) 'slots edit) 'strs edit
   (MAIN (NIL push) repeat) 'vals edit
-  (ENDS len nip (NIL push) repeat PRIM-0 SELF range (dup 'prim tag swap set must drop) each) 'globals edit
+  (ENDS len nip (NIL push) repeat PRIM-0 SELF range (dup 'prim tag swap put) each) 'globals edit
   (SCR-N zeros (push) each) 'px edit (CART 'mem at (push) each 32 zeros (push) each SWEETIE (push) each) 'mem edit new-palettes
   -- NOTE: The PRNG starts from srand(0), so every run is the same. Alternative: pico8's clock seed. It makes runs differ, and no test can hold them.
   57005 16 shl 48879 bor seed

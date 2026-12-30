@@ -73,7 +73,7 @@
  d 'channels at 2 eq (width) (0) if 'right let
  (file swap nth push) 'byte let  (dup 255 band itob rot swap push swap 8 shr 255 band itob push) 'low-high let
  -- each frame of the chunk, by a body that adds one channel's sample at a byte: [out int] [out]
- ('put let from (dup end lt) ('i let i put apply i right plus put apply i step plus) while drop) 'each-frame let
+ ('does let from (dup end lt) ('i let i does apply i right plus does apply i step plus) while drop) 'each-frame let
  d (drop to) 'at edit
  pile (
    {(width 1 eq) (('i let 0 itob push file i nth btoi 128 bxor itob push) each-frame)

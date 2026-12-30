@@ -134,12 +134,12 @@
 (('v let pile (v ('part let part node-is {'attr (drop) '_ (part xml-write)} case) each-part) build trimmed ok)) 'xd-markup let
 ('name let (name xml-attr {'ok (ok) 'no (drop ": missing @" name cat 'no tag)} case)) 'xd-attr let             -- [str] [decoder]
 ('name let (name xml-attr ok)) 'xd-maybe-attr let                                                  -- [str] [decoder]: 'no when it is missing
-('d let 'name let (name xml-child {'ok (d apply {'ok (ok) 'no ("/" name cat swap cat 'no tag)} case) 'no (drop ": missing <" name cat ">" cat 'no tag)} case)) 'xd-child let   -- [str decoder] [decoder]
+('d let 'name let (name xml-child {'ok (d apply {'ok (ok) 'no ("/" name cat swap "\n" d-steps 'no tag)} case) 'no (drop ": missing <" name cat ">" cat 'no tag)} case)) 'xd-child let   -- [str decoder] [decoder]
 -- [str decoder] [decoder]: 'no when the child is missing. One that is there must still pass its decoder
-('d let 'name let (name xml-child {'ok (d apply {'ok (ok ok) 'no ("/" name cat swap cat 'no tag)} case) 'no (drop none ok)} case)) 'xd-maybe-child let
+('d let 'name let (name xml-child {'ok (d apply {'ok (ok ok) 'no ("/" name cat swap "\n" d-steps 'no tag)} case) 'no (drop none ok)} case)) 'xd-maybe-child let
 -- [str decoder] [decoder]: each child element with a name, up to the first that fails
 ('d let 'name let ('v let
  pile (0 none v ('part let 'why let 'n let part node-is name 'elem tag eq why {'ok (drop 0) 'no (drop 1)} case band (
-   part d apply {'ok (push n inc none) 'no ('w let n "/" name cat "[" cat n int-str cat "]" cat w cat ok)} case) (n why) if) each-part nip swap) build 'items let
+   part d apply {'ok (push n inc none) 'no ('w let n "/" name cat "[" cat n int-str cat "]" cat w "\n" d-steps ok)} case) (n why) if) each-part nip swap) build 'items let
  {'ok ('no tag) 'no (drop items 'ok tag)} case)) 'xd-children let
-('d let xml-parse {'ok ('v let v d apply {'ok (ok) 'no ('why let "/" v xml-tag cat why cat 'no tag)} case) 'no ('no tag)} case) 'xd-run let
+('d let xml-parse {'ok ('v let v d apply {'ok (ok) 'no ('why let "/" v xml-tag cat why "; or " d-steps 'no tag)} case) 'no ('no tag)} case) 'xd-run let

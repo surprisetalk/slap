@@ -1,0 +1,79 @@
+-- chip8.slap: a CHIP-8 machine in a window. 1234 qwer asdf zxcv are its keypad, and a bar above and below shows that it beeps.
+--   /tmp/pile-sdl [game.ch8] < prototype/chip8.slap
+
+-- A machine has 4096 bytes of 'mem, the registers 'v and 'i, the next instruction's place 'pc, the return places in 'calls,
+-- the timers 'dt and 'st, the 16 'keys, and 64 by 32 'pixels row by row
+({'mem pile 4096 (0 itob push) repeat 'v [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] 'i 0 'pc 512 'calls stack 'dt 0 'st 0
+  'keys [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] 'pixels pile 2048 (0 push) repeat 'seed millis}) 'blank let
+('n let n 4095 gt ("chip8: address " n int-str cat " is past the end of memory, 4095" cat fail) () if) 'in-memory let   -- [int] []
+('n let n in-memory (n get must btoi swap) 'mem edit swap) 'peek let                               -- [machine place] [machine int]
+('n let 'b let n in-memory (b itob n put) 'mem edit) 'poke let                           -- [machine int place] [machine]
+('place let 'bytes let place bytes ('b let 'n let b btoi n poke n inc) each drop) 'load-at let     -- [machine str place] [machine]
+('r let 'n let (n r put) 'v edit) 'to-v let                                              -- [machine int register] [machine]
+((2 plus) 'pc edit) 'skip let
+('n let [12 8 4 0] list ('s let "0123456789abcdef" n s shr 15 band nth) map) 'hex let              -- [int] [str]
+
+-- [machine] [machine]: one instruction
+('pc of 'pc let pc peek pc 1 plus swap 8 shl 'high let peek high bor 'op let
+ op 12 shr 'kind let op 8 shr 15 band 'x let op 4 shr 15 band 'y let op 15 band 'n let op 255 band 'nn let op 4095 band 'nnn let
+ 'v of 'v let v x nth 'vx let v y nth 'vy let 'i of 'i let
+ ("chip8: unknown opcode 0x" op hex cat " at address 0x" cat pc hex cat fail) 'unknown let
+ skip
+ {(op 224 eq) (((drop 0) update) 'pixels edit)
+  (op 238 eq) ((pop swap) 'calls edit swap {'ok ('back let (drop back) 'pc edit) 'no (drop "chip8: 00EE with an empty call stack" fail)} case)
+  (kind 1 eq) ((drop nnn) 'pc edit)
+  (kind 2 eq) ((len 16 lt () ("chip8: 2NNN with a full call stack, 16 calls deep" fail) if pc 2 plus push) 'calls edit (drop nnn) 'pc edit)
+  (kind 3 eq) (vx nn eq (skip) () if)
+  (kind 4 eq) (vx nn neq (skip) () if)
+  (kind 5 eq n 0 eq band) (vx vy eq (skip) () if)
+  (kind 6 eq) (nn x to-v)
+  (kind 7 eq) (vx nn plus 255 band x to-v)
+  -- the result, then what VF says of it
+  (kind 8 eq) ({(n 0 eq) (vy v 15 nth x 15 eq (drop vy) () if) (n 1 eq) (vx vy bor 0) (n 2 eq) (vx vy band 0) (n 3 eq) (vx vy bxor 0)
+    (n 4 eq) (vx vy plus 255 band vx vy plus 255 gt) (n 5 eq) (vx vy sub 255 band vx vy ge) (n 6 eq) (vy 1 shr vy 1 band)
+    (n 7 eq) (vy vx sub 255 band vy vx ge) (n 14 eq) (vy 1 shl 255 band vy 7 shr) (unknown)} if 'flag let x to-v flag 15 to-v)
+  (kind 9 eq n 0 eq band) (vx vy neq (skip) () if)
+  (kind 10 eq) ((drop nnn) 'i edit)
+  (kind 11 eq) ((drop v 0 nth nnn plus) 'pc edit)
+  (kind 12 eq) ('seed of 256 random 'r let 'seed1 let (drop seed1) 'seed edit r nn band x to-v)
+  -- n rows of 8 pixels from 'i on. Each lit one flips a pixel, and VF says that one went out
+  (kind 13 eq) (vx 64 mod 'left let vy 32 mod 'top let 0 15 to-v
+    0 (dup n lt) ('row let i row plus peek 'bits let 0 (dup 8 lt) ('bit let left bit plus 'px let top row plus 'py let
+      bits 7 bit sub shr 1 band px 64 lt band py 32 lt band (py 64 mul px plus 'k let
+        (k get must 'was let 1 was sub k put was swap) 'pixels edit swap (1 15 to-v) () if) () if bit inc) while drop row inc) while drop)
+  (kind 14 eq nn 158 eq band) ('keys of vx 15 band nth 1 eq (skip) () if)
+  (kind 14 eq nn 161 eq band) ('keys of vx 15 band nth 1 eq () (skip) if)
+  (kind 15 eq) ({
+    (nn 7 eq) ('dt of x to-v)
+    -- without a key it runs again
+    (nn 10 eq) ('keys of list [1] list find {'ok (x to-v) 'no (drop (drop pc) 'pc edit)} case)
+    (nn 21 eq) ((drop vx) 'dt edit)
+    (nn 24 eq) ((drop vx) 'st edit)
+    (nn 30 eq) ((drop i vx plus 65535 band) 'i edit)
+    (nn 41 eq) ((drop 80 vx 15 band 5 mul plus) 'i edit)
+    (nn 51 eq) (vx 100 div i poke vx 10 div 10 mod i 1 plus poke vx 10 mod i 2 plus poke)
+    (nn 85 eq) (0 (dup x le) ('k let v k nth i k plus poke k inc) while drop (drop i x plus inc) 'i edit)
+    (nn 101 eq) (0 (dup x le) ('k let i k plus peek k to-v k inc) while drop (drop i x plus inc) 'i edit)
+    (unknown)} if)
+  (unknown)} if) 'cycle let
+((dec 0 max) 'dt edit (dec 0 max) 'st edit) 'count-down let                                        -- [machine] [machine]
+
+-- 16 characters of 5 rows, at 80
+[240 144 144 144 240  32 96 32 32 112  240 16 240 128 240  240 16 240 16 240  144 144 240 16 16  240 128 240 16 240  240 128 240 144 240  240 16 32 64 64
+ 240 144 240 144 240  240 144 240 16 240  240 144 240 144 144  224 144 224 144 224  240 128 128 128 240  224 144 144 144 224  240 128 240 128 240  240 128 240 128 128] list (itob) map 'FONT let
+-- a game that waits for a key, and draws it in the middle: FX0A 00E0 FX29 6128 620E D125 1200
+[240 10 0 224 240 41 97 28 98 14 209 37 18 0] list (itob) map 'DEMO let
+[1 2 3 12 4 5 6 13 7 8 9 14 10 0 11 15] 'PAD let                                                   -- the key of the pad for each of 1234qwerasdfzxcv
+('down let 'key let (0 16 range ('k let "1234qwerasdfzxcv" k nth btoi key eq (down PAD k nth put) () if) each) 'keys edit) 'press let   -- [machine key int] [machine]
+
+-- [state] [state]: the largest centred fit of the pixels in the window
+('w of 'w let 'h of 'h let w 32 mul h 64 mul le (w w 2 div) (h 2 mul h) if 'high let 'wide let w wide sub 2 div 'left let h high sub 2 div 'top let 0 clear
+ ((0 (dup 2048 lt) ('k let k get must (k 64 mod 'x let k 64 div 'y let ('n let left n wide mul 64 div plus) 'across let ('n let top n high mul 32 div plus) 'down let
+   x across y down x inc across x across sub y inc down y down sub 3 fill-rect) () if k inc) while drop) 'pixels edit
+  'st of 0 gt (high 79 plus 80 div 'bar let left top wide bar 2 fill-rect left top high plus bar sub wide bar 2 fill-rect) () if) 'chip edit) 'draw let
+({'resize ('size let (drop size 'w at) 'w edit (drop size 'h at) 'h edit)
+ 'keydown ('key let (key 1 press) 'chip edit) 'keyup ('key let (key 0 press) 'chip edit)
+ 'tick (drop (count-down 10 (cycle) repeat) 'chip edit draw)
+ '_ ()} case) 'react let
+
+{'w 0 'h 0 'chip blank FONT 80 load-at args 0 get nip {'ok (read {'ok () 'no (fail)} case) 'no (drop DEMO)} case 512 load-at} ((react) events) build drop

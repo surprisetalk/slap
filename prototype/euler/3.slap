@@ -1,0 +1,6 @@
+-- Project Euler #3: Largest Prime Factor
+-- Largest prime factor of 600851475143.
+-- Answer: 6857
+
+-- n d: each factor d is divided out of n, so what is left at the end is the largest
+600851475143 2 (over over dup mul ge) ('d let 'n let n d mod 0 eq (n d div d) (n d inc) if) while drop print

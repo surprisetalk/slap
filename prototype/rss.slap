@@ -29,8 +29,8 @@
  e "description" xd-markup rss-field apply ('description let
  e items-in apply ('items let
  {'kind {} 'rss tag 'title title 'link link rss-filled 'description description 'items items} ok) then) then) then) then)) 'rss-channel-in let
--- an Atom element's link: the first one that has a href, and a rel of "alternate" or none. The others are other things
-("link" ('v let v "rel" xml-attr {'ok ("alternate" eq) 'no (drop 1)} case (v "href" xml-attr {'ok (trimmed rss-filled) 'no (drop none)} case) (none) if ok) xd-children
+-- an Atom element's link: the first one that has a href, and a rel of "alternate", "" or none. The others are other things
+("link" ('v let v "rel" xml-attr {'ok ('r let r "" eq r "alternate" eq bor) 'no (drop 1)} case (v "href" xml-attr {'ok (trimmed rss-filled) 'no (drop none)} case) (none) if ok) xd-children
  ('links let none links ('next let {'ok (ok) 'no (drop next)} case) each) d-map) 'atom-link-in let
 (('e let
  e "title" xd-markup rss-field apply ('title let

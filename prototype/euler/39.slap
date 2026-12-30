@@ -1,0 +1,7 @@
+-- Project Euler #39: Integer Right Triangles
+-- For p <= 1000, which p has most right triangle solutions a+b+c=p?
+-- Answer: 840
+
+-- c = p - a - b and a^2 + b^2 = c^2 give b = p (p - 2a) / 2 (p - a). Each triangle counts twice, with a and b swapped too
+('p let 0 1 p 2 div range ('a let p p 2 a mul sub mul 2 p a sub mul mod 0 eq plus) each) 'triangles let
+0 0 1 1001 range ('p let 'best let 'most let p triangles 'n let n most gt (n p) (most best) if) each nip print

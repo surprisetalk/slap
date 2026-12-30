@@ -1008,6 +1008,8 @@ static char open_[LANES], *ends[LANES]; /* whether a pile is open there, and whe
 static int lane_of(I p) { char *a = (char *)p; return a < lanes || a >= lanes + LANES * (LANE_BYTES + (1 << 20)) ? -1 : (int)((size_t)(a - lanes) / (LANE_BYTES + (1 << 20))); }
 static void reads(I p, I bytes) { int l = lane_of(p); if (l >= 0 && bytes && !open_[l] && (char *)p + bytes > top_[l]) die(0, "this reads memory that was given back: a bug in the prototype"); }
 static void writes(I p) { int l = lane_of(p); if (l >= 0 && (char *)p < ends[l]) die(0, "this changes a finished list: a bug in the prototype"); }
+/* headless with SHOTS set, a hash of the canvas after each tick */
+static void shot(void) { if (!frame_ || !getenv("SHOTS")) return; U h = 14695981039346656037u; for (size_t i = 0, n = (size_t)canvas_w * (size_t)canvas_h; i < n; i++) h = (h ^ canvas[i]) * 1099511628211u; printf("shot %016llx\n", (unsigned long long)h); }
 #else
 #define TEST(x)
 #endif
@@ -1124,7 +1126,7 @@ OPS(X)
     Z_MILLIS: { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); F(1) = (I)t.tv_sec * 1000 + t.tv_nsec / 1000000; pc += 2; NEXT; }
     Z_DATETIME: { at_pc = pc; time_t t = time(NULL); struct tm d; if (t == (time_t)-1 || !localtime_r(&t, &d)) die(0, "datetime: the system clock cannot be read"); I v[9] = { (I)d.tm_year + 1900, d.tm_mon, d.tm_mday, d.tm_hour, d.tm_min, d.tm_sec, d.tm_wday, d.tm_yday, d.tm_isdst > 0 };
         Field f[256]; int n = fields(pc[2], f); for (int i = 0; i < n; i++) for (int k = 0; k < 9; k++) if (!strcmp(syms[f[i].s], date_names[k])) (&F(1))[f[i].o] = v[k]; pc += 3; NEXT; }
-    Z_EVENT: { at_pc = pc; I *d = &F(2); Event v = next_event(); if (v.k < 0) d[0] = nos; else { d[0] = oks; d[1] = sym(event_names[v.k]);
+    Z_EVENT: { at_pc = pc; I *d = &F(2); TEST(shot();) Event v = next_event(); if (v.k < 0) d[0] = nos; else { d[0] = oks; d[1] = sym(event_names[v.k]);
         if (v.k == 3) { d[2] = (I)bytes_to(pc[1], L, v.text, strlen(v.text)); d[3] = (I)strlen(v.text); } else if (v.k < 3) d[2] = v.a; else { d[2] = v.k == 7 ? v.b : v.a; d[3] = v.k == 7 ? v.a : v.b; } } /* {'h 'w} and {'x 'y} */ pc += 3; NEXT; }
     /* a word that takes a socket leaves it there, and its answer above it */
     Z_TCP: { at_pc = pc; I *d = &F(2); int p = pc[3]; const char *why = NULL; char *to = L[pc[1]]; size_t n = 0; if (p == P_CLOSE) { if (sock_close((int)*d)) die(0, "tcp-close: socket %lld: %s", (long long)*d, strerror(errno)); pc += 4; NEXT; }
@@ -1164,9 +1166,9 @@ static const char *PRELUDE =
     "('xs let pile (xs len nip (dup 0 gt) (dec 'i let xs i get must nip push i) while drop) build) 'reverse let\n"
     "('n let n 0 eq (\"0\") (pile (n 0 gt (0 n sub) (n) if (dup 0 lt) ('a let 10 a 10 mod sub 10 mod 'd let d 48 plus itob push a d plus 10 div) while drop n 0 lt (45 itob push) () if) build reverse) if) 'int-str let\n"
     "(() (\"assertion failed: expected a nonzero int, got 0\" fail) if) 'assert let\n"
-    /* the element at a place, for a place that the program knows is there: get is for the others */
-    "'no-place [int int] [] effect ('n let 'i let \"nth: there is no element \" i int-str cat \" in a list of \" cat n int-str cat fail) 'no-place let\n"
-    "('i let i get {'ok () 'no (drop len i swap no-place \"\" fail)} case nip) 'nth let\n"
+    /* the element at a place, for a place that the program knows is there: get and set are for the others */
+    "'no-place [int int] [] effect ('n let 'i let \"there is no element \" i int-str cat \" in a list of \" cat n int-str cat fail) 'no-place let\n"
+    "('i let i get {'ok () 'no (drop len i swap no-place \"\" fail)} case nip) 'nth let  ('i let i set {'ok (drop) 'no (drop len i swap no-place \"\" fail)} case) 'put let\n"
     /* at most n elements, as many as there are */
     "(swap len rot min 0 swap slice) 'take-n let  (swap len rot over min swap slice) 'drop-n let\n"
     "('p let p len nip take-n p eq) 'starts-with let  ('p let len p len nip sub 0 max drop-n p eq) 'ends-with let\n"
@@ -1183,10 +1185,20 @@ static const char *PRELUDE =
     "('before let 'xs let xs len nip 'n let pile (xs (push) each xs (push) each 0 1 (dup n lt) ('w let 'from let n from sub 'to let\n"
     "  0 (dup n lt) ('lo let lo w plus n min 'mid let mid w plus n min 'hi let lo mid lo (dup hi lt) ('k let 'j let 'i let\n"
     "    {(i mid ge) (0) (j hi ge) (1) (from i plus get must 'a let from j plus get must 'b let b a before apply not)} if 'left let\n"
-    "    from left (i) (j) if plus get must 'v let v to k plus set must drop left (i inc j) (i j inc) if k inc) while drop drop drop hi) while drop\n"
+    "    from left (i) (j) if plus get must 'v let v to k plus put left (i inc j) (i j inc) if k inc) while drop drop drop hi) while drop\n"
     "  to w 2 mul) while drop swap) build 'both let 'from let both from dup n plus slice) 'sort let\n"
     "('b let 'a let pile (a (dup b lt) ('i let i push i inc) while drop) build) 'range let\n"
     "('f let (dup 0 gt) (dec (f apply) dip) while drop) 'repeat let\n"
+    "(dup 0 lt (neg) () if) 'abs let  ('x let 0 x lt x 0 lt sub) 'sign let  ('hi let 'lo let lo max hi min) 'clamp let\n"
+    "(len (pop must drop) repeat) 'empty let\n"
+    /* C's division, which rounds toward 0 on both sides of it; div rounds down */
+    "('b let 'a let a 0 lt (a neg b div neg) (a b div) if) 'quot let\n"
+    /* each element of a pile, a stack or slots, changed in place */
+    "('f let len 'n let 0 (dup n lt) ('i let i get must f apply i put i inc) while drop) 'update let\n"
+    /* splitmix64 (Steele, Lea & Flood 2014): a seed and n give the next seed and a number from 0 to n - 1. Not for secrets.
+       NOTE: The seed is a value of the program. Alternative: a primitive that hides it. A run could then not be repeated. */
+    "('n let -7046029254386353131 plus dup dup 30 shr 17179869183 band bxor -4658895280553007687 mul dup 27 shr 137438953471 band bxor\n"
+    " -7723592293110705685 mul dup 31 shr 8589934591 band bxor 1 shr 9223372036854775807 band n mod) 'random let\n"
     "(0 swap (plus) each) 'sum let  (\"/dev/stdout\" swap write must drop) 'out let  (out \"\\n\" out) 'say let\n";
 static char *slurp(FILE *f) { size_t n = 0, c = 65536; char *b = malloc(c); size_t r; while ((r = fread(b + n, 1, c - n - 1, f)) > 0) { n += r; if (c - n < 2) b = realloc(b, c *= 2); } b[n] = 0; if (memchr(b, 0, n)) err("the program holds a NUL byte"); return b; }
 static void loops(IR *r, void *p) { (void)p; if ((r->k != IR_WHILE && r->k != IR_EACH) || !r->line || !(touched(&r->x) | touched(&r->y))) return; int t = holds_top(r->k == IR_WHILE ? r->t : r->a, r->nres); const char *w = r->k == IR_WHILE ? "while" : "each";

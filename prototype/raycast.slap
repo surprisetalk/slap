@@ -1,0 +1,65 @@
+-- raycast.slap: a walk through a walled map in 3D. W and S or up and down walk, A and D step sideways, left and right turn.
+--   /tmp/pile-sdl < prototype/raycast.slap
+"################
+#..............#
+#..............#
+#...##.........#
+#...##.........#
+#..............#
+#.........#....#
+#.........#....#
+#.........#....#
+#..............#
+#..............#
+#....######....#
+#..............#
+#..............#
+#..............#
+################
+" 'MAP let
+17 'ROW let                                                 -- a row's bytes, with its line end
+
+3.14159265358979323846 'PI let PI 2.0 fmul 'TAU let PI 3.0 fdiv 'VIEW let                          -- how wide the player sees, 60 degrees
+1000000.0 'FAR let                                          -- as good as never
+-- NOTE: Bhaskara's formula, off by less than 0.002. Alternative: C's sin as a primitive. No other program needs it.
+('t let t TAU fdiv ffloor TAU fmul 't0 let t t0 fsub 'u let PI u flt 'low let low (u PI fsub) (u) if 'v let v PI v fsub fmul 'q let
+ 16.0 q fmul 5.0 PI PI fmul fmul 4.0 q fmul fsub fdiv low (0.0 swap fsub) () if) 'sine let         -- [float] [float]
+(PI 2.0 fdiv fplus sine) 'cosine let
+(dup 0.0 flt (0.0 swap fsub) () if) 'fabs let
+('y let 'x let MAP y ROW mul x plus nth btoi 35 eq) 'wall? let                                     -- [int int] [bool]: the map has a wall all around
+
+-- [x y angle] [float]: how far a ray goes from there to a wall, or 0 from inside one. It steps from one edge between two cells
+-- to the next, so it is exact, and takes a step for each cell. 'to-x is how far along the ray its next edge across x lies, and
+-- 'per-x how far it goes from one such edge to the next
+('angle let 'y let 'x let angle cosine 'dx let angle sine 'dy let x ffloor ftoi 'col0 let y ffloor ftoi 'row0 let
+ ('d let d fabs 0.0000001 flt (FAR) (1.0 d fabs fdiv) if) 'per let dx per 'per-x let dy per 'per-y let
+ dx 0.0 flt 'west let dy 0.0 flt 'north let
+ col0 row0 wall? (0.0) (
+  col0 row0 west (x col0 itof fsub) (col0 inc itof x fsub) if per-x fmul north (y row0 itof fsub) (row0 inc itof y fsub) if per-y fmul 0.0
+  (drop 'to-y let 'to-x let 'row let 'col let
+   to-x to-y flt (col west (dec) (inc) if row to-x per-x fplus to-y to-x) (col row north (dec) (inc) if to-x to-y per-y fplus to-y) if
+   'gone let 'next-y let 'next-x let 'r let 'c let c r next-x next-y gone c r wall? not) () while
+  'gone let drop drop drop drop gone) if) 'cast let
+
+-- [state] [state]: the player turns and walks, but not into a wall. 'keys has a 1 for each key that is down
+('keys of 'keys let ('b let 'a let keys a nth keys b nth sub itof) 'less let
+ 'x of 'x let 'y of 'y let 'angle of 5 4 less 0.06 fmul fplus 'angle let 0 1 less 0.08 fmul 'ahead let 3 2 less 0.08 fmul 'aside let
+ angle PI 2.0 fdiv fplus 'right let
+ x angle cosine ahead fmul fplus right cosine aside fmul fplus 'x1 let y angle sine ahead fmul fplus right sine aside fmul fplus 'y1 let
+ (drop angle) 'angle edit x1 ftoi y1 ftoi wall? () ((drop x1) 'x edit (drop y1) 'y edit) if) 'walk let
+-- [state] [state]: a wall slice for each strip of pixels, at most 640 of them. The distance is the one straight ahead: along
+-- the ray, a flat wall would bulge
+('w of 'w let 'h of 'h let 'x of 'x let 'y of 'y let 'angle of 'angle let w 639 plus 640 div 1 max 'K let
+ 0 clear 0 h 2 div w h h 2 div sub 1 fill-rect
+ 0 (dup K mul w lt) ('i let i K mul K 2 div plus itof w itof fdiv 0.5 fsub VIEW fmul 'off let
+  x y angle off fplus cast off cosine fmul 'far let far 0.05 flt (0.05) (far) if 'd let h itof d fdiv ftoi h min 'tall let
+  i K mul h tall sub 2 div K tall {(d 3.0 flt) (3) (d 6.0 flt) (2) (1)} if fill-rect i inc) while drop) 'draw let
+
+-- up, down, left and right are 1073741906, 1073741905, 1073741904 and 1073741903
+[{'key 119 'at 0} {'key 1073741906 'at 0} {'key 115 'at 1} {'key 1073741905 'at 1} {'key 97 'at 2} {'key 100 'at 3}
+ {'key 1073741904 'at 4} {'key 1073741903 'at 5}] 'KEYS let
+('down let 'key let (KEYS ('k let k 'key at key eq (down k 'at at put) () if) each) 'keys edit) 'press let   -- [state key int] [state]
+({'resize ('size let (drop size 'w at) 'w edit (drop size 'h at) 'h edit) 'keydown (1 press) 'keyup (0 press) 'tick (drop walk draw) '_ ()} case) 'react let
+
+-- each run starts in another direction
+{'w 0 'h 0 'x 3.5 'y 3.5 'angle millis 1000000 random nip itof 1000000.0 fdiv TAU fmul 'keys [0 0 0 0 0 0]} (react) events drop

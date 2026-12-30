@@ -28,11 +28,13 @@ four-px tga-decode must 'four let four 'width at 2 eq assert four 'height at 2 e
 ('v let 'i let four-px i take-n v itob pile (swap push) build cat four-px i inc drop-n cat tga-decode why) 'with-byte let
 four-px 17 take-n tga-decode why "tga: shorter than the 18-byte header" eq assert
 2 10 with-byte "tga: only uncompressed true-colour (type 2) is supported" eq assert  1 1 with-byte "tga: only uncompressed true-colour (type 2) is supported" eq assert
-17 32 with-byte "tga: byte 17 puts the first pixel at a corner other than the bottom left" eq assert
+17 16 with-byte "tga: byte 17 puts the first pixel at a corner other than the bottom left" eq assert  17 32 with-byte "tga: byte 17 puts the first pixel at a corner other than the bottom left" eq assert
 16 16 with-byte "tga: pixel depth must be 24 or 32" eq assert  12 3 with-byte "tga: pixel data is shorter than width x height x depth" eq assert
 
-[2 65 66 67] bytes ulz-decode must "ABC" eq assert  [2 65 66 67 128 2] bytes ulz-decode must "ABCABCA" eq assert  "" ulz-decode must "" eq assert
+[2 65 66 67] bytes ulz-decode must "ABC" eq assert  [2 65 66 67 128 2] bytes ulz-decode must "ABCABCA" eq assert  [2 65 66 67 128 2 0 90] bytes ulz-decode must "ABCABCAZ" eq assert  "" ulz-decode must "" eq assert
 [0 65 193 0 0] bytes ulz-decode must pile (261 (65 itob push) repeat) build eq assert                                                                 -- a long copy, from the byte that it has just written
+[0 65 191 0] bytes ulz-decode must pile (68 (65 itob push) repeat) build eq assert
+pile (127 itob push 128 (66 itob push) repeat) build ulz-decode must pile (128 (66 itob push) repeat) build eq assert
 [5 65] bytes ulz-decode why "ulz: a literal run goes past the end" eq assert  [128] bytes ulz-decode why "ulz: a copy is missing its offset" eq assert
 [192 1] bytes ulz-decode why "ulz: a copy is missing its offset" eq assert  [0 65 128 5] bytes ulz-decode why "ulz: a copy reaches back before the start" eq assert
 "formats-selftest-ok" print

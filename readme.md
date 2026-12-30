@@ -994,7 +994,7 @@ pile (7 push 0 ref must 'r let 8 push 9 r store) build print                   -
 - `print` shows a text as text when each byte is printable ASCII, and as a list of numbers otherwise, so a stranger's text can't forge a line of a log. `out` writes the bytes as they are, and `say` adds a newline.
 - `byte` is a type of its own, packed in a list, a pile or a stack, and `str` is a list of them. `itob` and `btoi` convert. Every other value is 8-byte words.
 - `float-bits` gives a float's 64 bits as an int, and `bits-float` the float of such bits. `prototype/lua.slap` rounds to float32 with them.
-- `float-str` gives the shortest text that reads back as the same float, always with a point, as `print` does. `str-float` reads a decimal number exactly, and gives `'no` for any other text and for a number outside a float's range. `NOTE:` Both are C's. Alternative: slap over `fexp` and `flog`. It is off in the last digits.
+- `float-str` gives the shortest text of 15 to 17 digits that reads back as the same float, always with a point, as `print` does. `str-float` reads a decimal number exactly, and gives `'no` for any other text and for a number outside a float's range. `NOTE:` Both are C's. Alternative: slap over `fexp` and `flog`. It is off in the last digits.
 - `fsqrt`, `fexp`, `flog` and `fatan2` are C's. `ffloor` and `fround` are slap, and give what C's `floor` and `round` give, down to the sign of a 0.
 - `NOTE:` An `edit` leaves its record in place when its body uses only the field, and `xs (push) each` is one block copy. Alternative: move the record each time. The state of a large program is one record, so each read of a field then costs the whole record.
 - `'x of` puts a copy of the field `'x` on top of the record, short for `(dup) 'x edit swap`.
@@ -1010,8 +1010,11 @@ The words that find, cut and sort are written in slap, over any list, so a text 
 
 - `take-n`, `drop-n` and `split` give slices, so they copy no element. `take-n` takes as many as there are.
 - `find` gives an optional, so a program that forgets the missing case does not compile. `has`, `starts-with` and `ends-with` give 1 or 0.
-- `i nth` stops the program when there is no element `i`. `i get` gives an optional.
+- `i nth` stops the program when there is no element `i`, and `i get` gives an optional. `v i put` and `v i set` are the same pair for writing.
 - `sort` takes the order as a body, and equal elements keep their places. `each` with a value under the list is a fold.
+- `(inc) update` changes each element of a pile, a stack or slots in place, and `empty` pops all of a stack.
+- `-7 2 quot` is -3, C's division, where `div` gives -4. `x lo hi clamp`, `abs` and `sign` are words of the prelude too.
+- `seed 6 random` gives the next seed and a number from 0 to 5. `NOTE:` The seed is a value that the program keeps, `(6 random swap) 'seed edit`, and starts from `millis`. Alternative: a primitive that hides it. A run could then not be repeated in a test. It is no source of secrets.
 - `prototype/utils` ports `cat`, `wc`, `head`, `grep`, `uniq` and `sort`: `cat prototype/strings.slap prototype/utils/sort.slap | /tmp/pile words.txt`. They pass the same checks, `tests/run_utils.py`.
 - `NOTE:` A dict is a file of slap over piles, `prototype/dict.slap`, and no word of the language. The key/value server and Lua each hold their own, since one deletes and one keeps an order. Alternative: one dict in the prelude. It would carry both, and every program would compile it.
 
@@ -1024,6 +1027,9 @@ A window is a stream of events. Build it with `cc -O3 -DSLAP_SDL -o /tmp/pile-sd
 - `event` gives the next event as `'ok`, or `'no` once the window is closed, as `pop` does at the end of a stack. The events are `tick`, `keydown`, `keyup`, `text`, `mousedown`, `mouseup`, `mousemove` (`{'x int 'y int}`) and `resize` (`{'w int 'h int}`), which comes first. `(body) events` runs the body on each. The program's state stays in place below the event.
 - `NOTE:` With no event waiting, `event` shows the canvas, waits for the next frame and gives `tick`. Alternative: `on` and `show`, as in `slap.c`. They take over the loop, and the render body then gets a copy of the state and can't change it.
 - `x y w h colour fill-rect` is the one word that draws. `pixel` and `clear` are words over it.
+- A program with a window is one file: its words, then `(... case) 'react let`, then the state and `(react) events`. The old ones were two, since the terminal build refuses a drawing word. Here `--headless` runs any of them. `prototype/test.py` runs each without a window, sends it keys, clicks and sizes, and compares a hash of all it drew.
+- `gradient`, `ant`, `life`, `dots`, `snake`, `fish`, `flock`, `maze`, `raycast` and `chip8` run alone: `/tmp/pile-sdl < prototype/snake.slap`. `fonts` and `scratch` need `prototype/ui.slap` before them, which measures, wraps and draws text in the fonts of `fonts/`.
+- Each draws the same pixels as the old one, but for the raycaster, whose exact distances move the edge of a wall by a pixel now and then.
 
 A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a container refuses it, and a program that could end with one open is refused too:
 
@@ -1079,6 +1085,8 @@ A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a con
 
 - A JSON value is a list of nodes in reading order, each with the number of nodes that it spans. So a part of a document is a slice, and a decoder copies nothing. `NOTE:` Alternative: a type that contains itself behind `list`. A part is then as cheap, but the reader needs an open pile for each level of nesting.
 - A decoder that takes decoders is a word that takes bodies and gives one. The checker resolves them all before the program runs, so nothing is made at run time. It also means that no `if` can pick a decoder: `d-and-then` takes a check that gives `'ok` or `'no`, `d-or` takes two decoders where `jd-one-of` took a list, and `jd-maybe` is a field that may be missing.
+- A decoder that is built and then named works in one place only, since its types are settled there: write `("a" jd-int jd-field) 'a-of let`, a body that builds it at each use.
+- An int may have all 64 bits, and a number past them is refused. The old library stopped at 18 digits.
 - `je-int`, `je-str`, `je-list`, `je-obj` and the others make JSON values, the same as those that are read, and `json-render` writes one.
 
 `prototype/cbor.slap` reads and writes CBOR as the same kind of value, with `'bytes` as one kind more. All decoders and makers of `json.slap` work on it, so it holds only a reader, a writer and two words for bytes: `cat prototype/nodes.slap prototype/json.slap prototype/cbor.slap prototype/cbor-run.slap | /tmp/pile` runs the RFC's own examples. The old library had a second copy of each decoder.
@@ -1134,7 +1142,7 @@ A connected socket times out: `tcp-recv` after 30 s with no data (`SO_RCVTIMEO`,
 ## TODO
 
 - TODO: You run every program of this repo on `prototype/pile.c`, and `slap.c` is gone.
-  1. Add `calendar`, `play`, `queued`, `random` and `fpow` as a ported program needs each. `render-midi` comes over from `slap.c`.
-  2. Port the rest of `examples/lib`, then the other examples and `examples/euler`, each with its tests.
+  1. Add `calendar`, `play` and `queued` as a ported program needs each. `render-midi` comes over from `slap.c`.
+  2. Port the rest of `examples/lib`, then the other examples, each with its tests.
   3. Bring over the shell, `--check`, `--profile` and the wasm build. For wasm, `event` returns from the interpreter loop and the next frame goes on from there.
   4. Point `tests/run_uxn_refs.py` at the port, move `tests/errors.slap` and `tests/expect.slap`, then delete `slap.c` and rename `prototype/pile.c`.

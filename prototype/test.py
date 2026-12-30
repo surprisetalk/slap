@@ -449,9 +449,9 @@ NODE="'node [{'key int 'next {'ok node ref 'no {}} either}] type 'new [node pile
 GENERIC="""('cap let {'cap cap 'xs pile} 'array tag) 'array let
 { 'pile (push) 'stack (push) 'slots (push)
   'array ('v let 'cap of 'c let (len c lt (v push) ("array: full" fail) if) 'xs edit 'array tag)
-} ['a 't kind 'a] ['a 't kind] generic 'put let """
+} ['a 't kind 'a] ['a 't kind] generic 'lay let """
 C=[ # (program, text the refusal must hold)
-("[1 2] 5 nth print", "nth: there is no element 5 in a list of 2"), ("[1 2] list -1 nth print", "there is no element -1"),
+("[1 2] 5 nth print", "there is no element 5 in a list of 2"), ("[1 2] list -1 nth print", "there is no element -1"),
 ('"abc" "" split print', "split: expected a separator of at least 1 element"),
 ("pile 'p let","one owner"),("pile dup","one owner"),("pile drop","one owner"),("pile 1 push","still open"),
 ("pile (drop pile) build","still open"),("(pile) 'mk let mk (1 push) build print",None),
@@ -495,13 +495,13 @@ C=[ # (program, text the refusal must hold)
 ("'f [int stack] [int stack] effect (pop must drop) 'f let pile (1 push f) build","Use a stack"),("'f [int pile int stack] [int stack int pile] effect (swap) 'f let","stands for a"),
 ("5 'pile tag","built-in container"),
 # a list never changes, so what is viewed is never changed
-("pile (3 push view 'r let 9 0 set must drop r print) build","viewed as a list and changed"),("pile (3 add 'r let view print 9 r store) build","viewed as a list and changed"),
+("pile (3 push view 'r let 9 0 put r print) build","viewed as a list and changed"),("pile (3 add 'r let view print 9 r store) build","viewed as a list and changed"),
 ("'f [int pile] [int pile] effect (view print) 'f let 'g [int pile] [int pile] effect (f) 'g let pile (1 push g 9 0 set drop) build","viewed as a list and changed"),
 # a ref belongs to one pile, and store changes only a pile that is open and that this word has
 ("pile (1 push) build 'a let pile (5 a 0 ref must nip store) build","finished list"),("pile (1 add swap) build drop 9 swap store","finished list"),("[1] list 0 ref must 9 swap store","finished list"),
 ("pile (1 add 'r let pile (2 add 'q let 1 (r) (q) if drop) build drop) build","keep refs into two piles apart"),
-("'put [int pile int ref] [int pile] effect (9 swap store) 'put let pile (1 add 'r let pile (2 push r put) build drop) build","keep refs into two piles apart"),
-("'put [int pile int ref] [int pile] effect (9 swap store) 'put let [1] list 0 ref must 'r let pile (2 push r put) build","finished list"),
+("'lay [int pile int ref] [int pile] effect (9 swap store) 'lay let pile (1 add 'r let pile (2 push r lay) build drop) build","keep refs into two piles apart"),
+("'lay [int pile int ref] [int pile] effect (9 swap store) 'lay let [1] list 0 ref must 'r let pile (2 push r lay) build","finished list"),
 ("'f [int ref] [] effect (9 swap store) 'f let","doesn't take the pile"),("'f [int pile int pile int ref] [int pile int pile] effect (9 swap store) 'f let","takes two piles of int"),
 (NODE+"pile (1 new 'a let pile (5 new 'b let b load (drop a ok) 'next edit b store) build drop) build","keep refs into two piles apart"),
 (NODE+"pile (1 new drop) build 0 ref must nip 'o let pile (5 new 'b let b load (drop o ok) 'next edit b store) build","in 'next: in 'ok: a finished list never changes"),
@@ -510,7 +510,7 @@ C=[ # (program, text the refusal must hold)
 ("pile (1 push view 'v let 0 ref must stack swap push 0 (dup 2 lt) (inc 'i let pop must 'r let 9 r store r push i) while drop () build drop v print) build","viewed as a list and changed"),
 ("stack 0 (dup 3 lt) (inc 'i let pop {'ok (100 swap store) 'no (drop)} case pile (i push 0 ref must 'r let swap r push swap) build print i) while drop () build drop","A later turn may meet this"),
 ("stack 0 (dup 3 lt) (inc 'i let pop 'old let pile (i add 'r let old {'ok ('q let q r eq drop 100 q store) 'no (drop)} case swap r push swap) build print i) while drop () build drop","A later turn may meet this"),
-("'put [int pile int ref int] [int pile] effect (swap store) 'put let stack 0 (dup 3 lt) (inc 'i let pop 'old let pile (i add 'r let old {'ok (100 put) 'no (drop)} case swap r push swap) build print i) while drop () build drop","stands in one place with a ref into a finished list"),
+("'lay [int pile int ref int] [int pile] effect (swap store) 'lay let stack 0 (dup 3 lt) (inc 'i let pop 'old let pile (i add 'r let old {'ok (100 lay) 'no (drop)} case swap r push swap) build print i) while drop () build drop","stands in one place with a ref into a finished list"),
 (NODE+"none [1 2 3] ('i let 'old let pile (i new 'r let old {'ok ('q let q load (drop none) 'next edit q store) 'no (drop)} case r ok swap) build drop) each drop","in 'ok: a finished list never changes"),
 # a body that uses a generic word can't finish a pile it was given, and a kind must be known
 (IDS+"pile (1 push id () build pile (2 push) build swap) build","made in the same"),(IDS+"pile 1 push pile 2 push swap 0 (id () build) (id) if swap () build print pile (7 push 8 push) build print () build print","made in the same"),
@@ -545,10 +545,10 @@ C=[ # (program, text the refusal must hold)
 ("[3] list 'xs let pile (1 add 'r let 1 (r) (xs 0 ref must nip) if drop 5 r store) build print","stands in one place with a ref into a finished list"),
 ("'pick [int pile int list int] [int pile int ref] effect ('c let 'l let 0 ref must 'r let c (l 0 ref must nip) (r) if) 'pick let pile (1 push [3] list 1 pick 5 swap store) build print","stands in one place with a ref into a finished list"),
 ("'pick [int pile int list int] [int pile int ref] effect ('c let 'l let 0 ref must 'r let c (r) (l 0 ref must nip) if) 'pick let pile (1 push [3] list 0 pick 5 swap store) build print","stands in one place with a ref into a finished list"),
-("'put [int pile int ref int] [int pile] effect (swap store) 'put let [3] list 'xs let pile (1 add 'r let 0 (xs 0 ref must nip) (r) if 'm let m 5 put) build print","stands in one place with a ref into a finished list"),
-("'put [int pile int ref int] [int pile] effect (swap store) 'put let [3] list 'xs let pile (1 add drop xs 0 ref must nip 5 put) build print","stands in one place with a ref into a finished list"),
+("'lay [int pile int ref int] [int pile] effect (swap store) 'lay let [3] list 'xs let pile (1 add 'r let 0 (xs 0 ref must nip) (r) if 'm let m 5 lay) build print","stands in one place with a ref into a finished list"),
+("'lay [int pile int ref int] [int pile] effect (swap store) 'lay let [3] list 'xs let pile (1 add drop xs 0 ref must nip 5 lay) build print","stands in one place with a ref into a finished list"),
 # generic
-(GENERIC+"2 array (1 put 2 put 3 put) build","array: full"),(GENERIC+"[1] list 2 put","found int list"),(GENERIC+"5 'box tag 2 put","found"),
+(GENERIC+"2 array (1 lay 2 lay 3 lay) build","array: full"),(GENERIC+"[1] list 2 lay","found int list"),(GENERIC+"5 'box tag 2 lay","found"),
 ("{'pile (drop 5 push)} ['a 't kind 'a] ['a 't kind] generic 'g let","for 'pile"),
 ]
 
@@ -600,12 +600,12 @@ RUNS += [
 ("pile (3 push view 'r let 4 push r print) build print pile (7 push 0 ref must 'r let 8 push 9 r store) build print", "[3]\n[3 4]\n[9 8]\n"),
 ("pile (1 add 'a let 0 ref must a eq print 2 add a eq print a print) build print \"abc\" 1 ref must load btoi print 3 ref print print", "1\n0\nref\n[1 2]\n98\n{} 'no\nabc\n"),
 ("-7 2 div print -7 2 mod print 7 -2 div print 7 -2 mod print -7 -2 div print -7 -2 mod print", "-4\n1\n-3\n1\n4\n1\n"),
-(GENERIC+"2 array (1 put 2 put) build print pile (1 put) build print stack (1.5 put) build print 3 slots 7 put print", "{'cap 2 'xs [1 2]} 'array\n[1]\n[1.5]\n[7]\n"),
+(GENERIC+"2 array (1 lay 2 lay) build print pile (1 lay) build print stack (1.5 lay) build print 3 slots 7 lay print", "{'cap 2 'xs [1 2]} 'array\n[1]\n[1.5]\n[7]\n"),
 ("'tree [{'leaf int 'branch tree list} either] type 'total [tree] [int] effect ({'leaf () 'branch (0 swap (total plus) each)} case) 'total let 'grow [int] [tree] effect ('n let n 0 eq (1 'leaf tag) ([n 1 sub grow n 1 sub grow] list 'branch tag) if) 'grow let 1 grow dup print total print 10 grow total print", "[1 'leaf 1 'leaf] 'branch\n2\n1024\n"),
 # a list stored through a ref outlives the turn, the word and the call that made it
 ("pile ([1] list add 'r let 0 (dup 300 lt) ('i let pile (i push i push) build r store i 1 plus) while drop [1 2 3] (drop pile (5 push 6 push 7 push) build drop) each) build print", "[[299 299]]\n"),
-("'put [int list pile int list ref int] [int list pile] effect ('i let 'r let pile (i push i push) build r store) 'put let pile ([1] list add 'r let 0 (dup 300 lt) ('i let r i put i 1 plus) while drop pile (1 push 2 push 3 push) build drop) build print", "[[299 299]]\n"),
-("('r let \"ab\" \"cd\" cat r store) 'put let pile (\"q\" push 0 ref must put \"wx\" \"yz\" cat print) build print pile (\"q\" push 0 ref must 'r let 1 (\"ab\" \"cd\" cat r store) repeat \"wx\" \"yz\" cat print) build print", 'wxyz\n["abcd"]\nwxyz\n["abcd"]\n'),
+("'lay [int list pile int list ref int] [int list pile] effect ('i let 'r let pile (i push i push) build r store) 'lay let pile ([1] list add 'r let 0 (dup 300 lt) ('i let r i lay i 1 plus) while drop pile (1 push 2 push 3 push) build drop) build print", "[[299 299]]\n"),
+("('r let \"ab\" \"cd\" cat r store) 'lay let pile (\"q\" push 0 ref must lay \"wx\" \"yz\" cat print) build print pile (\"q\" push 0 ref must 'r let 1 (\"ab\" \"cd\" cat r store) repeat \"wx\" \"yz\" cat print) build print", 'wxyz\n["abcd"]\nwxyz\n["abcd"]\n'),
 # a ref kept from turn to turn: it loads what finished lists hold, and stores while its pile stays open
 ("stack 0 (dup 3 lt) (inc 'i let pop {'ok (load print) 'no (drop)} case pile (i push 0 ref must 'r let swap r push swap) build print i) while drop () build drop", "[1]\n1\n[2]\n2\n[3]\n"),
 ("none pile (0 (dup 3 lt) ('i let i add 'r let swap {'ok (100 swap store) 'no (drop)} case r ok swap i inc) while drop) build print drop", "[100 100 2]\n"),
@@ -632,8 +632,8 @@ RUNS += [
 ("0 40 range ('n let pile (n ('i let i 7 mul 5 mod 'key let {'key key 'place i} push) each) build ('y let 'x let x 'key at y 'key at lt) sort".replace("(n (", "(0 n range (")
  + " 'r let 1 (dup n lt) ('i let r i dec nth 'x let r i nth 'y let x 'key at y 'key at lt x 'key at y 'key at eq x 'place at y 'place at lt band bor assert i inc) while drop r len nip n eq assert) each 1 print", "1\n"),
 # a word that runs a body inside a pile it opens
-("('f let pile (1 push f apply) build) 'w let (2 push) w print (5 0 set must drop) w print", "[1 2]\n[5]\n"),
-("'m [{'p int pile 'n int}] type 'g [m] [m] effect ((7 0 set must drop) 'p edit) 'g let ('f let {'p pile 'n 0} ((1 push) 'p edit g f apply) build print) 'w let (g (inc) 'n edit) w () w", "{'n 1 'p [7]}\n{'n 0 'p [7]}\n"),
+("('f let pile (1 push f apply) build) 'w let (2 push) w print (5 0 put) w print", "[1 2]\n[5]\n"),
+("'m [{'p int pile 'n int}] type 'g [m] [m] effect ((7 0 put) 'p edit) 'g let ('f let {'p pile 'n 0} ((1 push) 'p edit g f apply) build print) 'w let (g (inc) 'n edit) w () w", "{'n 1 'p [7]}\n{'n 0 'p [7]}\n"),
 ("('f let pile (1 push 0 ref must f apply) build) 'w let (9 swap store) w print (load push) w print", "[9]\n[1 1]\n"),
 # and one stored into a pile the turn made itself goes with that pile
 ("0 10000 range 'xs let 0 (dup 700 lt) (pile ([1] list add 'r let pile ([1 2 3 4 5 6 7 8 9 10] (drop xs (push) each) each) build r store) build drop 1 plus) while print", "700\n"),
@@ -711,9 +711,29 @@ def limits(_):
     with open(TMP + "/steps.p8", "w") as f: f.write("pico-8 cartridge\n__lua__\nfunction _draw() for i = 1, 100 do end end")
     r = subprocess.run([BINS[0], TMP + "/steps.p8", "60"], input=src.replace("20000000 'MAX-STEPS", "1000 'MAX-STEPS"), capture_output=True, text=True, timeout=60)
     if r.returncode or r.stderr: return f"60 frames of under 1000 steps each: exit {r.returncode} {r.stderr[-300:]!r}"
+# what the writers of the libraries refuse: the libraries, a program, and the error
+REFUSED = [
+("nodes json", "0.0 0.0 fdiv je-float json-render", "json: json-render: nan is not a JSON number"),
+("nodes json", "0.0 1.0 0.0 fdiv fsub je-float json-render", "json: json-render: -inf is not a JSON number"),
+("nodes json", "[{'key \"a\" 'value je-null} {'key \"a\" 'value 1 je-int}] list je-obj", 'json: je-obj: duplicate key "a"; the parser refuses it'),
+("nodes json", "2 je-bool", "json: je-bool: expected 0 or 1, got 2"),
+("nodes json cbor", "[97 128] list (itob) map je-str cbor-render", "cbor: cbor-render: a text is not UTF-8 at byte 1"),
+("nodes xml", "\"1a\" [] list [] list xe-elem", 'xml: element name "1a" is not an XML name'),
+("nodes xml", "\"a\" [{'name \"b c\" 'value \"\"}] list [] list xe-elem", 'xml: attribute name "b c" in <a> is not an XML name'),
+("nodes xml", "\"a\" [{'name \"b\" 'value \"\"} {'name \"b\" 'value \"\"}] list [] list xe-elem", 'xml: duplicate attribute "b" in <a>; the parser refuses it'),
+("formats", "{'width 2 'height 2 'pixels pile 4 (0 itob push) repeat} () build gly-encode", "gly: gly-encode: the height is not a multiple of 4"),
+("formats", "{'width 65536 'height 0 'depth 24 'pixels \"\"} tga-encode", "tga: tga-encode: a side is longer than 65535 pixels"),
+("formats", "{'width 0 'height 65536 'depth 24 'pixels \"\"} tga-encode", "tga: tga-encode: a side is longer than 65535 pixels"),
+]
+def refused(c):
+    libs, code, want = c
+    r = subprocess.run([BINS[0]], input="\n".join(open(f"{HERE}/{n}.slap").read() for n in libs.split()) + "\n" + code, capture_output=True, text=True, timeout=60)
+    if r.returncode != 1 or want not in r.stderr: return f"{code}: wanted {want!r}, got exit {r.returncode} {(r.stdout + r.stderr)[-400:]!r}"
 def program(c):
     name, args, want, code = c
-    out = [subprocess.run([b, *args], input="".join(open(f"{HERE}/{n}.slap").read() for n in name.split()), capture_output=True, text=True, timeout=60) for b in BINS]
+    # "chip8." is chip8.slap without its last paragraph, which opens the window
+    text = "".join(open(f"{HERE}/{n.strip('.')}.slap").read().rsplit("\n\n", "." in n)[0] + "\n" for n in name.split())
+    out = [subprocess.run([b, *["--headless"] * ("fill-rect" in text), *args], input=text, capture_output=True, text=True, timeout=60) for b in BINS]
     for r in out:
         if r.returncode != code or (code == 0 and r.stderr) or want not in (r.stderr if code else r.stdout): return f"{name}: wanted {want!r}, got {(r.stdout + r.stderr)[:600]}"
 # prototype/uxn-sdl.slap without a window: a ROM, what is done to the shell at tick tf, and what it all prints
@@ -751,6 +771,10 @@ def shell_source(driver, end):
     return "('c let 'h let 'w let 'y let 'x let [x y w h c] print) 'paint let\n" + head + """
 ('a let (a mrd swap) 'm edit swap print) 'show-mem let  ('x let {'x x 'y 0} move-to) 'to-x let
 {'m rom-arg boot""" + main.replace(last, "(event must {'tick ('tf let tf 'tick tag react " + driver + " tf 6 lt) 'resize ('resize tag react 1) '_ (1)} case) () while) build " + end)
+def euler(n):
+    text = open(f"{HERE}/euler/{n}.slap").read(); want = re.search(r"Answer: (-?\d+)", text)[1] + "\n"
+    r = subprocess.run([BINS[0]], input=text, capture_output=True, text=True, timeout=60)
+    if (r.returncode, r.stdout, r.stderr) != (0, want, ""): return f"euler {n}: wanted {want!r}, got {(r.stdout + r.stderr)[-400:]!r}"
 def shell(c):
     name, rom, driver, want = c
     with open(f"{TMP}/shell-{name}.rom", "wb") as f: f.write(bytes.fromhex(rom))
@@ -758,6 +782,38 @@ def shell(c):
         r = subprocess.run([b, "--headless", f"{TMP}/shell-{name}.rom"], input=shell_source(driver, "drop"), capture_output=True, text=True, timeout=60)
         out = re.sub(r"\[0 \d+ 640 2 0\]\n", "", r.stdout)  # the first tick draws every row
         if (r.returncode, out, r.stderr) != (0, want, "") or r.stdout.count(" 640 2 0]") != 240: return f"uxn-sdl {name}: wanted {want!r}, got {(r.stdout + r.stderr)[-400:]!r}"
+# a program with a window, run without one: what happens at which tick, and a hash of what every tick shows and of what it prints.
+# When it was recorded, the old program in examples/ showed the same, but for rounding in raycast
+UP, RIGHT, DOWN, LEFT = 1073741906, 1073741903, 1073741905, 1073741904
+WINDOWS = [
+("gradient", [], 3, [(1, "resize", 100, 50), (2, "resize", 0, 0)], "86fe74638f649754"),
+("ant", [], 12, [(4, "resize", 0, 0), (8, "resize", 1920, 1080)], "0d66fe013966a0cf"),
+("life", [], 16, [(2, "mousedown", 10, 10), (3, "mousemove", 40, 12), (5, "mouseup", 10, 10), (9, "resize", 0, 0), (11, "resize", 1920, 1080)], "4544f48978d19dcf"),
+("dots", [], 30, [(3, "mousemove", 300, 200), (15, "resize", 0, 0), (16, "resize", 200, 300), (17, "mousemove", 5000, 300)], "e2bd9fe5ae6666db"),
+("snake", [], 180, [(1, "resize", 100, 60), (2, "keydown", LEFT), (3, "keydown", RIGHT), (8, "keydown", UP), (20, "keydown", LEFT), (150, "keydown", DOWN), (170, "resize", 0, 0)], "ce1c3a151aedb5cf"),
+("fish", [], 30, [(1, "mousemove", 320, 240), (20, "resize", 0, 0), (24, "resize", 1920, 1080)], "465856d2d534ad04"),
+("flock", [], 30, [(1, "mousemove", 320, 240), (20, "resize", 0, 0), (24, "resize", 1920, 1080)], "bf2b4da1b69b1729"),
+("maze", [], 6, [(2, "keydown", 65), (3, "resize", 200, 100), (4, "resize", 0, 0)], "918a77f960fe558f"),
+("raycast", [], 60, [(1, "keydown", 119), (10, "keyup", 119), (11, "keydown", LEFT), (20, "keydown", 97), (30, "keyup", LEFT), (31, "keyup", 97), (32, "keydown", 115), (40, "keydown", RIGHT), (50, "resize", 0, 0), (55, "resize", 1920, 1080)], "483f82a38bda683c"),
+("chip8", [], 12, [(3, "keydown", 119), (6, "keyup", 119), (7, "keydown", 97), (9, "resize", 0, 0), (10, "resize", 1920, 1080)], "3a543e6def3f7458"),
+# it draws a 0 and beeps for half a second
+("chip8", [TMP + "/beep.ch8"], 35, [(20, "resize", 300, 100)], "d2f42f401acd274c"),
+("ui fonts", [], 12, [(1, "keydown", UP), (2, "keydown", DOWN), (3, "keydown", DOWN), (4, "text", "a word\u00e9"), (5, "keydown", 8), (6, "keydown", DOWN), (9, "resize", 0, 0), (10, "resize", 300, 300)], "1e750d1ff23983e1"),
+("ui scratch", [TMP + "/pad.txt"], 40, [(1, "keydown", 13), (2, "text", "A line that is long enough to run past the right edge of the window, so that it wraps. \u00e9 is left out"), (3, "keydown", LEFT), (4, "keydown", 8),
+ (5, "mousedown", 100, 50), (6, "keydown", 127), (7, "keydown", 13), (8, "keydown", RIGHT), (9, "text", "x"), (10, "mousedown", 100, 5), (34, "resize", 0, 0), (36, "resize", 200, 100)], "8870694907a56e78"),
+]
+def scripted(text, frames, script):
+    say = lambda v: '"%s"' % v if isinstance(v, str) else str(v)
+    what = lambda e, a: ("{'x %d 'y %d}" % a if e.startswith("mouse") else "{'w %d 'h %d}" % a if e == "resize" else say(a[0])) + f" '{e} tag"
+    assert text.count("(react) events") == 1
+    acts = "[" + " ".join(f"{{'at {f} 'what {what(e, tuple(a))}}}" for f, e, *a in script) + "] list ('act let act 'at at test-tick eq (act 'what at react) () if) each " if script else ""
+    return re.sub(r"\bmillis\b", "7", text).replace("(react) events", f"(event must {{'tick ('test-tick let {acts}test-tick 'tick tag react test-tick {frames} lt) 'resize ('resize tag react 1) '_ (1)}} case) () while")
+def window(c):
+    files, args, frames, script, want = c
+    text = "".join(open(f"{HERE}/{n}.slap").read() for n in files.split())
+    r = subprocess.run([BINS[1], "--headless", *args], input=scripted(text, frames, script), env=dict(os.environ, SHOTS="1"), capture_output=True, text=True, timeout=60)
+    got = hashlib.sha256(r.stdout.encode()).hexdigest()[:16]; shots = r.stdout.count("shot ")
+    if r.returncode or r.stderr or shots != frames or got != want: return f"{files}: exit {r.returncode}, {shots} of {frames} ticks shown, {len(set(re.findall('shot .*', r.stdout)))} of them different, hash {got}, not {want} {r.stderr[-500:]}"
 # the demo's blob moves in a window of an odd size. The rectangles, painted here, must show the machine's own screen
 def drawn(w, h):
     source = shell_source(f"tf 1 eq ({{'w {w} 'h {h}}} 'resize tag react 1073741903 key-down) () if", "'end let end 'm at 'shade at print end 'm at 'px at (btoi 48 plus itob) map print")
@@ -834,11 +890,14 @@ def main():
     builds = [subprocess.Popen(["cc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", *f, "-o", b, HERE + "/pile.c", "-lm", *tls]) for f, b in ((["-O1"], BINS[0]), (["-gline-tables-only", "-O1", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-DPOISON"], BINS[1]))]
     os.makedirs(TMP + "/dir/a b")
     with open(TMP + "/ok.json", "w") as f: f.write(DOC)
+    with open(TMP + "/beep.ch8", "wb") as f: f.write(bytes.fromhex("601ef018a050d0151208"))
+    with open(TMP + "/bad.ch8", "wb") as f: f.write(b"\x8a\xb9")
+    with open(TMP + "/pad.txt", "w") as f: f.write("some\ntext")
     for name, rom in (("brk", b"\0"), ("long", b" " * 65281)):
         with open(f"{TMP}/{name}.rom", "wb") as f: f.write(rom)
     first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 30)
     progs = [("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("nodes json json-run", [], "json-selftest-ok", 0), ("nodes json cbor cbor-run", [], "cbor-selftest-ok", 0), ("nodes xml xml-run", [], "xml-selftest-ok", 0), ("nodes xml rss rss-run", [], "rss-selftest-ok", 0), ("nodes json json-run", [TMP + "/ok.json"], DOC.replace("-3e2", "-300.0").replace("\\u20ac\\ud83d\\ude00", "€😀") + "\n", 0),
-        ("flac flac-run", [], "flac-selftest-ok", 0), ("mp3 mp3-run", [], "mp3-selftest-ok", 0), ("wav wav-run", [], "wav-selftest-ok", 0), ("http http-run", [], "http-selftest-ok", 0), ("formats formats-run", [], "formats-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
+        ("flac flac-run", [], "flac-selftest-ok", 0), ("mp3 mp3-run", [], "mp3-selftest-ok", 0), ("wav wav-run", [], "wav-selftest-ok", 0), ("http http-run", [], "http-selftest-ok", 0), ("formats formats-run", [], "formats-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("ui ui-run", [], "ui-selftest-ok", 0), ("chip8. chip8-run", [], "chip8-selftest-ok", 0), ("chip8", [TMP + "/bad.ch8"], "chip8: unknown opcode 0x8ab9 at address 0x0200", 1), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
         ("uxn uxn-run", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn uxn-run", [TMP + "/no.rom"], "uxn: cannot read ", 1)]
     luas = lua_cases()
     # the window code compiles where SDL2 is installed. The tests run without a window
@@ -848,7 +907,7 @@ def main():
     with ThreadPoolExecutor(8) as ex:
         # the plain build is ready first, and the slowest cases need only that one
         build(0); server = ex.map(served, [("run_kv", 2, "kv-server.slap", "kv-server.slap", "kv-client.slap"), ("run_serve", 1, "serve.slap", "http.slap", "serve.slap", "fetch.slap"), ("run_utils", 1, "utils", "strings.slap", "utils"), ("run_lua", 1, "lua.slap", "lua.slap"), ("run_codec", 1, "plasma.slap", "strings.slap", "formats.slap", "banner.slap", "plasma.slap"), ("run_todo", 1, "todo.slap", "strings.slap", "nodes.slap", "json.slap", "todo.slap"), ("run_feed", 1, "feed.slap", "nodes.slap", "xml.slap", "rss.slap", "feed.slap")]); once = ex.map(lambda f: f(0), [closed, options, limits, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); build(1); build(-1)
-        bad = [b for m in [server, once, plain, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
+        bad = [b for m in [server, once, plain, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(refused, REFUSED), ex.map(euler, range(1, 53)), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):
             done += r == 'checked'
@@ -859,6 +918,6 @@ def main():
     if done < (last - first) * .9: bad.append(f"only {done} of {last - first} random programs were short enough to check")
     if loose < (last - first) * .2: bad.append(f"only {loose} of {2 * (last - first)} loose programs were accepted, so the checker refuses too much")
     for b in bad: print(b)
-    print(f"prototype: {len(progs)} programs, {len(SHELL) + 2} window runs, {len(C)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {loose} of {2 * (last - first)} loose ones accepted, {len(bad)} failed")
+    print(f"prototype: {len(progs) + 52} programs, {len(SHELL) + len(WINDOWS) + 2} window runs, {len(C) + len(REFUSED)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {loose} of {2 * (last - first)} loose ones accepted, {len(bad)} failed")
     sys.exit(bool(bad))
 main()

@@ -1,0 +1,10 @@
+-- Project Euler #17: Number Letter Counts
+-- Total letters if 1-1000 written out in words (no spaces/hyphens).
+-- Answer: 21124
+
+[0 3 3 5 4 4 3 5 5 4 3 6 6 8 8 7 7 9 8 8] 'below-20 let
+[0 0 6 6 5 5 5 7 6 6] 'tens let
+('n let n 20 lt (below-20 n nth) (tens n 10 div nth below-20 n 10 mod nth plus) if) 'below-100 let
+-- "hundred" has 7 letters, "and" 3, "one thousand" 11
+('n let n 100 mod below-100 n 100 ge (below-20 n 100 div nth 7 plus n 100 mod (3) (0) if plus plus) () if) 'letters let
+11 1 1000 range (letters plus) each print

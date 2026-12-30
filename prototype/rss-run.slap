@@ -26,7 +26,14 @@ atom {'kind {} 'atom tag 'title "Atom Blog" 'link "http://example.com" ok 'descr
   <entry><link rel=\"replies\" href=\"http://e/r\"/><link rel=\"alternate\" href=\"http://e/e\"/></entry><entry><link rel=\"self\" href=\"http://e/2\"/></entry></feed>" 'links let
 links feed-of 'link at "http://e/home" ok eq assert  0 links item-of 'link at "http://e/e" ok eq assert  1 links item-of 'link at none eq assert
 "<feed><title>F</title><link rel=\"alternate\" href=\"\"/><link href=\" http://u/pad \"/></feed>" feed-of 'link at "http://u/pad" ok eq assert
-"<rss><channel><title>T</title><link></link><item><link/></item></channel></rss>" 'empty let empty feed-of 'link at none eq assert  0 empty item-of 'link at none eq assert
+"<rss><channel><title>T</title><link></link><item><link/></item></channel></rss>" 'bare let bare feed-of 'link at none eq assert  0 bare item-of 'link at none eq assert
+
+-- ===== which fields hold markup, and which a text =====
+0 "<rss><channel><title>T</title><link>L</link><item><link>a&amp;b</link><pubDate>a&amp;b</pubDate><guid>a&amp;b</guid></item></channel></rss>" item-of {'title none 'link "a&b" ok 'summary none 'published "a&b" ok 'id "a&b" ok} eq assert
+"<feed><title>A &amp; <b>b</b></title><subtitle>A &amp; <b>b</b></subtitle><link rel=\"\" href=\"a&amp;b\"/><entry><title>A &amp; <b>b</b></title><link rel=\"\" href=\"a&amp;b\"/><summary>A &amp; <b>b</b></summary><published>a&amp;b</published><id>a&amp;b</id></entry>
+ <entry><updated>a&amp;b</updated></entry></feed>" 'mixed let "A &amp; <b>b</b>" 'M let
+0 mixed item-of {'title M ok 'link "a&b" ok 'summary M ok 'published "a&b" ok 'id "a&b" ok} eq assert  1 mixed item-of 'published at "a&b" ok eq assert
+mixed feed-of 'mixed-in let mixed-in 'title at M eq assert mixed-in 'description at M ok eq assert mixed-in 'link at "a&b" ok eq assert
 
 -- ===== fields that are missing, empty or wrong =====
 "<html><body>hi</body></html>" "/html: unknown feed format: html" refused  "<rss/>" "/rss: missing <channel>" refused  "<feed><entry/></feed>" "/feed: missing <title>" refused

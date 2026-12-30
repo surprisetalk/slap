@@ -29,7 +29,7 @@
 ((blank?) rd-skip) 'rd-spaces let
 ('v let ({'is v 'size 1} push) 'nodes edit) 'rd-leaf let
 ('v let (len swap {'is v 'size 0} push) 'nodes edit swap) 'rd-open let                             -- [reader is] [reader int]
-('n let (len n sub 'size let n get must (drop size) 'size edit n set must drop) 'nodes edit) 'rd-close let
+('n let (len n sub 'size let n get must (drop size) 'size edit n put) 'nodes edit) 'rd-close let
 ('cp let
  {(cp 128 lt) (cp itob push) (cp 2048 lt) (cp 6 shr 192 bor itob push) (cp 65536 lt) (cp 12 shr 224 bor itob push) (cp 18 shr 240 bor itob push cp 12 shr 63 band 128 bor itob push)} if
  cp 2048 ge (cp 6 shr 63 band 128 bor itob push) () if cp 128 ge (cp 63 band 128 bor itob push) () if) 'utf8-push let    -- [byte pile int] [byte pile]
@@ -50,6 +50,9 @@
   (r 'why at 'no tag) if) 'rd-whole let
 
 -- ===== decoders =====
+-- [str str str] [str]: the step, then a reason. A d-or gives a line for each of its reasons, and each of them takes the step. The
+-- lines come out with the third text between them
+('between let 'why let 'step let pile (0 why "\n" split ('line let 0 gt (between append) () if step append line append 1) each drop) build) 'd-steps let
 -- A decoder is a body, [nodes] [{'ok value 'no str}]. A reason starts with the path below the decoder, and each decoder on the way
 -- out puts its own step before it: "$.a.b[0].c: expected int, got string". All bodies are known before the program starts, so a
 -- decoder can't be picked by an `if`, or lie in a list.
@@ -57,5 +60,5 @@
 -- [decoder (value -- {'ok value 'no str})] [decoder]: a further check, which gives its own reason
 ('f let 'd let (d apply {'ok (f apply {'ok (ok) 'no (": " swap cat 'no tag)} case) 'no ('no tag)} case)) 'd-and-then let
 -- [decoder decoder] [decoder]: the first that passes
-('e let 'd let ('v let v d apply {'ok (ok) 'no ('why let v e apply {'ok (ok) 'no ('or-why let why "; or " cat or-why cat 'no tag)} case)} case)) 'd-or let
+('e let 'd let ('v let v d apply {'ok (ok) 'no ('why let v e apply {'ok (ok) 'no ('or-why let why "\n" cat or-why cat 'no tag)} case)} case)) 'd-or let
 ('x let (drop x ok)) 'd-succeed let

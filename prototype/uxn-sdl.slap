@@ -23,7 +23,7 @@
    (130 e 'btn at dev! 131 e 'key at dev! 146 e 'x at dev2! 148 e 'y at dev2! 150 e 'ms at dev!
     e 'port at dev-at2 60000 run-at) 'm edit
    idle ((131 0 dev!) 'm edit) () if) while
- waits () (((len 0 gt) (pop must drop) while) 'queue edit (drop 0) 'head edit) if) 'deliver let
+ waits () ((empty) 'queue edit (drop 0) 'head edit) if) 'deliver let
 
 -- [shell port key move]: an event for the vector at a port, with a byte in Controller/key
 ('move let 'key let 'port let
@@ -47,7 +47,7 @@
 ('p let fit 'dh let 'dw let 'oy let 'ox let
  p 'x at ox dw SCR-W unmap 'x let p 'y at oy dh SCR-H unmap 'y let (drop x) 'x edit (drop y) 'y edit
  waits ((len 1 sub get must swap) 'queue edit swap 'move at) (0) if
- ((len 1 sub 'i let i get must (drop x) 'x edit (drop y) 'y edit i set must drop) 'queue edit) (144 0 1 input) if) 'move-to let
+ ((len 1 sub 'i let i get must (drop x) 'x edit (drop y) 'y edit i put) 'queue edit) (144 0 1 input) if) 'move-to let
 
 -- ===== drawing =====
 -- [shell x y] [shell int]: a pixel's place in the palette

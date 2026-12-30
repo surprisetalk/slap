@@ -1,0 +1,5 @@
+-- Project Euler #15: Lattice Paths
+-- Answer: 137846528820
+
+-- the paths through an n by n grid are C(2n, n), and C(20 + i, i) = C(19 + i, i - 1) (20 + i) / i
+1 1 21 range ('i let 20 i plus mul i div) each print

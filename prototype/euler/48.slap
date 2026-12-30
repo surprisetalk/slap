@@ -1,0 +1,6 @@
+-- Project Euler #48: Self Powers
+-- Last 10 digits of 1^1 + 2^2 + ... + 1000^1000
+-- Answer: 9110846700
+
+10000000000 'modulus let
+0 1 1001 range ('n let 1 n (n mul modulus mod) repeat plus) each modulus mod print

@@ -1,0 +1,8 @@
+-- Project Euler #9: Special Pythagorean Triplet
+-- Find a*b*c where a+b+c=1000 and a^2+b^2=c^2.
+-- Answer: 31875000
+
+-- a^2 + b^2 = c^2 and c = 1000 - a - b give b = 1000 - 500000 / (1000 - a), so 1000 - a must divide 500000
+1 (dup 1000 swap sub 500000 swap mod) (inc) while 'a let
+1000 500000 1000 a sub div sub 'b let
+a b mul 1000 a sub b sub mul print

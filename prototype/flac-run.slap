@@ -2,7 +2,7 @@
 (flac-decode {'ok (drop "") 'no ()} case) 'why let
 (flac-decode must 'pcm at) 'pcm-of let
 -- [str int int] [str]: a copy with another byte at a place
-('i let 'v let copy v itob i set must drop () build) 'put let
+('i let 'v let copy v itob i put () build) 'with let
 ((itob) map) 'bytes let
 -- the STREAMINFO length becomes 0, which means unknown
 ('f let f 22 take-n [0 0 0 0] bytes cat f 26 drop-n cat) 'no-length let
@@ -33,15 +33,15 @@ ft-f4 pcm-of ft-p4 eq assert
 ft-f1 71 take-n [7 255 7] bytes cat ft-f1 71 drop-n cat pcm-of ft-p1 eq assert
 ft-f1 [0 0 255 7 1] bytes cat pcm-of ft-p1 eq assert
 -- a padding block, and an invalid block that sends the scan for frames to byte 42, as in dr_flac
-ft-f1 0 4 put 42 take-n [129 0 0 2 0 0] bytes cat ft-f1 42 drop-n cat pcm-of ft-p1 eq assert
-ft-f1 0 4 put 42 take-n [255 0 0 0] bytes cat ft-f1 42 drop-n cat pcm-of ft-p1 eq assert
+ft-f1 0 4 with 42 take-n [129 0 0 2 0 0] bytes cat ft-f1 42 drop-n cat pcm-of ft-p1 eq assert
+ft-f1 0 4 with 42 take-n [255 0 0 0] bytes cat ft-f1 42 drop-n cat pcm-of ft-p1 eq assert
 -- a frame with a bad CRC-16 gives no audio: the file is cut short, or when STREAMINFO gives no length, it is the shorter audio
-ft-f1 ft-f1 100 nth btoi 255 bxor 100 put 'ft-bad let
+ft-f1 ft-f1 100 nth btoi 255 bxor 100 with 'ft-bad let
 ft-bad why "flac: cut short: 24 of 32 frames" eq assert
 ft-bad no-length pcm-of ft-p1 32 take-n ft-p1 64 drop-n cat eq assert
 -- a frame dr_flac cannot decode ends an ask for 4096 frames that already holds frames, and the next ask scans on: one retry, then the end
-ft-f1 128 78 put no-length pcm-of ft-p1 32 take-n ft-p1 64 drop-n cat eq assert
-ft-f1 128 78 put 128 125 put no-length pcm-of ft-p1 32 take-n eq assert
+ft-f1 128 78 with no-length pcm-of ft-p1 32 take-n ft-p1 64 drop-n cat eq assert
+ft-f1 128 78 with 128 125 with no-length pcm-of ft-p1 32 take-n eq assert
 ft-f1 len 10 sub take-n why "flac: cut short: 24 of 32 frames" eq assert
 ft-f1 len 10 sub take-n no-length pcm-of ft-p1 96 take-n eq assert
 ft-f1 42 take-n why "flac: cut short: 0 of 32 frames" eq assert
@@ -52,14 +52,14 @@ ft-f1 42 take-n no-length why "flac: holds no audio" eq assert
 "fLaC" why "flac: the file ends at byte 4, before the STREAMINFO block header at byte 4" eq assert
 "fLaC" [1 0 0 4 0 0 0 0] bytes cat why "flac: the first metadata block is type 1 of 4 bytes; a FLAC file starts with STREAMINFO, type 0 of 34 bytes" eq assert
 ft-f1 40 take-n why "flac: STREAMINFO holds 34 bytes, but 32 remain" eq assert
-ft-f1 68 20 put why "flac: 3 channels; flac-decode reads mono or stereo" eq assert
+ft-f1 68 20 with why "flac: 3 channels; flac-decode reads mono or stereo" eq assert
 -- the CRC-8 of a frame header, a reserved header bit, block size code 0 and a frame bps that STREAMINFO does not give: each skips the header, and the file is cut short as in dr_flac
-ft-f1 ft-f1 77 nth btoi 1 bxor 77 put 'ft-c8 let
+ft-f1 ft-f1 77 nth btoi 1 bxor 77 with 'ft-c8 let
 ft-c8 why "flac: cut short: 24 of 32 frames" eq assert
 ft-c8 no-length pcm-of ft-p1 32 take-n ft-p1 64 drop-n cat eq assert
-ft-f1 250 72 put why "flac: cut short: 24 of 32 frames" eq assert
-ft-f1 9 73 put why "flac: cut short: 24 of 32 frames" eq assert
-ft-f1 174 74 put why "flac: cut short: 24 of 32 frames" eq assert
+ft-f1 250 72 with why "flac: cut short: 24 of 32 frames" eq assert
+ft-f1 9 73 with why "flac: cut short: 24 of 32 frames" eq assert
+ft-f1 174 74 with why "flac: cut short: 24 of 32 frames" eq assert
 -- an ID3v2 tag that runs past the end of the file
 "ID3" [4 0 0 127 127 127 127 120 120 120 120] bytes cat why "flac: an ID3v2 tag ends at byte 268435465, but the file holds 14 bytes" eq assert
 -- a 32-bit stream decodes in 64 bits, so dr_flac refuses a frame whose sample passes its width (fixed 1 with a warm-up of 2^31-1 and residual +1; LPC; an escape partition) or whose Rice code is past 32 bits (unary count 256 at parameter 24)
@@ -93,15 +93,15 @@ ft-r1 no-length opened 4611686018427392000 seek-to next-chunk must "" eq assert 
 -- ft-s0: [str] [].  The chunk after a seek to 0 is the chunk of a file that was never seeked.
 ('s0-b let s0-b opened next-chunk must 's0-u let drop drop s0-b opened 0 seek-to next-chunk must s0-u eq assert drop drop) 'ft-s0 let
 -- STREAMINFO gives a minimum block size below the maximum, but the frames number their blocks: the first frame's sync code decides
-ft-r1 8 8 put 'ft-mm let
+ft-r1 8 8 with 'ft-mm let
 ft-mm 10000 ft-from assert
 -- STREAMINFO gives a total below the frames the file holds: a seek to 0 still plays them all
-ft-r1 0 24 put 8 25 put ft-s0
+ft-r1 0 24 with 8 25 with ft-s0
 -- a first frame twice: a seek to 0 plays both
 ft-r1 44 (248 eq) sync-from 'ft-i let
 ft-r1 ft-i take-n ft-r1 42 drop-n cat ft-s0
 -- a block with a bad CRC gives no audio, and the chunk that reaches the end of the file refuses it
-ft-r1 ft-r1 107 nth btoi 255 bxor 107 put 'ft-bad2 let
+ft-r1 ft-r1 107 nth btoi 255 bxor 107 with 'ft-bad2 let
 ft-bad2 opened next-chunk must len nip 32768 eq assert next-chunk must len nip 30848 eq assert next-chunk {'ok (drop "") 'no ()} case "flac: cut short: 15904 of 20000 frames" eq assert drop drop
 -- a block of 4 samples with a fixed predictor of order 4 has all its samples before the residual, whose code is reserved here
 [102 76 97 67 128 0 0 34 0 16 0 16 0 0 0 0 0 0 10 196 64 240 0 0 0 4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 255 248 96 8 0 3 178 24 0 1 0 2 0 3 0 4 192 4 24] bytes why "flac: cut short: 0 of 4 frames" eq assert
