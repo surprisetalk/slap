@@ -514,6 +514,20 @@ C=[ # (program, text the refusal must hold)
 ("'tree [{'leaf int 'branch tree 2 slots} either] type 'f [tree] [] effect (drop) 'f let","lies inside itself"),("'tree [{'leaf int 'branch tree pile} either] type 'f [tree] [] effect (drop) 'f let","one owner"),
 ("'tree [{'leaf int 'branch tree list} either] type 'wood [{'leaf int 'branch wood list} either] type 'f [tree] [] effect (drop) 'f let 'g [wood] [] effect (f) 'g let","different names"),
 ("pile ({'next none} add 'a let a load (drop a ok) 'next edit a store) build","Name it with type"),
+# a body that a turn makes reads the names of that turn, so no later turn may run it
+("none [1 2 3] ('i let {'ok (ok) 'no (drop (i print) ok)} case) each {'ok (apply) 'no (drop)} case","a loop's turn makes this body"),
+("none [] list [0 1] ('i let 'prev let 'old let pile (i push i 0 eq (0 ref must 'r let (r load inc r store) ok) (old) if 'c let prev print c {'ok (apply) 'no (drop)} case prev print c swap) build) each print drop","a loop's turn makes this body"),
+("{'f none 'n 0} 3 (dup 0 gt) ('k let (drop (k print) ok) 'f edit (k plus) 'n edit k dec) while drop drop","a loop's turn makes this body"),
+# a word with an effect and a ref from outside it
+("pile (1 add 'r let 'f [int] [int] effect (9 r store) 'f let 5 f drop) build print","Pass in both the ref and its pile"),
+("pile (1 add 'r let 'f [int pile] [int pile] effect (9 r store) 'f let f) build print","Pass in both the ref and its pile"),
+("pile (1 add ok 'o let 'f [int] [int] effect (o {'ok (9 swap store) 'no (drop)} case) 'f let 5 f drop) build print","Pass in both the ref and its pile"),
+# messages
+(NODE+"pile (1 new 'o let 'f [int] [int] effect (o load (drop 9) 'key edit o store) 'f let 5 f drop) build len print drop","Pass in both the ref and its pile"),
+("pile (1 add 'q let 'q2 let) build","'q2 let: got int pile"),
+("'f [int] [int] effect (250 slots 4096 slots 7 push push 'a let a a a a a drop drop drop drop drop) 'f let 1 f print","'f needs"),
+("'tree [{'leaf int 'branch tree list} either] type 'id2 [tree] [tree] effect () 'id2 let 7 print 1 'leaf tag id2 200000 ('x let [x] list 'branch tag id2) repeat print","nested too deep"),
+("'tree [{'leaf int 'branch tree list} either] type 'id2 [tree] [tree] effect () 'id2 let 7 print 1 'leaf tag id2 200000 ('x let [x] list 'branch tag id2) repeat 'a let a a eq print","7\n-- line 1: this is nested too deep"),
 # generic
 (GENERIC+"2 array (1 put 2 put 3 put) build","array: full"),(GENERIC+"[1] list 2 put","found int list"),(GENERIC+"5 'box tag 2 put","found"),
 ("{'pile (drop 5 push)} ['a 't kind 'a] ['a 't kind] generic 'g let","for 'pile"),
@@ -521,6 +535,11 @@ C=[ # (program, text the refusal must hold)
 
 # programs that once went wrong, and what they print
 RUNS = [
+("(9 print) ok 3 (dup 0 gt) (dec) while drop {'ok (apply) 'no (drop)} case", "9\n"),
+("[1 2] ('i let (i print) ok [5 6] ('k let k print) each {'ok (apply) 'no (drop)} case) each", "5\n6\n1\n5\n6\n2\n"),
+("{'pile (swap store) 'stack (drop drop)} [int 't kind int ref int] [int 't kind] generic 'g let pile (1 add 5 g) build print", "[5]\n"),
+("'f [{'a int 'b int} pile {'b int 'a int} ref] [{'a int 'b int} pile] effect ({'a 1 'b 2} swap store) 'f let pile ({'a 5 'b 6} add f) build print", "[{'b 2 'a 1}]\n"),
+("pile (1 add 'r let 'f [int] [int] effect (r load plus) 'f let 5 f print) build print", "6\n[1]\n"),
 ("5 (drop [1 2] 0) (drop 3) while [7 8 9] drop print", "[1 2]\n"),
 ("5 (drop [1 2] 0) (drop 3) while print", "[1 2]\n"),
 ("[none none] list 'g let 'second ['a list] ['a] effect (1 get must nip) 'second let 'f [int] [int] effect (g ({'ok (plus) 'no (drop)} case) each) 'f let g second print 1 f print", "{} 'no\n1\n"),
@@ -610,7 +629,7 @@ def program(c):
     for r in out:
         if r.returncode or r.stderr or want not in r.stdout: return f"{name}: wanted {want!r}, got {(r.stdout + r.stderr)[:600]}"
 def main():
-    builds = [subprocess.Popen(["cc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", *f, "-o", b, HERE + "/pile.c", "-lm"]) for f, b in ((["-O1"], BINS[0]), (["-g", "-O1", "-fsanitize=address,undefined", "-DPOISON"], BINS[1]))]
+    builds = [subprocess.Popen(["cc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", *f, "-o", b, HERE + "/pile.c", "-lm"]) for f, b in ((["-O1"], BINS[0]), (["-gline-tables-only", "-O1", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-DPOISON"], BINS[1]))]
     with open(TMP + "/ok.json", "w") as f: f.write(DOC)
     with open(TMP + "/bad.json", "w") as f: f.write('[1,2,]')
     first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 30)
@@ -630,6 +649,7 @@ def main():
             loose += r == 'checked'
             if isinstance(r, tuple): bad.append("loose program %d: %s\n%s\n%s\n%s" % (r[1], r[0], r[2], r[3], r[4]))
     if done < (last - first) * .9: bad.append(f"only {done} of {last - first} random programs were short enough to check")
+    if loose < (last - first) * .2: bad.append(f"only {loose} of {2 * (last - first)} loose programs were accepted, so the checker refuses too much")
     for b in bad: print(b)
     print(f"prototype: {len(progs)} programs, {len(C)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {loose} of {2 * (last - first)} loose ones accepted, {len(bad)} failed")
     sys.exit(bool(bad))

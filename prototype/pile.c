@@ -123,13 +123,17 @@ static void show(char *o, int t) { t = find(t); Ty x = ty[t]; if (own(t)) { put(
     default: showvar(o, t); } }
 static const char *str_of(int t) { char *o = sbuf[sbi++ & 7]; *o = 0; int k = ty[find(t)].k; if (k == S_EXT || k == S_NIL) showstack(o, t); else show(o, t); return o; }
 
+/* While a word with an effect is planned, types older than it are settled: its callers were planned with them.
+   far is the ID_DONE of a built pile that is older, since it may still be open when the word runs. */
+static int settled, far;
 static int built(int id) { return ty[id].k == ID_PILE && ty[id].sym & BUILT; }
+static int list_id(int id) { return !built(id) ? id : id < settled ? far : done; }
 /* A type that names itself, with its refs pointing into the pile id. self_ stands for that pile in the type as written. */
 static int self_; static int own_at(int t, int id);
 static int at_(int t, int d, int n, int id) { t = find(t); if (t == d) return n; if (t == self_) return id; Ty x = ty[t]; if (own(t)) return own_at(t, id);
     switch (x.k) { case R_EXT: { int e = at_(x.a, d, n, id), rest = at_(x.b, d, n, id); return rext(x.sym, e, rest); } case T_REC: case T_TAG: { int row = at_(x.a, d, n, id); return mk(x.k, row, 0); }
     case T_SEQ: case T_REF: { int e = at_(x.a, d, n, id), to = at_(x.b, d, n, id); return mk(x.k, e, to); } default: return t; } }
-static int own_at(int t, int id) { int d = ty[t].def; id = built(find(id)) ? done : find(id); if (!ty[d].b || id == self_) return d; if (find(ty[t].b) == id) return t; int n = mk(ty[d].k, 0, id); ty[n].sym = ty[d].sym; ty[n].def = d; int row = at_(ty[d].a, d, n, id); ty[n].a = row; return n; }
+static int own_at(int t, int id) { int d = ty[t].def; id = list_id(find(id)); if (!ty[d].b || id == self_) return d; if (find(ty[t].b) == id) return t; int n = mk(ty[d].k, 0, id); ty[n].sym = ty[d].sym; ty[n].def = d; int row = at_(ty[d].a, d, n, id); ty[n].a = row; return n; }
 
 static const char *viol;
 static int unify(int a, int b);
@@ -137,13 +141,13 @@ static int unify(int a, int b);
 static int no(const char *why) { viol = why; return 0; }
 /* Refuses a pile, a body or both anywhere in t, or a kind of container, now and in whatever t's variables become. */
 static int restrict_(int t, int f) { t = find(t); Ty x = ty[t]; if (!f || own(t)) return 1;
-    switch (x.k) { case T_VAR: f = ty[t].flags |= (uint8_t)f; return f & NOLIST && f & NOSLOTS && f & NOPILE ? no(OWNER) : 1;
+    switch (x.k) { case T_VAR: f |= x.flags; if (f & NOLIST && f & NOSLOTS && f & NOPILE) return no(OWNER); ty[t].flags = (uint8_t)f; return 1;
     case T_SEQ: return restrict_(x.b, f & NOPILE) && restrict_(x.a, f & (NOPILE|NOFN));
     case T_REC: case T_TAG: case T_REF: return restrict_(x.a, f); case R_EXT: return restrict_(x.a, f) && restrict_(x.b, f);
     case T_FN: return f & NOFN ? no("a body can't be put in a container, compared or printed") : 1;
     case T_RIGID: return f & NOLIST ? no("this word doesn't take the pile that the ref points into, so it can only load from it") : 1;
     case ID_FIX: return f & NOSLOTS ? no("slots lie inside the value, which moves, so nothing can point into them. Use a pile, or a finished list: [1 2] list") : 1;
-    case ID_DONE: return f & NOLIST ? no("a finished list never changes. Copy it into a new one: pile (xs (push) each ...) build") : 1;
+    case ID_DONE: return f & NOLIST ? no(t == far ? "this word has an effect, and can't tell whether a pile outside it is still open. Pass in both the ref and its pile" : "a finished list never changes. Copy it into a new one: pile (xs (push) each ...) build") : 1;
     case ID_PILE: case ID_SIG: if (f & NOPILE) return no(OWNER); if (f & NOEACH) return no("it is still open, and could change while each goes over it. Loop over its view, or over len and get");
         if (x.sym & STACK) return f & NOSTACK ? no("a stack can shrink, so nothing may point into it. Use a pile") : 1; return f & NOGROW ? no("a pile only grows, so that what points into it stays good. Use a stack") : 1;
     default: return 1; } }
@@ -151,15 +155,15 @@ static int outer;
 /* A loop is walked once and runs many times. A pile made in it is a new one each turn, and
    its sz says when the code of that turn began.
    A variable older than the turn is of a value that the turns share, so if it comes to hold a ref into such a pile,
-   that ref may be from an earlier turn, whose pile is a finished list by now. The pile is KEPT, and never stored to. */
+   that ref may be from an earlier turn, whose pile is a finished list by now. The pile is KEPT, and never stored to.
+   A name has one place, which each turn overwrites, so such a variable never holds a body that the turn makes. */
 static int turn;
 static int adjust(int v, int t) { t = find(t); if (t == v) return 0; Ty x = ty[t]; if (own(t)) return !x.b || adjust(v, x.b);
     switch (x.k) { case ID_PILE: if (elab && ty[v].def < x.sz) ty[t].sym |= KEPT; /* fall through */ case T_VAR: if (x.lvl > ty[v].lvl) ty[t].lvl = ty[v].lvl; if (x.k == T_VAR && x.def > ty[v].def) ty[t].def = ty[v].def; return 1;
+    case T_FN: if (elab && ty[v].def < x.sym) return no("a loop's turn makes this body, and a value from before the turn may hold it in a later one, when the names it uses have changed. Make the body before the loop"); return adjust(v, x.a) && adjust(v, x.b);
     case T_RIGID: case ID_SIG: if (x.lvl > ty[v].lvl) { outer = 1; return 0; } return 1;
-    case T_SEQ: case T_REF: case T_FN: case R_EXT: case S_EXT: return adjust(v, x.a) && adjust(v, x.b); case T_REC: case T_TAG: return adjust(v, x.a); default: return 1; } }
-/* While a word with an effect is planned, types older than it are settled: its callers were planned with them. */
-static int settled;
-static int bindv(int v, int t) { if (v < settled) { viol = "the type of a name outside this word isn't known when the word is planned"; return 0; } outer = 0; if (!adjust(v, t)) { viol = outer ? "the word's caller picks this type, so a name outside the word can't take it" : ty[t].k == T_FN || ty[t].k == S_EXT ? "the type would contain itself. A body with a name runs at one stack depth" : "the type would contain itself. Name it with type, and use that name in the effect of the word that makes it"; return 0; } if (!restrict_(t, ty[v].flags)) return 0; ty[v].to = t; return 1; }
+    case T_SEQ: case T_REF: case R_EXT: case S_EXT: return adjust(v, x.a) && adjust(v, x.b); case T_REC: case T_TAG: return adjust(v, x.a); default: return 1; } }
+static int bindv(int v, int t) { if (v < settled) { viol = "the type of a name outside this word isn't known when the word is planned"; return 0; } outer = 0; viol = NULL; if (!adjust(v, t)) { if (!viol) viol = outer ? "the word's caller picks this type, so a name outside the word can't take it" : ty[t].k == T_FN || ty[t].k == S_EXT ? "the type would contain itself. A body with a name runs at one stack depth" : "the type would contain itself. Name it with type, and use that name in the effect of the word that makes it"; return 0; } if (!restrict_(t, ty[v].flags)) return 0; ty[v].to = t; return 1; }
 static int rowtake(int r, int s, int avoid) { /* the field s of row r, moved to its front; -1 if it has none */
     r = find(r); if (ty[r].k == T_VAR) { if (r == avoid || r < settled) return -1; int f = ty[r].flags, l = ty[r].lvl, d = ty[r].def; int t = var_f(f), n = var_f(f); ty[t].lvl = ty[n].lvl = l; ty[t].def = ty[n].def = d; int e = rext(s, t, n); ty[r].to = e; return e; }
     if (ty[r].k != R_EXT) return -1; if (ty[r].sym == s) return r;
@@ -171,7 +175,7 @@ static int in_field(int s, int a, int b) { static char w[2][1024]; static int k;
 static int same_pile(int a, int b) { if (unify(a, b)) return 1; a = find(a); b = find(b); if (ty[a].k == T_VAR || ty[b].k == T_VAR) return 0; int p = ty[a].k == ID_DONE || built(a), q = ty[b].k == ID_DONE || built(b);
     return no(ty[a].k == T_RIGID || ty[b].k == T_RIGID ? "this word doesn't take the pile that the ref points into, so where it points isn't known here" : p != q ? "one ref points into a finished list, and the other into a pile that is still open" : "these refs point into two different piles"); }
 static int unify(int a, int b) {
-    a = find(a); b = find(b); if (built(a)) a = done; if (built(b)) b = done; if (a == b) return 1; Ty x = ty[a], y = ty[b];
+    a = list_id(find(a)); b = list_id(find(b)); if (a == b) return 1; Ty x = ty[a], y = ty[b];
     if (x.k == T_VAR && (y.k != T_VAR || a > b)) return bindv(a, b); if (y.k == T_VAR) return bindv(b, a);
     if (x.k == R_EXT && (y.k == R_EXT || y.k == R_NIL)) { int tail = a; while (ty[tail].k == R_EXT) tail = find(ty[tail].b);
         int e = rowtake(b, x.sym, tail); if (e < 0) return 0; return (unify(x.a, ty[e].a) || in_field(x.sym, x.a, ty[e].a)) && unify(x.b, ty[e].b); }
@@ -223,9 +227,10 @@ static void regions(void) { for (int i = 0; i < nreg; i++) { int v = reg[i].id, 
 static Bind *tenv, *lookup(Bind *e, int s); static int tnamed(int s);
 static int gkind, gfrom[8], gat[8], ngat; /* gkind: what 't stands for now. 'a 't kind is the same type wherever 'a and 't are */
 static int kapply(int e) { for (int i = 0; i < ngat; i++) if (find(gfrom[i]) == find(e)) return gat[i]; if (ngat == 8) err("more than 8 kinds in one generic"); const char *k = syms[gkind];
-    gfrom[ngat] = e; return gat[ngat++] = !strcmp(k, "pile") ? seq(e, sigpile(0)) : !strcmp(k, "stack") ? seq(e, sigpile(STACK)) : !strcmp(k, "slots") ? seq(e, var_f(NOLIST|NOGROW|NOSTACK)) : !strcmp(k, "list") ? seq(e, done) : mk(T_TAG, rext(gkind, var(), rnil), 0); }
+    gfrom[ngat] = e; return gat[ngat++] = !strcmp(k, "pile") ? seq(e, region(e, sigpile(0))) : !strcmp(k, "stack") ? seq(e, sigpile(STACK)) : !strcmp(k, "slots") ? seq(e, var_f(NOLIST|NOGROW|NOSTACK)) : !strcmp(k, "list") ? seq(e, done) : mk(T_TAG, rext(gkind, var(), rnil), 0); }
 static int kname(int t) { t = find(t); if (ty[t].k != T_SEQ || ty[find(ty[t].b)].k == T_VAR) return -1; Ty id = ty[find(ty[t].b)]; return sym(id.k == ID_DONE ? "list" : id.k == ID_FIX ? "slots" : id.sym & STACK ? "stack" : "pile"); }
-static int trow(Nodes *l) { int r = rnil; for (int i = 0; i < l->n; ) { if (l->v[i].k != N_SYM) err("a record type is {'name type ...}"); int s = l->v[i++].sym; for (int q = r; q != rnil; q = ty[q].b) if (ty[q].sym == s) err("'%s is in this type twice", syms[s]); int t = tparse(l, &i); r = rext(s, t, r); } return r; }
+static int field_in(int s, int t, int r) { return ty[r].k == R_EXT && ty[r].sym > s ? rext(ty[r].sym, ty[r].a, field_in(s, t, ty[r].b)) : rext(s, t, r); } /* in one order, however written, since region compares types as text */
+static int trow(Nodes *l) { int r = rnil; for (int i = 0; i < l->n; ) { if (l->v[i].k != N_SYM) err("a record type is {'name type ...}"); int s = l->v[i++].sym; for (int q = r; q != rnil; q = ty[q].b) if (ty[q].sym == s) err("'%s is in this type twice", syms[s]); int t = tparse(l, &i); r = field_in(s, t, r); } return r; }
 static int tparse(Nodes *l, int *i) { /* one type: an atom, then list, pile or either after it */
     if (*i >= l->n) err("a type is missing"); Node *n = &l->v[(*i)++]; int t = -1, rec = 0;
     if (n->k == N_SYM && in_type) err("a type that names itself can't have '%s, a type its user picks: every use of the name is the same type", syms[n->sym]);
@@ -362,7 +367,7 @@ static void walk1(Node *n, Bind **env) { if (!n->prelude) user_line = n->line; i
     case N_FLT: push(tflt); r = emit(IR_CONST, s0); r->i = n->i; break;
     case N_SYM: push(tsym); r = emit(IR_CONST, s0); r->i = n->sym; break;
     case N_STR: push(tstr()); r = emit(IR_STR, s0); r->i = n->i; r->w = n->w; break;
-    case N_BODY: { int f; if (elab) { f = mk(T_FN, 0, 0); ty[f].body = &n->x; ty[f].env = *env; } else if (opens(&n->x, *env)) { f = mk(T_FN, var(), var()); ty[f].body = &n->x; ty[f].env = *env; } else f = infer(&n->x, *env, 1); push(f); break; }
+    case N_BODY: { int f; if (elab) { f = mk(T_FN, 0, 0); ty[f].body = &n->x; ty[f].env = *env; ty[f].sym = turn; } else if (opens(&n->x, *env)) { f = mk(T_FN, var(), var()); ty[f].body = &n->x; ty[f].env = *env; } else f = infer(&n->x, *env, 1); push(f); break; }
     case N_LIST: case N_REC: { int c = cur, e = var_f(NOPILE|NOFN), row = rnil, m = 0, k = 0, *lab = NULL; Bind *en = *env; if (!elab) cur = snil; int h0 = count(cur), d0 = dead;
         if (n->k == N_LIST) { for (int i = 0; i < n->x.n; i++) walk1(&n->x.v[i], &en); if (!dead && ty[find(cur)].k == T_VAR) err("a literal can't hold code that fails"); m = count(cur) - h0; int s = find(cur); for (int i = 0; i < m; i++, s = find(ty[s].a)) want(ty[s].b, e, "an element"); }
         else { lab = calloc((size_t)n->x.n + 1, sizeof *lab); for (int i = 0; i < n->x.n; m++) { if (n->x.v[i].k != N_SYM) err("a record is {'name value ...}"); int s = n->x.v[i++].sym; for (int q = 0; q < m; q++) if (lab[q] == s) err("'%s is in this record twice", syms[s]); lab[m] = s;
@@ -603,8 +608,13 @@ static void write_fn(Fn *f, int id) { cfn = id; nloc = mx = npatch = 0; barrier(
 static char *lanes; static I *stack; static char **top_, **high_; static int gargc; static char **gargv;
 static int *at_pc; /* the instruction that may fail */
 static void die(int line, const char *f, ...) { if (!line) line = lines[at_pc - code]; va_list a; va_start(a, f); fflush(stdout); fprintf(stderr, "-- line %d: ", line); vfprintf(stderr, f, a); fputc('\n', stderr); va_end(a); exit(1); }
-static void on_fault(int s, siginfo_t *i, void *u) { (void)s; (void)u; char *a = i->si_addr; const char *m = "-- a bad memory address: a bug in the prototype\n";
-    if (a >= lanes && a < lanes + LANES * (LANE_BYTES + (1 << 20))) m = "-- out of memory: one stack passed 512 MB. A loop may be keeping what each turn makes; --show lists those\n";
+/* NOTE: The reader, the checker, print and eq recurse on the C stack, and one handler reports when it runs out.
+   Alternative: a depth limit in each. It needs a number for each, and refuses a deep value that would fit. */
+static char *cstack; /* an address in main's frame */
+static void on_fault(int s, siginfo_t *i, void *u) { (void)s; (void)u; char *a = i->si_addr, m[200]; fflush(stdout);
+    if (lanes && a >= lanes && a < lanes + LANES * (LANE_BYTES + (1 << 20))) snprintf(m, sizeof m, "-- out of memory: one stack passed 512 MB. A loop may be keeping what each turn makes; --show lists those\n");
+    else if (a < cstack && cstack - a < 64 << 20) snprintf(m, sizeof m, "-- line %d: this is nested too deep: a value to print or compare, or a type\n", at_pc ? lines[at_pc - code] : user_line);
+    else snprintf(m, sizeof m, "-- a bad memory address: a bug in the prototype\n");
     if (write(2, m, strlen(m)) < 0) _exit(2);
     _exit(1); }
 static void prt(int t, const I *v, int in) { t = find(t); Ty x = ty[t]; switch (x.k) { case T_INT: case T_BYTE: printf("%lld", (long long)*v); break; case T_FLT: { double d; memcpy(&d, v, 8); printf("%.17g", d); break; } case T_SYM: printf("'%s", syms[*v]); break;
@@ -626,7 +636,7 @@ OPS(X)
 #undef X
     };
     struct { int *pc; I *fp; char **L; Fn *f; I *to; } *cs = malloc(sizeof *cs * 1000000); int nc = 0; int *pc = code + fns[0]->start; I *fp = stack, *G = stack + fns[0]->frame - nloc; char **L = top_; int oks = sym("ok"), nos = sym("no");
-    G = stack + mx; if (fns[0]->frame > (int)STACK_WORDS / 2) err("the program's names need too much room");
+    G = stack + mx; if (fns[0]->frame > (int)STACK_WORDS / 2) err("the program's values and names need %d words, and the most is %d", fns[0]->frame, (int)STACK_WORDS / 2);
 #define NEXT goto *lab[*pc]
 #define F(i) fp[pc[i]]
 #define BINOP(n, x) Z_##n: { I a = F(2), b = F(3); F(1) = (I)(x); pc += 4; NEXT; } Z_##n##K: { I a = F(2), b = pc[3]; F(1) = (I)(x); pc += 4; NEXT; }
@@ -652,7 +662,7 @@ OPS(X)
     Z_ITOB: { I v = F(2); if ((U)v > 255) at_pc = pc, die(0, "itob: %lld is not a byte: 0 to 255", (long long)v); F(1) = v; pc += 3; NEXT; }
     Z_EQB: { I *a = &F(2), *b = &F(3); F(1) = a[1] == b[1] && !memcmp((void*)a[0], (void*)b[0], (size_t)a[1]); pc += 5; NEXT; }
     Z_EQS: { I *a = &F(2), *b = &F(3); F(1) = a[1] == b[1] && !memcmp((void*)a[0], (void*)b[0], sizeof(I) * (size_t)a[1]); pc += 5; NEXT; }
-    Z_EQT: F(1) = eqv(pc[4], &F(2), &F(3)); pc += 5; NEXT;
+    Z_EQT: at_pc = pc; F(1) = eqv(pc[4], &F(2), &F(3)); pc += 5; NEXT;
     Z_JMP: pc = code + pc[1]; NEXT;
     Z_JZ: pc = F(1) ? pc + 3 : code + pc[2]; NEXT;
     Z_JNZ: pc = F(1) ? code + pc[2] : pc + 3; NEXT;
@@ -698,7 +708,8 @@ OPS(X)
         if (*t < to) at_pc = pc, die(0, "a release went up: a bug in the prototype"); memset(to, 0xbd, (size_t)(*t - to));
 #endif
         *t = to; } pc += 3; NEXT; }
-    Z_CALL: { Fn *f = fns[pc[1]]; I *nf = fp + fns[pc[4]]->frame, *ar = &F(2); if (nc == 1000000 || nf + f->frame + 600 > stack + STACK_WORDS) at_pc = pc, die(0, "'%s calls itself too deep: %d calls", syms[f->b->sym], nc); for (int i = 0; i < f->win; i++) nf[i] = ar[i]; cs[nc].f = f; cs[nc].to = ar; cs[nc].pc = pc + 5; cs[nc].fp = fp; cs[nc++].L = L; L += pc[3]; fp = nf; pc = code + f->start; NEXT; }
+    Z_CALL: { Fn *f = fns[pc[1]]; I *nf = fp + fns[pc[4]]->frame, *ar = &F(2); if (nc == 1000000) at_pc = pc, die(0, "'%s: %d calls are open, which is the most. A word calls itself too deep", syms[f->b->sym], nc);
+        if (nf + f->frame + 600 > stack + STACK_WORDS) at_pc = pc, die(0, "'%s needs %d words for its values and names, and %lld of %lld are left with %d calls open", syms[f->b->sym], f->frame, (long long)(stack + STACK_WORDS - nf), (long long)STACK_WORDS, nc); for (int i = 0; i < f->win; i++) nf[i] = ar[i]; cs[nc].f = f; cs[nc].to = ar; cs[nc].pc = pc + 5; cs[nc].fp = fp; cs[nc++].L = L; L += pc[3]; fp = nf; pc = code + f->start; NEXT; }
     Z_RET: nc--; for (int i = 0, n = cs[nc].f->wout; i < n; i++) cs[nc].to[i] = fp[i]; pc = cs[nc].pc; fp = cs[nc].fp; L = cs[nc].L; NEXT;
     Z_HALT: return;
 }
@@ -721,9 +732,10 @@ static char *slurp(FILE *f) { size_t n = 0, c = 65536; char *b = malloc(c); size
 static void loops(IR *r, void *p) { (void)p; if ((r->k != IR_WHILE && r->k != IR_EACH) || !r->line || !(touched(&r->x) | touched(&r->y))) return; int t = holds_top(r->k == IR_WHILE ? r->t : r->a, r->nres); const char *w = r->k == IR_WHILE ? "while" : "each";
     if (t >= 0) printf("line %d: %s keeps what each turn makes, because its state holds %s\n", r->line, w, str_of(t)); else if (!spare(&r->x, &r->y)) printf("line %d: %s keeps what each turn makes, because it stores a list or a ref into a pile from outside\n", r->line, w); }
 int main(int argc, char **argv) {
+    static char alt[1 << 17]; cstack = __builtin_frame_address(0); sigaltstack(&(stack_t){ .ss_sp = alt, .ss_size = sizeof alt }, NULL); struct sigaction sa = {0}; sa.sa_sigaction = on_fault; sa.sa_flags = SA_SIGINFO|SA_ONSTACK; sigaction(SIGSEGV, &sa, NULL); sigaction(SIGBUS, &sa, NULL);
     int a = 1; if (a < argc && !strcmp(argv[a], "--show")) { show_ = 1; a++; } gargc = argc - a; gargv = argv + a;
     sym(""); int np = 0; for (int i = 1; prim_names[i]; i++) { int s = sym(prim_names[i]); if (s >= np) np = s + 1; } prim_of = calloc((size_t)np, sizeof(int)); cprim = np; for (int i = 1; prim_names[i]; i++) prim_of[sym(prim_names[i])] = i;
-    tint = mk(T_INT, 0, 0); tflt = mk(T_FLT, 0, 0); tsym = mk(T_SYM, 0, 0); tbyte = mk(T_BYTE, 0, 0); snil = mk(S_NIL, 0, 0); rnil = mk(R_NIL, 0, 0); done = mk(ID_DONE, 0, 0); self_ = mk(T_RIGID, 0, 0); tunit = mk(T_REC, rnil, 0);
+    tint = mk(T_INT, 0, 0); tflt = mk(T_FLT, 0, 0); tsym = mk(T_SYM, 0, 0); tbyte = mk(T_BYTE, 0, 0); snil = mk(S_NIL, 0, 0); rnil = mk(R_NIL, 0, 0); done = mk(ID_DONE, 0, 0); far = mk(ID_DONE, 0, 0); self_ = mk(T_RIGID, 0, 0); tunit = mk(T_REC, rnil, 0);
     line_ = 1; src = PRELUDE; Nodes pre = parse(0); prelude_on = 0; line_ = 1; src = slurp(stdin); Nodes prog = parse(0);
     for (elab = 0; elab < 2; elab++) { Bind *env = NULL; cur = snil; low = dead = 0; used = 0; Fn *m = calloc(1, sizeof *m); if (elab) { fns = malloc(sizeof *fns); fns[0] = m; nfns = 1; out = &m->ir; m->s0 = snil; }
         prelude_on = 1; for (int i = 0; i < pre.n; i++) walk1(&pre.v[i], &env); prelude_on = 0; for (int i = 0; i < prog.n; i++) walk1(&prog.v[i], &env); own_piles(cur, 0, "the program"); m->s1 = cur; }
@@ -734,7 +746,7 @@ int main(int argc, char **argv) {
     if (show_) { for (int i = 0; i < nfns; i++) each_ir(&fns[i]->ir, loops, NULL); printf("stacks: %d\n", fns[0]->stacks); }
     for (int i = nfns; i--; ) { if (i) continue; write_fn(fns[0], 0); } int gmx = mx, gloc = nloc; for (int i = 1; i < nfns; i++) write_fn(fns[i], i); mx = gmx; nloc = gloc;
     size_t lb = LANE_BYTES + (1 << 20); lanes = mmap(NULL, LANES * lb, PROT_NONE, MAP_PRIVATE|MAP_ANON|MAP_NORESERVE, -1, 0); if (lanes == MAP_FAILED) err("can't reserve the stacks"); top_ = calloc(LANES + 1, sizeof *top_); high_ = calloc(LANES + 1, sizeof *high_); for (int i = 0; i < LANES; i++) { mprotect(lanes + (size_t)i * lb, LANE_BYTES, PROT_READ|PROT_WRITE); top_[i] = high_[i] = lanes + (size_t)i * lb; }
-    stack = mmap(NULL, STACK_WORDS * 8, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANON|MAP_NORESERVE, -1, 0); struct sigaction sa = {0}; sa.sa_sigaction = on_fault; sa.sa_flags = SA_SIGINFO; sigaction(SIGSEGV, &sa, NULL); sigaction(SIGBUS, &sa, NULL);
+    stack = mmap(NULL, STACK_WORDS * 8, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANON|MAP_NORESERVE, -1, 0); 
     vm(); fflush(stdout);
     if (show_) for (int i = 0; i < fns[0]->stacks; i++) printf("stack %d held at most %zu bytes\n", i, (size_t)((high_[i] > top_[i] ? high_[i] : top_[i]) - (lanes + (size_t)i * lb)));
     return 0; }
