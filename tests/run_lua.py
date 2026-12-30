@@ -8,18 +8,24 @@ import atexit, concurrent.futures, glob, os, re, shutil, subprocess, sys, tempfi
 sys.path.insert(0, os.path.dirname(__file__))
 import harness
 
+SOURCES, TESTED = ["examples/lib/strings.slap", "examples/lua.slap"], ""
+USAGE = "usage: cat examples/lib/strings.slap"
+# run_lua.py BINARY SOURCE... tests the port of the prototype
+if len(sys.argv) > 1:
+    harness.BIN, SOURCES, TESTED = sys.argv[1], sys.argv[2:], f" on {sys.argv[-1]}"
+    USAGE = "usage: /tmp/pile prog.lua"
+# The SDL shell is a program of ./slap-sdl only. The port has no window.
+SDL = not TESTED and os.path.exists("./slap-sdl")
 check, count = harness.make_check("lua")
 tmp = tempfile.mkdtemp(prefix="slap-lua-")
 atexit.register(shutil.rmtree, tmp)
-SRC = b"".join(
-    open(f, "rb").read() for f in ["examples/lib/strings.slap", "examples/lua.slap"]
-)
-# Every ./slap starts at once, since each spends most of its time checking
+SRC = b"".join(open(f, "rb").read() for f in SOURCES)
+# Every interpreter starts at once, since each spends most of its time checking
 # lua.slap, and the checks read the results in order.
 POOL = concurrent.futures.ThreadPoolExecutor(os.cpu_count())
 
 
-def slap(*args, cmd="./slap", input=SRC):
+def slap(*args, cmd=harness.BIN, input=SRC):
     return POOL.submit(subprocess.run, [cmd, *args], input=input, capture_output=True, timeout=60)
 
 
@@ -90,6 +96,16 @@ PICO8 = [
     ("coordinates wrap at int16", "camera(-17, -25) rectfill(128, 32767, 53, 114, 1) print(pget(60, 60))", "1\n"),
     ("api numbers read like lua_tonumber", "print(band(true, 3), flr('2.5'), min(nil, '7'))", "0\t2\t0\n"),
     ("numbers print as %1.4f does", "print(0x0.08, -0x0.0003, 3.03125, 0x0.0001)", "0.0312\t-0\t3.0312\t0\n"),
+    ("clip inside the old clip", "clip(10, 10, 20, 20) print(clip(0, 0, 15, 15, true)) print(clip())", "10\t10\t30\t30\n10\t10\t15\t15\n"),
+    ("flipped sprites", "sset(3, 0, 8) sset(3, 1, 9) spr(0, 0, 0, 1, 1, false, true) spr(0, 20, 0, 1, 1, true, true) print(pget(3, 7), pget(3, 6), pget(3, 0), pget(24, 7), pget(24, 6))", "8\t9\t0\t8\t9\n"),
+    ("a negative sprite is left of the sheet", "sset(3, 0, 8) spr(-1, 0, 40, 2, 1) print(pget(3, 40), pget(11, 40))", "0\t8\n"),
+    ("fset clears a flag", "fset(6, 2) fset(6, 3, true) fset(6, 1, false) print(fget(6))", "8\n"),
+    ("angles", "print(sin(0.25), cos(0), cos(0.5), atan2(1, 0), atan2(0, 1), atan2(-1, 0), atan2(0, -1), atan2(-1, -1))", "-1\t1\t-1\t0\t0.75\t0.5\t0.25\t0.375\n"),
+    ("square roots", "print(sqrt(2), sqrt(144), sqrt(-1))", "1.4142\t12\t0\n"),
+    ("srand", "srand(0) print(tostr(rnd(), 1)) srand(7) print(tostr(rnd(), 1), flr(rnd(100)))", "0x0000.8474\n0x0000.d5de\t60\n"),
+    ("a circle at the last column", "camera() circ(130, 60, 3, 8) print(pget(127, 60))", "8\n"),
+    ("the map", "mset(2, 3, 5) print(mget(2, 3), mget(1, 3), mget(128, 3))", "5\t0\t0\n"),
+    ("a line under a camera", "camera(10, 0) line(10, 20, 20, 20, 9) camera() print(pget(0, 20), pget(10, 20), pget(11, 20))", "9\t9\t0\n"),
     ("question print", "?1, 'two'\n? 3", "1\ttwo\n3\n"),
 ]
 # Each program dies, exit 1, and its message names the line.
@@ -182,6 +198,7 @@ TIC_ERRORS = [
     ("sprites", "function TIC() spr(0, 0, 0) end", "tic80's 'spr' is not supported"),
     ("argument count", "function TIC() rect(1, 2, 3) end", "invalid parameters, rect(x,y,w,h,color)"),
     ("peek past the palette", "function TIC() peek(0) end", "tic80's peek reads only the palette, 16320 to 16367 (0x3FC0 to 0x3FEF), not 0"),
+    ("peek just past the palette", "function TIC() peek(16368) end", "tic80's peek reads only the palette, 16320 to 16367 (0x3FC0 to 0x3FEF), not 16368"),
     ("string argument", 'function TIC() rect("a", 0, 1, 1, 2) end', "tic80: argument 1 must be a number, got string"),
     ("nil argument", "function TIC() line(0, 0, 1, nil, 2) end", "tic80: argument 4 must be a number, got nil"),
     ("peek bits", "function TIC() peek(16320, 4) end", "tic80's peek reads only 8 bits, not 4"),
@@ -196,18 +213,25 @@ PICO8_RUN = slap(write("pico8.lua", "\n".join(f"print('#{i}')\ndo\n{text}\nend" 
 ERROR_RUNS = [slap(write(name.replace(" ", "-") + ".lua", text)) for name, text, _ in ERRORS]
 CART_RUNS = [slap(write(name.replace(" ", "-") + ".p8", HEAD + text), "2") for name, text, _ in CARTS]
 FRAMES_RUN = slap(write("frames.p8", HEAD + "__lua__\nn = 0\nfunction _update() n = n + 1 end\nfunction _draw() pset(n, 100, 7) ?'hi' end\n"), "3")
-scroll = write("scroll.p8", HEAD + "__lua__\nfunction _draw() local s = '' for i = 1, 50 do s = s .. '\\n' end print(s .. 'x') printh(sget(0, 0)) end\n__gfx__\n5" + "0" * 127 + "\n")
+scroll = write("scroll.p8", HEAD + "__lua__\nfunction _draw() local s = '' for i = 1, 50 do s = s .. '\\n' end print(s .. 'x') printh(sget(0, 0)) printh(print(chr(130, 97), 0, 0)) end\n__gfx__\n5" + "0" * 127 + "\n")
 SCROLL_RUN = slap(scroll, "1")
+# A return ends the main chunk only: the frames still run, after _init in pico8.
+RETURN_RUNS = [
+    slap(write("return.p8", HEAD + "__lua__\nfunction _init() x = x + 1 end function _draw() pset(0, 0, x) end\nx = 7 return 5\n"), "1"),
+    slap(write("return.lua", "-- script: lua\nx = 8 function TIC() pix(0, 0, x) end return 5\n"), "1"),
+]
 COUNT_RUNS = [(arg, slap(scroll, arg)) for arg in ["abc", "-1", "", "123456"]]
 CARTS_P8 = sorted(glob.glob("tests/pico8/*.p8"))
 CARTS_TIC = sorted(glob.glob("tests/tic80/*.lua"))
 CART_DIFFS = {path: slap(path, frames(path)) for path in CARTS_P8 + CARTS_TIC}
 TIC_RUNS = [slap(write("tic-" + name.replace(" ", "-") + ".lua", "-- title: t\n-- script: lua\n" + text + "\n"), "1") for name, text, _ in TIC_ERRORS]
 TIC_RAM_RUN = slap(write("tic-ram.lua", "-- script: lua\nfunction TIC() poke(16320, 7) trace(peek(16320)) trace(peek(16321)) trace(time()) trace(nil) end trace(time())\n"), "3")
+# (12, 23) lies on an edge, within TIC-80's DBL_EPSILON of it
+TIC_TRI_RUN = slap(write("tic-tri.lua", "-- script: lua\nfunction TIC() tri(8, 2, 12, 23, 27, 38, 5) trace(pix(12, 23)) end\n"), "1")
 # The SDL shell, headless: a held left arrow reaches btn(0), and the view the
 # render body draws holds the cart's screen and the shades its screen palette picks. Without _update60
 # a cart runs 3 frames in the 5 ticks.
-if os.path.exists("./slap-sdl"):
+if SDL:
     driver = (
         "('tf let tf 2 eq (1073741904 1 key!) () if"
         " tf 5 eq (dup 'screen at 0 get must print 1 get must nip print dup 'shades at 0 get must nip print \"test-done\" fail) () if) 'tick on show\n"
@@ -261,6 +285,10 @@ check("cart dump", r.returncode == 0 and len(rows) == 128 and rows[100][:4] == b
 # A print far below the screen scrolls it and leaves the sprite sheet alone.
 r = SCROLL_RUN.result()
 check("print scrolls only the screen", r.returncode == 0 and r.stdout.startswith(b"5\n"), r.stdout[:200] + r.stderr[-600:])
+check("a character past 127 is 8 wide", r.stdout.startswith(b"5\n12\n"), r.stdout[:200] + r.stderr[-600:])
+for r in RETURN_RUNS:
+    r = r.result()
+    check("a return in the main chunk", r.returncode == 0 and r.stdout.startswith(b"80"), r.stdout[:40] + r.stderr[-600:])
 for arg, r in COUNT_RUNS:
     r = r.result()
     check(f"frame count {arg!r}", r.returncode == 1 and b"lua: the frame count must be 1 to 5 digits up to 32767" in r.stderr, r.stderr.decode()[-600:])
@@ -293,8 +321,10 @@ for (name, text, want), r in zip(TIC_ERRORS, TIC_RUNS):
 # The palette lives in RAM at 0x3FC0 and a poke changes it; trace prints one line per call.
 r = TIC_RAM_RUN.result()
 check("tic80 palette in RAM", r.returncode == 0 and r.stdout.split(b"\n")[:9] == [b"0", b"7", b"28", b"0", b"nil", b"7", b"28", b"16.6667", b"nil"], r.stdout[:200] + r.stderr[-600:])
+r = TIC_TRI_RUN.result()
+check("tic80 triangle edge", r.returncode == 0 and r.stdout.startswith(b"5\n"), r.stdout[:200] + r.stderr[-600:])
 
-if os.path.exists("./slap-sdl"):
+if SDL:
     r = SDL_RUN.result()
     b = BTNP_RUN.result()
     check("btnp repeats at 60 updates a second", b.stdout.split() == [b"2", b"32", b"40", b"48"] and b"test-done" in b.stderr, f"{b.stdout!r}\n{b.stderr.decode()[-600:]}")
@@ -310,14 +340,14 @@ check("frames need a cart", r.returncode == 1 and b"lua: a frame count needs a .
 r = NO_ARG_RUN.result()
 check(
     "no argument",
-    r.returncode == 1 and b"usage: cat examples/lib/strings.slap" in r.stderr,
+    r.returncode == 1 and USAGE.encode() in r.stderr,
     r.stderr.decode()[-600:],
 )
 r = MISSING_RUN.result()
 check(
     "missing file",
-    r.returncode == 1 and b"lua: cannot read" in r.stderr,
+    r.returncode == 1 and b"lua: cannot read" in r.stderr and b"missing.lua: No such file" in r.stderr,
     r.stderr.decode()[-600:],
 )
 
-print(f"lua: {count[0]} checks passed")
+print(f"lua: {count[0]} checks passed{TESTED}")

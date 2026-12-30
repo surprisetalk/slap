@@ -992,7 +992,9 @@ pile (7 push 0 ref must 'r let 8 push 9 r store) build print                   -
 - `div` and `mod` are Euclidean: `-7 2 div` is -4 and `-7 2 mod` is 1.
 - `print` shows a text as text when each byte is printable ASCII, and as a list of numbers otherwise, so a stranger's text can't forge a line of a log. `out` writes the bytes as they are, and `say` adds a newline.
 - `byte` is a type of its own, packed in a list, a pile or a stack, and `str` is a list of them. `itob` and `btoi` convert. Every other value is 8-byte words.
+- `float-bits` gives a float's 64 bits as an int, and `bits-float` the float of such bits. `prototype/lua.slap` rounds to float32 with them.
 - `NOTE:` An `edit` leaves its record in place when its body uses only the field, and `xs (push) each` is one block copy. Alternative: move the record each time. The state of a large program is one record, so each read of a field then costs the whole record.
+- `'x of` puts a copy of the field `'x` on top of the record, short for `(dup) 'x edit swap`.
 
 The words that find, cut and sort are written in slap, over any list, so a text is no special case:
 
@@ -1070,13 +1072,17 @@ A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a con
 - A new machine is five block copies from a list of zeros, so each test makes one instead of clearing the last.
 - The window's shell holds the machine in its own record, and draws straight from it. The old shell got a copy to draw from, so it handed the changed part of the screen from one body to the other.
 
-`prototype/lua.slap` ports the plain-Lua half of `examples/lua.slap`: run it with `/tmp/pile prog.lua < prototype/lua.slap`. It has no carts, screen, `sin`, `cos`, `atan2` or `sqrt`. Its state is one record of piles and stacks, and a Lua table is an index into three of the piles. What it shows about the design:
+`prototype/lua.slap` ports `examples/lua.slap`, with its pico8 and tic80 screens: `/tmp/pile prog.lua < prototype/lua.slap` runs a program, and `/tmp/pile cart.p8 60 < prototype/lua.slap` runs 60 frames of a cart and prints the screen. It passes the same checks, `tests/run_lua.py`, except those of the SDL window, which it does not have. Its state is one record of piles and stacks, and a Lua table is an index into three of the piles. What it shows about the design:
 
 - Each phase finishes its lists, and every later word reads them by name. Nothing threads the source, the tokens or the code through the stack.
 - A Lua value and an instruction are tagged types, so `case` runs each instruction and the checker sees that a handler fits its operand.
 - A value above the state hides it, so a word names what it read before it reads more: `kind 'k let kind2 'k2 let k k2 eq`.
 - A word with an effect can read only names bound before the effect line, so its constants stand above it.
 - A string's text lies in a pile that only grows, so reading it is a `view` and a `slice`, with no copy. A join is `cat`, and a new text goes to the pile as one block copy, only if it is not there already.
+- The screen is a `byte pile` in the machine's record. The sprite sheet, the map, the flags and the palettes share a second one at fixed places, since each open pile takes one of the interpreter's stacks.
+- Each builtin is a record of its name and a tag, in one list. The name goes to the compiler and to the error message, and `case` on the tag runs the builtin.
+- Each shape, such as a circle or a text, is a word with an effect line, so it is compiled once and what it made is gone when it returns. A cart's memory therefore grows only with the strings, tables and closures that it makes.
+- pico8's tables for sine, arctangent and the font are texts of hex digits, read a value at a time, so nothing is decoded at the start.
 
 ### Fallible operations
 
@@ -1102,8 +1108,7 @@ A connected socket times out: `tcp-recv` after 30 s with no data (`SO_RCVTIMEO`,
 ## TODO
 
 - TODO: You run every program of this repo on `prototype/pile.c`, and `slap.c` is gone.
-  1. Add `calendar`, `play`, `queued`, `random` and the float words (`ffloor`, `fround`, `fexp`, `flog`, `fpow`, `fatan2`, `float-str`, `float-bits`, `bits-float`) as a ported program needs each. `render-midi` and `utf8-check` come over from `slap.c`.
-  2. Port the other half of `examples/lua.slap`: the carts, the screen and the TIC-80 dialect. Its pixel tests in `tests/pico8` and `tests/tic80` must pass.
-  3. Port the rest of `examples/lib`, then the other examples and `examples/euler`, each with its tests.
-  4. Bring over the shell, `--check`, `--profile` and the wasm build. For wasm, `event` returns from the interpreter loop and the next frame goes on from there.
-  5. Point `tests/run_uxn_refs.py` at the port, move `tests/errors.slap` and `tests/expect.slap`, then delete `slap.c` and rename `prototype/pile.c`.
+  1. Add `calendar`, `play`, `queued`, `random` and the float words (`ffloor`, `fround`, `fexp`, `flog`, `fpow`, `fatan2`, `float-str`) as a ported program needs each. `render-midi` and `utf8-check` come over from `slap.c`.
+  2. Port the rest of `examples/lib`, then the other examples and `examples/euler`, each with its tests.
+  3. Bring over the shell, `--check`, `--profile` and the wasm build. For wasm, `event` returns from the interpreter loop and the next frame goes on from there.
+  4. Point `tests/run_uxn_refs.py` at the port, move `tests/errors.slap` and `tests/expect.slap`, then delete `slap.c` and rename `prototype/pile.c`.

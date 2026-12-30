@@ -1,5 +1,7 @@
--- lua.slap on the prototype: runs a plain Lua program in pico8's dialect, as examples/lua.slap does.
+-- lua.slap on the prototype: runs a Lua program in pico8's dialect, a pico8 cart, or a tic80 cart that is Lua
+-- text, as examples/lua.slap does.
 --   /tmp/pile prog.lua < prototype/lua.slap
+--   /tmp/pile cart.p8 60 < prototype/lua.slap     runs 60 frames, then prints the screen, a hex digit a pixel
 -- Each phase is a build: the source becomes a list of tokens, those become a list of instructions, and
 -- the machine runs them. What a phase finished has a name that any later word can read. The state a phase
 -- is still making is one record of piles and stacks.
@@ -7,6 +9,12 @@
 -- needs a stack for each, and there are as many tables as the program makes.
 
 ('n let (len n gt) (pop must drop) while) 'cut let                                        -- [stack int] [stack]
+
+args len nip dup 0 gt swap 3 lt band () ("usage: /tmp/pile prog.lua|cart.p8|tic80.lua [frames] < prototype/lua.slap" fail) if
+args 0 nth read {'ok () 'no ('e let "lua: cannot read " e cat fail)} case 'FILE let
+FILE "pico-8 cartridge" starts-with 'IS-CART let
+-- NOTE: A .lua file is a tic80 cart when a line says `-- script: lua`, tic80's own metadata tag. Alternative: a .tic file. It needs a binary chunk reader here and in the dumper, and the cart could not be read as text.
+IS-CART (0) ("\n" FILE cat "\n-- script: lua" has) if 'IS-TIC let
 
 -- ===== strings: each text is kept once, and a string is its number =====
 -- 'new is the string that the lexer or `chr` is making, byte by byte.
@@ -72,10 +80,48 @@ SY len nip 'SY-LEN let
 ('c let c 48 ge c 57 le band) 'digit let
 ('n let n 2147483648 plus 4294967295 band 2147483648 sub) 'wrap32 let
 
-1000000 'PRELUDE-LINE let
+-- Lines past these are pico8's prelude and the frame loop, which are put around a program.
+1000000 'PRELUDE-LINE let  2000000 'LOOP-LINE let
 -- [str int] [str]: a message with its line
 'at-line [str int] [str] effect
-('l let 'm let "lua: " l PRELUDE-LINE ge ("pico8's prelude line " l PRELUDE-LINE sub) ("line " l) if 'n let cat n int-str cat ": " cat m cat) 'at-line let
+('l let 'm let "lua: "
+ {(l LOOP-LINE ge) ("the frame loop's line " l LOOP-LINE sub) (l PRELUDE-LINE ge) ("pico8's prelude line " l PRELUDE-LINE sub) ("line " l)} if 'n let
+ cat n int-str cat ": " cat m cat) 'at-line let
+
+-- ===== carts =====
+-- A .p8 cart is text: a header line, then sections that each start with a line such as __lua__. __gfx__ is up to
+-- 128 rows of 128 hex digits, a pixel each; __gff__ up to 2 rows of 256, two digits a sprite's flags; __map__ up
+-- to 32 rows of 256, two digits a tile. Missing rows are zero, as pico8's memory is.
+('n let pile (n (0 itob push) repeat) build) 'zeros let
+('h let h len nip 4 ge (h "__" starts-with h "__" ends-with band) (0) if) 'header let
+FILE "\n" split ('l let l "\r" ends-with (l 0 l len nip 1 sub slice) (l) if) map 'LINES let
+-- [str] [int str list]: the lines of the section with that header and the number of the first, or 0 and none
+('name let LINES name index-of 'i let i LINES len nip eq (0 i) (i 2 plus i 1 plus) if 'a let
+ a ('j let j j LINES len nip lt (LINES j nth header not) (0) if) (1 plus) while 'b let LINES a b slice) 'section let
+-- [name rows width digits] [bytes]: rows of hex, that many digits a value. Empty rows at the end do not count.
+'hex-rows [str int int int] [str] effect
+('digits let 'width let 'rows let 'name let name section 'found let 'line0 let
+ ('r let 'm let "lua: cart line " line0 r plus int-str cat ": " cat m cat fail) 'bad let
+ found len nip ('n let n 0 gt (found n 1 sub nth len nip 0 eq) (0) if n swap) (1 sub) while 'n let
+ n rows gt (name " has more than " cat rows int-str cat " rows" cat rows bad) () if
+ pile (0 (dup n lt) ('r let found r nth 'row let
+   row len nip 'got let got width eq () ("a " name cat " row has " cat got int-str cat " digits, not " cat width int-str cat r bad) if
+   0 (dup width lt) ('i let 0 row i i digits plus slice (btoi hex-digit 'd let d 0 lt (name " has a digit that is not hex" cat r bad) () if 16 mul d plus) each
+     itob push i digits plus) while drop r 1 plus) while drop
+  rows n sub width mul digits div (0 itob push) repeat) build) 'hex-rows let
+
+-- The program's text and the line it starts on, and the bytes that the cart brings: 16384 of sprites, a pixel
+-- each, 4096 of map and 256 of flags.
+IS-CART
+ ("__lua__" section 'found let 'l let l 0 eq ("lua: the cart has no __lua__ section" fail) () if
+  pile (found ((push) each 10 itob push) each) build 'text let
+  "__gfx__" 128 128 1 hex-rows "__gff__" 2 256 2 hex-rows 'flags let "__map__" 32 256 2 hex-rows cat flags cat 'mem let
+  {'lua text 0 text len nip 1 sub 0 max slice 'line l 'mem mem})
+ ({'lua FILE 'line 1 'mem 20736 zeros}) if 'CART let
+args len nip 2 eq IS-CART not band IS-TIC not band ("lua: a frame count needs a .p8 cart or a tic80 cart (a .lua file with a line `-- script: lua`)" fail) () if
+args 1 get nip {'ok () 'no (drop "0")} case 'COUNT let
+0 COUNT len nip dup 0 gt swap 6 lt band COUNT (btoi 'c let c digit band swap 10 mul c 48 sub plus swap) each
+ (dup 32768 lt) (0) if () ("lua: the frame count must be 1 to 5 digits up to 32767, got \"" COUNT cat "\"" cat fail) if 'FRAMES let
 
 'lexer [{'strs strs 'toks token pile}] type
 ('b let ((b itob push) 'new edit) 'strs edit) 'add-byte let                                -- [lexer int] [lexer]
@@ -108,19 +154,23 @@ SY len nip 'SY-LEN let
  ('m let 'b let 0
   ('k let 'i let 'n let n i k i byte b digit-in 0 ge k m lt band)
   ('k let 'i let 'n let n 1099511627776 lt (n b mul i byte b digit-in plus) (n) if i 1 plus k 1 plus) while) 'digits let
- -- [i line] [i raw]: 16.16 fixed point. A decimal fraction is cut to 1/65536, a hex or binary one keeps 16 bits.
+ -- [i line] [i raw]: 16.16 fixed point. As in zepto8, a decimal fraction is cut to 1/65536, and a hex or binary one
+ -- keeps its first 16 bits and reads past the rest.
  ('l let 'i let i byte 'c let i 1 plus byte 'c2 let
   {(c 48 eq c2 32 bor 120 eq band) (16 i 2 plus) (c 48 eq c2 32 bor 98 eq band) (2 i 2 plus) (10 i)} if 'from let 'b let
   0 from b 99 digits 'n1 let 'i1 let 'whole let
   i1 byte 46 eq i1 1 plus byte 46 eq not band
-  (0 i1 1 plus b {(b 10 eq) (99) (b 16 eq) (4) (16)} if digits 'n let 'i2 let 'f let
+  (0 i1 1 plus b {(b 10 eq) (99) (b 16 eq) (4) (16)} if digits 'n let
+   ('j let j b 10 eq (0) (j byte hex-digit 0 ge) if) (1 plus) while 'i2 let 'f let
    n 9 gt b 10 eq band ("a decimal fraction has more than 9 digits" l refuse) () if
-   b 10 eq (1 n (10 mul) repeat 'ten let f 65536 mul ten div) (f 16 b 16 eq (4) (1) if n mul sub shl) if i2 n)
-  (0 i1 0) if 'n2 let 'i3 let 'frac let
-  n1 0 eq n2 0 eq band ("expected a digit" l refuse) () if
+   b 10 eq (1 n (10 mul) repeat 'ten let f 65536 mul ten div) (f 16 b 16 eq (4) (1) if n mul sub shl) if i2)
+  (0 i1) if 'i3 let 'frac let
+  n1 0 eq i3 i1 1 plus gt not band ("expected a digit" l refuse) () if
   whole 1099511627776 lt () ("number is too large" l refuse) if
   i3 byte 'z let z alpha z digit bor z 46 eq bor ("malformed number" l refuse) () if
   i3 whole 65536 mul frac plus wrap32) 'number let
+ -- a .p8 file holds pico8's glyphs as UTF-8, which reads as several wrong characters
+ ('l let 127 gt IS-CART band ("a cart string holds a non-ASCII character; pico8's glyphs are not supported, write chr(n)" l refuse) () if) 'ascii let
  -- [lexer i line] [lexer i line]: i is at the quote
  ('l0 let 'i0 let i0 byte 'q let i0 1 plus l0 0
   (dup 0 eq)
@@ -137,7 +187,7 @@ SY len nip 'SY-LEN let
        (e digit) (0 i 1 plus 10 3 digits drop 'j let 'v let v 255 gt ("escape \\" v int-str cat " is past 255" cat l0 refuse) (v add-byte) if j l)
        ({(e 110 eq) (10) (e 116 eq) (9) (e 114 eq) (13) (e 97 eq) (7) (e 98 eq) (8) (e 102 eq) (12) (e 118 eq) (11)
          (e 92 eq e 34 eq bor e 39 eq bor) (e) ("unknown escape \\" pile (e itob push) build cat l0 refuse)} if add-byte i 2 plus l)} if 0)
-    (c add-byte i 1 plus l 0)} if) while drop) 'quoted let
+    (c l ascii c add-byte i 1 plus l 0)} if) while drop) 'quoted let
  -- [i line] [i kind]
  ('l let 'i let i byte 'c let
   c 0 ge c 128 lt band (SYS c nth) (SY-LEN) if
@@ -153,12 +203,14 @@ SY len nip 'SY-LEN let
    (c 32 eq c 9 eq bor c 11 eq bor c 12 eq bor) (i 1 plus l)
    (c 45 eq c2 45 eq band) (i 2 plus byte 91 eq (i 2 plus long-level) (-1) if 'v let
      v 0 ge (i v plus 4 plus l v long 'l2 let 'i2 let (unsay) 'strs edit i2 l2) (i to-eol l) if)
-   (c 47 eq c2 47 eq band) (i to-eol l)
+   (c 47 eq c2 47 eq band) (IS-TIC ("tic80's // (integer division) is not supported" l refuse) (i to-eol l) if)
    (c alpha) (i ('j let j j byte 'd let d alpha d digit bor) (1 plus) while 'j let
      (src i j slice intern swap) 'strs edit swap 'n let n 22 lt (n 10 plus) (T-NAME) if l n add-tok j l)
    (c digit c 46 eq c2 digit band bor) (i l number 'n let 'j let T-NUM l n add-tok j l)
    (c 34 eq c 39 eq bor) (i l quoted 'l2 let 'i2 let seal-lex 'n let T-STR l n add-tok i2 l2)
-   (c 91 eq (i long-level 0 ge) (0) if) (i long-level 'v let i v plus 2 plus l v long 'l2 let 'i2 let seal-lex 'n let T-STR l n add-tok i2 l2)
+   (c 91 eq (i long-level 0 ge) (0) if) (i long-level 'v let i v plus 2 plus l v long 'l2 let 'i2 let
+     i l (over i2 lt) ('l3 let 'j let j byte 'd let d l3 ascii d 10 eq d 13 eq bor (j newline l3 1 plus) (j 1 plus l3) if) while drop drop
+     seal-lex 'n let T-STR l n add-tok i2 l2)
    (c 91 eq c2 61 eq band) ("expected [ after [= to start a long string" l refuse)
    (i l symbol 'k let 'j let k l 0 add-tok j l)} if) while nip) 'lex let
 
@@ -194,27 +246,54 @@ function all(c) if (c == nil or #c == 0) return function() end
     prev = c[i] return prev end end
 function foreach(c, f) for v in all(c) do f(v) end end
 function rnd(x) if type(x) == 'table' then if #x == 0 then return nil end return x[flr(__rnd(#x)) + 1] end return __rnd(x) end
+function pal(a, b, c) if type(a) == 'table' then for k, v in pairs(a) do __pal(k, v, b) end return end return __pal(a, b, c) end
 function t() return time() end
+function mapdraw(a, b, c, d, e, f, g) return map(a, b, c, d, e, f, g) end
 " 'PRELUDE let
+-- The frame loop: _init once, then the machine calls __frame once a frame.
+{(IS-TIC) ("function __frame() TIC() end")
+ (IS-CART) ("if _init then _init() end
+function __frame() if _update60 then _update60() elseif _update then _update() end if _draw then _draw() end end") ("")} if 'LOOP let
 
--- The globals that hold builtins, each a number the machine's `builtin` branches on.
-["print" "next" "pairs" "ipairs" "ipairs iterator" "type" "tostring" "__rnd" "srand" "time" "tostr" "tonum" "sub" "chr" "ord" "printh" "sfx" "music" "__num"] list 'PRIMS let
-["cls" "pset" "pget" "rectfill" "rect" "circfill" "circ" "line" "spr" "sspr" "map" "mget" "mset" "fget" "fset" "pal" "palt" "color" "camera" "clip"
- "cursor" "btn" "btnp" "sin" "cos" "atan2" "sqrt" "sget" "sset" "mapdraw"
- "peek" "poke" "peek2" "poke2" "peek4" "poke4" "memcpy" "memset" "reload" "cstore" "fillp" "tline" "oval" "ovalfill"
- "stat" "cartdata" "dget" "dset" "menuitem" "extcmd" "serial" "setmetatable" "getmetatable" "rawset" "rawget"
- "rawequal" "rawlen" "cocreate" "coresume" "costatus" "yield" "load" "run" "split" "flip" "assert" "select" "error"] list 'UNSUPPORTED let
+-- The globals that hold builtins. A tag picks the machine's branch.
+('t let 'n let {'name n 'do t}) 'named let   ({} 'unsupported tag named) 'missing let
+-- NOTE: A tic80 cart gets no pico8 prelude (flr, add, rnd, ...) and no `math`: tic80's Lua has `math.*`, which this lacks. Alternative: keep the prelude. It gives a cart pico8 names that tic80 does not have, and 16.16 rounding it would not expect.
+["next" {} 'next tag named  "pairs" {} 'pairs tag named  "ipairs" {} 'ipairs tag named  "ipairs iterator" {} 'inext tag named
+ "type" {} 'type tag named  "tostring" {} 'tostring tag named] list
+IS-TIC
+ (["print" missing "cls" {} 'tic-cls tag named  "pix" {} 'pix tag named  "rect" {} 'tic-rect tag named  "rectb" {} 'rectb tag named
+   "circ" {} 'tic-circ tag named  "circb" {} 'circb tag named  "line" {} 'tic-line tag named  "tri" {} 'tri tag named
+   "time" {} 'tic-time tag named  "trace" {} 'trace tag named  "btn" {} 'tic-btn tag named  "btnp" {} 'tic-btn tag named
+   "peek" {} 'peek tag named  "poke" {} 'poke tag named] list
+  ["font" "spr" "map" "mget" "mset" "sfx" "music" "clip" "elli" "ellib" "trib" "ttri" "textri" "peek1" "peek2" "peek4"
+   "poke1" "poke2" "poke4" "memcpy" "memset" "pmem" "sync" "reset" "exit" "vbank" "fget" "fset" "mouse" "key" "keyp" "tstamp"
+   "assert" "select" "error" "setmetatable" "getmetatable" "rawset" "rawget" "rawequal" "rawlen" "load"] list)
+ (["print" IS-CART ({} 'draw-text tag) ({} 'print tag) if named
+   "cls" {} 'cls tag named  "pset" {} 'pset tag named  "pget" {} 'pget tag named  "rectfill" {} 'rectfill tag named  "rect" {} 'rect tag named
+   "circfill" {} 'circfill tag named  "circ" {} 'circ tag named  "line" {} 'line tag named  "spr" {} 'spr tag named  "sspr" {} 'sspr tag named
+   "map" {} 'map tag named  "mget" {} 'mget tag named  "mset" {} 'mset tag named  "fget" {} 'fget tag named  "fset" {} 'fset tag named
+   "__pal" {} 'pal tag named  "palt" {} 'palt tag named  "color" {} 'color tag named  "camera" {} 'camera tag named  "clip" {} 'clip tag named
+   "cursor" {} 'cursor tag named  "btn" {} 'btn tag named  "btnp" {} 'btnp tag named  "__rnd" {} 'rnd tag named  "srand" {} 'srand tag named
+   "sin" {} 'sin tag named  "cos" {} 'cos tag named  "atan2" {} 'atan2 tag named  "sqrt" {} 'sqrt tag named  "time" {} 'time tag named
+   "tostr" {} 'tostr tag named  "tonum" {} 'tonum tag named  "sub" {} 'sub tag named  "chr" {} 'chr tag named  "ord" {} 'ord tag named
+   "printh" {} 'printh tag named  "sfx" {} 'silent tag named  "music" {} 'silent tag named  "__num" {} 'num tag named
+   "sget" {} 'sget tag named  "sset" {} 'sset tag named] list
+  ["peek" "poke" "peek2" "poke2" "peek4" "poke4" "memcpy" "memset" "reload" "cstore" "fillp" "tline" "oval" "ovalfill"
+   "stat" "cartdata" "dget" "dset" "menuitem" "extcmd" "serial" "setmetatable" "getmetatable" "rawset" "rawget"
+   "rawequal" "rawlen" "cocreate" "coresume" "costatus" "yield" "load" "run" "split" "flip" "assert" "select" "error"] list) if
+ (missing) map cat swap cat 'PRIMS let
 
-args len nip 1 eq () ("usage: /tmp/pile prog.lua < prototype/lua.slap" fail) if
-args 0 nth read {'ok () 'no ('e let "lua: " e cat fail)} case 'SRC let
 -- A keyword's number is its place in KW, so the lexer tells one from a name by its number. The builtins follow.
 {'strs strs-new 'toks pile}
- ([KW PRIMS UNSUPPORTED ["self"] list] (('w let (w intern drop) 'strs edit) each) each
-  PRELUDE PRELUDE-LINE 1 plus lex drop SRC 1 lex 'last let T-EOF last 0 add-tok) build 'LEXED let
+ ([KW PRIMS ('name at) map ["self" "__frame" "_update60"] list] (('w let (w intern drop) 'strs edit) each) each
+  IS-TIC () (PRELUDE PRELUDE-LINE 1 plus lex drop) if
+  CART 'lua at CART 'line at lex 'l let T-EOF l 0 add-tok
+  LOOP LOOP-LINE 1 plus lex 'l2 let T-EOF l2 0 add-tok) build 'LEXED let
 LEXED 'toks at 'TOKS let
 LEXED 'strs at 'text at 'TEXT let
 LEXED 'strs at 'ends at 'ENDS let
-KW len nip 'PRIM-0 let   PRIM-0 PRIMS len nip plus UNSUPPORTED len nip plus 'SELF let
+KW len nip 'PRIM-0 let   PRIM-0 PRIMS len nip plus 'SELF let   SELF 1 plus 'FRAME let   SELF 2 plus 'UPDATE60 let
+('w let PRIMS ('name at) map w index-of PRIM-0 plus) 'prim-of let   "next" prim-of 'NEXT let   "ipairs iterator" prim-of 'INEXT let
 ('n let TEXT n 0 eq (0) (ENDS n 1 sub nth 'to at) if ENDS n nth 'to at slice) 'name-text let
 (TOKS swap nth) 'tok let
 
@@ -264,7 +343,7 @@ PRIM-0 'PRINT let
 -- that the functions being compiled use, each with its function's level.
 'comp [{'code instr stack 'scope {'name int 'var int} stack 'vars {'slot int 'level int 'cell int} pile 'ups {'level int 'var int} stack
         'breaks int stack 'targets op stack 't int 'level int 'active int 'slots int 'loop int 'one int}] type
-((dup) 't edit swap) 'at-tok let
+('t of) 'at-tok let
 (at-tok tok 'kind at) 'kind let   (at-tok tok 'line at) 'line let   (at-tok tok 'n at) 'num let
 (at-tok 1 plus 'i let TOKS len nip i gt (i tok 'kind at) (T-EOF) if) 'kind2 let
 ((1 plus) 't edit) 'next let
@@ -307,17 +386,17 @@ PRIM-0 'PRINT let
  (len ('i let i 0 gt (i 1 sub get must 'name at nm eq not) (0) if i swap) (1 sub) while 'i let
   i 0 eq (-1) (i 1 sub get must 'var at) if swap) 'scope edit swap 'v let
  v 0 lt (nm 'getg tag) (
-  (v get must swap) 'vars edit swap 'level at 'lv let (dup) 'level edit swap 'me let
+  (v get must swap) 'vars edit swap 'level at 'lv let 'level of 'me let
   lv me eq (v 'getl tag) (
    (v get must (drop 1) 'cell edit v set must drop) 'vars edit
    lv 1 plus (dup me lt) ('k let k v up-of drop k 1 plus) while drop me v up-of 'getu tag) if) if) 'get-var let
 -- [comp name] [comp int]: a new local
-('nm let (dup) 'active edit swap 'a let (dup) 'level edit swap 'lv let (len swap) 'vars edit swap 'v let
+('nm let 'active of 'a let 'level of 'lv let (len swap) 'vars edit swap 'v let
  ({'slot a 'level lv 'cell 0} push) 'vars edit ({'name nm 'var v} push) 'scope edit
  (1 plus) 'active edit (a 1 plus max) 'slots edit v) 'declare let
-((len swap) 'scope edit swap 's let (dup) 'active edit swap 'a let s a) 'scope-in let                      -- [comp] [comp int int]
+((len swap) 'scope edit swap 's let 'active of 'a let s a) 'scope-in let                      -- [comp] [comp int int]
 ('a let 's let (s cut) 'scope edit (drop a) 'active edit) 'scope-out let                   -- [comp int int] [comp]
-((len swap) 'breaks edit swap 'b let (dup) 'loop edit swap 'l let (drop 1) 'loop edit b l) 'loop-in let
+((len swap) 'breaks edit swap 'b let 'loop of 'l let (drop 1) 'loop edit b l) 'loop-in let
 ('l let 'b let (drop l) 'loop edit
  ((len b gt swap) 'breaks edit swap) ((pop must swap) 'breaks edit swap patch) while) 'loop-out let
 
@@ -401,17 +480,17 @@ PRIM-0 'PRINT let
 (scope-in 'a let 's let stats s a scope-out) 'block let
 -- pico8's one-line bodies: the statements that start on that line
 'line-block [comp int] [comp] effect
-('l let (dup) 'one edit swap 'o let (drop l) 'one edit scope-in 'a let 's let
+('l let 'one of 'o let (drop l) 'one edit scope-in 'a let 's let
  (kind 'k let line l eq k ends-block not band) (stat) while s a scope-out (drop o) 'one edit) 'line-block let
 
 -- The function's own locals and its counts start afresh. Its body is jumped over; then `fn` makes the closure,
 -- and a take for each outer local it uses says where to find its cell.
 ('self let line 'l let S-LPAR "'(' to start the parameters" skip
  here 'j let 0 'jmp tag l emit here 'start let
- (dup) 'slots edit swap 'slots0 let (dup) 'loop edit swap 'loop0 let (dup) 'one edit swap 'one0 let
+ 'slots of 'slots0 let 'loop of 'loop0 let 'one of 'one0 let
  scope-in 'a let 's let
  (drop 0) 'slots edit (drop 0) 'loop edit (drop 0) 'one edit (drop 0) 'active edit (1 plus) 'level edit
- (dup) 'level edit swap 'me let
+ 'level of 'me let
  (len swap) 'vars edit swap 'v0 let
  self (SELF declare drop) () if
  kind T-NAME eq (num declare drop next
@@ -421,7 +500,7 @@ PRIM-0 'PRINT let
  (len swap) 'vars edit swap 'v1 let
  v0 (dup v1 lt) ('v let v 'param tag l emit v 1 plus) while drop
  stats line 'l2 let K-END "'end' to close the function" skip {} 'ret tag l2 emit
- (dup) 'slots edit swap 'slots1 let
+ 'slots of 'slots1 let
  j patch
  (0 0 ('n let 'i let i get {'ok (drop 1) 'no (drop 0)} case i swap n swap) ('n let 'i let i get must 'level at me eq (n 1 plus) (n) if 'n2 let i 1 plus n2) while nip swap) 'ups edit swap 'nups let
  {'at start 'params v1 v0 sub 'slots slots1 'ups nups} 'fn tag l emit
@@ -445,7 +524,7 @@ PRIM-0 'PRINT let
    o {'gett (drop 1) '_ (0)} case (j below plus 'settd tag l emit below 2 plus) (o to-set l emit below) if j 1 sub) while drop 'below let
   below 0 gt (below 'pop tag l emit) () if) if) 'store-all let
 
-(kind 'k let line 'l let (dup) 'one edit swap 'o let k ends-block o 0 gt l o eq not band bor) 'ends-return let
+(kind 'k let line 'l let 'one of 'o let k ends-block o 0 gt l o eq not band bor) 'ends-return let
 (line 'l let next kind 'k let ends-return k S-SEMI eq bor () (-1 0 explist drop drop) if
  kind S-SEMI eq (next) () if ends-return () ("the end of the block after 'return'" expected) if {} 'ret tag l emit) 'return let
 
@@ -521,15 +600,18 @@ PRIM-0 'PRINT let
 
 (kind 'k let line 'l let
  {(k S-SEMI eq) (next) (k "local" kw eq) (local) (k K-FUNCTION eq) (function-stat) (k "return" kw eq) (return)
-  (k "break" kw eq) ((dup) 'loop edit swap (here 'at-b let (at-b push) 'breaks edit 0 'jmp tag l emit next) ("break outside a loop" refuse) if)
+  (k "break" kw eq) ('loop of (here 'at-b let (at-b push) 'breaks edit 0 'jmp tag l emit next) ("break outside a loop" refuse) if)
   (k K-DO eq) (next block K-END "'end' to close 'do'" skip) (k "while" kw eq) (while-stat) (k "repeat" kw eq) (repeat-stat)
   (k "if" kw eq) (if-stat) (k "for" kw eq) (for-stat) (k "goto" kw eq k "::" sy eq bor) ("goto and labels are not supported" refuse)
   -- pico8's ?a, b is print(a, b)
   (k S-ASK eq) (next PRINT 'getg tag l emit -1 0 explist 'dyn let 'n let {'n n 'dyn dyn 'want 0} 'call tag l emit)
   (exp-stat)} if) 'stat let
 
+-- The frame loop is a chunk of its own after the program's, so the program's locals never reach it, and a return in the
+-- program does not skip it. It starts at LOOP-AT.
+(stats kind T-EOF eq () ("the end of the input" expected) if) 'chunk let
 {'code stack 'scope stack 'vars pile 'ups stack 'breaks stack 'targets stack 't 0 'level 0 'active 0 'slots 0 'loop 0 'one 0}
- (stats kind T-EOF eq () ("the end of the input" expected) if line 'l let {} 'ret tag l emit) build 'PROGRAM let
+ (chunk line 'l let {} 'ret tag l emit here swap next (0 cut) 'scope edit (drop 0) 'active edit chunk {} 'ret tag l emit) build 'PROGRAM let 'LOOP-AT let
 PROGRAM 'vars at 'VARS let
 -- every local's cell is known now, so each instruction gets a slot in place of its local's number
 PROGRAM 'code at ('x let
@@ -547,17 +629,23 @@ PROGRAM 'code at ('x let
 -- 'vals is the value stack. A running function has its slots from 'base to 'top, and values above them.
 -- A table has a run of 'cap entries from 'at in 'ents, in the order the keys were first set, and twice that
 -- many places from twice 'at in 'idx, which hash a key to its entry. A table that fills up moves to a run twice as long.
+-- 'clip holds the pixels from x0 to x1 and from y0 to y1, without the ends. 'tick counts 60ths of a second since the
+-- first frame, and 'dt is a frame's: 1 with _update60, else 2. 'buttons has a bit for each button that is down, and
+-- 'held says for how many frames each has been. Only a window will set 'buttons, so here every button is up.
 'mach [{'strs strs 'vals val stack 'calls {'pc int 'base int 'top int 'up int 'at int 'want int} stack 'globals val pile
         'tabs {'at int 'cap int 'n int 'high int} pile 'ents {'k val 'v val} pile 'idx int pile
         'fns {'at int 'params int 'slots int 'ups int} pile 'ups int pile 'cells val pile
-        'pc int 'base int 'top int 'up int 'more int 'rng-a int 'rng-b int}] type
+        'pc int 'base int 'top int 'up int 'more int 'steps int 'rng-a int 'rng-b int
+        'px byte pile 'mem byte pile 'clip {'x0 int 'y0 int 'x1 int 'y1 int} 'color int 'cam-x int 'cam-y int 'cur-x int 'cur-y int
+        'tick int 'dt int 'buttons int 'held int 8 slots}] type
 {} 'nil tag 'NIL let
-('s let (dup) 'pc edit swap 1 sub 'p let s CODE p nth 'line at at-line fail) 'die let   -- [mach str]
+-- [mach str]: dies with the line of the instruction that runs. A frame's own call comes from no instruction, so from line 0
+('s let 'pc of 1 sub 'p let s p 0 lt (0) (CODE p nth 'line at) if at-line fail) 'die let
 ('v let (v push) 'vals edit) 'vpush let                                                     -- [mach val] [mach]
 ((pop must swap) 'vals edit swap) 'vpop let                                                 -- [mach] [mach val]
 ('i let (i get must swap) 'vals edit swap) 'val-at let                                      -- [mach int] [mach val]
 ('i let 'v let (v i set must drop) 'vals edit) 'val-set let                                 -- [mach val int] [mach]
-('i let (dup) 'base edit swap i plus) 'slot-at let                                                   -- [mach int] [mach int]
+('i let 'base of i plus) 'slot-at let                                                   -- [mach int] [mach int]
 ('v let v {'nil (drop "nil") 'bool (drop "boolean") 'num (drop "number") 'str (drop "string") 'tab (drop "table") 'cell (drop "cell") '_ ("function")} case) 'type-name let
 ('v let v {'nil (drop 1) 'bool (0 eq) '_ (0)} case) 'falsy let
 
@@ -690,34 +778,494 @@ PROGRAM 'code at ('x let
 -- [mach n at want] [mach]: calls the value at that place with the n values above it
 'invoke [mach int int int] [mach] effect
 
+('x let x 'num tag vpush) 'push-num let   ('x let x 'bool tag vpush) 'push-bool let
 ('n let pile (12 (dup 0 ge) ('s let "0123456789abcdef" n s shr 15 band nth push s 4 sub) while drop) build) 'hex4 let   -- [int] [str]
-((dup) 'rng-a edit swap 'a let (dup) 'rng-b edit swap 'b let a 16 shr a 16 shl 4294967295 band bor b plus 4294967295 band 'a2 let
+('rng-a of 'a let 'rng-b of 'b let a 16 shr a 16 shl 4294967295 band bor b plus 4294967295 band 'a2 let
  (drop a2) 'rng-a edit (drop b a2 plus 4294967295 band) 'rng-b edit a2) 'random let
 ('s let (drop s) 'rng-b edit (drop s 48813 16 shl 10682 bor bxor) 'rng-a edit 32 (random drop) repeat) 'seed let
 
+-- pico8's tables, as hex text. SIN is sin(x)-4x per 4 steps of a quarter turn, one more at its end, which the
+-- reduction reaches. ATAN is atan per 1/2048 of the tangent. Both have 4 digits a value. FONT is the bios font, a
+-- digit for 4 pixels, 32 digits a row.
+('rows let pile (rows ((push) each) each) build) 'joined let
+["000000090012001b0025002e0037004000490052005b0064006e0077008000890092009b00a400ae00b700c000c900d200db00e400ed00f7010001090112011b"
+ "0124012d0136014001490152015b0164016d0176018001890192019b01a401ad01b601bf01c901d201db01e401ed01f601ff02080212021b0224022d0236023f"
+ "02480251025b0264026d0276027f02880291029a02a402ad02b602bf02c802d102da02e302ed02f602ff03080311031a0323032c0335033f03480351035a0363"
+ "036c0375037e03880391039a03a303ac03b503be03c703d003da03e303ec03f503fe0407041004190422042c0435043e0447045004590462046b0474047d0487"
+ "0490049904a204ab04b404bd04c604cf04d904e204eb04f404fd0506050f05180521052a0533053d0546054f05580561056a0573057c0585058e059705a105aa"
+ "05b305bc05c505ce05d705e005e905f205fb0604060e0617062006290632063b0644064d0656065f06680671067a0684068d0696069f06a806b106ba06c306cc"
+ "06d506de06e706f006f90702070c0715071e0727073007390742074b0754075d0766076f07780781078a0793079c07a507ae07b807c107ca07d307dc07e507ee"
+ "07f7080008090812081b0824082d0836083f08480851085a0863086c0875087e08870890089908a208ab08b408bd08c708d008d908e208eb08f408fd0906090f"
+ "09180921092a0933093c0945094e0957096009690972097b0984098d0996099f09a809b109ba09c309cc09d509de09e709f009f90a020a0b0a140a1d0a260a2f"
+ "0a380a410a490a520a5b0a640a6d0a760a7f0a880a910a9a0aa30aac0ab50abe0ac70ad00ad90ae20aeb0af40afd0b060b0f0b180b210b2a0b330b3b0b440b4d"
+ "0b560b5f0b680b710b7a0b830b8c0b950b9e0ba70bb00bb90bc20bca0bd30bdc0be50bee0bf70c000c090c120c1b0c240c2d0c360c3e0c470c500c590c620c6b"
+ "0c740c7d0c860c8f0c970ca00ca90cb20cbb0cc40ccd0cd60cdf0ce80cf00cf90d020d0b0d140d1d0d260d2f0d370d400d490d520d5b0d640d6d0d760d7e0d87"
+ "0d900d990da20dab0db40dbc0dc50dce0dd70de00de90df20dfa0e030e0c0e150e1e0e270e2f0e380e410e4a0e530e5c0e640e6d0e760e7f0e880e900e990ea2"
+ "0eab0eb40ebd0ec50ece0ed70ee00ee90ef10efa0f030f0c0f150f1d0f260f2f0f380f410f490f520f5b0f640f6c0f750f7e0f870f900f980fa10faa0fb30fbb"
+ "0fc40fcd0fd60fde0fe70ff00ff91001100a1013101c1024102d1036103f1047105010591062106a1073107c1085108d1096109f10a710b010b910c210ca10d3"
+ "10dc10e410ed10f610ff1107111011191121112a1133113b1144114d1155115e1167116f11781181118a1192119b11a411ac11b511be11c611cf11d711e011e9"
+ "11f111fa1203120b1214121d1225122e1237123f1248125012591262126a1273127c1284128d1295129e12a712af12b812c012c912d212da12e312eb12f412fd"
+ "1305130e1316131f1328133013391341134a1352135b1364136c1375137d1386138e139713a013a813b113b913c213ca13d313db13e413ec13f513fd1406140e"
+ "141714201428143114391442144a1453145b1464146c1475147d1486148e1497149f14a814b014b914c114ca14d214da14e314eb14f414fc1505150d1516151e"
+ "1527152f153815401548155115591562156a1573157b1583158c1594159d15a515ae15b615be15c715cf15d815e015e815f115f91602160a1612161b1623162c"
+ "1634163c1645164d1655165e1666166f1677167f16881690169816a116a916b116ba16c216ca16d316db16e316ec16f416fc1705170d1715171e1726172e1737"
+ "173f1747174f175817601768177117791781178a1792179a17a217ab17b317bb17c317cc17d417dc17e417ed17f517fd1805180e1816181e1826182f1837183f"
+ "1847185018581860186818701879188118891891189918a218aa18b218ba18c218cb18d318db18e318eb18f318fc1904190c1914191c1924192c1935193d1945"
+ "194d1955195d1965196e1976197e1986198e1996199e19a619af19b719bf19c719cf19d719df19e719ef19f719ff1a081a101a181a201a281a301a381a401a48"
+ "1a501a581a601a681a701a781a801a881a901a981aa01aa81ab11ab91ac11ac91ad11ad91ae11ae91af11af91b011b091b101b181b201b281b301b381b401b48"
+ "1b501b581b601b681b701b781b801b881b901b981ba01ba81bb01bb71bbf1bc71bcf1bd71bdf1be71bef1bf71bff1c071c0e1c161c1e1c261c2e1c361c3e1c46"
+ "1c4d1c551c5d1c651c6d1c751c7d1c841c8c1c941c9c1ca41cac1cb31cbb1cc31ccb1cd31cdb1ce21cea1cf21cfa1d021d091d111d191d211d281d301d381d40"
+ "1d481d4f1d571d5f1d671d6e1d761d7e1d861d8d1d951d9d1da41dac1db41dbc1dc31dcb1dd31ddb1de21dea1df21df91e011e091e101e181e201e271e2f1e37"
+ "1e3e1e461e4e1e551e5d1e651e6c1e741e7c1e831e8b1e931e9a1ea21ea91eb11eb91ec01ec81ecf1ed71edf1ee61eee1ef51efd1f051f0c1f141f1b1f231f2a"
+ "1f321f3a1f411f491f501f581f5f1f671f6e1f761f7d1f851f8c1f941f9b1fa31faa1fb21fb91fc11fc81fd01fd71fdf1fe61fee1ff51ffd2004200c2013201b"
+ "2022202a2031203820402047204f2056205e2065206c2074207b2083208a2091209920a020a820af20b620be20c520cc20d420db20e320ea20f120f921002107"
+ "210f2116211d2125212c2133213b2142214921512158215f2166216e2175217c2184218b2192219921a121a821af21b621be21c521cc21d321db21e221e921f0"
+ "21f821ff2206220d2214221c2223222a2231223822402247224e2255225c2263226b2272227922802287228e2295229d22a422ab22b222b922c022c722ce22d6"
+ "22dd22e422eb22f222f923002307230e2315231c2323232b2332233923402347234e2355235c2363236a23712378237f2386238d2394239b23a223a923b023b7"
+ "23be23c523cc23d323da23e123e823ef23f623fd2403240a24112418241f2426242d2434243b2442244924502456245d2464246b2472247924802487248d2494"
+ "249b24a224a924b024b624bd24c424cb24d224d924df24e624ed24f424fb25012508250f2516251d2523252a25312538253e2545254c2553255925602567256e"
+ "2574257b25822588258f2596259c25a325aa25b125b725be25c525cb25d225d925df25e625ed25f325fa26002607260e2614261b26222628262f2635263c2643"
+ "264926502656265d2663266a26712677267e2684268b26912698269e26a526ab26b226b926bf26c626cc26d326d926e026e626ec26f326f927002706270d2713"
+ "271a27202727272d2733273a27402747274d2754275a27602767276d2774277a27802787278d2793279a27a027a727ad27b327ba27c027c627cd27d327d927e0"
+ "27e627ec27f227f927ff2805280c28122818281e2825282b28312838283e2844284a28502857285d2863286928702876287c28822888288f2895289b28a128a7"
+ "28ad28b428ba28c028c628cc28d228d928df28e528eb28f128f728fd2903290929102916291c29222928292e2934293a29402946294c29522958295e2964296a"
+ "29702976297c29822988298e2994299a29a029a629ac29b229b829be29c429ca29d029d629dc29e229e829ee29f429fa29ff2a052a0b2a112a172a1d2a232a29"
+ "2a2f2a342a3a2a402a462a4c2a522a582a5d2a632a692a6f2a752a7a2a802a862a8c2a922a972a9d2aa32aa92aaf2ab42aba2ac02ac62acb2ad12ad72adc2ae2"
+ "2ae82aee2af32af92aff2b042b0a2b102b152b1b2b212b262b2c2b322b372b3d2b432b482b4e2b542b592b5f2b642b6a2b702b752b7b2b802b862b8c2b912b97"
+ "2b9c2ba22ba72bad2bb22bb82bbd2bc32bc92bce2bd42bd92bdf2be42bea2bef2bf52bfa2bff2c052c0a2c102c152c1b2c202c262c2b2c302c362c3b2c412c46"
+ "2c4c2c512c562c5c2c612c662c6c2c712c772c7c2c812c872c8c2c912c972c9c2ca12ca72cac2cb12cb62cbc2cc12cc62ccc2cd12cd62cdb2ce12ce62ceb2cf0"
+ "2cf62cfb2d002d052d0a2d102d152d1a2d1f2d242d2a2d2f2d342d392d3e2d442d492d4e2d532d582d5d2d622d672d6d2d722d772d7c2d812d862d8b2d902d95"
+ "2d9a2d9f2da52daa2daf2db42db92dbe2dc32dc82dcd2dd22dd72ddc2de12de62deb2df02df52dfa2dff2e042e092e0e2e132e172e1c2e212e262e2b2e302e35"
+ "2e3a2e3f2e442e492e4d2e522e572e5c2e612e662e6b2e6f2e742e792e7e2e832e882e8c2e912e962e9b2ea02ea42ea92eae2eb32eb72ebc2ec12ec62eca2ecf"
+ "2ed42ed92edd2ee22ee72eeb2ef02ef52ef92efe2f032f072f0c2f112f152f1a2f1f2f232f282f2d2f312f362f3a2f3f2f442f482f4d2f512f562f5a2f5f2f64"
+ "2f682f6d2f712f762f7a2f7f2f832f882f8c2f912f952f9a2f9e2fa32fa72fac2fb02fb52fb92fbe2fc22fc62fcb2fcf2fd42fd82fdd2fe12fe52fea2fee2ff2"
+ "2ff72ffb300030043008300d30113015301a301e30223027302b302f30333038303c304030453049304d30513056305a305e30623067306b306f30733077307c"
+ "308030843088308c309030953099309d30a130a530a930ad30b230b630ba30be30c230c630ca30ce30d230d630da30df30e330e730eb30ef30f330f730fb30ff"
+ "31033107310b310f31133117311b311f31233127312a312e31323136313a313e31423146314a314e315231563159315d316131653169316d317131743178317c"
+ "318031843187318b318f31933197319a319e31a231a631a931ad31b131b531b831bc31c031c331c731cb31cf31d231d631da31dd31e131e531e831ec31f031f3"
+ "31f731fa31fe320232053209320c321032143217321b321e322232253229322c323032333237323b323e324232453249324c324f32533256325a325d32613264"
+ "3268326b326e327232753279327c327f32833286328a328d329032943297329a329e32a132a432a832ab32ae32b232b532b832bb32bf32c232c532c832cc32cf"
+ "32d232d532d932dc32df32e232e532e932ec32ef32f232f532f832fc32ff330233053308330b330e331233153318331b331e332133243327332a332d33303333"
+ "33363339333c333f334233453348334b334e335133543357335a335d3360336333663369336c336f337233753377337a337d3380338333863389338c338e3391"
+ "33943397339a339d339f33a233a533a833aa33ad33b033b333b633b833bb33be33c133c333c633c933cb33ce33d133d333d633d933db33de33e133e333e633e9"
+ "33eb33ee33f133f333f633f833fb33fd3400340334053408340a340d340f3412341434173419341c341e3421342334263428342b342d34303432343534373439"
+ "343c343e3441344334453448344a344d344f3451345434563458345b345d345f3462346434663469346b346d346f3472347434763478347b347d347f34813484"
+ "34863488348a348c348e34913493349534973499349b349e34a034a234a434a634a834aa34ac34ae34b034b334b534b734b934bb34bd34bf34c134c334c534c7"
+ "34c934cb34cd34cf34d134d334d534d734d834da34dc34de34e034e234e434e634e834ea34eb34ed34ef34f134f334f534f734f834fa34fc34fe350035013503"
+ "350535073508350a350c350e350f35113513351535163518351a351b351d351f352035223524352535273529352a352c352d352f353135323534353535373539"
+ "353a353c353d353f3540354235433545354635483549354b354c354e354f3551355235543555355635583559355b355c355d355f356035623563356435663567"
+ "3568356a356b356c356e356f35703571357335743575357635783579357a357b357d357e357f35803581358335843585358635873588358a358b358c358d358e"
+ "358f359035913593359435953596359735983599359a359b359c359d359e359f35a035a135a235a335a435a535a635a735a835a935aa35aa35ab35ac35ad35ae"
+ "35af35b035b135b235b235b335b435b535b635b735b735b835b935ba35bb35bb35bc35bd35be35be35bf35c035c135c135c235c335c335c435c535c535c635c7"
+ "35c735c835c935c935ca35cb35cb35cc35cc35cd35ce35ce35cf35cf35d035d035d135d135d235d235d335d335d435d435d535d535d635d635d735d735d835d8"
+ "35d835d935d935da35da35da35db35db35dc35dc35dc35dd35dd35dd35de35de35de35de35df35df35df35e035e035e035e035e135e135e135e135e135e235e2"
+ "35e235e235e235e335e335e335e335e335e335e335e335e435e435e435e435e435e435e435e435e435e435e435e435e435e435e435e435e435e435e435e435e4"
+ "35e435e435e435e435e435e435e435e335e335e335e335e335e335e335e235e235e235e235e235e235e135e135e135e135e135e035e035e035e035df35df35df"
+ "35de35de35de35dd35dd35dd35dc35dc35dc35db35db35db35da35da35da35d935d935d835d835d735d735d735d635d635d535d535d435d435d335d335d235d2"
+ "35d135d135d035cf35cf35ce35ce35cd35cd35cc35cb35cb35ca35c935c935c835c735c735c635c535c535c435c335c335c235c135c135c035bf35be35be35bd"
+ "35bc35bb35ba35ba35b935b835b735b635b535b535b435b335b235b135b035af35ae35ae35ad35ac35ab35aa35a935a835a735a635a535a435a335a235a135a0"
+ "359f359e359d359c359b359a359935983597359535943593359235913590358f358e358c358b358a35893588358735853584358335823580357f357e357d357b"
+ "357a35793578357635753574357235713570356e356d356c356a3569356735663565356335623560355f355e355c355b3559355835563555355335523550354f"
+ "354d354c354a354935473545354435423541353f353e353c353a353935373535353435323530352f352d352b352a35283526352535233521351f351e351c351a"
+ "35183516351535133511350f350d350c350a3508350635043502350034ff34fd34fb34f934f734f534f334f134ef34ed34eb34e934e734e534e334e134df34dd"
+ "34db34d934d734d534d334d134cf34cd34cb34c934c634c434c234c034be34bc34ba34b734b534b334b134af34ac34aa34a834a634a434a1349f349d349a3498"
+ "349634943491348f348d348a3488348634833481347f347c347a3477347534733470346e346b3469346634643461345f345c345a3458345534523450344d344b"
+ "3448344634433441343e343b3439343634343431342e342c3429342634243421341e341c3419341634143411340e340b340934063403340033fe33fb33f833f5"
+ "33f233f033ed33ea33e733e433e133df33dc33d933d633d333d033cd33ca33c733c433c133be33bb33b833b533b233af33ac33a933a633a333a0339d339a3397"
+ "33943391338e338b338833853381337e337b337833753372336f336b336833653362335f335b335833553352334e334b334833453341333e333b333733343331"
+ "332d332a332733233320331c331933163312330f330b33083305330132fe32fa32f732f332f032ec32e932e532e232de32db32d732d432d032cc32c932c532c2"
+ "32be32ba32b732b332b032ac32a832a532a1329d329932963292328e328b32873283327f327c327832743270326d326932653261325d325932563252324e324a"
+ "32463242323e323a32373233322f322b32273223321f321b32173213320f320b3207320331ff31fb31f731f331ef31eb31e731e231de31da31d631d231ce31ca"
+ "31c631c131bd31b931b531b131ad31a831a431a0319c31973193318f318b31863182317e317931753171316d31683164315f315b31573152314e314a31453141"
+ "313c31383133312f312b31263122311d311931143110310b3107310230fe30f930f430f030eb30e730e230de30d930d430d030cb30c630c230bd30b830b430af"
+ "30aa30a630a1309c30973093308e308930843080307b30763071306d30683063305e30593054304f304b30463041303c30373032302d30283023301e30193015"
+ "3010300b300630012ffc2ff72ff22fec2fe72fe22fdd2fd82fd32fce2fc92fc42fbf2fba2fb52faf2faa2fa52fa02f9b2f962f902f8b2f862f812f7c2f762f71"
+ "2f6c2f672f612f5c2f572f512f4c2f472f422f3c2f372f322f2c2f272f212f1c2f172f112f0c2f062f012efc2ef62ef12eeb2ee62ee02edb2ed52ed02eca2ec5"
+ "2ebf2eba2eb42eaf2ea92ea32e9e2e982e932e8d2e872e822e7c2e772e712e6b2e662e602e5a2e552e4f2e492e432e3e2e382e322e2c2e272e212e1b2e152e0f"
+ "2e0a2e042dfe2df82df22dec2de72de12ddb2dd52dcf2dc92dc32dbd2db72db12dab2da62da02d9a2d942d8e2d882d822d7c2d762d6f2d692d632d5d2d572d51"
+ "2d4b2d452d3f2d392d332d2c2d262d202d1a2d142d0e2d072d012cfb2cf52cef2ce82ce22cdc2cd62ccf2cc92cc32cbc2cb62cb02caa2ca32c9d2c962c902c8a"
+ "2c832c7d2c772c702c6a2c632c5d2c562c502c4a2c432c3d2c362c302c292c232c1c2c162c0f2c082c022bfb2bf52bee2be82be12bda2bd42bcd2bc72bc02bb9"
+ "2bb32bac2ba52b9f2b982b912b8a2b842b7d2b762b6f2b692b622b5b2b542b4e2b472b402b392b322b2b2b252b1e2b172b102b092b022afb2af42aed2ae72ae0"
+ "2ad92ad22acb2ac42abd2ab62aaf2aa82aa12a9a2a932a8c2a852a7d2a762a6f2a682a612a5a2a532a4c2a452a3d2a362a2f2a282a212a1a2a122a0b2a0429fd"
+ "29f529ee29e729e029d829d129ca29c329bb29b429ad29a5299e2997298f2988298029792972296a2963295b2954294c2945293e2936292f2927292029182911"
+ "2909290128fa28f228eb28e328dc28d428cc28c528bd28b628ae28a6289f2897288f28882880287828712869286128592852284a2842283a2833282b2823281b"
+ "2813280b280427fc27f427ec27e427dc27d427cd27c527bd27b527ad27a5279d2795278d2785277d2775276d2765275d2755274d2745273d2735272d2724271c"
+ "2714270c270426fc26f426ec26e326db26d326cb26c326ba26b226aa26a2269a26912689268126782670266826602657264f2647263e2636262d2625261d2614"
+ "260c260325fb25f325ea25e225d925d125c825c025b725af25a6259e2595258d2584257c2573256a2562255925512548253f2537252e2525251d2514250b2503"
+ "24fa24f124e924e024d724ce24c624bd24b424ab24a3249a24912488247f2476246e2465245c2453244a24412438242f2426241e2415240c240323fa23f123e8"
+ "23df23d623cd23c423bb23b223a923a02396238d2384237b2372236923602357234e2344233b2332232923202317230d230422fb22f222e822df22d622cd22c3"
+ "22ba22b122a7229e2295228b22822279226f2266225d2253224a22402237222e2224221b2211220821fe21f521eb21e221d821cf21c521bc21b221a9219f2195"
+ "218c21822179216f2165215c21522148213f2135212b21222118210e210520fb20f120e720de20d420ca20c020b620ad20a32099208f2085207b20722068205e"
+ "2054204a20402036202c20222018200e20051ffb1ff11fe71fdd1fd31fc91fbf1fb41faa1fa01f961f8c1f821f781f6e1f641f5a1f501f451f3b1f311f271f1d"
+ "1f131f081efe1ef41eea1ee01ed51ecb1ec11eb61eac1ea21e981e8d1e831e791e6e1e641e5a1e4f1e451e3a1e301e261e1b1e111e061dfc1df21de71ddd1dd2"
+ "1dc81dbd1db31da81d9e1d931d881d7e1d731d691d5e1d541d491d3e1d341d291d1f1d141d091cff1cf41ce91cde1cd41cc91cbe1cb41ca91c9e1c931c891c7e"
+ "1c731c681c5d1c531c481c3d1c321c271c1c1c111c071bfc1bf11be61bdb1bd01bc51bba1baf1ba41b991b8e1b831b781b6d1b621b571b4c1b411b361b2b1b20"
+ "1b151b0a1aff1af31ae81add1ad21ac71abc1ab01aa51a9a1a8f1a841a781a6d1a621a571a4b1a401a351a2a1a1e1a131a0819fc19f119e619da19cf19c419b8"
+ "19ad19a11996198b197f19741968195d19511946193a192f19231918190c190118f518ea18de18d218c718bb18b018a41898188d18811876186a185e18531847"
+ "183b182f18241818180c180117f517e917dd17d117c617ba17ae17a21796178b177f17731767175b174f17431737172b17201714170816fc16f016e416d816cc"
+ "16c016b416a8169c169016841678166c165f16531647163b162f16231617160b15fe15f215e615da15ce15c215b515a9159d159115841578156c156015531547"
+ "153b152e15221516150914fd14f114e414d814cb14bf14b314a6149a148d148114741468145c144f144314361429141d1410140413f713eb13de13d213c513b8"
+ "13ac139f139313861379136d136013531347133a132d13201314130712fa12ed12e112d412c712ba12ae12a112941287127a126d126112541247123a122d1220"
+ "1213120611f911ec11df11d211c511b811ab119e119111841177116a115d1150114311361129111c110f110210f510e710da10cd10c010b310a61098108b107e"
+ "1071106310561049103c102e1021101410070ff90fec0fdf0fd10fc40fb70fa90f9c0f8e0f810f740f660f590f4b0f3e0f300f230f150f080efa0eed0edf0ed2"
+ "0ec40eb70ea90e9c0e8e0e810e730e650e580e4a0e3d0e2f0e210e140e060df80deb0ddd0dcf0dc10db40da60d980d8b0d7d0d6f0d610d530d460d380d2a0d1c"
+ "0d0e0d000cf30ce50cd70cc90cbb0cad0c9f0c910c830c750c680c5a0c4c0c3e0c300c220c140c060bf80bea0bdb0bcd0bbf0bb10ba30b950b870b790b6b0b5d"
+ "0b4e0b400b320b240b160b080af90aeb0add0acf0ac00ab20aa40a960a870a790a6b0a5c0a4e0a400a310a230a150a0609f809ea09db09cd09be09b009a20993"
+ "0985097609680959094b093c092e091f0911090208f408e508d608c808b908ab089c088d087f0870086208530844083608270818080907fb07ec07dd07cf07c0"
+ "07b107a2079407850776076707580749073b072c071d070e06ff06f006e106d206c406b506a6069706880679066a065b064c063d062e061f0610060105f205e3"
+ "05d405c505b505a6059705880579056a055b054c053c052d051e050f050004f004e104d204c304b304a40495048604760467045804480439042a041a040b03fc"
+ "03ec03dd03cd03be03af039f039003800371036103520342033303230314030402f502e502d602c602b702a7029702880278026902590249023a022a021a020b"
+ "01fb01eb01dc01cc01bc01ac019d018d017d016d015e014e013e012e011e010f00ff00ef00df00cf00bf00af00a0009000800070006000500040003000200010"
+ "0000"] joined 'SIN let
+["00000005000a000f00140019001f00240029002e00330038003d00420047004c00510057005c00610066006b00700075007a007f0084008a008f00940099009e"
+ "00a300a800ad00b200b700bc00c200c700cc00d100d600db00e000e500ea00ef00f400fa00ff01040109010e01130118011d01220127012c01310137013c0141"
+ "0146014b01500155015a015f01640169016f01740179017e01830188018d01920197019c01a101a601ac01b101b601bb01c001c501ca01cf01d401d901de01e3"
+ "01e901ee01f301f801fd02020207020c02110216021b02200226022b02300235023a023f02440249024e02530258025d02620268026d02720277027c02810286"
+ "028b02900295029a029f02a402a902af02b402b902be02c302c802cd02d202d702dc02e102e602eb02f002f602fb03000305030a030f03140319031e03230328"
+ "032d03320337033c03410347034c03510356035b03600365036a036f03740379037e03830388038d03920397039c03a203a703ac03b103b603bb03c003c503ca"
+ "03cf03d403d903de03e303e803ed03f203f703fc04010407040c04110416041b04200425042a042f04340439043e04430448044d04520457045c04610466046b"
+ "04700475047a047f04840489048e04940499049e04a304a804ad04b204b704bc04c104c604cb04d004d504da04df04e404e904ee04f304f804fd05020507050c"
+ "05110516051b05200525052a052f05340539053e05430548054d05520557055c05610566056b05700575057a057f05840589058e05930598059d05a205a705ac"
+ "05b105b605bb05c005c505ca05cf05d405d905de05e305e805ed05f205f705fc06010606060b06100615061a061f06240629062e06330638063d06420647064c"
+ "06510656065b06600665066a066e06730678067d06820687068c06910696069b06a006a506aa06af06b406b906be06c306c806cd06d206d706dc06e106e506ea"
+ "06ef06f406f906fe07030708070d07120717071c07210726072b073007350739073e07430748074d07520757075c07610766076b07700775077a077e07830788"
+ "078d07920797079c07a107a607ab07b007b507b907be07c307c807cd07d207d707dc07e107e607eb07ef07f407f907fe08030808080d08120817081c08200825"
+ "082a082f08340839083e08430848084c08510856085b08600865086a086f08730878087d08820887088c08910896089a089f08a408a908ae08b308b808bd08c1"
+ "08c608cb08d008d508da08df08e308e808ed08f208f708fc09010905090a090f09140919091e09220927092c09310936093b093f09440949094e09530958095c"
+ "09610966096b097009750979097e09830988098d09920996099b09a009a509aa09ae09b309b809bd09c209c609cb09d009d509da09de09e309e809ed09f209f6"
+ "09fb0a000a050a0a0a0e0a130a180a1d0a220a260a2b0a300a350a390a3e0a430a480a4d0a510a560a5b0a600a640a690a6e0a730a770a7c0a810a860a8b0a8f"
+ "0a940a990a9e0aa20aa70aac0ab10ab50aba0abf0ac40ac80acd0ad20ad70adb0ae00ae50ae90aee0af30af80afc0b010b060b0b0b0f0b140b190b1e0b220b27"
+ "0b2c0b300b350b3a0b3f0b430b480b4d0b510b560b5b0b600b640b690b6e0b720b770b7c0b800b850b8a0b8f0b930b980b9d0ba10ba60bab0baf0bb40bb90bbd"
+ "0bc20bc70bcb0bd00bd50bd90bde0be30be70bec0bf10bf50bfa0bff0c030c080c0d0c110c160c1b0c1f0c240c290c2d0c320c370c3b0c400c450c490c4e0c53"
+ "0c570c5c0c600c650c6a0c6e0c730c780c7c0c810c860c8a0c8f0c930c980c9d0ca10ca60cab0caf0cb40cb80cbd0cc20cc60ccb0ccf0cd40cd90cdd0ce20ce6"
+ "0ceb0cf00cf40cf90cfd0d020d070d0b0d100d140d190d1e0d220d270d2b0d300d340d390d3e0d420d470d4b0d500d540d590d5e0d620d670d6b0d700d740d79"
+ "0d7d0d820d870d8b0d900d940d990d9d0da20da60dab0daf0db40db90dbd0dc20dc60dcb0dcf0dd40dd80ddd0de10de60dea0def0df30df80dfc0e010e050e0a"
+ "0e0f0e130e180e1c0e210e250e2a0e2e0e330e370e3c0e400e450e490e4e0e520e560e5b0e5f0e640e680e6d0e710e760e7a0e7f0e830e880e8c0e910e950e9a"
+ "0e9e0ea30ea70eac0eb00eb40eb90ebd0ec20ec60ecb0ecf0ed40ed80edc0ee10ee50eea0eee0ef30ef70efc0f000f040f090f0d0f120f160f1b0f1f0f230f28"
+ "0f2c0f310f350f3a0f3e0f420f470f4b0f500f540f580f5d0f610f660f6a0f6e0f730f770f7c0f800f840f890f8d0f910f960f9a0f9f0fa30fa70fac0fb00fb5"
+ "0fb90fbd0fc20fc60fca0fcf0fd30fd70fdc0fe00fe50fe90fed0ff20ff60ffa0fff10031007100c101010141019101d10211026102a102e10331037103b1040"
+ "10441048104d10511055105a105e10621067106b106f10731078107c108010851089108d10921096109a109e10a310a710ab10b010b410b810bc10c110c510c9"
+ "10ce10d210d610da10df10e310e710eb10f010f410f810fd110111051109110e11121116111a111f11231127112b113011341138113c114011451149114d1151"
+ "1156115a115e11621166116b116f11731177117c118011841188118c119111951199119d11a111a611aa11ae11b211b611bb11bf11c311c711cb11cf11d411d8"
+ "11dc11e011e411e911ed11f111f511f911fd12021206120a120e12121216121a121f12231227122b122f12331237123c124012441248124c125012541259125d"
+ "126112651269126d12711275127a127e12821286128a128e12921296129a129f12a312a712ab12af12b312b712bb12bf12c312c712cc12d012d412d812dc12e0"
+ "12e412e812ec12f012f412f812fc130113051309130d131113151319131d132113251329132d133113351339133d134113451349134d13511355135a135e1362"
+ "1366136a136e13721376137a137e13821386138a138e13921396139a139e13a213a613aa13ae13b213b613ba13be13c213c613ca13ce13d213d613da13de13e2"
+ "13e613e913ed13f113f513f913fd140114051409140d141114151419141d142114251429142d143114351439143d144014441448144c145014541458145c1460"
+ "14641468146c147014731477147b147f14831487148b148f14931497149b149e14a214a614aa14ae14b214b614ba14be14c114c514c914cd14d114d514d914dd"
+ "14e014e414e814ec14f014f414f814fb14ff15031507150b150f15131516151a151e15221526152a152d153115351539153d154115441548154c155015541558"
+ "155b155f15631567156b156e15721576157a157e158115851589158d159115941598159c15a015a415a715ab15af15b315b715ba15be15c215c615c915cd15d1"
+ "15d515d815dc15e015e415e815eb15ef15f315f715fa15fe160216061609160d161116141618161c162016231627162b162f16321636163a163e164116451649"
+ "164c165016541658165b165f16631666166a166e167116751679167d168016841688168b168f16931696169a169e16a116a516a916ac16b016b416b716bb16bf"
+ "16c216c616ca16cd16d116d516d816dc16e016e316e716eb16ee16f216f616f916fd170017041708170b170f17131716171a171d172117251728172c17301733"
+ "1737173a173e174217451749174c175017541757175b175e176217661769176d177017741778177b177f178217861789178d179117941798179b179f17a217a6"
+ "17aa17ad17b117b417b817bb17bf17c217c617c917cd17d117d417d817db17df17e217e617e917ed17f017f417f717fb17fe180218061809180d181018141817"
+ "181b181e182218251829182c183018331837183a183e184118451848184c184f18531856185a185d186018641867186b186e187218751879187c188018831887"
+ "188a188e189118941898189b189f18a218a618a918ad18b018b318b718ba18be18c118c518c818cc18cf18d218d618d918dd18e018e318e718ea18ee18f118f5"
+ "18f818fb18ff190219061909190c191019131917191a191d192119241928192b192e193219351938193c193f194319461949194d195019531957195a195d1961"
+ "19641968196b196e197219751978197c197f198219861989198c199019931996199a199d19a019a419a719aa19ae19b119b419b819bb19be19c219c519c819cc"
+ "19cf19d219d519d919dc19df19e319e619e919ed19f019f319f619fa19fd1a001a041a071a0a1a0d1a111a141a171a1b1a1e1a211a241a281a2b1a2e1a311a35"
+ "1a381a3b1a3e1a421a451a481a4b1a4f1a521a551a581a5c1a5f1a621a651a691a6c1a6f1a721a761a791a7c1a7f1a831a861a891a8c1a8f1a931a961a991a9c"
+ "1a9f1aa31aa61aa91aac1ab01ab31ab61ab91abc1ac01ac31ac61ac91acc1acf1ad31ad61ad91adc1adf1ae31ae61ae91aec1aef1af21af61af91afc1aff1b02"
+ "1b051b091b0c1b0f1b121b151b181b1c1b1f1b221b251b281b2b1b2e1b321b351b381b3b1b3e1b411b441b481b4b1b4e1b511b541b571b5a1b5d1b611b641b67"
+ "1b6a1b6d1b701b731b761b791b7d1b801b831b861b891b8c1b8f1b921b951b981b9c1b9f1ba21ba51ba81bab1bae1bb11bb41bb71bba1bbd1bc11bc41bc71bca"
+ "1bcd1bd01bd31bd61bd91bdc1bdf1be21be51be81beb1bee1bf21bf51bf81bfb1bfe1c011c041c071c0a1c0d1c101c131c161c191c1c1c1f1c221c251c281c2b"
+ "1c2e1c311c341c371c3a1c3d1c401c431c461c491c4c1c4f1c521c551c581c5b1c5e1c611c641c671c6a1c6d1c701c731c761c791c7c1c7f1c821c851c881c8b"
+ "1c8e1c911c941c971c9a1c9d1ca01ca31ca61ca91cac1caf1cb21cb51cb81cbb1cbe1cc11cc31cc61cc91ccc1ccf1cd21cd51cd81cdb1cde1ce11ce41ce71cea"
+ "1ced1cf01cf31cf51cf81cfb1cfe1d011d041d071d0a1d0d1d101d131d161d181d1b1d1e1d211d241d271d2a1d2d1d301d331d351d381d3b1d3e1d411d441d47"
+ "1d4a1d4d1d4f1d521d551d581d5b1d5e1d611d641d661d691d6c1d6f1d721d751d781d7b1d7d1d801d831d861d891d8c1d8e1d911d941d971d9a1d9d1da01da2"
+ "1da51da81dab1dae1db11db31db61db91dbc1dbf1dc21dc41dc71dca1dcd1dd01dd31dd51dd81ddb1dde1de11de31de61de91dec1def1df11df41df71dfa1dfd"
+ "1dff1e021e051e081e0b1e0d1e101e131e161e191e1b1e1e1e211e241e261e291e2c1e2f1e321e341e371e3a1e3d1e3f1e421e451e481e4a1e4d1e501e531e55"
+ "1e581e5b1e5e1e601e631e661e691e6b1e6e1e711e741e761e791e7c1e7f1e811e841e871e8a1e8c1e8f1e921e941e971e9a1e9d1e9f1ea21ea51ea81eaa1ead"
+ "1eb01eb21eb51eb81eba1ebd1ec01ec31ec51ec81ecb1ecd1ed01ed31ed51ed81edb1ede1ee01ee31ee61ee81eeb1eee1ef01ef31ef61ef81efb1efe1f001f03"
+ "1f061f081f0b1f0e1f101f131f161f181f1b1f1e1f201f231f261f281f2b1f2e1f301f331f361f381f3b1f3d1f401f431f451f481f4b1f4d1f501f531f551f58"
+ "1f5a1f5d1f601f621f651f681f6a1f6d1f6f1f721f751f771f7a1f7c1f7f1f821f841f871f8a1f8c1f8f1f911f941f971f991f9c1f9e1fa11fa41fa61fa91fab"
+ "1fae1fb01fb31fb61fb81fbb1fbd1fc01fc31fc51fc81fca1fcd1fcf1fd21fd51fd71fda1fdc1fdf1fe11fe41fe61fe91fec1fee1ff11ff31ff61ff81ffb1ffd"
+ "2000"] joined 'ATAN let
+["0000060000000000e0000028e0a000a40000040000000000eeeaaa6c82e000aa00000c0000000000eea40aee824400040000000000000000eeeaaa6c82e08c00"
+ "00000e0000000000e00000280e404c000000000000000000000000000000000004aaeac444a00002eceeae8eee00208e04aec2c882440004a422a882aa444e42"
+ "040a646082ee0e04a4e6eee2ee008026000ee8a082444004a48222a2a2444e40040a4ae044a08048eeee2ee2e208208400000000000000000000000000000000"
+ "400000000000000000000000000c8640a6c6cee6aeea8ec664c6eaaaaae842a0aac8acc8a44c8eaaaaa84aaa4e2842008ea8a88ae44a8aaaecc24aee42884200"
+ "6ae6c68eaeca6aac86ac464eacec260e000000000000000000000000000000004ee6cee6aeea8ec6e4e6eaaaaae64c002aa8a888a44a8eaaaaa84aaaaa244424"
+ "0ec8acc8e44c8aaaeace4aaa4e4c46ea0aa8a88aa44a8aaa8ca24aeea28444840ae6ee8eaecaeaac86ac464eaee64c0000000000000000000000000000000000"
+ "feaa827c8820386c3838387cfe1c7c10fe54fec6223c747c6c387ce6ba10c638feaabac688387c7cee7cfec6fe10d67cfe54baee22787c386c3854e68270c638"
+ "feaa7c7c8808381038285c7cfe707c1000000000000000000000000000000000007c107c7c00007cfeaa70883010724400ce3838eea088d600aa2084787820fa"
+ "aac6fe10c64a54eefeaa788404107c4800ce7c38c60422d600aab4a40424a248007c447c7c00007cfeaa64403858645000000000000000000000000000000000"
+ "78084478104010483c40f07c7c104c5e10305e043c407cfc08e04002081ce0423c404400084010487e4c70021020484088304440404430402040080410401e50"
+ "6008483c303810381c4c3818083c184e0000000000000000000000000000000090583c48c43000be7c60245078285c207ce4525c4600309e3c24723c207c6a38"
+ "d244924844104888107e205a78244a20b6ce925c445484bc7864626222100c78664c625838b202ba74083c0c1c10106000000000000000000000000000000000"
+ "10447c207c587020000000007c0c107c4044186c18e426400050202004107c107c6424342444386070f8f0302870441004044e6442c414d40848a86020100410"
+ "38180c260c481e981020b0704010187c000000000000000000000000000000000820103c207c24607c20447c385438207e7c7c243e047e04047c244410540020"
+ "1824104448042464082404b47c047c3828447c08080404081820080c10081024484c1010107c0830641c30302030202000000000000000000000000000000000"
+ "10007c100408407c30107c3c100278207c38047c04247804487c04002014207c1000140c042440048410287c240878241000087a082240080254100042162020"
+ "207c341070423830005408787e603c200000000000000000000000000000000038787c2428407c7c7c6000000000101008080024284044440404a82000382008"
+ "08787c24284444043c0408783018c6c6080804042a48440804081028100808207c7818084c707c30187060207838101000000000000000000000000000000000"] joined 'FONT let
+('digits let 'i let 'text let 0 text i digits mul i 1 plus digits mul slice (btoi hex-digit swap 16 mul plus) each) 'hex-at let   -- [text i digits] [int]
+
+-- ===== the screen =====
+-- 'px has a byte a pixel: 128x128 for pico8, 240x136 for tic80. 'mem has the sprite sheet, a pixel a byte, then the
+-- map and the sprites' flags, as the cart brought them, then the palettes.
+IS-TIC (240) (128) if 'SCR-W let   IS-TIC (136) (128) if 'SCR-H let   SCR-W SCR-H mul 'SCR-N let
+16384 'MAP let   MAP 4096 plus 'FLAGS let
+-- The draw palette holds pico8's colour, plus 16 for a transparent one, as zepto8's does. Only a window reads the screen palette.
+FLAGS 256 plus 'DRAW-PAL let   DRAW-PAL 16 plus 'SCREEN-PAL let
+-- tic80's palette, 48 bytes of RGB, lies in its RAM at 0x3fc0. sweetie16 is the one a cart starts with.
+SCREEN-PAL 16 plus 'TIC-PAL let
+[26 28 44 93 39 93 177 62 83 239 125 87 255 205 117 167 240 112 56 183 100 37 113 121
+ 41 54 111 59 93 201 65 166 246 115 239 247 244 244 244 148 176 194 86 108 134 51 60 87] (itob) map 'SWEETIE let
+{'x0 0 'y0 0 'x1 SCR-W 'y1 SCR-H} 'WHOLE let
+('a let (a get must swap) 'mem edit swap btoi) 'mem-at let                                  -- [mach a] [mach byte]
+('a let 'v let (v itob a set must drop) 'mem edit) 'mem! let                                -- [mach v a] [mach]
+
+-- NOTE: tic80's words draw with pico8's pixels, rows and columns, under a clip that stays the whole screen. Alternative: words of their own. They would say the same twice. The circle, line and rectangle of the two differ, so each has its own.
+('y let 'x let 'clip of 'q let x q 'x0 at ge x q 'x1 at lt band y q 'y0 at ge band y q 'y1 at lt band) 'in-clip let   -- [mach x y] [mach int]
+-- [mach x y c] [mach]: a pixel, if the clip holds it
+('c let 'y let 'x let x y in-clip ((c itob y SCR-W mul x plus set must drop) 'px edit) () if) 'dot let
+('y let 'x let x y in-clip ((y SCR-W mul x plus get must swap) 'px edit swap btoi) (0) if) 'dot-at let   -- [mach x y] [mach c]: 0 outside
+-- [pile from end step byte] [pile end]: every step-th pixel up to the end
+('b let 'step let 'end let (dup end lt) ('i let b i set must drop i step plus) while) 'stripe let
+-- [mach x0 x1 y c] [mach] and [mach x y0 y1 c] [mach]: the pixels from the first to the last, clipped
+('c let 'y let 'x1 let 'x0 let 'clip of 'q let
+ y q 'y0 at ge y q 'y1 at lt band
+ ((x0 q 'x0 at max y SCR-W mul plus x1 1 plus q 'x1 at min y SCR-W mul plus 1 c itob stripe drop) 'px edit) () if) 'row let
+('c let 'y1 let 'y0 let 'x let 'clip of 'q let
+ x q 'x0 at ge x q 'x1 at lt band
+ ((y0 q 'y0 at max SCR-W mul x plus y1 1 plus q 'y1 at min SCR-W mul SCR-W c itob stripe drop) 'px edit) () if) 'column let
+('c let (0 SCR-N 1 c itob stripe drop) 'px edit) 'wipe let                                  -- [mach c] [mach]
+
+-- The quotient and the rest as C gives them, cut toward zero: div and mod round down.
+('b let 'a let a 0 lt (0 0 a sub b div sub) (a b div) if) 'cdiv let
+('b let 'a let a a b cdiv b mul sub) 'crem let
+('x let x 0.0 flt (0.0 x fsub) (x) if) 'fabs let
+('x let x ftoi 'n let x n itof flt (n 1 sub) (n) if) 'floor let                             -- [float] [int]
+-- [float] [int]: the nearest int, and a half goes away from zero, as C's round does
+('x let x ftoi 'n let x n itof fsub 'f let {(f 0.5 flt not) (n 1 plus) (-0.5 f flt not) (n 1 sub) (n)} if) 'round let
+
+-- ===== pico8's API =====
+-- Each word below follows zepto8's (github.com/samhocevar/zepto8), which matches pico8 pixel for pixel: gfx.cpp
+-- for drawing, vm.cpp for the PRNG, z8lua's lpico8lib.c for the math.
+-- [mach val] [mach int]: an API number, as z8lua's lua_tonumber reads it: a text that reads as a number is one, and any other value is 0
+'as-num [mach val] [mach int] effect
+('v let v {'num () 'str (text-of to-num {'ok () 'no (drop 0)} case) '_ (0)} case) 'as-num let
+-- [mach val] [mach c]: a colour argument sets the pen; the result is the pen through the draw palette
+('v let v NIL eq () (v as-num 65536 div 255 band 'c let (drop c) 'color edit) if 'color of 15 band DRAW-PAL plus mem-at 15 band) 'pen let
+-- to int16, wrapping, as zepto8 keeps coordinates once the camera is taken off
+(32768 plus 65535 band 32768 sub) 'wrap16 let
+('y let 'x let 'cam-x of 'kx let 'cam-y of 'ky let x kx sub wrap16 y ky sub wrap16) 'to-screen let   -- [mach x y] [mach x y]
+-- [mach] [mach]: each colour is itself again, and only colour 0 is transparent
+(0 (dup 16 lt) ('i let i i 0 eq (16) (0) if bor DRAW-PAL i plus mem! i SCREEN-PAL i plus mem! i 1 plus) while drop) 'new-palettes let
+-- The map's rows 32 to 63 are pico8's sprite rows 64 to 127, a tile per two pixels, the left one low, so mset there
+-- changes sprites and sset changes tiles.
+('y let 'x let y 32 lt (MAP y 128 mul plus x plus mem-at)
+ (8192 y 32 sub 256 mul plus x 2 mul plus 'a let a mem-at 'lo let a 1 plus mem-at 16 mul lo plus) if) 'tile-at let   -- [mach x y] [mach tile]
+('v let 'y let 'x let y 32 lt (v MAP y 128 mul plus x plus mem!)
+ (8192 y 32 sub 256 mul plus x 2 mul plus 'a let v 15 band a mem! v 4 shr a 1 plus mem!) if) 'tile! let   -- [mach x y tile] [mach]
+('y let 'x let x 0 ge x 128 lt band y 0 ge band y 64 lt band) 'on-map let   ('y let 'x let x 0 ge x 128 lt band y 0 ge band y 128 lt band) 'on-sheet let   -- [x y] [int]
+('y let 'x let x y on-sheet (y 128 mul x plus mem-at) (0) if) 'sheet-at let   -- [mach x y] [mach c]: 0 off the sheet
+-- [mach x y c] [mach]: a sprite's pixel, through the draw palette, unless it is transparent
+('c let 'y let 'x let DRAW-PAL c plus mem-at 'p let p 16 lt (x y p dot) () if) 'sprite-dot let
+
+-- [mach x y r c solid] [mach]: the midpoint circle that both circ and circfill draw
+'circle [mach int int int int int] [mach] effect
+('solid let 'c let 'r let to-screen 'y let 'x let
+ x r plus 0 lt x r sub 127 gt bor y r plus 0 lt bor y r sub 127 gt bor () (
+  r 0 0
+  ('e let 'dy let 'dx let dx dy e dx dy lt not)
+  ('e let 'dy let 'dx let
+   solid (x dx sub x dx plus y dy sub c row  x dx sub x dx plus y dy plus c row
+         x dy sub x dy plus y dx sub c row  x dy sub x dy plus y dx plus c row) (
+     x dx plus y dy plus c dot  x dy plus y dx plus c dot  x dy sub y dx plus c dot  x dx sub y dy plus c dot
+     x dx sub y dy sub c dot  x dy sub y dx sub c dot  x dy plus y dx sub c dot  x dx plus y dy sub c dot) if
+   dy 1 plus 'dy1 let
+   e r 1 sub lt (dx dy1 e 1 plus 2 dy1 mul plus) (dx 1 sub 'dx1 let dx1 dy1 e 1 plus 2 dy1 dx1 sub mul plus) if) while
+  drop drop drop) if) 'circle let
+-- [mach x0 y0 x1 y1 c] [mach]
+'segment [mach int int int int int] [mach] effect
+('c let 'yb let 'xb let to-screen 'y0 let 'x0 let xb yb to-screen 'y1 let 'x1 let
+ x1 x0 sub abs y1 y0 sub abs ge 'flat let x0 x1 le (1) (-1) if 'dx let y0 y1 le (1) (-1) if 'dy let
+ (-1 max 128 min) 'near let x1 near 'x-end let y1 near 'y-end let
+ -- round(mix(a, b, n / d)) in doubles, as zepto8 does
+ ('d let 'n let 'b let 'a let a itof b itof a itof fsub n itof d itof fdiv fmul fplus round) 'mix let
+ x0 near y0 near 1
+ (dup)
+ (drop 'y let 'x let x y c dot
+  flat (x x-end eq (x y 0) (x dx plus 'nx let nx y0 y1 nx x0 sub x1 x0 sub mix 1) if)
+       (y y-end eq (x y 0) (y dy plus 'ny let x0 x1 ny y0 sub y1 y0 sub mix ny 1) if) if) while
+ drop drop drop) 'segment let
+-- [mach x0 y0 x1 y1 c solid] [mach]
+'box [mach int int int int int int] [mach] effect
+('solid let 'c let 'yc let 'xc let to-screen 'ya let 'xa let xc yc to-screen 'yb let 'xb let
+ xa xb min 'x0 let xa xb max 'x1 let ya yb min 'y0 let ya yb max 'y1 let
+ solid (y0 0 max (dup y1 127 min gt not) ('y let x0 x1 y c row y 1 plus) while drop)
+      (x0 x1 y0 c row x0 x1 y1 c row x0 y0 y1 c column x1 y0 y1 c column) if) 'box let
+
+-- [mach part] [mach]: a part of the sheet onto the screen, 'sw by 'sh pixels stretched to 'w by 'h. It walks only the rows and columns on the screen.
+'stretch [mach {'sx int 'sy int 'sw int 'sh int 'x int 'y int 'w int 'h int 'fx int 'fy int}] [mach] effect
+('s let s 'x at 'x let s 'y at 'y let s 'w at 'w let s 'h at 'h let
+ 0 y sub 0 max (dup h 128 y sub min lt) ('j let
+  s 'fy at (h 1 sub j sub) (j) if s 'sh at mul h cdiv s 'sy at plus 'v let
+  0 x sub 0 max (dup w 128 x sub min lt) ('i let
+   s 'fx at (w 1 sub i sub) (i) if s 'sw at mul w cdiv s 'sx at plus v sheet-at 'c let
+   x i plus y j plus c sprite-dot i 1 plus) while drop
+  j 1 plus) while drop) 'stretch let
+
+-- [mach cel-x cel-y x y cel-w cel-h layer] [mach]: cel-w -1 for the whole map
+-- zepto8 clips the source rectangle to the screen and draws it pixel by pixel. This walks it a tile at a time, so a skipped tile costs one lookup.
+'tiles [mach int int int int int int int] [mach] effect
+('layer let 'ch let 'cw let 'y0 let 'x0 let 'cy let 'cx let x0 y0 to-screen 'y let 'x let
+ cw -1 eq (1024 256) (cw 8 mul ch 8 mul) if 'h let 'w let
+ 0 x sub 0 max 'mx let 0 y sub 0 max 'my let
+ cx 8 mul mx plus 'u0 let cy 8 mul my plus 'v0 let
+ u0 w mx sub w x plus 128 sub 0 max sub plus 1024 min 'u1 let   v0 h my sub h y plus 128 sub 0 max sub plus 512 min 'v1 let
+ x cx 8 mul sub 'ox let y cy 8 mul sub 'oy let
+ u0 0 max 'left let v0 0 max 'upper let
+ left u1 lt upper v1 lt band (
+  upper 8 div (dup 8 mul v1 lt) ('ty let
+   left 8 div (dup 8 mul u1 lt) ('tx let
+    tx ty tile-at 'n let FLAGS n plus mem-at layer band 0 gt layer 0 eq bor n 0 gt band (
+     ty 8 mul upper max (dup ty 8 mul 8 plus v1 min lt) ('v let
+      tx 8 mul left max (dup tx 8 mul 8 plus u1 min lt) ('u let
+       n 16 mod 8 mul u 8 mod plus n 16 div 8 mul v 8 mod plus sheet-at 'c let ox u plus oy v plus c sprite-dot u 1 plus) while drop
+      v 1 plus) while drop) () if
+    tx 1 plus) while drop
+   ty 1 plus) while drop) () if) 'tiles let
+
+-- [mach rows] [mach]: moves the screen up, blank rows below
+(128 min 128 mul 'n let (0 (dup 16384 n sub lt) ('i let i n plus get must 'b let b i set must drop i 1 plus) while 16384 1 0 itob stripe drop) 'px edit) 'scroll let
+-- [mach cell x y c] [mach]: 4x5 pixels of the font
+'glyph [mach int int int int] [mach] effect
+('c let 'y let 'x let 'cell let
+ 0 (dup 5 lt) ('j let FONT cell 32 div 6 mul j plus 32 mul cell 32 mod plus nth btoi hex-digit 'bits let
+  0 (dup 4 lt) ('i let bits 3 i sub shr 1 band (x i plus y j plus c dot) () if i 1 plus) while drop j 1 plus) while drop) 'glyph let
+-- [mach str x y c at?] [mach end-x]: a newline starts a line at x. Without a place of its own the text goes to the
+-- cursor and moves it down a line, scrolling at the bottom. A character below 128 is 4 wide, one from 128 on 8.
+'write-text [mach str int int int int] [mach int] effect
+('at? let 'c let 'y0 let 'x0 let 's let
+ x0 y0 0 0
+ (dup s len nip lt)
+ ('i let 'h let 'y let 'x let s i nth btoi 'ch let
+  {(ch 10 eq) (x0 y 6 plus 6) (ch 13 eq) (x0 y h) (ch 9 eq) (x 16 plus x 16 crem sub y h)
+   (ch 16 lt) ("print's control code " ch int-str cat " is not supported" cat die)
+   (y 122 sub 'over-by let at? over-by 0 gt not bor (y) (over-by scroll y over-by sub) if 'y1 let
+    x y1 to-screen 'gy let 'gx let
+    ch 128 lt (ch gx gy c glyph 4) (2 ch mul 128 sub 'k let k gx gy c glyph k 1 plus gx 4 plus gy c glyph 8) if 'wide let x wide plus y1 6)} if i 1 plus) while drop
+ 'h let 'y let 'x let
+ at? y h plus 122 sub 0 gt not bor (y) (6 scroll y 6 sub) if 'y1 let
+ (drop x0 255 band) 'cur-x edit (drop y1 6 plus 255 band) 'cur-y edit x) 'write-text let
+
+-- sin: the angle is reduced to a quarter turn
+('x let x 16384 band 0 eq (x) (x -1 bxor) if 16383 band 2 plus 2 shr 'i let i 16 mul SIN i 4 hex-at plus 'r let
+ x 32768 band 0 eq (0 r sub) (r) if wrap32) 'sine let                                       -- [int] [int]
+'atan2 [int int] [int] effect
+('y let 'x let
+ x 0 eq (16384) (y abs 65536 mul x abs div 'q let
+  q 65536 gt (16384 ATAN 4294967296 q div 32 div 4 hex-at sub) (ATAN q 32 div 4 hex-at) if) if 'a let
+ x 0 lt (32768 a sub) (a) if 'a2 let
+ y 0 gt (0 a2 sub 65535 band) (a2) if 'a3 let
+ x 0 eq not y -2147483648 eq band (0 a3 sub 65535 band) (a3) if) 'atan2 let
+-- btnp of a button held for h updates: the first, then after half a second 7.5 a second
+('h let 'dt of 'dt let 3 dt sub 'm let h 1 eq h 15 m mul gt h 15 m mul sub 1 sub 4 m mul mod 0 eq band bor) 'repeats let   -- [mach h] [mach int]
+
+-- ===== tic80's API =====
+-- The draw calls follow TIC-80's core (src/core/draw.c), so a cart's screen matches it pixel for pixel. A coordinate
+-- is the 16.16 number cut toward zero, as C's (s32) of a double. line and tri take floats, which are float32 in line.
+-- [mach x y r c solid] [mach]: drawEllipse, Zingl's midpoint ellipse, for a circle. With equal radii its error terms all have the factor 4 * (2r)^2, which is left out here.
+-- NOTE: A filled one draws two rows for each step, and the first at each height is the widest. Alternative: note the ends of each row and fill at the end, as the core does. The pixels are the same, and it needs a list of ends.
+'zingl-circle [mach int int int int int] [mach] effect
+('solid let 'c let 'r let 'y let 'x let
+ -- i columns and j rows from the middle, the error, and its steps along x and y
+ r 0 2 2 r mul sub 1 2 r mul sub 1
+ ('dy let 'dx let 'err let 'j let 'i let i j err dx dy i 0 lt not)
+ ('dy let 'dx let 'err let 'j let 'i let
+  solid (x i sub x i plus y j plus c row x i sub x i plus y j sub c row)
+        (x i plus y j plus c dot x i sub y j plus c dot x i sub y j sub c dot x i plus y j sub c dot) if
+  err 2 mul 'e2 let e2 dy gt not 'down let
+  down (dy 2 plus) (dy) if 'dy1 let down (err dy1 plus) (err) if 'err1 let
+  e2 dx lt not err1 2 mul dy1 gt bor 'in let in (dx 2 plus) (dx) if 'dx1 let
+  i in sub j down plus err1 in (dx1) (0) if plus dx1 dy1) while
+ drop drop drop drop drop) 'zingl-circle let
+-- C's `float` rounds each operation to 24 bits: this rounds a double to the nearest float32, ties to even
+('x let x float-bits 'b let b 536870911 band 'low let b low sub 'down let
+ low 268435456 gt low 268435456 eq b 536870912 band 0 gt band bor (down 536870912 plus) (down) if bits-float) 'f32 let
+-- C's (s32) of a float: cut toward zero; x86 gives -2^31 for nan and for a value out of range
+('x let x x fsub 0.0 eq x fabs 2147483648.0 flt band (x ftoi) (-2147483648) if) 's32 let
+-- [mach n0 n1 m0 m1 across c] [mach]: drawLine for floats. m is the axis it steps along, x if across and else y,
+-- and n the other. initLine swaps the ends to run m upward and cuts m to 0..240: its bound is TIC80_WIDTH on both axes.
+'long-line [mach float float float float int int] [mach] effect
+('c let 'across let 'm1 let 'm0 let 'n1 let 'n0 let
+ m1 m0 flt (n1 n0 m1 m0) (n0 n1 m0 m1) if 'mb let 'ma let 'nb let 'na let
+ nb na fsub f32 mb ma fsub f32 fdiv f32 'slope let
+ ma 0.0 flt (na ma slope fmul f32 fsub f32 0.0) (na ma) if 'm-from let 'n-from let
+ 240.0 mb flt (nb 240.0 m-from fsub f32 slope fmul f32 fplus f32 240.0) (nb mb) if 'm-to let 'n-to let
+ ('m let 'n let across (m s32 n s32) (n s32 m s32) if c dot) 'mark let
+ n-from m-from (dup m-to flt) ('m let 'n let n m mark n slope fplus f32 m 1.0 fplus f32) while drop drop
+ n-to m-to mark) 'long-line let
+-- The triangle runs in doubles: tic80 fills each pixel whose barycentric weights are all above -DBL_EPSILON.
+('b let 'a let a b flt (a) (b) if) 'fmin let   ('b let 'a let a b flt (b) (a) if) 'fmax let
+0.0 1.0 4503599627370496.0 fdiv fsub 'NEAR-0 let
+'point [{'x float 'y float}] type
+('c let 'b let 'a let b 'x at a 'x at fsub c 'y at a 'y at fsub fmul b 'y at a 'y at fsub c 'x at a 'x at fsub fmul fsub) 'edge let   -- [point point point] [float]
+'triangle [mach point point point int] [mach] effect
+('c let 'p3 let 'p2 let 'p1 let
+ p1 'x at p2 'x at fmin p3 'x at fmin floor 0 max 'x0 let  p1 'y at p2 'y at fmin p3 'y at fmin floor 0 max 'y0 let
+ 0 0.0 p1 'x at p2 'x at fmax p3 'x at fmax fsub floor sub 240 min 'x1 let  0 0.0 p1 'y at p2 'y at fmax p3 'y at fmax fsub floor sub 136 min 'y1 let
+ p1 p2 p3 edge 'signed let
+ x0 x1 lt y0 y1 lt band signed floor 0 eq not band (
+  signed fabs 'area let  signed 0.0 flt (p3 p2) (p2 p3) if 'q3 let 'q2 let
+  0.5 1.0 8388608.0 fdiv fsub 'half let {'x x0 itof half fplus 'y y0 itof half fplus} 'p let
+  -- one weight: its step along x and along y, and its value at p
+  ('n let 'm let {'dx m 'y at n 'y at fsub area fdiv 'dy n 'x at m 'x at fsub area fdiv 'at m n p edge area fdiv}) 'weight let
+  q2 q3 weight 'w0 let q3 p1 weight 'w1 let p1 q2 weight 'w2 let
+  y0 w0 'at at w1 'at at w2 'at at
+  ('s2 let 's1 let 's0 let 'y let y s0 s1 s2 y y1 lt)
+  ('s2 let 's1 let 's0 let 'y let
+   x0 s0 s1 s2
+   ('t2 let 't1 let 't0 let 'x let x t0 t1 t2 x x1 lt)
+   ('t2 let 't1 let 't0 let 'x let
+    NEAR-0 t0 flt NEAR-0 t1 flt band NEAR-0 t2 flt band (x y c dot) () if
+    x 1 plus t0 w0 'dx at fplus t1 w1 'dx at fplus t2 w2 'dx at fplus) while drop drop drop drop
+   y 1 plus s0 w0 'dy at fplus s1 w1 'dy at fplus s2 w2 'dy at fplus) while drop drop drop drop) () if) 'triangle let
+
 -- [mach at n id] [mach]: a builtin's results go on top of the stack. Its arguments are the n values above at.
 'builtin [mach int int int] [mach] effect
-('id let 'n let 'f let
+('id let 'n let 'f let PRIMS id PRIM-0 sub nth 'prim let
  ('i let i n lt (f 1 plus i plus val-at) (NIL) if) 'arg let                                 -- [mach int] [mach val]
- ('v let v {'num () 'str (text-of to-num {'ok () 'no (drop 0)} case) '_ (0)} case) 'as-num let
  (arg as-num 65536 div) 'int-arg let
- (arg NIL eq not) 'given let
- (65536 mul 'num tag vpush) 'push-int let
+ ('i let i int-arg 'x let i 1 plus int-arg 'y let x y) 'two-args let                        -- [mach i] [mach x y]
+ (arg NIL eq not) 'given let   (arg falsy not) 'truthy let
+ (65536 mul push-num) 'push-int let
  ('what let 0 arg 'v let v {'tab () '_ ("bad argument #1 to '" what cat "' (table expected, got " cat v type-name cat ")" cat die)} case) 'table-arg let
  (0 arg str-p8) 'text-arg let
- (PRIMS id PRIM-0 sub nth) 'name let
- id PRIM-0 sub PRIMS len nip ge ("pico8's '" id name-text cat "' is not supported" cat die) (
- {(name "print" eq) (0 (dup n lt) ('i let i 0 gt ("\t" out) () if i arg str-of out i 1 plus) while drop "\n" out)
-  (name "next" eq) ("next" table-arg 't let 1 arg 'k0 let t k0 table-next 'v let 'k let k vpush k NIL eq () (v vpush) if)
-  (name "pairs" eq) ("pairs" table-arg 't let PRIM-0 1 plus 'prim tag vpush t 'tab tag vpush NIL vpush)
-  (name "ipairs" eq) ("ipairs" table-arg 't let PRIM-0 4 plus 'prim tag vpush t 'tab tag vpush 0 push-int)
-  (name "ipairs iterator" eq) ("ipairs" table-arg 't let 1 arg as-num 65536 plus 'num tag 'k let t k table-get 'v let v NIL eq (NIL vpush) (k vpush v vpush) if)
-  (name "type" eq) (0 arg type-name new-str vpush)
-  (name "tostring" eq) (0 arg str-of new-str vpush)
-  (name "__rnd" eq) (0 given 'h let 0 arg as-num 'r let h r 0 eq band (0) (random 'a let h (r 4294967295 band) (65536) if 'm let m 0 gt (a m mod) (0) if) if wrap32 'num tag vpush)
-  (name "srand" eq) (0 arg as-num 2147483647 band 's let s 0 eq (57005 16 shl 48879 bor) (s) if seed)
-  (name "time" eq) (0 push-int)
-  (name "tostr" eq) (n 0 eq ("") (
+ (0 two-args 'y0 let 'x0 let 2 two-args 'y1 let 'x1 let 4 arg pen 'c let x0 y0 x1 y1 c) 'box-args let
+ (0 two-args 'y let 'x let 2 int-arg 'r let 3 arg pen 'c let x y r c) 'circle-args let
+ -- btn and btnp: whether the button that the arguments name passes the test, or a bit for each that does
+ ('test let ('i let (i get must swap) 'held edit swap test apply) 'pressed let
+  0 given (0 two-args 'player let 'b let b 0 ge b 8 lt band player 0 eq band (b pressed) (0) if push-bool)
+   (0 0 (dup 8 lt) ('i let 'mask let i pressed i shl mask bor i 1 plus) while drop push-int) if) 'button let
+ -- tic80's: a wrong count of arguments dies as TIC-80's does, and an argument is a number or a text that reads as one
+ ('usage let () ("invalid parameters, " usage cat die) if) 'takes let
+ ('i let i arg 'v let ("tic80: argument " i 1 plus int-str cat " must be a number, got " cat v type-name cat die) 'refuse-it let
+  v {'num () 'str (text-of to-num {'ok () 'no (drop refuse-it)} case) '_ (refuse-it)} case) 'tic-arg let
+ (tic-arg 65536 cdiv) 'tic-int let   (tic-int 15 band) 'tic-color let   (tic-arg itof 65536.0 fdiv f32) 'tic-float let
+ (0 tic-int 'x let 1 tic-int 'y let 2 tic-int 'w let 3 tic-int 'h let 4 tic-color 'c let x y w h c) 'tic-box-args let
+ ('solid let 0 tic-int 'x let 1 tic-int 'y let 2 tic-int 'r let 3 tic-color 'c let x y r c solid zingl-circle) 'tic-circle let
+ ('i let i tic-float 'x let i 1 plus tic-float 'y let {'x x 'y y}) 'tic-point let
+ ('does let 'i let n i gt (i tic-int 'bits let bits 8 eq () ("tic80's " does cat " only 8 bits, not " cat bits int-str cat die) if) () if) 'whole-byte let
+ -- tic80's RAM holds only the palette here
+ ('does let 'a let a 16320 ge a 16368 lt band () ("tic80's " does cat " only the palette, 16320 to 16367 (0x3FC0 to 0x3FEF), not " cat a int-str cat die) if
+  a 16320 sub TIC-PAL plus) 'palette-at let
+ prim 'do at {
+  'print (drop 0 (dup n lt) ('i let i 0 gt ("\t" out) () if i arg str-of out i 1 plus) while drop "\n" out)
+  'next (drop "next" table-arg 't let 1 arg 'k0 let t k0 table-next 'v let 'k let k vpush k NIL eq () (v vpush) if)
+  'pairs (drop "pairs" table-arg 't let NEXT 'prim tag vpush t 'tab tag vpush NIL vpush)
+  'ipairs (drop "ipairs" table-arg 't let INEXT 'prim tag vpush t 'tab tag vpush 0 push-int)
+  'inext (drop "ipairs" table-arg 't let 1 arg as-num 65536 plus 'num tag 'k let t k table-get 'v let v NIL eq (NIL vpush) (k vpush v vpush) if)
+  'type (drop 0 arg type-name new-str vpush)
+  'tostring (drop 0 arg str-of new-str vpush)
+  'rnd (drop 0 given 'h let 0 arg as-num 'r let h r 0 eq band (0) (random 'a let h (r 4294967295 band) (65536) if 'm let m 0 gt (a m mod) (0) if) if wrap32 push-num)
+  'srand (drop 0 arg as-num 2147483647 band 's let s 0 eq (57005 16 shl 48879 bor) (s) if seed)
+  'time (drop 'tick of 65536 mul 60 div wrap32 push-num)
+  'tostr (drop n 0 eq ("") (
     0 arg 'v let 1 arg 'x let 1 int-arg 'x1 let x {'nil (drop 0) 'bool () '_ (x1)} case 'flags let
     v {'num (drop flags 0 gt) '_ (0)} case
     (0 arg as-num 4294967295 band 'b let
@@ -725,34 +1273,110 @@ PROGRAM 'code at ('x let
       (flags 2 band 2 eq) (b wrap32 int-str)
       ("0x" b 16 shr hex4 cat "." cat b 65535 band hex4 cat)} if)
     (v str-p8) if) if new-str vpush)
-  (name "tonum" eq) (0 arg 'v let 1 int-arg 'flags let v {
+  'tonum (drop 0 arg 'v let 1 int-arg 'flags let v {
     'num (drop v vpush) 'bool ('b let b push-int)
-    'str (text-of 's let flags 3 band 0 eq (s to-num {'ok ('num tag vpush) 'no (drop)} case) (
+    'str (text-of 's let flags 3 band 0 eq (s to-num {'ok (push-num) 'no (drop)} case) (
       flags 1 band 0 eq
       (0 s len nip 0 gt (s 0 nth btoi 45 eq) (0) if 'minus let minus (dup 'i let i s len nip lt (s i nth btoi digit) (0) if)
         ('i let 'r let r 1099511627776 lt (r 10 mul s i nth btoi 48 sub plus) (r) if i 1 plus) while drop 'r let minus (0 r sub) (r) if)
       (0 0 (dup s len nip 8 min lt) ('i let 'r let r 16 mul s i nth btoi hex-digit 0 max plus i 1 plus) while drop) if
-      4294967295 band 'r let flags 2 band 0 eq (r) (r 16 shr) if 65536 mul wrap32 'num tag vpush) if)
+      4294967295 band 'r let flags 2 band 0 eq (r) (r 16 shr) if 65536 mul wrap32 push-num) if)
     '_ ()} case)
-  (name "sub" eq) (0 arg 'v let v {'str (drop 1) 'num (drop 1) '_ (0)} case () ("bad argument #1 to 'sub' (string expected, got " v type-name cat ")" cat die) if
+  'sub (drop 0 arg 'v let v {'str (drop 1) 'num (drop 1) '_ (0)} case () ("bad argument #1 to 'sub' (string expected, got " v type-name cat ")" cat die) if
     1 given 'h1 let 1 int-arg 'x1 let 2 given 'h2 let 2 int-arg 'x2 let text-arg 's let s len nip 'l let
     h1 (x1) (1) if 'i0 let h2 (x2) (-1) if 'j0 let
     {(i0 0 lt) (l i0 plus 1 plus 1 max) (i0 0 eq) (1) (i0)} if 'i let j0 0 lt (l j0 plus 1 plus) (j0 l min) if 'j let
     i j gt ("") (s i 1 sub j slice) if new-str vpush)
-  (name "chr" eq) (0 (dup n lt) ('i let i int-arg 255 band itob 'c let ((c push) 'new edit) 'strs edit i 1 plus) while drop (take-new swap) 'strs edit swap new-str vpush)
-  (name "ord" eq) (0 arg {'str (drop 1) '_ (0)} case (text-arg) ("") if 's let
+  'chr (drop 0 (dup n lt) ('i let i int-arg 255 band itob 'c let ((c push) 'new edit) 'strs edit i 1 plus) while drop (take-new swap) 'strs edit swap new-str vpush)
+  'ord (drop 0 arg {'str (drop 1) '_ (0)} case (text-arg) ("") if 's let
     1 given 'h1 let 1 int-arg 'x1 let 2 given 'h2 let 2 int-arg 'x2 let h1 (x1) (1) if 'i let h2 (x2) (1) if 'm let
     0 (dup m lt) ('k let i k plus 'p let p 1 ge p s len nip le band (s p 1 sub nth btoi push-int) () if k 1 plus) while drop)
-  (name "printh" eq) (0 arg str-p8 say)
-  (name "__num" eq) (0 arg as-num 'num tag vpush)
-  ()} if) if) 'builtin let
+  'printh (drop text-arg say)
+  'num (drop 0 arg as-num push-num)
+  'silent (drop)                                                                             -- there is no audio
+  -- pico8's screen
+  'cls (drop 0 int-arg 15 band wipe (drop 0) 'cur-x edit (drop 0) 'cur-y edit (drop WHOLE) 'clip edit)
+  'pset (drop 0 two-args 'y let 'x let 2 arg pen 'c let x y to-screen c dot)
+  'pget (drop 0 two-args to-screen dot-at push-int)
+  'rectfill (drop box-args 1 box)   'rect (drop box-args 0 box)
+  'circfill (drop circle-args 1 circle)   'circ (drop circle-args 0 circle)
+  'line (drop 3 given () ("line with fewer than 4 coordinates (polyline) is not supported" die) if box-args segment)
+  'spr (drop 0 int-arg 'k let 1 two-args to-screen 'y let 'x let
+    ('i let i given (i arg as-num 8 mul 65536 div wrap16) (8) if) 'size-arg let 3 size-arg 'w let 4 size-arg 'h let 5 truthy 'fx let 6 truthy 'fy let
+    {'sx k 16 crem 8 mul 'sy k 16 cdiv 8 mul 'sw w 'sh h 'x x 'y y 'w w 'h h 'fx fx 'fy fy} stretch)
+  -- a negative width or height flips the sprite and draws it to the left of x or above y
+  'sspr (drop 0 two-args 'v let 'u let 2 two-args 'sh let 'sw let 4 two-args to-screen 'y let 'x let
+    6 given (6 int-arg) (sw) if 'w let 7 given (7 int-arg) (sh) if 'h let 8 truthy 'fx let 9 truthy 'fy let
+    {'sx u 'sy v 'sw sw 'sh sh 'x w 0 lt (x w plus 1 plus) (x) if 'y h 0 lt (y h plus 1 plus) (y) if 'w w abs 'h h abs 'fx fx w 0 lt bxor 'fy fy h 0 lt bxor} stretch)
+  'map (drop 0 two-args 'cy let 'cx let 2 two-args 'y let 'x let 4 given 'h4 let 5 given 'h5 let 4 two-args 'ch let 'cw let 6 int-arg 'layer let
+    cx cy x y h4 h5 bor (cw ch) (-1 -1) if layer tiles)
+  'mget (drop 0 two-args 'y let 'x let x y on-map (x y tile-at) (0) if push-int)
+  'mset (drop 0 two-args 'y let 'x let 2 int-arg 255 band 'v let x y on-map (x y v tile!) () if)
+  'fget (drop 0 given (0 int-arg 'k let k 0 ge k 256 lt band (FLAGS k plus mem-at) (0) if 'bits let
+     1 given (1 int-arg 'b let b 0 ge b 8 lt band (bits b shr 1 band) (0) if push-bool) (bits push-int) if) () if)
+  'fset (drop 0 two-args 'b let 'k let 0 given 'h0 let 1 given 'h1 let
+    h0 h1 band k 0 ge band k 256 lt band (2 arg 'v let FLAGS k plus mem-at 'old let 1 b 15 band shl 'bit let
+     {(v NIL eq) (b) (v falsy) (old bit -1 bxor band) (old bit bor)} if 255 band FLAGS k plus mem!) () if)
+  'pal (drop 0 given 'h0 let 1 given 'h1 let 0 int-arg 'a let
+    {(h0 h1 band) (1 two-args 'p let 'b let
+      p 2 eq ("pal's raster palette (p = 2) is not supported" die) () if
+      p 1 eq (SCREEN-PAL) (DRAW-PAL) if a 15 band plus 'to let to mem-at 'old let
+      p 1 eq (b 255 band) (old 16 band b 15 band bor) if to mem! old 15 band push-int)
+     (h0 a 0 eq not band) () (new-palettes)} if)
+  'palt (drop 1 given
+    (0 int-arg 15 band DRAW-PAL plus 'to let to mem-at 'old let 1 truthy 16 mul old 15 band bor to mem! old 4 shr push-bool)
+    (0 given 'h let 0 int-arg 'bits let 0 0 (dup 16 lt) ('i let 'mask let DRAW-PAL i plus 'to let to mem-at 'old let 15 i sub 'bit let
+      h (bits bit shr 1 band) (i 0 eq) if 16 mul old 15 band bor to mem! old 4 shr bit shl mask bor i 1 plus) while drop push-int) if)
+  'color (drop 'color of 'old let 0 given (0 int-arg) (6) if 255 band 'c let (drop c) 'color edit old push-int)
+  'camera (drop 'cam-x of 'old-x let 'cam-y of 'old-y let 0 two-args 'y let 'x let (drop x) 'cam-x edit (drop y) 'cam-y edit old-x push-int old-y push-int)
+  'clip (drop 'clip of 'p let 4 truthy (p) (WHOLE) if 'r let
+    3 given (0 two-args 'y let 'x let 2 two-args 0 max 'h let 0 max 'w let
+      {'x0 r 'x0 at x max 'y0 r 'y0 at y max 'x1 r 'x1 at x w plus min 'y1 r 'y1 at y h plus min}) (r) if 'q let
+    -- zepto8 keeps the bounds in bytes, so they wrap. Here they also stay on the screen: a pixel past its right side would land in the next row.
+    ('v let v 255 band 128 min) 'bound let
+    (drop {'x0 q 'x0 at bound 'y0 q 'y0 at bound 'x1 q 'x1 at bound 'y1 q 'y1 at bound}) 'clip edit
+    p 'x0 at push-int p 'y0 at push-int p 'x1 at push-int p 'y1 at push-int)
+  'cursor (drop 'cur-x of 'old-x let 'cur-y of 'old-y let 'color of 'old-c let 0 two-args 'y let 'x let
+    (drop x 255 band) 'cur-x edit (drop y 255 band) 'cur-y edit 2 given (2 int-arg 255 band 'c let (drop c) 'color edit) () if
+    old-x push-int old-y push-int old-c push-int)
+  'draw-text (drop n 0 eq () (text-arg 's let 2 given
+    (1 two-args 'y let 'x let 3 arg pen 'c let s x y c 1 write-text)
+    ('cur-x of 'x let 'cur-y of 'y let 1 arg pen 'c let s x y c 0 write-text) if push-int) if)
+  'sget (drop 0 two-args sheet-at push-int)
+  'sset (drop 0 two-args 'y let 'x let 2 given (2 int-arg) ('color of) if 15 band DRAW-PAL plus mem-at 15 band 'c let
+    x y on-sheet (c y 128 mul x plus mem!) () if)
+  'btn (drop (0 gt) button)   'btnp (drop (repeats) button)
+  'sin (drop 0 arg as-num sine push-num)   'cos (drop 0 arg as-num 16384 sub sine push-num)
+  'atan2 (drop 0 arg as-num 'x let 1 arg as-num 'y let x y atan2 push-num)
+  'sqrt (drop 0 arg as-num 'x let x 0 gt (x 65536 mul itof fsqrt ftoi) (0) if push-num)
+  -- tic80's
+  'tic-cls (drop n 1 eq (0 tic-color) (0) if wipe)
+  'pix (drop n 1 gt "pix(x y [color])" takes 0 tic-int 'x let 1 tic-int 'y let
+    n 2 gt (2 tic-color 'c let x y c dot) (x y dot-at push-int) if)
+  'tic-rect (drop n 5 eq "rect(x,y,w,h,color)" takes tic-box-args 'c let 'h let 'w let 'y let 'x let
+    y 0 max (dup y h plus SCR-H min lt) ('j let x x w plus 1 sub j c row j 1 plus) while drop)
+  'rectb (drop n 5 eq "rectb(x,y,w,h,color)" takes tic-box-args 'c let 'h let 'w let 'y let 'x let x w plus 1 sub 'x1 let y h plus 1 sub 'y1 let
+    x x1 y c row x x1 y1 c row x y y1 c column x1 y y1 c column)
+  'tic-circ (drop n 4 eq "circ(x y radius color)" takes 1 tic-circle)
+  'circb (drop n 4 eq "circb(x y radius color)" takes 0 tic-circle)
+  'tic-line (drop n 5 eq "line(x0,y0,x1,y1,color)" takes 0 tic-point 'p let 2 tic-point 'q let 4 tic-color 'c let
+    p 'x at q 'x at fsub f32 fabs p 'y at q 'y at fsub f32 fabs flt
+    (p 'x at q 'x at p 'y at q 'y at 0 c long-line) (p 'y at q 'y at p 'x at q 'x at 1 c long-line) if)
+  'tri (drop n 7 eq "tri(x1,y1,x2,y2,x3,y3,color)" takes 0 tic-point 'p1 let 2 tic-point 'p2 let 4 tic-point 'p3 let 6 tic-color 'c let p1 p2 p3 c triangle)
+  -- in milliseconds, 1000/60 a frame, from the first frame, and 0 before it. The 16.16 number wraps at 32768 ms.
+  'tic-time (drop 'tick of 1 sub 0 max 65536000 mul 60 div wrap32 push-num)
+  'trace (drop 0 arg str-of say)
+  'tic-btn (drop n 0 eq (0 push-int) (0 push-bool) if)                                      -- no input reaches a tic80 cart
+  'peek (drop n 0 gt "peek(addr [bits])" takes 1 "peek reads" whole-byte 0 tic-int 'a let a "peek reads" palette-at 'at-a let at-a mem-at push-int)
+  'poke (drop n 1 gt "poke(addr value [bits])" takes 2 "poke writes" whole-byte 0 tic-int 'a let 1 tic-int 255 band 'v let a "poke writes" palette-at 'at-a let v at-a mem!)
+  'unsupported (drop IS-TIC ("tic80's '") ("pico8's '") if prim 'name at cat "' is not supported" cat die)} case) 'builtin let
 
 ('want let 'f let 'n let
  f val-at {
   'prim ('id let f n id builtin f 1 plus n plus f want results)
   'fn ('i let (i get must swap) 'fns edit swap 'fn let
    (len swap) 'calls edit swap 1000 ge ("stack overflow: more than 1000 nested calls" die) () if
-   (dup) 'pc edit swap 'p let (dup) 'base edit swap 'b let (dup) 'top edit swap 'q let (dup) 'up edit swap 'u let
+   'pc of 'p let 'base of 'b let 'top of 'q let 'up of 'u let
    ({'pc p 'base b 'top q 'up u 'at f 'want want} push) 'calls edit
    f 1 plus 'base2 let base2 fn 'slots at plus 'top2 let
    top2 16384 gt ("stack overflow: more than 16384 values" die) () if
@@ -761,11 +1385,10 @@ PROGRAM 'code at ('x let
   '_ (f val-at 'v let "attempt to call a " v type-name cat " value" cat die)} case) 'invoke let
 
 -- [mach int] [mach cell]: the running function's outer local
-('i let (dup) 'up edit swap i plus 'j let (j get must swap) 'ups edit swap) 'outer let
+('i let 'up of i plus 'j let (j get must swap) 'ups edit swap) 'outer let
 ('c let (c get must swap) 'cells edit swap) 'cell-get let                                   -- [mach cell] [mach val]
 ('c let 'v let (v c set must drop) 'cells edit) 'cell-set let                               -- [mach val cell] [mach]
 ('p let (drop p) 'pc edit) 'jump let
-('x let x 'num tag vpush) 'push-num let   ('x let x 'bool tag vpush) 'push-bool let
 ({'num () '_ ("the machine: not a number" fail)} case) 'raw-num let
 
 -- [mach val] [mach table]: dies unless it is a table
@@ -773,7 +1396,11 @@ PROGRAM 'code at ('x let
 -- [mach int] [mach val]: the value that many places below the top
 ('n let (len 1 sub n sub get must swap) 'vals edit swap) 'under let
 
-((dup) 'pc edit swap 'pc let CODE pc nth 'op at 'o let (1 plus) 'pc edit
+-- NOTE: The main chunk, _init and each frame each stop after 20,000,000 instructions. Alternative: no bound. A cart that loops forever then hangs its tests.
+20000000 'MAX-STEPS let
+-- [mach] [mach]: one instruction
+('pc of 'pc let CODE pc nth 'op at 'o let (1 plus) 'pc edit
+ 'steps of MAX-STEPS lt () ("ran more than " MAX-STEPS int-str cat " instructions" cat die) if (1 plus) 'steps edit
  o {
   'nop (drop) 'pushk (vpush) 'pop ('n let (len n sub cut) 'vals edit) 'nils ((NIL vpush) repeat)
   'getl (slot-at val-at vpush)
@@ -792,14 +1419,14 @@ PROGRAM 'code at ('x let
   'jtk ('p let 0 under falsy (vpop drop) (p jump) if)
   'jnil ('p let vpop NIL eq (p jump) () if)
   -- with dyn, the last argument was a call that left 'more values
-  'call ('c let c 'dyn at ((dup) 'more edit swap) (0) if c 'n at plus 'n let (len swap) 'vals edit swap n sub 1 sub 'f let n f c 'want at invoke)
+  'call ('c let c 'dyn at ('more of) (0) if c 'n at plus 'n let (len swap) 'vals edit swap n sub 1 sub 'f let n f c 'want at invoke)
   -- the results are the values above the function's slots
   'ret (drop (pop swap) 'calls edit swap {
-    'ok ('c let (dup) 'top edit swap 'a let (drop c 'pc at) 'pc edit (drop c 'base at) 'base edit (drop c 'top at) 'top edit (drop c 'up at) 'up edit
+    'ok ('c let 'top of 'a let (drop c 'pc at) 'pc edit (drop c 'base at) 'base edit (drop c 'top at) 'top edit (drop c 'up at) 'up edit
       a c 'at at c 'want at results)
     'no (drop -1 jump)} case)
   'fn ('fn let (len swap) 'ups edit swap 'u let
-    0 (dup fn 'ups at lt) ('i let (dup) 'pc edit swap 'p let CODE p nth 'op at {
+    0 (dup fn 'ups at lt) ('i let 'pc of 'p let CODE p nth 'op at {
       'takel (slot-at val-at cell-of) 'takeu (outer) '_ ("a closure's list is short" fail)} case 'c let
       (c push) 'ups edit (1 plus) 'pc edit i 1 plus) while drop
     (len 'id let fn (drop u) 'ups edit push id swap) 'fns edit swap 'fn tag vpush)
@@ -817,7 +1444,7 @@ PROGRAM 'code at ('x let
   'settk (drop vpop 'v let vpop 'k let 0 under table-of k v table-set)
   'settd ('n let vpop 'v let n under 'k let n 1 plus under table-of k v table-set)
   -- below the results lie a key that is not used, then the table
-  'setmulti ('i let (dup) 'more edit swap 'n let n 1 plus under table-of 't let (len swap) 'vals edit swap n sub 'a let
+  'setmulti ('i let 'more of 'n let n 1 plus under table-of 't let (len swap) 'vals edit swap n sub 'a let
     0 (dup n lt) ('j let a j plus val-at 'v let t i j plus 65536 mul wrap32 'num tag v table-set j 1 plus) while drop (a 1 sub cut) 'vals edit)
   'self ('k let vpop 'obj let obj table-of k 'str tag table-get vpush obj vpush)
   'dup2 (drop 1 under vpush 1 under vpush)
@@ -848,12 +1475,26 @@ PROGRAM 'code at ('x let
     '_ ("attempt to get the length of a " v type-name cat " value" cat die)} case)
   '_ ("the machine: an instruction the last pass should have changed" fail)} case) 'step let
 
+-- [mach] [mach]: steps until a chunk, or the frame's call, returns
+'run [mach] [mach] effect
+((drop 0) 'steps edit ('pc of 0 ge) (step) while) 'run let
+-- [mach val] [mach]: one frame of a cart, a call of the frame loop's function
+'frame [mach val] [mach] effect
+('loop let IS-TIC (1) ((UPDATE60 get must swap) 'globals edit swap NIL eq (2) (1) if) if 'd let (drop d) 'dt edit (d plus) 'tick edit
+ 'buttons of 'b let (0 (dup 8 lt) ('i let i get must 'h let b i shr 1 band 0 eq (0) (h 1 plus) if i set must drop i 1 plus) while drop) 'held edit
+ (len swap) 'vals edit swap 'f let loop vpush 0 f 0 invoke run) 'frame let
+
 PROGRAM 'slots at 'MAIN let
 MAIN 16384 gt ("lua: the main chunk needs more than 16384 local slots" fail) () if
 {'strs strs-new 'vals stack 'calls stack 'globals pile 'tabs pile 'ents pile 'idx pile 'fns pile 'ups pile 'cells pile
- 'pc 0 'base 0 'top MAIN 'up 0 'more 0 'rng-a 0 'rng-b 0}
+ 'pc 0 'base 0 'top MAIN 'up 0 'more 0 'steps 0 'rng-a 0 'rng-b 0
+ 'px pile 'mem pile 'clip WHOLE 'color 6 'cam-x 0 'cam-y 0 'cur-x 0 'cur-y 0 'tick 0 'dt 0 'buttons 0 'held [0 0 0 0 0 0 0 0]}
  (((TEXT (push) each) 'text edit (ENDS (push) each) 'ends edit (LEXED 'strs at 'slots at (push) each) 'slots edit) 'strs edit
   (MAIN (NIL push) repeat) 'vals edit
   (ENDS len nip (NIL push) repeat PRIM-0 SELF range (dup 'prim tag swap set must drop) each) 'globals edit
+  (SCR-N zeros (push) each) 'px edit (CART 'mem at (push) each 32 zeros (push) each SWEETIE (push) each) 'mem edit new-palettes
+  -- NOTE: The PRNG starts from srand(0), so every run is the same. Alternative: pico8's clock seed. It makes runs differ, and no test can hold them.
   57005 16 shl 48879 bor seed
-  ((dup) 'pc edit swap 0 ge) (step) while) build drop
+  run (drop LOOP-AT) 'pc edit run (FRAME get must swap) 'globals edit swap 'loop let FRAMES (loop frame) repeat) build 'px at 'SCREEN let
+-- With a frame count, the screen goes to stdout, a hex digit a pixel
+FRAMES 0 gt (pile (0 (dup SCR-N lt) ('i let "0123456789abcdef" SCREEN i nth btoi nth push i 1 plus dup SCR-W mod 0 eq (swap 10 itob push swap) () if) while drop) build out) () if

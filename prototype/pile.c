@@ -356,8 +356,8 @@ static const char *date_names[] = { "year", "month", "day", "hour", "minute", "s
 static const char *event_names[] = { "tick", "keydown", "keyup", "text", "mousedown", "mouseup", "mousemove", "resize" };
 static int headless, windows; /* windows: this run may use event and fill-rect */
 static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pop", "len", "get", "set", "each", "slice", "view", "ref", "load", "store", "eq", "print", "write", "read", "ls", "args", "millis", "datetime", "event", "fill-rect", "tcp-connect", "tls-connect", "tcp-listen", "tcp-accept", "tcp-recv", "tcp-send", "tcp-close",
-    "plus", "sub", "mul", "band", "bor", "bxor", "shl", "shr", "lt", "div", "mod", "fplus", "fsub", "fmul", "fdiv", "flt", "itof", "ftoi", "fsqrt", "itob", "btoi", NULL };
-enum { B_PLUS, B_SUB, B_MUL, B_BAND, B_BOR, B_BXOR, B_SHL, B_SHR, B_LT, B_DIV, B_MOD, B_FPLUS, B_FSUB, B_FMUL, B_FDIV, B_FLT, U_ITOF, U_FTOI, U_FSQRT, U_ITOB, U_BTOI };
+    "plus", "sub", "mul", "band", "bor", "bxor", "shl", "shr", "lt", "div", "mod", "fplus", "fsub", "fmul", "fdiv", "flt", "itof", "ftoi", "fsqrt", "itob", "btoi", "float-bits", "bits-float", NULL };
+enum { B_PLUS, B_SUB, B_MUL, B_BAND, B_BOR, B_BXOR, B_SHL, B_SHR, B_LT, B_DIV, B_MOD, B_FPLUS, B_FSUB, B_FMUL, B_FDIV, B_FLT, U_ITOF, U_FTOI, U_FSQRT, U_ITOB, U_BTOI, U_FBITS, U_BITSF }; /* from U_BTOI on, only the type changes */
 static int *prim_of, cprim;
 static int is_prim(int s) { return s < cprim ? prim_of[s] : 0; }
 
@@ -415,7 +415,7 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
         { int xy = mk(T_REC, field_in(sym("x"), tint, field_in(sym("y"), tint, rnil)), 0), wh = mk(T_REC, field_in(sym("w"), tint, field_in(sym("h"), tint, rnil)), 0), row = rnil;
         for (int i = 0; i < 8; i++) row = rext(sym(event_names[i]), i < 3 ? tint : i == 3 ? tstr() : i < 7 ? xy : wh, row);
         push(opt(mk(T_TAG, row, 0))); r = emit(IR_EVENT, s0); r->a = lane(); break; }
-    default: { int b = p - P_BIN; if (b >= U_ITOF) { want(pop(w), b == U_ITOF || b == U_ITOB ? tint : b == U_BTOI ? tbyte : tflt, w); push(b == U_FTOI || b == U_BTOI ? tint : b == U_ITOB ? tbyte : tflt); r = emit(IR_UN, s0); r->a = b; break; }
+    default: { int b = p - P_BIN; if (b >= U_ITOF) { want(pop(w), b == U_ITOF || b == U_ITOB || b == U_BITSF ? tint : b == U_BTOI ? tbyte : tflt, w); push(b == U_FTOI || b == U_BTOI || b == U_FBITS ? tint : b == U_ITOB ? tbyte : tflt); r = emit(IR_UN, s0); r->a = b; break; }
         int t = b >= B_FPLUS ? tflt : tint; want(pop(w), t, w); want(pop(w), t, w); push(b == B_FLT ? tint : t); r = emit(IR_BIN, s0); r->a = b; } } }
 
 static Nodes words(const char *t) { const char *k = src; int p = prelude_on; prelude_on = 1; src = t; Nodes l = parse(0); src = k; prelude_on = p; return l; }
@@ -620,7 +620,7 @@ static void ir(IR *r, IR *nx, int *skip) { user_line = r->line; int o = E(r->s0)
     case IR_LET: { int n = size(r->t); r->var->slot = local(n); take(r->var->slot, e, n); break; }
     case IR_SWAP: { int s = find(r->s0), b = size(ty[s].b), a = size(ty[find(ty[s].a)].b), q = o - a - b; if (!a || !b) break; if (a == 1 && b == 1) { op(O_SWAP1); sl(q); sl(q+1); } else { op(O_SWAPN); sl(q); raw(a); raw(b); } break; }
     case IR_BIN: binary(O_PLUS + r->a, e - 1); break;
-    case IR_UN: { if (r->a == U_BTOI) break; int a = from(e-1); op(O_ITOF + (r->a - U_ITOF)); sl(e-1); sl(a); break; }
+    case IR_UN: { if (r->a >= U_BTOI) break; int a = from(e-1); op(O_ITOF + (r->a - U_ITOF)); sl(e-1); sl(a); break; }
     case IR_EQ: { int t = find(r->t), n = size(t); if (ty[t].k == T_INT || ty[t].k == T_SYM || ty[t].k == T_BYTE) binary(O_EQ, e-1); else if (!n) movi(e-1, 1); else { op(fixed_(t) ? O_EQT : ty[t].k == T_SEQ && size(ty[t].a) == 1 && (ty[find(ty[t].a)].k == T_INT || ty[find(ty[t].a)].k == T_SYM) ? O_EQS : ty[t].k == T_SEQ && elems(ty[t].a) < 0 ? O_EQB : O_EQT); sl(e-1); sl(e-1); sl(e-1+n); raw(t); } break; }
     case IR_IF: { int c = E(r->a), p = jz(c); barrier(); write_(&r->x); if (!r->y.n) { here(p); break; } op(O_JMP); raw(0); int q = ncode-1; here(p); write_(&r->y); here(q); break; }
     case IR_WHILE: { U m = 0; if (holds_top(r->t, r->nres) < 0) m = spare(&r->x, &r->y); int k = mark(m); op(O_JMP); raw(0); int q = ncode-1; barrier(); int top = ncode; write_(&r->y); rewind_(m, k); here(q); barrier(); write_(&r->x); int p = jz(E(r->b));

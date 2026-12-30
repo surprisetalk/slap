@@ -781,13 +781,14 @@ N-TOK 1 sub 'SELF-TOK let  N-TOK 2 sub 'PRINT-TOK let
 
 -- The main chunk is a function's body with no parameters: the prelude and the
 -- program, up to the program's end of input.  The frame loop follows as a
--- chunk of its own, so the program's locals never reach it.
+-- chunk of its own at LOOP-AT, so the program's locals never reach it, and a
+-- return in the program does not skip it.
 0 [0 0 0 0 0] _cstats 'mc let 'mt let 'mcode let
 mt _tk T-EOF eq not ("the end of the input" mt _cwant) () if
 mt _tl 'mtl let
 mt 1 plus [0 0 0 0 0] _cstats 'postc let 'postt let 'pcode let
 postt _tk T-EOF eq not ("the end of the input" postt _cwant) () if
-mcode pcode cat O-RET 0 mtl _cins cat _cfin len nip 0 eq () ("the main chunk uses an outer local" fail) if 'chunk let
+mcode O-RET 0 mtl _cins cat len 'LOOP-AT let pcode cat O-RET 0 mtl _cins cat _cfin len nip 0 eq () ("the main chunk uses an outer local" fail) if 'chunk let
 -- The trampoline: lua-frame starts here with __frame on the stack, calls it for
 -- no results, and returns, which stops the machine.
 chunk len nip 'TRAMP let
@@ -2117,6 +2118,7 @@ STRS0
 -- lua-run: steps until the machine stops.  lua-frame: one frame of a cart.
 ((RUN-I mget) (step) while) 'lua-run let
 lua-run
+FTOP-I mget 'main-sp let SP-I main-sp mset STEPS-I 0 mset PC-I LOOP-AT mset RUN-I 1 mset lua-run
 "__frame" _gkey hget 'FRAME-FN let
 -- A frame is 1/60 s with _update60 and 1/30 s without, as TICK-I counts for time().
 (STEPS-I 0 mset IS-TIC (1) ("_update60" _gkey hget 0 eq (2) (1) if) if 'dt let DT-I dt mset TICK-I mget dt plus 'tk let TICK-I tk mset

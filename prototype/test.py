@@ -181,6 +181,7 @@ class G:
             if k==1: return rep(1,['y'],'127 band 128 bor itob')
             if k==2: return r.choice(['1 plus 1023 band','3 mul 1023 band','dup drop'])
             if k==3: return rep(1,['f'],'itof')
+        if t=='f' and c<.7: return rep(1,['i'],'float-bits') if r.random()<.6 else 'float-bits bits-float'
         if t=='y' and c<.7: return rep(1,['i'],'btoi') if r.random()<.6 else rep(1,[S],"'%s let pile (%s push) build"%((x:=s.name()),x))
         if isinstance(t,tuple):
             if t[0]=='R' and c<.93:
@@ -404,6 +405,8 @@ def run(code,st,env,out,fuel):
         elif c=='itob': st.append(Y(st.pop()))
         elif c=='btoi': st.append(int(st.pop()))
         elif c=='itof': st.append(float(st.pop()))
+        elif c=='float-bits': st.append(struct.unpack('<q',struct.pack('<d',st.pop()))[0])
+        elif c=='bits-float': st.append(struct.unpack('<d',struct.pack('<q',st.pop()))[0])
         elif c in ('bor','plus','sub','mul','band','lt','eq','div','mod','bxor'):
             b=st.pop(); a=st.pop(); st.append({'plus':lambda:int(a)+b,'sub':lambda:a-b,'mul':lambda:a*b,'band':lambda:a&b,'bor':lambda:a|b,'bxor':lambda:a^b,'lt':lambda:int(a<b),'eq':lambda:int(a==b),'div':lambda:a//b if b>0 else -(a//-b),'mod':lambda:a%abs(b)}[c]())
         elif c=='effect': pass
@@ -638,12 +641,16 @@ RUNS += [
 ("[1] list 0 ref must nip [2 3 4] ('i let drop pile (i push) build 0 ref must nip pile (9 push 9 push) build drop) each load print", "4\n"),
 ("[[1] list] [5 6] ('i let drop [pile (i push) build] pile (9 push 9 push) build drop) each print", "[[6]]\n"),
 ("none 'r let pile (1 push) build drop r {'ok (load) 'no (drop 5)} case print", "5\n"),
+# a float and the bits it is made of
+("1.0 float-bits print 4607182418800017409 bits-float print -0.0 float-bits print 0.1 float-bits bits-float 0.1 eq print", "4607182418800017408\n1.0000000000000002\n-9223372036854775808\n1\n"),
 ]
-# Lua cases of the port's own, with what they print or the error they end in
+# Lua cases of the port's own, with what they print or the error they end in. tests/run_lua.py has those it shares with examples/lua.slap
 LUA = [
+("fraction-past-16-bits", "print(tostr(0x0.12345, 1), tostr(0b0.11111111111111111, 1))", "0x0000.1234\t0x0000.ffff\n", 0),
 ("clear-and-add", "t={} t.a=1 t.b=2 t.c=3 t.d=4 for k,v in pairs(t) do print(k,v) if v<10 then t[k]=nil t[k..'x']=v+10 end end", "a\t1\nb\t2\nc\t3\nd\t4\nax\t11\nbx\t12\ncx\t13\ndx\t14\n", 0),
 ("divide", "print(-1/3, 1/-3, 7/-2, -7\\2, -7%3, 1/0, -1/0)", "-0.3333\t-0.3333\t-3.5\t-4\t2\t32768\t-32768\n", 0),
 ("texts", "print(tostr(1.5,1), tostr(-1,3), tostr(nil), tostr(true), tostr(), chr(72,105), sub('hello',2,-2), sub('ab',3), #('a'..'b'..12), type(nil), tostr(-3)) local t={} t['a'..1]=5 print(t.a1, t['a'..'1'], 'x'..-0.5, 'a'..1=='a1')", "0x0001.8000\t0xffff0000\t[nil]\ttrue\t\tHi\tell\t\t4\tnil\t-3\n5\t5\tx-0.5\ttrue\n", 0),
+("endless", "while true do end", "lua: line 1: ran more than 20000000 instructions", 1),
 ("assign-in-parentheses", "x=1 (x)=2 print(x)", "expected a name or a field to assign to, found '('", 1),
 ]
 def runs(c):
@@ -656,27 +663,31 @@ def refusal(c):
     ok = r.returncode == 0 and not r.stderr if c[1] is None else r.returncode == 1 and c[1] in e and "runtime error" not in e and "a bug" not in e
     return None if ok else f"{c[0]}\n  wanted {c[1]!r}, got {e[:400]}"
 DOC = '{"a":[1,2.5,-3e2,{"b":"x\\n\\u20ac\\ud83d\\ude00"}],"c":null,"d":[]}'
-# prototype/lua.slap against the cases of examples/lua.slap. The cases that draw are left out: the port has no screen.
 def lua(c):
-    path, want, code, b = c
-    r = subprocess.run([b, path], stdin=open(HERE + "/lua.slap"), capture_output=True, timeout=60)
+    path, args, want, code, b = c
+    r = subprocess.run([b, path, *args], stdin=open(HERE + "/lua.slap"), capture_output=True, timeout=60)
     out = r.stdout if code == 0 else r.stderr
-    if r.returncode != code or (out != want.encode() if code == 0 else want.encode() not in out): return f"lua {os.path.basename(path)}: wanted {want[-300:]!r}, got exit {r.returncode} {out[-300:]!r} {r.stderr[-300:]!r}"
+    if r.returncode != code or (out != want if code == 0 else want not in out): return f"lua {os.path.basename(path)}: wanted {want[-300:]!r}, got exit {r.returncode} {out[-300:]!r} {r.stderr[-300:]!r}"
+# run_lua.py tests the port on the plain build. The ASan build runs its Lua files as one and its pico8 cases as one, since most of a run goes to checking lua.slap, and each cart
 def lua_cases():
-    cases, tests = {}, os.path.join(HERE, "..", "tests")
-    for n in ast.parse(open(tests + "/run_lua.py").read()).body:
-        if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") in ("PICO8", "ERRORS"): exec(compile(ast.Module([n], []), "run_lua.py", "exec"), cases)
     def write(name, text):
         with open(f"{TMP}/{name}.lua", "w") as f: f.write(text)
         return f"{TMP}/{name}.lua"
-    draws = re.compile(r"pset|pget|fset|fget|spr\(|mget|mset|camera")
-    kept = [c for c in cases["PICO8"] if not draws.search(c[1])]
-    p8 = write("pico8", "\n".join(f"print('#{i}')\ndo\n{t}\nend" for i, (_, t, _) in enumerate(kept))), "".join(f"#{i}\n{w}" for i, (_, _, w) in enumerate(kept))
-    # the ASan build runs all the files as one, since most of a run goes to checking lua.slap
-    files = sorted(glob.glob(tests + "/lua/*.lua")); files.append(write("all", "\n".join(f"do\n{open(f).read()}\nend" for f in files)))
-    wants = [(f, subprocess.run(["lua", f], capture_output=True, text=True, check=True).stdout) for f in files]
-    errors = sorted(cases["ERRORS"], key=lambda c: c[0] != "string bytes")  # the slowest first
-    return [(write("error-" + name.replace(" ", "-"), text), want, 1, BINS[0]) for name, text, want in errors] + [(*c, 0, BINS[0]) for c in wants[:-1] + [p8]] + [(*c, 0, BINS[1]) for c in (wants[-1], p8)] + [(write(name, text), want, code, BINS[0]) for name, text, want, code in LUA] + [(TMP + "/missing.lua", "lua: " + TMP + "/missing.lua: No such file", 1, BINS[0])]
+    def joined(name, texts): return write(name, "\n".join(f"print('#{i}')\ndo\n{t}\nend" for i, t in enumerate(texts)))
+    pico8 = ast.literal_eval(next(n.value for n in ast.parse(open("tests/run_lua.py").read()).body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "PICO8"))
+    files = joined("all", [open(f).read() for f in sorted(glob.glob("tests/lua/*.lua"))])
+    cases = [(files, [], subprocess.run(["lua", files], capture_output=True, check=True).stdout, 0, BINS[1]), (joined("pico8", [t for _, t, _ in pico8]), [], "".join(f"#{i}\n{w}" for i, (_, _, w) in enumerate(pico8)).encode(), 0, BINS[1])]
+    for f in sorted(glob.glob("tests/pico8/*.p8") + glob.glob("tests/tic80/*.lua")):
+        cases.append((f, [re.search(r"^-- frames: (\d+)$", open(f).read(), re.M).group(1)], open(os.path.splitext(f)[0] + ".ref", "rb").read(), 0, BINS[1]))
+    return cases + [(write(name, text), [], want.encode(), code, BINS[0]) for name, text, want, code in LUA]
+# no window sets 'buttons yet, so this holds button 0 from the start: btnp is true at the first frame, then after half a second 7.5 times a second
+def held(_):
+    src = open(HERE + "/lua.slap").read()
+    if src.count("'buttons 0 ") != 1: return "lua.slap: expected one 'buttons 0 in the machine's first record"
+    for update, want in (("_update60", "1\n31\n39\n47\n"), ("_update", "1\n16\n20\n24\n")):
+        with open(f"{TMP}/{update}.p8", "w") as f: f.write(f"pico-8 cartridge\n__lua__\nn = 0\nfunction {update}() n += 1 if btnp(0) and btnp() == 1 and btn(0) and btn() == 1 and not btn(1) then printh(n) end end\n")
+        r = subprocess.run([BINS[0], f"{TMP}/{update}.p8", "47" if update == "_update60" else "24"], input=src.replace("'buttons 0 ", "'buttons 1 "), capture_output=True, text=True, timeout=60)
+        if r.returncode or not r.stdout.startswith(want + "0" * 128): return f"btnp with {update}: wanted {want!r}, got {r.stdout[:60]!r} {r.stderr[-300:]!r}"
 def program(c):
     name, args, want, code = c
     out = [subprocess.run([b, *args], input="".join(open(f"{HERE}/{n}.slap").read() for n in name.split()), capture_output=True, text=True, timeout=60) for b in BINS]
@@ -742,8 +753,7 @@ def drawn(w, h):
     if len(set(px)) < 2 or len(rects) < 500: return f"uxn-sdl in {w} by {h}: drew nothing"
 # the checks of the programs in examples/, on their ports. Each run says how often it tested the port that it names
 def served(run):
-    test, times, port, *others = run
-    files = {"run_kv": [port, *others], "run_serve": [others[0], port, *others[1:]], "run_utils": [*others, port]}[test]
+    test, times, port, *files = run
     r = subprocess.run([sys.executable, f"tests/{test}.py", BINS[0], *(f"prototype/{f}" for f in files)], capture_output=True, text=True, timeout=60)
     if r.returncode or r.stdout.count(f" on prototype/{port}\n") != times: return f"{test}.py on the ports: {(r.stdout + r.stderr)[-600:]}"
 # files of zeros past the limits. read refuses more than 256 MiB, so a program has room for what it read once more, and a
@@ -811,8 +821,8 @@ def main():
         if builds[i].wait(): sys.exit("prototype: pile.c does not compile")
     with ThreadPoolExecutor(8) as ex:
         # the plain build is ready first, and the slowest cases need only that one
-        build(0); server = ex.map(served, [("run_kv", 2, "kv-server.slap", "kv-client.slap"), ("run_serve", 1, "serve.slap", "http.slap", "fetch.slap"), ("run_utils", 1, "utils", "strings.slap")]); once = ex.map(lambda f: f(0), [closed, options, decodes, plays, table, together, huge]); plain = ex.map(lua, [c for c in luas if c[3] == BINS[0]]); build(1); build(-1)
-        bad = [b for m in [server, once, plain, ex.map(lua, [c for c in luas if c[3] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
+        build(0); server = ex.map(served, [("run_kv", 2, "kv-server.slap", "kv-server.slap", "kv-client.slap"), ("run_serve", 1, "serve.slap", "http.slap", "serve.slap", "fetch.slap"), ("run_utils", 1, "utils", "strings.slap", "utils"), ("run_lua", 1, "lua.slap", "lua.slap")]); once = ex.map(lambda f: f(0), [closed, options, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); build(1); build(-1)
+        bad = [b for m in [server, once, plain, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):
             done += r == 'checked'
