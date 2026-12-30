@@ -16,11 +16,16 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <sys/stat.h>
+#include <dirent.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <poll.h>
 #include <netinet/in.h>
 #include <netdb.h>
+#include <arpa/inet.h>
+#include <openssl/ssl.h>
+#include <openssl/err.h>
+#include <openssl/x509v3.h>
 #ifdef SLAP_SDL
 #include <SDL.h>
 #include <SDL_syswm.h>
@@ -346,11 +351,11 @@ static int finish(int t) { t = find(t); Ty x = ty[t]; if (own(t)) return t;
 static int lane(void) { int l = 0; while (used >> l & 1) l++; if (l > 40) err("more than 40 piles are open at once"); return l; }
 static int opt(int t) { return mk(T_TAG, rext(sym("ok"), t, rext(sym("no"), tunit, rnil)), 0); }
 
-enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PUSH, P_POP, P_LEN, P_GET, P_SET, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_PRINT, P_WRITE, P_READ, P_ARGS, P_MILLIS, P_DATETIME, P_EVENT, P_FILL, P_CONNECT, P_LISTEN, P_ACCEPT, P_RECV, P_SEND, P_CLOSE, P_BIN };
+enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PUSH, P_POP, P_LEN, P_GET, P_SET, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_PRINT, P_WRITE, P_READ, P_LS, P_ARGS, P_MILLIS, P_DATETIME, P_EVENT, P_FILL, P_CONNECT, P_TLS, P_LISTEN, P_ACCEPT, P_RECV, P_SEND, P_CLOSE, P_BIN };
 static const char *date_names[] = { "year", "month", "day", "hour", "minute", "second", "weekday", "yearday", "dst" };
 static const char *event_names[] = { "tick", "keydown", "keyup", "text", "mousedown", "mouseup", "mousemove", "resize" };
 static int headless, windows; /* windows: this run may use event and fill-rect */
-static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pop", "len", "get", "set", "each", "slice", "view", "ref", "load", "store", "eq", "print", "write", "read", "args", "millis", "datetime", "event", "fill-rect", "tcp-connect", "tcp-listen", "tcp-accept", "tcp-recv", "tcp-send", "tcp-close",
+static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pop", "len", "get", "set", "each", "slice", "view", "ref", "load", "store", "eq", "print", "write", "read", "ls", "args", "millis", "datetime", "event", "fill-rect", "tcp-connect", "tls-connect", "tcp-listen", "tcp-accept", "tcp-recv", "tcp-send", "tcp-close",
     "plus", "sub", "mul", "band", "bor", "bxor", "shl", "shr", "lt", "div", "mod", "fplus", "fsub", "fmul", "fdiv", "flt", "itof", "ftoi", "fsqrt", "itob", "btoi", NULL };
 enum { B_PLUS, B_SUB, B_MUL, B_BAND, B_BOR, B_BXOR, B_SHL, B_SHR, B_LT, B_DIV, B_MOD, B_FPLUS, B_FSUB, B_FMUL, B_FDIV, B_FLT, U_ITOF, U_FTOI, U_FSQRT, U_ITOB, U_BTOI };
 static int *prim_of, cprim;
@@ -397,13 +402,13 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
     case P_EQ: { int b = pop(w), a = pop(w); comparing = 1; want(b, a, w); comparing = 0; only(a, NOPILE|NOFN, w); push(tint); r = emit(IR_EQ, s0); r->t = a; break; }
     case P_PRINT: { int a = pop(w); only(a, NOPILE|NOFN, w); r = emit(IR_PRINT, s0); r->t = a; break; }
     case P_WRITE: want(pop(w), tstr(), "write's text"); want(pop(w), tstr(), "write's path"); push(mk(T_TAG, rext(sym("ok"), tunit, rext(sym("no"), tstr(), rnil)), 0)); r = emit(IR_WRITE, s0); r->a = lane(); break;
-    case P_READ: want(pop(w), tstr(), w); push(mk(T_TAG, rext(sym("ok"), tstr(), rext(sym("no"), tstr(), rnil)), 0)); r = emit(IR_READ, s0); r->a = lane(); break;
+    case P_READ: case P_LS: want(pop(w), tstr(), w); push(mk(T_TAG, rext(sym("ok"), p == P_LS ? seq(tstr(), done) : tstr(), rext(sym("no"), tstr(), rnil)), 0)); r = emit(IR_READ, s0); r->i = p; r->a = lane(); break;
     case P_ARGS: push(seq(tstr(), done)); r = emit(IR_ARGS, s0); r->a = lane(); break;
     case P_MILLIS: push(tint); emit(IR_MILLIS, s0); break;
     case P_DATETIME: { int row = rnil; for (int i = 0; i < 9; i++) row = field_in(sym(date_names[i]), tint, row); push(mk(T_REC, row, 0)); r = emit(IR_DATETIME, s0); r->t = row; break; }
-    case P_CONNECT: case P_LISTEN: case P_ACCEPT: case P_RECV: case P_SEND: case P_CLOSE: { int own = p == P_ACCEPT ? tlisten : tsock, ok = p == P_CONNECT || p == P_ACCEPT ? tsock : p == P_LISTEN ? tlisten : p == P_RECV ? tstr() : tunit;
+    case P_CONNECT: case P_TLS: case P_LISTEN: case P_ACCEPT: case P_RECV: case P_SEND: case P_CLOSE: { int own = p == P_ACCEPT ? tlisten : tsock, ok = p == P_CONNECT || p == P_TLS || p == P_ACCEPT ? tsock : p == P_LISTEN ? tlisten : p == P_RECV ? tstr() : tunit;
         if (p == P_CLOSE) { int q = find(pop(w)); if (ty[q].k != T_SOCK && (elab || ty[q].k != T_VAR)) want(q, tsock, w); /* or a listener: the second pass knows */ r = emit(IR_TCP, s0); r->i = p; r->a = lane(); break; }
-        if (p == P_CONNECT || p == P_LISTEN || p == P_RECV) want(pop(w), tint, p == P_RECV ? "tcp-recv's most bytes" : "the port"); if (p == P_CONNECT || p == P_SEND) want(pop(w), tstr(), w);
+        if (p == P_CONNECT || p == P_TLS || p == P_LISTEN || p == P_RECV) want(pop(w), tint, p == P_RECV ? "tcp-recv's most bytes" : "the port"); if (p == P_CONNECT || p == P_TLS || p == P_SEND) want(pop(w), tstr(), w);
         if (p >= P_ACCEPT) { want(pop(w), own, w); push(own); } push(mk(T_TAG, rext(sym("ok"), ok, rext(sym("no"), tstr(), rnil)), 0)); r = emit(IR_TCP, s0); r->i = p; r->a = lane(); break; }
     case P_EVENT: case P_FILL: if (!windows) err("'%s' needs a window, and this is the terminal build. Build it with -DSLAP_SDL, or pass --headless to run without one", w);
         if (p == P_FILL) { for (int i = 0; i < 5; i++) want(pop(w), tint, "fill-rect"); emit(IR_FILL, s0); break; }
@@ -561,7 +566,7 @@ static U touched(IRs *l) { U m = 0; for (int i = 0; i < l->n; i++) { IR *r = l->
     X(PLUSK) X(SUBK) X(MULK) X(BANDK) X(BORK) X(BXORK) X(SHLK) X(SHRK) X(LTK) X(DIVK) X(MODK) X(EQK) \
     X(ITOF) X(FTOI) X(FSQRT) X(ITOB) X(EQB) X(EQS) X(EQT) X(JMP) X(JZ) X(JNLT) X(JNLTK) X(JNEQ) X(JNEQK) X(JNZ) X(JNTAG) X(SWITCH) \
     X(EACHI) X(EACHN) X(EACHB) X(PILE) X(TOP) X(PUSH1) X(PUSHN) X(PUSHB) X(PUSHALL) X(POP) X(GET) X(GETB) X(SET) X(SLICE) X(REF) X(LOAD) X(LOADB) X(STORE) X(FPUSH) X(FPOP) X(FGET) X(FSET) X(FEACH) \
-    X(PRINT) X(WRITE) X(READ) X(ARGS) X(MILLIS) X(DATETIME) X(EVENT) X(FILL) X(TCP) X(FAIL) X(MARK) X(REWIND) X(CALL) X(RET) X(HALT)
+    X(PRINT) X(WRITE) X(READ) X(LS) X(ARGS) X(MILLIS) X(DATETIME) X(EVENT) X(FILL) X(TCP) X(FAIL) X(MARK) X(REWIND) X(CALL) X(RET) X(HALT)
 enum {
 #define X(n) O_##n,
 OPS(X)
@@ -655,11 +660,11 @@ static void ir(IR *r, IR *nx, int *skip) { user_line = r->line; int o = E(r->s0)
     case IR_SLICE: op(O_SLICE); sl(o-4); raw(elems(r->t)); raw(r->line); break;
     case IR_PRINT: op(O_PRINT); sl(e); raw(r->t); break;
     case IR_WRITE: op(O_WRITE); raw(r->a); sl(e-3); break;
-    case IR_READ: op(O_READ); raw(r->a); sl(e-3); break;
+    case IR_READ: op((int)r->i == P_LS ? O_LS : O_READ); raw(r->a); sl(e-3); break;
     case IR_ARGS: op(O_ARGS); raw(r->a); sl(o); break;
     case IR_MILLIS: op(O_MILLIS); sl(o); break;
     case IR_EVENT: op(O_EVENT); raw(r->a); sl(o); break;
-    case IR_TCP: { int in = (int)r->i == P_CONNECT || (int)r->i == P_SEND ? 3 : (int)r->i == P_RECV ? 2 : 1; op(O_TCP); raw(r->a); sl(o - in); raw((int)r->i); break; }
+    case IR_TCP: { int in = (int)r->i == P_CONNECT || (int)r->i == P_TLS || (int)r->i == P_SEND ? 3 : (int)r->i == P_RECV ? 2 : 1; op(O_TCP); raw(r->a); sl(o - in); raw((int)r->i); break; }
     case IR_FILL: op(O_FILL); sl(e); break;
     case IR_DATETIME: op(O_DATETIME); sl(o); raw(r->t); break;
     case IR_FAIL: op(O_FAIL); sl(o-2); raw(r->line); break;
@@ -749,6 +754,14 @@ static const char *c_path(const char *path, I n, const char **why) { static char
 static const char *path_why(const char *name) { static char why[PATH_MAX + 256]; snprintf(why, sizeof why, "%s: %s", name, strerror(errno ? errno : EIO)); return why; }
 static const char *read_file(const char *path, I len, char *to, size_t room, size_t *n) { const char *why = NULL, *name = c_path(path, len, &why); if (!name) return why; FILE *f = fopen(name, "rb"); if (!f) return path_why(name);
     size_t got; *n = 0; errno = 0; while (*n < room && (got = fread(to + *n, 1, room - *n < 65536 ? room - *n : 65536, f)) > 0) *n += got; if (ferror(f)) why = path_why(name); fclose(f); if (*n == room) die(0, "read: %s holds %zu bytes or more, and its stack has room for no more", name, room); return why; }
+/* The names in a directory, as a list of texts whose bytes lie before it, in the order that the system gives them. */
+static const char *list_dir(const char *path, I len, char **to, I *n) { const char *why = NULL, *name = c_path(path, len, &why); if (!name) return why; DIR *d = opendir(name); if (!d) return path_why(name);
+    char *p = *to; size_t room = room_at(p), used = 0; *n = 0;
+    /* readdir returns NULL at the end and on an error, and only an error sets errno. Each name goes down with its NUL, so a second walk finds them */
+    for (struct dirent *e; errno = 0, (e = readdir(d));) { if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue; size_t k = strlen(e->d_name) + 1;
+        if (used + k + 16 * (size_t)(*n + 1) + 8 > room) die(0, "ls: %s holds %lld names or more, and its stack has room for no more", name, (long long)*n); memcpy(p + used, e->d_name, k); used += k; ++*n; }
+    int er = errno; closedir(d); if (er) { errno = er; return path_why(name); }
+    I *list = (I *)(((U)(p + used) + 7) & ~(U)7); for (I i = 0; i < *n; i++) { size_t k = strlen(p); list[2*i] = (I)p; list[2*i+1] = (I)k; p += k + 1; } *to = (char *)list; return NULL; }
 /* Why stdout first failed, or 0: ferror stays set, and errno moves on. */
 static int out_failed(void) { static int why; if (!why && ferror(stdout)) why = errno ? errno : EIO; return why; }
 /* print and write share stdout's buffer, so their texts keep their order.
@@ -768,6 +781,7 @@ static const char *write_file(const char *path, I n, const unsigned char *buf, s
 /* recv on a connected socket gives up on a silent peer after 30 s; a listening socket must not (accept waits for clients). Returns -1 with errno set when an option fails. */
 static int sock_setup(int fd) {
     struct timeval tv = {30, 0};
+    /* tcp-send polls on its own, but OpenSSL's writes inside tcp-recv and tcp-close block. */
     if (setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv) < 0) return -1;
 #ifdef SO_NOSIGPIPE
     int one = 1; if (setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one)) < 0) return -1;
@@ -791,9 +805,9 @@ static int connect_bounded(int fd, const struct sockaddr *sa, socklen_t sl, int 
 }
 static long ms_left(struct timespec t0, long ms) { struct timespec t1; clock_gettime(CLOCK_MONOTONIC, &t1); return ms - ((t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000); }
 static void port_ok(const char *who, I port) { if (port < 0 || port > 65535) die(0, "%s: port %lld is outside 0-65535", who, (long long)port); }
-/* A connected socket, or -1 with *why set. */
-static I tcp_connect(const char *text, I hlen, I port, const char **why) {
-    static char msg[512]; const size_t cap = sizeof msg; const char *who = "tcp-connect"; char host[256]; struct timespec t0; clock_gettime(CLOCK_MONOTONIC, &t0); port_ok(who, port); *why = msg;
+/* A connected socket, or -1 with msg set. tcp-connect and tls-connect share it; who names the word. */
+static int tcp_open(const char *who, const char *text, I hlen, I port, struct timespec t0, char host[256], char *msg, size_t cap) {
+    port_ok(who, port);
     if (hlen > 255 || memchr(text, 0, (size_t)hlen)) { snprintf(msg, cap, "%s: a host name has at most 255 bytes and no NUL byte", who); return -1; } memcpy(host, text, (size_t)hlen); host[hlen] = 0;
     struct addrinfo hints={0},*res; hints.ai_family=AF_UNSPEC; hints.ai_socktype=SOCK_STREAM;
     char ps[16]; snprintf(ps,sizeof(ps),"%lld",(long long)port);
@@ -810,9 +824,72 @@ static I tcp_connect(const char *text, I hlen, I port, const char **why) {
     }
     freeaddrinfo(res);
     if(fd<0){if(last==ETIMEDOUT)snprintf(msg,cap,"%s: %s:%s timed out after 10 s",who,host,ps);else snprintf(msg,cap,"%s: cannot connect to %s:%s: %s",who,host,ps,strerror(last));}
-    else *why = NULL;
     return fd;
 }
+static I tcp_connect(const char *text, I hlen, I port, const char **why) {
+    static char msg[512]; char host[256]; struct timespec t0; clock_gettime(CLOCK_MONOTONIC, &t0);
+    int fd = tcp_open("tcp-connect", text, hlen, port, t0, host, msg, sizeof msg); if (fd < 0) *why = msg; return fd; }
+/* The TLS session of each socket tls-connect made, by fd; NULL for a plain socket. */
+static SSL **tls_of; static int tls_cap;
+static SSL_CTX *tls_ctx;
+static SSL *tls_get(int fd) { return fd < tls_cap ? tls_of[fd] : NULL; }
+/* OpenSSL sends with write(2), which raises SIGPIPE when the peer has gone: MSG_NOSIGNAL cannot reach it,
+   and Linux has no SO_NOSIGPIPE. SIGPIPE is ignored while a TLS call runs. */
+static struct sigaction tls_sigpipe;
+static void tls_enter(void) { struct sigaction ign = {0}; ign.sa_handler = SIG_IGN; sigaction(SIGPIPE, &ign, &tls_sigpipe); ERR_clear_error(); errno = 0; }
+static void tls_leave(void) { sigaction(SIGPIPE, &tls_sigpipe, NULL); ERR_clear_error(); }
+/* Why the TLS call that returned r failed, from OpenSSL's own strings. */
+static const char *tls_why(SSL *s, int r) {
+    static char why[256]; long v = SSL_get_verify_result(s); unsigned long e = ERR_get_error();
+    if (v != X509_V_OK) snprintf(why, sizeof why, "certificate verify failed: %s", X509_verify_cert_error_string(v));
+    else if (e) snprintf(why, sizeof why, "%s", ERR_reason_error_string(e) ? ERR_reason_error_string(e) : "an unnamed OpenSSL error");
+    else if (SSL_get_error(s, r) == SSL_ERROR_SYSCALL) snprintf(why, sizeof why, "%s", errno ? strerror(errno) : "the peer closed the connection without close_notify, so the data may be cut");
+    else if (SSL_get_error(s, r) == SSL_ERROR_ZERO_RETURN) snprintf(why, sizeof why, "the peer ended the TLS session");
+    /* OpenSSL names a fatal error once; later calls on that session find an empty queue. */
+    else if (SSL_get_error(s, r) == SSL_ERROR_SSL) snprintf(why, sizeof why, "the TLS session failed earlier; close the socket");
+    else snprintf(why, sizeof why, "OpenSSL error %d", SSL_get_error(s, r));
+    return why;
+}
+/* After a TLS call on a non-blocking socket returned r: wait for what OpenSSL asks, to read or to write,
+   until ms after t0. 1 means call again; 0 means stop, with *why set when the time ran out or poll failed. */
+static int tls_wait(SSL *s, int fd, int r, struct timespec t0, long ms, const char **why) {
+    int se = SSL_get_error(s, r);
+    if (se != SSL_ERROR_WANT_READ && se != SSL_ERROR_WANT_WRITE) return 0;
+    long left = ms_left(t0, ms);
+    struct pollfd p = {fd, se == SSL_ERROR_WANT_READ ? POLLIN : POLLOUT, 0};
+    int pr = left > 0 ? poll(&p, 1, (int)left) : 0;
+    if (pr == 0) *why = "the connect and the handshake took more than 10 s";
+    else if (pr < 0) *why = strerror(errno);
+    return pr > 0;
+}
+static I tls_connect(const char *text, I hlen, I port, const char **ended) {
+    /* One 10 s deadline covers the connect and the handshake. */
+    static char msg[512]; char host[256]; struct timespec t0; clock_gettime(CLOCK_MONOTONIC, &t0);
+    int fd = tcp_open("tls-connect", text, hlen, port, t0, host, msg, sizeof msg); if (fd < 0) { *ended = msg; return -1; }
+    if (!tls_ctx) {
+        tls_ctx = SSL_CTX_new(TLS_client_method());
+        if (!tls_ctx || !SSL_CTX_set_min_proto_version(tls_ctx, TLS1_2_VERSION) || !SSL_CTX_set_default_verify_paths(tls_ctx)) {
+            const char *rs = ERR_reason_error_string(ERR_get_error()); die(0, "tls-connect: OpenSSL cannot set up a TLS client: %s", rs ? rs : "no reason given"); }
+        SSL_CTX_set_verify(tls_ctx, SSL_VERIFY_PEER, NULL);
+        SSL_CTX_set_mode(tls_ctx, SSL_MODE_ENABLE_PARTIAL_WRITE|SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER);
+    }
+    SSL *s = SSL_new(tls_ctx); if (!s) die(0, "tls-connect: out of memory for a TLS session");
+    /* An IP address is checked against the certificate's IP names and sends no SNI (RFC 6066). */
+    unsigned char ip[16]; int is_ip = inet_pton(AF_INET, host, ip) == 1 || inet_pton(AF_INET6, host, ip) == 1;
+    const char *why = NULL; int r = 0; tls_enter(); int fl = fcntl(fd, F_GETFL, 0);
+    if (fl < 0 || fcntl(fd, F_SETFL, fl | O_NONBLOCK) < 0) why = strerror(errno);
+    else if (!SSL_set_fd(s, fd)) why = "OpenSSL refused the socket";
+    else if (is_ip ? !X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(s), host) : !SSL_set_tlsext_host_name(s, host) || !X509_VERIFY_PARAM_set1_host(SSL_get0_param(s), host, 0))
+        why = "OpenSSL cannot check a certificate against this host name: it takes ASCII labels, no trailing dot, at most 255 bytes";
+    else while ((r = SSL_connect(s)) != 1) if (!tls_wait(s, fd, r, t0, 10000, &why)) { if (!why) why = tls_why(s, r); break; }
+    if (!why && fcntl(fd, F_SETFL, fl) < 0) why = strerror(errno);
+    if (why) { snprintf(msg, sizeof msg, "tls-connect: %s:%lld: %s", host, (long long)port, why); tls_leave(); SSL_free(s); close(fd); *ended = msg; return -1; }
+    tls_leave();
+    if (fd >= tls_cap) { int nc = fd + 64; tls_of = realloc(tls_of, (size_t)nc * sizeof *tls_of); if (!tls_of) die(0, "tls-connect: out of memory for %d socket slots", nc);
+        memset(tls_of + tls_cap, 0, (size_t)(nc - tls_cap) * sizeof *tls_of); tls_cap = nc; }
+    tls_of[fd] = s; return fd; }
+/* Ends a socket's TLS session, with close_notify when the peer still listens, then closes it. */
+static int sock_close(int fd) { SSL *s = tls_get(fd); if (s) { tls_enter(); SSL_shutdown(s); tls_leave(); SSL_free(s); tls_of[fd] = NULL; } return close(fd); }
 static I tcp_listen(I port, const char **why) { static char msg[128]; port_ok("tcp-listen", port); int fd = socket(AF_INET, SOCK_STREAM, 0), on = 1; if (fd < 0) { *why = strerror(errno); return -1; }
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on); struct sockaddr_in a = {0}; a.sin_family = AF_INET; a.sin_addr.s_addr = htonl(INADDR_LOOPBACK); a.sin_port = htons((uint16_t)port);
     if (bind(fd, (struct sockaddr *)&a, sizeof a) < 0 || listen(fd, 128) < 0) { snprintf(msg, sizeof msg, "tcp-listen: port %lld: %s", (long long)port, strerror(errno)); close(fd); *why = msg; return -1; } return fd; }
@@ -835,12 +912,30 @@ static I tcp_accept(int sfd, const char **why) { static char msg[160]; for (long
    so a peer that reads a trickle would hold it forever: the socket sends without blocking, and poll waits for room. */
 static const char *tcp_send(int fd, const char *buf, size_t len) {
     int fl = fcntl(fd, F_GETFL, 0); const char *why = NULL; if (fl < 0 || fcntl(fd, F_SETFL, fl | O_NONBLOCK) < 0) return strerror(errno); struct timespec t0; clock_gettime(CLOCK_MONOTONIC, &t0);
-    for (size_t sent = 0; sent < len && !why; ) { ssize_t n = send(fd, buf + sent, len - sent, MSG_NOSIGNAL); if (n > 0) { sent += (size_t)n; continue; } if (n == 0 || (errno != EAGAIN && errno != EWOULDBLOCK)) { why = strerror(errno); break; }
-        long left = ms_left(t0, 30000); struct pollfd p = { fd, POLLOUT, 0 }; int r = left > 0 ? poll(&p, 1, (int)left) : 0; if (r < 0) why = strerror(errno); else if (r == 0) why = "timed out after 30 s"; }
+    SSL *s = tls_get(fd); if (s) tls_enter();
+    for (size_t sent = 0; sent < len && !why; ) {
+        short want = POLLOUT;
+        if (s) {
+            int n = SSL_write(s, buf + sent, len - sent > INT_MAX ? INT_MAX : (int)(len - sent));
+            if (n > 0) { sent += (size_t)n; continue; }
+            int se = SSL_get_error(s, n);
+            if (se == SSL_ERROR_WANT_READ) want = POLLIN; else if (se != SSL_ERROR_WANT_WRITE) { why = tls_why(s, n); break; }
+        } else {
+            ssize_t n = send(fd, buf + sent, len - sent, MSG_NOSIGNAL);
+            if (n > 0) { sent += (size_t)n; continue; }
+            if (n == 0 || (errno != EAGAIN && errno != EWOULDBLOCK)) { why = strerror(errno); break; }
+        }
+        long left = ms_left(t0, 30000); struct pollfd p = { fd, want, 0 }; int r = left > 0 ? poll(&p, 1, (int)left) : 0; if (r < 0) why = strerror(errno); else if (r == 0) why = "timed out after 30 s"; }
+    if (s) tls_leave();
     if (fcntl(fd, F_SETFL, fl) < 0 && !why) why = strerror(errno); return why; }
 /* Up to most bytes, and at most 64 KiB a call. None means that the peer has closed. */
 static size_t tcp_recv(int fd, I most, char *to, size_t room, const char **why) { if (most < 1) die(0, "tcp-recv: expected at least 1 byte to ask for, got %lld", (long long)most); if (!room) die(0, "tcp-recv: its stack has no room left");
-    if (room > 65536) room = 65536; ssize_t n = recv(fd, to, (size_t)most < room ? (size_t)most : room, 0); if (n < 0) { *why = errno == EAGAIN || errno == EWOULDBLOCK ? "timed out after 30 s" : strerror(errno); return 0; } return (size_t)n; }
+    if (room > 65536) room = 65536; if ((size_t)most < room) room = (size_t)most; SSL *s = tls_get(fd);
+    if (s) {
+        /* The socket's 30 s receive timeout ends a blocking read with EAGAIN, which OpenSSL reports as WANT_READ. */
+        tls_enter(); int r = SSL_read(s, to, (int)room), se = r > 0 ? SSL_ERROR_NONE : SSL_get_error(s, r);
+        *why = se == SSL_ERROR_NONE || se == SSL_ERROR_ZERO_RETURN ? NULL : se == SSL_ERROR_WANT_READ ? "timed out after 30 s" : tls_why(s, r); tls_leave(); return r > 0 ? (size_t)r : 0; }
+    ssize_t n = recv(fd, to, room, 0); if (n < 0) { *why = errno == EAGAIN || errno == EWOULDBLOCK ? "timed out after 30 s" : strerror(errno); return 0; } return (size_t)n; }
 
 /* ---- the window ----
    NOTE: event gives the next event, as pop gives the next element, and 'no once the window is closed. Alternative:
@@ -979,6 +1074,8 @@ OPS(X)
     Z_WRITE: { I *s = &F(2); at_pc = pc; const char *why = write_file((char *)s[0], s[1], (unsigned char *)s[2], (size_t)s[3]); if (!why) s[0] = oks; else { size_t n = strlen(why); s[1] = (I)bytes_to(pc[1], L, why, n); s[0] = nos; s[2] = (I)n; } pc += 3; NEXT; }
     Z_READ: { I *d = &F(2); at_pc = pc; char *to = L[pc[1]]; size_t n; const char *why = read_file((char *)d[0], d[1], to, room_at(to), &n);
         if (why) { n = strlen(why); memcpy(to, why, n); } L[pc[1]] = to + n; d[0] = why ? nos : oks; d[1] = (I)to; d[2] = (I)n; pc += 3; NEXT; }
+    Z_LS: { I *d = &F(2), n; at_pc = pc; char *to = L[pc[1]]; const char *why = list_dir((char *)d[0], d[1], &to, &n);
+        if (why) { n = (I)strlen(why); memcpy(to, why, (size_t)n); } L[pc[1]] = to + (why ? n : 16 * n); d[0] = why ? nos : oks; d[1] = (I)to; d[2] = n; pc += 3; NEXT; }
     Z_ARGS: { I h[512]; int n = gargc; if (n > 256) at_pc = pc, die(0, "args: %d arguments; the limit is 256", n); for (int i = 0; i < n; i++) { h[2*i+1] = (I)strlen(gargv[i]); h[2*i] = (I)bytes_to(pc[1], L, gargv[i], strlen(gargv[i])); } I *p = words_at(pc[1], L); memcpy(p, h, sizeof(I) * 2 * (size_t)n); L[pc[1]] = (char *)(p + 2*n); F(2) = (I)p; fp[pc[2]+1] = n; pc += 3; NEXT; }
     Z_MILLIS: { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); F(1) = (I)t.tv_sec * 1000 + t.tv_nsec / 1000000; pc += 2; NEXT; }
     Z_DATETIME: { at_pc = pc; time_t t = time(NULL); struct tm d; if (t == (time_t)-1 || !localtime_r(&t, &d)) die(0, "datetime: the system clock cannot be read"); I v[9] = { (I)d.tm_year + 1900, d.tm_mon, d.tm_mday, d.tm_hour, d.tm_min, d.tm_sec, d.tm_wday, d.tm_yday, d.tm_isdst > 0 };
@@ -986,8 +1083,8 @@ OPS(X)
     Z_EVENT: { at_pc = pc; I *d = &F(2); Event v = next_event(); if (v.k < 0) d[0] = nos; else { d[0] = oks; d[1] = sym(event_names[v.k]);
         if (v.k == 3) { d[2] = (I)bytes_to(pc[1], L, v.text, strlen(v.text)); d[3] = (I)strlen(v.text); } else if (v.k < 3) d[2] = v.a; else { d[2] = v.k == 7 ? v.b : v.a; d[3] = v.k == 7 ? v.a : v.b; } } /* {'h 'w} and {'x 'y} */ pc += 3; NEXT; }
     /* a word that takes a socket leaves it there, and its answer above it */
-    Z_TCP: { at_pc = pc; I *d = &F(2); int p = pc[3]; const char *why = NULL; char *to = L[pc[1]]; size_t n = 0; if (p == P_CLOSE) { if (close((int)*d)) die(0, "tcp-close: socket %lld: %s", (long long)*d, strerror(errno)); pc += 4; NEXT; }
-        I v = p == P_CONNECT ? tcp_connect((char *)d[0], d[1], d[2], &why) : p == P_LISTEN ? tcp_listen(d[0], &why) : p == P_ACCEPT ? tcp_accept((int)*d++, &why) : 0;
+    Z_TCP: { at_pc = pc; I *d = &F(2); int p = pc[3]; const char *why = NULL; char *to = L[pc[1]]; size_t n = 0; if (p == P_CLOSE) { if (sock_close((int)*d)) die(0, "tcp-close: socket %lld: %s", (long long)*d, strerror(errno)); pc += 4; NEXT; }
+        I v = p == P_CONNECT ? tcp_connect((char *)d[0], d[1], d[2], &why) : p == P_TLS ? tls_connect((char *)d[0], d[1], d[2], &why) : p == P_LISTEN ? tcp_listen(d[0], &why) : p == P_ACCEPT ? tcp_accept((int)*d++, &why) : 0;
         if (p == P_RECV) { n = tcp_recv((int)d[0], d[1], to, room_at(to), &why); d++; } else if (p == P_SEND) { why = tcp_send((int)d[0], (char *)d[1], (size_t)d[2]); d++; }
         if (why) { n = strlen(why); memcpy(to, why, n); } d[0] = why ? nos : oks; if (why || p == P_RECV) { d[1] = (I)to; d[2] = (I)n; L[pc[1]] = to + n; } else d[1] = v; pc += 4; NEXT; }
     Z_FILL: at_pc = pc; fill_rect(&F(1)); pc += 2; NEXT;

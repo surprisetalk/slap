@@ -13,8 +13,16 @@ LIBS = ["examples/lib/strings.slap", "examples/lib/parse.slap"]
 SERVE = "examples/serve.slap"
 FETCH = "examples/fetch.slap"
 
+HTTP = ["examples/lib/strings.slap", "examples/lib/http.slap"]
 SERVE_SRC = harness.cat(*LIBS, SERVE)
 FETCH_SRC = harness.cat(*LIBS, "examples/lib/http.slap", FETCH)
+# what differs between the languages: how a text prints, and the name of the word that fetches with a port
+QUOTE, FETCH_PORT = '"', "hg-fetch"
+# run_serve.py BINARY HTTP SERVER CLIENT tests the ports of the prototype
+if len(sys.argv) > 1:
+    harness.BIN, HTTP, SERVE, FETCH = sys.argv[1], sys.argv[2:3], *sys.argv[3:]
+    SERVE_SRC, FETCH_SRC = harness.cat(*HTTP, SERVE), harness.cat(*HTTP, FETCH)
+    QUOTE, FETCH_PORT = "", "https-fetch"
 
 port = random.randint(20000, 40000)
 
@@ -44,7 +52,7 @@ with tempfile.TemporaryDirectory() as d:
 
     def fetch(*argv, want_ok=True):
         r = subprocess.run(
-            ["./slap", "127.0.0.1", str(port), *argv],
+            [harness.BIN, "127.0.0.1", str(port), *argv],
             input=FETCH_SRC.encode(),
             capture_output=True,
             timeout=20,
@@ -218,7 +226,7 @@ with tempfile.TemporaryDirectory() as d:
         r = fetch("/a.txt", "-x", want_ok=False)
         check("fetch-bad-flag", r.returncode != 0 and b"unknown flag" in r.stderr)
         r = subprocess.run(
-            ["./slap", "127.0.0.1", str(port)],
+            [harness.BIN, "127.0.0.1", str(port)],
             input=FETCH_SRC.encode(),
             capture_output=True,
             timeout=20,
@@ -226,7 +234,7 @@ with tempfile.TemporaryDirectory() as d:
         check("fetch-usage", r.returncode != 0 and b"usage" in r.stderr)
         # a port with nothing on it: report, do not hang
         r = subprocess.run(
-            ["./slap", "127.0.0.1", "1", "/"],
+            [harness.BIN, "127.0.0.1", "1", "/"],
             input=FETCH_SRC.encode(),
             capture_output=True,
             timeout=20,
@@ -245,7 +253,7 @@ with tempfile.TemporaryDirectory() as d:
         threading.Thread(target=keep_alive, daemon=True).start()
         t0 = time.monotonic()
         r = subprocess.run(
-            ["./slap", "127.0.0.1", str(ka.getsockname()[1]), "/"],
+            [harness.BIN, "127.0.0.1", str(ka.getsockname()[1]), "/"],
             input=FETCH_SRC.encode(), capture_output=True, timeout=20,
         )
         ka.close()
@@ -262,7 +270,7 @@ with tempfile.TemporaryDirectory() as d:
                 c.close()
             threading.Thread(target=cut_off, daemon=True).start()
             r = subprocess.run(
-                ["./slap", "127.0.0.1", str(cut.getsockname()[1]), "/"],
+                [harness.BIN, "127.0.0.1", str(cut.getsockname()[1]), "/"],
                 input=FETCH_SRC.encode(), capture_output=True, timeout=20,
             )
             cut.close()
@@ -277,7 +285,7 @@ with tempfile.TemporaryDirectory() as d:
             c.close()
         threading.Thread(target=junk, daemon=True).start()
         r = subprocess.run(
-            ["./slap", "127.0.0.1", str(bad.getsockname()[1]), "/x"],
+            [harness.BIN, "127.0.0.1", str(bad.getsockname()[1]), "/x"],
             input=FETCH_SRC.encode(), capture_output=True, timeout=20,
         )
         bad.close()
@@ -300,7 +308,7 @@ with tempfile.TemporaryDirectory() as d:
                                cwd=d, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         def tls(code, ca):
             env = dict(os.environ, SSL_CERT_FILE=os.path.join(d, "ca.pem")) if ca else None
-            return subprocess.run(["./slap"], input=code.encode(), capture_output=True, timeout=20, env=env)
+            return subprocess.run([harness.BIN], input=code.encode(), capture_output=True, timeout=20, env=env)
         try:
             for _ in range(100):
                 try:
@@ -311,9 +319,14 @@ with tempfile.TemporaryDirectory() as d:
             r = tls(f"\"localhost\" {tls_port} tls-connect " + probe, ca=False)
             check("tls-untrusted", b"certificate verify failed: unable to get local issuer certificate" in r.stdout, repr(r.stdout + r.stderr))
             r = tls(f"\"localhost\" {tls_port} tls-connect must \"abc\\n\" tcp-send must drop 100 tcp-recv must print tcp-close", ca=True)
-            check("tls-roundtrip", r.returncode == 0 and r.stdout == b"[99 98 97 10]\n", repr(r.stdout + r.stderr))
+            check("tls-roundtrip", r.returncode == 0 and r.stdout == (b"[99 98 97 10]\n" if QUOTE else b"cba\n\n"), repr(r.stdout + r.stderr))
             r = tls(f"\"127.0.0.1\" {tls_port} tls-connect " + probe, ca=True)
-            check("tls-ip", r.stdout == b"\"connected\"\n", repr(r.stdout + r.stderr))
+            check("tls-ip", r.stdout == f"{QUOTE}connected{QUOTE}\n".encode(), repr(r.stdout + r.stderr))
+            # both reach the same server, whose certificate the CA vouches for, but under names that it does not hold:
+            # getaddrinfo reads 127.1 as an address, and tls-connect takes it for a host name
+            for host, why in (("127.1", b"hostname mismatch"), ("0.0.0.0", b"IP address mismatch")):
+                r = tls(f"\"{host}\" {tls_port} tls-connect " + probe, ca=True)
+                check(f"tls-other-name-{host}", b"certificate verify failed: " + why in r.stdout, repr(r.stdout + r.stderr))
         finally:
             srv.kill(); srv.wait()
         # https-get against a local TLS server that answers by path. Python's SSLSocket.close sends no
@@ -350,18 +363,18 @@ with tempfile.TemporaryDirectory() as d:
                     c.close()
         threading.Thread(target=tls_server, daemon=True).start()
         paths = ["/len", "/nolen", "/clean", "/r1", "/c0", "/h", "/rel"]
-        hg = "".join(f"\"localhost\" {hport} \"{p}\" hg-fetch {{'ok ('hr let hr 'body at hr 'whole at int-str cat) 'no ()}} case print\n" for p in paths)
-        r = subprocess.run(["./slap"], input=(harness.cat("examples/lib/strings.slap", "examples/lib/http.slap") + hg).encode(),
+        hg = "".join(f"\"localhost\" {hport} \"{p}\" {FETCH_PORT} {{'ok ('hr let hr 'body at hr 'whole at int-str cat) 'no ()}} case print\n" for p in paths)
+        r = subprocess.run([harness.BIN], input=(harness.cat(*HTTP) + hg).encode(),
                            capture_output=True, timeout=30, env=dict(os.environ, SSL_CERT_FILE=os.path.join(d, "ca.pem")))
         ls.close()
         lines = r.stdout.decode(errors="replace").splitlines()
-        check("https-unclean-with-length", lines[0:1] == ['"ok1"'], repr(lines))
-        check("https-unclean-no-length", lines[1:2] == ['"ok0"'], repr(lines))
-        check("https-clean", lines[2:3] == ['"ok1"'], repr(lines))
-        check("https-redirect", lines[3:4] == ['"ok1"'], repr(lines))
-        check("https-redirect-limit", lines[4:5] == ['"https-get: more than 5 redirects; the last went to /c6"'], repr(lines))
-        check("https-redirect-downgrade", lines[5:6] == ['"https-get: localhost redirects to http://localhost/x, which drops TLS"'], repr(lines))
-        check("https-redirect-relative", lines[6:7] == ['"https-get: localhost redirects to clean, which is not an https URL or an absolute path"'], repr(lines))
+        check("https-unclean-with-length", lines[0:1] == [f'{QUOTE}ok1{QUOTE}'], repr(lines))
+        check("https-unclean-no-length", lines[1:2] == [f'{QUOTE}ok0{QUOTE}'], repr(lines))
+        check("https-clean", lines[2:3] == [f'{QUOTE}ok1{QUOTE}'], repr(lines))
+        check("https-redirect", lines[3:4] == [f'{QUOTE}ok1{QUOTE}'], repr(lines))
+        check("https-redirect-limit", lines[4:5] == [f'{QUOTE}https-get: more than 5 redirects; the last went to /c6{QUOTE}'], repr(lines))
+        check("https-redirect-downgrade", lines[5:6] == [f'{QUOTE}https-get: localhost redirects to http://localhost/x, which drops TLS{QUOTE}'], repr(lines))
+        check("https-redirect-relative", lines[6:7] == [f'{QUOTE}https-get: localhost redirects to clean, which is not an https URL or an absolute path{QUOTE}'], repr(lines))
         check("https-user-agent", bool(seen) and all(b"User-Agent: slap\r\n" in q for q in seen), repr(seen[:1]))
         check("https-host-port", bool(seen) and all(f"Host: localhost:{hport}\r\n".encode() in q for q in seen), repr(seen[:1]))
         # a client that resets is logged with its reason, and the server keeps serving
@@ -376,4 +389,4 @@ with tempfile.TemporaryDirectory() as d:
     finally:
         harness.kill(proc)
 
-print(f"serve: {count[0]} checks passed")
+print(f"serve: {count[0]} checks passed on {SERVE}")

@@ -975,7 +975,8 @@ def send_trickle_peer():
 def kv_slow_client():
     # A client that sends a byte every 2 s and no newline holds the prototype's kv server for 30 s, not for hours.
     pile, port = os.path.join(SCRATCH, "pile"), random.randint(41000, 49000)
-    subprocess.run(["cc", "-O2", "-std=gnu99", "-o", pile, "prototype/pile.c", "-lm"], check=True)
+    tls = subprocess.run(["pkg-config", "--cflags", "--libs", "openssl"], capture_output=True, text=True, check=True).stdout.split()
+    subprocess.run(["cc", "-O2", "-std=gnu99", "-o", pile, "prototype/pile.c", "-lm", *tls], check=True)
     with open("prototype/kv-server.slap") as f:
         server = subprocess.Popen(
             [pile, str(port), os.path.join(SCRATCH, "slow.snap")],

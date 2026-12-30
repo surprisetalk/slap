@@ -1,0 +1,116 @@
+-- serve.slap on the prototype: a static file server for HTTP/1.0, one connection at a time, on this machine only.
+--   cat prototype/http.slap prototype/serve.slap | /tmp/pile [port] [root]      as in: 8080 .
+-- A path that ends in "/" lists that directory. Anything else is a file, with a type guessed from its name. GET and HEAD only.
+args 0 get nip {'ok (parse-port {'ok () 'no (fail)} case) 'no (drop 8080)} case 'PORT let
+args 1 get nip {'ok () 'no (drop ".")} case 'ROOT let
+8192 'REQUEST-MAX let
+('text let "/dev/stderr" "serve: " text cat "\n" cat write must drop) 'log let
+
+-- ===== paths =====
+('c let {(c 57 le) (c 48 sub) (c 90 le) (c 55 sub) (c 87 sub)} if) 'hex-value let
+('c let c 48 ge c 57 le band c 65 ge c 70 le band bor c 97 ge c 102 le band bor) 'hex? let
+-- [str] [str]: percent-decoding. A malformed '%' stays as it is, so a bad escape can't join two parts of a path
+('s let pile (0 (dup s len nip lt) ('i let s i byte-at 'c let
+   c 37 eq i 2 plus s len nip lt band (s i inc byte-at hex? s i 2 plus byte-at hex? band) (0) if
+     (s i inc byte-at hex-value 16 mul s i 2 plus byte-at hex-value plus itob push i 3 plus) (c itob push i inc) if) while drop) build) 'url-decode let
+-- The whole rule for a safe path. It runs after percent-decoding, so %2e%2e and .. are the same text by then. It names the
+-- bytes that are allowed, not those that are not, so a NUL, a backslash or a newline is out from the start
+('c let c 65 ge c 90 le band c 97 ge c 122 le band bor c 45 ge c 57 le band bor c 95 eq bor) 'path-byte? let                -- 45 to 57 is - . / and the digits
+('p let p len nip 512 le p len nip 0 gt (p 0 byte-at 47 eq) (0) if band p (path-byte? not) count 0 eq band p ".." find 0 lt band) 'safe-path let
+('name let name lower 'low let
+ ('end let low len nip end len nip lt (0) (low low len nip end len nip sub low len nip slice end eq) if) 'is let
+ {(".html" is ".htm" is bor) ("text/html; charset=utf-8") (".css" is) ("text/css; charset=utf-8") (".js" is) ("text/javascript; charset=utf-8")
+  (".json" is) ("application/json") (".xml" is) ("application/xml") (".svg" is) ("image/svg+xml") (".png" is) ("image/png") (".gif" is) ("image/gif")
+  (".jpg" is) ("image/jpeg") (".tga" is) ("image/x-targa") (".txt" is ".md" is ".slap" is bor bor) ("text/plain; charset=utf-8")
+  ("application/octet-stream")} if) 'type-of let
+
+-- ===== pages =====
+'reply [{'code int 'kind str 'body str}] type
+('s let pile (s ('b let b btoi 'c let {(c 38 eq) ("&amp;" (push) each) (c 60 eq) ("&lt;" (push) each) (c 62 eq) ("&gt;" (push) each) (c 34 eq) ("&quot;" (push) each) (b push)} if) each) build) 'escape let
+-- [int str str] [reply]: a page under a title
+('title let 'inside let 'code let {'code code 'kind "text/html; charset=utf-8" 'body
+ "<!doctype html><meta charset=utf-8><title>" title cat
+ "</title><style>body{font-family:sans-serif;max-width:40em;margin:2em auto;padding:0 1em}a{text-decoration:none}li{margin:.2em 0}</style><h1>" cat
+ title cat "</h1>" cat inside cat}) 'page let
+-- [str str str] [reply]: reading a path failed. The log gets the reason with the path; the client gets it under the name
+-- that it asked for, since where the root lies is the server's own business
+'unread [str str str] [reply] effect
+('shown let 'path let 'why let
+ ('end let why path end cat eq) 'is let
+ ": No such file or directory" is ": Not a directory" is ": File name too long" is bor bor (404 "<p>No such file or directory.</p>" "404" page) (
+ why log 500 "<p>Cannot read " shown why path len nip why len nip slice cat escape cat ".</p>" cat "500" page) if) 'unread let
+-- Links are whole paths. A relative one would lead elsewhere from /sub than from /sub/, and one that starts with two
+-- slashes would name another host. A name that safe-path refuses gets no link, since a GET of it is a 403
+'listing [str] [reply] effect
+('path let 0 (dup 2 plus path len nip le (dup path swap dup 2 plus slice "//" eq) (0) if) (inc) while 'cut let path cut path len nip slice 'one let
+ one one len nip dec byte-at 47 eq (one) (one "/" cat) if 'base let
+ ROOT base cat ls {
+   'no (ROOT base cat base unread)
+   'ok ('names let 200
+     pile ("<ul>" (push) each names ('name let
+       base name cat safe-path ("<li><a href=\"" base escape cat name escape cat "\">" cat name escape cat "</a></li>" cat) ("<li>" name escape cat "</li>" cat) if (push) each) each
+       "</ul>" (push) each) build "index of " base cat page)} case) 'listing let
+-- The file comes first: reading a directory fails with "Is a directory", and only then does the path get a listing
+'serve-path [str] [reply] effect
+(url-decode 'path let path safe-path not
+  (403 "<p>Refused: a path may hold letters, digits, dot, dash, underscore and slash, and may not contain \"..\".</p>" "403" page) (
+  ROOT path cat 'file let file read {
+    'ok ('bytes let {'code 200 'kind path type-of 'body bytes})
+    'no ('why let why file ": Is a directory" cat eq (path listing) (why file path unread) if)} case) if) 'serve-path let
+
+-- ===== requests =====
+-- [str] [{'ok {'method str 'path str} 'no str}]: a request's first line, without the query
+'parse-request [str] [{'ok {'method str 'path str} 'no str} either] effect
+('text let text CRLF find 'end let end 0 lt ("bad request: no request line" 'no tag) (
+ text 0 end slice 'line let line " " find 'gap let gap 0 lt ("bad request: malformed request line" 'no tag) (
+ line gap inc line len nip slice 'rest let
+ ('mark let rest mark find dup 0 lt (drop rest len nip) () if) 'up-to let
+ {'method line 0 gap slice 'path rest 0 " " up-to "?" up-to min slice} 'ok tag) if) if) 'parse-request let
+("\r\n\r\n" find 0 ge) 'whole-request let                                      -- no body comes with GET or HEAD
+-- HEAD names the length that the body would have had, so only the body itself is left out
+'respond [socket reply int] [socket] effect
+('bare let 'r let
+ "HTTP/1.0 " {(r 'code at 200 eq) ("200 OK") (r 'code at 400 eq) ("400 Bad Request") (r 'code at 403 eq) ("403 Forbidden") (r 'code at 404 eq) ("404 Not Found")
+   (r 'code at 405 eq) ("405 Method Not Allowed") (r 'code at 413 eq) ("413 Content Too Large") ("500 Internal Server Error")} if cat
+ "\r\nContent-Type: " cat r 'kind at cat "\r\nContent-Length: " cat r 'body at len nip int-str cat "\r\nConnection: close\r\n\r\n" cat
+ bare () (r 'body at cat) if tcp-send {'ok (drop) 'no ("send failed: " swap cat log)} case) 'respond let
+-- [socket] [socket str]: up to the blank line, a hang-up, the most bytes, or 30 s. The last read may take 30 s more
+'recv-request [socket] [socket str] effect
+(millis 'start let pile ((swap 4096 tcp-recv {'ok () 'no ("recv failed: " swap cat log "")} case 'got let swap got (push) each
+   {(got len nip 0 eq) (0) (len REQUEST-MAX ge) (0) (view whole-request) (0) (millis start sub 30000 lt) (1) ("recv failed: no whole request within 30 s" log 0)} if) () while) build) 'recv-request let
+'client [socket] [] effect
+(recv-request 'text let
+ {(text whole-request) (text parse-request {
+    'no ('why let 400 "<p>" why cat "</p>" cat "400" page 0 respond)
+    'ok ('r let r 'method at " " cat r 'path at cat print r 'method at "HEAD" eq 'bare let
+      r 'method at "GET" eq bare bor (r 'path at serve-path bare respond) (405 "<p>Only GET and HEAD are served.</p>" "405" page 0 respond) if)} case)
+  (text len nip REQUEST-MAX ge) (413 "<p>Request too large: 8192 byte cap.</p>" "413" page 0 respond)
+  ()} if tcp-close) 'client let
+
+'self-test [] [] effect
+(
+"/a/b" safe-path assert  "/" safe-path assert  "/a_b-c.d/e" safe-path assert
+"" safe-path not assert                           -- GET ?x asks for an empty path
+"a/b" safe-path not assert                        -- it starts at the root
+"/../etc/passwd" safe-path not assert  "/a/../../etc" safe-path not assert
+"/a/..%2fb" url-decode safe-path not assert  "/%2e%2e/etc/passwd" url-decode safe-path not assert    -- decoded first, then tested
+"/a b" safe-path not assert  "/a\\b" safe-path not assert  "/a?b" safe-path not assert  "/%00" url-decode safe-path not assert
+pile (47 itob push 512 (97 itob push) repeat) build 'long let long safe-path not assert  long 0 512 slice safe-path assert
+"%41%4a%4Az%2%zz%" url-decode "AJJz%2%zz%" eq assert
+"x.HTML" type-of "text/html; charset=utf-8" eq assert  "x.png" type-of "image/png" eq assert  "x" type-of "application/octet-stream" eq assert
+"a<b" escape "a&lt;b" eq assert
+"GET /a?q=1 HTTP/1.1\r\n\r\n" parse-request must 'one let one 'method at "GET" eq assert one 'path at "/a" eq assert       -- the query goes
+"HEAD /x HTTP/1.0\r\n\r\n" parse-request must 'two let two 'method at "HEAD" eq assert two 'path at "/x" eq assert
+"junk\r\n\r\n" parse-request {'ok (drop 0) 'no (drop 1)} case assert  "nolinebreak" parse-request {'ok (drop 0) 'no (drop 1)} case assert
+"GET / HTTP/1.0\r\n\r\n" whole-request assert  "GET / HTTP/1.0\r\n" whole-request not assert) 'self-test let
+self-test
+
+ROOT ls {'ok (drop) 'no (fail)} case              -- a root that can't be read stops the start, not each request
+PORT print
+PORT tcp-listen {'ok () 'no (fail)} case
+-- A failure to accept is a fault of the host, such as no free file descriptor. On Linux it repeats without end, so
+-- 100 in a row stop the server.
+0 (1) ('fails let tcp-accept {
+  'ok (client 0)
+  'no ('why let fails 99 ge ("serve: accept failed 100 times in a row; the last: " why cat fail) ("accept failed: " why cat log) if fails inc)} case) while
+drop tcp-close

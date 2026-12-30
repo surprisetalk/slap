@@ -481,7 +481,7 @@ C=[ # (program, text the refusal must hold)
 # slots, stacks and piles each do what the others can't
 ("pile (1 push pop must print) build","Use a stack"),("stack (1 push 0 ref must drop) build","Use a pile"),("stack (1 push view print) build","Use a pile"),
 ("1 tcp-listen must","ends with a socket still open"),("1 tcp-listen must drop","a socket has one owner"),("1 tcp-listen {'_ (1)} case","a socket has one owner"),("1 tcp-listen must 5 tcp-recv","a socket sends and receives"),
-("stack \"h\" 1 tcp-connect must push","a socket has one owner"),("5 tcp-close","expected socket, got int"),("(1 plus) 'w0 let "+"".join(f"(w{i} w{i}) 'w{i+1} let " for i in range(30))+"0 w30","more than 1000000 words"),
+("stack \"h\" 1 tcp-connect must push","a socket has one owner"),("stack \"h\" 1 tls-connect must push","a socket has one owner"),("5 tcp-close","expected socket, got int"),("(1 plus) 'w0 let "+"".join(f"(w{i} w{i}) 'w{i+1} let " for i in range(30))+"0 w30","more than 1000000 words"),
 ("'g [int"+" list"*60+"] [int"+" list"*60+"] effect () 'g let (g) 'w0 let "+"".join(f"(w{i} w{i}) 'w{i+1} let " for i in range(17))+"[1] list "+"".join(f"'x{i} let [x{i}] list " for i in range(59))+"w17","more than 8388608 types"),
 ("1 'x0 let "+"".join(f"{{'a x{i} 'b x{i}}} 'x{i+1} let " for i in range(40))+"x40 drop","more than 100000000 steps"),
 ("1 'x0 let "+"".join(f"{{'a x{i} 'b x{i}}} 'x{i+1} let " for i in range(22))+"x22 inc","'b ...}"),("'f [socket] [] effect (drop) 'f let","a socket has one owner"),("event","this is the terminal build"),
@@ -609,6 +609,7 @@ RUNS += [
 ("datetime 'd let d 'year at 2025 gt d 'month at 12 lt d 'yearday at 366 lt band band print", "1\n"),
 ("[0 7 -7 10 -120 9223372036854775807 -9223372036854775808] ('n let n int-str print) each", "0\n7\n-7\n10\n-120\n9223372036854775807\n-9223372036854775808\n"),
 ('"/none/x" read print "/tmp" read print "/none/x" "a" write print', '"/none/x: No such file or directory" \'no\n"/tmp: Is a directory" \'no\n"/none/x: No such file or directory" \'no\n'),
+(f'"{TMP}/dir" ls print "{TMP}/dir/a b" ls print "/none" ls print "{TMP}/w" ls {{\'ok (drop) \'no (len nip 0 gt print)}} case', '["a b"] \'ok\n[] \'ok\n"/none: No such file or directory" \'no\n1\n'),
 # sockets: a client and its server in one program
 (f"""{PORT} tcp-listen must "127.0.0.1" {PORT} tcp-connect must swap tcp-accept must rot "hi" tcp-send print tcp-close 9 tcp-recv print 9 tcp-recv print tcp-close
     {PORT} tcp-listen {{'ok (tcp-close "" print) 'no (print)}} case tcp-close""", "{} 'ok\n\"hi\" 'ok\n\"\" 'ok\ntcp-listen: port "+f"{PORT}: Address already in use\n"),
@@ -724,10 +725,11 @@ def drawn(w, h):
         want = [shade[int(px[76800 + sy * 320 + sx]) or int(px[sy * 320 + sx])] for sx in cols]
         if window[oy + j][ox:ox + dw] != want: return f"uxn-sdl in {w} by {h}: row {oy + j} shows something else than the machine's row {sy} {r.stderr[-300:]}"
     if len(set(px)) < 2 or len(rects) < 500: return f"uxn-sdl in {w} by {h}: drew nothing"
-# the checks of examples/kv-server.slap and its client, on their ports
-def kv(_):
-    r = subprocess.run([sys.executable, "tests/run_kv.py", BINS[0], "prototype/kv-server.slap", "prototype/kv-client.slap"], capture_output=True, text=True, timeout=60)
-    if r.returncode or r.stdout.count(" on prototype/kv-server.slap") != 2: return f"run_kv.py on the ports: {(r.stdout + r.stderr)[-600:]}"
+# the checks of the servers and clients in examples/, on their ports. Each run says how often it tested the port that it names
+def served(run):
+    test, times, *files = run
+    r = subprocess.run([sys.executable, f"tests/{test}.py", BINS[0], *(f"prototype/{f}.slap" for f in files)], capture_output=True, text=True, timeout=60)
+    if r.returncode or r.stdout.count(f" on prototype/{files[-2]}.slap") != times: return f"{test}.py on the ports: {(r.stdout + r.stderr)[-600:]}"
 def closed(_):
     for code, want in (("1 print", ""), ("\"/dev/stdout\" \"x\" write {'ok (drop \"said ok\") 'no ()} case \"/dev/stderr\" swap write must drop", "/dev/stdout: Bad file descriptor"), ("0 (dup 9999 lt) (dup print 1 plus) while \"went on\" fail", "-- line 1: print: "),
         ("\"/dev/stdout\" \"x\" write {'ok (drop) 'no (drop)} case \"nofile\" read {'ok (drop) 'no (drop)} case 1 print", "-- line 1: print: cannot write to stdout: Bad file descriptor\n"),
@@ -758,24 +760,26 @@ def plays(_):
         held = [int(n) for n in re.findall(r"held at most (\d+) bytes", r.stdout)]
         if r.returncode or not held or max(held) > most: return f"{turns} chunks of {lib}-next: held {held}, {(r.stdout[-300:] + r.stderr[-300:])!r}"
 def main():
-    builds = [subprocess.Popen(["cc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", *f, "-o", b, HERE + "/pile.c", "-lm"]) for f, b in ((["-O1"], BINS[0]), (["-gline-tables-only", "-O1", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-DPOISON"], BINS[1]))]
+    tls = subprocess.run(["pkg-config", "--cflags", "--libs", "openssl"], capture_output=True, text=True, check=True).stdout.split()
+    builds = [subprocess.Popen(["cc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", *f, "-o", b, HERE + "/pile.c", "-lm", *tls]) for f, b in ((["-O1"], BINS[0]), (["-gline-tables-only", "-O1", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-DPOISON"], BINS[1]))]
+    os.makedirs(TMP + "/dir/a b")
     with open(TMP + "/ok.json", "w") as f: f.write(DOC)
     for name, rom in (("brk", b"\0"), ("long", b" " * 65281)):
         with open(f"{TMP}/{name}.rom", "wb") as f: f.write(rom)
     with open(TMP + "/bad.json", "w") as f: f.write('[1,2,]')
     first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 30)
     progs = [("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("json", [TMP + "/ok.json", "p"], "x\n€😀", 0), ("json", [TMP + "/bad.json"], "bad byte at\n5", 0),
-        ("flac flac-run", [], "flac-selftest-ok", 0), ("mp3 mp3-run", [], "mp3-selftest-ok", 0), ("wav wav-run", [], "wav-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
+        ("flac flac-run", [], "flac-selftest-ok", 0), ("mp3 mp3-run", [], "mp3-selftest-ok", 0), ("wav wav-run", [], "wav-selftest-ok", 0), ("http http-run", [], "http-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
         ("uxn uxn-run", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn uxn-run", [TMP + "/no.rom"], "uxn: cannot read ", 1)]
     luas = lua_cases()
     # the window code compiles where SDL2 is installed. The tests run without a window
-    if shutil.which("sdl2-config"): builds.append(subprocess.Popen(["cc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "-DSLAP_SDL", *subprocess.run(["sdl2-config", "--cflags"], capture_output=True, text=True, check=True).stdout.split(), HERE + "/pile.c"]))
+    if shutil.which("sdl2-config"): builds.append(subprocess.Popen(["cc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "-DSLAP_SDL", *(f for f in tls if f.startswith("-I")), *subprocess.run(["sdl2-config", "--cflags"], capture_output=True, text=True, check=True).stdout.split(), HERE + "/pile.c"]))
     def build(i):
         if builds[i].wait(): sys.exit("prototype: pile.c does not compile")
     with ThreadPoolExecutor(8) as ex:
         # the plain build is ready first, and the slowest cases need only that one
-        build(0); served = ex.map(lambda f: f(0), [kv, closed, options, decodes, plays, table]); plain = ex.map(lua, [c for c in luas if c[3] == BINS[0]]); build(1); build(-1)
-        bad = [b for m in [served, plain, ex.map(lua, [c for c in luas if c[3] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
+        build(0); server = ex.map(served, [("run_kv", 2, "kv-server", "kv-client"), ("run_serve", 1, "http", "serve", "fetch")]); once = ex.map(lambda f: f(0), [closed, options, decodes, plays, table]); plain = ex.map(lua, [c for c in luas if c[3] == BINS[0]]); build(1); build(-1)
+        bad = [b for m in [server, once, plain, ex.map(lua, [c for c in luas if c[3] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):
             done += r == 'checked'
@@ -786,6 +790,6 @@ def main():
     if done < (last - first) * .9: bad.append(f"only {done} of {last - first} random programs were short enough to check")
     if loose < (last - first) * .2: bad.append(f"only {loose} of {2 * (last - first)} loose programs were accepted, so the checker refuses too much")
     for b in bad: print(b)
-    print(f"prototype: {len(progs)} programs, the kv server, {len(SHELL) + 2} window runs, {len(C)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {loose} of {2 * (last - first)} loose ones accepted, {len(bad)} failed")
+    print(f"prototype: {len(progs)} programs, 2 servers, {len(SHELL) + 2} window runs, {len(C)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {loose} of {2 * (last - first)} loose ones accepted, {len(bad)} failed")
     sys.exit(bool(bad))
 main()

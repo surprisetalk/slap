@@ -953,7 +953,7 @@ With a TTY on stdin and no `--check`, `./slap` is a shell (`shell`): each line i
 
 ### The pile prototype
 
-`prototype/pile.c` is a trial of the next design, apart from `slap.c`. Run a program with `cc -O3 -o /tmp/pile prototype/pile.c -lm && /tmp/pile --show < prototype/dict.slap`; `--show` prints each word's type, the loops that keep what each turn makes, and the bytes each stack held.
+`prototype/pile.c` is a trial of the next design, apart from `slap.c`. Run a program with `cc -O3 -o /tmp/pile prototype/pile.c -lm $(pkg-config --cflags --libs openssl) && /tmp/pile --show < prototype/dict.slap`; `--show` prints each word's type, the loops that keep what each turn makes, and the bytes each stack held.
 
 ```
 pile (0 (dup 5 lt) ('i let i i mul push i 1 plus) while drop) build print      -- [0 1 4 9 16]
@@ -993,7 +993,7 @@ pile (7 push 0 ref must 'r let 8 push 9 r store) build print                   -
 - `byte` is a type of its own, packed in a list, a pile or a stack, and `str` is a list of them. `itob` and `btoi` convert. Every other value is 8-byte words.
 - `NOTE:` An `edit` leaves its record in place when its body uses only the field, and `xs (push) each` is one block copy. Alternative: move the record each time. The state of a large program is one record, so each read of a field then costs the whole record.
 
-A window is a stream of events. Build it with `cc -O3 -DSLAP_SDL -o /tmp/pile-sdl prototype/pile.c -lm -lobjc $(sdl2-config --cflags --libs)`, or pass `--headless` to any build to run without one:
+A window is a stream of events. Build it with `cc -O3 -DSLAP_SDL -o /tmp/pile-sdl prototype/pile.c -lm -lobjc $(pkg-config --cflags --libs openssl) $(sdl2-config --cflags --libs)`, or pass `--headless` to any build to run without one:
 
 ```
 {'x 0} ({'keydown (drop (1 plus) 'x edit) 'tick (drop 0 clear (dup) 'x edit swap 50 3 pixel) '_ ()} case) events
@@ -1010,7 +1010,7 @@ A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a con
 1 tcp-listen {'ok () 'no (drop)} case        -- refused: one branch leaves a listener, the other nothing
 ```
 
-- `tcp-listen` gives a `listener` and `tcp-connect` and `tcp-accept` a `socket`, so `tcp-recv` on a listener does not compile. `tcp-close` ends either. The words that take a socket leave it on the stack, under their answer.
+- `tcp-listen` gives a `listener`, and `tcp-connect`, `tls-connect` and `tcp-accept` a `socket`, so `tcp-recv` on a listener does not compile. `tcp-close` ends either. The words that take a socket leave it on the stack, under their answer.
 - `fail` may leave a socket open, since the program ends there.
 
 `prototype/kv-server.slap` and `kv-client.slap` port the key/value server and its client: `/tmp/pile 4321 kv.snap < prototype/kv-server.slap`. They pass the same checks, `tests/run_kv.py`. What they show about the design:
@@ -1018,6 +1018,13 @@ A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a con
 - A pile never shrinks, so a program that runs for months keeps what changes in a `stack`. The store's text lies in one `byte stack`, and the store packs it once most of it is dead.
 - Each client's lines and replies are lists of one call of `client`, which ends with an `int`. So the word releases them, and the server's memory stays flat.
 - A record prints and lies with its fields sorted by name, however the program writes them.
+
+`prototype/http.slap` ports the HTTP library, `serve.slap` the file server and `fetch.slap` the client: `cat prototype/http.slap prototype/serve.slap | /tmp/pile 8080 .`, then `cat prototype/http.slap prototype/fetch.slap | /tmp/pile example.com 443 / -s`. They pass the same checks, `tests/run_serve.py`. What they show about the design:
+
+- `tcp-connect` and `tls-connect` have one type, so `"-s" given (tls-connect) (tcp-connect) if` picks one, and the rest of the client does not know which.
+- A slice shares its text. So `parse-http` cuts the status, each header and the body out of the reply without a copy.
+- `https-get` puts the reason for a failed read behind the bytes of the reply, and an int says where it starts. A text in the loop's state would be a list in it, and the loop would then keep every chunk twice.
+- `recv-request` gives a client 30 s for a whole request. The old server waited as long as a byte came now and then.
 
 `prototype/flac.slap` ports the FLAC decoder. With `flac-run.slap` after it, `/tmp/pile song.flac` writes the audio to stdout, the same bytes as before, and with no file it tests itself. What it shows about the design:
 
@@ -1076,10 +1083,9 @@ A connected socket times out: `tcp-recv` after 30 s with no data (`SO_RCVTIMEO`,
 ## TODO
 
 - TODO: You run every program of this repo on `prototype/pile.c`, and `slap.c` is gone.
-  1. Add `tls-connect`, which gives a `socket`, with `tls_of` and the OpenSSL calls of `slap.c` as they are. Port `examples/fetch.slap` with it.
-  2. Add `ls`, `calendar`, `play`, `queued`, `random` and the float words (`ffloor`, `fround`, `fexp`, `flog`, `fpow`, `fatan2`, `float-str`, `float-bits`, `bits-float`) as a ported program needs each. `render-midi` and `utf8-check` come over from `slap.c`.
-  3. Write `fold`, `zip`, `sort`, `index-of`, `str-find`, `str-split` and the dict in slap over piles, not in C.
-  4. Port the other half of `examples/lua.slap`: the carts, the screen and the TIC-80 dialect. Its pixel tests in `tests/pico8` and `tests/tic80` must pass.
-  5. Port the rest of `examples/lib`, then the other examples and `examples/euler`, each with its tests.
-  6. Bring over the shell, `--check`, `--profile` and the wasm build. For wasm, `event` returns from the interpreter loop and the next frame goes on from there.
-  7. Point `tests/run_uxn_refs.py` at the port, move `tests/errors.slap` and `tests/expect.slap`, then delete `slap.c` and rename `prototype/pile.c`.
+  1. Add `calendar`, `play`, `queued`, `random` and the float words (`ffloor`, `fround`, `fexp`, `flog`, `fpow`, `fatan2`, `float-str`, `float-bits`, `bits-float`) as a ported program needs each. `render-midi` and `utf8-check` come over from `slap.c`.
+  2. Write `fold`, `zip`, `sort`, `index-of`, `str-find`, `str-split` and the dict in slap over piles, not in C.
+  3. Port the other half of `examples/lua.slap`: the carts, the screen and the TIC-80 dialect. Its pixel tests in `tests/pico8` and `tests/tic80` must pass.
+  4. Port the rest of `examples/lib`, then the other examples and `examples/euler`, each with its tests.
+  5. Bring over the shell, `--check`, `--profile` and the wasm build. For wasm, `event` returns from the interpreter loop and the next frame goes on from there.
+  6. Point `tests/run_uxn_refs.py` at the port, move `tests/errors.slap` and `tests/expect.slap`, then delete `slap.c` and rename `prototype/pile.c`.
