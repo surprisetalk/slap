@@ -1,7 +1,7 @@
 """python3 prototype/test.py [first last]: the programs, the refusals, the Lua port, then random typed programs.
 Each runs on a plain build and on an ASan build that overwrites what it releases, and the random ones
 also on an interpreter below that never frees anything."""
-import ast, atexit, glob, os, random, re, shutil, socket, subprocess, sys, tempfile
+import ast, atexit, glob, hashlib, os, random, re, shutil, socket, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -11,6 +11,7 @@ with socket.create_server(("127.0.0.1", 0)) as s: PORT = s.getsockname()[1]  # a
 BINS = (TMP + "/pile", TMP + "/pile-asan")
 sys.setrecursionlimit(10000)
 import threading
+PCM = open("tests/suite.py").read(); PCM = PCM[PCM.index("\nPCM = {") + 7:]; PCM = ast.literal_eval(PCM[:PCM.index("\n}\n") + 2])  # an import would make its scratch folder
 PRE=open(HERE+'/pile.c').read()
 PRE=PRE[PRE.index('PRELUDE ='):];PRE=PRE[:PRE.index(';\nstatic char *slurp')]
 PRE=''.join(m.replace('\\n','\n').replace('\\"','"') for m in re.findall(r'^    "((?:[^"\\]|\\.)*)"',PRE,re.M))
@@ -727,6 +728,12 @@ def kv(_):
 def closed(_):
     r = subprocess.run(["sh", "-c", '"$0" >&-', BINS[0]], input="1 print", capture_output=True, text=True, timeout=60)
     if (r.returncode, r.stderr) != (1, "cannot write to stdout: Bad file descriptor\n"): return f"a program with stdout closed: exit {r.returncode}, {r.stderr!r}"
+# the decoder against the pcm that tests/suite.py holds for the old one
+def decodes(_):
+    for f, want in PCM.items():
+        if not f.endswith(".flac"): continue
+        r = subprocess.run([BINS[0], f], input="".join(open(f"{HERE}/{n}.slap").read() for n in ("flac", "flac-run")).encode(), capture_output=True, timeout=60)
+        if (len(r.stdout), hashlib.sha256(r.stdout).hexdigest()) != want: return f"flac.slap on {f}: {len(r.stdout)} bytes that are not the expected {want[0]} {r.stderr[-300:]!r}"
 def main():
     builds = [subprocess.Popen(["cc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", *f, "-o", b, HERE + "/pile.c", "-lm"]) for f, b in ((["-O1"], BINS[0]), (["-gline-tables-only", "-O1", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-DPOISON"], BINS[1]))]
     with open(TMP + "/ok.json", "w") as f: f.write(DOC)
@@ -735,7 +742,7 @@ def main():
     with open(TMP + "/bad.json", "w") as f: f.write('[1,2,]')
     first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 30)
     progs = [("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("json", [TMP + "/ok.json", "p"], "x\n€😀", 0), ("json", [TMP + "/bad.json"], "bad byte at\n5", 0),
-        ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
+        ("flac flac-run", [], "flac-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
         ("uxn uxn-run", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn uxn-run", [TMP + "/no.rom"], "uxn: cannot read ", 1)]
     luas = lua_cases()
     # the window code compiles where SDL2 is installed. The tests run without a window
@@ -744,7 +751,7 @@ def main():
         if builds[i].wait(): sys.exit("prototype: pile.c does not compile")
     with ThreadPoolExecutor(8) as ex:
         # the plain build is ready first, and the slowest cases need only that one
-        build(0); served = ex.map(lambda f: f(0), [kv, closed]); plain = ex.map(lua, [c for c in luas if c[3] == BINS[0]]); build(1); build(-1)
+        build(0); served = ex.map(lambda f: f(0), [kv, closed, decodes]); plain = ex.map(lua, [c for c in luas if c[3] == BINS[0]]); build(1); build(-1)
         bad = [b for m in [served, plain, ex.map(lua, [c for c in luas if c[3] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):

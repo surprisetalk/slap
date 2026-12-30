@@ -1019,6 +1019,14 @@ A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a con
 - Each client's lines and replies are lists of one call of `client`, which ends with an `int`. So the word releases them, and the server's memory stays flat.
 - A record prints and lies with its fields sorted by name, however the program writes them.
 
+`prototype/flac.slap` ports the FLAC decoder. With `flac-run.slap` after it, `/tmp/pile song.flac` writes the audio to stdout, the same bytes as before, and with no file it tests itself. What it shows about the design:
+
+- A decoder's state is a plain record, since the file in it is a list that names share. `flac-open` pads and copies nothing: a read past the end of the file gives 0.
+- A prediction reads the samples before it from the pile that it adds to: `len ... j get must`. The old one kept its output on the stack too, but with 32 zeros in front, and wrote out the sum over the taps by hand for speed. Here a loop over the taps is fast enough.
+- `frame` pushes its audio on the chunk's pile, and all that it made on the way is released at its end. So a decoder holds the file, the chunk and one frame.
+- A subframe that breaks off leaves its pile too short, and `len` says so. It needs no flag beside it.
+- `flac-decode` gives at most 256 MiB, half of what one stack holds. `flac-next` has no such limit.
+
 `prototype/uxn.slap` ports the machine of `examples/uxn.slap`. With `uxn-run.slap` after it, `/tmp/pile game.rom 60` prints the same palette and pixels, and with `uxn-sdl.slap` it runs in a window. Its machine is one record, `{'mem byte pile 'px byte pile 'pc int ...}`. What it shows about the design:
 
 - An opcode is a number from the ROM, and `case` takes tags. So a list of 32 tags turns the number into one, `OPS op get must nip {'add (...) 'sub (...)} case`, and the 32 bodies become a jump table.
@@ -1062,6 +1070,6 @@ A connected socket times out: `tcp-recv` after 30 s with no data (`SO_RCVTIMEO`,
   2. Add `ls`, `calendar`, `play`, `queued`, `random` and the float words (`ffloor`, `fround`, `fexp`, `flog`, `fpow`, `fatan2`, `float-str`, `float-bits`, `bits-float`) as a ported program needs each. `render-midi` and `utf8-check` come over from `slap.c`.
   3. Write `fold`, `zip`, `sort`, `index-of`, `str-find`, `str-split` and the dict in slap over piles, not in C.
   4. Port the other half of `examples/lua.slap`: the carts, the screen and the TIC-80 dialect. Its pixel tests in `tests/pico8` and `tests/tic80` must pass.
-  5. Port `examples/lib`, then the other examples and `examples/euler`, each with its tests.
+  5. Port the rest of `examples/lib`, then the other examples and `examples/euler`, each with its tests.
   6. Bring over the shell, `--check`, `--profile` and the wasm build. For wasm, `event` returns from the interpreter loop and the next frame goes on from there.
   7. Point `tests/run_uxn_refs.py` at the port, move `tests/errors.slap` and `tests/expect.slap`, then delete `slap.c` and rename `prototype/pile.c`.
