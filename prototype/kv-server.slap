@@ -19,6 +19,9 @@
 -- ===== the store: a dict of texts, for a program that runs for months =====
 -- An entry's key and value lie one after the other in 'text. 'slots is a hash table, always a power of two long and at
 -- most half full: a slot holds an entry's place plus one, or 0. 'live counts the bytes of 'text that an entry still uses.
+-- NOTE: The hash is fixed, so a client can pick keys that share a slot and make each SET walk past all of them: 20,000 such
+-- keys take 14 s instead of 0.1. Alternative: a hash with a secret start. The language has no random numbers yet, and
+-- only programs on this machine can connect.
 -- NOTE: The text lies in a stack, and once most of it is dead the store packs it. Alternative: a pile of str. It is
 -- shorter, but a pile only grows, so each SET of an old key would take memory until the server stops.
 'entry [{'at int 'key int 'size int 'hash int}] type
@@ -152,10 +155,12 @@ args 1 get nip {'ok () 'no (drop "kv.snap")} case 'SNAP let
   ("ERR unknown command: " cmd cat "; try SET GET DEL KEYS SAVE PING SHUTDOWN" cat 1)} if) 'answer let
 
 -- ===== connections =====
--- [socket] [socket str]: up to the first newline, a hang-up or one byte more than a line may have
+-- [socket] [socket str]: up to the first newline, a hang-up, one byte more than a line may have, or 30 s. A client that
+-- sends a byte now and then would hold the others up for hours otherwise. The last read may take 30 s more
 'recv-line [socket] [socket str] effect
-(pile ((swap 4096 tcp-recv {'ok () 'no ('why let "recv failed: " why cat log "")} case 'got let swap got (push) each
-   got 10 byte-in 0 lt got len nip 0 gt band 'more let len LINE-CAP le more band) () while) build) 'recv-line let
+(millis 'start let pile ((swap 4096 tcp-recv {'ok () 'no ('why let "recv failed: " why cat log "")} case 'got let swap got (push) each
+   got 10 byte-in 0 lt got len nip 0 gt band 'more let len LINE-CAP le more band
+   (millis start sub 30000 lt (1) ("recv failed: no whole line within 30 s" log 0) if) (0) if) () while) build) 'recv-line let
 ('text let pile (text (push) each 10 itob push) build tcp-send {'ok (drop) 'no ('why let "send failed: " why cat log)} case tcp-close) 'reply let
 
 -- [dict socket] [dict int]: one client, and 0 once the server must stop

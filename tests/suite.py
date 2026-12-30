@@ -972,6 +972,43 @@ def send_trickle_peer():
     )
 
 
+def kv_slow_client():
+    # A client that sends a byte every 2 s and no newline holds the prototype's kv server for 30 s, not for hours.
+    pile, port = os.path.join(SCRATCH, "pile"), random.randint(41000, 49000)
+    subprocess.run(["cc", "-O2", "-std=gnu99", "-o", pile, "prototype/pile.c", "-lm"], check=True)
+    with open("prototype/kv-server.slap") as f:
+        server = subprocess.Popen(
+            [pile, str(port), os.path.join(SCRATCH, "slow.snap")],
+            stdin=f,
+            stdout=subprocess.DEVNULL,
+        )
+    stop = threading.Event()
+    try:
+        for _ in range(200):
+            try:
+                slow = socket.create_connection(("127.0.0.1", port), timeout=5)
+                break
+            except OSError:
+                time.sleep(0.02)
+
+        def trickle():
+            try:
+                while not stop.wait(2):
+                    slow.sendall(b"a")
+            except OSError:
+                pass
+
+        threading.Thread(target=trickle, daemon=True).start()
+        time.sleep(0.5)
+        start = time.time()
+        reply = harness.raw(port, b"PING\n", timeout=60)
+        took = time.time() - start
+    finally:
+        stop.set()
+        harness.kill(server)
+    return reply == "PONG\n" and 25 < took < 35, f"{reply!r} after {took:.1f} s"
+
+
 def connect_blackhole():
     # Some networks refuse 10.255.255.1 at once; the 'no then names that reason.
     passed, detail = timed_slap(
@@ -988,6 +1025,10 @@ def steps(slow):
             "tcp-recv on a silent peer gives 'no within 35 s": (recv_silent_peer, None),
             "tcp-send to a peer that reads a trickle gives 'no after 30 s": (
                 send_trickle_peer,
+                None,
+            ),
+            "a client that never ends its line holds the prototype's kv server for 30 s": (
+                kv_slow_client,
                 None,
             ),
             "tcp-connect to a blackhole gives 'no within 15 s": (

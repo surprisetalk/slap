@@ -80,6 +80,20 @@ def protocol(port):
                 f"(expected a listener on 127.0.0.1:{port}, lsof shows:\n{listen})",
             )
             check("ping", client("ping") == "PONG\n")
+            for bad in ("abc", f"{port}x", "0", "65536", "99999999999999999999", ""):
+                r = subprocess.run(
+                    [harness.BIN, bad, "ping"],
+                    input=client_src,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                check(
+                    f"client-refuses-port-{bad}",
+                    r.returncode == 1
+                    and f"expected a port from 1 to 65535, got {bad}" in r.stderr,
+                    repr(r.stderr[-200:]),
+                )
             check("set-ok", client("set", "greeting", "hello", "world") == "OK\n")
             check(
                 "get-roundtrip",

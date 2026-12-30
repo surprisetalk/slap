@@ -402,7 +402,11 @@ static void clause(Node *g, int K, int v, int pay, int *above, Bind *env) { int 
     if (c < 0) err("%s: it has clauses for%s, but found %s", q, have, str_of(v)); push(pay); for (int i = 0; i < na; i++) push(above[i]);
     int f = g->x.v[c].learned; if (!f || elab) { inword++; walk(&g->x.v[c+1].x, env); inword--; return; }
     f = inst(f); int s = find(ty[f].a), cell[17]; for (int i = na; i >= 0; i--) { cell[i] = ty[s].k == S_EXT ? ty[s].b : var(); if (ty[s].k == S_EXT) s = find(ty[s].a); } want(pay, cell[0], q); for (int i = 0; i < na; i++) want(above[i], cell[i+1], q); want(cur, ty[f].a, q); cur = find(ty[f].b); }
-static void walk1(Node *n, Bind **env) { if (!n->prelude) user_line = n->line; int s0 = cur; IR *r;
+/* NOTE: A program may be a million words long once its words are written out at their calls, many times what the largest one
+   here needs. Alternative: no limit. Thirty words that each call the one before twice then take all of the memory. */
+#define WORDS_MAX 1000000
+static void walk1(Node *n, Bind **env) { static long walked; if (!n->prelude) user_line = n->line; int s0 = cur; IR *r;
+    if (++walked > WORDS_MAX) err("the program is more than %d words long, with each word written out at its calls. Where a word calls another twice, and that one too, the length doubles each time. Give one of them an effect, 'name [takes] [gives] effect, so that it is compiled once", WORDS_MAX);
     switch (n->k) {
     case N_INT: push(tint); r = emit(IR_CONST, s0); r->i = n->i; break;
     case N_FLT: push(tflt); r = emit(IR_CONST, s0); r->i = n->i; break;
@@ -652,6 +656,7 @@ static void write_fn(Fn *f, int id) { cfn = id; nloc = mx = npatch = 0; barrier(
 #define LANE_BYTES ((size_t)512 << 20)
 #define STACK_WORDS ((size_t)8 << 20)
 static char *lanes; static I *stack; static char **top_, **high_; static int gargc; static char **gargv;
+static size_t room_at(const char *to) { return LANE_BYTES - (size_t)(to - lanes) % (LANE_BYTES + (1 << 20)); } /* the bytes left on the stack that this address lies on */
 static int *at_pc; /* the instruction that may fail */
 static void die(int line, const char *f, ...) { if (!line) line = lines[at_pc - code]; va_list a; va_start(a, f); fflush(stdout); fprintf(stderr, "-- line %d: ", line); vfprintf(stderr, f, a); fputc('\n', stderr); va_end(a); exit(1); }
 /* NOTE: The reader, the checker, print and eq recurse on the C stack, and one handler reports when it runs out.
@@ -727,7 +732,7 @@ static const char *read_file(const char *path, I len, char *to, size_t room, siz
 /* print and write share stdout's buffer, so their texts keep their order. */
 static const char *write_file(const char *path, I n, const unsigned char *buf, size_t len) { const char *why = NULL, *name = c_path(path, n, &why); if (!name) return why;
     FILE *std = !strcmp(name, "/dev/stdout") ? stdout : !strcmp(name, "/dev/stderr") ? stderr : NULL; errno = 0; if (std == stderr) fflush(stdout);
-    return (std ? fwrite(buf, 1, len, std) == len : !write_atomic(name, buf, (int)len)) ? NULL : path_why(name); }
+    return (std ? fwrite(buf, 1, len, std) == len && !fflush(std) : !write_atomic(name, buf, (int)len)) ? NULL : path_why(name); }
 
 /* ---- sockets ---- */
 /* A peer that hangs up must make tcp-send return 'no, not raise SIGPIPE. macOS
@@ -809,8 +814,8 @@ static const char *tcp_send(int fd, const char *buf, size_t len) {
         long left = ms_left(t0, 30000); struct pollfd p = { fd, POLLOUT, 0 }; int r = left > 0 ? poll(&p, 1, (int)left) : 0; if (r < 0) why = strerror(errno); else if (r == 0) why = "timed out after 30 s"; }
     if (fcntl(fd, F_SETFL, fl) < 0 && !why) why = strerror(errno); return why; }
 /* Up to most bytes, and at most 64 KiB a call. None means that the peer has closed. */
-static size_t tcp_recv(int fd, I most, char *to, const char **why) { if (most < 1) die(0, "tcp-recv: expected at least 1 byte to ask for, got %lld", (long long)most);
-    ssize_t n = recv(fd, to, most < 65536 ? (size_t)most : 65536, 0); if (n < 0) { *why = errno == EAGAIN || errno == EWOULDBLOCK ? "timed out after 30 s" : strerror(errno); return 0; } return (size_t)n; }
+static size_t tcp_recv(int fd, I most, char *to, size_t room, const char **why) { if (most < 1) die(0, "tcp-recv: expected at least 1 byte to ask for, got %lld", (long long)most); if (!room) die(0, "tcp-recv: its stack has no room left");
+    if (room > 65536) room = 65536; ssize_t n = recv(fd, to, (size_t)most < room ? (size_t)most : room, 0); if (n < 0) { *why = errno == EAGAIN || errno == EWOULDBLOCK ? "timed out after 30 s" : strerror(errno); return 0; } return (size_t)n; }
 
 /* ---- the window ----
    NOTE: event gives the next event, as pop gives the next element, and 'no once the window is closed. Alternative:
@@ -945,9 +950,9 @@ OPS(X)
     Z_LOAD: { I *d = &F(1), *q = (I *)*d + pc[2]; TEST(at_pc = pc; reads((I)q, 8 * pc[3]);) for (int i = 0, n = pc[3]; i < n; i++) d[i] = q[i]; pc += 4; NEXT; }
     Z_LOADB: TEST(at_pc = pc; reads(F(1), 1);) F(1) = *(unsigned char *)F(1); pc += 4; NEXT;
     Z_STORE: { I *h = &F(1); int n = pc[2]; TEST(at_pc = pc; writes(h[n < 0 ? 1 : n]); reads(h[n < 0 ? 1 : n], n < 0 ? 1 : 8 * n);) if (n < 0) *(unsigned char *)h[1] = (unsigned char)h[0]; else for (int i = 0; i < n; i++) ((I *)h[n])[i] = h[i]; pc += 3; NEXT; }
-    Z_PRINT: at_pc = pc; prt(pc[2], &F(1), 0); putchar('\n'); pc += 3; NEXT;
+    Z_PRINT: at_pc = pc; prt(pc[2], &F(1), 0); putchar('\n'); if (ferror(stdout)) die(0, "print: cannot write to stdout: %s", strerror(errno)); pc += 3; NEXT;
     Z_WRITE: { I *s = &F(2); at_pc = pc; const char *why = write_file((char *)s[0], s[1], (unsigned char *)s[2], (size_t)s[3]); if (!why) s[0] = oks; else { size_t n = strlen(why); s[1] = (I)bytes_to(pc[1], L, why, n); s[0] = nos; s[2] = (I)n; } pc += 3; NEXT; }
-    Z_READ: { I *d = &F(2); at_pc = pc; char *to = L[pc[1]]; size_t n, left = LANE_BYTES - (size_t)(to - lanes) % (LANE_BYTES + (1 << 20)); const char *why = read_file((char *)d[0], d[1], to, left, &n);
+    Z_READ: { I *d = &F(2); at_pc = pc; char *to = L[pc[1]]; size_t n; const char *why = read_file((char *)d[0], d[1], to, room_at(to), &n);
         if (why) { n = strlen(why); memcpy(to, why, n); } L[pc[1]] = to + n; d[0] = why ? nos : oks; d[1] = (I)to; d[2] = (I)n; pc += 3; NEXT; }
     Z_ARGS: { I h[512]; int n = gargc; if (n > 256) at_pc = pc, die(0, "args: %d arguments; the limit is 256", n); for (int i = 0; i < n; i++) { h[2*i+1] = (I)strlen(gargv[i]); h[2*i] = (I)bytes_to(pc[1], L, gargv[i], strlen(gargv[i])); } I *p = words_at(pc[1], L); memcpy(p, h, sizeof(I) * 2 * (size_t)n); L[pc[1]] = (char *)(p + 2*n); F(2) = (I)p; fp[pc[2]+1] = n; pc += 3; NEXT; }
     Z_MILLIS: { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); F(1) = (I)t.tv_sec * 1000 + t.tv_nsec / 1000000; pc += 2; NEXT; }
@@ -958,7 +963,7 @@ OPS(X)
     /* a word that takes a socket leaves it there, and its answer above it */
     Z_TCP: { at_pc = pc; I *d = &F(2); int p = pc[3]; const char *why = NULL; char *to = L[pc[1]]; size_t n = 0; if (p == P_CLOSE) { if (close((int)*d)) die(0, "tcp-close: socket %lld: %s", (long long)*d, strerror(errno)); pc += 4; NEXT; }
         I v = p == P_CONNECT ? tcp_connect((char *)d[0], d[1], d[2], &why) : p == P_LISTEN ? tcp_listen(d[0], &why) : p == P_ACCEPT ? tcp_accept((int)*d++, &why) : 0;
-        if (p == P_RECV) { n = tcp_recv((int)d[0], d[1], to, &why); d++; } else if (p == P_SEND) { why = tcp_send((int)d[0], (char *)d[1], (size_t)d[2]); d++; }
+        if (p == P_RECV) { n = tcp_recv((int)d[0], d[1], to, room_at(to), &why); d++; } else if (p == P_SEND) { why = tcp_send((int)d[0], (char *)d[1], (size_t)d[2]); d++; }
         if (why) { n = strlen(why); memcpy(to, why, n); } d[0] = why ? nos : oks; if (why || p == P_RECV) { d[1] = (I)to; d[2] = (I)n; L[pc[1]] = to + n; } else d[1] = v; pc += 4; NEXT; }
     Z_FILL: at_pc = pc; fill_rect(&F(1)); pc += 2; NEXT;
     Z_FAIL: { fflush(stdout); fprintf(stderr, "-- line %d: ", pc[2]); fwrite((void *)F(1), 1, (size_t)fp[pc[1]+1], stderr); fputc('\n', stderr); exit(1); }
@@ -1003,7 +1008,7 @@ int main(int argc, char **argv) {
 #ifdef SLAP_SDL
     windows = 1;
 #endif
-    int a = 1; if (a < argc && !strcmp(argv[a], "--show")) { show_ = 1; a++; } if (a < argc && !strcmp(argv[a], "--headless")) { headless = windows = 1; a++; } gargc = argc - a; gargv = argv + a;
+    int a = 1; for (; a < argc; a++) { if (!strcmp(argv[a], "--show")) show_ = 1; else if (!strcmp(argv[a], "--headless")) headless = windows = 1; else break; } gargc = argc - a; gargv = argv + a;
     sym(""); int np = 0; for (int i = 1; prim_names[i]; i++) { int s = sym(prim_names[i]); if (s >= np) np = s + 1; } prim_of = calloc((size_t)np, sizeof(int)); cprim = np; for (int i = 1; prim_names[i]; i++) prim_of[sym(prim_names[i])] = i;
     tint = mk(T_INT, 0, 0); tflt = mk(T_FLT, 0, 0); tsym = mk(T_SYM, 0, 0); tbyte = mk(T_BYTE, 0, 0); tsock = mk(T_SOCK, 0, 0); tlisten = mk(T_SOCK, 1, 0); snil = mk(S_NIL, 0, 0); rnil = mk(R_NIL, 0, 0); done = mk(ID_DONE, 0, 0); far = mk(ID_DONE, 0, 0); self_ = mk(T_RIGID, 0, 0); tunit = mk(T_REC, rnil, 0);
     line_ = 1; src = PRELUDE; Nodes pre = parse(0), win = {0}; if (windows) { src = PRELUDE_WINDOW; win = parse(0); } prelude_on = 0; line_ = 1; src = slurp(stdin); Nodes prog = parse(0);

@@ -1,7 +1,9 @@
 -- kv-client.slap on the prototype: sends one command to kv-server.slap and prints the reply.
 --   /tmp/pile PORT COMMAND [ARGS...] < prototype/kv-client.slap      as in: 4321 get greeting
 args len nip 2 lt ("kv-client: expected PORT COMMAND [ARGS...], as in: 4321 get greeting" fail) () if
-0 args 0 get must nip (btoi 48 sub swap 10 mul plus) each 'PORT let
+args 0 get must nip 's let
+0 s (btoi 'c let c 48 ge c 57 le band (10 mul c plus 48 sub 70000 min) (drop 70000) if) each 'PORT let
+PORT 0 gt PORT 65536 lt band () ("expected a port from 1 to 65535, got " s cat fail) if
 pile (0 (dup args len nip dec lt) ('i let args i inc get must nip 'word let i 0 gt (32 itob push) () if word (push) each i inc) while drop) build 'LINE let
 0 LINE (btoi 32 lt (inc) () if) each 0 gt ("kv-client: an argument holds a control byte, and a command is one line, so a newline or tab would split it" fail) () if
 
