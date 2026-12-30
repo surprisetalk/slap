@@ -111,7 +111,7 @@ class G:
         """a loop that keeps a ref from turn to turn, into a pile made in the turn or before the loop"""
         r=s.r; e=r.choice(REFS)[1]; old,x=s.name(),s.name(); refs=[]; o=[]; lit=lambda: s.lit(e,env); use=lambda b: "%s {'ok (%s) 'no (drop)} case"%(old,b)
         for _ in range(r.randint(2,6)):
-            k=r.randrange(12); q=s.name()
+            k=r.randrange(14); q=s.name()
             if k<=2: o.append("%s add '%s let"%(lit(),q)); refs.append(q)
             elif k==3: o.append("%s push len 1 sub ref must '%s let"%(lit(),q)); refs.append(q)
             elif k==4: o.append(use(lit()+' swap store'))
@@ -122,6 +122,7 @@ class G:
             elif k==9: o.append('id')
             elif k==10 and refs: o.append('%s %s store'%(lit(),r.choice(refs)))
             elif k==11 and r.random()<.3: o.append('() build print pile')
+            elif k>=12 and refs: o.append(r.choice(["%s {'ok () 'no (drop %s)} case %s","%s {'no (drop %s) 'ok ()} case %s"])%(old,r.choice(refs),'load print' if r.random()<.6 else lit()+' swap store'))
         b=' '.join(o); keep=r.choice([old,'none']+[q+' ok' for q in refs]*3); n=r.randint(1,3); inside=r.random()<.6
         turn="pile (%s %s swap) build print"%(b,keep) if inside else b+' '+keep
         loop="none [%s] ('%s let '%s let %s) each drop"%(' '.join('1'*n),x,old,turn) if r.random()<.4 else "none %d (dup 0 gt) ('%s let '%s let %s %s 1 sub) while drop drop"%(n,x,old,turn,x)
@@ -431,6 +432,7 @@ def one(seed,loose=0):
     res=[]
     for b in BINS:
         p=subprocess.run([b],input=code.encode(),capture_output=True,timeout=60); res.append((p.returncode,p.stdout.decode('latin1'),p.stderr.decode('latin1')))
+        if b'a bug in the prototype' in p.stderr: return ('BUG',seed,p.stderr.decode()[:300],'',code)
         if loose and p.returncode==1 and p.stderr.startswith(b'-- '): return 'refused'
     if res[0]!=res[1]: return ('BUILDS',seed,str(res[0])[-300:],str(res[1])[-300:],code)
     if isinstance(want,Wrong): return ('A LIST CHANGED',seed,str(want),'',code)
@@ -495,12 +497,12 @@ C=[ # (program, text the refusal must hold)
 ("'f [int ref] [] effect (9 swap store) 'f let","doesn't take the pile"),("'f [int pile int pile int ref] [int pile int pile] effect (9 swap store) 'f let","takes two piles of int"),
 (NODE+"pile (1 new 'a let pile (5 new 'b let b load (drop a ok) 'next edit b store) build drop) build","keep refs into two piles apart"),
 (NODE+"pile (1 new drop) build 0 ref must nip 'o let pile (5 new 'b let b load (drop o ok) 'next edit b store) build","in 'next: in 'ok: a finished list never changes"),
-# a loop is planned once, so what its state holds may come from an earlier turn
+# a loop is planned from its second turn, whose piles, refs and names are not the first turn's
 ("pile (1 push view 'v let none 0 (dup 2 lt) (inc 'i let {'ok (9 swap store) 'no (drop)} case 0 ref i) while drop drop v print) build","viewed as a list and changed"),
 ("pile (1 push view 'v let 0 ref must stack swap push 0 (dup 2 lt) (inc 'i let pop must 'r let 9 r store r push i) while drop () build drop v print) build","viewed as a list and changed"),
-("stack 0 (dup 3 lt) (inc 'i let pop {'ok (100 swap store) 'no (drop)} case pile (i push 0 ref must 'r let swap r push swap) build print i) while drop () build drop","earlier turn"),
-("stack 0 (dup 3 lt) (inc 'i let pop 'old let pile (i add 'r let old {'ok ('q let q r eq drop 100 q store) 'no (drop)} case swap r push swap) build print i) while drop () build drop","earlier turn"),
-("'put [int pile int ref int] [int pile] effect (swap store) 'put let stack 0 (dup 3 lt) (inc 'i let pop 'old let pile (i add 'r let old {'ok (100 put) 'no (drop)} case swap r push swap) build print i) while drop () build drop","earlier turn"),
+("stack 0 (dup 3 lt) (inc 'i let pop {'ok (100 swap store) 'no (drop)} case pile (i push 0 ref must 'r let swap r push swap) build print i) while drop () build drop","is what a later turn meets"),
+("stack 0 (dup 3 lt) (inc 'i let pop 'old let pile (i add 'r let old {'ok ('q let q r eq drop 100 q store) 'no (drop)} case swap r push swap) build print i) while drop () build drop","is what a later turn meets"),
+("'put [int pile int ref int] [int pile] effect (swap store) 'put let stack 0 (dup 3 lt) (inc 'i let pop 'old let pile (i add 'r let old {'ok (100 put) 'no (drop)} case swap r push swap) build print i) while drop () build drop","is what a later turn meets"),
 (NODE+"none [1 2 3] ('i let 'old let pile (i new 'r let old {'ok ('q let q load (drop none) 'next edit q store) 'no (drop)} case r ok swap) build drop) each drop","in 'ok: a finished list never changes"),
 # a body that uses a generic word can't finish a pile it was given, and a kind must be known
 (IDS+"pile (1 push id () build pile (2 push) build swap) build","made in the same"),(IDS+"pile 1 push pile 2 push swap 0 (id () build) (id) if swap () build print pile (7 push 8 push) build print () build print","made in the same"),
@@ -514,10 +516,10 @@ C=[ # (program, text the refusal must hold)
 ("'tree [{'leaf int 'branch tree 2 slots} either] type 'f [tree] [] effect (drop) 'f let","lies inside itself"),("'tree [{'leaf int 'branch tree pile} either] type 'f [tree] [] effect (drop) 'f let","one owner"),
 ("'tree [{'leaf int 'branch tree list} either] type 'wood [{'leaf int 'branch wood list} either] type 'f [tree] [] effect (drop) 'f let 'g [wood] [] effect (f) 'g let","different names"),
 ("pile ({'next none} add 'a let a load (drop a ok) 'next edit a store) build","Name it with type"),
-# a body that a turn makes reads the names of that turn, so no later turn may run it
-("none [1 2 3] ('i let {'ok (ok) 'no (drop (i print) ok)} case) each {'ok (apply) 'no (drop)} case","a loop's turn makes this body"),
-("none [] list [0 1] ('i let 'prev let 'old let pile (i push i 0 eq (0 ref must 'r let (r load inc r store) ok) (old) if 'c let prev print c {'ok (apply) 'no (drop)} case prev print c swap) build) each print drop","a loop's turn makes this body"),
-("{'f none 'n 0} 3 (dup 0 gt) ('k let (drop (k print) ok) 'f edit (k plus) 'n edit k dec) while drop drop","a loop's turn makes this body"),
+("none [1 2 3] ('i let {'ok (ok) 'no (drop (i print) ok)} case) each {'ok (apply) 'no (drop)} case","two different bodies meet, and which one runs must be known before the program starts"),
+("none [] list [0 1] ('i let 'prev let 'old let pile (i push i 0 eq (0 ref must 'r let (r load inc r store) ok) (old) if 'c let prev print c {'ok (apply) 'no (drop)} case prev print c swap) build) each print drop","two different bodies meet, and which one runs must be known before the program starts"),
+("{'f none 'n 0} 3 (dup 0 gt) ('k let (drop (k print) ok) 'f edit (k plus) 'n edit k dec) while drop drop","two different bodies meet, and which one runs must be known before the program starts"),
+("{'slots (len nip)} ['a 't kind] [int] generic 'size let {} 'no tag {} 'no tag [10 20] ('i let [1] size drop {'no (drop) 'ok (\"two\" fail)} case pile i push 'ok tag swap) each {'no (drop) 'ok (0 get must print \"a\" fail)} case {'no (drop) 'ok (\"b\" fail)} case","ends with a pile it made still open"),
 # a word with an effect and a ref from outside it
 ("pile (1 add 'r let 'f [int] [int] effect (9 r store) 'f let 5 f drop) build print","Pass in both the ref and its pile"),
 ("pile (1 add 'r let 'f [int pile] [int pile] effect (9 r store) 'f let f) build print","Pass in both the ref and its pile"),
@@ -528,6 +530,13 @@ C=[ # (program, text the refusal must hold)
 ("'f [int] [int] effect (250 slots 4096 slots 7 push push 'a let a a a a a drop drop drop drop drop) 'f let 1 f print","'f needs"),
 ("'tree [{'leaf int 'branch tree list} either] type 'id2 [tree] [tree] effect () 'id2 let 7 print 1 'leaf tag id2 200000 ('x let [x] list 'branch tag id2) repeat print","nested too deep"),
 ("'tree [{'leaf int 'branch tree list} either] type 'id2 [tree] [tree] effect () 'id2 let 7 print 1 'leaf tag id2 200000 ('x let [x] list 'branch tag id2) repeat 'a let a a eq print","7\n-- line 1: this is nested too deep"),
+("'f [int] [int] effect ('n let 1 'a let 2 'b let 3 'c let 4 'd let 5 'e let 5 'e1 let 5 'e2 let n 1 plus f a plus b plus c plus d plus e plus e1 plus e2 plus) 'f let 1 f print","'f needs 610 words"),
+("[3] list 'xs let pile (1 add 'r let 0 (xs 0 ref must nip) (r) if 5 swap store) build print","may point into an open pile or into a finished list"),
+("[3] list 'xs let pile (1 add 'r let 1 (r) (xs 0 ref must nip) if drop 5 r store) build print","may point into an open pile or into a finished list"),
+("'pick [int pile int list int] [int pile int ref] effect ('c let 'l let 0 ref must 'r let c (l 0 ref must nip) (r) if) 'pick let pile (1 push [3] list 1 pick 5 swap store) build print","may point into an open pile or into a finished list"),
+("'pick [int pile int list int] [int pile int ref] effect ('c let 'l let 0 ref must 'r let c (r) (l 0 ref must nip) if) 'pick let pile (1 push [3] list 0 pick 5 swap store) build print","may point into an open pile or into a finished list"),
+("'put [int pile int ref int] [int pile] effect (swap store) 'put let [3] list 'xs let pile (1 add 'r let 0 (xs 0 ref must nip) (r) if 'm let m 5 put) build print","may point into an open pile or into a finished list"),
+("'put [int pile int ref int] [int pile] effect (swap store) 'put let [3] list 'xs let pile (1 add drop xs 0 ref must nip 5 put) build print","a finished list never changes"),
 # generic
 (GENERIC+"2 array (1 put 2 put 3 put) build","array: full"),(GENERIC+"[1] list 2 put","found int list"),(GENERIC+"5 'box tag 2 put","found"),
 ("{'pile (drop 5 push)} ['a 't kind 'a] ['a 't kind] generic 'g let","for 'pile"),
@@ -535,6 +544,13 @@ C=[ # (program, text the refusal must hold)
 
 # programs that once went wrong, and what they print
 RUNS = [
+("'pick [int pile int list int] [int pile int ref] effect ('c let 'l let 0 ref must 'r let c (l 0 ref must nip) (r) if) 'pick let pile (1 push [3] list 'l let l 1 pick load print l 0 pick load print) build print", "3\n1\n[1]\n"),
+("[3] list 'xs let pile (1 add 'r let 1 (r) (xs 0 ref must nip) if load print 0 (r) (xs 0 ref must nip) if load print) build print", "1\n3\n[1]\n"),
+("{'list (len nip) 'slots (len nip)} ['a 't kind] [int] generic 'size let ('x let x size print) () apply 'f let [1 2] f apply [1 2 3] f apply", "2\n3\n"),
+("'pt [{'x int}] type {'pile (push)} [pt 't kind pt] [pt 't kind] generic 'g let pile ({'x 1} g) build print", "[{'x 1}]\n"),
+("none [1 2] ('i let 'old let pile (i add 'r let 5 r store r swap) build print ok) each {'ok (load print) 'no (drop)} case", "[5]\n[5]\n5\n"),
+("none [1 2] ('i let drop pile (i add 'r let 5 r store r swap) build print ok) each {'ok (load print) 'no (drop)} case", "[5]\n[5]\n5\n"),
+("none [1 2] (drop {'ok (ok) 'no (drop (8 print) ok)} case) each {'ok (apply) 'no (drop)} case", "8\n"),
 ("(9 print) ok 3 (dup 0 gt) (dec) while drop {'ok (apply) 'no (drop)} case", "9\n"),
 ("[1 2] ('i let (i print) ok [5 6] ('k let k print) each {'ok (apply) 'no (drop)} case) each", "5\n6\n1\n5\n6\n2\n"),
 ("{'pile (swap store) 'stack (drop drop)} [int 't kind int ref int] [int 't kind] generic 'g let pile (1 add 5 g) build print", "[5]\n"),
