@@ -21,7 +21,7 @@ static int sym(const char *s) { for (int i = 0; i < nsyms; i++) if (!strcmp(syms
     if (nsyms == csyms) syms = realloc(syms, (size_t)(csyms = csyms ? 2*csyms : 256) * sizeof *syms);
     syms[nsyms] = strdup(s); return nsyms++; }
 static int line_, user_line, prelude_on = 1, later; /* later: in the second walk of this many loops */
-static void err(const char *f, ...) { va_list a; va_start(a, f); fflush(stdout); fprintf(stderr, "-- line %d: ", user_line); vfprintf(stderr, f, a); if (later) fputs("\n   The first turn of the loop is fine. This is what a later turn meets, when the piles and names of the first are gone", stderr); fputc('\n', stderr); va_end(a); exit(1); }
+static void err(const char *f, ...) { va_list a; va_start(a, f); fflush(stdout); fprintf(stderr, "-- line %d: ", user_line); vfprintf(stderr, f, a); if (later) fputs("\n   The first turn of the loop is fine. A later turn may meet this, when the piles and names of the first are gone", stderr); fputc('\n', stderr); va_end(a); exit(1); }
 
 /* ---- reading ---- */
 enum { N_INT, N_FLT, N_STR, N_SYM, N_WORD, N_BODY, N_LIST, N_REC, N_LET, N_DEF, N_AT, N_EDIT, N_TAG, N_CASE, N_SIG, N_TYPE, N_GEN, N_SLOTS };
@@ -124,10 +124,10 @@ static void show(char *o, int t) { t = find(t); Ty x = ty[t]; if (own(t)) { put(
 static const char *str_of(int t) { char *o = sbuf[sbi++ & 7]; *o = 0; int k = ty[find(t)].k; if (k == S_EXT || k == S_NIL) showstack(o, t); else show(o, t); return o; }
 
 /* While a word with an effect is planned, types older than it are settled: its callers were planned with them.
-   far is the ID_DONE of a built pile that is older, since it may still be open when the word runs. */
+   far is the ID_DONE of an older pile, since the word can't tell whether it is open when the word runs. */
 static int settled, far, instn; /* instn: which word that is */
 static int built(int id) { return ty[id].k == ID_PILE && ty[id].sym & BUILT; }
-static int list_id(int id) { return !built(id) ? id : id < settled ? far : done; }
+static int list_id(int id) { return ty[id].k == ID_PILE && id < settled ? far : built(id) ? done : id; }
 /* A type that names itself, with its refs pointing into the pile id. self_ stands for that pile in the type as written. */
 static int self_; static int own_at(int t, int id);
 static int at_(int t, int d, int n, int id) { t = find(t); if (t == d) return n; if (t == self_) return id; Ty x = ty[t]; if (own(t)) return own_at(t, id);
@@ -168,8 +168,10 @@ static int in_field(int s, int a, int b) { static char w[2][1024]; static int k;
    NOTE: A ref into a list may also meet a ref into an open pile. The pile is then MIXED, and nothing stores through
    a ref into it. Alternative: refuse it. A loop could then not collect a ref while its pile is open. */
 static int *facts(int in, int id);
-static int same_pile(int a, int b) { if (unify(a, b)) return 1; a = list_id(find(a)); b = list_id(find(b)); int p = ty[a].k == ID_DONE ? b : a, k = ty[p].k;
-    if (ty[a + b - p].k == ID_DONE && (k == ID_PILE || k == ID_SIG || (k == T_VAR && !elab && !(ty[p].flags & STORES)))) { if (elab) *facts(instn, p) |= MIXED; viol = NULL; return 1; }
+static int comparing; /* eq takes refs into any two piles, and puts neither in the other's place */
+static int same_pile(int a, int b) { a = list_id(find(a)); b = list_id(find(b)); int p = ty[a].k == ID_DONE ? b : a, k = ty[p].k; if (comparing) return 1;
+    if (ty[a + b - p].k == ID_DONE && (k == ID_PILE || k == ID_SIG || (k == T_VAR && !elab && !(ty[p].flags & STORES)))) { if (elab) *facts(instn, p) |= MIXED; return 1; }
+    if (unify(a, b)) return 1;
     if (k == T_VAR) return a + b - p == done ? no("a finished list never changes, so a ref into it only loads. This ref is stored through, or an effect says that it points into a pile that is still open") : 0;
     return no(ty[a].k == T_RIGID || ty[b].k == T_RIGID ? "this word doesn't take the pile that the ref points into, so where it points isn't known here" : "these refs point into two different piles"); }
 static int unify(int a, int b) {
@@ -185,6 +187,9 @@ static int unify(int a, int b) {
     case ID_PILE: return no((x.sym ^ y.sym) & STACK ? "one is a pile and the other a stack" : "a body must hand back the same pile it was given");
     case ID_FIX: return x.a == y.a ? 1 : no("how many slots is part of the type");
     case ID_SIG: if (x.a == y.a) return 1; viol = "a word must hand back its piles in the order it took them"; return 0; default: return 1; } }
+/* Settles which containers stand for each other in a and b, before the refs into them are compared. */
+static void tie(int a, int b) { a = find(a); b = find(b); Ty x = ty[a], y = ty[b]; if (x.k != y.k || own(a) || own(b)) return; if (x.k == T_SEQ) unify(x.b, y.b); else if (x.k == S_EXT) { tie(x.a, y.a); tie(x.b, y.b); }
+    else if (x.k == T_REC || x.k == T_TAG) for (int i = find(x.a); ty[i].k == R_EXT; i = find(ty[i].b)) for (int j = find(y.a); ty[j].k == R_EXT; j = find(ty[j].b)) if (ty[i].sym == ty[j].sym) tie(ty[i].a, ty[j].a); }
 static void want(int got, int need, const char *who) { viol = NULL; nshown = 0; if (!unify(got, need)) { const char *v = viol; err("%s: expected %s, got %s%s%s", who, str_of(need), str_of(got), v ? ".\n   " : "", v ? v : ""); } }
 static void only(int t, int f, const char *who) { viol = NULL; if (!restrict_(t, f)) err("%s: got %s, but %s.", who, str_of(t), viol); }
 
@@ -347,7 +352,7 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
     /* NOTE: A ref's type holds the pile it points into, so storing through a ref into some other pile, or into a
        finished list, is refused before the program runs. Alternative: store takes the pile and compares addresses. */
     case P_STORE: { int q = pop(w), v = pop(w), e = var_f(NOPILE|NOFN), id = var_f(NOLIST|NOSTACK|NOSLOTS|STORES); want(q, mk(T_REF, e, id), w); want(v, e, "store's value"); r = emit(IR_STORE, s0); r->t = e; r->b = id; break; }
-    case P_EQ: { int b = pop(w), a = pop(w); want(b, a, w); only(a, NOPILE|NOFN, w); push(tint); r = emit(IR_EQ, s0); r->t = a; break; }
+    case P_EQ: { int b = pop(w), a = pop(w); comparing = 1; want(b, a, w); comparing = 0; only(a, NOPILE|NOFN, w); push(tint); r = emit(IR_EQ, s0); r->t = a; break; }
     case P_PRINT: { int a = pop(w); only(a, NOPILE|NOFN, w); r = emit(IR_PRINT, s0); r->t = a; break; }
     case P_WRITE: want(pop(w), tstr(), w); emit(IR_WRITE, s0); break;
     case P_READ: want(pop(w), tstr(), w); push(mk(T_TAG, rext(sym("ok"), tstr(), rext(sym("no"), tstr(), rnil)), 0)); r = emit(IR_READ, s0); r->a = lane(); break;
@@ -420,8 +425,8 @@ static void walk1(Node *n, Bind **env) { if (!n->prelude) user_line = n->line; i
         if (b->open && !elab) { inword++; walk(b->body, b->env); inword--; break; }
         if (!elab || b->sig) { int f = inst(b->scheme); nshown = 0; viol = NULL; int nin = b->sig ? count(ty[f].a) : 0, nout = b->sig ? count(ty[f].b) : 0, sigin = ty[f].a;
             if (elab) for (int i = 0; i < nin; i++) pop(w);
-            if (!unify(s0, sigin)) { const char *v = viol; err("%s: it takes %s, but the stack is %s%s%s", w, str_of(sigin), str_of(s0), v ? ".\n   " : "", v ? v : ""); }
-            cur = find(ty[f].b); if (b->sig) { r = emit(IR_CALL, s0); r->f = b; r->a = nin; r->b = nout; int hi = 0; while (used >> hi) hi++; r->i = hi; r->t = ++serial; } break; }
+            tie(s0, sigin); viol = NULL; if (!unify(s0, sigin)) { const char *v = viol; err("%s: it takes %s, but the stack is %s%s%s", w, str_of(sigin), str_of(s0), v ? ".\n   " : "", v ? v : ""); }
+            cur = find(ty[f].b); if (b->sig) { r = emit(IR_CALL, sigin); r->f = b; r->a = nin; r->b = nout; int hi = 0; while (used >> hi) hi++; r->i = hi; r->t = ++serial; } break; }
         r = emit(IR_SCOPE, s0); int ul = user_line; r->nres = plan(b->body, b->env, &r->x); r->s1 = cur; user_line = ul; break; }
     } }
 static void walk(Nodes *l, Bind *env) { for (int i = 0; i < l->n; i++) walk1(&l->v[i], &env); }
@@ -473,7 +478,7 @@ static void bad_call(IR *r, void *p) { (void)p; if (r->k == IR_CALL && r->i > 0 
 static int carried, carry_in;
 static void mark_pile(int id, int bits_, const char *w) { id = find(id); if (ty[id].k != ID_PILE && ty[id].k != ID_SIG) return; int *b = facts(carry_in, id), n = *b | bits_; if (n == *b) return; *b = n; carried = 1;
     if (n & VIEWED && n & CHANGED) err("%s: this pile is both viewed as a list and changed with set or store, and a list never changes. Use two piles, or read it with len and get", w);
-    if (n & MIXED && n & STORED) err("%s: the ref here may point into an open pile or into a finished list, since a ref into each meet in one value: in an if, a case, a container or a later turn of a loop. A list never changes. Keep the two apart, or keep an index", w); }
+    if (n & MIXED && n & STORED) err("%s: a ref into this pile stands in one place with a ref into a finished list: in an if, a case, a container, a call or a later turn of a loop. From there on the checker can't tell them apart, and a list never changes. Keep the two apart, or keep an index", w); }
 static void carry(IR *r, void *p) { (void)p; user_line = r->line; if (r->k == IR_STORE) mark_pile(r->b, CHANGED|STORED, "store"); if (r->k == IR_SET) mark_pile(ty[find(r->b)].b, CHANGED, "set"); if (r->k == IR_VIEW) mark_pile(ty[find(r->b)].b, VIEWED, "view");
     if (r->k == IR_CALL) for (int k = 0; k < r->nres; k++) mark_pile(r->cs[k], fns[r->t]->facts[k] & (VIEWED|CHANGED|MIXED|STORED), syms[r->f->sym]); }
 static U own_lanes(int t) { t = find(t); Ty x = ty[t]; U m = 0; if (own(t)) return 0; if (x.k == T_SEQ && ty[find(x.b)].k == ID_PILE) return (U)1 << ty[find(x.b)].b;
