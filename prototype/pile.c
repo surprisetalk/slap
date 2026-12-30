@@ -101,15 +101,19 @@ enum { NOPILE = 1, NOFN = 2, NOLIST = 4, NOGROW = 8, NOSTACK = 16, NOSLOTS = 32,
 enum { VIEWED = 1, CHANGED = 2, STACK = 4, BUILT = 8, MIXED = 16, STORED = 32 }; /* what is known of an ID_PILE or ID_SIG, in sym */
 #define GEN 1000000
 typedef struct Bind Bind;
-typedef struct { uint8_t k, flags; int lvl, a, b, sym, to, def; Nodes *body; Bind *env; int sz; } Ty;
+/* shut: nothing in the type can still change, so adjust need not walk it again, nor restrict_ for the flags in passed */
+typedef struct { uint8_t k, flags, shut, passed; int lvl, a, b, sym, to, def; Nodes *body; Bind *env; int sz; } Ty;
 static Ty *ty; static int nty, cty; static int lvl, elab, serial;
-/* NOTE: Compiling takes at most a million words, once each word is written out at its calls, and eight million types, which
-   are 448 MB. The largest program here needs a tenth and a fifth of that. Alternative: no limit. Thirty words that each
-   call the one before twice then take all of the memory. */
+/* NOTE: Compiling takes at most a million words in a pass, once each word is written out at its calls, eight million types,
+   which are 448 MB, and a hundred million steps from type to type, about a second. The largest program here needs a tenth,
+   a fifth and a twentieth of them. Alternative: no limit. Thirty words that each call the one before twice then take all of
+   the memory, and thirty records that each hold the one before twice take minutes. */
 #define WORDS_MAX 1000000
 #define TYPES_MAX (1 << 23)
-static void too_long(const char *what, int max) { err("the program is too long to compile: it has more than %d %s, once each word is written out at its calls. If a word calls another twice, and that one too, the length doubles each time: give one of them an effect, 'name [takes] [gives] effect, so that it is compiled once. If the program holds a long list, read it from a file", max, what); }
-static int mk(int k, int a, int b) { if (nty == TYPES_MAX) too_long("types", TYPES_MAX); if (nty == cty) { ty = realloc(ty, (size_t)(cty = cty ? 2*cty : 4096) * sizeof *ty); if (!ty) err("out of memory for types"); }
+#define STEPS_MAX 100000000
+static void too_long(int max, const char *what) { err("the program is too long to compile: it takes more than %d %s, once each word is written out at its calls. If a word calls another twice, and that one too, the length doubles each time: give one of them an effect, 'name [takes] [gives] effect, so that it is compiled once. If a record holds another twice, and that one too, its size doubles: keep them in a pile. If the program holds a long list, read it from a file", max, what); }
+static void step(void) { static int steps; if (++steps > STEPS_MAX) too_long(STEPS_MAX, "steps over its types"); }
+static int mk(int k, int a, int b) { if (nty == TYPES_MAX) too_long(TYPES_MAX, "types"); if (nty == cty) { ty = realloc(ty, (size_t)(cty = cty ? 2*cty : 4096) * sizeof *ty); if (!ty) err("out of memory for types"); }
     ty[nty] = (Ty){ .k = (uint8_t)k, .a = a, .b = b, .to = -1, .lvl = lvl, .sz = -1 }; return nty++; }
 static int var(void) { return mk(T_VAR, 0, 0); }
 static int var_f(int f) { int v = var(); ty[v].flags = (uint8_t)f; return v; }
@@ -160,8 +164,10 @@ static const char *viol;
 static int unify(int a, int b);
 #define OWNER "a pile or a stack has one owner, so it can't be named, copied, dropped or put in a container. Leave it on the stack, or finish it with build"
 static int no(const char *why) { viol = why; return 0; }
+static int restrict1(int t, int f, Ty x);
 /* Refuses a pile, a body or both anywhere in t, or a kind of container, now and in whatever t's variables become. */
-static int restrict_(int t, int f) { t = find(t); Ty x = ty[t]; if (!f || own(t)) return 1;
+static int restrict_(int t, int f) { step(); t = find(t); Ty x = ty[t]; if (!f || own(t) || (x.shut && (x.passed & f) == f)) return 1; int ok = restrict1(t, f, x); if (ok && x.shut) ty[t].passed |= (uint8_t)f; return ok; }
+static int restrict1(int t, int f, Ty x) {
     switch (x.k) { case T_VAR: f |= x.flags; if (f & NOLIST && f & NOSLOTS && f & NOPILE) return no(OWNER); ty[t].flags = (uint8_t)f; return 1;
     case T_SEQ: return restrict_(x.b, f & NOPILE) && restrict_(x.a, f & (NOPILE|NOFN));
     case T_REC: case T_TAG: case T_REF: return restrict_(x.a, f); case R_EXT: return restrict_(x.a, f) && restrict_(x.b, f);
@@ -173,11 +179,11 @@ static int restrict_(int t, int f) { t = find(t); Ty x = ty[t]; if (!f || own(t)
     case ID_PILE: case ID_SIG: if (f & NOPILE) return no(OWNER); if (f & NOEACH) return no("it is still open, and could change while each goes over it. Loop over its view, or over len and get");
         if (x.sym & STACK) return f & NOSTACK ? no("a stack can shrink, so nothing may point into it. Use a pile") : 1; return f & NOGROW ? no("a pile only grows, so that what points into it stays good. Use a stack") : 1;
     default: return 1; } }
-static int outer;
-static int adjust(int v, int t) { t = find(t); if (t == v) return 0; Ty x = ty[t]; if (own(t)) return !x.b || adjust(v, x.b);
-    switch (x.k) { case T_VAR: case ID_PILE: if (x.lvl > ty[v].lvl) ty[t].lvl = ty[v].lvl; return 1;
-    case T_RIGID: case ID_SIG: if (x.lvl > ty[v].lvl) { outer = 1; return 0; } return 1;
-    case T_SEQ: case T_REF: case T_FN: case R_EXT: case S_EXT: return adjust(v, x.a) && adjust(v, x.b); case T_REC: case T_TAG: return adjust(v, x.a); default: return 1; } }
+static int outer, loose; /* loose: adjust met a type that can still change */
+static int adjust(int v, int t) { step(); t = find(t); if (t == v) return 0; Ty x = ty[t]; if (x.shut) return 1; if (own(t)) { loose = 1; return !x.b || adjust(v, x.b); }
+    int had = loose, ok; switch (x.k) { case T_VAR: case ID_PILE: loose = 1; if (x.lvl > ty[v].lvl) ty[t].lvl = ty[v].lvl; return 1;
+    case T_RIGID: case ID_SIG: loose = 1; if (x.lvl > ty[v].lvl) { outer = 1; return 0; } return 1;
+    case T_SEQ: case T_REF: case T_FN: case R_EXT: case S_EXT: case T_REC: case T_TAG: loose = 0; ok = adjust(v, x.a) && (x.k == T_REC || x.k == T_TAG || adjust(v, x.b)); if (ok && !loose) ty[t].shut = 1; loose |= had; return ok; default: return 1; } }
 static int bindv(int v, int t) { if (v < settled) { viol = "the type of a name outside this word isn't known when the word is planned"; return 0; } outer = 0; if (!adjust(v, t)) { viol = outer ? "the word's caller picks this type, so a name outside the word can't take it" : ty[t].k == T_FN || ty[t].k == S_EXT ? "the type would contain itself. A body with a name runs at one stack depth" : "the type would contain itself. Name it with type, and use that name in the effect of the word that makes it"; return 0; } if (!restrict_(t, ty[v].flags)) return 0; ty[v].to = t; return 1; }
 static int rowtake(int r, int s, int avoid) { /* the field s of row r, moved to its front; -1 if it has none */
     r = find(r); if (ty[r].k == T_VAR) { if (r == avoid || r < settled) return -1; int f = ty[r].flags, l = ty[r].lvl; int t = var_f(f), n = var_f(f); ty[t].lvl = ty[n].lvl = l; int e = rext(s, t, n); ty[r].to = e; return e; }
@@ -196,7 +202,7 @@ static int same_pile(int a, int b) { a = list_id(find(a)); b = list_id(find(b));
     if (unify(a, b)) return 1;
     if (k == T_VAR) return a + b - p == done ? no("a finished list never changes, so a ref into it only loads. This ref is stored through, or an effect says that it points into a pile that is still open") : 0;
     return no(ty[a].k == T_RIGID || ty[b].k == T_RIGID ? "this word doesn't take the pile that the ref points into, so where it points isn't known here" : "these refs point into two different piles"); }
-static int unify(int a, int b) {
+static int unify(int a, int b) { step();
     a = list_id(find(a)); b = list_id(find(b)); if (a == b) return 1; Ty x = ty[a], y = ty[b];
     if (x.k == T_VAR && (y.k != T_VAR || a > b)) return bindv(a, b); if (y.k == T_VAR) return bindv(b, a);
     if (x.k == R_EXT && (y.k == R_EXT || y.k == R_NIL)) { int tail = a; while (ty[tail].k == R_EXT) tail = find(ty[tail].b);
@@ -210,7 +216,7 @@ static int unify(int a, int b) {
     case ID_FIX: return x.a == y.a ? 1 : no("how many slots is part of the type");
     case ID_SIG: if (x.a == y.a) return 1; viol = "a word must hand back its piles in the order it took them"; return 0; default: return 1; } }
 /* Settles which containers stand for each other in a and b, before the refs into them are compared. */
-static void tie(int a, int b) { a = find(a); b = find(b); Ty x = ty[a], y = ty[b]; if (x.k != y.k || own(a) || own(b)) return; if (x.k == T_SEQ) unify(x.b, y.b); else if (x.k == S_EXT) { tie(x.a, y.a); tie(x.b, y.b); }
+static void tie(int a, int b) { step(); a = find(a); b = find(b); Ty x = ty[a], y = ty[b]; if (x.k != y.k || own(a) || own(b)) return; if (x.k == T_SEQ) unify(x.b, y.b); else if (x.k == S_EXT) { tie(x.a, y.a); tie(x.b, y.b); }
     else if (x.k == T_REC || x.k == T_TAG) for (int i = find(x.a); ty[i].k == R_EXT; i = find(ty[i].b)) for (int j = find(y.a); ty[j].k == R_EXT; j = find(ty[j].b)) if (ty[i].sym == ty[j].sym) tie(ty[i].a, ty[j].a); }
 static void want(int got, int need, const char *who) { viol = NULL; nshown = 0; if (!unify(got, need)) { const char *v = viol; err("%s: expected %s, got %s%s%s", who, str_of(need), str_of(got), v ? ".\n   " : "", v ? v : ""); } }
 static void only(int t, int f, const char *who) { viol = NULL; if (!restrict_(t, f)) err("%s: got %s, but %s.", who, str_of(t), viol); }
@@ -228,7 +234,7 @@ static int learn(int a, int b) { a = find(a); b = find(b); Ty x = ty[a], y = ty[
 /* A word's copy of its general type. A pile the word makes is a new pile at each call. What it built by its end is
    a list, but in the type of a body it takes, which ran before that, a pile: the second pass knows which it was. */
 static int *cfrom, *cto, ncopy, ccopy, infn;
-static int copy_(int t) { t = find(t); Ty x = ty[t]; int inner = infn > 1; if (built(t) && !inner) return done; if (own(t)) return x.b ? own_at(t, copy_(x.b)) : t; if ((x.k == T_VAR || x.k == ID_PILE) && x.lvl != GEN) return t;
+static int copy_(int t) { step(); t = find(t); Ty x = ty[t]; int inner = infn > 1; if (built(t) && !inner) return done; if (own(t)) return x.b ? own_at(t, copy_(x.b)) : t; if ((x.k == T_VAR || x.k == ID_PILE) && x.lvl != GEN) return t;
     if (x.k == T_INT || x.k == T_FLT || x.k == T_SYM || x.k == T_BYTE || x.k == T_SOCK || x.k == R_NIL || x.k == S_NIL || x.k == ID_DONE || x.k == T_RIGID || x.k == ID_SIG || x.k == ID_FIX) return t;
     int key = 2*t + (inner && x.k != T_VAR && x.k != ID_PILE); for (int i = 0; i < ncopy; i++) if (cfrom[i] == key) return cto[i];
     int n; if (x.k == T_VAR) n = var_f(x.flags); else if (x.k == ID_PILE) { n = mk(ID_PILE, ++serial, 0); ty[n].sym = x.sym & STACK; }
@@ -236,7 +242,7 @@ static int copy_(int t) { t = find(t); Ty x = ty[t]; int inner = infn > 1; if (b
     if (ncopy == ccopy) { ccopy = ccopy ? 2*ccopy : 256; cfrom = realloc(cfrom, sizeof(int) * (size_t)ccopy); cto = realloc(cto, sizeof(int) * (size_t)ccopy); }
     cfrom[ncopy] = key; cto[ncopy++] = n; return n; }
 static int inst(int t) { ncopy = 0; return copy_(t); }
-static void gen(int t) { t = find(t); Ty x = ty[t]; if (own(t)) { if (x.b) gen(x.b); return; } if (x.k == T_VAR || x.k == ID_PILE) { if (x.lvl > lvl && x.lvl != GEN) ty[t].lvl = GEN; return; }
+static void gen(int t) { step(); t = find(t); Ty x = ty[t]; if (own(t)) { if (x.b) gen(x.b); return; } if (x.k == T_VAR || x.k == ID_PILE) { if (x.lvl > lvl && x.lvl != GEN) ty[t].lvl = GEN; return; }
     if (x.k == T_SEQ || x.k == T_REF || x.k == T_FN || x.k == R_EXT || x.k == S_EXT) { gen(x.a); gen(x.b); } else if (x.k == T_REC || x.k == T_TAG) gen(x.a); }
 
 /* ---- types as written in an effect ---- */
@@ -302,7 +308,8 @@ static IRs *out; static int cur, low, dead; static U used;
 static int show_, inword;
 static IR *emit(int k, int s0) { IR *r = calloc(1, sizeof *r); r->k = k; r->s0 = s0; r->s1 = cur; r->line = user_line; if (!elab) return r;
     if (out->n == out->c) out->v = realloc(out->v, sizeof(IR*) * (size_t)(out->c = out->c ? 2*out->c : 8)); out->v[out->n++] = r; return r; }
-static int count(int s) { int n = 0; for (s = find(s); ty[s].k == S_EXT; s = find(ty[s].a)) n++; return n; }
+/* How many values a stack holds. The answer stays in the node's def, once the stack has a bottom that can't change. */
+static int count(int s) { int n = 0, top = s = find(s); for (; ty[s].k == S_EXT && !ty[s].def; s = find(ty[s].a)) n++; if (ty[s].k == S_EXT) n += ty[s].def; else if (ty[s].k != S_NIL) return n; if (n) ty[top].def = n; return n; }
 static int pop(const char *who) { cur = find(cur); if (ty[cur].k == T_VAR) { int r = var(), t = var(); ty[r].lvl = ty[t].lvl = ty[cur].lvl; int e = mk(S_EXT, r, t); ty[cur].to = e; cur = e; }
     if (ty[cur].k != S_EXT) err("%s needs another value, but the stack is empty here", who);
     int t = ty[cur].b; cur = find(ty[cur].a); if (elab && !dead) { int h = count(cur); if (h < low) low = h; } return t; }
@@ -312,7 +319,7 @@ static void walk(Nodes *l, Bind *env); static void walk1(Node *n, Bind **env);
 static int opens(Nodes *l, Bind *env) { for (int i = 0; i < l->n; i++) { Node *n = &l->v[i]; Bind *b; if (n->k == N_GEN || (n->k == N_WORD && (b = lookup(env, n->sym)) && b->open)) return 1; if (n->x.n && opens(&n->x, env)) return 1; } return 0; }
 static int since; /* the serial when the body being walked began */
 static int first; /* in the first walk of a loop, whose plan is dropped */
-static void own_piles(int t, int since, const char *who) { t = find(t); Ty x = ty[t]; if (own(t)) return; if (x.k == T_SOCK && !since) err("%s ends with a socket still open. End it with tcp-close", who); if (built(t) && x.a > since) err("%s puts a pile it made in the place of one it was given. Hand back the one it was given, and keep refs into two piles apart", who); if (x.k == ID_PILE && x.a > since) err("%s ends with a pile it made still open. Finish it with build in the same body", who);
+static void own_piles(int t, int since, const char *who) { step(); t = find(t); Ty x = ty[t]; if (own(t)) return; if (x.k == T_SOCK && !since) err("%s ends with a socket still open. End it with tcp-close", who); if (built(t) && x.a > since) err("%s puts a pile it made in the place of one it was given. Hand back the one it was given, and keep refs into two piles apart", who); if (x.k == ID_PILE && x.a > since) err("%s ends with a pile it made still open. Finish it with build in the same body", who);
     if (x.k == T_SEQ || x.k == R_EXT || x.k == S_EXT) { own_piles(x.a, since, who); own_piles(x.b, since, who); } else if (x.k == T_REC || x.k == T_TAG) own_piles(x.a, since, who); }
 static int plan(Nodes *l, Bind *env, IRs *to) { IRs *o = out; int l0 = low, b0 = since; since = ++serial; low = count(cur); out = to; walk(l, env); out = o; since = b0; int res = count(cur) - low; if (low > l0) low = l0; return res < 0 ? 0 : res; }
 static int run(int f, IRs *to, const char *who) { f = find(f); int s = serial;
@@ -410,7 +417,7 @@ static void clause(Node *g, int K, int v, int pay, int *above, Bind *env) { int 
     f = inst(f); int s = find(ty[f].a), cell[17]; for (int i = na; i >= 0; i--) { cell[i] = ty[s].k == S_EXT ? ty[s].b : var(); if (ty[s].k == S_EXT) s = find(ty[s].a); } want(pay, cell[0], q); for (int i = 0; i < na; i++) want(above[i], cell[i+1], q); want(cur, ty[f].a, q); cur = find(ty[f].b); }
 static int walked; /* words, in this pass */
 static void walk1(Node *n, Bind **env) { if (!n->prelude) user_line = n->line; int s0 = cur; IR *r;
-    if (++walked > WORDS_MAX) too_long("words", WORDS_MAX);
+    if (++walked > WORDS_MAX) too_long(WORDS_MAX, "words");
     switch (n->k) {
     case N_INT: push(tint); r = emit(IR_CONST, s0); r->i = n->i; break;
     case N_FLT: push(tflt); r = emit(IR_CONST, s0); r->i = n->i; break;
@@ -485,7 +492,7 @@ static int size(int t) { t = find(t); if (ty[t].sz >= 0) return ty[t].sz; Ty x =
     default: break; } return ty[t].sz = fits(z); }
 static int end(int s) { s = find(s); if (ty[s].k != S_EXT) return 0; if (ty[s].sz < 0) { int e = end(ty[s].a) + size(ty[s].b); if (e >= LOC) err("the stack here is deeper than %d words", LOC); ty[s].sz = e; } return ty[s].sz; }
 /* Whether a value can lead to memory made while it was made: a list, a ref, a body, or a pile of those. */
-static int holds(int t) { t = find(t); Ty x = ty[t]; switch (x.k) { case T_SEQ: if (ty[find(x.b)].k == ID_FIX) return holds(x.a); return ty[find(x.b)].k == ID_DONE || ty[find(x.b)].k == T_VAR || holds(x.a); case T_FN: case T_REF: return 1; case T_REC: case T_TAG: for (int r = find(x.a); ty[r].k == R_EXT; r = find(ty[r].b)) if (holds(ty[r].a)) return 1; return 0; default: return 0; } }
+static int holds(int t) { step(); t = find(t); Ty x = ty[t]; switch (x.k) { case T_SEQ: if (ty[find(x.b)].k == ID_FIX) return holds(x.a); return ty[find(x.b)].k == ID_DONE || ty[find(x.b)].k == T_VAR || holds(x.a); case T_FN: case T_REF: return 1; case T_REC: case T_TAG: for (int r = find(x.a); ty[r].k == R_EXT; r = find(ty[r].b)) if (holds(ty[r].a)) return 1; return 0; default: return 0; } }
 static int holds_top(int s, int n) { for (s = find(s); n-- > 0 && ty[s].k == S_EXT; s = find(ty[s].a)) if (holds(ty[s].b)) return ty[s].b; return -1; }
 
 /* ---- instances: one per word with an effect and the types it runs at ---- */
@@ -493,11 +500,11 @@ typedef struct { Bind *b; int in[64], out[64], nin, nout, s0, s1, start, frame, 
 static Fn **fns; static int nfns;
 static int *facts(int in, int id) { id = find(id); return ty[id].k == ID_SIG ? &fns[in]->facts[ty[id].a] : &ty[id].sym; }
 static int frozen_p[64], nfrozen, called; /* called: when the word was. A pile built after that was open then */
-static int freeze(int t) { t = find(t); Ty x = ty[t]; if (built(t) && x.def < called) return done; if (own(t)) return x.b ? own_at(t, ty[find(x.b)].k == T_VAR ? done : freeze(x.b)) : t; switch (x.k) { case T_VAR: return tunit; case ID_PILE: case ID_SIG: { int i = 0; while (i < nfrozen && !(x.k == ID_SIG ? ty[frozen_p[i]].k == ID_SIG && ty[frozen_p[i]].a == x.a : frozen_p[i] == t)) i++; if (i == 64) err("more than 64 piles in one effect"); if (i == nfrozen) frozen_p[nfrozen++] = t; int n = mk(ID_SIG, i, 0); ty[n].sym = x.sym & STACK; return n; }
+static int freeze(int t) { step(); t = find(t); Ty x = ty[t]; if (built(t) && x.def < called) return done; if (own(t)) return x.b ? own_at(t, ty[find(x.b)].k == T_VAR ? done : freeze(x.b)) : t; switch (x.k) { case T_VAR: return tunit; case ID_PILE: case ID_SIG: { int i = 0; while (i < nfrozen && !(x.k == ID_SIG ? ty[frozen_p[i]].k == ID_SIG && ty[frozen_p[i]].a == x.a : frozen_p[i] == t)) i++; if (i == 64) err("more than 64 piles in one effect"); if (i == nfrozen) frozen_p[nfrozen++] = t; int n = mk(ID_SIG, i, 0); ty[n].sym = x.sym & STACK; return n; }
     case T_SEQ: { int e = freeze(x.a), id = find(x.b); id = ty[id].k == T_VAR ? done : freeze(id); return seq(e, id); }
     case T_REC: case T_TAG: { Field f[256]; int n = fields(x.a, f), r = rnil; while (n--) { int e = freeze(f[n].t); r = rext(f[n].s, e, r); } return mk(x.k, r, 0); }
     case T_REF: { int e = freeze(x.a), id = find(x.b); id = ty[id].k == T_VAR ? done : freeze(id); return mk(T_REF, e, id); } case T_FN: err("a word with an effect can't take or give a body"); return 0; default: return t; } }
-static int same(int a, int b) { a = find(a); b = find(b); if (a == b) return 1; Ty x = ty[a], y = ty[b]; if (own(a) || own(b)) return own(a) && own(b) && x.def == y.def && same(x.b, y.b); if (x.k != y.k) return 0; switch (x.k) { case T_SEQ: case T_REF: case R_EXT: return (x.k != R_EXT || x.sym == y.sym) && same(x.a, y.a) && same(x.b, y.b); case T_REC: case T_TAG: return same(x.a, y.a); case ID_SIG: case ID_FIX: return x.a == y.a && x.sym == y.sym; default: return 1; } }
+static int same(int a, int b) { step(); a = find(a); b = find(b); if (a == b) return 1; Ty x = ty[a], y = ty[b]; if (own(a) || own(b)) return own(a) && own(b) && x.def == y.def && same(x.b, y.b); if (x.k != y.k) return 0; switch (x.k) { case T_SEQ: case T_REF: case R_EXT: return (x.k != R_EXT || x.sym == y.sym) && same(x.a, y.a) && same(x.b, y.b); case T_REC: case T_TAG: return same(x.a, y.a); case ID_SIG: case ID_FIX: return x.a == y.a && x.sym == y.sym; default: return 1; } }
 static int instance(IR *r) { int in[64], ou[64]; if (r->a > 64 || r->b > 64) err("more than 64 values in one effect"); nfrozen = 0; called = r->t; int s = find(r->s0); for (int i = r->a; i--; s = find(ty[s].a)) in[i] = ty[s].b; s = find(r->s1); for (int i = r->b; i--; s = find(ty[s].a)) ou[i] = ty[s].b;
     for (int i = 0; i < r->a; i++) in[i] = freeze(in[i]); for (int i = 0; i < r->b; i++) ou[i] = freeze(ou[i]); r->nres = nfrozen; r->cs = malloc(sizeof frozen_p); memcpy(r->cs, frozen_p, sizeof frozen_p);
     for (int k = 0; k < nfns; k++) if (fns[k]->b == r->f) { int ok = 1; for (int i = 0; ok && i < r->a; i++) ok = same(in[i], fns[k]->in[i]); for (int i = 0; ok && i < r->b; i++) ok = same(ou[i], fns[k]->out[i]); if (ok) return k; }
@@ -739,7 +746,7 @@ static int out_failed(void) { static int why; if (!why && ferror(stdout)) why = 
    NOTE: write empties the buffer each time, so that it can say whether the text went out. Alternative: empty it at the end.
    Many small writes are then 30 times as fast, but a program that runs for days learns at its end that the disk was full. */
 static const char *write_file(const char *path, I n, const unsigned char *buf, size_t len) { const char *why = NULL, *name = c_path(path, n, &why); if (!name) return why;
-    FILE *std = !strcmp(name, "/dev/stdout") ? stdout : !strcmp(name, "/dev/stderr") ? stderr : NULL; errno = 0; if (std == stderr) fflush(stdout);
+    FILE *std = !strcmp(name, "/dev/stdout") ? stdout : !strcmp(name, "/dev/stderr") ? stderr : NULL; errno = 0; if (std == stderr) { fflush(stdout); out_failed(); }
     if (std == stdout) { errno = 0; fwrite(buf, 1, len, std); fflush(std); errno = out_failed(); return errno ? path_why(name) : NULL; }
     return (std ? fwrite(buf, 1, len, std) == len && !fflush(std) : !write_atomic(name, buf, (int)len)) ? NULL : path_why(name); }
 
