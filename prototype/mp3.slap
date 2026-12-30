@@ -14,8 +14,8 @@
   'fault {'none {} 'layer int 'channels {'byte int 'count int} 'long {}} either 'sound sound}] type
 'granule [{'bits int 'big int 'gain int 'comp int 'block int 'mixed int 'long int 'short int 'tables int 3 slots 'runs int 2 slots
   'sub int 3 slots 'pre int 'coarse int 'quads int 'shared int 'widths int list}] type
-'head [{'v1 int 'channels int 'spots int 'ms int 'ms-bit int 'rate-row int}] type
-268435456 'PCM-MAX let               -- bytes of audio in one list: half of what a stack holds
+'mp3-head [{'v1 int 'channels int 'spots int 'ms int 'ms-bit int 'rate-row int}] type
+268435456 'MP3-MAX let               -- bytes of audio in one list: half of what a stack holds
 1 62 shl 'NEVER let                  -- a sample past the end of any file
 
 (get must nip) 'nth let  (swap flt) 'fgt let  (-1.0 fmul) 'fneg let
@@ -80,23 +80,23 @@ pile (0.5 fsqrt 'half let half fsqrt 'quarter let 1.0 push quarter push half pus
   POW43 y s plus 6 shr nth f 0.2222222222222222 fmul 1.3333333333333333 fplus f fmul 1.0 fplus fmul m fmul) if) 'pow43 let
 
 -- ===== headers =====
-(get nip {'ok (btoi) 'no (drop 0)} case) 'byte-at let                                                        -- [str int] [int]: 0 past the end
-('n let 'i let 'f let 0 0 (dup n lt) ('j let 8 shl f i j plus byte-at bor j inc) while drop) 'number-at let  -- [str int int] [int]: big-endian
-('i let 'f let f i inc byte-at 1 shr 3 band) 'layer-at let                                                   -- [str int] [int]: 1 is layer III
-('i let 'f let f i 3 plus byte-at 192 band 192 eq (1) (2) if) 'channels-at let
-('i let 'f let f i inc byte-at 8 band 0 neq) 'v1-at let
+(get nip {'ok (btoi) 'no (drop 0)} case) 'mp3-byte let                                                        -- [str int] [int]: 0 past the end
+('n let 'i let 'f let 0 0 (dup n lt) ('j let 8 shl f i j plus mp3-byte bor j inc) while drop) 'mp3-number let  -- [str int int] [int]: big-endian
+('i let 'f let f i inc mp3-byte 1 shr 3 band) 'layer-at let                                                   -- [str int] [int]: 1 is layer III
+('i let 'f let f i 3 plus mp3-byte 192 band 192 eq (1) (2) if) 'channels-at let
+('i let 'f let f i inc mp3-byte 8 band 0 neq) 'v1-at let
 ('i let 'f let f i v1-at (1152) (576) if) 'per-at let
-('i let 'f let f i inc byte-at 'b let RATES f i 2 plus byte-at 2 shr 3 band nth b 8 band 0 eq b 16 band 0 eq plus shr) 'rate-at let
+('i let 'f let f i inc mp3-byte 'b let RATES f i 2 plus mp3-byte 2 shr 3 band nth b 8 band 0 eq b 16 band 0 eq plus shr) 'rate-at let
 -- [str int] [int]: whether a valid header starts there
-('i let 'f let f i inc byte-at 'b let f i 2 plus byte-at 'c let
- f i byte-at 255 eq b 240 band 240 eq b 254 band 226 eq bor band b 6 band 0 neq band c 4 shr 15 neq band c 12 band 12 neq band) 'header? let
+('i let 'f let f i inc mp3-byte 'b let f i 2 plus mp3-byte 'c let
+ f i mp3-byte 255 eq b 240 band 240 eq b 254 band 226 eq bor band b 6 band 0 neq band c 4 shr 15 neq band c 12 band 12 neq band) 'header? let
 -- [str a b] [int]: whether a valid header of the stream of the frame at a starts at b
-('b let 'a let 'f let f b header? (f a inc byte-at f b inc byte-at bxor 254 band 0 eq f a 2 plus byte-at 'x let f b 2 plus byte-at 'y let
+('b let 'a let 'f let f b header? (f a inc mp3-byte f b inc mp3-byte bxor 254 band 0 eq f a 2 plus mp3-byte 'x let f b 2 plus mp3-byte 'y let
   x y bxor 12 band 0 eq band x 240 band 0 eq y 240 band 0 eq eq band) (0) if) 'same? let
-('i let 'f let f i 2 plus byte-at 2 band 0 neq (f i layer-at 3 eq (4) (1) if) (0) if) 'padding-at let
+('i let 'f let f i 2 plus mp3-byte 2 band 0 neq (f i layer-at 3 eq (4) (1) if) (0) if) 'padding-at let
 -- [str int int] [int]: a frame's bytes without its padding; the last argument is what a free bitrate gives
 'size-at [str int int] [int] effect
-('free let 'i let 'f let f i inc byte-at 'b let f i 2 plus byte-at 'c let b 1 shr 3 band 'layer let
+('free let 'i let 'f let f i inc mp3-byte 'b let f i 2 plus mp3-byte 'c let b 1 shr 3 band 'layer let
  {(layer 3 eq) (384) (b 14 band 2 eq) (576) (1152)} if
  HALF-RATES b 8 band 0 neq (45) (0) if layer dec 15 mul plus c 4 shr plus nth 2 mul mul 125 mul f i rate-at div
  layer 3 eq (dup 3 band sub) () if 'n let n 0 eq (free) (n) if) 'size-at let
@@ -120,7 +120,7 @@ pile (0.5 fsqrt 'half let half fsqrt 'quarter let 1.0 push quarter push half pus
  'n let 'k let 'free let n -1 eq (0 pad free) (n k free) if) 'free-size let
 -- [str int int] [int int int]: the first frame from p on that the headers after it confirm: how far off, its bytes (0 when
 -- there is none) and the free size
-'find [str int int] [int int int] effect
+'mp3-find [str int int] [int int int] effect
 ('room let 'p let 'f let
  0 0 0 (dup 0 eq) (drop 'free let 'i let
    i room 4 sub ge (i free -1) (
@@ -130,29 +130,29 @@ pile (0.5 fsqrt 'half let half fsqrt 'quarter let 1.0 push quarter push half pus
        n 0 eq (f q room i sub free-size) (n f q padding-at n plus free) if 'free2 let 'all let 'n2 let
        n2 0 neq i all plus room le band (f q room i sub n2 followed) (0) if i 0 eq all room eq band bor
          (i free2 all) (i inc 0 0) if) (i inc free 0) if) if) while
- 'all let 'free let 'i let all -1 eq (room 0 0) (i all free) if) 'find let
+ 'all let 'free let 'i let all -1 eq (room 0 0) (i all free) if) 'mp3-find let
 -- [str end p last free] [i size free again]: the next frame at or after p. A frame right after the last one needs only a header
 -- that fits the last and one that follows it. Anything else starts the decoder again.
-'sync [str int int int int] [int int int int] effect
+'mp3-sync [str int int int int] [int int int int] effect
 ('free let 'last let 'p let 'end let 'f let end p sub 'room let
  room 4 gt last 0 ge band (f last p same?) (0) if
    (f free p whole-at 'n let {(n room eq) (n) (n 4 plus room gt) (0) (f p p n plus same?) (n) (0)} if) (0) if 'n let
  n 0 neq (0 n free 0) (
-   f p room find 'free2 let 'all let 'i let
-   all 0 eq i all plus room gt bor (room 0 0 1) (i all free2 1) if) if) 'sync let
+   f p room mp3-find 'free2 let 'all let 'i let
+   all 0 eq i all plus room gt bor (room 0 0 1) (i all free2 1) if) if) 'mp3-sync let
 
 -- ===== the side information =====
 -- [int list p n] [int]: n bits at bit p, 17 at most. The list holds, for each byte, that byte and the two after it
 ('n let 'p let 'w let w p 3 shr get nip {'ok () 'no (drop 0)} case 24 p 7 band sub n sub shr 1 n shl dec band) 'bits-of let
-('i let 'f let f i 2 plus byte-at 2 shr 3 band f i inc byte-at 'b let b 3 shr 1 band b 4 shr 1 band plus 3 mul plus) 'rate-row-at let
+('i let 'f let f i 2 plus mp3-byte 2 shr 3 band f i inc mp3-byte 'b let b 3 shr 1 band b 4 shr 1 band plus 3 mul plus) 'rate-row-at let
 -- [str int] [{'back 'granules 'length}]: of the frame at p: how far back its main data starts (-1 when the frame is refused),
 -- its granules, a channel at a time, and the bits from the header to the end of the side information
-'side [str int] [{'back int 'granules granule list 'length int}] effect
+'mp3-side [str int] [{'back int 'granules granule list 'length int}] effect
 ('p let 'f let f p v1-at 'v1 let f p channels-at 'channels let f p rate-row-at (dup 0 neq sub) apply 7 min 'row let   -- info also reads the bytes before a first frame, whose rate can be anything
- pile (0 (dup 44 lt) ('j let f p j plus 3 number-at push j inc) while drop) build 'w let
+ pile (0 (dup 44 lt) ('j let f p j plus 3 mp3-number push j inc) while drop) build 'w let
  ('n let 'here let here n plus w here n bits-of) 'take let                                                          -- [at n] [at int]
  channels v1 (2 mul) () if 'count let
- f p inc byte-at 1 band 0 eq (48) (32) if v1 (9 take 'x let count 7 plus take x swap) (8 count plus take count shr 0) if
+ f p inc mp3-byte 1 band 0 eq (48) (32) if v1 (9 take 'x let count 7 plus take x swap) (8 count plus take count shr 0) if
  'shared0 let 'back let 'at0 let
  pile (at0 shared0 0 0 (dup count lt) ('k let 'bad let 'shared let
      channels 1 eq (shared 4 shl) (shared) if 'mine0 let
@@ -169,12 +169,12 @@ pile (0.5 fsqrt 'half let half fsqrt 'quarter let 1.0 push quarter push half pus
       'shared mine 12 shr 15 band 'widths all row wide mul dup wide plus slice} push
      here mine 4 shl bad big 288 gt bor own block 0 eq band bor k inc) while
    drop 'bad let drop 'here let bad here rot) build 'granules let 'stop let 'bad let
- {'back bad (-1) (back) if 'granules granules 'length stop 32 sub}) 'side let
+ {'back bad (-1) (back) if 'granules granules 'length stop 32 sub}) 'mp3-side let
 
 -- ===== scale factors =====
 -- [w limit at granule head channel spots] [at gains spots]: one channel's scale factors, as the gain of each band, and
 -- its 39 intensity positions
-'scales [int list int int granule head int int 39 slots] [int float list int 39 slots] effect
+'scales [int list int int granule mp3-head int int 39 slots] [int float list int 39 slots] effect
 ('spots let 'channel let 'h let 'g let 'here let 'limit let 'w let
  g 'long at 'long let g 'short at 'short let g 'sub at 'lifts let g 'comp at 'comp let
  ('n let 'p let p n plus limit gt (0) (w p n bits-of) if) 'field let
@@ -257,7 +257,7 @@ pile (0.5 fsqrt 'half let half fsqrt 'quarter let 1.0 push quarter push half pus
 ('y let 'x let x y fplus x y fsub) 'mid-side let
 -- [l r spots granule head shift] [{'l 'r} spots]: intensity stereo in the bands above the last one with a value on the
 -- right, and mid/side, when the header sets it, in the others
-'intensity [float list float list int 39 slots granule head int] [{'l float list 'r float list} int 39 slots] effect
+'intensity [float list float list int 39 slots granule mp3-head int] [{'l float list 'r float list} int 39 slots] effect
 ('shift let 'h let 'g let 'spots0 let 'r let 'l let
  g 'widths at 'widths let g 'long at g 'short at plus 'count let g 'short at 0 eq (1) (3) if 'windows let
  -- the highest such band of each window
@@ -400,7 +400,7 @@ pile (0.5 fsqrt 'half let half fsqrt 'quarter let 1.0 push quarter push half pus
 -- ===== a frame =====
 pile (576 (0.0 push) repeat) build 'SILENCE let
 -- [out w limit granules head number at sound] [out at sound]: one granule of both channels, as audio
-'granule-audio [byte pile int list int granule list head int int sound] [byte pile int sound] effect
+'granule-audio [byte pile int list int granule list mp3-head int int sound] [byte pile int sound] effect
 ('s let 'here let 'number let 'h let 'granules let 'limit let 'w let
  h 'channels at 'channels let number channels mul 'base let
  ('start let 'spots let 'channel let granules base channel plus nth 'g let
@@ -420,17 +420,17 @@ pile (576 (0.0 push) repeat) build 'SILENCE let
  at2 {'left {'over over0 'rows rows0 'spots spots0} 'right {'over over1 'rows rows1 'spots spots2} 'held s 'held at}) 'granule-audio let
 -- [str mp3 p size] [mp3 {'ok str 'no {}}]: the frame at p, as whole frames of audio. 'no when it is refused, or when the
 -- reservoir does not reach back to where its main data starts
-'frame [str mp3 int int] [mp3 {'ok str 'no {}} either] effect
+'mp3-frame [str mp3 int int] [mp3 {'ok str 'no {}} either] effect
 ('size let 'p let 'd let 'f let
- f p side 's let s 'back at 'back let s 'length at 'length let s 'granules at 'granules let
+ f p mp3-side 's let s 'back at 'back let s 'length at 'length let s 'granules at 'granules let
  size 4 sub 8 mul 'room let
  0 granules ('bits at plus) each 'total let
  back 0 lt length room gt bor total length plus room back 8 mul plus gt bor (d (drop -1) 'last edit none) (
    d 'sound at 'before let before 'held at 'held let held len nip 'have let have back min 'used let
    pile (have used sub (dup have lt) ('i let held i nth push i inc) while drop
      f p 4 plus length 8 div plus p size plus slice (push) each) build 'main let main len nip 'main-len let
-   pile (0 (dup main-len lt) ('i let main i 3 number-at push i inc) while drop) build 'w let
-   f p v1-at 'v1 let f p 3 plus byte-at 'mode let
+   pile (0 (dup main-len lt) ('i let main i 3 mp3-number push i inc) while drop) build 'w let
+   f p v1-at 'v1 let f p 3 plus mp3-byte 'mode let
    {'v1 v1 'channels f p channels-at 'spots mode 16 band 0 neq 'ms mode 224 band 96 eq 'ms-bit mode 32 band 0 neq 'rate-row f p rate-row-at} 'h let
    have back ge 'whole let
    pile (0 before 0 (dup whole (v1 (2) (1) if) (0) if lt) ('number let 's0 let 'bit let
@@ -438,33 +438,33 @@ pile (576 (0.0 push) repeat) build 'SILENCE let
    -- the next frame's reservoir: what the last granule left unread, 511 bytes at most
    here 7 plus 8 div main-len 511 sub max 'from let
    {'left after 'left at 'right after 'right at 'held 511 slots from (dup main-len lt) ('i let main i nth push i inc) while drop} 'kept let
-   d (drop kept) 'sound edit (drop p) 'last edit whole (audio ok) (none) if) if) 'frame let
+   d (drop kept) 'sound edit (drop p) 'last edit whole (audio ok) (none) if) if) 'mp3-frame let
 
 -- ===== opening a file =====
 -- [str mp3 int int] [mp3 int]: whether the first frame, which the last int says ends so many bytes on, is an Info frame:
 -- a tag names the frames, and the encoder's delay and padding. A tag that is cut short is none, but its frame count stays
-'info [str mp3 int int] [mp3 int] effect
+'mp3-info [str mp3 int int] [mp3 int] effect
 ('size let 'p let 'd let 'f let
- f p side 'length at 8 div 4 plus 'id-at let
- ('i let f p i plus byte-at) 'u8 let
+ f p mp3-side 'length at 8 div 4 plus 'id-at let
+ ('i let f p i plus mp3-byte) 'u8 let
  ('n let 'i let i 0 ge i n plus size le band (i n plus) (-1) if) 'skip let                                    -- [i n] [i]: past a field, or -1 when the frame does not hold it
  id-at 8 plus size gt (d 0) (
    f p id-at plus dup 4 plus slice
    'id let id "Xing" eq id "Info" eq bor not (d 0) (
      id-at 7 plus u8 'has let
      id-at 8 plus has 1 band (4 skip) () if 'a let
-     has 1 band 0 neq a 0 ge band (f p a plus 4 sub 4 number-at) (-1) if 'frames let
+     has 1 band 0 neq a 0 ge band (f p a plus 4 sub 4 mp3-number) (-1) if 'frames let
      a has 2 band (4 skip) () if has 4 band (100 skip) () if has 8 band (4 skip) () if 'b let
      d (drop frames) 'frames edit 'd2 let
      {(b 1 skip 0 lt) (d2 0) (b u8 0 eq) (d2 1) (b 36 plus size gt) (d2 0)
       (b 21 plus u8 'x let b 22 plus u8 'y let b 23 plus u8 'z let
-       d2 (drop x 4 shl y 4 shr bor 529 plus) 'delay edit (drop y 15 band 8 shl z bor 529 sub 0 max) 'pad edit 1)} if) if) if) 'info let
+       d2 (drop x 4 shl y 4 shr bor 529 plus) 'delay edit (drop y 15 band 8 shl z bor 529 sub 0 max) 'pad edit 1)} if) if) if) 'mp3-info let
 
 {'over 288 slots 288 (0.0 push) repeat 'rows 480 slots 480 (0.0 push) repeat 'spots 39 slots 39 (0 push) repeat} 'QUIET let
 {'left QUIET 'right QUIET 'held 511 slots} 'NEW-SOUND let
 -- why a file has no frames, and why it holds no audio
 ('d let "mp3: not an MP3 stream: no header repeats at its frame length in the " d 'end at d 'start at sub 0 max int-str cat " bytes from byte " cat d 'start at int-str cat) 'no-frames let
-('i let 'f let "mp3: layer " 4 f i inc byte-at 1 shr 3 band sub int-str cat " frame at byte " cat i int-str cat "; mp3-decode reads layer 3" cat) 'wrong-layer let
+('i let 'f let "mp3: layer " 4 f i inc mp3-byte 1 shr 3 band sub int-str cat " frame at byte " cat i int-str cat "; mp3-decode reads layer 3" cat) 'wrong-layer let
 ('d let d 'frames at 'n let
  n 0 lt ("mp3: holds no audio: expected more than " d 'delay at int-str cat " samples per channel (the delay that is cut) in the frames that decode, received " cat d 'at at int-str cat) (
  "mp3: holds no audio: expected at least 1 sample after the delay and padding are cut, received 0 of " n d 'per at mul int-str cat " samples per channel (delay " cat
@@ -477,16 +477,16 @@ pile (576 (0.0 push) repeat) build 'SILENCE let
  -- footer, and bit 31 of its flags says that a header of 32 bytes comes before them
  size 128 gt (size 128 sub "TAG" at?) (0) if (size 128 sub) (size) if 'e let
  e 32 gt (e 32 sub "APETAGEX" at?) (0) if (
-   0 [17 18 19 20] ('i let 8 shl f e i sub byte-at bor) each f e 9 sub byte-at 128 band (32) (0) if plus 'ape let
+   0 [17 18 19 20] ('i let 8 shl f e i sub mp3-byte bor) each f e 9 sub mp3-byte 128 band (32) (0) if plus 'ape let
    ape e lt (e ape sub) (e) if) (e) if 'end let
- 0 "ID3" at? (0 [6 7 8 9] ('i let 7 shl f i byte-at 127 band bor) each f 5 byte-at 16 band (10) (0) if plus 10 plus) (0) if 'start let
- {} 'none tag 'fine let f end start -1 0 sync drop 'free let 'n let 'i let start i plus 'p let
+ 0 "ID3" at? (0 [6 7 8 9] ('i let 7 shl f i mp3-byte 127 band bor) each f 5 mp3-byte 16 band (10) (0) if plus 10 plus) (0) if 'start let
+ {} 'none tag 'fine let f end start -1 0 mp3-sync drop 'free let 'n let 'i let start i plus 'p let
  {'rate 0 'channels 0 'per 0 'delay 0 'pad 0 'frames -1 'start start 'end end 'next start 'last -1 'free 0
   'played 0 'at 0 'from 0 'fault fine 'sound NEW-SOUND} 'new let
  {(size 10 lt) ("mp3: not an MP3 stream: " size int-str cat " bytes; the ID3 check alone reads 10" cat 'no tag)
   (n 0 eq) (new no-frames 'no tag)
   (f p layer-at 1 neq) (f p wrong-layer 'no tag)
-  (f new (drop f p channels-at) 'channels edit (drop f p rate-at) 'rate edit (drop f p per-at) 'per edit start i n plus info
+  (f new (drop f p channels-at) 'channels edit (drop f p rate-at) 'rate edit (drop f p per-at) 'per edit start i n plus mp3-info
    (p n plus 'from2 let (drop from2) 'next edit (drop free) 'free edit (drop 1) 'played edit) () if
    (dup) 'next edit swap 'first let (drop first) 'start edit ok)} if) 'mp3-open let
 
@@ -502,19 +502,19 @@ pile (576 (0.0 push) repeat) build 'SILENCE let
 'one-frame [byte pile str mp3 int int] [byte pile mp3 int] effect
 ('upto let 'want let 'd let 'f let
  d 'next at 'p let
- f d 'end at p d 'last at d 'free at sync 'again let 'free let 'n let 'i let p i plus 'q let
+ f d 'end at p d 'last at d 'free at mp3-sync 'again let 'free let 'n let 'i let p i plus 'q let
  d again ((drop -1) 'last edit (drop NEW-SOUND) 'sound edit) () if (drop free) 'free edit 'd1 let
  {(n 0 eq) (d1 (drop d1 'end at) 'next edit 0)
   (f q layer-at 1 neq) (d1 (drop q 'layer tag) 'fault edit 0)
-  (f d1 (drop q n plus) 'next edit q n frame 'audio let 'd2 let f q channels-at 'count let
+  (f d1 (drop q n plus) 'next edit q n mp3-frame 'audio let 'd2 let f q channels-at 'count let
    audio {'ok (1) 'no (drop "" 0)} case 'good let 'pcm let
    {(good not) (d2 1)
     (d2 'played at 0 neq d2 'channels at count neq band) (d2 (drop {'byte q 'count count} 'channels tag) 'fault edit 0)
     (d2 'played at 0 neq) (d2 pcm give 1)
-    (f d2 (drop 1) 'played edit (drop count) 'channels edit (drop f q rate-at) 'rate edit (drop f q per-at) 'per edit p i n plus info
+    (f d2 (drop 1) 'played edit (drop count) 'channels edit (drop f q rate-at) 'rate edit (drop f q per-at) 'per edit p i n plus mp3-info
      ((drop -1) 'last edit) (pcm give) if 1)} if)} if 'go let 'd3 let
  len 'held let
- held PCM-MAX gt (d3 (drop {} 'long tag) 'fault edit 0)
+ held MP3-MAX gt (d3 (drop {} 'long tag) 'fault edit 0)
    (d3 go held want lt band upto 0 lt d3 'at at upto lt bor band) if) 'one-frame let
 'read-on [str mp3 int int] [mp3 str] effect
 ('upto let 'want let 'd let 'f let pile (d 1 (dup 0 neq) (drop f swap want upto one-frame) while drop swap) build) 'read-on let
@@ -528,7 +528,7 @@ pile (576 (0.0 push) repeat) build 'SILENCE let
   'layer ('p let f p wrong-layer 'no tag)
   'channels ('c let c 'count at 'n let "mp3: the frame at byte " c 'byte at int-str cat " has " cat n int-str cat " channel" cat n 1 neq ("s") ("") if cat
     "; the first frame has " cat d 'channels at int-str cat " and a stream keeps its channel count" cat 'no tag)
-  'long (drop "mp3: decodes to more than " PCM-MAX int-str cat " bytes of audio, the most in one list" cat 'no tag)} case) 'verdict let
+  'long (drop "mp3: decodes to more than " MP3-MAX int-str cat " bytes of audio, the most in one list" cat 'no tag)} case) 'verdict let
 
 'mp3-next [str mp3] [mp3 {'ok str 'no str} either] effect
 ('d let 'f let f d 8192 4 mul -1 read-on 'pcm let 'd2 let d2 f d2 pcm verdict) 'mp3-next let
@@ -544,7 +544,7 @@ pile (576 (0.0 push) repeat) build 'SILENCE let
 ('to let 'd let 'f let d 'delay at to 0 max 1 60 shl min plus 'sample let d 'per at 'per let sample per div 'target let
  -- walks the headers up to the target: 3 numbers a frame, and the last frame that starts the decoder again
  pile (d 'start at -1 0 0 0 1 (dup 0 neq) (drop 'again let 'k let 'free let 'last let 'p let
-     f d 'end at p last free sync 'fresh let 'free2 let 'n let 'i let p i plus 'q let
+     f d 'end at p last free mp3-sync 'fresh let 'free2 let 'n let 'i let p i plus 'q let
      n 0 eq (1) (f q layer-at 1 neq) if (p last free k again 0)
        (q push n push free2 push q n plus q free2 k inc fresh (k) (again) if k target lt) if) while
    drop 'again let 'k let drop drop drop k again rot) build 'frames let 'again let 'count let
@@ -553,7 +553,7 @@ pile (576 (0.0 push) repeat) build 'SILENCE let
    again target 2 sub max 'from let
    ('k let frames k 3 mul nth) 'byte-of let ('k let frames k 3 mul inc nth) 'size-of let
    -- the reservoir: the main data of the frames before it, 511 bytes at most
-   ('k let f k byte-of side 'length at 8 div 4 plus k size-of min) 'main-at let
+   ('k let f k byte-of mp3-side 'length at 8 div 4 plus k size-of min) 'main-at let
    from dec 0 (over again ge over 511 lt band) ('turn let 'k let k dec turn k size-of plus k main-at sub) while drop inc 'k0 let
    pile (k0 (dup from lt) ('k let f k byte-of k main-at plus k byte-of k size-of plus slice (push) each k inc) while drop) build 'main let
    {'left QUIET 'right QUIET 'held 511 slots main main len nip 511 sub 0 max main len nip slice (push) each} 'before let

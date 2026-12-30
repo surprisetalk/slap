@@ -1031,18 +1031,18 @@ A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a con
 - A decoder's state is a plain record of numbers, and the file goes beside it: `file decoder flac-next`. With the file in the record, a player's loop would carry a list from turn to turn, so it could release nothing and would keep all the audio that it has played. `--show` names such a loop.
 - `flac-open` pads and copies nothing: a read past the end of the file gives 0.
 - A prediction reads the samples before it from the pile that it adds to: `len ... j get must`. The old one kept its output on the stack too, but with 32 zeros in front, and wrote out the sum over the taps by hand for speed. Here a loop over the taps is fast enough.
-- `frame` pushes its audio on the chunk's pile, and all that it made on the way is released at its end. So a decoder holds the file, the chunk and one frame.
+- `flac-frame` pushes its audio on the chunk's pile, and all that it made on the way is released at its end. So a decoder holds the file, the chunk and one frame.
 - `flac-decode` gives at most 256 MiB, half of what one stack holds. A loop over `flac-next` has no such limit.
 
 `prototype/mp3.slap` ports the MP3 decoder, and `mp3-run.slap` runs it as `flac-run.slap` does the other: `/tmp/pile song.mp3`. A damaged file gives the same bytes or the same refusal as before. What it shows about the design:
 
 - A frame needs numbers from the frame before it: the overlap, the filter's rows and the bit reservoir. They lie in slots inside the decoder's record, `{'over float 288 slots 'rows float 480 slots 'spots int 39 slots}`. So a player's loop carries no list, and its memory stays flat.
-- Each stage of a granule takes a list and builds the next one. Only the slots are written in place, once a frame.
+- Each stage of a granule takes a list and builds the next one, and a frame's slots are built anew from the last. Only `antialias` writes in place, in the pile that it has just made.
 - The reason that a stream ends early is a tag with its numbers, `'fault`, and the text is made when `mp3-decode` or `mp3-next` gives it. A text in the state would be a list in the state.
 - It needs no `fpow`: `fsqrt` gives the powers of two by quarter steps, and Newton's steps give `x^(4/3)`.
 - `mp3-decode` gives at most 256 MiB, as `flac-decode` does. The old one gave up to 1 GiB.
 
-`prototype/wav.slap` ports the WAV decoder, and `wav-run.slap` runs it. A sample's width and format are known before the first frame, so `each-frame` takes the body that reads one sample, and each of the four kinds gets a loop of its own with no test inside.
+`prototype/wav.slap` ports the WAV decoder, and `wav-run.slap` runs it. A program can hold all three decoders and `http.slap`: `NOTE:` where two libraries used one name, it starts with the library's own, as `flac-byte` does. Alternative: a prefix on each name. It costs every line of a library, for clashes that a test finds. A sample's width and format are known before the first frame, so `each-frame` takes the body that reads one sample, and each of the four kinds gets a loop of its own with no test inside.
 
 `prototype/uxn.slap` ports the machine of `examples/uxn.slap`. With `uxn-run.slap` after it, `/tmp/pile game.rom 60` prints the same palette and pixels, and with `uxn-sdl.slap` it runs in a window. Its machine is one record, `{'mem byte pile 'px byte pile 'pc int ...}`. What it shows about the design:
 

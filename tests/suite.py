@@ -181,6 +181,24 @@ PCM = {
         882000,
         "8746e71268b0bf7fe300c73100cb5f487973a3967e3c79217bb9ce06f0ad192d",
     ),
+    # streams written bit by bit, for what LAME never makes: mixed blocks at each rate, MPEG-2 intensity stereo with
+    # its marks for no position, and a reservoir of 511 bytes. The hashes are examples/lib/mp3.slap's own, not a C decoder's
+    "tests/audio/rare/1.mp3": (
+        4608,
+        "13862629948387a0edefc1310dfb85844082790ca6b566ec940d242ce1367564",
+    ),
+    "tests/audio/rare/2.mp3": (
+        9216,
+        "ba6015c9717defd6f6c2eef8ac6a674dd1f7e7dab5ec4ce93b1200a24640767f",
+    ),
+    "tests/audio/rare/3.mp3": (
+        18432,
+        "78b33037ba77d807d3e3a3fc84ed1c2f58e2f62ab6c749e655be28b3421c989e",
+    ),
+    "tests/audio/rare/4.mp3": (
+        16128,
+        "331fec6deab47a37a33b9c84879413604dbeede1d06d3dc8232f3477108e0579",
+    ),
     "tests/audio/tone.wav": (
         17640,
         "42ffdc88e7887b17c7b135d3c547d7572edc054670ea634e7c7966917e65d7a5",

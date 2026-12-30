@@ -5,10 +5,10 @@
 --   wav-seek   [str wav int] [wav]                 the next chunk starts at that sample frame, or at the end past it
 --   wav-decode [str] [{'ok {'pcm str 'rate int} 'no str}]
 'wav [{'rate int 'start int 'width int 'format int 'channels int 'frames int 'at int}] type  -- 'start: where the data starts. 'width: the bytes of a sample. 'format: 1 for PCM, 3 for float
-268435456 'PCM-MAX let               -- bytes of audio in one list: half of what a stack holds
+268435456 'WAV-MAX let               -- bytes of audio in one list: half of what a stack holds
 
 -- [str int int] [int]: so many bytes at a place, little-endian. The caller checked that they are there
-('n let 'i let 'f let 0 n (dup 0 gt) (dec 'j let 8 shl f i j plus get must nip btoi bor j) while drop) 'number-at let
+('n let 'i let 'f let 0 n (dup 0 gt) (dec 'j let 8 shl f i j plus get must nip btoi bor j) while drop) 'wav-number let
 -- [int int int] [int]: a float's bits as a 16-bit sample, in integers: x times 32768 is the mantissa shifted by the exponent.
 -- cut and bias are the mantissa's bits and the exponent's bias, 23 and 127 or 52 and 1023
 ('bias let 'cut let 'x let
@@ -20,7 +20,7 @@
 
 'wav-open [str] [{'ok wav 'no str} either] effect
 ('file let file len nip 'end let
- ('i let file i i 4 plus slice) 'id-at let  (file rot rot number-at) 'number let
+ ('i let file i i 4 plus slice) 'id-at let  (file rot rot wav-number) 'number let
  (int-str cat) '& let
  end 12 lt ("wav: " end & " bytes; the RIFF header alone holds 12" cat 'no tag) (
  0 id-at 'riff let 8 id-at 'wave let
@@ -63,7 +63,7 @@
       ("wav: " bits & "-bit " cat format 1 eq ("PCM; wav-decode reads 8, 16, 24 or 32 bits") ("float; wav-decode reads 32 or 64 bits") if cat 'no tag)
     (data-size end data sub min step div 'frames let
      {(frames 0 eq) ("wav: holds no audio" 'no tag)
-      (frames 4 mul PCM-MAX gt) ("wav: decodes to " frames 4 mul & " bytes of audio; a list holds " cat PCM-MAX & 'no tag)
+      (frames 4 mul WAV-MAX gt) ("wav: decodes to " frames 4 mul & " bytes of audio; a list holds " cat WAV-MAX & 'no tag)
       ({'rate rate 'start data 'width width 'format format 'channels channels 'frames frames 'at 0} 'ok tag)} if)} if) if)} if) if) if) 'wav-open let
 
 -- [str wav int] [wav str]: the next so many sample frames, or fewer
@@ -79,8 +79,8 @@
  pile (
    {(width 1 eq) (('i let 0 itob push file i get must nip btoi 128 bxor itob push) each-frame)
     (d 'format at 1 eq) (width 2 sub 'skip let (skip plus 'i let i byte i inc byte) each-frame)       -- wider PCM keeps its top 16 bits
-    (width 4 eq) ((file swap 4 number-at 23 127 float-sample low-high) each-frame)
-    ((file swap 8 number-at 52 1023 float-sample low-high) each-frame)} if) build) 'wav-take let
+    (width 4 eq) ((file swap 4 wav-number 23 127 float-sample low-high) each-frame)
+    ((file swap 8 wav-number 52 1023 float-sample low-high) each-frame)} if) build) 'wav-take let
 -- NOTE: Decode 8192 frames a chunk. Alternative: the whole file at once. The first sound then waits for all of it, where a chunk is 186 ms at 44.1 kHz.
 (8192 wav-take ok) 'wav-next let
 ('to let 'd let drop d (drop to 0 max d 'frames at min) 'at edit) 'wav-seek let

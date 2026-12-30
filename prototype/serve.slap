@@ -10,13 +10,13 @@ args 1 get nip {'ok () 'no (drop ".")} case 'ROOT let
 ('c let {(c 57 le) (c 48 sub) (c 90 le) (c 55 sub) (c 87 sub)} if) 'hex-value let
 ('c let c 48 ge c 57 le band c 65 ge c 70 le band bor c 97 ge c 102 le band bor) 'hex? let
 -- [str] [str]: percent-decoding. A malformed '%' stays as it is, so a bad escape can't join two parts of a path
-('s let pile (0 (dup s len nip lt) ('i let s i byte-at 'c let
-   c 37 eq i 2 plus s len nip lt band (s i inc byte-at hex? s i 2 plus byte-at hex? band) (0) if
-     (s i inc byte-at hex-value 16 mul s i 2 plus byte-at hex-value plus itob push i 3 plus) (c itob push i inc) if) while drop) build) 'url-decode let
+('s let pile (0 (dup s len nip lt) ('i let s i http-byte 'c let
+   c 37 eq i 2 plus s len nip lt band (s i inc http-byte hex? s i 2 plus http-byte hex? band) (0) if
+     (s i inc http-byte hex-value 16 mul s i 2 plus http-byte hex-value plus itob push i 3 plus) (c itob push i inc) if) while drop) build) 'url-decode let
 -- The whole rule for a safe path. It runs after percent-decoding, so %2e%2e and .. are the same text by then. It names the
 -- bytes that are allowed, not those that are not, so a NUL, a backslash or a newline is out from the start
 ('c let c 65 ge c 90 le band c 97 ge c 122 le band bor c 45 ge c 57 le band bor c 95 eq bor) 'path-byte? let                -- 45 to 57 is - . / and the digits
-('p let p len nip 512 le p len nip 0 gt (p 0 byte-at 47 eq) (0) if band p (path-byte? not) count 0 eq band p ".." find 0 lt band) 'safe-path let
+('p let p len nip 512 le p len nip 0 gt (p 0 http-byte 47 eq) (0) if band p (path-byte? not) count-bytes 0 eq band p ".." find 0 lt band) 'safe-path let
 ('name let name lower 'low let
  ('end let low len nip end len nip lt (0) (low low len nip end len nip sub low len nip slice end eq) if) 'is let
  {(".html" is ".htm" is bor) ("text/html; charset=utf-8") (".css" is) ("text/css; charset=utf-8") (".js" is) ("text/javascript; charset=utf-8")
@@ -43,7 +43,7 @@ args 1 get nip {'ok () 'no (drop ".")} case 'ROOT let
 -- slashes would name another host. A name that safe-path refuses gets no link, since a GET of it is a 403
 'listing [str] [reply] effect
 ('path let 0 (dup 2 plus path len nip le (dup path swap dup 2 plus slice "//" eq) (0) if) (inc) while 'cut let path cut path len nip slice 'one let
- one one len nip dec byte-at 47 eq (one) (one "/" cat) if 'base let
+ one one len nip dec http-byte 47 eq (one) (one "/" cat) if 'base let
  ROOT base cat ls {
    'no (ROOT base cat base unread)
    'ok ('names let 200

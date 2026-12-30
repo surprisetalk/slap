@@ -752,6 +752,12 @@ def table(_):
                 "1 (dup 5 lt) (inc) while ", "{(1 0 eq) (none) (3 'ok tag)} if "):
         r = subprocess.run([BINS[0]], input="[" + row * 40000 + "] list len print drop", capture_output=True, text=True, timeout=5)
         if (r.returncode, r.stdout) != (0, "40000\n"): return f"a list of 40,000 times {row}: {r.stderr[-300:]!r}"
+# no name of one library is a name inside another, so a program can hold them all
+def together(_):
+    libs = [open(f"{HERE}/{n}.slap").read() for n in ("wav", "flac", "mp3", "http")]
+    for order in (libs, libs[::-1]):
+        r = subprocess.run([BINS[0]], input="\n".join(order) + "\n1 print", capture_output=True, text=True, timeout=60)
+        if r.stdout != "1\n": return f"the libraries in one program: {r.stderr[-300:]!r}"
 # a player reads chunk after chunk: each turn must let go of its own, 32 KiB of pcm a time here, and what the decoder made on the way
 def plays(_):
     for lib, turns, size, most in (("wav", 200, 17640, 200000), ("flac", 200, 17640, 200000), ("mp3", 20, 23040, 200000)):
@@ -778,7 +784,7 @@ def main():
         if builds[i].wait(): sys.exit("prototype: pile.c does not compile")
     with ThreadPoolExecutor(8) as ex:
         # the plain build is ready first, and the slowest cases need only that one
-        build(0); server = ex.map(served, [("run_kv", 2, "kv-server", "kv-client"), ("run_serve", 1, "http", "serve", "fetch")]); once = ex.map(lambda f: f(0), [closed, options, decodes, plays, table]); plain = ex.map(lua, [c for c in luas if c[3] == BINS[0]]); build(1); build(-1)
+        build(0); server = ex.map(served, [("run_kv", 2, "kv-server", "kv-client"), ("run_serve", 1, "http", "serve", "fetch")]); once = ex.map(lambda f: f(0), [closed, options, decodes, plays, table, together]); plain = ex.map(lua, [c for c in luas if c[3] == BINS[0]]); build(1); build(-1)
         bad = [b for m in [server, once, plain, ex.map(lua, [c for c in luas if c[3] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):

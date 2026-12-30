@@ -3,7 +3,7 @@
 (mp3-decode must 'pcm at) 'pcm-of let
 ('n let 'f let f 0 n f len nip min slice) 'first let  ('n let 'f let f n f len nip slice) 'after let
 ('i let 'v let copy v itob i set must drop () build) 'put let                         -- [str int int] [str]: a copy with another byte at a place
-('i let 'f let f i byte-at) 'nth-byte let
+('i let 'f let f i mp3-byte) 'nth-byte let
 ((itob) map) 'bytes let  ('f let pile (f apply) build) 'made let  ('n let pile (n (0 itob push) repeat) build) 'zeros let
 ('text let pile (text (btoi 'c let c 32 gt (c itob push) () if) each) build 2 0 hex bytes) 'bytes-of let                       -- [str] [str]: hex text, on as many lines as it takes
 (0 swap (btoi swap 31 mul plus 4294967295 band) each) 'print-of let                    -- [str] [int]: h = h * 31 + byte, modulo 2^32
