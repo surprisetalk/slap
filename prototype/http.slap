@@ -50,6 +50,8 @@
 ('r let r 'status at 200 lt r 'status at 299 gt bor (r 'ok tag) (r framed) if) 'framed-if-good let
 
 -- ===== fetching =====
+-- [str] [str]: a host as Host names it: an IPv6 address stands in brackets, since a colon ends the name there
+('name let name ":" has ("[" name cat "]" cat) (name) if) 'in-brackets let
 ('text let "https-get: " text cat 'no tag) 'refuse let
 -- [str int str] [{'ok fetched 'no str}]: a GET over tls-connect, as HTTP/1.0 with Connection: close, so the server sends no
 -- chunked body and closes when it is done. One that closes without close_notify may have cut the body
@@ -58,7 +60,7 @@
  host path cat ('c let c 13 eq c 10 eq bor) count-bytes 0 gt ("the host or the path contains CR or LF" refuse) (
  host port tls-connect {
   'no ('no tag)
-  'ok ("GET " path cat " HTTP/1.0\r\nHost: " cat host cat port 443 eq ("") (":" port int-str cat) if cat "\r\nUser-Agent: slap\r\nConnection: close\r\n\r\n" cat tcp-send {
+  'ok ("GET " path cat " HTTP/1.0\r\nHost: " cat host in-brackets cat port 443 eq ("") (":" port int-str cat) if cat "\r\nUser-Agent: slap\r\nConnection: close\r\n\r\n" cat tcp-send {
     'no ('why let tcp-close why refuse)
     'ok (drop
       -- [socket pile size end]: end is 1 to read on, 0 for a clean end, 2 for one without close_notify, and -1 for a failure,

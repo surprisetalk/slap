@@ -38,7 +38,7 @@ FLAGS ("-i" eq) filter FLAGS ("-I" eq) filter cat FLAGS ("-s" eq) filter cat len
 -- Host carries the port so a server on anything but 80 still sees the origin it
 -- was reached on. HTTP/1.0, so the server sends no chunked body; Connection:
 -- close, so a server that keeps 1.0 connections alive still hangs up.
-"GET " PATH cat " HTTP/1.0" cat crlf cat "Host: " cat HOST cat ":" cat PORT-S cat crlf cat
+"GET " PATH cat " HTTP/1.0" cat crlf cat "Host: " cat HOST hg-in-brackets cat ":" cat PORT-S cat crlf cat
   "Connection: close" cat crlf cat crlf cat 'REQ let
 
 HOST PORT TLS (tls-connect) (tcp-connect) if must

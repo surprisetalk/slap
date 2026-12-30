@@ -36,6 +36,10 @@ with tempfile.TemporaryDirectory() as d:
     with open(os.path.join(root, "sub", "n.txt"), "w") as f:
         f.write("nested\n")
     open(os.path.join(root, "a b"), "w").close()
+    open(os.path.join(root, 'x<b>&"y'), "w").close()
+    BIG = 256 << 20
+    with open(os.path.join(root, "big.bin"), "wb") as f:
+        f.truncate(BIG)
     # NULs and high bytes: the body must survive read -> tcp-send -> tcp-recv
     BINARY = bytes(range(256))
     with open(os.path.join(root, "b.bin"), "wb") as f:
@@ -82,6 +86,18 @@ with tempfile.TemporaryDirectory() as d:
         check("binary-body", r.split(b"\r\n\r\n", 1)[1] == BINARY, "all 256 bytes")
         check("binary-type", b"application/octet-stream" in r)
 
+        # a large file: its bytes are counted, not kept
+        c = socket.create_connection(("127.0.0.1", port), timeout=10)
+        c.sendall(b"GET /big.bin HTTP/1.0\r\n\r\n")
+        head, room, got = b"", bytearray(1 << 20), 0
+        while b"\r\n\r\n" not in head and (part := c.recv(4096)):
+            head += part
+        head, _, body = head.partition(b"\r\n\r\n")
+        while k := c.recv_into(room):
+            got += k
+        c.close()
+        check("big-file", f"Content-Length: {BIG}".encode() in head and len(body) + got == BIG, f"{head!r} and {len(body) + got} bytes")
+
         # ---- directory listing ----
         r = get(b"/")
         check("index-200", r.startswith(b"HTTP/1.0 200 OK"), repr(r[:40]))
@@ -93,6 +109,7 @@ with tempfile.TemporaryDirectory() as d:
             )
         # a name that serve refuses to fetch is listed without a link
         check("index-refused-name", b"<li>a b</li>" in r, repr(r[-260:]))
+        check("index-escapes", b"<li>x&lt;b&gt;&amp;&quot;y</li>" in r, repr(r[-260:]))
         # absolute hrefs: a listing reached without a trailing slash still links
         # correctly, which a relative href would get wrong
         r = get(b"/sub")
@@ -260,6 +277,17 @@ with tempfile.TemporaryDirectory() as d:
         took = time.monotonic() - t0
         check("fetch-closes", r.returncode == 0 and r.stdout == b"ok" and took < 5,
               f"fetch must send Connection: close; it took {took:.1f} s")
+        # an IPv6 address stands in brackets in Host, since a colon ends the name there
+        six = socket.socket(socket.AF_INET6); six.bind(("::1", 0)); six.listen(1); asked = []
+        def ask_six():
+            c, _ = six.accept()
+            asked.append(c.recv(65536))
+            c.sendall(b"HTTP/1.0 200 OK\r\n\r\nok")
+            c.close()
+        threading.Thread(target=ask_six, daemon=True).start()
+        r = subprocess.run([harness.BIN, "::1", str(six.getsockname()[1]), "/"], input=FETCH_SRC.encode(), capture_output=True, timeout=20)
+        check("fetch-ipv6-host", r.stdout == b"ok" and f"\r\nHost: [::1]:{six.getsockname()[1]}\r\n".encode() in asked[0], repr((r, asked)))
+        six.close()
         # a body shorter than its Content-Length is an error whatever the status, not a short page
         for status in [b"200 OK", b"404 Not Found"]:
             cut = socket.socket(); cut.bind(("127.0.0.1", 0)); cut.listen(1)
@@ -319,7 +347,7 @@ with tempfile.TemporaryDirectory() as d:
             r = tls(f"\"localhost\" {tls_port} tls-connect " + probe, ca=False)
             check("tls-untrusted", b"certificate verify failed: unable to get local issuer certificate" in r.stdout, repr(r.stdout + r.stderr))
             r = tls(f"\"localhost\" {tls_port} tls-connect must \"abc\\n\" tcp-send must drop 100 tcp-recv must print tcp-close", ca=True)
-            check("tls-roundtrip", r.returncode == 0 and r.stdout == (b"[99 98 97 10]\n" if QUOTE else b"cba\n\n"), repr(r.stdout + r.stderr))
+            check("tls-roundtrip", r.returncode == 0 and r.stdout == b"[99 98 97 10]\n", repr(r.stdout + r.stderr))
             r = tls(f"\"127.0.0.1\" {tls_port} tls-connect " + probe, ca=True)
             check("tls-ip", r.stdout == f"{QUOTE}connected{QUOTE}\n".encode(), repr(r.stdout + r.stderr))
             # both reach the same server, whose certificate the CA vouches for, but under names that it does not hold:
@@ -327,11 +355,23 @@ with tempfile.TemporaryDirectory() as d:
             for host, why in (("127.1", b"hostname mismatch"), ("0.0.0.0", b"IP address mismatch")):
                 r = tls(f"\"{host}\" {tls_port} tls-connect " + probe, ca=True)
                 check(f"tls-other-name-{host}", b"certificate verify failed: " + why in r.stdout, repr(r.stdout + r.stderr))
+            # a TLS session, a plain connection and a refused certificate take turns on the same few descriptors: a close
+            # that keeps the old session would talk TLS to the plain server, and a failure that keeps its descriptor runs out
+            code = ("[13 10] 'CRLF let " if QUOTE else '"\\r\\n" \'CRLF let ') + f"""0 (dup 40 lt) ('i let
+              "localhost" {tls_port} tls-connect must "ab\\n" tcp-send must drop 9 tcp-recv must "ba\\n" eq assert tcp-close
+              "127.0.0.1" {port} tcp-connect must "GET /a.txt HTTP/1.0" CRLF CRLF cat cat tcp-send must drop 8 tcp-recv must "HTTP/1.0" eq assert tcp-close
+              "127.1" {tls_port} tls-connect {{'ok (tcp-close 0) 'no (drop 1)}} case assert
+              i 1 plus) while print"""
+            r = subprocess.run(["sh", "-c", 'ulimit -n 16; exec "$0"', os.path.abspath(harness.BIN)], input=code.encode(), capture_output=True, timeout=20, cwd=d,
+                               env=dict(os.environ, SSL_CERT_FILE=os.path.join(d, "ca.pem")))
+            check("tls-reused-descriptors", r.stdout == b"40\n", repr(r.stdout + r.stderr))
         finally:
             srv.kill(); srv.wait()
         # https-get against a local TLS server that answers by path. Python's SSLSocket.close sends no
         # close_notify; unwrap sends it first. 'whole says whether close_notify or Content-Length vouched.
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.load_cert_chain(os.path.join(d, "s.pem"), os.path.join(d, "s.key"))
+        names, goodbyes = [], []  # the name that each client asks for (SNI), and each close_notify that a client sent
+        ctx.sni_callback = lambda sock, name, ctx: names.append(name)
         ls = socket.socket(); ls.bind(("127.0.0.1", 0)); ls.listen(8); hport = ls.getsockname()[1]
         def reply(path):
             if path == "/len": return b"200 OK", b"Content-Length: 2\r\n", False
@@ -339,6 +379,7 @@ with tempfile.TemporaryDirectory() as d:
             if path == "/clean": return b"200 OK", b"", True
             if path == "/r1": return b"301 Moved", f"Location: https://localhost:{hport}/clean\r\n".encode(), True
             if path.startswith("/c"): return b"302 Found", f"Location: /c{int(path[2:]) + 1}\r\n".encode(), True
+            if path == "/big": return b"200 OK", b"", True
             if path == "/h": return b"301 Moved", b"Location: http://localhost/x\r\n", True
             if path == "/rel": return b"301 Moved", b"Location: clean\r\n", True
             return b"404 Not Found", b"", True
@@ -354,19 +395,19 @@ with tempfile.TemporaryDirectory() as d:
                     req = t.recv(65536)
                     seen.append(req)
                     status, head, clean = reply(req.split(b" ")[1].decode())
-                    t.sendall(b"HTTP/1.0 " + status + b"\r\n" + head + b"\r\nok")
+                    t.sendall(b"HTTP/1.0 " + status + b"\r\n" + head + b"\r\nok" + b"z" * (b"/big" in req and 1 << 24))
                     if clean:
                         t.unwrap().close()
+                        goodbyes.append(req)
                     else:
                         t.close()
                 except OSError:
                     c.close()
         threading.Thread(target=tls_server, daemon=True).start()
-        paths = ["/len", "/nolen", "/clean", "/r1", "/c0", "/h", "/rel"]
+        paths = ["/len", "/nolen", "/clean", "/r1", "/c0", "/h", "/rel", "/big"]
         hg = "".join(f"\"localhost\" {hport} \"{p}\" {FETCH_PORT} {{'ok ('hr let hr 'body at hr 'whole at int-str cat) 'no ()}} case print\n" for p in paths)
         r = subprocess.run([harness.BIN], input=(harness.cat(*HTTP) + hg).encode(),
                            capture_output=True, timeout=30, env=dict(os.environ, SSL_CERT_FILE=os.path.join(d, "ca.pem")))
-        ls.close()
         lines = r.stdout.decode(errors="replace").splitlines()
         check("https-unclean-with-length", lines[0:1] == [f'{QUOTE}ok1{QUOTE}'], repr(lines))
         check("https-unclean-no-length", lines[1:2] == [f'{QUOTE}ok0{QUOTE}'], repr(lines))
@@ -375,8 +416,19 @@ with tempfile.TemporaryDirectory() as d:
         check("https-redirect-limit", lines[4:5] == [f'{QUOTE}https-get: more than 5 redirects; the last went to /c6{QUOTE}'], repr(lines))
         check("https-redirect-downgrade", lines[5:6] == [f'{QUOTE}https-get: localhost redirects to http://localhost/x, which drops TLS{QUOTE}'], repr(lines))
         check("https-redirect-relative", lines[6:7] == [f'{QUOTE}https-get: localhost redirects to clean, which is not an https URL or an absolute path{QUOTE}'], repr(lines))
+        check("https-too-large", lines[7:8] == [f"{QUOTE}https-get: the response is larger than 16 MiB{QUOTE}"], repr(lines))
+        check("https-sni", bool(names) and set(names) == {"localhost"}, repr(names))
         check("https-user-agent", bool(seen) and all(b"User-Agent: slap\r\n" in q for q in seen), repr(seen[:1]))
         check("https-host-port", bool(seen) and all(f"Host: localhost:{hport}\r\n".encode() in q for q in seen), repr(seen[:1]))
+        # fetch asks over TLS with -s, and refuses a certificate that nobody it trusts has signed
+        for ca, want in ((os.path.join(d, "ca.pem"), (0, b"ok", b"")), (os.devnull, (1, b"", b"certificate verify failed"))):
+            r = subprocess.run([harness.BIN, "localhost", str(hport), "/clean", "-s"], input=FETCH_SRC.encode(), capture_output=True, timeout=20, env=dict(os.environ, SSL_CERT_FILE=ca))
+            check("fetch-tls", (r.returncode, r.stdout) == want[:2] and want[2] in r.stderr, repr(r))
+        for _ in range(100):
+            if any(b"GET /clean" in q for q in goodbyes): break
+            time.sleep(0.02)
+        check("tls-close-notify", any(b"GET /clean" in q for q in goodbyes), f"{len(goodbyes)} clients ended their session")
+        ls.close()
         # a client that resets is logged with its reason, and the server keeps serving
         harness.reset(port)
         check("reset-survives", get(b"/a.txt").startswith(b"HTTP/1.0 200"))

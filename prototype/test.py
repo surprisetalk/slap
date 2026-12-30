@@ -1,7 +1,7 @@
 """python3 prototype/test.py [first last]: the programs, the refusals, the Lua port, then random typed programs.
 Each runs on a plain build and on an ASan build that overwrites what it releases, and the random ones
 also on an interpreter below that never frees anything."""
-import ast, atexit, glob, hashlib, os, random, re, shutil, socket, subprocess, sys, tempfile
+import ast, atexit, glob, hashlib, os, random, re, shutil, socket, struct, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -417,7 +417,7 @@ def sh(v,inn):
     if isinstance(v,dict): return '{'+' '.join("'%s %s"%(k,sh(v[k],1)) for k in sorted(v))+'}'
     if isinstance(v,Tag): return sh(v.v,1)+" '"+v.t
     if isinstance(v,Ref): return 'ref'
-    if isinstance(v,V) and len(v) and isinstance(v[0],Y): return bytes(v).decode('latin1') if not inn else '"'+bytes(v).decode('latin1')+'"'
+    if isinstance(v,V) and len(v) and isinstance(v[0],Y) and all(32<=b<127 for b in v): return bytes(v).decode() if not inn else '"'+bytes(v).decode()+'"'
     return '['+' '.join(sh(x,1) for x in v)+']'
 def oracle(code):
     t=toks(PRE)+toks(code.replace(IDS,"() 'id let ")); out=[]; run(parse(t,0,None)[0],[],Env(None),out,[200000]); return '\n'.join(out)+('\n' if out else '')
@@ -580,7 +580,7 @@ RUNS = [
 ("([1 2 3 4 5 6 7 8] drop) 'a let a (pile 5 push 6 push) 'mk let mk (7 push) build print", "[5 6 7]\n"),
 ("pile (4 push 5 push len push) build print", "[4 5 2]\n"),
 ("'pt [{'x int 'y int}] type 'far [pt list] [int] effect (0 swap ('x at max) each) 'far let [{'x 3 'y 1} {'x 7 'y 2}] list far print", "7\n"),
-("pile ([104 105 10] ('i let i itob push) each 33 itob 1 set print) build dup out len print 0 get must btoi print print", "{} 'ok\nh!\n3\n104\nh!\n\n"),
+("pile ([104 105 10] ('i let i itob push) each 33 itob 1 set print) build dup out len print 0 get must btoi print print", "{} 'ok\nh!\n3\n104\n[104 33 10]\n"),
 ("[1 5 9] ('n let {(n 3 lt) (\"small\") (n 6 lt) (\"mid\") (\"big\")} if say) each", "small\nmid\nbig\n"),
 ("{} 'a tag 'z let [z 1 'b tag 2 'c tag 3 'd tag {} 'e tag 6 'f tag] ({'a (drop 10) 'c (20 plus) 'd (30 plus) 'e (drop 40) '_ (0)} case print) each", "10\n0\n22\n33\n40\n0\n"),
 ("7 {'n 1 'xs pile 'm 2} ((len swap) 'xs edit swap 'k let (k push 9 push) 'xs edit (5 plus) 'n edit ('v let v v) 'm edit (plus) dip) build print print", "{'m 2 'n 6 'xs [0 9]}\n9\n"),
@@ -615,6 +615,10 @@ RUNS += [
 # sockets: a client and its server in one program
 (f"""{PORT} tcp-listen must "127.0.0.1" {PORT} tcp-connect must swap tcp-accept must rot "hi" tcp-send print tcp-close 9 tcp-recv print 9 tcp-recv print tcp-close
     {PORT} tcp-listen {{'ok (tcp-close "" print) 'no (print)}} case tcp-close""", "{} 'ok\n\"hi\" 'ok\n\"\" 'ok\ntcp-listen: port "+f"{PORT}: Address already in use\n"),
+# print shows a text as text only when a terminal would show each of its bytes, so a stranger's text can't forge a line
+('"a\\nb" print ["a\\tb" "ok"] list print pile (27 itob push) build print "say it" print "a\\nb" say', "[97 10 98]\n[[97 9 98] \"ok\"]\n[27]\nsay it\na\nb\n"),
+# a path longer than any the system takes is a missing file like any other, named in the reason
+("pile (5000 (97 itob push) repeat) build 'path let path read {'ok (drop 0) 'no (path \": File name too long\" cat eq)} case print path ls {'ok (drop 0) 'no (path starts-with)} case print", "1\n1\n"),
 # the words that find, cut and sort, on any list
 ("[1 2 3] list 'a let a 5 take-n print a 2 take-n print a 5 drop-n print a 1 drop-n print a 2 nth print [7 8] 1 nth print", "[1 2 3]\n[1 2]\n[]\n[2 3]\n3\n8\n"),
 ('"a,b,,c," "," split print "" "," split print "a--b---c" "--" split print [1 0 2] list [0] list split print', '["a" "b" "" "c" ""]\n[""]\n["a" "b" "-c"]\n[[1] [2]]\n'),
@@ -742,6 +746,17 @@ def served(run):
     files = {"run_kv": [port, *others], "run_serve": [others[0], port, *others[1:]], "run_utils": [*others, port]}[test]
     r = subprocess.run([sys.executable, f"tests/{test}.py", BINS[0], *(f"prototype/{f}" for f in files)], capture_output=True, text=True, timeout=60)
     if r.returncode or r.stdout.count(f" on prototype/{port}\n") != times: return f"{test}.py on the ports: {(r.stdout + r.stderr)[-600:]}"
+# files of zeros past the limits. read refuses more than 256 MiB, so a program has room for what it read once more, and a
+# player streams a WAV whose audio is too long for one list
+def huge(_):
+    big, wav = TMP + "/big", TMP + "/long.wav"
+    with open(big, "wb") as f: f.truncate((1 << 28) + 1)
+    with open(wav, "wb") as f:
+        n = 70 << 20; f.write(b"RIFF" + struct.pack("<I", n + 36) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, 8000, 8000, 1, 8) + b"data" + struct.pack("<I", n)); f.truncate(n + 44)
+    for src, arg, want in (("args 0 nth read {'ok (drop \"it was read\") 'no (args 0 nth len nip drop-n)} case print", big, ": File too large\n"),
+        (open("prototype/wav.slap").read() + "args 0 nth read must 'f let f wav-decode {'ok (drop) 'no (print)} case f f f wav-open must 73400319 wav-seek wav-next must len nip print drop", wav, "wav: decodes to 293601280 bytes of audio; wav-decode gives at most 268435456\n4\n")):
+        r = subprocess.run([BINS[0], arg], input=src, capture_output=True, text=True, timeout=60)
+        if (r.returncode, r.stdout, r.stderr) != (0, want, ""): return f"{os.path.basename(arg)}: wanted {want!r}, got {(r.stdout + r.stderr)[-300:]!r}"
 def closed(_):
     for code, want in (("1 print", ""), ("\"/dev/stdout\" \"x\" write {'ok (drop \"said ok\") 'no ()} case \"/dev/stderr\" swap write must drop", "/dev/stdout: Bad file descriptor"), ("0 (dup 9999 lt) (dup print 1 plus) while \"went on\" fail", "-- line 1: print: "),
         ("\"/dev/stdout\" \"x\" write {'ok (drop) 'no (drop)} case \"nofile\" read {'ok (drop) 'no (drop)} case 1 print", "-- line 1: print: cannot write to stdout: Bad file descriptor\n"),
@@ -786,7 +801,7 @@ def main():
         with open(f"{TMP}/{name}.rom", "wb") as f: f.write(rom)
     with open(TMP + "/bad.json", "w") as f: f.write('[1,2,]')
     first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 30)
-    progs = [("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("json", [TMP + "/ok.json", "p"], "x\n€😀", 0), ("json", [TMP + "/bad.json"], "bad byte at\n5", 0),
+    progs = [("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("json", [TMP + "/ok.json", "p"], "'val [120 10 226 130 172 240 159 152 128] 'str", 0), ("json", [TMP + "/bad.json"], "bad byte at\n5", 0),
         ("flac flac-run", [], "flac-selftest-ok", 0), ("mp3 mp3-run", [], "mp3-selftest-ok", 0), ("wav wav-run", [], "wav-selftest-ok", 0), ("http http-run", [], "http-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
         ("uxn uxn-run", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn uxn-run", [TMP + "/no.rom"], "uxn: cannot read ", 1)]
     luas = lua_cases()
@@ -796,7 +811,7 @@ def main():
         if builds[i].wait(): sys.exit("prototype: pile.c does not compile")
     with ThreadPoolExecutor(8) as ex:
         # the plain build is ready first, and the slowest cases need only that one
-        build(0); server = ex.map(served, [("run_kv", 2, "kv-server.slap", "kv-client.slap"), ("run_serve", 1, "serve.slap", "http.slap", "fetch.slap"), ("run_utils", 1, "utils", "strings.slap")]); once = ex.map(lambda f: f(0), [closed, options, decodes, plays, table, together]); plain = ex.map(lua, [c for c in luas if c[3] == BINS[0]]); build(1); build(-1)
+        build(0); server = ex.map(served, [("run_kv", 2, "kv-server.slap", "kv-client.slap"), ("run_serve", 1, "serve.slap", "http.slap", "fetch.slap"), ("run_utils", 1, "utils", "strings.slap")]); once = ex.map(lambda f: f(0), [closed, options, decodes, plays, table, together, huge]); plain = ex.map(lua, [c for c in luas if c[3] == BINS[0]]); build(1); build(-1)
         bad = [b for m in [server, once, plain, ex.map(lua, [c for c in luas if c[3] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):

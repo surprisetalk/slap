@@ -5,7 +5,7 @@
 --   wav-seek   [str wav int] [wav]                 the next chunk starts at that sample frame, or at the end past it
 --   wav-decode [str] [{'ok {'pcm str 'rate int} 'no str}]
 'wav [{'rate int 'start int 'width int 'format int 'channels int 'frames int 'at int}] type  -- 'start: where the data starts. 'width: the bytes of a sample. 'format: 1 for PCM, 3 for float
-268435456 'WAV-MAX let               -- bytes of audio in one list: half of what a stack holds
+268435456 'WAV-MAX let               -- the most bytes that wav-decode gives: half of what a stack holds. wav-next has no such limit
 
 -- [str int int] [int]: so many bytes at a place, little-endian. The caller checked that they are there
 ('n let 'i let 'f let 0 n (dup 0 gt) (dec 'j let 8 shl f i j plus nth btoi bor j) while drop) 'wav-number let
@@ -63,7 +63,6 @@
       ("wav: " bits & "-bit " cat format 1 eq ("PCM; wav-decode reads 8, 16, 24 or 32 bits") ("float; wav-decode reads 32 or 64 bits") if cat 'no tag)
     (data-size end data sub min step div 'frames let
      {(frames 0 eq) ("wav: holds no audio" 'no tag)
-      (frames 4 mul WAV-MAX gt) ("wav: decodes to " frames 4 mul & " bytes of audio; a list holds " cat WAV-MAX & 'no tag)
       ({'rate rate 'start data 'width width 'format format 'channels channels 'frames frames 'at 0} 'ok tag)} if)} if) if)} if) if) if) 'wav-open let
 
 -- [str wav int] [wav str]: the next so many sample frames, or fewer
@@ -85,4 +84,4 @@
 (8192 wav-take ok) 'wav-next let
 ('to let 'd let drop d (drop to 0 max d 'frames at min) 'at edit) 'wav-seek let
 'wav-decode [str] [{'ok {'rate int 'pcm str} 'no str} either] effect
-('file let file wav-open {'ok ('d let file d d 'frames at wav-take 'pcm let 'rate at 'rate let {'rate rate 'pcm pcm} 'ok tag) 'no ('no tag)} case) 'wav-decode let
+('file let file wav-open {'ok ('d let d 'frames at 4 mul 'size let size WAV-MAX gt ("wav: decodes to " size int-str cat " bytes of audio; wav-decode gives at most " cat WAV-MAX int-str cat 'no tag) (file d d 'frames at wav-take 'pcm let 'rate at 'rate let {'rate rate 'pcm pcm} 'ok tag) if) 'no ('no tag)} case) 'wav-decode let

@@ -11,7 +11,7 @@ flags ('flag let flag "-i" eq flag "-I" eq flag "-s" eq bor bor () ("fetch: unkn
 "-I" given 'BARE let
 -- Host carries the port, so a server on anything but 80 sees where it was reached. HTTP/1.0 gets no chunked body, and a
 -- server that keeps 1.0 connections alive hangs up after Connection: close
-"GET " PATH cat " HTTP/1.0\r\nHost: " cat HOST cat ":" cat port-text cat "\r\nConnection: close\r\n\r\n" cat 'REQUEST let
+"GET " PATH cat " HTTP/1.0\r\nHost: " cat HOST in-brackets cat ":" cat port-text cat "\r\nConnection: close\r\n\r\n" cat 'REQUEST let
 HOST PORT "-s" given (tls-connect) (tcp-connect) if {'ok () 'no (fail)} case
 REQUEST tcp-send {'ok (drop) 'no ("fetch: send failed: " swap cat fail)} case
 pile ((swap 65536 tcp-recv {'ok () 'no ("fetch: read failed: " swap cat fail)} case 'got let swap got (push) each

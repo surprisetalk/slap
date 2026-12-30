@@ -3486,14 +3486,14 @@ static const char *tls_why(SSL *s, int r) {
     return why;
 }
 /* After a TLS call on a non-blocking socket returned r: wait for what OpenSSL asks, to read or to write,
-   until ms after t0. 1 means call again; 0 means stop, with *why set when the time ran out or poll failed. */
-static int tls_wait(SSL *s, int fd, int r, struct timespec t0, long ms, const char **why) {
+   until ms after t0. 1 means call again; 0 means stop, with *why = late when the time ran out, or poll's reason. */
+static int tls_wait(SSL *s, int fd, int r, struct timespec t0, long ms, const char *late, const char **why) {
     int se = SSL_get_error(s, r);
     if (se != SSL_ERROR_WANT_READ && se != SSL_ERROR_WANT_WRITE) return 0;
     long left = ms_left(t0, ms);
     struct pollfd p = {fd, se == SSL_ERROR_WANT_READ ? POLLIN : POLLOUT, 0};
     int pr = left > 0 ? poll(&p, 1, (int)left) : 0;
-    if (pr == 0) *why = "the connect and the handshake took more than 10 s";
+    if (pr == 0) *why = late;
     else if (pr < 0) *why = strerror(errno);
     return pr > 0;
 }
@@ -3522,7 +3522,7 @@ static void prim_tls_connect(Frame *e) {
     else if(!SSL_set_fd(s,fd)) why="OpenSSL refused the socket";
     else if(is_ip?!X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(s),host):!SSL_set_tlsext_host_name(s,host)||!X509_VERIFY_PARAM_set1_host(SSL_get0_param(s),host,0))
         why="OpenSSL cannot check a certificate against this host name: it takes ASCII labels, no trailing dot, at most 255 bytes";
-    else while((r=SSL_connect(s))!=1) if(!tls_wait(s,fd,r,t0,10000,&why)){ if(!why) why=tls_why(s,r); break; }
+    else while((r=SSL_connect(s))!=1) if(!tls_wait(s,fd,r,t0,10000,"the connect and the handshake took more than 10 s",&why)){ if(!why) why=tls_why(s,r); break; }
     if(!why&&fcntl(fd,F_SETFL,fl)<0) why=strerror(errno);
     if(why){ snprintf(msg,sizeof msg,"tls-connect: %s:%lld: %s",host,(long long)port,why);
         tls_leave(); SSL_free(s); close(fd); free(host); push_fail(msg); return; }
@@ -3574,10 +3574,14 @@ static void prim_tcp_recv(Frame *e) {
     static unsigned char buf[65536]; size_t want = maxlen < (int64_t)sizeof buf ? (size_t)maxlen : sizeof buf;
     SSL *s = tls_get(fd);
     if (s) {
-        /* The socket's 30 s receive timeout ends a blocking read with EAGAIN, which OpenSSL reports as WANT_READ. */
-        tls_enter(); int r = SSL_read(s, buf, (int)want), se = r > 0 ? SSL_ERROR_NONE : SSL_get_error(s, r);
-        const char *why = se == SSL_ERROR_NONE || se == SSL_ERROR_ZERO_RETURN ? NULL : se == SSL_ERROR_WANT_READ ? "timed out after 30 s" : tls_why(s, r);
-        tls_leave(); if (why) { push_fail(why); return; }
+        /* One 30 s deadline, as in tcp-send: a blocking SSL_read starts its timeout again with each byte of a record that drips in. */
+        const char *late = NULL, *why; int r = 0, fl = fcntl(fd, F_GETFL, 0);
+        if (fl < 0 || fcntl(fd, F_SETFL, fl | O_NONBLOCK) < 0) { push_fail(strerror(errno)); return; }
+        struct timespec t0; clock_gettime(CLOCK_MONOTONIC, &t0);
+        tls_enter(); while ((r = SSL_read(s, buf, (int)want)) <= 0 && tls_wait(s, fd, r, t0, 30000, "timed out after 30 s", &late)) {}
+        why = r > 0 || (!late && SSL_get_error(s, r) == SSL_ERROR_ZERO_RETURN) ? NULL : late ? late : tls_why(s, r); tls_leave();
+        if (fcntl(fd, F_SETFL, fl) < 0 && !why) why = strerror(errno);
+        if (why) { push_fail(why); return; }
         push_byte_list(buf, r > 0 ? r : 0); push_ok(); return;
     }
     ssize_t n = recv(fd, buf, want, 0);

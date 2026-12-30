@@ -67,11 +67,13 @@
  hm-r 'headers at ('key at lower "content-length" eq) filter 'hm-cl let hm-r 'body at len nip int-str 'hm-bl let
  hm-code 0 eq hm-cl len nip 0 gt hm-cl ('value at hm-bl eq not) filter len nip 0 eq and or 'hm-w let
  {'status hm-r 'status at 'headers hm-r 'headers at 'body hm-r 'body at 'whole hm-w} ok) 'hg-mark let
+-- hg-in-brackets: (str -- str).  A host as Host names it: an IPv6 address stands in brackets, since a colon ends the name there.
+(dup ":" str-find {'ok (drop "[" swap cat "]" cat) 'no (drop)} case) 'hg-in-brackets let
 ('hg-path let 'hg-port let 'hg-host let
  hg-host hg-path cat (dup 13 eq swap 10 eq or) filter len nip 0 gt ("https-get: the host or the path contains CR or LF" no) (
  hg-host hg-port tls-connect {
   'no (no)
-  'ok ("GET " hg-path cat " HTTP/1.0" cat crlf cat "Host: " cat hg-host cat hg-port 443 eq ("") (":" hg-port int-str cat) if cat crlf cat
+  'ok ("GET " hg-path cat " HTTP/1.0" cat crlf cat "Host: " cat hg-host hg-in-brackets cat hg-port 443 eq ("") (":" hg-port int-str cat) if cat crlf cat
        "User-Agent: slap" cat crlf cat "Connection: close" cat crlf cat crlf cat tcp-send {
     'no ("https-get: " swap cat swap tcp-close no)
     'ok (drop [] 0 rot 1 ""

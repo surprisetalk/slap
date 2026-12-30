@@ -750,17 +750,22 @@ fail:
     free(tmp); free(target); errno = er; return -1;
 }
 /* A path as C takes it, or NULL with *why set. read and write give NULL, or "path: reason" when they fail. */
-static const char *c_path(const char *path, I n, const char **why) { static char name[PATH_MAX]; if (n >= PATH_MAX || memchr(path, 0, (size_t)n)) { *why = "the path is too long, or holds a NUL byte"; return NULL; } memcpy(name, path, (size_t)n); name[n] = 0; return name; }
-static const char *path_why(const char *name) { static char why[PATH_MAX + 256]; snprintf(why, sizeof why, "%s: %s", name, strerror(errno ? errno : EIO)); return why; }
-static const char *read_file(const char *path, I len, char *to, size_t room, size_t *n) { const char *why = NULL, *name = c_path(path, len, &why); if (!name) return why; FILE *f = fopen(name, "rb"); if (!f) return path_why(name);
-    size_t got; *n = 0; errno = 0; while (*n < room && (got = fread(to + *n, 1, room - *n < 65536 ? room - *n : 65536, f)) > 0) *n += got; if (ferror(f)) why = path_why(name); fclose(f); if (*n == room) die(0, "read: %s holds %zu bytes or more, and its stack has room for no more", name, room); return why; }
+static const char *path_why(const char *name, size_t n) { static char *why; const char *r = strerror(errno ? errno : EIO); why = realloc(why, n + strlen(r) + 3); if (!why) die(0, "out of memory for a path of %zu bytes", n);
+    memcpy(why, name, n); strcpy(why + n, ": "); strcat(why, r); return why; }
+static const char *c_path(const char *path, I n, const char **why) { static char name[PATH_MAX]; if (memchr(path, 0, (size_t)n)) { *why = "the path holds a NUL byte"; return NULL; } if (n >= PATH_MAX) { errno = ENAMETOOLONG; *why = path_why(path, (size_t)n); return NULL; }
+    memcpy(name, path, (size_t)n); name[n] = 0; return name; }
+/* NOTE: A file takes at most half of a stack, and read says 'no to a longer one, so a program can hold what it read once
+   more. Alternative: fill the stack, and end the program past it. One request for a large file then ends a server. */
+static const char *read_file(const char *path, I len, char *to, size_t room, size_t *n) { const char *why = NULL, *name = c_path(path, len, &why); if (!name) return why; FILE *f = fopen(name, "rb"); if (!f) return path_why(name, (size_t)len);
+    if (room > LANE_BYTES / 2 + 1) room = LANE_BYTES / 2 + 1; struct stat st; int long_ = !fstat(fileno(f), &st) && S_ISREG(st.st_mode) && st.st_size >= (off_t)room;
+    size_t got; *n = 0; errno = 0; while (!long_ && *n < room && (got = fread(to + *n, 1, room - *n < 65536 ? room - *n : 65536, f)) > 0) *n += got; if (long_ || *n == room) errno = EFBIG; if (errno == EFBIG || ferror(f)) why = path_why(name, (size_t)len); fclose(f); return why; }
 /* The names in a directory, as a list of texts whose bytes lie before it, in the order that the system gives them. */
-static const char *list_dir(const char *path, I len, char **to, I *n) { const char *why = NULL, *name = c_path(path, len, &why); if (!name) return why; DIR *d = opendir(name); if (!d) return path_why(name);
+static const char *list_dir(const char *path, I len, char **to, I *n) { const char *why = NULL, *name = c_path(path, len, &why); if (!name) return why; DIR *d = opendir(name); if (!d) return path_why(name, strlen(name));
     char *p = *to; size_t room = room_at(p), used = 0; *n = 0;
     /* readdir returns NULL at the end and on an error, and only an error sets errno. Each name goes down with its NUL, so a second walk finds them */
     for (struct dirent *e; errno = 0, (e = readdir(d));) { if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue; size_t k = strlen(e->d_name) + 1;
         if (used + k + 16 * (size_t)(*n + 1) + 8 > room) die(0, "ls: %s holds %lld names or more, and its stack has room for no more", name, (long long)*n); memcpy(p + used, e->d_name, k); used += k; ++*n; }
-    int er = errno; closedir(d); if (er) { errno = er; return path_why(name); }
+    int er = errno; closedir(d); if (er) { errno = er; return path_why(name, strlen(name)); }
     I *list = (I *)(((U)(p + used) + 7) & ~(U)7); for (I i = 0; i < *n; i++) { size_t k = strlen(p); list[2*i] = (I)p; list[2*i+1] = (I)k; p += k + 1; } *to = (char *)list; return NULL; }
 /* Why stdout first failed, or 0: ferror stays set, and errno moves on. */
 static int out_failed(void) { static int why; if (!why && ferror(stdout)) why = errno ? errno : EIO; return why; }
@@ -769,8 +774,8 @@ static int out_failed(void) { static int why; if (!why && ferror(stdout)) why = 
    Many small writes are then 30 times as fast, but a program that runs for days learns at its end that the disk was full. */
 static const char *write_file(const char *path, I n, const unsigned char *buf, size_t len) { const char *why = NULL, *name = c_path(path, n, &why); if (!name) return why;
     FILE *std = !strcmp(name, "/dev/stdout") ? stdout : !strcmp(name, "/dev/stderr") ? stderr : NULL; errno = 0; if (std == stderr) { fflush(stdout); out_failed(); }
-    if (std == stdout) { errno = 0; fwrite(buf, 1, len, std); fflush(std); errno = out_failed(); return errno ? path_why(name) : NULL; }
-    return (std ? fwrite(buf, 1, len, std) == len && !fflush(std) : !write_atomic(name, buf, (int)len)) ? NULL : path_why(name); }
+    if (std == stdout) { errno = 0; fwrite(buf, 1, len, std); fflush(std); errno = out_failed(); return errno ? path_why(name, strlen(name)) : NULL; }
+    return (std ? fwrite(buf, 1, len, std) == len && !fflush(std) : !write_atomic(name, buf, (int)len)) ? NULL : path_why(name, strlen(name)); }
 
 /* ---- sockets ---- */
 /* A peer that hangs up must make tcp-send return 'no, not raise SIGPIPE. macOS
@@ -851,14 +856,14 @@ static const char *tls_why(SSL *s, int r) {
     return why;
 }
 /* After a TLS call on a non-blocking socket returned r: wait for what OpenSSL asks, to read or to write,
-   until ms after t0. 1 means call again; 0 means stop, with *why set when the time ran out or poll failed. */
-static int tls_wait(SSL *s, int fd, int r, struct timespec t0, long ms, const char **why) {
+   until ms after t0. 1 means call again; 0 means stop, with *why = late when the time ran out, or poll's reason. */
+static int tls_wait(SSL *s, int fd, int r, struct timespec t0, long ms, const char *late, const char **why) {
     int se = SSL_get_error(s, r);
     if (se != SSL_ERROR_WANT_READ && se != SSL_ERROR_WANT_WRITE) return 0;
     long left = ms_left(t0, ms);
     struct pollfd p = {fd, se == SSL_ERROR_WANT_READ ? POLLIN : POLLOUT, 0};
     int pr = left > 0 ? poll(&p, 1, (int)left) : 0;
-    if (pr == 0) *why = "the connect and the handshake took more than 10 s";
+    if (pr == 0) *why = late;
     else if (pr < 0) *why = strerror(errno);
     return pr > 0;
 }
@@ -881,7 +886,7 @@ static I tls_connect(const char *text, I hlen, I port, const char **ended) {
     else if (!SSL_set_fd(s, fd)) why = "OpenSSL refused the socket";
     else if (is_ip ? !X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(s), host) : !SSL_set_tlsext_host_name(s, host) || !X509_VERIFY_PARAM_set1_host(SSL_get0_param(s), host, 0))
         why = "OpenSSL cannot check a certificate against this host name: it takes ASCII labels, no trailing dot, at most 255 bytes";
-    else while ((r = SSL_connect(s)) != 1) if (!tls_wait(s, fd, r, t0, 10000, &why)) { if (!why) why = tls_why(s, r); break; }
+    else while ((r = SSL_connect(s)) != 1) if (!tls_wait(s, fd, r, t0, 10000, "the connect and the handshake took more than 10 s", &why)) { if (!why) why = tls_why(s, r); break; }
     if (!why && fcntl(fd, F_SETFL, fl) < 0) why = strerror(errno);
     if (why) { snprintf(msg, sizeof msg, "tls-connect: %s:%lld: %s", host, (long long)port, why); tls_leave(); SSL_free(s); close(fd); *ended = msg; return -1; }
     tls_leave();
@@ -932,9 +937,11 @@ static const char *tcp_send(int fd, const char *buf, size_t len) {
 static size_t tcp_recv(int fd, I most, char *to, size_t room, const char **why) { if (most < 1) die(0, "tcp-recv: expected at least 1 byte to ask for, got %lld", (long long)most); if (!room) die(0, "tcp-recv: its stack has no room left");
     if (room > 65536) room = 65536; if ((size_t)most < room) room = (size_t)most; SSL *s = tls_get(fd);
     if (s) {
-        /* The socket's 30 s receive timeout ends a blocking read with EAGAIN, which OpenSSL reports as WANT_READ. */
-        tls_enter(); int r = SSL_read(s, to, (int)room), se = r > 0 ? SSL_ERROR_NONE : SSL_get_error(s, r);
-        *why = se == SSL_ERROR_NONE || se == SSL_ERROR_ZERO_RETURN ? NULL : se == SSL_ERROR_WANT_READ ? "timed out after 30 s" : tls_why(s, r); tls_leave(); return r > 0 ? (size_t)r : 0; }
+        /* One 30 s deadline, as in tcp_send: a blocking SSL_read starts its timeout again with each byte of a record that drips in. */
+        const char *late = NULL; int r = 0, fl = fcntl(fd, F_GETFL, 0); if (fl < 0 || fcntl(fd, F_SETFL, fl | O_NONBLOCK) < 0) { *why = strerror(errno); return 0; } struct timespec t0; clock_gettime(CLOCK_MONOTONIC, &t0);
+        tls_enter(); while ((r = SSL_read(s, to, (int)room)) <= 0 && tls_wait(s, fd, r, t0, 30000, "timed out after 30 s", &late)) {}
+        *why = r > 0 || (!late && SSL_get_error(s, r) == SSL_ERROR_ZERO_RETURN) ? NULL : late ? late : tls_why(s, r); tls_leave();
+        if (fcntl(fd, F_SETFL, fl) < 0 && !*why) *why = strerror(errno); return r > 0 && !*why ? (size_t)r : 0; }
     ssize_t n = recv(fd, to, room, 0); if (n < 0) { *why = errno == EAGAIN || errno == EWOULDBLOCK ? "timed out after 30 s" : strerror(errno); return 0; } return (size_t)n; }
 
 /* ---- the window ----
@@ -992,8 +999,11 @@ static void writes(I p) { int l = lane_of(p); if (l >= 0 && (char *)p < ends[l])
 #else
 #define TEST(x)
 #endif
+/* NOTE: print shows a text as text when each byte is printable ASCII, and as its numbers otherwise. Alternative: write the
+   bytes as they are, as out and say do. A stranger's text could then forge a line of a log, or steer the terminal. */
+static int plain(const char *p, I n) { for (I i = 0; i < n; i++) if (p[i] < 32 || p[i] > 126) return 0; return 1; }
 static void prt(int t, const I *v, int in) { t = find(t); Ty x = ty[t]; switch (x.k) { case T_INT: case T_BYTE: printf("%lld", (long long)*v); break; case T_FLT: { double d; memcpy(&d, v, 8); printf("%.17g", d); break; } case T_SYM: printf("'%s", syms[*v]); break;
-    case T_SEQ: { const I *p = (const I *)v[0]; if (ty[find(x.b)].k == ID_FIX) { int z = size(x.a); putchar('['); for (I i = 0; i < v[0]; i++) { if (i) putchar(' '); prt(x.a, v + 1 + i*z, 1); } putchar(']'); break; } if (elems(x.a) < 0) { TEST(reads(v[0], v[1]);) if (in) putchar('"'); fwrite(p, 1, (size_t)v[1], stdout); if (in) putchar('"'); break; } int z = size(x.a); TEST(reads(v[0], 8 * z * v[1]);) putchar('['); for (I i = 0; i < v[1]; i++) { if (i) putchar(' '); prt(x.a, p + i*z, 1); } putchar(']'); break; }
+    case T_SEQ: { const I *p = (const I *)v[0]; if (ty[find(x.b)].k == ID_FIX) { int z = size(x.a); putchar('['); for (I i = 0; i < v[0]; i++) { if (i) putchar(' '); prt(x.a, v + 1 + i*z, 1); } putchar(']'); break; } if (elems(x.a) < 0 && plain((const char *)p, v[1])) { TEST(reads(v[0], v[1]);) if (in) putchar('"'); fwrite(p, 1, (size_t)v[1], stdout); if (in) putchar('"'); break; } int z = size(x.a); TEST(reads(v[0], elems(x.a) < 0 ? v[1] : 8 * z * v[1]);) putchar('['); for (I i = 0; i < v[1]; i++) { if (i) putchar(' '); if (elems(x.a) < 0) printf("%d", ((const unsigned char *)p)[i]); else prt(x.a, p + i*z, 1); } putchar(']'); break; }
     case T_REF: fputs("ref", stdout); break;
     case T_REC: { Field f[256]; int n = fields(x.a, f); putchar('{'); for (int i = 0; i < n; i++) { printf("%s'%s ", i ? " " : "", syms[f[i].s]); prt(f[i].t, v + f[i].o, 1); } putchar('}'); break; }
     case T_TAG: { Field f[256]; int n = fields(x.a, f); if (lone(t)) { prt(f[0].t, v, 1); printf(" '%s", syms[f[0].s]); break; } for (int i = 0; i < n; i++) if (f[i].s == *v) { prt(f[i].t, v + 1, 1); printf(" '%s", syms[*v]); } break; } default: printf("{}"); } }

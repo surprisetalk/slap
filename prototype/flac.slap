@@ -10,7 +10,7 @@
   'first int 'block int 'most int    -- where the frames start, the fixed block size or 0, the largest block size
   'next int 'ask int                 -- the byte to scan from (-1 at the end, -2 when the audio is too long), and the frames in this ask
   'at int 'skip int}] type           -- the next sample frame to give, and those still to drop
-268435456 'FLAC-MAX let               -- bytes of audio in one list: half of what a stack holds
+268435456 'FLAC-MAX let               -- the most bytes that flac-decode gives: half of what a stack holds. flac-next has no such limit
 
 -- the leading zero bits of a byte, and the tables of the two CRCs
 0 256 range ('b let 8 b (dup 0 gt) (1 shr swap dec swap) while drop) map 'ZEROS let
@@ -71,7 +71,7 @@
 -- [flac] [{'ok str 'no str}]: "" at the end of a whole file, or why the file is refused
 'flac-end [flac] [{'ok str 'no str} either] effect
 ('d let
- {(d 'next at -2 eq) ("flac: decodes to more than " FLAC-MAX int-str cat " bytes of audio, the most in one list" cat 'no tag)
+ {(d 'next at -2 eq) ("flac: decodes to more than " FLAC-MAX int-str cat " bytes of audio, the most that flac-decode gives" cat 'no tag)
   (d 'total at 0 neq d 'at at d 'total at lt band) ("flac: cut short: " d 'at at int-str cat " of " cat d 'total at int-str cat " frames" cat 'no tag)
   (d 'at at 0 eq) ("flac: holds no audio" 'no tag)
   ("" ok)} if) 'flac-end let

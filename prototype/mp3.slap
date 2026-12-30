@@ -15,7 +15,7 @@
 'granule [{'bits int 'big int 'gain int 'comp int 'block int 'mixed int 'long int 'short int 'tables int 3 slots 'runs int 2 slots
   'sub int 3 slots 'pre int 'coarse int 'quads int 'shared int 'widths int list}] type
 'mp3-head [{'v1 int 'channels int 'spots int 'ms int 'ms-bit int 'rate-row int}] type
-268435456 'MP3-MAX let               -- bytes of audio in one list: half of what a stack holds
+268435456 'MP3-MAX let               -- the most bytes that mp3-decode gives: half of what a stack holds. mp3-next has no such limit
 1 62 shl 'NEVER let                  -- a sample past the end of any file
 
 (swap flt) 'fgt let  (-1.0 fmul) 'fneg let
@@ -528,7 +528,7 @@ pile (576 (0.0 push) repeat) build 'SILENCE let
   'layer ('p let f p wrong-layer 'no tag)
   'channels ('c let c 'count at 'n let "mp3: the frame at byte " c 'byte at int-str cat " has " cat n int-str cat " channel" cat n 1 neq ("s") ("") if cat
     "; the first frame has " cat d 'channels at int-str cat " and a stream keeps its channel count" cat 'no tag)
-  'long (drop "mp3: decodes to more than " MP3-MAX int-str cat " bytes of audio, the most in one list" cat 'no tag)} case) 'verdict let
+  'long (drop "mp3: decodes to more than " MP3-MAX int-str cat " bytes of audio, the most that mp3-decode gives" cat 'no tag)} case) 'verdict let
 
 'mp3-next [str mp3] [mp3 {'ok str 'no str} either] effect
 ('d let 'f let f d 8192 4 mul -1 read-on 'pcm let 'd2 let d2 f d2 pcm verdict) 'mp3-next let

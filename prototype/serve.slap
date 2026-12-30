@@ -50,6 +50,8 @@ args 1 get nip {'ok () 'no (drop ".")} case 'ROOT let
      pile ("<ul>" (push) each names ('name let
        base name cat safe-path ("<li><a href=\"" base escape cat name escape cat "\">" cat name escape cat "</a></li>" cat) ("<li>" name escape cat "</li>" cat) if (push) each) each
        "</ul>" (push) each) build "index of " base cat page)} case) 'listing let
+-- NOTE: A symlink under the root is followed, wherever it leads. Alternative: resolve each path and refuse what lies outside.
+-- Who can make a link there can as well put the file itself there.
 -- The file comes first: reading a directory fails with "Is a directory", and only then does the path get a listing
 'serve-path [str] [reply] effect
 (url-decode 'path let path safe-path not
@@ -71,7 +73,8 @@ args 1 get nip {'ok () 'no (drop ".")} case 'ROOT let
  "HTTP/1.0 " {(r 'code at 200 eq) ("200 OK") (r 'code at 400 eq) ("400 Bad Request") (r 'code at 403 eq) ("403 Forbidden") (r 'code at 404 eq) ("404 Not Found")
    (r 'code at 405 eq) ("405 Method Not Allowed") (r 'code at 413 eq) ("413 Content Too Large") ("500 Internal Server Error")} if cat
  "\r\nContent-Type: " cat r 'kind at cat "\r\nContent-Length: " cat r 'body at len nip int-str cat "\r\nConnection: close\r\n\r\n" cat
- bare () (r 'body at cat) if tcp-send {'ok (drop) 'no ("send failed: " swap cat log)} case) 'respond let
+ -- the body goes on its own: a copy of a large file behind its header would not fit
+ tcp-send {'ok (drop bare ({} ok) (r 'body at tcp-send) if) 'no ('no tag)} case {'ok (drop) 'no ("send failed: " swap cat log)} case) 'respond let
 -- [socket] [socket str]: up to the blank line, a hang-up, the most bytes, or 30 s. The last read may take 30 s more
 'recv-request [socket] [socket str] effect
 (millis 'start let pile ((swap 4096 tcp-recv {'ok () 'no ("recv failed: " swap cat log "")} case 'got let swap got (push) each

@@ -3,7 +3,7 @@
 `make test-slow`, `suite.py push` is `.githooks/pre-push`, and `suite.py status`
 is `make status`."""
 
-import concurrent.futures, glob, hashlib, json, os, random, re, resource, shlex, shutil, signal, socket, subprocess, sys, tempfile, threading, time
+import concurrent.futures, glob, hashlib, json, os, random, re, resource, shlex, shutil, signal, socket, ssl, subprocess, sys, tempfile, threading, time
 
 sys.path.insert(0, os.path.dirname(__file__))
 import harness
@@ -990,11 +990,72 @@ def send_trickle_peer():
     )
 
 
-def kv_slow_client():
-    # A client that sends a byte every 2 s and no newline holds the prototype's kv server for 30 s, not for hours.
-    pile, port = os.path.join(SCRATCH, "pile"), random.randint(41000, 49000)
+def build_pile(name):
+    pile = os.path.join(SCRATCH, name)
     tls = subprocess.run(["pkg-config", "--cflags", "--libs", "openssl"], capture_output=True, text=True, check=True).stdout.split()
     subprocess.run(["cc", "-O2", "-std=gnu99", "-o", pile, "prototype/pile.c", "-lm", *tls], check=True)
+    return pile
+
+
+def tls_drip():
+    # A peer that sends one byte of a TLS record every 2 s holds one tcp-recv for 30 s, not until the record ends.
+    pile, d = build_pile("pile-drip"), os.path.join(SCRATCH, "drip")
+    os.mkdir(d)
+    cert, key = os.path.join(d, "s.pem"), os.path.join(d, "s.key")
+    subprocess.run(
+        ["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "1",
+         "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost", "-keyout", key, "-out", cert],
+        check=True, capture_output=True,
+    )
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(cert, key)
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(2)
+    stop = threading.Event()
+
+    def drip(conn):
+        with ctx.wrap_socket(conn, server_side=True) as t, socket.socket(fileno=os.dup(t.fileno())) as wire:
+            try:
+                wire.sendall(b"\x17\x03\x03\x40\x00")
+                while not stop.wait(2):
+                    wire.sendall(b"x")
+            except OSError:
+                pass
+
+    def serve():
+        for _ in range(2):
+            threading.Thread(target=drip, args=(srv.accept()[0],), daemon=True).start()
+
+    threading.Thread(target=serve, daemon=True).start()
+    code = (
+        f"\"localhost\" {srv.getsockname()[1]} tls-connect must millis 'start let"
+        " 100 tcp-recv {'ok (drop \"got data\") 'no ()} case print tcp-close millis start sub print"
+    )
+    runs = [
+        subprocess.Popen([b], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=dict(os.environ, SSL_CERT_FILE=cert))
+        for b in ("./slap", pile)
+    ]
+    for r in runs:
+        r.stdin.write(code)
+        r.stdin.close()
+    end, outs = time.time() + 45, []
+    for r in runs:
+        try:
+            r.wait(max(0.1, end - time.time()))
+        except subprocess.TimeoutExpired:
+            r.kill()
+            r.wait()
+        outs.append(r.stdout.read())
+    stop.set()
+    srv.close()
+    ok = [re.fullmatch(r'"?timed out after 30 s"?\n(\d+)\n', o) for o in outs]
+    return all(m and 29000 <= int(m[1]) <= 32000 for m in ok), f"slap.c {outs[0]!r}, prototype {outs[1]!r}"
+
+
+def kv_slow_client():
+    # A client that sends a byte every 2 s and no newline holds the prototype's kv server for 30 s, not for hours.
+    pile, port = build_pile("pile"), random.randint(41000, 49000)
     with open("prototype/kv-server.slap") as f:
         server = subprocess.Popen(
             [pile, str(port), os.path.join(SCRATCH, "slow.snap")],
@@ -1048,6 +1109,10 @@ def steps(slow):
             ),
             "a client that never ends its line holds the prototype's kv server for 30 s": (
                 kv_slow_client,
+                None,
+            ),
+            "a TLS peer that drips a record holds tcp-recv for 30 s, in slap.c and the prototype": (
+                tls_drip,
                 None,
             ),
             "tcp-connect to a blackhole gives 'no within 15 s": (
