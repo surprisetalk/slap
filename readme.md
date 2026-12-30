@@ -1027,6 +1027,14 @@ A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a con
 - `frame` pushes its audio on the chunk's pile, and all that it made on the way is released at its end. So a decoder holds the file, the chunk and one frame.
 - `flac-decode` gives at most 256 MiB, half of what one stack holds. A loop over `flac-next` has no such limit.
 
+`prototype/mp3.slap` ports the MP3 decoder, and `mp3-run.slap` runs it as `flac-run.slap` does the other: `/tmp/pile song.mp3`. A damaged file gives the same bytes or the same refusal as before. What it shows about the design:
+
+- A frame needs numbers from the frame before it: the overlap, the filter's rows and the bit reservoir. They lie in slots inside the decoder's record, `{'over float 288 slots 'rows float 480 slots 'spots int 39 slots}`. So a player's loop carries no list, and its memory stays flat.
+- Each stage of a granule takes a list and builds the next one. Only the slots are written in place, once a frame.
+- The reason that a stream ends early is a tag with its numbers, `'fault`, and the text is made when `mp3-decode` or `mp3-next` gives it. A text in the state would be a list in the state.
+- It needs no `fpow`: `fsqrt` gives the powers of two by quarter steps, and Newton's steps give `x^(4/3)`.
+- `mp3-decode` gives at most 256 MiB, as `flac-decode` does. The old one gave up to 1 GiB.
+
 `prototype/uxn.slap` ports the machine of `examples/uxn.slap`. With `uxn-run.slap` after it, `/tmp/pile game.rom 60` prints the same palette and pixels, and with `uxn-sdl.slap` it runs in a window. Its machine is one record, `{'mem byte pile 'px byte pile 'pc int ...}`. What it shows about the design:
 
 - An opcode is a number from the ROM, and `case` takes tags. So a list of 32 tags turns the number into one, `OPS op get must nip {'add (...) 'sub (...)} case`, and the 32 bodies become a jump table.
