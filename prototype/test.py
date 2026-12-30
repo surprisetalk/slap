@@ -742,7 +742,6 @@ def options(_):
 def decodes(_):
     for f, want in PCM.items():
         lib = f.rsplit(".", 1)[1]
-        if lib == "wav": continue
         r = subprocess.run([BINS[0], f], input="".join(open(f"{HERE}/{n}.slap").read() for n in (lib, lib + "-run")).encode(), capture_output=True, timeout=60)
         if (len(r.stdout), hashlib.sha256(r.stdout).hexdigest()) != want: return f"{lib}.slap on {f}: {len(r.stdout)} bytes that are not the expected {want[0]} {r.stderr[-300:]!r}"
 # a long list of records or of computed values compiles in time in line with its length, though each lies on the stack above the others
@@ -753,7 +752,7 @@ def table(_):
         if (r.returncode, r.stdout) != (0, "40000\n"): return f"a list of 40,000 times {row}: {r.stderr[-300:]!r}"
 # a player reads chunk after chunk: each turn must let go of its own, 32 KiB of pcm a time here, and what the decoder made on the way
 def plays(_):
-    for lib, turns, size, most in (("flac", 200, 17640, 200000), ("mp3", 20, 23040, 200000)):
+    for lib, turns, size, most in (("wav", 200, 17640, 200000), ("flac", 200, 17640, 200000), ("mp3", 20, 23040, 200000)):
         code = f"""args 0 get must nip read must 'file let file {lib}-open must 0 (dup {turns} lt) ('i let 'd let file file d 0 {lib}-seek {lib}-next must len nip {size} eq assert i inc) while drop drop"""
         r = subprocess.run([BINS[0], "--show", "tests/audio/tone." + lib], input=open(f"{HERE}/{lib}.slap").read() + code, capture_output=True, text=True, timeout=60)
         held = [int(n) for n in re.findall(r"held at most (\d+) bytes", r.stdout)]
@@ -766,7 +765,7 @@ def main():
     with open(TMP + "/bad.json", "w") as f: f.write('[1,2,]')
     first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 30)
     progs = [("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("json", [TMP + "/ok.json", "p"], "x\n€😀", 0), ("json", [TMP + "/bad.json"], "bad byte at\n5", 0),
-        ("flac flac-run", [], "flac-selftest-ok", 0), ("mp3 mp3-run", [], "mp3-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
+        ("flac flac-run", [], "flac-selftest-ok", 0), ("mp3 mp3-run", [], "mp3-selftest-ok", 0), ("wav wav-run", [], "wav-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
         ("uxn uxn-run", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn uxn-run", [TMP + "/no.rom"], "uxn: cannot read ", 1)]
     luas = lua_cases()
     # the window code compiles where SDL2 is installed. The tests run without a window

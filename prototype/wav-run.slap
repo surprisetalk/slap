@@ -1,0 +1,68 @@
+-- wav-run.slap: writes the audio of a WAV file to stdout. Without a file it tests wav.slap.
+(wav-decode {'ok (drop "") 'no ()} case) 'why let
+(wav-decode must 'pcm at) 'pcm-of let
+('n let 'f let f 0 n slice) 'first let  ('n let 'f let f n f len nip slice) 'after let
+((itob) map) 'bytes let  ('f let pile (f apply) build) 'made let
+('k let 'n let pile (0 (dup k lt) ('i let n i 8 mul shr 255 band itob push i inc) while drop) build) 'little let                 -- [int int] [str]: so many bytes, little-endian
+-- [format channels bits data] [str]: a 44.1 kHz WAV: a fmt chunk, then the data
+('data let 'bits let 'channels let 'format let
+ "RIFF" data len nip 36 plus 4 little cat "WAVEfmt " cat 16 4 little cat format 2 little cat channels 2 little cat
+ 44100 4 little cat 44100 channels mul bits mul 8 div 4 little cat channels bits mul 8 div 2 little cat bits 2 little cat
+ "data" cat data len nip 4 little cat data cat) 'wave let
+-- the file stays under its wav: [str] [str wav], [str wav] [str wav str], [str wav int] [str wav]
+('f let f f wav-open must) 'opened let  (over swap wav-next must) 'next-chunk let  ('k let over swap k wav-seek) 'seek-to let
+'self-test [] [] effect
+(
+-- 16-bit stereo passes through; mono plays on both sides
+1 2 16 [1 2 3 4 5 6 7 8] bytes wave wav-decode must 'whole let whole 'rate at 44100 eq assert whole 'pcm at [1 2 3 4 5 6 7 8] bytes eq assert
+1 1 16 [1 2 3 4] bytes wave pcm-of [1 2 1 2 3 4 3 4] bytes eq assert
+-- 8-bit is unsigned: 128 is silence, 0 the lowest, 255 the highest
+1 1 8 [128 0 255] bytes wave pcm-of [0 0 0 0 0 128 0 128 0 127 0 127] bytes eq assert
+-- 24 and 32 bits keep their top 16
+1 2 24 [1 2 3 4 5 6] bytes wave pcm-of [2 3 5 6] bytes eq assert
+1 2 32 [1 2 3 4 5 6 7 8] bytes wave pcm-of [3 4 7 8] bytes eq assert
+-- float32: 0.5, -0.5, 1.0, -2.0, NaN, the smallest step above 0, and 0.99999994
+pile ([1056964608 3204448256 1065353216 3221225472 2143289344 1 1065353215] (4 little (push) each) each) build 'floats let
+3 1 32 floats wave pcm-of [0 64 0 64  0 192 0 192  255 127 255 127  0 128 0 128  0 0 0 0  0 0 0 0  255 127 255 127] bytes eq assert
+-- float64: 0.25 and -1.0
+3 2 64 4598175219545276416 8 little -4616189618054758400 8 little cat wave pcm-of [0 32 0 128] bytes eq assert
+-- an odd-length chunk before fmt is padded
+"RIFF" [0 0 0 0] bytes cat "WAVE" cat "LIST" cat [1 0 0 0 9 0] bytes cat 1 2 16 [9 9 9 9] bytes wave 12 after cat pcm-of [9 9 9 9] bytes eq assert
+-- a data chunk that claims more than the file gives what is left, in whole frames
+1 2 16 [1 2 3 4 5 6 7 8] bytes wave dup len nip 2 sub first pcm-of [1 2 3 4] bytes eq assert
+-- an extensible fmt chunk names PCM in its GUID
+"RIFF" [0 0 0 0] bytes cat "WAVEfmt " cat 40 4 little cat 65534 2 little cat 1 2 little cat 44100 4 little cat 88200 4 little cat
+  2 2 little cat 16 2 little cat 22 2 little cat 16 2 little cat 4 4 little cat 1 2 little cat (14 (0 itob push) repeat) made cat
+  "data" cat 2 4 little cat [7 8] bytes cat pcm-of [7 8 7 8] bytes eq assert
+-- 20000 frames come in chunks of 8192, then ""; a seek starts the next chunk at its frame, and stops at the end
+(0 80000 range (255 band itob push) each) made 'long let
+1 2 16 long wave 'big let
+big opened next-chunk len nip 32768 eq assert next-chunk len nip 32768 eq assert next-chunk len nip 14464 eq assert next-chunk "" eq assert drop drop
+big opened 19999 seek-to next-chunk long 79996 after eq assert next-chunk "" eq assert drop drop
+big opened 99999 seek-to next-chunk "" eq assert -5 seek-to next-chunk 16 first long 16 first eq assert drop drop
+"RIFF" why "wav: 4 bytes; the RIFF header alone holds 12" eq assert
+"RIFF0000WAVX" why "wav: not a WAV file: it starts RIFF ... WAVX, not RIFF ... WAVE" eq assert
+"RIFF0000WAVE" why "wav: no data chunk" eq assert
+"RIFF0000WAVEdata" [0 0 0 0] bytes cat why "wav: no fmt chunk before the data chunk" eq assert
+"RIFF0000WAVEfmt " [8 0 0 0] bytes cat [0 0 0 0 0 0 0 0] bytes cat why "wav: the fmt chunk at byte 12 says 8 bytes; it holds at least 16" eq assert
+-- a fmt chunk past 16 bytes holds its extension's size, and the extension fits in it
+"RIFF0000WAVEfmt " [17 0 0 0 1 0 2 0 68 172 0 0 16 177 2 0 4 0 16 0 0 0] bytes cat "data" cat [4 0 0 0 1 2 3 4] bytes cat why
+  "wav: the fmt chunk at byte 12 says 17 bytes; past 16 it holds at least 18, two naming its extension's size" eq assert
+"RIFF0000WAVEfmt " [18 0 0 0 1 0 2 0 68 172 0 0 16 177 2 0 4 0 16 0 1 0] bytes cat "data" cat [4 0 0 0 1 2 3 4] bytes cat why
+  "wav: the fmt chunk at byte 12 says its extension holds 1 bytes, but 0 remain in it" eq assert
+"RIFF0000WAVEfmt " [16 0 0 0 1 0 2 0] bytes cat why "wav: the fmt chunk at byte 12 says 16 bytes, but 4 remain" eq assert
+"RIFF0000WAVEfmt " [18 0 0 0 1 0 2 0 68 172 0 0 16 177 2 0 4 0 16 0 0 0] bytes cat "data" cat [4 0 0 0 1 2 3 4] bytes cat pcm-of [1 2 3 4] bytes eq assert
+"RIFF0000WAVEfmt " [16 0 0 0 1 0 2 0 68 172 0 0 16 177 2 0 0 0 16 0] bytes cat "data" cat [4 0 0 0 1 2 3 4] bytes cat why
+  "wav: block align 0; a frame holds at least one byte" eq assert
+1 2 16 "" wave why "wav: holds no audio" eq assert
+"RIFF" [0 0 0 0] bytes cat "WAVEfmt " cat 16 4 little cat [1 0 2 0 0 0 0 0 0 0 0 0 4 0 16 0] bytes cat "data" cat [4 0 0 0 1 2 3 4] bytes cat why
+  "wav: 0 Hz; a WAV holds 1 to 384000" eq assert
+1 2 16 [1 2 3] bytes wave why "wav: holds no audio" eq assert
+1 3 16 [1 2 3 4 5 6] bytes wave why "wav: 3 channels; wav-decode reads mono or stereo" eq assert
+2 2 4 [1 2 3 4] bytes wave why "wav: format 2 is not PCM (1) or float (3)" eq assert
+1 2 12 [1 2 3 4] bytes wave why "wav: 12-bit PCM; wav-decode reads 8, 16, 24 or 32 bits" eq assert
+3 2 16 [1 2 3 4] bytes wave why "wav: 16-bit float; wav-decode reads 32 or 64 bits" eq assert
+"RIFF" [0 0 0 0] bytes cat "WAVEfmt " cat 18 4 little cat 65534 2 little cat (16 (0 itob push) repeat) made cat "data" cat [2 0 0 0 7 8] bytes cat why
+  "wav: a WAVE_FORMAT_EXTENSIBLE fmt chunk holds 40 bytes, 22 of them its extension, but this one holds 18, 0 of them its extension" eq assert
+"wav-selftest-ok" print) 'self-test let
+args len nip 0 eq (self-test) (args 0 get must nip read must wav-decode {'ok ('pcm at out) 'no (fail)} case) if

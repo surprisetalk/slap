@@ -1035,6 +1035,8 @@ A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a con
 - It needs no `fpow`: `fsqrt` gives the powers of two by quarter steps, and Newton's steps give `x^(4/3)`.
 - `mp3-decode` gives at most 256 MiB, as `flac-decode` does. The old one gave up to 1 GiB.
 
+`prototype/wav.slap` ports the WAV decoder, and `wav-run.slap` runs it. A sample's width and format are known before the first frame, so `each-frame` takes the body that reads one sample, and each of the four kinds gets a loop of its own with no test inside.
+
 `prototype/uxn.slap` ports the machine of `examples/uxn.slap`. With `uxn-run.slap` after it, `/tmp/pile game.rom 60` prints the same palette and pixels, and with `uxn-sdl.slap` it runs in a window. Its machine is one record, `{'mem byte pile 'px byte pile 'pc int ...}`. What it shows about the design:
 
 - An opcode is a number from the ROM, and `case` takes tags. So a list of 32 tags turns the number into one, `OPS op get must nip {'add (...) 'sub (...)} case`, and the 32 bodies become a jump table.
