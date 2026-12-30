@@ -2,6 +2,9 @@
 
 import resource, socket, struct, subprocess, sys, time
 
+# run_kv.py sets it to test the prototype
+BIN = "./slap"
+
 
 def die(prefix, msg):
     print(f"{prefix}: {msg}", file=sys.stderr)
@@ -35,10 +38,10 @@ def child_cpu():
 
 
 def boot(prefix, argv, src, port, preexec_fn=None):
-    """Popen ./slap with argv, feed it src on stdin, wait until it accepts
+    """Popen BIN with argv, feed it src on stdin, wait until it accepts
     connections on port. Dies if it exits early or never starts listening."""
     p = subprocess.Popen(
-        ["./slap", *argv],
+        [BIN, *argv],
         stdin=subprocess.PIPE,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
@@ -120,11 +123,11 @@ def reset_burst(port):
 
 
 def accept_failures(check, name, argv, src, port):
-    """Run ./slap argv on src with no free file descriptor past the listener,
+    """Run BIN argv on src with no free file descriptor past the listener,
     so accept fails: on macOS once per connection, on Linux without end.
     Checks that the server stops after 100 failures in a row."""
     p = subprocess.Popen(
-        ["./slap", *argv],
+        [BIN, *argv],
         stdin=subprocess.PIPE,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,

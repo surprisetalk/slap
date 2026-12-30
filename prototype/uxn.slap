@@ -3,7 +3,6 @@
 -- The machine is one record of piles and numbers, and each word below takes it and gives it back.
 
 320 'SCR-W let  240 'SCR-H let  SCR-W SCR-H mul 'SCR-N let
-(() ("assertion failed: expected a nonzero int, got 0" fail) if) 'assert let
 ('n let pile (n (0 itob push) repeat) build) 'zeros let
 SCR-N 2 mul 65280 max zeros 'ZEROS let                          -- as many as the largest pile starts with
 
@@ -220,4 +219,4 @@ SCR-N 2 mul 65280 max zeros 'ZEROS let                          -- as many as th
 
 -- [str]: the ROM that the first argument names, or the demo
 (args 0 get nip {'no (drop DEMO) 'ok ('path let
-  path read {'ok () 'no ('why let "uxn: cannot read " path cat ": " cat why cat fail)} case)} case) 'rom-arg let
+  path read {'ok () 'no ('why let "uxn: cannot read " why cat fail)} case)} case) 'rom-arg let

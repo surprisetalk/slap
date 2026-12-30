@@ -1003,6 +1003,22 @@ A window is a stream of events. Build it with `cc -O3 -DSLAP_SDL -o /tmp/pile-sd
 - `NOTE:` With no event waiting, `event` shows the canvas, waits for the next frame and gives `tick`. Alternative: `on` and `show`, as in `slap.c`. They take over the loop, and the render body then gets a copy of the state and can't change it.
 - `x y w h colour fill-rect` is the one word that draws. `pixel` and `clear` are words over it.
 
+A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a container refuses it, and a program that could end with one open is refused too:
+
+```
+4321 tcp-listen must tcp-accept must "hi\n" tcp-send must drop tcp-close tcp-close
+1 tcp-listen {'ok () 'no (drop)} case        -- refused: one branch leaves a listener, the other nothing
+```
+
+- `tcp-listen` gives a `listener` and `tcp-connect` and `tcp-accept` a `socket`, so `tcp-recv` on a listener does not compile. `tcp-close` ends either. The words that take a socket leave it on the stack, under their answer.
+- `fail` may leave a socket open, since the program ends there.
+
+`prototype/kv-server.slap` and `kv-client.slap` port the key/value server and its client: `/tmp/pile 4321 kv.snap < prototype/kv-server.slap`. They pass the same checks, `tests/run_kv.py`. What they show about the design:
+
+- A pile never shrinks, so a program that runs for months keeps what changes in a `stack`. The store's text lies in one `byte stack`, and the store packs it once most of it is dead.
+- Each client's lines and replies are lists of one call of `client`, which ends with an `int`. So the word releases them, and the server's memory stays flat.
+- A record prints and lies with its fields sorted by name, however the program writes them.
+
 `prototype/uxn.slap` ports the machine of `examples/uxn.slap`. With `uxn-run.slap` after it, `/tmp/pile game.rom 60` prints the same palette and pixels, and with `uxn-sdl.slap` it runs in a window. Its machine is one record, `{'mem byte pile 'px byte pile 'pc int ...}`. What it shows about the design:
 
 - An opcode is a number from the ROM, and `case` takes tags. So a list of 32 tags turns the number into one, `OPS op get must nip {'add (...) 'sub (...)} case`, and the 32 bodies become a jump table.
@@ -1042,7 +1058,7 @@ A connected socket times out: `tcp-recv` after 30 s with no data (`SO_RCVTIMEO`,
 ## TODO
 
 - TODO: You run every program of this repo on `prototype/pile.c`, and `slap.c` is gone.
-  1. Port one program for each thing the prototype lacks. A server needs sockets: `tcp-listen`, `tcp-accept`, `tcp-connect`, `tcp-recv`, `tcp-send`, `tls-connect`. Make a socket a value with one owner, as a pile is, that `close` ends.
+  1. Add `tls-connect`, which gives a `socket`, with `tls_of` and the OpenSSL calls of `slap.c` as they are. Port `examples/fetch.slap` with it.
   2. Add `ls`, `calendar`, `play`, `queued`, `random` and the float words (`ffloor`, `fround`, `fexp`, `flog`, `fpow`, `fatan2`, `float-str`, `float-bits`, `bits-float`) as a ported program needs each. `render-midi` and `utf8-check` come over from `slap.c`.
   3. Write `fold`, `zip`, `sort`, `index-of`, `str-find`, `str-split` and the dict in slap over piles, not in C.
   4. Port the other half of `examples/lua.slap`: the carts, the screen and the TIC-80 dialect. Its pixel tests in `tests/pico8` and `tests/tic80` must pass.

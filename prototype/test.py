@@ -1,17 +1,17 @@
 """python3 prototype/test.py [first last]: the programs, the refusals, the Lua port, then random typed programs.
 Each runs on a plain build and on an ASan build that overwrites what it releases, and the random ones
 also on an interpreter below that never frees anything."""
-import ast, atexit, glob, os, random, re, shutil, subprocess, sys, tempfile
+import ast, atexit, glob, os, random, re, shutil, socket, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TMP = tempfile.mkdtemp()
 atexit.register(shutil.rmtree, TMP)
+with socket.create_server(("127.0.0.1", 0)) as s: PORT = s.getsockname()[1]  # a free one
 BINS = (TMP + "/pile", TMP + "/pile-asan")
 sys.setrecursionlimit(10000)
 import threading
 PRE=open(HERE+'/pile.c').read()
-PRIMS=re.findall(r'"([^"]*)"',PRE[PRE.index('prim_names[] = {'):PRE.index('NULL };')])
 PRE=PRE[PRE.index('PRELUDE ='):];PRE=PRE[:PRE.index(';\nstatic char *slurp')]
 PRE=''.join(m.replace('\\n','\n').replace('\\"','"') for m in re.findall(r'^    "((?:[^"\\]|\\.)*)"',PRE,re.M))
 # types: 'i','y','f','u' ; ('L',t) list ; ('S',t,n) slots ; ('P',t,id) pile ; ('K',t,id) stack ; ('F',t,id) a ref
@@ -413,16 +413,13 @@ def run(code,st,env,out,fuel):
 def sh(v,inn):
     if isinstance(v,float): return '%.17g'%v
     if isinstance(v,int): return '%d'%v
-    if isinstance(v,dict): return '{'+' '.join("'%s %s"%(k,sh(v[k],1)) for k in sorted(v,key=lambda k:ORD.o[k]))+'}'
+    if isinstance(v,dict): return '{'+' '.join("'%s %s"%(k,sh(v[k],1)) for k in sorted(v))+'}'
     if isinstance(v,Tag): return sh(v.v,1)+" '"+v.t
     if isinstance(v,Ref): return 'ref'
     if isinstance(v,V) and len(v) and isinstance(v[0],Y): return bytes(v).decode('latin1') if not inn else '"'+bytes(v).decode('latin1')+'"'
     return '['+' '.join(sh(x,1) for x in v)+']'
-ORD=threading.local()
 def oracle(code):
-    t=toks(PRE)+toks(code.replace(IDS,"() 'id let ")); o={}
-    for x in PRIMS+[y.lstrip("'") if y[0]=="'" else y for y in t if y[0]!='"' and not re.match(r'-?\d',y) and y not in '()[]{}']: o.setdefault(x,len(o))
-    ORD.o=o; out=[]; run(parse(t,0,None)[0],[],Env(None),out,[200000]); return '\n'.join(out)+('\n' if out else '')
+    t=toks(PRE)+toks(code.replace(IDS,"() 'id let ")); out=[]; run(parse(t,0,None)[0],[],Env(None),out,[200000]); return '\n'.join(out)+('\n' if out else '')
 def one(seed,loose=0):
     code=G(seed,loose).program()
     if len(code)>40000: return 'skip'
@@ -482,6 +479,8 @@ C=[ # (program, text the refusal must hold)
 ("{'a 1 'b {'c [1 2] 'd 2.5}} 'b at 'c at 1 get must print drop",None),
 # slots, stacks and piles each do what the others can't
 ("pile (1 push pop must print) build","Use a stack"),("stack (1 push 0 ref must drop) build","Use a pile"),("stack (1 push view print) build","Use a pile"),
+("1 tcp-listen must","ends with a socket still open"),("1 tcp-listen must drop","a socket has one owner"),("1 tcp-listen {'_ (1)} case","a socket has one owner"),("1 tcp-listen must 5 tcp-recv","a socket sends and receives"),
+("stack \"h\" 1 tcp-connect must push","a socket has one owner"),("5 tcp-close","expected socket, got int"),("'f [socket] [] effect (drop) 'f let","a socket has one owner"),("event","this is the terminal build"),
 ("[1 2 3] 0 ref","Use a pile, or a finished list"),("[1 2 3] 0 1 slice","slots are not a list"),("stack 's let","one owner"),("pile (1 push (print) each) build","Loop over its view"),
 ("4 'n let n slots","written number"),("1 slots 1 push 2 push","all 1 slots are full"),("1 ([1 2]) ([1 2 3]) if print","how many slots is part of the type"),("[[1 2] [3]]","how many slots is part of the type"),
 ("'f [int stack] [int stack] effect (pop must drop) 'f let pile (1 push f) build","Use a stack"),("'f [int pile int stack] [int stack int pile] effect (swap) 'f let","stands for a"),
@@ -548,7 +547,7 @@ C=[ # (program, text the refusal must hold)
 RUNS = [
 ("pile (1 add 'r let pile (2 add 'q let r q eq print q q eq print) build print) build print", "0\n1\n[2]\n[1]\n"),
 ("[3] list 'xs let 'f [int pile int ref int ref] [int pile] effect (load print load print) 'f let pile (1 add 'r let r xs 0 ref must nip f xs 0 ref must nip r f) build print", "3\n1\n1\n3\n[1]\n"),
-("[3] list 'xs let 'f [{'p int pile 'n int} int ref] [{'p int pile 'n int}] effect (load print) 'f let {'p pile 'n 0} ((1 push) 'p edit xs 0 ref must nip f) build print", "3\n{'p [1] 'n 0}\n"),
+("[3] list 'xs let 'f [{'p int pile 'n int} int ref] [{'p int pile 'n int}] effect (load print) 'f let {'p pile 'n 0} ((1 push) 'p edit xs 0 ref must nip f) build print", "3\n{'n 0 'p [1]}\n"),
 ("[3] list 'xs let pile 7 push (0 ref must 'r let 1 (r) (xs 0 ref must nip) if load print) build print", "7\n[7]\n"),
 ("[3] list 'xs let ('c let 0 ref must 'r let c (r) (xs 0 ref must nip) if load print) 'peek let pile (7 push 1 peek 0 peek) build print", "7\n3\n[7]\n"),
 ("pile (1 add 'r let [3] list 0 ref must nip r eq print r r eq print 5 r store) build print", "0\n1\n[5]\n"),
@@ -562,7 +561,7 @@ RUNS = [
 ("(9 print) ok 3 (dup 0 gt) (dec) while drop {'ok (apply) 'no (drop)} case", "9\n"),
 ("[1 2] ('i let (i print) ok [5 6] ('k let k print) each {'ok (apply) 'no (drop)} case) each", "5\n6\n1\n5\n6\n2\n"),
 ("{'pile (swap store) 'stack (drop drop)} [int 't kind int ref int] [int 't kind] generic 'g let pile (1 add 5 g) build print", "[5]\n"),
-("'f [{'a int 'b int} pile {'b int 'a int} ref] [{'a int 'b int} pile] effect ({'a 1 'b 2} swap store) 'f let pile ({'a 5 'b 6} add f) build print", "[{'b 2 'a 1}]\n"),
+("'f [{'a int 'b int} pile {'b int 'a int} ref] [{'a int 'b int} pile] effect ({'a 1 'b 2} swap store) 'f let pile ({'a 5 'b 6} add f) build print", "[{'a 1 'b 2}]\n"),
 ("pile (1 add 'r let 'f [int] [int] effect (r load plus) 'f let 5 f print) build print", "6\n[1]\n"),
 ("5 (drop [1 2] 0) (drop 3) while [7 8 9] drop print", "[1 2]\n"),
 ("5 (drop [1 2] 0) (drop 3) while print", "[1 2]\n"),
@@ -578,7 +577,7 @@ RUNS = [
 ("pile ([104 105 10] ('i let i itob push) each 33 itob 1 set print) build dup out len print 0 get must btoi print print", "{} 'ok\nh!\n3\n104\nh!\n\n"),
 ("[1 5 9] ('n let {(n 3 lt) (\"small\") (n 6 lt) (\"mid\") (\"big\")} if say) each", "small\nmid\nbig\n"),
 ("{} 'a tag 'z let [z 1 'b tag 2 'c tag 3 'd tag {} 'e tag 6 'f tag] ({'a (drop 10) 'c (20 plus) 'd (30 plus) 'e (drop 40) '_ (0)} case print) each", "10\n0\n22\n33\n40\n0\n"),
-("7 {'n 1 'xs pile 'm 2} ((len swap) 'xs edit swap 'k let (k push 9 push) 'xs edit (5 plus) 'n edit ('v let v v) 'm edit (plus) dip) build print print", "{'xs [0 9] 'n 6 'm 2}\n9\n"),
+("7 {'n 1 'xs pile 'm 2} ((len swap) 'xs edit swap 'k let (k push 9 push) 'xs edit (5 plus) 'n edit ('v let v v) 'm edit (plus) dip) build print print", "{'m 2 'n 6 'xs [0 9]}\n9\n"),
 ]
 RUNS += [
 ("[{'x 1 'y 2} {'x 3 'y 4}] 'l let l ('y at) map print l ('y at 4 eq) filter print {'x 1 'y 2} ok ('y at ok) then must print", "[2 4]\n[{'x 3 'y 4}]\n2\n"),
@@ -592,7 +591,7 @@ RUNS += [
 ("pile (3 push view 'r let 4 push r print) build print pile (7 push 0 ref must 'r let 8 push 9 r store) build print", "[3]\n[3 4]\n[9 8]\n"),
 ("pile (1 add 'a let 0 ref must a eq print 2 add a eq print a print) build print \"abc\" 1 ref must load btoi print 3 ref print print", "1\n0\nref\n[1 2]\n98\n{} 'no\nabc\n"),
 ("-7 2 div print -7 2 mod print 7 -2 div print 7 -2 mod print -7 -2 div print -7 -2 mod print", "-4\n1\n-3\n1\n4\n1\n"),
-(GENERIC+"2 array (1 put 2 put) build print pile (1 put) build print stack (1.5 put) build print 3 slots 7 put print", "{'xs [1 2] 'cap 2} 'array\n[1]\n[1.5]\n[7]\n"),
+(GENERIC+"2 array (1 put 2 put) build print pile (1 put) build print stack (1.5 put) build print 3 slots 7 put print", "{'cap 2 'xs [1 2]} 'array\n[1]\n[1.5]\n[7]\n"),
 ("'tree [{'leaf int 'branch tree list} either] type 'total [tree] [int] effect ({'leaf () 'branch (0 swap (total plus) each)} case) 'total let 'grow [int] [tree] effect ('n let n 0 eq (1 'leaf tag) ([n 1 sub grow n 1 sub grow] list 'branch tag) if) 'grow let 1 grow dup print total print 10 grow total print", "[1 'leaf 1 'leaf] 'branch\n2\n1024\n"),
 # a list stored through a ref outlives the turn, the word and the call that made it
 ("pile ([1] list add 'r let 0 (dup 300 lt) ('i let pile (i push i push) build r store i 1 plus) while drop [1 2 3] (drop pile (5 push 6 push 7 push) build drop) each) build print", "[[299 299]]\n"),
@@ -604,9 +603,14 @@ RUNS += [
 (IDS+"pile (1 push id 2 push) build id print [1 2] id print stack (3 push id pop drop) build print", "[1 2]\n[1 2]\n[]\n"),
 (f'"{TMP}/w" "hi" write print "{TMP}/w" "ho" write print "{TMP}/w" read print "{TMP}/none/w" "a" write {{\'ok (drop) \'no (len nip 0 gt print)}} case', "{} 'ok\n{} 'ok\n\"ho\" 'ok\n1\n"),
 ("datetime 'd let d 'year at 2025 gt d 'month at 12 lt d 'yearday at 366 lt band band print", "1\n"),
+("[0 7 -7 10 -120 9223372036854775807 -9223372036854775808] ('n let n int-str print) each", "0\n7\n-7\n10\n-120\n9223372036854775807\n-9223372036854775808\n"),
+('"/none/x" read print "/tmp" read print "/none/x" "a" write print', '"/none/x: No such file or directory" \'no\n"/tmp: Is a directory" \'no\n"/none/x: No such file or directory" \'no\n'),
+# sockets: a client and its server in one program
+(f"""{PORT} tcp-listen must "127.0.0.1" {PORT} tcp-connect must swap tcp-accept must rot "hi" tcp-send print tcp-close 9 tcp-recv print 9 tcp-recv print tcp-close
+    {PORT} tcp-listen {{'ok (tcp-close "" print) 'no (print)}} case tcp-close""", "{} 'ok\n\"hi\" 'ok\n\"\" 'ok\ntcp-listen: port "+f"{PORT}: Address already in use\n"),
 # a word that runs a body inside a pile it opens
 ("('f let pile (1 push f apply) build) 'w let (2 push) w print (5 0 set must drop) w print", "[1 2]\n[5]\n"),
-("'m [{'p int pile 'n int}] type 'g [m] [m] effect ((7 0 set must drop) 'p edit) 'g let ('f let {'p pile 'n 0} ((1 push) 'p edit g f apply) build print) 'w let (g (inc) 'n edit) w () w", "{'p [7] 'n 1}\n{'p [7] 'n 0}\n"),
+("'m [{'p int pile 'n int}] type 'g [m] [m] effect ((7 0 set must drop) 'p edit) 'g let ('f let {'p pile 'n 0} ((1 push) 'p edit g f apply) build print) 'w let (g (inc) 'n edit) w () w", "{'n 1 'p [7]}\n{'n 0 'p [7]}\n"),
 ("('f let pile (1 push 0 ref must f apply) build) 'w let (9 swap store) w print (load push) w print", "[9]\n[1 1]\n"),
 # and one stored into a pile the turn made itself goes with that pile
 ("0 10000 range 'xs let 0 (dup 700 lt) (pile ([1] list add 'r let pile ([1 2 3 4 5 6 7 8 9 10] (drop xs (push) each) each) build r store) build drop 1 plus) while print", "700\n"),
@@ -652,7 +656,7 @@ def lua_cases():
     files = sorted(glob.glob(tests + "/lua/*.lua")); files.append(write("all", "\n".join(f"do\n{open(f).read()}\nend" for f in files)))
     wants = [(f, subprocess.run(["lua", f], capture_output=True, text=True, check=True).stdout) for f in files]
     errors = sorted(cases["ERRORS"], key=lambda c: c[0] != "string bytes")  # the slowest first
-    return [(write("error-" + name.replace(" ", "-"), text), want, 1, BINS[0]) for name, text, want in errors] + [(*c, 0, BINS[0]) for c in wants[:-1] + [p8]] + [(*c, 0, BINS[1]) for c in (wants[-1], p8)] + [(write(name, text), want, code, BINS[0]) for name, text, want, code in LUA] + [(TMP + "/missing.lua", "lua: cannot open " + TMP, 1, BINS[0])]
+    return [(write("error-" + name.replace(" ", "-"), text), want, 1, BINS[0]) for name, text, want in errors] + [(*c, 0, BINS[0]) for c in wants[:-1] + [p8]] + [(*c, 0, BINS[1]) for c in (wants[-1], p8)] + [(write(name, text), want, code, BINS[0]) for name, text, want, code in LUA] + [(TMP + "/missing.lua", "lua: " + TMP + "/missing.lua: No such file", 1, BINS[0])]
 def program(c):
     name, args, want, code = c
     out = [subprocess.run([b, *args], input="".join(open(f"{HERE}/{n}.slap").read() for n in name.split()), capture_output=True, text=True, timeout=60) for b in BINS]
@@ -716,6 +720,13 @@ def drawn(w, h):
         want = [shade[int(px[76800 + sy * 320 + sx]) or int(px[sy * 320 + sx])] for sx in cols]
         if window[oy + j][ox:ox + dw] != want: return f"uxn-sdl in {w} by {h}: row {oy + j} shows something else than the machine's row {sy} {r.stderr[-300:]}"
     if len(set(px)) < 2 or len(rects) < 500: return f"uxn-sdl in {w} by {h}: drew nothing"
+# the checks of examples/kv-server.slap and its client, on their ports
+def kv(_):
+    r = subprocess.run([sys.executable, "tests/run_kv.py", BINS[0], "prototype/kv-server.slap", "prototype/kv-client.slap"], capture_output=True, text=True, timeout=60)
+    if r.returncode or r.stdout.count(" on prototype/kv-server.slap") != 2: return f"run_kv.py on the ports: {(r.stdout + r.stderr)[-600:]}"
+def closed(_):
+    r = subprocess.run(["sh", "-c", '"$0" >&-', BINS[0]], input="1 print", capture_output=True, text=True, timeout=60)
+    if (r.returncode, r.stderr) != (1, "cannot write to stdout: Bad file descriptor\n"): return f"a program with stdout closed: exit {r.returncode}, {r.stderr!r}"
 def main():
     builds = [subprocess.Popen(["cc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", *f, "-o", b, HERE + "/pile.c", "-lm"]) for f, b in ((["-O1"], BINS[0]), (["-gline-tables-only", "-O1", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-DPOISON"], BINS[1]))]
     with open(TMP + "/ok.json", "w") as f: f.write(DOC)
@@ -733,8 +744,8 @@ def main():
         if builds[i].wait(): sys.exit("prototype: pile.c does not compile")
     with ThreadPoolExecutor(8) as ex:
         # the plain build is ready first, and the slowest cases need only that one
-        build(0); plain = ex.map(lua, [c for c in luas if c[3] == BINS[0]]); build(1); build(-1)
-        bad = [b for m in [plain, ex.map(lua, [c for c in luas if c[3] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
+        build(0); served = ex.map(lambda f: f(0), [kv, closed]); plain = ex.map(lua, [c for c in luas if c[3] == BINS[0]]); build(1); build(-1)
+        bad = [b for m in [served, plain, ex.map(lua, [c for c in luas if c[3] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):
             done += r == 'checked'
@@ -745,6 +756,6 @@ def main():
     if done < (last - first) * .9: bad.append(f"only {done} of {last - first} random programs were short enough to check")
     if loose < (last - first) * .2: bad.append(f"only {loose} of {2 * (last - first)} loose programs were accepted, so the checker refuses too much")
     for b in bad: print(b)
-    print(f"prototype: {len(progs)} programs, {len(SHELL) + 2} window runs, {len(C)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {loose} of {2 * (last - first)} loose ones accepted, {len(bad)} failed")
+    print(f"prototype: {len(progs)} programs, the kv server, {len(SHELL) + 2} window runs, {len(C)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {loose} of {2 * (last - first)} loose ones accepted, {len(bad)} failed")
     sys.exit(bool(bad))
 main()

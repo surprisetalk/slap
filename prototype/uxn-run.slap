@@ -137,7 +137,6 @@ args len nip 0 eq (
     'ok ('s let 0 s len nip 0 gt s ('b let b btoi 'c let swap 10 mul c 48 sub plus swap c 48 ge c 58 lt band band) each
          () (drop "uxn: expected a frame count of digits as argument 2, got " s cat fail) if)} case 'FRAMES let
   ('n let n 10 lt (n 48 plus) (n 87 plus) if itob) 'hex let
-  ('n let n 0 eq ("0") (pile (n (dup 0 gt) (dup 10 mod 48 plus itob rot swap push swap 10 div) while drop) build reverse) if) 'int-str let
   rom-arg boot (
     256 2000000 run-at
     -- mandelbrot draws for long before its first BRK. For a machine that stopped, this does nothing

@@ -7,8 +7,6 @@
 -- needs a stack for each, and there are as many tables as the program makes.
 
 ('n let (len n gt) (pop must drop) while) 'cut let                                        -- [stack int] [stack]
-('n let n 0 eq ("0") (n 0 lt (0 n sub) (n) if 'a let
-  pile (a (dup 0 gt) (dup 10 mod 48 plus itob rot swap push swap 10 div) while drop n 0 lt (45 itob push) () if) build reverse) if) 'int-str let
 
 -- ===== strings: each text is kept once, and a string is its number =====
 -- 'new is the string that the lexer or `chr` is making, byte by byte.

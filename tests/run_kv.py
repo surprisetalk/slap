@@ -12,6 +12,11 @@ import harness
 LIBS = ["examples/lib/strings.slap", "examples/lib/parse.slap"]
 SERVER = "examples/kv-server.slap"
 CLIENT = "examples/kv-client.slap"
+# run_kv.py BINARY SERVER CLIENT tests the ports of the prototype. This stands outside __main__,
+# since macOS starts each half in a new process that imports this file under another name.
+if len(sys.argv) > 1:
+    harness.BIN, SERVER, CLIENT = sys.argv[1:]
+    LIBS = []
 
 
 def protocol(port):
@@ -23,7 +28,7 @@ def protocol(port):
 
         def client(*words):
             r = subprocess.run(
-                ["./slap", str(port), *words],
+                [harness.BIN, str(port), *words],
                 input=client_src,
                 capture_output=True,
                 text=True,
@@ -237,7 +242,7 @@ def protocol(port):
 
         # a server that dies in the middle of a reply is an error, not a short answer
         with socket.create_server(("127.0.0.1", 0)) as srv:
-            p = subprocess.Popen(["./slap", str(srv.getsockname()[1]), "get", "a"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            p = subprocess.Popen([harness.BIN, str(srv.getsockname()[1]), "get", "a"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             p.stdin.write(client_src)
             p.stdin.close()
             srv.settimeout(10)
@@ -248,7 +253,7 @@ def protocol(port):
             err = p.stderr.read()
             check("cut-reply", p.wait(10) == 1 and "cut off before its newline, after 8 bytes" in err, err[-300:])
 
-    print(f"kv: {count[0]} protocol checks passed")
+    print(f"kv: {count[0]} protocol checks passed on {SERVER}")
 
 
 def snapshots(port):
@@ -294,7 +299,7 @@ def snapshots(port):
             with open(snap, "w") as f:
                 f.write("good\tvalue here\nbadline-with-no-tab\n")
             r = subprocess.run(
-                ["./slap", str(port), snap],
+                [harness.BIN, str(port), snap],
                 input=server_src,
                 capture_output=True,
                 text=True,
@@ -314,7 +319,7 @@ def snapshots(port):
             def boot_refused(label, want, text):
                 try:
                     r = subprocess.run(
-                        ["./slap", str(port), snap],
+                        [harness.BIN, str(port), snap],
                         input=server_src,
                         capture_output=True,
                         text=True,
@@ -452,7 +457,7 @@ def snapshots(port):
         finally:
             harness.kill(proc)
 
-    print(f"kv: {count[0]} snapshot checks passed")
+    print(f"kv: {count[0]} snapshot checks passed on {SERVER}")
 
 
 def main():
