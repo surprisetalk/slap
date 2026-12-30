@@ -993,6 +993,12 @@ pile (7 push 0 ref must 'r let 8 push 9 r store) build print                   -
 - `byte` is a type of its own, packed in a list, a pile or a stack, and `str` is a list of them. `itob` and `btoi` convert. Every other value is 8-byte words.
 - `NOTE:` An `edit` leaves its record in place when its body uses only the field, and `xs (push) each` is one block copy. Alternative: move the record each time. The state of a large program is one record, so each read of a field then costs the whole record.
 
+`prototype/uxn.slap` ports the headless half of `examples/uxn.slap`: `/tmp/pile game.rom 60 < prototype/uxn.slap` prints the same palette and pixels. Its machine is one record, `{'mem byte pile 'px byte pile 'pc int ...}`. What it shows about the design:
+
+- An opcode is a number from the ROM, and `case` takes tags. So a list of 32 tags turns the number into one, `OPS op get must nip {'add (...) 'sub (...)} case`, and the 32 bodies become a jump table.
+- A word may take a body and run it inside a pile that it opens: `('ok? let 'rom let rom boot (256 20000 run-at ok? apply) build drop) 'try let` tests one ROM on a machine of its own.
+- A new machine is five block copies from a list of zeros, so each test makes one instead of clearing the last.
+
 `prototype/lua.slap` ports the plain-Lua half of `examples/lua.slap`: run it with `/tmp/pile prog.lua < prototype/lua.slap`. It has no carts, screen, `sin`, `cos`, `atan2` or `sqrt`. Its state is one record of piles and stacks, and a Lua table is an index into three of the piles. What it shows about the design:
 
 - Each phase finishes its lists, and every later word reads them by name. Nothing threads the source, the tokens or the code through the stack.

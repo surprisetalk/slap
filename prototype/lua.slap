@@ -709,7 +709,7 @@ PROGRAM 'code at ('x let
  (0 arg str-p8) 'text-arg let
  (PRIMS id PRIM-0 sub get must nip) 'name let
  id PRIM-0 sub PRIMS len nip ge ("pico8's '" id name-text cat "' is not supported" cat die) (
- {(name "print" eq) (0 (dup n lt) ('i let i 0 gt ("\t" write) () if i arg str-of write i 1 plus) while drop "\n" write)
+ {(name "print" eq) (0 (dup n lt) ('i let i 0 gt ("\t" out) () if i arg str-of out i 1 plus) while drop "\n" out)
   (name "next" eq) ("next" table-arg 't let 1 arg 'k0 let t k0 table-next 'v let 'k let k vpush k NIL eq () (v vpush) if)
   (name "pairs" eq) ("pairs" table-arg 't let PRIM-0 1 plus 'prim tag vpush t 'tab tag vpush NIL vpush)
   (name "ipairs" eq) ("ipairs" table-arg 't let PRIM-0 4 plus 'prim tag vpush t 'tab tag vpush 0 push-int)

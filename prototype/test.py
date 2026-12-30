@@ -575,7 +575,7 @@ RUNS = [
 ("([1 2 3 4 5 6 7 8] drop) 'a let a (pile 5 push 6 push) 'mk let mk (7 push) build print", "[5 6 7]\n"),
 ("pile (4 push 5 push len push) build print", "[4 5 2]\n"),
 ("'pt [{'x int 'y int}] type 'far [pt list] [int] effect (0 swap ('x at max) each) 'far let [{'x 3 'y 1} {'x 7 'y 2}] list far print", "7\n"),
-("pile ([104 105 10] ('i let i itob push) each 33 itob 1 set print) build dup write len print 0 get must btoi print print", "{} 'ok\nh!\n3\n104\nh!\n\n"),
+("pile ([104 105 10] ('i let i itob push) each 33 itob 1 set print) build dup out len print 0 get must btoi print print", "{} 'ok\nh!\n3\n104\nh!\n\n"),
 ("[1 5 9] ('n let {(n 3 lt) (\"small\") (n 6 lt) (\"mid\") (\"big\")} if say) each", "small\nmid\nbig\n"),
 ("{} 'a tag 'z let [z 1 'b tag 2 'c tag 3 'd tag {} 'e tag 6 'f tag] ({'a (drop 10) 'c (20 plus) 'd (30 plus) 'e (drop 40) '_ (0)} case print) each", "10\n0\n22\n33\n40\n0\n"),
 ("7 {'n 1 'xs pile 'm 2} ((len swap) 'xs edit swap 'k let (k push 9 push) 'xs edit (5 plus) 'n edit ('v let v v) 'm edit (plus) dip) build print print", "{'xs [0 9] 'n 6 'm 2}\n9\n"),
@@ -602,6 +602,12 @@ RUNS += [
 ("stack 0 (dup 3 lt) (inc 'i let pop {'ok (load print) 'no (drop)} case pile (i push 0 ref must 'r let swap r push swap) build print i) while drop () build drop", "[1]\n1\n[2]\n2\n[3]\n"),
 ("none pile (0 (dup 3 lt) ('i let i add 'r let swap {'ok (100 swap store) 'no (drop)} case r ok swap i inc) while drop) build print drop", "[100 100 2]\n"),
 (IDS+"pile (1 push id 2 push) build id print [1 2] id print stack (3 push id pop drop) build print", "[1 2]\n[1 2]\n[]\n"),
+(f'"{TMP}/w" "hi" write print "{TMP}/w" "ho" write print "{TMP}/w" read print "{TMP}/none/w" "a" write {{\'ok (drop) \'no (len nip 0 gt print)}} case', "{} 'ok\n{} 'ok\n\"ho\" 'ok\n1\n"),
+("datetime 'd let d 'year at 2025 gt d 'month at 12 lt d 'yearday at 366 lt band band print", "1\n"),
+# a word that runs a body inside a pile it opens
+("('f let pile (1 push f apply) build) 'w let (2 push) w print (5 0 set must drop) w print", "[1 2]\n[5]\n"),
+("'m [{'p int pile 'n int}] type 'g [m] [m] effect ((7 0 set must drop) 'p edit) 'g let ('f let {'p pile 'n 0} ((1 push) 'p edit g f apply) build print) 'w let (g (inc) 'n edit) w () w", "{'p [7] 'n 1}\n{'p [7] 'n 0}\n"),
+("('f let pile (1 push 0 ref must f apply) build) 'w let (9 swap store) w print (load push) w print", "[9]\n[1 1]\n"),
 # and one stored into a pile the turn made itself goes with that pile
 ("0 10000 range 'xs let 0 (dup 700 lt) (pile ([1] list add 'r let pile ([1 2 3 4 5 6 7 8 9 10] (drop xs (push) each) each) build r store) build drop 1 plus) while print", "700\n"),
 # what a ref, or a list inside slots, leads to outlives the turn that made it
@@ -648,16 +654,20 @@ def lua_cases():
     errors = sorted(cases["ERRORS"], key=lambda c: c[0] != "string bytes")  # the slowest first
     return [(write("error-" + name.replace(" ", "-"), text), want, 1, BINS[0]) for name, text, want in errors] + [(*c, 0, BINS[0]) for c in wants[:-1] + [p8]] + [(*c, 0, BINS[1]) for c in (wants[-1], p8)] + [(write(name, text), want, code, BINS[0]) for name, text, want, code in LUA] + [(TMP + "/missing.lua", "lua: cannot open " + TMP, 1, BINS[0])]
 def program(c):
-    name, args, want = c
+    name, args, want, code = c
     out = [subprocess.run([b, *args], stdin=open(f"{HERE}/{name}.slap"), capture_output=True, text=True, timeout=60) for b in BINS]
     for r in out:
-        if r.returncode or r.stderr or want not in r.stdout: return f"{name}: wanted {want!r}, got {(r.stdout + r.stderr)[:600]}"
+        if r.returncode != code or (code == 0 and r.stderr) or want not in (r.stderr if code else r.stdout): return f"{name}: wanted {want!r}, got {(r.stdout + r.stderr)[:600]}"
 def main():
     builds = [subprocess.Popen(["cc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", *f, "-o", b, HERE + "/pile.c", "-lm"]) for f, b in ((["-O1"], BINS[0]), (["-gline-tables-only", "-O1", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-DPOISON"], BINS[1]))]
     with open(TMP + "/ok.json", "w") as f: f.write(DOC)
+    for name, rom in (("brk", b"\0"), ("long", b" " * 65281)):
+        with open(f"{TMP}/{name}.rom", "wb") as f: f.write(rom)
     with open(TMP + "/bad.json", "w") as f: f.write('[1,2,]')
     first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 30)
-    progs = [("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]"), ("dict", [], "49995000"), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n"), ("loop", [], "'frame 50000"), ("json", [TMP + "/ok.json", "p"], "x\n€😀"), ("json", [TMP + "/bad.json"], "bad byte at\n5")]
+    progs = [("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("json", [TMP + "/ok.json", "p"], "x\n€😀", 0), ("json", [TMP + "/bad.json"], "bad byte at\n5", 0),
+        ("uxn", [], "uxn-selftest-ok", 0), ("uxn", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
+        ("uxn", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn", [TMP + "/no.rom"], "uxn: cannot read ", 1)]
     luas = lua_cases()
     def build(i):
         if builds[i].wait(): sys.exit("prototype: pile.c does not compile")

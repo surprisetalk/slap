@@ -13,6 +13,9 @@
 #include <time.h>
 #include <unistd.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <sys/stat.h>
 typedef int64_t I; typedef uint64_t U;
 
 /* ---- symbols and errors ---- */
@@ -203,15 +206,16 @@ static int learn(int a, int b) { a = find(a); b = find(b); Ty x = ty[a], y = ty[
     if (y.k == T_REC || y.k == T_TAG) return learn(x.a, y.a);
     return unify(a, b); }
 
-/* A word's copy of its general type. A pile the word makes is a new pile at each call. */
-static int *cfrom, *cto, ncopy, ccopy;
-static int copy_(int t) { t = find(t); Ty x = ty[t]; if (built(t)) return done; if (own(t)) return x.b ? own_at(t, copy_(x.b)) : t; if ((x.k == T_VAR || x.k == ID_PILE) && x.lvl != GEN) return t;
+/* A word's copy of its general type. A pile the word makes is a new pile at each call. What it built by its end is
+   a list, but in the type of a body it takes, which ran before that, a pile: the second pass knows which it was. */
+static int *cfrom, *cto, ncopy, ccopy, infn;
+static int copy_(int t) { t = find(t); Ty x = ty[t]; int inner = infn > 1; if (built(t) && !inner) return done; if (own(t)) return x.b ? own_at(t, copy_(x.b)) : t; if ((x.k == T_VAR || x.k == ID_PILE) && x.lvl != GEN) return t;
     if (x.k == T_INT || x.k == T_FLT || x.k == T_SYM || x.k == T_BYTE || x.k == R_NIL || x.k == S_NIL || x.k == ID_DONE || x.k == T_RIGID || x.k == ID_SIG || x.k == ID_FIX) return t;
-    for (int i = 0; i < ncopy; i++) if (cfrom[i] == t) return cto[i];
+    int key = 2*t + (inner && x.k != T_VAR && x.k != ID_PILE); for (int i = 0; i < ncopy; i++) if (cfrom[i] == key) return cto[i];
     int n; if (x.k == T_VAR) n = var_f(x.flags); else if (x.k == ID_PILE) { n = mk(ID_PILE, ++serial, 0); ty[n].sym = x.sym & STACK; }
-    else { int a = copy_(x.a), b = x.k == T_REC || x.k == T_TAG ? 0 : copy_(x.b); n = mk(x.k, a, b); ty[n].sym = x.sym; }
+    else { infn += x.k == T_FN; int a = copy_(x.a), b = x.k == T_REC || x.k == T_TAG ? 0 : copy_(x.b); infn -= x.k == T_FN; n = mk(x.k, a, b); ty[n].sym = x.sym; }
     if (ncopy == ccopy) { ccopy = ccopy ? 2*ccopy : 256; cfrom = realloc(cfrom, sizeof(int) * (size_t)ccopy); cto = realloc(cto, sizeof(int) * (size_t)ccopy); }
-    cfrom[ncopy] = t; cto[ncopy++] = n; return n; }
+    cfrom[ncopy] = key; cto[ncopy++] = n; return n; }
 static int inst(int t) { ncopy = 0; return copy_(t); }
 static void gen(int t) { t = find(t); Ty x = ty[t]; if (own(t)) { if (x.b) gen(x.b); return; } if (x.k == T_VAR || x.k == ID_PILE) { if (x.lvl > lvl && x.lvl != GEN) ty[t].lvl = GEN; return; }
     if (x.k == T_SEQ || x.k == T_REF || x.k == T_FN || x.k == R_EXT || x.k == S_EXT) { gen(x.a); gen(x.b); } else if (x.k == T_REC || x.k == T_TAG) gen(x.a); }
@@ -272,7 +276,7 @@ static Bind *bind_(Bind **e, int s) { Bind *o = lookup(*e, s); const char *w = s
     Bind *b = calloc(1, sizeof *b); b->sym = s; b->line = user_line; b->scheme = -1; b->prelude = prelude_on; b->stamp = ++stamps; b->next = *e; *e = b; return b; }
 
 /* ---- the plan: what the second pass leaves for the code writer ---- */
-enum { IR_CONST, IR_STR, IR_NAME, IR_LET, IR_SWAP, IR_BIN, IR_UN, IR_EQ, IR_IF, IR_WHILE, IR_EACH, IR_DIP, IR_EDIT, IR_AT, IR_REC, IR_TAG, IR_CASE, IR_LIST, IR_PILE, IR_BUILD, IR_PUSH, IR_POP, IR_GET, IR_SET, IR_LEN, IR_SLICE, IR_VIEW, IR_REF, IR_LOAD, IR_STORE, IR_SLOTS, IR_PRINT, IR_WRITE, IR_READ, IR_ARGS, IR_MILLIS, IR_FAIL, IR_SCOPE, IR_CALL };
+enum { IR_CONST, IR_STR, IR_NAME, IR_LET, IR_SWAP, IR_BIN, IR_UN, IR_EQ, IR_IF, IR_WHILE, IR_EACH, IR_DIP, IR_EDIT, IR_AT, IR_REC, IR_TAG, IR_CASE, IR_LIST, IR_PILE, IR_BUILD, IR_PUSH, IR_POP, IR_GET, IR_SET, IR_LEN, IR_SLICE, IR_VIEW, IR_REF, IR_LOAD, IR_STORE, IR_SLOTS, IR_PRINT, IR_WRITE, IR_READ, IR_ARGS, IR_MILLIS, IR_DATETIME, IR_FAIL, IR_SCOPE, IR_CALL };
 typedef struct IR IR; typedef struct { IR **v; int n, c; } IRs;
 struct IR { int k, s0, s1, a, b, nres, line, t; I i; char *w; Var *var; IRs x, y; Bind *f; IRs *cl; int ncl; int *cs; };
 static IRs *out; static int cur, low, dead; static U used;
@@ -307,8 +311,9 @@ static int finish(int t) { t = find(t); Ty x = ty[t]; if (own(t)) return t;
 static int lane(void) { int l = 0; while (used >> l & 1) l++; if (l > 40) err("more than 40 piles are open at once"); return l; }
 static int opt(int t) { return mk(T_TAG, rext(sym("ok"), t, rext(sym("no"), tunit, rnil)), 0); }
 
-enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PUSH, P_POP, P_LEN, P_GET, P_SET, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_PRINT, P_WRITE, P_READ, P_ARGS, P_MILLIS, P_BIN };
-static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pop", "len", "get", "set", "each", "slice", "view", "ref", "load", "store", "eq", "print", "write", "read", "args", "millis",
+enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PUSH, P_POP, P_LEN, P_GET, P_SET, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_PRINT, P_WRITE, P_READ, P_ARGS, P_MILLIS, P_DATETIME, P_BIN };
+static const char *date_names[] = { "year", "month", "day", "hour", "minute", "second", "weekday", "yearday", "dst" };
+static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pop", "len", "get", "set", "each", "slice", "view", "ref", "load", "store", "eq", "print", "write", "read", "args", "millis", "datetime",
     "plus", "sub", "mul", "band", "bor", "bxor", "shl", "shr", "lt", "div", "mod", "fplus", "fsub", "fmul", "fdiv", "flt", "itof", "ftoi", "fsqrt", "itob", "btoi", NULL };
 enum { B_PLUS, B_SUB, B_MUL, B_BAND, B_BOR, B_BXOR, B_SHL, B_SHR, B_LT, B_DIV, B_MOD, B_FPLUS, B_FSUB, B_FMUL, B_FDIV, B_FLT, U_ITOF, U_FTOI, U_FSQRT, U_ITOB, U_BTOI };
 static int *prim_of, cprim;
@@ -354,10 +359,11 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
     case P_STORE: { int q = pop(w), v = pop(w), e = var_f(NOPILE|NOFN), id = var_f(NOLIST|NOSTACK|NOSLOTS|STORES); want(q, mk(T_REF, e, id), w); want(v, e, "store's value"); r = emit(IR_STORE, s0); r->t = e; r->b = id; break; }
     case P_EQ: { int b = pop(w), a = pop(w); comparing = 1; want(b, a, w); comparing = 0; only(a, NOPILE|NOFN, w); push(tint); r = emit(IR_EQ, s0); r->t = a; break; }
     case P_PRINT: { int a = pop(w); only(a, NOPILE|NOFN, w); r = emit(IR_PRINT, s0); r->t = a; break; }
-    case P_WRITE: want(pop(w), tstr(), w); emit(IR_WRITE, s0); break;
+    case P_WRITE: want(pop(w), tstr(), "write's text"); want(pop(w), tstr(), "write's path"); push(mk(T_TAG, rext(sym("ok"), tunit, rext(sym("no"), tstr(), rnil)), 0)); r = emit(IR_WRITE, s0); r->a = lane(); break;
     case P_READ: want(pop(w), tstr(), w); push(mk(T_TAG, rext(sym("ok"), tstr(), rext(sym("no"), tstr(), rnil)), 0)); r = emit(IR_READ, s0); r->a = lane(); break;
     case P_ARGS: push(seq(tstr(), done)); r = emit(IR_ARGS, s0); r->a = lane(); break;
     case P_MILLIS: push(tint); emit(IR_MILLIS, s0); break;
+    case P_DATETIME: { int row = rnil; for (int i = 0; i < 9; i++) row = field_in(sym(date_names[i]), tint, row); push(mk(T_REC, row, 0)); r = emit(IR_DATETIME, s0); r->t = row; break; }
     default: { int b = p - P_BIN; if (b >= U_ITOF) { want(pop(w), b == U_ITOF || b == U_ITOB ? tint : b == U_BTOI ? tbyte : tflt, w); push(b == U_FTOI || b == U_BTOI ? tint : b == U_ITOB ? tbyte : tflt); r = emit(IR_UN, s0); r->a = b; break; }
         int t = b >= B_FPLUS ? tflt : tint; want(pop(w), t, w); want(pop(w), t, w); push(b == B_FLT ? tint : t); r = emit(IR_BIN, s0); r->a = b; } } }
 
@@ -468,7 +474,7 @@ static int instance(IR *r) { int in[64], ou[64]; if (r->a > 64 || r->b > 64) err
 static int exit_holds(IR *r) { return holds_top(r->b, r->nres + count(r->b) - count(r->t)) >= 0; }
 static void each_ir(IRs *l, void (*f)(IR *, void *), void *p) { for (int i = 0; i < l->n; i++) { IR *r = l->v[i]; f(r, p); each_ir(&r->x, f, p); each_ir(&r->y, f, p); for (int k = 0; k < r->ncl; k++) each_ir(&r->cl[k], f, p); } }
 static void resolve(IR *r, void *p) { (void)p; if (r->k == IR_CALL) { if (!r->f->body) { user_line = r->line; err("'%s has an effect but no body", syms[r->f->sym]); } r->t = instance(r); } }
-static void need(IR *r, void *p) { int *m = p, n = 0; if (r->k == IR_CALL) n = (int)r->i + fns[r->t]->stacks; else if (r->k == IR_PILE || r->k == IR_READ || r->k == IR_ARGS) n = r->a + 1; if (n > *m) *m = n; }
+static void need(IR *r, void *p) { int *m = p, n = 0; if (r->k == IR_CALL) n = (int)r->i + fns[r->t]->stacks; else if (r->k == IR_PILE || r->k == IR_READ || r->k == IR_WRITE || r->k == IR_ARGS) n = r->a + 1; if (n > *m) *m = n; }
 enum { LANES = 32 };
 static void bad_call(IR *r, void *p) { (void)p; if (r->k == IR_CALL && r->i > 0 && fns[r->t]->stacks > LANES) { user_line = r->line; err("'%s calls itself while a pile is open here, so each call would need another stack. Pass the pile to it instead", syms[r->f->sym]); } }
 /* What each word does to each pile: its own code first, then what the words it calls do to the piles they take. It is
@@ -493,7 +499,7 @@ static U touched(IRs *l);
 static U spare(IRs *x, IRs *y) { return keeps(x, x) || keeps(y, y) ? 0 : touched(x) | touched(y); }
 /* The stacks a run of code leaves more on, as a mask. A build raises its own piles' stacks when it ends. */
 static U touched(IRs *l) { U m = 0; for (int i = 0; i < l->n; i++) { IR *r = l->v[i]; switch (r->k) {
-    case IR_PILE: case IR_READ: case IR_ARGS: m |= (U)1 << r->a; break;
+    case IR_PILE: case IR_READ: case IR_WRITE: case IR_ARGS: m |= (U)1 << r->a; break;
     case IR_CALL: if (!fns[r->t]->frees) m |= (((U)1 << fns[r->t]->stacks) - 1) << r->i; break;
     case IR_BUILD: m |= own_lanes(r->t); /* fall through */
     case IR_SCOPE: case IR_EACH: case IR_WHILE: if (holds_top(r->k == IR_WHILE ? r->t : r->k == IR_EACH ? r->a : r->k == IR_BUILD ? r->b : r->s1, r->nres) >= 0 || (r->k == IR_WHILE && exit_holds(r)) || keeps(&r->x, &r->x) || keeps(&r->y, &r->y)) m |= touched(&r->x) | touched(&r->y); break;
@@ -505,8 +511,8 @@ static U touched(IRs *l) { U m = 0; for (int i = 0; i < l->n; i++) { IR *r = l->
     X(PLUS) X(SUB) X(MUL) X(BAND) X(BOR) X(BXOR) X(SHL) X(SHR) X(LT) X(DIV) X(MOD) X(FPLUS) X(FSUB) X(FMUL) X(FDIV) X(FLT) X(EQ) \
     X(PLUSK) X(SUBK) X(MULK) X(BANDK) X(BORK) X(BXORK) X(SHLK) X(SHRK) X(LTK) X(DIVK) X(MODK) X(EQK) \
     X(ITOF) X(FTOI) X(FSQRT) X(ITOB) X(EQB) X(EQS) X(EQT) X(JMP) X(JZ) X(JNLT) X(JNLTK) X(JNEQ) X(JNEQK) X(JNZ) X(JNTAG) X(SWITCH) \
-    X(EACHI) X(EACHN) X(EACHB) X(PILE) X(TOP) X(PUSH1) X(PUSHN) X(PUSHB) X(APPEND) X(POP) X(GET) X(GETB) X(SET) X(SLICE) X(REF) X(LOAD) X(LOADB) X(STORE) X(FPUSH) X(FPOP) X(FGET) X(FSET) X(FEACH) \
-    X(PRINT) X(WRITE) X(READ) X(ARGS) X(MILLIS) X(FAIL) X(MARK) X(REWIND) X(CALL) X(RET) X(HALT)
+    X(EACHI) X(EACHN) X(EACHB) X(PILE) X(TOP) X(PUSH1) X(PUSHN) X(PUSHB) X(PUSHALL) X(POP) X(GET) X(GETB) X(SET) X(SLICE) X(REF) X(LOAD) X(LOADB) X(STORE) X(FPUSH) X(FPOP) X(FGET) X(FSET) X(FEACH) \
+    X(PRINT) X(WRITE) X(READ) X(ARGS) X(MILLIS) X(DATETIME) X(FAIL) X(MARK) X(REWIND) X(CALL) X(RET) X(HALT)
 enum {
 #define X(n) O_##n,
 OPS(X)
@@ -567,7 +573,7 @@ static void ir(IR *r, IR *nx, int *skip) { user_line = r->line; int o = E(r->s0)
         /* the test sits below the body, so a turn costs one jump */ op(O_JMP); raw(top); here(p); if (!exit_holds(r)) rewind_(m, k); barrier(); break; }
     case IR_EACH: { int n = size(r->t), c = E(r->a); if (fixed_((int)r->i)) { int z = 1 + n * room_for((int)r->i), st = local(1 + z); mov(st + 1, c, z); movi(st, 0); U m = holds_top(r->a, r->nres) < 0 ? spare(&r->x, &r->y) : 0; int k = mark(m); barrier(); int top = ncode; op(O_FEACH); sl(st); sl(c); raw(n); raw(0); int p = ncode-1; barrier(); room(c + n); write_(&r->x); rewind_(m, k); op(O_JMP); raw(top); here(p); break; }
         /* xs (push) each is one block copy: the pile lies right under the list */
-        if (r->x.n == 1 && r->x.v[0]->k == IR_PUSH && !fixed_(r->x.v[0]->b)) { op(O_APPEND); sl(c - 2); sl(c); raw(elems(r->t)); break; }
+        if (r->x.n == 1 && r->x.v[0]->k == IR_PUSH && !fixed_(r->x.v[0]->b)) { op(O_PUSHALL); sl(c - 2); sl(c); raw(elems(r->t)); break; }
         int st = local(2); U m = holds_top(r->a, r->nres) < 0 ? spare(&r->x, &r->y) : 0; int k = mark(m); op(O_EACHI); sl(st); sl(c); barrier(); int top = ncode; op(elems(r->t) < 0 ? O_EACHB : O_EACHN); sl(st); sl(c); raw(n); raw(0); int p = ncode-1; barrier(); room(c + n); write_(&r->x); rewind_(m, k); op(O_JMP); raw(top); here(p); break; }
     case IR_DIP: { int n = size(r->a), c = o - n, st = local(n); take(st, c, n); write_(&r->x); mov(E(r->b), st, n); break; }
     case IR_EDIT: { int z = size(r->t), c = o - z; Field f[256], g[256]; int nf = fields(ty[find(r->t)].a, f), t1 = find(r->s1), ng = fields(ty[find(ty[t1].b)].a, g); int hit = -1, h2 = -1; for (int i = 0; i < nf; i++) if (f[i].s == r->i) hit = i; for (int i = 0; i < ng; i++) if (g[i].s == r->i) h2 = i;
@@ -599,10 +605,11 @@ static void ir(IR *r, IR *nx, int *skip) { user_line = r->line; int o = E(r->s0)
     case IR_STORE: { int n = size(r->t); op(O_STORE); sl(o-n-1); raw(elems(r->t)); barrier(); break; }
     case IR_SLICE: op(O_SLICE); sl(o-4); raw(elems(r->t)); raw(r->line); break;
     case IR_PRINT: op(O_PRINT); sl(e); raw(r->t); break;
-    case IR_WRITE: op(O_WRITE); sl(e); break;
+    case IR_WRITE: op(O_WRITE); raw(r->a); sl(e-3); break;
     case IR_READ: op(O_READ); raw(r->a); sl(e-3); break;
     case IR_ARGS: op(O_ARGS); raw(r->a); sl(o); break;
     case IR_MILLIS: op(O_MILLIS); sl(o); break;
+    case IR_DATETIME: op(O_DATETIME); sl(o); raw(r->t); break;
     case IR_FAIL: op(O_FAIL); sl(o-2); raw(r->line); break;
     case IR_SCOPE: { U m = holds_top(r->s1, r->nres) < 0 ? spare(&r->x, &r->y) : 0; int k = mark(m); write_(&r->x); rewind_(m, k); break; }
     case IR_CALL: { int n = 0; Fn *f = fns[r->t]; for (int i = 0; i < f->nin; i++) n += size(f->in[i]); op(O_CALL); raw(r->t); sl(o - n); raw((int)r->i); raw(cfn); barrier(); break; }
@@ -628,6 +635,70 @@ static void on_fault(int s, siginfo_t *i, void *u) { (void)s; (void)u; char *a =
     else snprintf(m, sizeof m, "-- a bad memory address: a bug in the prototype\n");
     if (write(2, m, strlen(m)) < 0) _exit(2);
     _exit(1); }
+/* ---- files ---- */
+#define LINK_HOPS_MAX 40 /* Linux's own limit on symlinks met while resolving one path */
+/* As fopen "wb" writes: in place, so a failure leaves a short file. Returns 0, or -1 with errno set. */
+static int write_in_place(const char *path, const unsigned char *buf, int len) {
+    FILE *f = fopen(path, "wb"); if (!f) return -1;
+    errno = 0; int bad = (int)fwrite(buf, 1, len, f) != len; bad |= fclose(f) != 0;
+    /* C does not require fwrite or fclose to set errno */
+    if (bad && !errno) errno = EIO;
+    return bad ? -1 : 0;
+}
+static mode_t file_umask(void) { mode_t m = umask(0); umask(m); return m; }
+/* write replaces a regular file whole: the bytes go to a hidden temp file in its directory, which is
+   renamed over it, so a crash, a full disk or a size limit leaves the old file. A symlink resolves to
+   its target, so the link stays, and a dangling one creates its target. The replacement keeps the
+   mode and group. Where it could not match the old file (another owner, a second hard link, a
+   directory the user may not write, a group or mode the filesystem refuses) or the temp path passes
+   PATH_MAX, the write goes in place,
+   as it does for a device, a FIFO or a directory. Returns 0, or -1 with errno set. */
+static int write_atomic(const char *path, const unsigned char *buf, int len) {
+    char *target = strdup(path), *tmp = NULL, link[PATH_MAX]; struct stat st; int exists = 1, fd = -1, er = 0;
+    if (!target) die(0, "write: out of memory for the path %s", path);
+    for (int hops = 0;; hops++) {
+        if (lstat(target, &st) < 0) { if (errno != ENOENT) { er = errno; goto fail; } exists = 0; break; }
+        if (!S_ISLNK(st.st_mode)) break;
+        if (hops == LINK_HOPS_MAX) { er = ELOOP; goto fail; }
+        ssize_t n = readlink(target, link, sizeof link - 1);
+        if (n < 0 || n == (ssize_t)sizeof link - 1) { er = n < 0 ? errno : ENAMETOOLONG; goto fail; }
+        link[n] = 0;
+        char *slash = strrchr(target, '/'); size_t dl = link[0] == '/' || !slash ? 0 : (size_t)(slash - target) + 1;
+        char *next = malloc(dl + (size_t)n + 1); if (!next) die(0, "write: out of memory resolving the symlink %s", target);
+        memcpy(next, target, dl); memcpy(next + dl, link, (size_t)n + 1); free(target); target = next;
+    }
+    if (exists && (!S_ISREG(st.st_mode) || st.st_nlink > 1 || st.st_uid != geteuid())) goto in_place;
+    /* rename needs only the directory's permission: a file the user may not write stays as it is. */
+    if (exists && access(target, W_OK)) { er = errno; goto fail; }
+    char *slash = strrchr(target, '/'); size_t dl = slash ? (size_t)(slash - target) + 1 : 0;
+    if (!(tmp = malloc(dl + 12))) die(0, "write: out of memory for a temp name beside %s", target);
+    memcpy(tmp, target, dl); memcpy(tmp + dl, ".slapXXXXXX", 12);
+    /* A directory the user may not write, or a temp path past PATH_MAX: in place still works, or gives the reason. */
+    if ((fd = mkstemp(tmp)) < 0) { er = errno; free(tmp); tmp = NULL; if (er == EACCES || er == EPERM || er == ENAMETOOLONG) goto in_place; goto fail; }
+    if (fchmod(fd, exists ? st.st_mode & 0777 : 0666 & ~file_umask()) || (exists && fchown(fd, (uid_t)-1, st.st_gid))) {
+        er = errno; if (exists) { close(fd); unlink(tmp); free(tmp); goto in_place; } goto fail; }
+    for (int off = 0; off < len; ) { ssize_t w = write(fd, buf + off, (size_t)(len - off)); if (w < 0 && errno != EINTR) { er = errno; goto fail; } if (w > 0) off += (int)w; }
+    /* Data first, then the name. On macOS fsync leaves the drive's cache, so a power loss there can still lose the write. */
+    if (fsync(fd)) { er = errno; goto fail; }
+    int closed = close(fd); fd = -1; if (closed) { er = errno; goto fail; }
+    if (rename(tmp, target)) { er = errno; goto fail; }
+    free(tmp); free(target); return 0;
+in_place:
+    free(target);
+    return write_in_place(path, buf, len);
+fail:
+    if (fd >= 0) close(fd);
+    if (tmp) unlink(tmp);
+    free(tmp); free(target); errno = er; return -1;
+}
+/* What went wrong, or NULL. print and write share stdout's buffer, so their texts keep their order. */
+static const char *write_file(const char *path, I n, const unsigned char *buf, size_t len) {
+    static char name[PATH_MAX], why[PATH_MAX + 256]; if (n >= PATH_MAX || memchr(path, 0, (size_t)n)) return "the path is too long, or holds a NUL byte"; memcpy(name, path, (size_t)n); name[n] = 0;
+    FILE *std = !strcmp(name, "/dev/stdout") ? stdout : !strcmp(name, "/dev/stderr") ? stderr : NULL; errno = 0;
+    if (std == stderr) fflush(stdout);
+    if (std ? fwrite(buf, 1, len, std) == len : !write_atomic(name, buf, (int)len)) return NULL;
+    snprintf(why, sizeof why, "cannot write %s: %s", name, strerror(errno ? errno : EIO)); return why; }
+
 /* The POISON build tests the checker: it overwrites what is given back, and stops when a program breaks a rule of
    memory that the checker should have proved, whether or not the output shows it. */
 #ifdef POISON
@@ -707,7 +778,7 @@ OPS(X)
     Z_PUSH1: { I *h = &F(1), v = F(2); ((I *)h[0])[h[1]] = v; h[1]++; pc += 3; NEXT; }
     Z_PUSHN: { I *h = &F(1), *v = &F(2); int n = pc[3]; I *d = (I *)h[0] + h[1]++ * n; for (int i = n; i--; ) d[i] = v[i]; pc += 4; NEXT; }
     Z_PUSHB: { I *h = &F(1), v = F(2); ((unsigned char *)h[0])[h[1]] = (unsigned char)v; h[1]++; pc += 3; NEXT; }
-    Z_APPEND: { I *h = &F(1), *l = &F(2), z = pc[3] < 0 ? 1 : 8 * pc[3]; TEST(at_pc = pc; reads(l[0], l[1] * z);) char *to = (char *)h[0] + h[1] * z; size_t n = (size_t)(l[1] * z), left = LANE_BYTES - (size_t)(to - lanes) % (LANE_BYTES + (1 << 20)); if (n > left) at_pc = pc, die(0, "out of memory: one stack passed 512 MB"); if (n) memcpy(to, (char *)l[0], n); h[1] += l[1]; pc += 4; NEXT; }
+    Z_PUSHALL: { I *h = &F(1), *l = &F(2), z = pc[3] < 0 ? 1 : 8 * pc[3]; TEST(at_pc = pc; reads(l[0], l[1] * z);) char *to = (char *)h[0] + h[1] * z; size_t n = (size_t)(l[1] * z), left = LANE_BYTES - (size_t)(to - lanes) % (LANE_BYTES + (1 << 20)); if (n > left) at_pc = pc, die(0, "out of memory: one stack passed 512 MB"); if (n) memcpy(to, (char *)l[0], n); h[1] += l[1]; pc += 4; NEXT; }
     Z_POP: { I *h = &F(1); int n = pc[2]; if (!h[1]) h[2] = nos; else if (n < 0) { h[2] = oks; h[3] = ((unsigned char *)h[0])[--h[1]]; } else { I *q = (I *)h[0] + --h[1] * n; h[2] = oks; for (int i = 0; i < n; i++) h[3+i] = q[i]; } pc += 3; NEXT; }
     Z_GET: { I *h = &F(1), i = F(2); int n = pc[3]; if ((U)i >= (U)h[1]) h[2] = nos; else { I *q = (I *)h[0] + i * n; TEST(at_pc = pc; reads((I)q, 8 * n);) h[2] = oks; for (int k = 0; k < n; k++) h[3+k] = q[k]; } pc += 4; NEXT; }
     Z_GETB: { I *h = &F(1), i = F(2); if ((U)i >= (U)h[1]) h[2] = nos; else { TEST(at_pc = pc; reads(h[0] + i, 1);) h[2] = oks; h[3] = ((unsigned char *)h[0])[i]; } pc += 4; NEXT; }
@@ -718,11 +789,13 @@ OPS(X)
     Z_LOADB: TEST(at_pc = pc; reads(F(1), 1);) F(1) = *(unsigned char *)F(1); pc += 4; NEXT;
     Z_STORE: { I *h = &F(1); int n = pc[2]; TEST(at_pc = pc; writes(h[n < 0 ? 1 : n]); reads(h[n < 0 ? 1 : n], n < 0 ? 1 : 8 * n);) if (n < 0) *(unsigned char *)h[1] = (unsigned char)h[0]; else for (int i = 0; i < n; i++) ((I *)h[n])[i] = h[i]; pc += 3; NEXT; }
     Z_PRINT: at_pc = pc; prt(pc[2], &F(1), 0); putchar('\n'); pc += 3; NEXT;
-    Z_WRITE: fwrite((void *)F(1), 1, (size_t)fp[pc[1]+1], stdout); pc += 2; NEXT;
+    Z_WRITE: { I *s = &F(2); at_pc = pc; const char *why = write_file((char *)s[0], s[1], (unsigned char *)s[2], (size_t)s[3]); if (!why) s[0] = oks; else { size_t n = strlen(why); s[1] = (I)bytes_to(pc[1], L, why, n); s[0] = nos; s[2] = (I)n; } pc += 3; NEXT; }
     Z_READ: { I *s = &F(2); char name[4096]; if (s[1] > 4095) at_pc = pc, die(0, "read: a path of %lld bytes", (long long)s[1]); for (I i = 0; i < s[1]; i++) name[i] = ((char *)s[0])[i]; name[s[1]] = 0; FILE *f = fopen(name, "rb"); 
         if (!f || fseek(f, 0, SEEK_END)) { char b[4200]; int n = snprintf(b, sizeof b, "cannot open %s", name); s[1] = (I)bytes_to(pc[1], L, b, (size_t)n); s[0] = nos; s[2] = n; } else { long n = ftell(f); if (n < 0 || n > 500000000) at_pc = pc, die(0, "read: %s is too large for one stack", name); rewind(f); if (fread(L[pc[1]], 1, (size_t)n, f) != (size_t)n) at_pc = pc, die(0, "read: %s: short read", name); s[1] = (I)L[pc[1]]; L[pc[1]] += n; s[0] = oks; s[2] = n; fclose(f); } pc += 3; NEXT; }
     Z_ARGS: { I h[512]; int n = gargc; if (n > 256) at_pc = pc, die(0, "args: %d arguments; the limit is 256", n); for (int i = 0; i < n; i++) { h[2*i+1] = (I)strlen(gargv[i]); h[2*i] = (I)bytes_to(pc[1], L, gargv[i], strlen(gargv[i])); } I *p = words_at(pc[1], L); memcpy(p, h, sizeof(I) * 2 * (size_t)n); L[pc[1]] = (char *)(p + 2*n); F(2) = (I)p; fp[pc[2]+1] = n; pc += 3; NEXT; }
     Z_MILLIS: { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); F(1) = (I)t.tv_sec * 1000 + t.tv_nsec / 1000000; pc += 2; NEXT; }
+    Z_DATETIME: { at_pc = pc; time_t t = time(NULL); struct tm d; if (t == (time_t)-1 || !localtime_r(&t, &d)) die(0, "datetime: the system clock cannot be read"); I v[9] = { (I)d.tm_year + 1900, d.tm_mon, d.tm_mday, d.tm_hour, d.tm_min, d.tm_sec, d.tm_wday, d.tm_yday, d.tm_isdst > 0 };
+        Field f[256]; int n = fields(pc[2], f); for (int i = 0; i < n; i++) for (int k = 0; k < 9; k++) if (!strcmp(syms[f[i].s], date_names[k])) (&F(1))[f[i].o] = v[k]; pc += 3; NEXT; }
     Z_FAIL: { fflush(stdout); fprintf(stderr, "-- line %d: ", pc[2]); fwrite((void *)F(1), 1, (size_t)fp[pc[1]+1], stderr); fputc('\n', stderr); exit(1); }
     Z_MARK: { I *s = &F(1); for (unsigned m = (unsigned)pc[2]; m; m &= m-1) *s++ = (I)L[__builtin_ctz(m)]; pc += 3; NEXT; }
     Z_REWIND: { I *s = &F(1); for (unsigned m = (unsigned)pc[2]; m; m &= m-1) { char **t = &L[__builtin_ctz(m)], *to = (char *)*s++; if (*t > high_[t - top_]) high_[t - top_] = *t;
@@ -746,7 +819,7 @@ static const char *PRELUDE =
     "('b let 'a let pile (a (push) each b (push) each) build) 'cat let\n"
     "('b let 'a let pile (a (dup b lt) ('i let i push i inc) while drop) build) 'range let\n"
     "('f let (dup 0 gt) (dec (f apply) dip) while drop) 'repeat let\n"
-    "(0 swap (plus) each) 'sum let  (write \"\\n\" write) 'say let\n"
+    "(0 swap (plus) each) 'sum let  (\"/dev/stdout\" swap write must drop) 'out let  (out \"\\n\" out) 'say let\n"
     "('xs let pile (xs len nip (dup 0 gt) (dec 'i let xs i get must nip push i) while drop) build) 'reverse let\n";
 static char *slurp(FILE *f) { size_t n = 0, c = 65536; char *b = malloc(c); size_t r; while ((r = fread(b + n, 1, c - n - 1, f)) > 0) { n += r; if (c - n < 2) b = realloc(b, c *= 2); } b[n] = 0; if (memchr(b, 0, n)) err("the program holds a NUL byte"); return b; }
 static void loops(IR *r, void *p) { (void)p; if ((r->k != IR_WHILE && r->k != IR_EACH) || !r->line || !(touched(&r->x) | touched(&r->y))) return; int t = holds_top(r->k == IR_WHILE ? r->t : r->a, r->nres); const char *w = r->k == IR_WHILE ? "while" : "each";
