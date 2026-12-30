@@ -143,7 +143,7 @@
  xq 34 eq xq 39 eq or not ("xml: attribute value must be quoted" xai _xhere no [] swap) (
    [] xai 1 plus ok 1
    (dup) (drop 0 (swap
-       ((_xp) dip swap dup 0 lt over xq eq or over 38 eq or not) (push (1 plus) dip) while 'xac let
+       ((_xp) dip swap dup 0 lt over xq eq or over 38 eq or not) (dup _x-ws? (drop 32) () if push (1 plus) dip) while 'xac let
        {(xac 0 lt) (swap "xml: unterminated attribute value" swap _xpos no 0 swap)
        (xac xq eq) (swap 1 plus ok 0 swap) (_xent-cat)} if) pthen swap) while
    drop) if) '_xattr-val let
@@ -457,6 +457,9 @@ nks 1 get must nip node-name "c" eq assert
 "<a/>" empty-one xd-run xerr "/a: oneOf: no decoders" eq assert
 ([] "x" xd-attr push "y" xd-attr push xd-one-of) 'two-attrs let
 "<a/>" two-attrs xd-run xerr "/a: oneOf: [0] : missing @x; [1] : missing @y" eq assert
+
+-- A raw line end or tab in an attribute value is a blank (XML 1.0, 3.3.3); one written as an entity stays
+"<a k=\"x\ny\tz&#10;\"/>" "k" xd-attr xd-run "x y z\n" ok eq assert
 
 -- xml-render: roundtrip
 "<a id=\"1\"><b>hi &amp; bye</b><c/></a>" _xml-parse must 'elem tag xml-render 'rendered let

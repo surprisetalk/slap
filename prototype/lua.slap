@@ -641,6 +641,9 @@ PROGRAM 'code at ('x let
 {} 'nil tag 'NIL let
 -- [mach str]: dies with the line of the instruction that runs. A frame's own call comes from no instruction, so from line 0
 ('s let 'pc of 1 sub 'p let s p 0 lt (0) (CODE p nth 'line at) if at-line fail) 'die let
+-- Nothing a program makes is given back, so each kind has a limit. The largest are 32 bytes, and a stack has room for 16,777,216.
+16000000 'MAX-MADE let
+('what let 'n let n MAX-MADE gt ("more than " MAX-MADE int-str cat " " cat what cat " made" cat die) () if) 'in-bounds let   -- [mach int str] [mach]
 ('v let (v push) 'vals edit) 'vpush let                                                     -- [mach val] [mach]
 ((pop must swap) 'vals edit swap) 'vpop let                                                 -- [mach] [mach val]
 ('i let (i get must swap) 'vals edit swap) 'val-at let                                      -- [mach int] [mach val]
@@ -667,6 +670,7 @@ PROGRAM 'code at ('x let
 ('v let v {'nil (drop "[nil]") 'bool (drop v str-of) 'num (drop v str-of) 'str (drop v str-of) '_ ("[" v type-name cat "]" cat)} case) 'str-p8 let
 'new-str [mach str] [mach val] effect
 ('s let ((len swap) 'text edit swap s len nip plus swap) 'strs edit swap 268435456 gt ("more than 268435456 bytes of strings made" die) () if
+ ((len swap) 'ends edit swap 1 plus swap) 'strs edit swap "strings" in-bounds
  (s intern swap) 'strs edit swap 'str tag) 'new-str let
 
 -- [str] [int or nothing]: reads a number: a minus, digits or 0x and hex digits, a point and a fraction
@@ -704,7 +708,7 @@ PROGRAM 'code at ('x let
 'grow [mach int] [mach] effect
 ('t let (t get must swap) 'tabs edit swap 'r let r 'at at 'a let r 'n at 'n let
  r 'cap at 0 eq (4) (r 'cap at 2 mul) if 'cap let
- (len swap) 'ents edit swap 'b let
+ (len swap) 'ents edit swap 'b let b cap plus "table slots" in-bounds
  (cap ({'k NIL 'v NIL} push) repeat) 'ents edit (cap 2 mul (0 push) repeat) 'idx edit
  0 (dup n lt) ('i let (a i plus get must 'e let e b i plus set must drop e 'k at swap) 'ents edit swap 'k let b cap i k index i 1 plus) while drop
  (r (drop b) 'at edit (drop cap) 'cap edit t set must drop) 'tabs edit) 'grow let
@@ -773,7 +777,7 @@ PROGRAM 'code at ('x let
  want 0 lt ((drop n) 'more edit n) (want) if 'w let
  (0 (dup w n min lt) ('i let a i plus get must 'v let v at-v i plus set must drop i 1 plus) while drop
   at-v w n min plus cut w n sub (dup 0 gt) (swap NIL push swap 1 sub) while drop) 'vals edit) 'results let
-('v let (len 'n let v push n swap) 'cells edit swap 'cell tag) 'new-cell let               -- [mach val] [mach val]
+('v let (len swap v push) 'cells edit swap 'n let n 1 plus "cells" in-bounds n 'cell tag) 'new-cell let               -- [mach val] [mach val]
 ({'cell () '_ ("the machine: not a cell" fail)} case) 'cell-of let
 -- [mach n at want] [mach]: calls the value at that place with the n values above it
 'invoke [mach int int int] [mach] effect
@@ -1425,11 +1429,11 @@ SCREEN-PAL 16 plus 'TIC-PAL let
     'ok ('c let 'top of 'a let (drop c 'pc at) 'pc edit (drop c 'base at) 'base edit (drop c 'top at) 'top edit (drop c 'up at) 'up edit
       a c 'at at c 'want at results)
     'no (drop -1 jump)} case)
-  'fn ('fn let (len swap) 'ups edit swap 'u let
+  'fn ('fn let (len swap) 'ups edit swap 'u let u fn 'ups at plus "captured names" in-bounds
     0 (dup fn 'ups at lt) ('i let 'pc of 'p let CODE p nth 'op at {
       'takel (slot-at val-at cell-of) 'takeu (outer) '_ ("a closure's list is short" fail)} case 'c let
       (c push) 'ups edit (1 plus) 'pc edit i 1 plus) while drop
-    (len 'id let fn (drop u) 'ups edit push id swap) 'fns edit swap 'fn tag vpush)
+    (len swap fn (drop u) 'ups edit push) 'fns edit swap 'id let id 1 plus "closures" in-bounds id 'fn tag vpush)
   'forprep (slot-at 's let vpop 'step let vpop 'to let vpop 'from let
     from {'num (drop 1) '_ (0)} case () ("'for' start must be a number" die) if
     to {'num (drop 1) '_ (0)} case () ("'for' limit must be a number" die) if
@@ -1438,7 +1442,7 @@ SCREEN-PAL 16 plus 'TIC-PAL let
   'forchk (slot-at 's let s val-at raw-num 'x let s 1 plus val-at raw-num 'to let s 2 plus val-at raw-num 0 gt (x to le) (x to ge) if push-bool)
   -- false when the counter would pass 32767 or -32768
   'forinc (slot-at 's let s val-at raw-num 'x let s 2 plus val-at raw-num x plus 'y let y y wrap32 eq (y 'num tag s val-set 1) (0) if push-bool)
-  'newt (drop (len 't let {'at 0 'cap 0 'n 0 'high 0} push t swap) 'tabs edit swap 'tab tag vpush)
+  'newt (drop (len swap {'at 0 'cap 0 'n 0 'high 0} push) 'tabs edit swap 't let t 1 plus "tables" in-bounds t 'tab tag vpush)
   'gett (drop vpop 'k let vpop table-of k table-get vpush)
   'sett (drop vpop 'v let vpop 'k let vpop table-of k v table-set)
   'settk (drop vpop 'v let vpop 'k let 0 under table-of k v table-set)

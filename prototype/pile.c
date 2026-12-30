@@ -3,6 +3,11 @@
    list, which is read-only and shared by address. Read, then two passes over the same walk: the first infers
    each word's general type, the second writes every word out at its call with concrete types, so sizes, stacks
    and releases are all fixed before the program runs. A value is 8-byte words with no tag. */
+#include <locale.h>
+#include <wchar.h>
+#ifdef __APPLE__
+#include <xlocale.h>
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -352,11 +357,11 @@ static int finish(int t) { t = find(t); Ty x = ty[t]; if (own(t)) return t;
 static int lane(void) { int l = 0; while (used >> l & 1) l++; if (l > 40) err("more than 40 piles are open at once"); return l; }
 static int opt(int t) { return mk(T_TAG, rext(sym("ok"), t, rext(sym("no"), tunit, rnil)), 0); }
 
-enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PUSH, P_POP, P_LEN, P_GET, P_SET, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_PRINT, P_WRITE, P_READ, P_LS, P_FLTSTR, P_STRFLT, P_ARGS, P_MILLIS, P_DATETIME, P_EVENT, P_FILL, P_CONNECT, P_TLS, P_LISTEN, P_ACCEPT, P_RECV, P_SEND, P_CLOSE, P_BIN };
+enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PUSH, P_POP, P_LEN, P_GET, P_SET, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_PRINT, P_WRITE, P_READ, P_LS, P_FLTSTR, P_STRFLT, P_UTF8, P_ARGS, P_MILLIS, P_DATETIME, P_EVENT, P_FILL, P_CONNECT, P_TLS, P_LISTEN, P_ACCEPT, P_RECV, P_SEND, P_CLOSE, P_BIN };
 static const char *date_names[] = { "year", "month", "day", "hour", "minute", "second", "weekday", "yearday", "dst" };
 static const char *event_names[] = { "tick", "keydown", "keyup", "text", "mousedown", "mouseup", "mousemove", "resize" };
 static int headless, windows; /* windows: this run may use event and fill-rect */
-static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pop", "len", "get", "set", "each", "slice", "view", "ref", "load", "store", "eq", "print", "write", "read", "ls", "float-str", "str-float", "args", "millis", "datetime", "event", "fill-rect", "tcp-connect", "tls-connect", "tcp-listen", "tcp-accept", "tcp-recv", "tcp-send", "tcp-close",
+static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pop", "len", "get", "set", "each", "slice", "view", "ref", "load", "store", "eq", "print", "write", "read", "ls", "float-str", "str-float", "utf8-check", "args", "millis", "datetime", "event", "fill-rect", "tcp-connect", "tls-connect", "tcp-listen", "tcp-accept", "tcp-recv", "tcp-send", "tcp-close",
     "plus", "sub", "mul", "band", "bor", "bxor", "shl", "shr", "lt", "div", "mod", "fplus", "fsub", "fmul", "fdiv", "fatan2", "flt", "itof", "ftoi", "fsqrt", "fexp", "flog", "itob", "btoi", "float-bits", "bits-float", NULL };
 enum { B_PLUS, B_SUB, B_MUL, B_BAND, B_BOR, B_BXOR, B_SHL, B_SHR, B_LT, B_DIV, B_MOD, B_FPLUS, B_FSUB, B_FMUL, B_FDIV, B_FATAN2, B_FLT, U_ITOF, U_FTOI, U_FSQRT, U_FEXP, U_FLOG, U_ITOB, U_BTOI, U_FBITS, U_BITSF }; /* from U_BTOI on, only the type changes */
 static int *prim_of, cprim;
@@ -406,6 +411,7 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
     case P_READ: case P_LS: want(pop(w), tstr(), w); push(mk(T_TAG, rext(sym("ok"), p == P_LS ? seq(tstr(), done) : tstr(), rext(sym("no"), tstr(), rnil)), 0)); r = emit(IR_READ, s0); r->i = p; r->a = lane(); break;
     case P_FLTSTR: want(pop(w), tflt, w); push(tstr()); r = emit(IR_READ, s0); r->i = p; r->a = lane(); break;
     case P_STRFLT: want(pop(w), tstr(), w); push(opt(tflt)); r = emit(IR_READ, s0); r->i = p; r->a = lane(); break;
+    case P_UTF8: want(pop(w), tstr(), w); push(mk(T_TAG, rext(sym("ok"), tunit, rext(sym("no"), tint, rnil)), 0)); r = emit(IR_READ, s0); r->i = p; r->a = lane(); break;
     case P_ARGS: push(seq(tstr(), done)); r = emit(IR_ARGS, s0); r->a = lane(); break;
     case P_MILLIS: push(tint); emit(IR_MILLIS, s0); break;
     case P_DATETIME: { int row = rnil; for (int i = 0; i < 9; i++) row = field_in(sym(date_names[i]), tint, row); push(mk(T_REC, row, 0)); r = emit(IR_DATETIME, s0); r->t = row; break; }
@@ -569,7 +575,7 @@ static U touched(IRs *l) { U m = 0; for (int i = 0; i < l->n; i++) { IR *r = l->
     X(PLUSK) X(SUBK) X(MULK) X(BANDK) X(BORK) X(BXORK) X(SHLK) X(SHRK) X(LTK) X(DIVK) X(MODK) X(EQK) \
     X(ITOF) X(FTOI) X(FSQRT) X(FEXP) X(FLOG) X(ITOB) X(EQB) X(EQS) X(EQT) X(JMP) X(JZ) X(JNLT) X(JNLTK) X(JNEQ) X(JNEQK) X(JNZ) X(JNTAG) X(SWITCH) \
     X(EACHI) X(EACHN) X(EACHB) X(PILE) X(TOP) X(PUSH1) X(PUSHN) X(PUSHB) X(PUSHALL) X(POP) X(GET) X(GETB) X(SET) X(SLICE) X(REF) X(LOAD) X(LOADB) X(STORE) X(FPUSH) X(FPOP) X(FGET) X(FSET) X(FEACH) \
-    X(PRINT) X(WRITE) X(READ) X(LS) X(FLTSTR) X(STRFLT) X(ARGS) X(MILLIS) X(DATETIME) X(EVENT) X(FILL) X(TCP) X(FAIL) X(MARK) X(REWIND) X(CALL) X(RET) X(HALT)
+    X(PRINT) X(WRITE) X(READ) X(LS) X(FLTSTR) X(STRFLT) X(UTF8) X(ARGS) X(MILLIS) X(DATETIME) X(EVENT) X(FILL) X(TCP) X(FAIL) X(MARK) X(REWIND) X(CALL) X(RET) X(HALT)
 enum {
 #define X(n) O_##n,
 OPS(X)
@@ -598,7 +604,7 @@ static void binary(int o, int d) { int a = d, b = d + 1, l = last(), flip = 0; i
     b = from(b); a = from(a);
     if (flip) { int t = a; a = b; b = t; } op(o); sl(d); sl(a); sl(b); }
 /* Jumps when the test on top is 0; gives the place that holds where to. */
-static int jz(int s) { int l = last(); if (l >= 0 && code[l+1] == s) { int o = code[l], a = code[l+2], b = code[l+3];
+static int jz(int s) { int l = last(); if (l >= 0 && code[l+1] == s) { int o = code[l], a = code[l+2], b = o == O_LT || o == O_EQ || o == O_LTK || o == O_EQK ? code[l+3] : 0;
         if (o == O_LT || o == O_EQ) { undo(); op(o == O_LT ? O_JNLT : O_JNEQ); sl(a); sl(b); raw(0); return ncode-1; }
         if (o == O_EQK && b == 0) { undo(); a = from(a); op(O_JNZ); sl(a); raw(0); return ncode-1; }
         if (o == O_LTK || o == O_EQK) { undo(); op(o == O_LTK ? O_JNLTK : O_JNEQK); sl(a); raw(b); raw(0); return ncode-1; } }
@@ -663,7 +669,7 @@ static void ir(IR *r, IR *nx, int *skip) { user_line = r->line; int o = E(r->s0)
     case IR_SLICE: op(O_SLICE); sl(o-4); raw(elems(r->t)); raw(r->line); break;
     case IR_PRINT: op(O_PRINT); sl(e); raw(r->t); break;
     case IR_WRITE: op(O_WRITE); raw(r->a); sl(e-3); break;
-    case IR_READ: op((int)r->i == P_LS ? O_LS : (int)r->i == P_FLTSTR ? O_FLTSTR : (int)r->i == P_STRFLT ? O_STRFLT : O_READ); raw(r->a); sl((int)r->i == P_FLTSTR ? o-1 : (int)r->i == P_STRFLT ? o-2 : e-3); break;
+    case IR_READ: { int p = (int)r->i; op(p == P_LS ? O_LS : p == P_FLTSTR ? O_FLTSTR : p == P_STRFLT ? O_STRFLT : p == P_UTF8 ? O_UTF8 : O_READ); raw(r->a); sl(p == P_FLTSTR ? o-1 : p == P_STRFLT || p == P_UTF8 ? o-2 : e-3); break; }
     case IR_ARGS: op(O_ARGS); raw(r->a); sl(o); break;
     case IR_MILLIS: op(O_MILLIS); sl(o); break;
     case IR_EVENT: op(O_EVENT); raw(r->a); sl(o); break;
@@ -760,8 +766,11 @@ static const char *c_path(const char *path, I n, const char **why) { static char
 /* NOTE: A file takes at most half of a stack, and read says 'no to a longer one, so a program can hold what it read once
    more. Alternative: fill the stack, and end the program past it. One request for a large file then ends a server. */
 static const char *read_file(const char *path, I len, char *to, size_t room, size_t *n) { const char *why = NULL, *name = c_path(path, len, &why); if (!name) return why; FILE *f = fopen(name, "rb"); if (!f) return path_why(name, (size_t)len);
-    if (room > LANE_BYTES / 2 + 1) room = LANE_BYTES / 2 + 1; struct stat st; int long_ = !fstat(fileno(f), &st) && S_ISREG(st.st_mode) && st.st_size >= (off_t)room;
-    size_t got; *n = 0; errno = 0; while (!long_ && *n < room && (got = fread(to + *n, 1, room - *n < 65536 ? room - *n : 65536, f)) > 0) *n += got; if (long_ || *n == room) errno = EFBIG; if (errno == EFBIG || ferror(f)) why = path_why(name, (size_t)len); fclose(f); return why; }
+    size_t most = LANE_BYTES / 2, got; struct stat st; off_t size = !fstat(fileno(f), &st) && S_ISREG(st.st_mode) ? st.st_size : 0; if (room > most + 1) room = most + 1;
+    *n = 0; errno = 0; while (size < (off_t)room && *n < room && (got = fread(to + *n, 1, room - *n < 65536 ? room - *n : 65536, f)) > 0) *n += got;
+    if (size > (off_t)most || *n > most) errno = EFBIG; else if (size >= (off_t)room || *n == room) die(0, "read: %s holds %zu bytes or more, and its stack has room for no more", name, room);
+    if (errno == EFBIG || ferror(f)) why = path_why(name, (size_t)len);
+    fclose(f); return why; }
 /* The names in a directory, as a list of texts whose bytes lie before it, in the order that the system gives them. */
 static const char *list_dir(const char *path, I len, char **to, I *n) { const char *why = NULL, *name = c_path(path, len, &why); if (!name) return why; DIR *d = opendir(name); if (!d) return path_why(name, strlen(name));
     char *p = *to; size_t room = room_at(p), used = 0; *n = 0;
@@ -1015,6 +1024,13 @@ static int text_float(const char *s, I n, char *to, double *d) { const char *p =
     p += p < end && *p == '-'; DIGITS if (p < end && *p == '.') { p++; DIGITS } for (from = s; from < p; from++) some |= *from >= '1' && *from <= '9';
     if (p < end && (*p == 'e' || *p == 'E')) { p++; p += p < end && (*p == '-' || *p == '+'); DIGITS } if (p != end) return 0;
     memcpy(to, s, (size_t)n); to[n] = 0; *d = strtod(to, NULL); return !isinf(*d) && (*d != 0 || !some); }
+/* The C library decodes, so this file holds no UTF-8 decoder. macOS's mbrtowc takes surrogates and code points past U+10FFFF,
+   which are no UTF-8, so the decoded value is checked. Gives the index of the first bad byte, or -1 */
+static I utf8_bad(const char *s, I n) { static locale_t loc; const char *names[] = { "en_US.UTF-8", "C.UTF-8", "UTF-8" }; for (int i = 0; i < 3 && !loc; i++) loc = newlocale(LC_CTYPE_MASK, names[i], (locale_t)0);
+    if (!loc) die(0, "utf8-check: expected one of the locales en_US.UTF-8, C.UTF-8 or UTF-8 on this system, got none. Run `locale -a` and install one");
+    locale_t old = uselocale(loc); mbstate_t st; memset(&st, 0, sizeof st); I at = 0;
+    while (at < n) { wchar_t c; size_t r = mbrtowc(&c, s + at, (size_t)(n - at), &st); if (r == (size_t)-1 || r == (size_t)-2 || (c >= 0xD800 && c <= 0xDFFF) || (unsigned long)c > 0x10FFFF) break; at += r ? (I)r : 1; }
+    uselocale(old); return at < n ? at : -1; }
 static void prt(int t, const I *v, int in) { t = find(t); Ty x = ty[t]; switch (x.k) { case T_INT: case T_BYTE: printf("%lld", (long long)*v); break; case T_FLT: { double d; memcpy(&d, v, 8); fputs(float_text(d), stdout); break; } case T_SYM: printf("'%s", syms[*v]); break;
     case T_SEQ: { const I *p = (const I *)v[0]; if (ty[find(x.b)].k == ID_FIX) { int z = size(x.a); putchar('['); for (I i = 0; i < v[0]; i++) { if (i) putchar(' '); prt(x.a, v + 1 + i*z, 1); } putchar(']'); break; } if (elems(x.a) < 0 && plain((const char *)p, v[1])) { TEST(reads(v[0], v[1]);) if (in) putchar('"'); fwrite(p, 1, (size_t)v[1], stdout); if (in) putchar('"'); break; } int z = size(x.a); TEST(reads(v[0], elems(x.a) < 0 ? v[1] : 8 * z * v[1]);) putchar('['); for (I i = 0; i < v[1]; i++) { if (i) putchar(' '); if (elems(x.a) < 0) printf("%d", ((const unsigned char *)p)[i]); else prt(x.a, p + i*z, 1); } putchar(']'); break; }
     case T_REF: fputs("ref", stdout); break;
@@ -1103,6 +1119,7 @@ OPS(X)
         if (why) { n = (I)strlen(why); memcpy(to, why, (size_t)n); } L[pc[1]] = to + (why ? n : 16 * n); d[0] = why ? nos : oks; d[1] = (I)to; d[2] = n; pc += 3; NEXT; }
     Z_FLTSTR: { I *d = &F(2); at_pc = pc; const char *s = float_text(D(*d)); d[1] = (I)strlen(s); d[0] = (I)bytes_to(pc[1], L, s, strlen(s)); pc += 3; NEXT; }
     Z_STRFLT: { I *d = &F(2); at_pc = pc; double v; TEST(reads(d[0], d[1]);) if (text_float((char *)d[0], d[1], L[pc[1]], &v)) { d[0] = oks; d[1] = B(v); } else d[0] = nos; pc += 3; NEXT; }
+    Z_UTF8: { I *d = &F(2); at_pc = pc; TEST(reads(d[0], d[1]);) I at = utf8_bad((char *)d[0], d[1]); d[0] = at < 0 ? oks : nos; d[1] = at; pc += 3; NEXT; }
     Z_ARGS: { I h[512]; int n = gargc; if (n > 256) at_pc = pc, die(0, "args: %d arguments; the limit is 256", n); for (int i = 0; i < n; i++) { h[2*i+1] = (I)strlen(gargv[i]); h[2*i] = (I)bytes_to(pc[1], L, gargv[i], strlen(gargv[i])); } I *p = words_at(pc[1], L); memcpy(p, h, sizeof(I) * 2 * (size_t)n); L[pc[1]] = (char *)(p + 2*n); F(2) = (I)p; fp[pc[2]+1] = n; pc += 3; NEXT; }
     Z_MILLIS: { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); F(1) = (I)t.tv_sec * 1000 + t.tv_nsec / 1000000; pc += 2; NEXT; }
     Z_DATETIME: { at_pc = pc; time_t t = time(NULL); struct tm d; if (t == (time_t)-1 || !localtime_r(&t, &d)) die(0, "datetime: the system clock cannot be read"); I v[9] = { (I)d.tm_year + 1900, d.tm_mon, d.tm_mday, d.tm_hour, d.tm_min, d.tm_sec, d.tm_wday, d.tm_yday, d.tm_isdst > 0 };

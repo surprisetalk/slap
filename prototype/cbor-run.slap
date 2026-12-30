@@ -1,0 +1,69 @@
+-- cbor-run.slap: tests cbor.slap. The rows are from RFC 8949's Appendix A.
+--   cat prototype/nodes.slap prototype/json.slap prototype/cbor.slap prototype/cbor-run.slap | /tmp/pile
+({'ok (drop "") 'no ()} case) 'why let
+((itob) map) 'bytes let
+('text let 'n let pile (n (text (push) each) repeat) build) 'times let                             -- [int str] [str]
+('c let c 58 lt (c 48 sub) (c 87 sub) if) 'digit let
+('hex let pile (0 hex len nip 2 div range (2 mul 'i let hex i nth btoi digit 16 mul hex i inc nth btoi digit plus itob push) each) build) 'hx let
+-- [str cbor] []: what reads as the value, what the value is written as, and both
+('v let hx cbor-parse must cbor-render v cbor-render eq assert) 'reads let  ('v let hx v cbor-render eq assert) 'writes let  ('v let 'hex let hex v reads hex v writes) 'row let
+('want let hx cbor-parse why want eq assert) 'refused let
+
+"00" 0 je-int row  "01" 1 je-int row  "0a" 10 je-int row  "17" 23 je-int row  "1818" 24 je-int row  "1819" 25 je-int row  "1864" 100 je-int row
+"1903e8" 1000 je-int row  "1a000f4240" 1000000 je-int row  "1b000000e8d4a51000" 1000000000000 je-int row  "20" -1 je-int row  "29" -10 je-int row
+"3863" -100 je-int row  "3903e7" -1000 je-int row  "1b7fffffffffffffff" 9223372036854775807 je-int row
+"3b7fffffffffffffff" -9223372036854775807 1 sub je-int row  "18ff" 255 je-int row  "190100" 256 je-int row  "19ffff" 65535 je-int row
+"1a00010000" 65536 je-int row  "1affffffff" 4294967295 je-int row  "1b0000000100000000" 4294967296 je-int row  "38ff" -256 je-int row
+"390100" -257 je-int row  "fb3ff199999999999a" 4607632778762754458 bits-float je-float row
+"fb7e37e43c8800759c" 9094988921128908188 bits-float je-float row  "fbc010666666666666" -4607069828809333146 bits-float je-float row
+"fb7ff0000000000000" 1.0 0.0 fdiv je-float row  "fbfff0000000000000" -1.0 0.0 fdiv je-float row  "fb0000000000000000" 0.0 je-float row
+"fb8000000000000000" -0.0 je-float writes  "f90000" 0.0 je-float reads  "f93c00" 1.0 je-float reads  "f93e00" 1.5 je-float reads  "f97bff" 65504.0 je-float reads
+"fa47c35000" 100000.0 je-float reads  "fa7f7fffff" 5183643170566569984 bits-float je-float reads  "f90001" 1.0 16777216.0 fdiv je-float reads
+"f90400" 0.00006103515625 je-float reads  "f9c400" -4.0 je-float reads  "fa00000001" 3936146074321813504 bits-float je-float reads  "f97c00" 1.0 0.0 fdiv je-float reads
+"f9fc00" -1.0 0.0 fdiv je-float reads  "fa7f800000" 1.0 0.0 fdiv je-float reads  "faff800000" -1.0 0.0 fdiv je-float reads  "f4" 0 je-bool row
+"f5" 1 je-bool row  "f6" je-null row  "4401020304" [1 2 3 4] bytes ce-bytes row  "60" "" je-str row  "6161" "a" je-str row
+"6449455446" "IETF" je-str row  "62225c" "\"\\" je-str row  "62c3bc" "ü" je-str row  "63e6b0b4" "水" je-str row  "64f0908591" "𐅑" je-str row
+"83010203" [1 je-int 2 je-int 3 je-int] list je-list row  "80" pile () build je-list row  "a0" pile () build je-obj row
+"8301820203820405" [1 je-int [2 je-int 3 je-int] list je-list [4 je-int 5 je-int] list je-list] list je-list row
+"98190102030405060708090a0b0c0d0e0f101112131415161718181819" 1 26 range (je-int) map je-list row
+"a26161016162820203" [{'key "a" 'value 1 je-int} {'key "b" 'value [2 je-int 3 je-int] list je-list}] list je-obj row
+"826161a161626163" ["a" je-str [{'key "b" 'value "c" je-str}] list je-obj] list je-list row
+"a56161614161626142616361436164614461656145" ["a" "b" "c" "d" "e"] list ('k let {'key k 'value pile (k (btoi 32 sub itob push) each) build je-str}) map je-obj row
+-- -0.0 is 0.0 to eq, and a nan is not itself, so their bits tell
+["f98000" "fa80000000" "fb8000000000000000"] (hx jd-float cbor-run must float-bits -0.0 float-bits eq assert) each
+["f97e00" "fa7fc00000" "fb7ff8000000000000"] (hx jd-float cbor-run must dup eq not assert) each
+
+"c074323031332d30332d32315432303a30343a30305a" "cbor: tags are not supported at byte 0, found byte 192" refused
+"c249010000000000000000" "cbor: tags are not supported at byte 0, found byte 194" refused  "d74401020304" "cbor: tags are not supported at byte 0, found byte 215" refused
+"1bffffffffffffffff" "cbor: integer past the int64 range at byte 0, found byte 27" refused  "1b8000000000000000" "cbor: integer past the int64 range at byte 0, found byte 27" refused
+"3bffffffffffffffff" "cbor: integer past the int64 range at byte 0, found byte 59" refused  "5f42010243030405ff" "cbor: indefinite length is not supported at byte 0, found byte 95" refused
+"7f657374726561646d696e67ff" "cbor: indefinite length is not supported at byte 0, found byte 127" refused  "9fff" "cbor: indefinite length is not supported at byte 0, found byte 159" refused
+"bf6161ff" "cbor: indefinite length is not supported at byte 0, found byte 191" refused  "81ff" "cbor: indefinite length is not supported at byte 1, found byte 255" refused
+"f7" "cbor: only false, true and null are supported as simple values at byte 0, found byte 247" refused
+"f0" "cbor: only false, true and null are supported as simple values at byte 0, found byte 240" refused
+"f8ff" "cbor: only false, true and null are supported as simple values at byte 0, found byte 248" refused  "a201020304" "cbor: map key is not a text string at byte 1, found byte 1" refused
+"a1410101" "cbor: map key is not a text string at byte 1, found byte 65" refused  "a2616101616102" "cbor: duplicate key \"a\" at byte 4" refused
+"0000" "cbor: expected the end of input after the value at byte 1, found byte 0" refused  "" "cbor: unexpected end of input; expected a value at byte 0" refused
+"82" "cbor: length past the end of the input at byte 0, found byte 130" refused  "8201" "cbor: length past the end of the input at byte 0, found byte 130" refused
+"a16161" "cbor: unexpected end of input; expected a value at byte 3" refused  "a2616100" "cbor: unexpected end of input; expected a value at byte 4" refused
+"1903" "cbor: truncated head at byte 0, found byte 25" refused  "1c" "cbor: reserved additional information at byte 0, found byte 28" refused
+"5affffffff" "cbor: length past the end of the input at byte 0, found byte 90" refused  "9bffffffffffffffff" "cbor: length past the end of the input at byte 0, found byte 155" refused
+"a1" "cbor: length past the end of the input at byte 0, found byte 161" refused  "6261" "cbor: length past the end of the input at byte 0, found byte 98" refused
+"62c080" "cbor: text string is not UTF-8 at byte 1, found byte 192" refused  "63eda080" "cbor: text string is not UTF-8 at byte 1, found byte 237" refused
+"64f4908080" "cbor: text string is not UTF-8 at byte 1, found byte 244" refused  "62e6b0" "cbor: text string is not UTF-8 at byte 1, found byte 230" refused
+"6180" "cbor: text string is not UTF-8 at byte 1, found byte 128" refused  "626180" "cbor: text string is not UTF-8 at byte 2, found byte 128" refused
+"a162c08001" "cbor: text string is not UTF-8 at byte 2, found byte 192" refused
+"6261" "cbor: length past the end of the input at byte 0, found byte 98" refused  "a16361" "cbor: length past the end of the input at byte 1, found byte 99" refused
+"fa1234" "cbor: truncated head at byte 0, found byte 250" refused  "a16161c000" "cbor: tags are not supported at byte 3, found byte 192" refused
+256 "81" times "00" cat hx cbor-parse must cbor-render 256 "81" times "00" cat hx eq assert
+257 "81" times "00" cat "cbor: nested deeper than 256 at byte 256" refused  257 "a16161" times "00" cat "cbor: nested deeper than 256 at byte 768" refused
+-- a list that says it is long and is not stops at the first fault, at each level
+200 "9a00010000" times 70000 "00" times cat "cbor: unexpected end of input; expected a value at byte 71000" refused
+
+"182a" hx jd-int cbor-run 42 ok eq assert  "6568656c6c6f" hx jd-str cbor-run "hello" ok eq assert  "4401020304" hx cd-bytes cbor-run must [1 2 3 4] bytes eq assert
+"f5" hx jd-bool cbor-run 1 ok eq assert  "f6" hx jd-null cbor-run {} ok eq assert  "a26161016162820203" hx "b" jd-int jd-list jd-field cbor-run must [2 3] list eq assert
+"a0" hx "a" jd-int jd-maybe cbor-run none ok eq assert  "a161616161" hx "a" jd-int jd-field cbor-run why "$.a: expected int, got string" eq assert
+"4161" hx jd-str cbor-run why "$: expected string, got bytes" eq assert  "6161" hx cd-bytes cbor-run why "$: expected bytes, got string" eq assert
+"8301f402" hx jd-int jd-list cbor-run why "$[1]: expected int, got bool" eq assert  "00" hx cd-bytes jd-int (int-str) d-map d-or cbor-run "0" ok eq assert
+0 256 range bytes 'all-bytes let all-bytes ce-bytes cbor-render cd-bytes cbor-run must all-bytes eq assert  0 128 range bytes je-str cbor-render jd-str cbor-run must 0 128 range bytes eq assert
+"cbor-selftest-ok" print

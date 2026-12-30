@@ -989,6 +989,7 @@ pile (7 push 0 ref must 'r let 8 push 9 r store) build print                   -
 - `NOTE:` A body releases what it made, unless it hands back a list, a ref or a body, or stores one into a pile from outside. Alternative: lifetimes on each list type. They release sooner, but each signature carries them. The cost here is a loop that touches a pile of lists each turn: it keeps its scratch until the build ends. Read a finished dict by name, not from the stack, and the loop releases again.
 - `NOTE:` Words are written out at each call with concrete types, and a word that calls itself is compiled once for each set of types. Alternative: tags at runtime, as in `slap.c`. They cost a header on each value. The cost here: which body runs must be known before the start, so an `if` cannot choose between two bodies. A program that grows past a million words, or eight million types, is refused.
 - A word that calls itself needs `'name [takes] [gives] effect` first. It cannot take a body, make a pile and hand it back, or call itself inside an open `build`.
+- A body runs on the stack of the word that takes it, so under its arguments it finds what that word keeps there. `pile (9 push [3 1 2] list ('b let 'a let a push a b lt) sort print) build print` prints `[1 2 3]`, then `[9]`: the pushes went to a pile of `sort`, which drops them. `NOTE:` Alternative: hide what lies under a body's arguments, unless the word says otherwise. A fold is an `each` whose body takes the value under the list, and a word that opens a pile for a body to push to is as common, so most words that take a body would need to say it.
 - `div` and `mod` are Euclidean: `-7 2 div` is -4 and `-7 2 mod` is 1.
 - `print` shows a text as text when each byte is printable ASCII, and as a list of numbers otherwise, so a stranger's text can't forge a line of a log. `out` writes the bytes as they are, and `say` adds a newline.
 - `byte` is a type of its own, packed in a list, a pile or a stack, and `str` is a list of them. `itob` and `btoi` convert. Every other value is 8-byte words.
@@ -1072,13 +1073,23 @@ A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a con
 `prototype/json.slap` ports the JSON library, and `prototype/todo.slap` runs on it, with the same checks, `tests/run_todo.py`. A decoder is a body, as before:
 
 ```
-"{\"a\": [1, 2, 3]}" "a" jd-int (1 plus) jd-map jd-list jd-field jd-run print     -- [2 3 4] 'ok
+"{\"a\": [1, 2, 3]}" "a" jd-int (1 plus) d-map jd-list jd-field jd-run print     -- [2 3 4] 'ok
 "{\"a\": [1, true]}" "a" jd-int jd-list jd-field jd-run print                       -- "$.a[1]: expected int, got bool" 'no
 ```
 
 - A JSON value is a list of nodes in reading order, each with the number of nodes that it spans. So a part of a document is a slice, and a decoder copies nothing. `NOTE:` Alternative: a type that contains itself behind `list`. A part is then as cheap, but the reader needs an open pile for each level of nesting.
-- A decoder that takes decoders is a word that takes bodies and gives one. The checker resolves them all before the program runs, so nothing is made at run time. It also means that no `if` can pick a decoder: `jd-and-then` takes a check that gives `'ok` or `'no`, `jd-or` takes two decoders where `jd-one-of` took a list, and `jd-maybe` is a field that may be missing.
-- `je-int`, `je-str`, `je-list`, `je-obj` and the others make JSON values, the same as those that are read, and `json-text` writes one.
+- A decoder that takes decoders is a word that takes bodies and gives one. The checker resolves them all before the program runs, so nothing is made at run time. It also means that no `if` can pick a decoder: `d-and-then` takes a check that gives `'ok` or `'no`, `d-or` takes two decoders where `jd-one-of` took a list, and `jd-maybe` is a field that may be missing.
+- `je-int`, `je-str`, `je-list`, `je-obj` and the others make JSON values, the same as those that are read, and `json-render` writes one.
+
+`prototype/cbor.slap` reads and writes CBOR as the same kind of value, with `'bytes` as one kind more. All decoders and makers of `json.slap` work on it, so it holds only a reader, a writer and two words for bytes: `cat prototype/nodes.slap prototype/json.slap prototype/cbor.slap prototype/cbor-run.slap | /tmp/pile` runs the RFC's own examples. The old library had a second copy of each decoder.
+
+`prototype/nodes.slap` holds what JSON, CBOR and XML share, and each of them needs it before it: the list of nodes, the reader that stops with a reason and a byte offset, the search for a key that comes twice, and the decoders `d-map`, `d-and-then`, `d-or` and `d-succeed`.
+
+`prototype/xml.slap` ports the XML library, and `prototype/rss.slap` the feeds on it. `prototype/feed.slap` prints a feed and passes the same checks, `tests/run_feed.py`: `cat prototype/{nodes,xml,rss,feed}.slap | /tmp/pile examples/feeds/sample.xml`.
+
+- An element's nodes are its attributes, then its texts and elements. `xe-elem` takes a name, a list of `{'name 'value}` attributes and a list of children, and `xml-render` writes them.
+- A child or an attribute that may be missing has a decoder of its own, `xd-maybe-child` and `xd-maybe-attr`. The old library tried any decoder and read its message to see whether something was only missing.
+- A line end or a tab in an attribute's value is read as a blank, as the XML standard says. The old library kept it, and now reads a blank too.
 
 `prototype/uxn.slap` ports the machine of `examples/uxn.slap`. With `uxn-run.slap` after it, `/tmp/pile game.rom 60` prints the same palette and pixels, and with `uxn-sdl.slap` it runs in a window. Its machine is one record, `{'mem byte pile 'px byte pile 'pc int ...}`. What it shows about the design:
 
@@ -1123,7 +1134,7 @@ A connected socket times out: `tcp-recv` after 30 s with no data (`SO_RCVTIMEO`,
 ## TODO
 
 - TODO: You run every program of this repo on `prototype/pile.c`, and `slap.c` is gone.
-  1. Add `calendar`, `play`, `queued`, `random` and `fpow` as a ported program needs each. `render-midi` and `utf8-check` come over from `slap.c`.
+  1. Add `calendar`, `play`, `queued`, `random` and `fpow` as a ported program needs each. `render-midi` comes over from `slap.c`.
   2. Port the rest of `examples/lib`, then the other examples and `examples/euler`, each with its tests.
   3. Bring over the shell, `--check`, `--profile` and the wasm build. For wasm, `event` returns from the interpreter loop and the next frame goes on from there.
   4. Point `tests/run_uxn_refs.py` at the port, move `tests/errors.slap` and `tests/expect.slap`, then delete `slap.c` and rename `prototype/pile.c`.

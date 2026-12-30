@@ -17,12 +17,16 @@ FEED = "examples/feed.slap"
 RSS = "examples/feeds/sample.xml"
 ATOM = "examples/feeds/sample-atom.xml"
 
+# run_feed.py BINARY LIBRARY... PROGRAM tests the port of the prototype
+if len(sys.argv) > 1:
+    harness.BIN, *LIBS, FEED = sys.argv[1:]
+
 check, count = harness.make_check("feed")
 
 
 def run(*argv):
     return subprocess.run(
-        ["./slap", *argv], input=SRC, capture_output=True, text=True, timeout=20
+        [harness.BIN, *argv], input=SRC, capture_output=True, text=True, timeout=20
     )
 
 
@@ -137,7 +141,7 @@ with tempfile.TemporaryDirectory() as d:
             f"<item><title>{title}</title><link>{link}</link><description>{desc}</description></item></channel></rss>"
         )
     r = subprocess.run(
-        ["./slap", utf8], input=SRC.encode(), capture_output=True, timeout=20
+        [harness.BIN, utf8], input=SRC.encode(), capture_output=True, timeout=20
     )
     try:
         out = r.stdout.decode("utf-8")
@@ -172,7 +176,7 @@ with tempfile.TemporaryDirectory() as d:
             + b"</description></item></channel></rss>"
         )
     r = subprocess.run(
-        ["./slap", utf8], input=SRC.encode(), capture_output=True, timeout=20
+        [harness.BIN, utf8], input=SRC.encode(), capture_output=True, timeout=20
     )
     check("utf8-wide-exit-0", r.returncode == 0, r.stderr[:300])
     out = r.stdout
@@ -196,4 +200,4 @@ with tempfile.TemporaryDirectory() as d:
         b"    " + b"a" * 60 + "\U0001f600...\n".encode() in out,
         repr(out[-200:]),
     )
-print(f"feed: {count[0]} checks passed")
+print(f"feed: {count[0]} checks passed on {FEED}")

@@ -1,0 +1,78 @@
+-- rss.slap on the prototype: reads a feed, RSS 2.0, RSS 1.0 (<rdf:RDF>) or Atom, as one kind of record, and writes one. It needs
+-- nodes.slap and xml.slap.
+--   rss-parse [str] [{'ok feed 'no str}]
+--   rss-render [feed] [{'ok str 'no str}]
+-- A field that the feed leaves out or leaves empty is 'no. Titles, 'description and 'summary hold markup, what lies inside the
+-- element, so AT&amp;T stays AT&amp;T, and xml-unescape makes it a text. 'link, 'published and 'id hold text.
+-- An RSS channel needs <title> and <link>, and an Atom feed needs <title>.
+'rss-item [{'title {'ok str 'no {}} either 'link {'ok str 'no {}} either 'summary {'ok str 'no {}} either 'published {'ok str 'no {}} either 'id {'ok str 'no {}} either}] type
+'feed [{'kind {'rss {} 'atom {}} either 'title str 'link {'ok str 'no {}} either 'description {'ok str 'no {}} either 'items rss-item list}] type
+
+(dup "" eq (drop none) (ok) if) 'rss-filled let                                                    -- [str] [{'ok str 'no {}}]
+(xd-maybe-child ((rss-filled) then) d-map) 'rss-field let                                          -- [str decoder] [decoder]
+-- [decoder decoder] [decoder]: the second, when the first finds nothing
+('or let 'first let ('v let v first apply ({'ok (ok ok) 'no (drop v or apply)} case) then)) 'rss-either let
+
+
+-- ===== reading =====
+(('e let
+ e "title" xd-markup rss-field apply ('title let
+ e "link" xd-text rss-field apply ('link let
+ e "description" xd-markup rss-field apply ('summary let
+ e "pubDate" xd-text rss-field apply ('published let
+ e "guid" xd-text rss-field apply ('id let
+ {'title title 'link link 'summary summary 'published published 'id id} ok) then) then) then) then) then)) 'rss-item-in let
+-- [decoder] [decoder]: a channel, whose items the decoder reads
+('items-in let ('e let
+ e "title" xd-markup xd-child apply ('title let
+ e "link" xd-text xd-child apply ('link let
+ e "description" xd-markup rss-field apply ('description let
+ e items-in apply ('items let
+ {'kind {} 'rss tag 'title title 'link link rss-filled 'description description 'items items} ok) then) then) then) then)) 'rss-channel-in let
+-- an Atom element's link: the first one that has a href, and a rel of "alternate" or none. The others are other things
+("link" ('v let v "rel" xml-attr {'ok ("alternate" eq) 'no (drop 1)} case (v "href" xml-attr {'ok (trimmed rss-filled) 'no (drop none)} case) (none) if ok) xd-children
+ ('links let none links ('next let {'ok (ok) 'no (drop next)} case) each) d-map) 'atom-link-in let
+(('e let
+ e "title" xd-markup rss-field apply ('title let
+ e atom-link-in apply ('link let
+ e "summary" xd-markup rss-field "content" xd-markup rss-field rss-either apply ('summary let
+ e "published" xd-text rss-field "updated" xd-text rss-field rss-either apply ('published let
+ e "id" xd-text rss-field apply ('id let
+ {'title title 'link link 'summary summary 'published published 'id id} ok) then) then) then) then) then)) 'atom-entry-in let
+(('e let
+ e "title" xd-markup xd-child apply ('title let
+ e atom-link-in apply ('link let
+ e "subtitle" xd-markup rss-field apply ('description let
+ e "entry" atom-entry-in xd-children apply ('items let
+ {'kind {} 'atom tag 'title title 'link link 'description description 'items items} ok) then) then) then) then)) 'atom-feed-in let
+'rss-parse [str] [{'ok feed 'no str} either] effect
+(('v let v xml-tag 'root let
+ {(root "rss" eq) (v "channel" "item" rss-item-in xd-children rss-channel-in xd-child apply) (root "feed" eq) (v atom-feed-in apply)
+  (root "rdf:RDF" eq) (v "item" rss-item-in xd-children apply ('items let v "channel" items d-succeed rss-channel-in xd-child apply) then)          -- its items lie beside the channel
+  (": unknown feed format: " root cat 'no tag)} if) xd-run) 'rss-parse let
+
+-- ===== writing =====
+((xe-text xml-render ok) then) 'rss-escaped let                                                    -- [{'ok str 'no {}}] [the same]: a text as markup
+-- [xs (x -- {'ok xml 'no str})] [{'ok xml list 'no str}]: all of them, or the first reason
+('make let 'xs let pile (none xs ('x let {'ok (ok) 'no (drop x make apply {'ok (push none) 'no (ok)} case)} case) each swap) build 'made let {'ok ('no tag) 'no (drop made 'ok tag)} case) 'rss-all let
+-- [{'name str 'markup {'ok str 'no {}}} list] [{'ok xml list 'no str}]: an element for each field that is there. The markup is read
+-- back, so a field that is none is refused, not written
+'rss-kids [{'name str 'markup {'ok str 'no {}} either} list] [{'ok xml list 'no str} either] effect
+(('f let f 'markup at {'ok (drop 1) 'no (drop 0)} case) filter ('f let f 'name at 'name let f 'markup at {'ok () 'no (drop "")} case 'markup let
+ "<" name cat ">" cat markup cat "</" cat name cat ">" cat xml-parse {'ok (ok) 'no ('why let "rss-render: <" name cat "> must hold XML markup, as rss-parse gives it; make a text into markup with xe-text xml-render. In <" cat
+  name cat ">...</" cat name cat ">, where the markup starts at byte " cat name len nip 2 plus int-str cat ": " cat why cat 'no tag)} case) rss-all) 'rss-kids let
+(('item let [{'name "title" 'markup item 'title at} {'name "link" 'markup item 'link at rss-escaped} {'name "description" 'markup item 'summary at}
+  {'name "pubDate" 'markup item 'published at rss-escaped} {'name "guid" 'markup item 'id at rss-escaped}] list rss-kids
+ ('kids let "item" [] list kids xe-elem ok) then)) 'rss-item-out let
+-- [{'ok str 'no {}}] [xml list]
+({'ok ('link let ["link" [{'name "href" 'value link} {'name "rel" 'value "alternate"}] list [] list xe-elem] list) 'no (drop [] list)} case) 'atom-link-out let
+(('item let [{'name "title" 'markup item 'title at} {'name "summary" 'markup item 'summary at} {'name "published" 'markup item 'published at rss-escaped}
+  {'name "id" 'markup item 'id at rss-escaped}] list rss-kids
+ ('kids let "entry" [] list item 'link at atom-link-out kids cat xe-elem ok) then)) 'atom-entry-out let
+-- RSS needs a channel link, so one that is not there is written empty, which reads back as none
+'rss-render [feed] [{'ok str 'no str} either] effect
+('f let f 'kind at {
+ 'rss (drop [{'name "title" 'markup f 'title at ok} {'name "link" 'markup f 'link at rss-escaped {'ok () 'no (drop "")} case ok} {'name "description" 'markup f 'description at}] list rss-kids ('kids let
+  f 'items at rss-item-out rss-all ('items let "rss" [{'name "version" 'value "2.0"}] list ["channel" [] list kids items cat xe-elem] list xe-elem xml-render ok) then) then)
+ 'atom (drop [{'name "title" 'markup f 'title at ok} {'name "subtitle" 'markup f 'description at}] list rss-kids ('kids let
+  f 'items at atom-entry-out rss-all ('items let "feed" [{'name "xmlns" 'value "http://www.w3.org/2005/Atom"}] list f 'link at atom-link-out kids cat items cat xe-elem xml-render ok) then) then)} case) 'rss-render let

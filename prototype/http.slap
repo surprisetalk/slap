@@ -15,10 +15,10 @@
 -- [str] [int]: a whole text of digits as a number, or -1. It reads at most 9 digits
 ('s let s len nip 0 eq s len nip 9 gt bor s ('c let c 48 lt c 57 gt bor) count-bytes 0 gt bor (-1) (0 s (btoi 48 sub swap 10 mul plus) each) if) 'digits let
 ((btoi 'c let c 65 ge c 90 le band (c 32 plus) (c) if itob) map) 'lower let
-('c let c 32 eq c 9 eq bor) 'blank? let
+('c let c 32 eq c 9 eq bor) 'ows? let
 -- [str] [str]: without the spaces and tabs at its ends
-('s let 0 (dup s len nip lt (dup s swap http-byte blank?) (0) if) (inc) while 'a let
- s len nip (dup a gt (dup s swap dec http-byte blank?) (0) if) (dec) while 'b let s a b slice) 'trim let
+('s let 0 (dup s len nip lt (dup s swap http-byte ows?) (0) if) (inc) while 'a let
+ s len nip (dup a gt (dup s swap dec http-byte ows?) (0) if) (dec) while 'b let s a b slice) 'trim let
 ('s let s digits 'n let n 0 gt n 65535 le band (n 'ok tag) ("expected a port from 1 to 65535, got " s cat 'no tag) if) 'parse-port let
 
 -- [str str] [int]: where the second text first starts in the first, or the first one's length
@@ -43,7 +43,7 @@
 -- HTTP/1.0 asked for no chunked body, so Transfer-Encoding is refused rather than handed over as framing
 'framed [response] [{'ok response 'no str} either] effect
 ('r let r 'headers at 'headers let
- {(0 headers ('key at (blank?) count-bytes plus) each 0 gt) ("a header name contains a space or a tab, so its meaning is unclear" 'no tag)
+ {(0 headers ('key at (ows?) count-bytes plus) each 0 gt) ("a header name contains a space or a tab, so its meaning is unclear" 'no tag)
   (headers "transfer-encoding" values-of len nip 0 gt) ("the server sent Transfer-Encoding, which a reply to HTTP/1.0 may not use" 'no tag)
   (r wrong-lengths 0 get {'ok ('wrong let "Content-Length is \"" wrong cat "\", which does not name the body's " cat r 'body at len nip int-str cat " bytes" cat 'no tag) 'no (drop r 'ok tag)} case nip)} if) 'framed let
 -- a reply outside 2xx passes as it is, so https-get's caller reports its status rather than its framing

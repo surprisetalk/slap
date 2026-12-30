@@ -644,6 +644,8 @@ RUNS += [
 # the shortest text that reads back as the float, and nothing but a decimal number read as one
 ("[0.1 2.0 0.30000000000000004 1e300 -0.0 5e-324] (float-str print) each 0.0 0.0 fdiv float-str print 1.0 0.0 fdiv float-str print", "0.1\n2.0\n0.30000000000000004\n1e+300\n-0.0\n4.94065645841247e-324\nnan\ninf\n"),
 ('["1" "-1.5E+3" "00.50" "0e999" "1e-310" "1e999" "0.1e-400" "" "-" "1." ".5" " 1" "1 " "0x1" "inf" "nan" "1e" "1e+" "+1"] (str-float {\'ok (float-str) \'no (drop "no")} case out " " out) each', "1.0 -1500.0 0.5 0.0 9.99999999999997e-311" + " no" * 14 + " "),
+# the first byte that is no UTF-8: a cut, overlong, surrogate or too high one
+("[[] list [65 0 66] list [195 188 230 176 180 240 144 133 145] list [65 192 128] list [237 160 128] list [244 144 128 128] list [65 66 230 176] list [128] list] ('l let pile (l (itob push) each) build utf8-check print) each", "{} 'ok\n{} 'ok\n{} 'ok\n1 'no\n0 'no\n0 'no\n2 'no\n0 'no\n"),
 # C's floor, round, exp, log and atan2, down to the sign of a 0 and the float just below a half
 ("[2.5 -2.5 -0.3 0.0 -0.0 0.49999999999999994 -4503599627370495.5 4503599627370497.0] ('x let x ffloor x eq print x ffloor float-bits x fround float-bits sub print x fround print) each",
  "0\n-2251799813685248\n3.0\n0\n0\n-3.0\n0\n4607182418800017408\n-0.0\n1\n0\n0.0\n1\n0\n-0.0\n0\n0\n0.0\n0\n0\n-4503599627370496.0\n1\n0\n4503599627370497.0\n"),
@@ -651,6 +653,8 @@ RUNS += [
 (open("prototype/strings.slap").read() + "[\"12\" \"-7\" \"007\" \"-\" \"\" \"1x\" \"+1\" \"999999999999999999\" \"1000000000000000000\" \"--1\"] (to-int {'ok (print) 'no (drop \"no\" print)} case) each", "12\n-7\n7\nno\nno\nno\nno\n999999999999999999\nno\nno\n"),
 # a float and the bits it is made of
 ("1.0 float-bits print 4607182418800017409 bits-float print -0.0 float-bits print 0.1 float-bits bits-float 0.1 eq print", "4607182418800017408\n1.0000000000000002\n-9223372036854775808\n1\n"),
+# a branch on a name, where the code so far fills its block to the end
+("[1 0 1] ('x let x x plus print " + "'x print " * 675 + "x (1) (2) if print) each", "".join(f"{2 * x}\n" + "'x\n" * 675 + f"{2 - x}\n" for x in (1, 0, 1))),
 ]
 # Lua cases of the port's own, with what they print or the error they end in. tests/run_lua.py has those it shares with examples/lua.slap
 LUA = [
@@ -696,6 +700,17 @@ def held(_):
         with open(f"{TMP}/{update}.p8", "w") as f: f.write(f"pico-8 cartridge\n__lua__\nn = 0\nfunction {update}() n += 1 if btnp(0) and btnp() == 1 and btn(0) and btn() == 1 and not btn(1) then printh(n) end end\n")
         r = subprocess.run([BINS[0], f"{TMP}/{update}.p8", "47" if update == "_update60" else "24"], input=src.replace("'buttons 0 ", "'buttons 1 "), capture_output=True, text=True, timeout=60)
         if r.returncode or not r.stdout.startswith(want + "0" * 128): return f"btnp with {update}: wanted {want!r}, got {r.stdout[:60]!r} {r.stderr[-300:]!r}"
+# each limit of a Lua program, made small: what it makes, and then the steps of one frame, which start again at the next
+def limits(_):
+    src = open(HERE + "/lua.slap").read()
+    if src.count("16000000 'MAX-MADE") != 1 or src.count("20000000 'MAX-STEPS") != 1: return "lua.slap: expected one MAX-MADE and one MAX-STEPS"
+    for what, code in (("tables", "local a = {}"), ("table slots", "t[i] = i"), ("closures", "local f = function() end"), ("cells", "local a, b = i, i f = function() return a, b end"), ("captured names", "f = function() return u, v, w end"), ("strings", "local s = 'a' .. i")):
+        with open(TMP + "/limit.lua", "w") as f: f.write(f"t = {{}}\nlocal u, v, w = 1, 2, 3\nfor i = 1, 2000 do {code} end")
+        r = subprocess.run([BINS[0], TMP + "/limit.lua"], input=src.replace("16000000 'MAX-MADE", "1000 'MAX-MADE"), capture_output=True, text=True, timeout=60)
+        if r.returncode != 1 or f"lua: line 3: more than 1000 {what} made" not in r.stderr: return f"a limit of 1000 {what}: exit {r.returncode} {(r.stdout + r.stderr)[-300:]!r}"
+    with open(TMP + "/steps.p8", "w") as f: f.write("pico-8 cartridge\n__lua__\nfunction _draw() for i = 1, 100 do end end")
+    r = subprocess.run([BINS[0], TMP + "/steps.p8", "60"], input=src.replace("20000000 'MAX-STEPS", "1000 'MAX-STEPS"), capture_output=True, text=True, timeout=60)
+    if r.returncode or r.stderr: return f"60 frames of under 1000 steps each: exit {r.returncode} {r.stderr[-300:]!r}"
 def program(c):
     name, args, want, code = c
     out = [subprocess.run([b, *args], input="".join(open(f"{HERE}/{n}.slap").read() for n in name.split()), capture_output=True, text=True, timeout=60) for b in BINS]
@@ -767,7 +782,11 @@ def served(run):
 # files of zeros past the limits. read refuses more than 256 MiB, so a program has room for what it read once more, and a
 # player streams a WAV whose audio is too long for one list
 def huge(_):
-    big, wav = TMP + "/big", TMP + "/long.wav"
+    big, wav, much = TMP + "/big", TMP + "/long.wav", TMP + "/much"
+    with open(much, "wb") as f: f.truncate(200 << 20)
+    # the file is not too large, so what ends the program is that it holds three of them
+    r = subprocess.run([BINS[0], much], input="args 0 nth read must 'a let args 0 nth read must 'b let args 0 nth read print", capture_output=True, text=True, timeout=60)
+    if r.returncode != 1 or not re.search(r"read: \S+/much holds \d+ bytes or more, and its stack has room for no more", r.stderr): return f"three files of 200 MiB: exit {r.returncode} {(r.stdout + r.stderr)[-300:]!r}"
     with open(big, "wb") as f: f.truncate((1 << 28) + 1)
     with open(wav, "wb") as f:
         n = 70 << 20; f.write(b"RIFF" + struct.pack("<I", n + 36) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, 8000, 8000, 1, 8) + b"data" + struct.pack("<I", n)); f.truncate(n + 44)
@@ -799,7 +818,7 @@ def table(_):
         if (r.returncode, r.stdout) != (0, "40000\n"): return f"a list of 40,000 times {row}: {r.stderr[-300:]!r}"
 # no name of one library is a name inside another, so a program can hold them all
 def together(_):
-    libs = [open(f"{HERE}/{n}.slap").read() for n in ("wav", "flac", "mp3", "http", "formats", "json")]
+    libs = ["\n".join(open(f"{HERE}/{n}.slap").read() for n in g.split()) for g in ("wav", "flac", "mp3", "http", "formats", "nodes json cbor xml rss")]
     for order in (libs, libs[::-1]):
         r = subprocess.run([BINS[0]], input="\n".join(order) + "\n1 print", capture_output=True, text=True, timeout=60)
         if r.stdout != "1\n": return f"the libraries in one program: {r.stderr[-300:]!r}"
@@ -818,7 +837,7 @@ def main():
     for name, rom in (("brk", b"\0"), ("long", b" " * 65281)):
         with open(f"{TMP}/{name}.rom", "wb") as f: f.write(rom)
     first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 30)
-    progs = [("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("json json-run", [], "json-selftest-ok", 0), ("json json-run", [TMP + "/ok.json"], DOC.replace("-3e2", "-300.0").replace("\\u20ac\\ud83d\\ude00", "€😀") + "\n", 0),
+    progs = [("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("nodes json json-run", [], "json-selftest-ok", 0), ("nodes json cbor cbor-run", [], "cbor-selftest-ok", 0), ("nodes xml xml-run", [], "xml-selftest-ok", 0), ("nodes xml rss rss-run", [], "rss-selftest-ok", 0), ("nodes json json-run", [TMP + "/ok.json"], DOC.replace("-3e2", "-300.0").replace("\\u20ac\\ud83d\\ude00", "€😀") + "\n", 0),
         ("flac flac-run", [], "flac-selftest-ok", 0), ("mp3 mp3-run", [], "mp3-selftest-ok", 0), ("wav wav-run", [], "wav-selftest-ok", 0), ("http http-run", [], "http-selftest-ok", 0), ("formats formats-run", [], "formats-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
         ("uxn uxn-run", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn uxn-run", [TMP + "/no.rom"], "uxn: cannot read ", 1)]
     luas = lua_cases()
@@ -828,7 +847,7 @@ def main():
         if builds[i].wait(): sys.exit("prototype: pile.c does not compile")
     with ThreadPoolExecutor(8) as ex:
         # the plain build is ready first, and the slowest cases need only that one
-        build(0); server = ex.map(served, [("run_kv", 2, "kv-server.slap", "kv-server.slap", "kv-client.slap"), ("run_serve", 1, "serve.slap", "http.slap", "serve.slap", "fetch.slap"), ("run_utils", 1, "utils", "strings.slap", "utils"), ("run_lua", 1, "lua.slap", "lua.slap"), ("run_codec", 1, "plasma.slap", "strings.slap", "formats.slap", "banner.slap", "plasma.slap"), ("run_todo", 1, "todo.slap", "strings.slap", "json.slap", "todo.slap")]); once = ex.map(lambda f: f(0), [closed, options, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); build(1); build(-1)
+        build(0); server = ex.map(served, [("run_kv", 2, "kv-server.slap", "kv-server.slap", "kv-client.slap"), ("run_serve", 1, "serve.slap", "http.slap", "serve.slap", "fetch.slap"), ("run_utils", 1, "utils", "strings.slap", "utils"), ("run_lua", 1, "lua.slap", "lua.slap"), ("run_codec", 1, "plasma.slap", "strings.slap", "formats.slap", "banner.slap", "plasma.slap"), ("run_todo", 1, "todo.slap", "strings.slap", "nodes.slap", "json.slap", "todo.slap"), ("run_feed", 1, "feed.slap", "nodes.slap", "xml.slap", "rss.slap", "feed.slap")]); once = ex.map(lambda f: f(0), [closed, options, limits, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); build(1); build(-1)
         bad = [b for m in [server, once, plain, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):
