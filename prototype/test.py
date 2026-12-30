@@ -483,7 +483,8 @@ C=[ # (program, text the refusal must hold)
 ("1 tcp-listen must","ends with a socket still open"),("1 tcp-listen must drop","a socket has one owner"),("1 tcp-listen {'_ (1)} case","a socket has one owner"),("1 tcp-listen must 5 tcp-recv","a socket sends and receives"),
 ("stack \"h\" 1 tcp-connect must push","a socket has one owner"),("5 tcp-close","expected socket, got int"),("(1 plus) 'w0 let "+"".join(f"(w{i} w{i}) 'w{i+1} let " for i in range(30))+"0 w30","more than 1000000 words"),
 ("'g [int"+" list"*60+"] [int"+" list"*60+"] effect () 'g let (g) 'w0 let "+"".join(f"(w{i} w{i}) 'w{i+1} let " for i in range(17))+"[1] list "+"".join(f"'x{i} let [x{i}] list " for i in range(59))+"w17","more than 8388608 types"),
-("1 'x0 let "+"".join(f"{{'a x{i} 'b x{i}}} 'x{i+1} let " for i in range(40))+"x40 drop","more than 100000000 steps"),("'f [socket] [] effect (drop) 'f let","a socket has one owner"),("event","this is the terminal build"),
+("1 'x0 let "+"".join(f"{{'a x{i} 'b x{i}}} 'x{i+1} let " for i in range(40))+"x40 drop","more than 100000000 steps"),
+("1 'x0 let "+"".join(f"{{'a x{i} 'b x{i}}} 'x{i+1} let " for i in range(22))+"x22 inc","'b ...}"),("'f [socket] [] effect (drop) 'f let","a socket has one owner"),("event","this is the terminal build"),
 ("[1 2 3] 0 ref","Use a pile, or a finished list"),("[1 2 3] 0 1 slice","slots are not a list"),("stack 's let","one owner"),("pile (1 push (print) each) build","Loop over its view"),
 ("4 'n let n slots","written number"),("1 slots 1 push 2 push","all 1 slots are full"),("1 ([1 2]) ([1 2 3]) if print","how many slots is part of the type"),("[[1 2] [3]]","how many slots is part of the type"),
 ("'f [int stack] [int stack] effect (pop must drop) 'f let pile (1 push f) build","Use a stack"),("'f [int pile int stack] [int stack int pile] effect (swap) 'f let","stands for a"),
@@ -745,7 +746,8 @@ def decodes(_):
         if (len(r.stdout), hashlib.sha256(r.stdout).hexdigest()) != want: return f"flac.slap on {f}: {len(r.stdout)} bytes that are not the expected {want[0]} {r.stderr[-300:]!r}"
 # a long list of records or of computed values compiles in time in line with its length, though each lies on the stack above the others
 def table(_):
-    for row in ("{'a 1 'b 2} ", "1 inc "):
+    for row in ("{'a 1 'b 2} ", "1 inc ", "[1 2] list ", "\"a\" \"b\" cat ", "pile (1 push) build ", "{'a none 'b [1 2] list} ",
+                "1 (dup 5 lt) (inc) while ", "{(1 0 eq) (none) (3 'ok tag)} if "):
         r = subprocess.run([BINS[0]], input="[" + row * 40000 + "] list len print drop", capture_output=True, text=True, timeout=5)
         if (r.returncode, r.stdout) != (0, "40000\n"): return f"a list of 40,000 times {row}: {r.stderr[-300:]!r}"
 # a player reads chunk after chunk: each turn must let go of its own, 32 KiB of pcm a time here
