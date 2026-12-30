@@ -987,7 +987,7 @@ pile (7 push 0 ref must 'r let 8 push 9 r store) build print                   -
 - `'point [{'x int 'y int}] type` names a type for later effects. A type may contain itself behind `ref` or `list`: `prototype/tree.slap` is a search tree with refs, and `'tree [{'leaf int 'branch tree list} either] type` one with lists. The refs in such a type all point into one pile. It can't have a type variable.
 - `{'pile (push) 'array (...)} ['a 't kind 'a] ['a 't kind] generic 'put let` makes one word for many containers. `'t` is the value's tag, or `'pile`, `'stack`, `'slots` or `'list`. The clause is picked when the program is planned, and a value that has only one possible tag does not store it.
 - `NOTE:` A body releases what it made, unless it hands back a list, a ref or a body, or stores one into a pile from outside. Alternative: lifetimes on each list type. They release sooner, but each signature carries them. The cost here is a loop that touches a pile of lists each turn: it keeps its scratch until the build ends. Read a finished dict by name, not from the stack, and the loop releases again.
-- `NOTE:` Words are written out at each call with concrete types, and a word that calls itself is compiled once for each set of types. Alternative: tags at runtime, as in `slap.c`. They cost a header on each value. The cost here: which body runs must be known before the start, so an `if` cannot choose between two bodies.
+- `NOTE:` Words are written out at each call with concrete types, and a word that calls itself is compiled once for each set of types. Alternative: tags at runtime, as in `slap.c`. They cost a header on each value. The cost here: which body runs must be known before the start, so an `if` cannot choose between two bodies. A program that grows past a million words, or eight million types, is refused.
 - A word that calls itself needs `'name [takes] [gives] effect` first. It cannot take a body, make a pile and hand it back, or call itself inside an open `build`.
 - `div` and `mod` are Euclidean: `-7 2 div` is -4 and `-7 2 mod` is 1.
 - `byte` is a type of its own, packed in a list, a pile or a stack, and `str` is a list of them. `itob` and `btoi` convert. Every other value is 8-byte words.
@@ -1021,11 +1021,11 @@ A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a con
 
 `prototype/flac.slap` ports the FLAC decoder. With `flac-run.slap` after it, `/tmp/pile song.flac` writes the audio to stdout, the same bytes as before, and with no file it tests itself. What it shows about the design:
 
-- A decoder's state is a plain record, since the file in it is a list that names share. `flac-open` pads and copies nothing: a read past the end of the file gives 0.
+- A decoder's state is a plain record of numbers, and the file goes beside it: `file decoder flac-next`. With the file in the record, a player's loop would carry a list from turn to turn, so it could release nothing and would keep all the audio that it has played. `--show` names such a loop.
+- `flac-open` pads and copies nothing: a read past the end of the file gives 0.
 - A prediction reads the samples before it from the pile that it adds to: `len ... j get must`. The old one kept its output on the stack too, but with 32 zeros in front, and wrote out the sum over the taps by hand for speed. Here a loop over the taps is fast enough.
 - `frame` pushes its audio on the chunk's pile, and all that it made on the way is released at its end. So a decoder holds the file, the chunk and one frame.
-- A subframe that breaks off leaves its pile too short, and `len` says so. It needs no flag beside it.
-- `flac-decode` gives at most 256 MiB, half of what one stack holds. `flac-next` has no such limit.
+- `flac-decode` gives at most 256 MiB, half of what one stack holds. A loop over `flac-next` has no such limit.
 
 `prototype/uxn.slap` ports the machine of `examples/uxn.slap`. With `uxn-run.slap` after it, `/tmp/pile game.rom 60` prints the same palette and pixels, and with `uxn-sdl.slap` it runs in a window. Its machine is one record, `{'mem byte pile 'px byte pile 'pc int ...}`. What it shows about the design:
 

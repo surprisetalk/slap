@@ -103,7 +103,13 @@ enum { VIEWED = 1, CHANGED = 2, STACK = 4, BUILT = 8, MIXED = 16, STORED = 32 };
 typedef struct Bind Bind;
 typedef struct { uint8_t k, flags; int lvl, a, b, sym, to, def; Nodes *body; Bind *env; int sz; } Ty;
 static Ty *ty; static int nty, cty; static int lvl, elab, serial;
-static int mk(int k, int a, int b) { if (nty == cty) { ty = realloc(ty, (size_t)(cty = cty ? 2*cty : 4096) * sizeof *ty); if (!ty) err("out of memory for types"); }
+/* NOTE: Compiling takes at most a million words, once each word is written out at its calls, and eight million types, which
+   are 448 MB. The largest program here needs a tenth and a fifth of that. Alternative: no limit. Thirty words that each
+   call the one before twice then take all of the memory. */
+#define WORDS_MAX 1000000
+#define TYPES_MAX (1 << 23)
+static void too_long(const char *what, int max) { err("the program is too long to compile: it has more than %d %s, once each word is written out at its calls. If a word calls another twice, and that one too, the length doubles each time: give one of them an effect, 'name [takes] [gives] effect, so that it is compiled once. If the program holds a long list, read it from a file", max, what); }
+static int mk(int k, int a, int b) { if (nty == TYPES_MAX) too_long("types", TYPES_MAX); if (nty == cty) { ty = realloc(ty, (size_t)(cty = cty ? 2*cty : 4096) * sizeof *ty); if (!ty) err("out of memory for types"); }
     ty[nty] = (Ty){ .k = (uint8_t)k, .a = a, .b = b, .to = -1, .lvl = lvl, .sz = -1 }; return nty++; }
 static int var(void) { return mk(T_VAR, 0, 0); }
 static int var_f(int f) { int v = var(); ty[v].flags = (uint8_t)f; return v; }
@@ -402,11 +408,9 @@ static void clause(Node *g, int K, int v, int pay, int *above, Bind *env) { int 
     if (c < 0) err("%s: it has clauses for%s, but found %s", q, have, str_of(v)); push(pay); for (int i = 0; i < na; i++) push(above[i]);
     int f = g->x.v[c].learned; if (!f || elab) { inword++; walk(&g->x.v[c+1].x, env); inword--; return; }
     f = inst(f); int s = find(ty[f].a), cell[17]; for (int i = na; i >= 0; i--) { cell[i] = ty[s].k == S_EXT ? ty[s].b : var(); if (ty[s].k == S_EXT) s = find(ty[s].a); } want(pay, cell[0], q); for (int i = 0; i < na; i++) want(above[i], cell[i+1], q); want(cur, ty[f].a, q); cur = find(ty[f].b); }
-/* NOTE: A program may be a million words long once its words are written out at their calls, many times what the largest one
-   here needs. Alternative: no limit. Thirty words that each call the one before twice then take all of the memory. */
-#define WORDS_MAX 1000000
-static void walk1(Node *n, Bind **env) { static long walked; if (!n->prelude) user_line = n->line; int s0 = cur; IR *r;
-    if (++walked > WORDS_MAX) err("the program is more than %d words long, with each word written out at its calls. Where a word calls another twice, and that one too, the length doubles each time. Give one of them an effect, 'name [takes] [gives] effect, so that it is compiled once", WORDS_MAX);
+static int walked; /* words, in this pass */
+static void walk1(Node *n, Bind **env) { if (!n->prelude) user_line = n->line; int s0 = cur; IR *r;
+    if (++walked > WORDS_MAX) too_long("words", WORDS_MAX);
     switch (n->k) {
     case N_INT: push(tint); r = emit(IR_CONST, s0); r->i = n->i; break;
     case N_FLT: push(tflt); r = emit(IR_CONST, s0); r->i = n->i; break;
@@ -729,9 +733,14 @@ static const char *c_path(const char *path, I n, const char **why) { static char
 static const char *path_why(const char *name) { static char why[PATH_MAX + 256]; snprintf(why, sizeof why, "%s: %s", name, strerror(errno ? errno : EIO)); return why; }
 static const char *read_file(const char *path, I len, char *to, size_t room, size_t *n) { const char *why = NULL, *name = c_path(path, len, &why); if (!name) return why; FILE *f = fopen(name, "rb"); if (!f) return path_why(name);
     size_t got; *n = 0; errno = 0; while (*n < room && (got = fread(to + *n, 1, room - *n < 65536 ? room - *n : 65536, f)) > 0) *n += got; if (ferror(f)) why = path_why(name); fclose(f); if (*n == room) die(0, "read: %s holds %zu bytes or more, and its stack has room for no more", name, room); return why; }
-/* print and write share stdout's buffer, so their texts keep their order. */
+/* Why stdout first failed, or 0: ferror stays set, and errno moves on. */
+static int out_failed(void) { static int why; if (!why && ferror(stdout)) why = errno ? errno : EIO; return why; }
+/* print and write share stdout's buffer, so their texts keep their order.
+   NOTE: write empties the buffer each time, so that it can say whether the text went out. Alternative: empty it at the end.
+   Many small writes are then 30 times as fast, but a program that runs for days learns at its end that the disk was full. */
 static const char *write_file(const char *path, I n, const unsigned char *buf, size_t len) { const char *why = NULL, *name = c_path(path, n, &why); if (!name) return why;
     FILE *std = !strcmp(name, "/dev/stdout") ? stdout : !strcmp(name, "/dev/stderr") ? stderr : NULL; errno = 0; if (std == stderr) fflush(stdout);
+    if (std == stdout) { errno = 0; fwrite(buf, 1, len, std); fflush(std); errno = out_failed(); return errno ? path_why(name) : NULL; }
     return (std ? fwrite(buf, 1, len, std) == len && !fflush(std) : !write_atomic(name, buf, (int)len)) ? NULL : path_why(name); }
 
 /* ---- sockets ---- */
@@ -950,7 +959,7 @@ OPS(X)
     Z_LOAD: { I *d = &F(1), *q = (I *)*d + pc[2]; TEST(at_pc = pc; reads((I)q, 8 * pc[3]);) for (int i = 0, n = pc[3]; i < n; i++) d[i] = q[i]; pc += 4; NEXT; }
     Z_LOADB: TEST(at_pc = pc; reads(F(1), 1);) F(1) = *(unsigned char *)F(1); pc += 4; NEXT;
     Z_STORE: { I *h = &F(1); int n = pc[2]; TEST(at_pc = pc; writes(h[n < 0 ? 1 : n]); reads(h[n < 0 ? 1 : n], n < 0 ? 1 : 8 * n);) if (n < 0) *(unsigned char *)h[1] = (unsigned char)h[0]; else for (int i = 0; i < n; i++) ((I *)h[n])[i] = h[i]; pc += 3; NEXT; }
-    Z_PRINT: at_pc = pc; prt(pc[2], &F(1), 0); putchar('\n'); if (ferror(stdout)) die(0, "print: cannot write to stdout: %s", strerror(errno)); pc += 3; NEXT;
+    Z_PRINT: at_pc = pc; prt(pc[2], &F(1), 0); putchar('\n'); if (ferror(stdout)) die(0, "print: cannot write to stdout: %s", strerror(out_failed())); pc += 3; NEXT;
     Z_WRITE: { I *s = &F(2); at_pc = pc; const char *why = write_file((char *)s[0], s[1], (unsigned char *)s[2], (size_t)s[3]); if (!why) s[0] = oks; else { size_t n = strlen(why); s[1] = (I)bytes_to(pc[1], L, why, n); s[0] = nos; s[2] = (I)n; } pc += 3; NEXT; }
     Z_READ: { I *d = &F(2); at_pc = pc; char *to = L[pc[1]]; size_t n; const char *why = read_file((char *)d[0], d[1], to, room_at(to), &n);
         if (why) { n = strlen(why); memcpy(to, why, n); } L[pc[1]] = to + n; d[0] = why ? nos : oks; d[1] = (I)to; d[2] = (I)n; pc += 3; NEXT; }
@@ -1000,7 +1009,7 @@ static const char *PRELUDE =
 static char *slurp(FILE *f) { size_t n = 0, c = 65536; char *b = malloc(c); size_t r; while ((r = fread(b + n, 1, c - n - 1, f)) > 0) { n += r; if (c - n < 2) b = realloc(b, c *= 2); } b[n] = 0; if (memchr(b, 0, n)) err("the program holds a NUL byte"); return b; }
 static void loops(IR *r, void *p) { (void)p; if ((r->k != IR_WHILE && r->k != IR_EACH) || !r->line || !(touched(&r->x) | touched(&r->y))) return; int t = holds_top(r->k == IR_WHILE ? r->t : r->a, r->nres); const char *w = r->k == IR_WHILE ? "while" : "each";
     if (t >= 0) printf("line %d: %s keeps what each turn makes, because its state holds %s\n", r->line, w, str_of(t)); else if (!spare(&r->x, &r->y)) printf("line %d: %s keeps what each turn makes, because it stores a list or a ref into a pile from outside\n", r->line, w); }
-static void stdout_check(void) { if (fflush(stdout) || ferror(stdout)) { fprintf(stderr, "cannot write to stdout: %s\n", strerror(errno)); _exit(1); } }
+static void stdout_check(void) { fflush(stdout); if (out_failed()) { fprintf(stderr, "cannot write to stdout: %s\n", strerror(out_failed())); _exit(1); } }
 int main(int argc, char **argv) {
     atexit(stdout_check);
     static char alt[1 << 17]; cstack = __builtin_frame_address(0); sigaltstack(&(stack_t){ .ss_sp = alt, .ss_size = sizeof alt }, NULL); struct sigaction sa = {0}; sa.sa_sigaction = on_fault; sa.sa_flags = SA_SIGINFO|SA_ONSTACK; sigaction(SIGSEGV, &sa, NULL); sigaction(SIGBUS, &sa, NULL);
@@ -1012,7 +1021,7 @@ int main(int argc, char **argv) {
     sym(""); int np = 0; for (int i = 1; prim_names[i]; i++) { int s = sym(prim_names[i]); if (s >= np) np = s + 1; } prim_of = calloc((size_t)np, sizeof(int)); cprim = np; for (int i = 1; prim_names[i]; i++) prim_of[sym(prim_names[i])] = i;
     tint = mk(T_INT, 0, 0); tflt = mk(T_FLT, 0, 0); tsym = mk(T_SYM, 0, 0); tbyte = mk(T_BYTE, 0, 0); tsock = mk(T_SOCK, 0, 0); tlisten = mk(T_SOCK, 1, 0); snil = mk(S_NIL, 0, 0); rnil = mk(R_NIL, 0, 0); done = mk(ID_DONE, 0, 0); far = mk(ID_DONE, 0, 0); self_ = mk(T_RIGID, 0, 0); tunit = mk(T_REC, rnil, 0);
     line_ = 1; src = PRELUDE; Nodes pre = parse(0), win = {0}; if (windows) { src = PRELUDE_WINDOW; win = parse(0); } prelude_on = 0; line_ = 1; src = slurp(stdin); Nodes prog = parse(0);
-    for (elab = 0; elab < 2; elab++) { Bind *env = NULL; cur = snil; low = dead = 0; used = 0; Fn *m = calloc(1, sizeof *m); if (elab) { fns = malloc(sizeof *fns); fns[0] = m; nfns = 1; out = &m->ir; m->s0 = snil; }
+    for (elab = 0; elab < 2; elab++) { Bind *env = NULL; walked = 0; cur = snil; low = dead = 0; used = 0; Fn *m = calloc(1, sizeof *m); if (elab) { fns = malloc(sizeof *fns); fns[0] = m; nfns = 1; out = &m->ir; m->s0 = snil; }
         prelude_on = 1; for (int i = 0; i < pre.n; i++) walk1(&pre.v[i], &env); for (int i = 0; i < win.n; i++) walk1(&win.v[i], &env); prelude_on = 0; for (int i = 0; i < prog.n; i++) walk1(&prog.v[i], &env); own_piles(cur, 0, "the program"); m->s1 = cur; }
     elab = 1;
     for (int i = 0; i < nfns; i++) { Fn *f = fns[i]; if (i) { instn = i; planning = f->b; settled = nty; used = 0; dead = low = 0; cur = snil; for (int k = 0; k < f->nin; k++) push(f->in[k]); f->s0 = cur; out = &f->ir; user_line = f->b->line; walk(f->b->body, f->b->env); int s = snil; for (int k = 0; k < f->nout; k++) s = mk(S_EXT, s, f->out[k]); want(cur, s, syms[f->b->sym]); f->s1 = s; f->frees = holds_top(s, f->nout) < 0; settled = 0; } each_ir(&f->ir, resolve, NULL); }

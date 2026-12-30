@@ -481,7 +481,8 @@ C=[ # (program, text the refusal must hold)
 # slots, stacks and piles each do what the others can't
 ("pile (1 push pop must print) build","Use a stack"),("stack (1 push 0 ref must drop) build","Use a pile"),("stack (1 push view print) build","Use a pile"),
 ("1 tcp-listen must","ends with a socket still open"),("1 tcp-listen must drop","a socket has one owner"),("1 tcp-listen {'_ (1)} case","a socket has one owner"),("1 tcp-listen must 5 tcp-recv","a socket sends and receives"),
-("stack \"h\" 1 tcp-connect must push","a socket has one owner"),("5 tcp-close","expected socket, got int"),("(1 plus) 'w0 let "+"".join(f"(w{i} w{i}) 'w{i+1} let " for i in range(30))+"0 w30","the length doubles each time"),("'f [socket] [] effect (drop) 'f let","a socket has one owner"),("event","this is the terminal build"),
+("stack \"h\" 1 tcp-connect must push","a socket has one owner"),("5 tcp-close","expected socket, got int"),("(1 plus) 'w0 let "+"".join(f"(w{i} w{i}) 'w{i+1} let " for i in range(30))+"0 w30","more than 1000000 words"),
+("'g [int"+" list"*60+"] [int"+" list"*60+"] effect () 'g let (g) 'w0 let "+"".join(f"(w{i} w{i}) 'w{i+1} let " for i in range(17))+"[1] list "+"".join(f"'x{i} let [x{i}] list " for i in range(59))+"w17","more than 8388608 types"),("'f [socket] [] effect (drop) 'f let","a socket has one owner"),("event","this is the terminal build"),
 ("[1 2 3] 0 ref","Use a pile, or a finished list"),("[1 2 3] 0 1 slice","slots are not a list"),("stack 's let","one owner"),("pile (1 push (print) each) build","Loop over its view"),
 ("4 'n let n slots","written number"),("1 slots 1 push 2 push","all 1 slots are full"),("1 ([1 2]) ([1 2 3]) if print","how many slots is part of the type"),("[[1 2] [3]]","how many slots is part of the type"),
 ("'f [int stack] [int stack] effect (pop must drop) 'f let pile (1 push f) build","Use a stack"),("'f [int pile int stack] [int stack int pile] effect (swap) 'f let","stands for a"),
@@ -726,7 +727,8 @@ def kv(_):
     r = subprocess.run([sys.executable, "tests/run_kv.py", BINS[0], "prototype/kv-server.slap", "prototype/kv-client.slap"], capture_output=True, text=True, timeout=60)
     if r.returncode or r.stdout.count(" on prototype/kv-server.slap") != 2: return f"run_kv.py on the ports: {(r.stdout + r.stderr)[-600:]}"
 def closed(_):
-    for code, want in (("1 print", ""), ("\"/dev/stdout\" \"x\" write {'ok (drop \"said ok\") 'no ()} case \"/dev/stderr\" swap write must drop", "/dev/stdout: Bad file descriptor"), ("0 (dup 9999 lt) (dup print 1 plus) while \"went on\" fail", "-- line 1: print: ")):
+    for code, want in (("1 print", ""), ("\"/dev/stdout\" \"x\" write {'ok (drop \"said ok\") 'no ()} case \"/dev/stderr\" swap write must drop", "/dev/stdout: Bad file descriptor"), ("0 (dup 9999 lt) (dup print 1 plus) while \"went on\" fail", "-- line 1: print: "),
+        ("\"/dev/stdout\" \"x\" write {'ok (drop) 'no (drop)} case \"nofile\" read {'ok (drop) 'no (drop)} case 1 print", "-- line 1: print: cannot write to stdout: Bad file descriptor\n")):
         r = subprocess.run(["sh", "-c", '"$0" >&-', BINS[0]], input=code, capture_output=True, text=True, timeout=60)
         if r.returncode != 1 or r.stderr != want + "cannot write to stdout: Bad file descriptor\n" and not (want[:2] == "--" and r.stderr.startswith(want)): return f"{code} with stdout closed: exit {r.returncode}, {r.stderr!r}"
 def options(_):
@@ -739,6 +741,12 @@ def decodes(_):
         if not f.endswith(".flac"): continue
         r = subprocess.run([BINS[0], f], input="".join(open(f"{HERE}/{n}.slap").read() for n in ("flac", "flac-run")).encode(), capture_output=True, timeout=60)
         if (len(r.stdout), hashlib.sha256(r.stdout).hexdigest()) != want: return f"flac.slap on {f}: {len(r.stdout)} bytes that are not the expected {want[0]} {r.stderr[-300:]!r}"
+# a player reads chunk after chunk: each turn must let go of its own, 32 KiB of pcm a time here
+def plays(_):
+    code = """args 0 get must nip read must 'file let file flac-open must 0 (dup 200 lt) ('i let 'd let file file d 0 flac-seek flac-next must len nip 17640 eq assert i inc) while drop drop"""
+    r = subprocess.run([BINS[0], "--show", "tests/audio/tone.flac"], input=open(HERE + "/flac.slap").read() + code, capture_output=True, text=True, timeout=60)
+    held = [int(n) for n in re.findall(r"held at most (\d+) bytes", r.stdout)]
+    if r.returncode or not held or max(held) > 200000: return f"200 chunks of flac-next: held {held}, {(r.stdout[-300:] + r.stderr[-300:])!r}"
 def main():
     builds = [subprocess.Popen(["cc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", *f, "-o", b, HERE + "/pile.c", "-lm"]) for f, b in ((["-O1"], BINS[0]), (["-gline-tables-only", "-O1", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-DPOISON"], BINS[1]))]
     with open(TMP + "/ok.json", "w") as f: f.write(DOC)
@@ -756,7 +764,7 @@ def main():
         if builds[i].wait(): sys.exit("prototype: pile.c does not compile")
     with ThreadPoolExecutor(8) as ex:
         # the plain build is ready first, and the slowest cases need only that one
-        build(0); served = ex.map(lambda f: f(0), [kv, closed, options, decodes]); plain = ex.map(lua, [c for c in luas if c[3] == BINS[0]]); build(1); build(-1)
+        build(0); served = ex.map(lambda f: f(0), [kv, closed, options, decodes, plays]); plain = ex.map(lua, [c for c in luas if c[3] == BINS[0]]); build(1); build(-1)
         bad = [b for m in [served, plain, ex.map(lua, [c for c in luas if c[3] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):
