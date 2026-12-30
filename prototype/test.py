@@ -415,7 +415,7 @@ def run(code,st,env,out,fuel):
             if b[0]=='V': st.append(b[1])
             else: run(b[1],st,Env(b[2]),out,fuel)
 def sh(v,inn):
-    if isinstance(v,float): return '%.17g'%v
+    if isinstance(v,float): return next((s if set(s)&set('.en') else s+'.0' for s in ('%.*g'%(p,v) for p in (15,16,17)) if float(s)==v),'nan')
     if isinstance(v,int): return '%d'%v
     if isinstance(v,dict): return '{'+' '.join("'%s %s"%(k,sh(v[k],1)) for k in sorted(v))+'}'
     if isinstance(v,Tag): return sh(v.v,1)+" '"+v.t
@@ -641,10 +641,13 @@ RUNS += [
 ("[1] list 0 ref must nip [2 3 4] ('i let drop pile (i push) build 0 ref must nip pile (9 push 9 push) build drop) each load print", "4\n"),
 ("[[1] list] [5 6] ('i let drop [pile (i push) build] pile (9 push 9 push) build drop) each print", "[[6]]\n"),
 ("none 'r let pile (1 push) build drop r {'ok (load) 'no (drop 5)} case print", "5\n"),
+# the shortest text that reads back as the float, and nothing but a decimal number read as one
+("[0.1 2.0 0.30000000000000004 1e300 -0.0 5e-324] (float-str print) each 0.0 0.0 fdiv float-str print 1.0 0.0 fdiv float-str print", "0.1\n2.0\n0.30000000000000004\n1e+300\n-0.0\n4.94065645841247e-324\nnan\ninf\n"),
+('["1" "-1.5E+3" "00.50" "0e999" "1e-310" "1e999" "0.1e-400" "" "-" "1." ".5" " 1" "1 " "0x1" "inf" "nan" "1e" "1e+" "+1"] (str-float {\'ok (float-str) \'no (drop "no")} case out " " out) each', "1.0 -1500.0 0.5 0.0 9.99999999999997e-311" + " no" * 14 + " "),
 # C's floor, round, exp, log and atan2, down to the sign of a 0 and the float just below a half
 ("[2.5 -2.5 -0.3 0.0 -0.0 0.49999999999999994 -4503599627370495.5 4503599627370497.0] ('x let x ffloor x eq print x ffloor float-bits x fround float-bits sub print x fround print) each",
- "0\n-2251799813685248\n3\n0\n0\n-3\n0\n4607182418800017408\n-0\n1\n0\n0\n1\n0\n-0\n0\n0\n0\n0\n0\n-4503599627370496\n1\n0\n4503599627370497\n"),
-("1.0 fexp print 0.0 flog print -1.0 flog dup eq print 2.0 flog print 1.0 -1.0 fatan2 print -0.0 -1.0 fatan2 print", "2.7182818284590451\n-inf\n0\n0.69314718055994529\n2.3561944901923448\n-3.1415926535897931\n"),
+ "0\n-2251799813685248\n3.0\n0\n0\n-3.0\n0\n4607182418800017408\n-0.0\n1\n0\n0.0\n1\n0\n-0.0\n0\n0\n0.0\n0\n0\n-4503599627370496.0\n1\n0\n4503599627370497.0\n"),
+("1.0 fexp print 0.0 flog print -1.0 flog dup eq print 2.0 flog print 1.0 -1.0 fatan2 print -0.0 -1.0 fatan2 print", "2.718281828459045\n-inf\n0\n0.6931471805599453\n2.356194490192345\n-3.141592653589793\n"),
 (open("prototype/strings.slap").read() + "[\"12\" \"-7\" \"007\" \"-\" \"\" \"1x\" \"+1\" \"999999999999999999\" \"1000000000000000000\" \"--1\"] (to-int {'ok (print) 'no (drop \"no\" print)} case) each", "12\n-7\n7\nno\nno\nno\nno\n999999999999999999\nno\nno\n"),
 # a float and the bits it is made of
 ("1.0 float-bits print 4607182418800017409 bits-float print -0.0 float-bits print 0.1 float-bits bits-float 0.1 eq print", "4607182418800017408\n1.0000000000000002\n-9223372036854775808\n1\n"),
@@ -796,7 +799,7 @@ def table(_):
         if (r.returncode, r.stdout) != (0, "40000\n"): return f"a list of 40,000 times {row}: {r.stderr[-300:]!r}"
 # no name of one library is a name inside another, so a program can hold them all
 def together(_):
-    libs = [open(f"{HERE}/{n}.slap").read() for n in ("wav", "flac", "mp3", "http", "formats")]
+    libs = [open(f"{HERE}/{n}.slap").read() for n in ("wav", "flac", "mp3", "http", "formats", "json")]
     for order in (libs, libs[::-1]):
         r = subprocess.run([BINS[0]], input="\n".join(order) + "\n1 print", capture_output=True, text=True, timeout=60)
         if r.stdout != "1\n": return f"the libraries in one program: {r.stderr[-300:]!r}"
@@ -814,9 +817,8 @@ def main():
     with open(TMP + "/ok.json", "w") as f: f.write(DOC)
     for name, rom in (("brk", b"\0"), ("long", b" " * 65281)):
         with open(f"{TMP}/{name}.rom", "wb") as f: f.write(rom)
-    with open(TMP + "/bad.json", "w") as f: f.write('[1,2,]')
     first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 30)
-    progs = [("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("json", [TMP + "/ok.json", "p"], "'val [120 10 226 130 172 240 159 152 128] 'str", 0), ("json", [TMP + "/bad.json"], "bad byte at\n5", 0),
+    progs = [("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("json json-run", [], "json-selftest-ok", 0), ("json json-run", [TMP + "/ok.json"], DOC.replace("-3e2", "-300.0").replace("\\u20ac\\ud83d\\ude00", "€😀") + "\n", 0),
         ("flac flac-run", [], "flac-selftest-ok", 0), ("mp3 mp3-run", [], "mp3-selftest-ok", 0), ("wav wav-run", [], "wav-selftest-ok", 0), ("http http-run", [], "http-selftest-ok", 0), ("formats formats-run", [], "formats-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
         ("uxn uxn-run", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn uxn-run", [TMP + "/no.rom"], "uxn: cannot read ", 1)]
     luas = lua_cases()
@@ -826,7 +828,7 @@ def main():
         if builds[i].wait(): sys.exit("prototype: pile.c does not compile")
     with ThreadPoolExecutor(8) as ex:
         # the plain build is ready first, and the slowest cases need only that one
-        build(0); server = ex.map(served, [("run_kv", 2, "kv-server.slap", "kv-server.slap", "kv-client.slap"), ("run_serve", 1, "serve.slap", "http.slap", "serve.slap", "fetch.slap"), ("run_utils", 1, "utils", "strings.slap", "utils"), ("run_lua", 1, "lua.slap", "lua.slap"), ("run_codec", 1, "plasma.slap", "strings.slap", "formats.slap", "banner.slap", "plasma.slap")]); once = ex.map(lambda f: f(0), [closed, options, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); build(1); build(-1)
+        build(0); server = ex.map(served, [("run_kv", 2, "kv-server.slap", "kv-server.slap", "kv-client.slap"), ("run_serve", 1, "serve.slap", "http.slap", "serve.slap", "fetch.slap"), ("run_utils", 1, "utils", "strings.slap", "utils"), ("run_lua", 1, "lua.slap", "lua.slap"), ("run_codec", 1, "plasma.slap", "strings.slap", "formats.slap", "banner.slap", "plasma.slap"), ("run_todo", 1, "todo.slap", "strings.slap", "json.slap", "todo.slap")]); once = ex.map(lambda f: f(0), [closed, options, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); build(1); build(-1)
         bad = [b for m in [server, once, plain, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):

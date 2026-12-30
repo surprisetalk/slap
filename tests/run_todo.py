@@ -15,6 +15,9 @@ LIBS = [
     "examples/lib/json.slap",
 ]
 TODO = "examples/todo.slap"
+# run_todo.py BINARY LIBRARY... PROGRAM tests the port of the prototype
+if len(sys.argv) > 1:
+    harness.BIN, *LIBS, TODO = sys.argv[1:]
 
 check, count = harness.make_check("todo")
 
@@ -23,7 +26,7 @@ SRC = harness.cat(*LIBS, TODO)
 
 def run(*argv):
     return subprocess.run(
-        ["./slap", *argv], input=SRC, capture_output=True, text=True, timeout=20
+        [harness.BIN, *argv], input=SRC, capture_output=True, text=True, timeout=20
     )
 
 
@@ -203,7 +206,7 @@ with tempfile.TemporaryDirectory() as d:
     with open(f, "w") as fh:
         fh.write(text)
     r = subprocess.run(
-        ["./slap", f, "add", "zzz"],
+        [harness.BIN, f, "add", "zzz"],
         input=SRC,
         capture_output=True,
         text=True,
@@ -247,4 +250,4 @@ with tempfile.TemporaryDirectory() as d:
     want["items"].pop()
     check("unknown-kept-rm", json.load(open(f)) == want, repr(json.load(open(f)))[:300])
 
-print(f"todo: {count[0]} checks passed")
+print(f"todo: {count[0]} checks passed on {TODO}")

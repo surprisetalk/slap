@@ -993,6 +993,7 @@ pile (7 push 0 ref must 'r let 8 push 9 r store) build print                   -
 - `print` shows a text as text when each byte is printable ASCII, and as a list of numbers otherwise, so a stranger's text can't forge a line of a log. `out` writes the bytes as they are, and `say` adds a newline.
 - `byte` is a type of its own, packed in a list, a pile or a stack, and `str` is a list of them. `itob` and `btoi` convert. Every other value is 8-byte words.
 - `float-bits` gives a float's 64 bits as an int, and `bits-float` the float of such bits. `prototype/lua.slap` rounds to float32 with them.
+- `float-str` gives the shortest text that reads back as the same float, always with a point, as `print` does. `str-float` reads a decimal number exactly, and gives `'no` for any other text and for a number outside a float's range. `NOTE:` Both are C's. Alternative: slap over `fexp` and `flog`. It is off in the last digits.
 - `fsqrt`, `fexp`, `flog` and `fatan2` are C's. `ffloor` and `fround` are slap, and give what C's `floor` and `round` give, down to the sign of a 0.
 - `NOTE:` An `edit` leaves its record in place when its body uses only the field, and `xs (push) each` is one block copy. Alternative: move the record each time. The state of a large program is one record, so each read of a field then costs the whole record.
 - `'x of` puts a copy of the field `'x` on top of the record, short for `(dup) 'x edit swap`.
@@ -1068,6 +1069,17 @@ A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a con
 
 `prototype/formats.slap` holds the seven small formats of `examples/lib` in one file: `icn`, `chr`, `nmt`, `gly`, `ufx`, `tga` and `ulz`. `NOTE:` A pixel is a byte, so an image is a `str`. Alternative: an int each, as in the old libraries. It takes eight times the memory, and saves a `btoi` where a program adds pixels up. `prototype/banner.slap` and `prototype/plasma.slap` run on it and pass the same checks, `tests/run_codec.py`: `cat prototype/strings.slap prototype/formats.slap prototype/banner.slap | /tmp/pile "Hi!"`.
 
+`prototype/json.slap` ports the JSON library, and `prototype/todo.slap` runs on it, with the same checks, `tests/run_todo.py`. A decoder is a body, as before:
+
+```
+"{\"a\": [1, 2, 3]}" "a" jd-int (1 plus) jd-map jd-list jd-field jd-run print     -- [2 3 4] 'ok
+"{\"a\": [1, true]}" "a" jd-int jd-list jd-field jd-run print                       -- "$.a[1]: expected int, got bool" 'no
+```
+
+- A JSON value is a list of nodes in reading order, each with the number of nodes that it spans. So a part of a document is a slice, and a decoder copies nothing. `NOTE:` Alternative: a type that contains itself behind `list`. A part is then as cheap, but the reader needs an open pile for each level of nesting.
+- A decoder that takes decoders is a word that takes bodies and gives one. The checker resolves them all before the program runs, so nothing is made at run time. It also means that no `if` can pick a decoder: `jd-and-then` takes a check that gives `'ok` or `'no`, `jd-or` takes two decoders where `jd-one-of` took a list, and `jd-maybe` is a field that may be missing.
+- `je-int`, `je-str`, `je-list`, `je-obj` and the others make JSON values, the same as those that are read, and `json-text` writes one.
+
 `prototype/uxn.slap` ports the machine of `examples/uxn.slap`. With `uxn-run.slap` after it, `/tmp/pile game.rom 60` prints the same palette and pixels, and with `uxn-sdl.slap` it runs in a window. Its machine is one record, `{'mem byte pile 'px byte pile 'pc int ...}`. What it shows about the design:
 
 - An opcode is a number from the ROM, and `case` takes tags. So a list of 32 tags turns the number into one, `OPS op get must nip {'add (...) 'sub (...)} case`, and the 32 bodies become a jump table.
@@ -1111,7 +1123,7 @@ A connected socket times out: `tcp-recv` after 30 s with no data (`SO_RCVTIMEO`,
 ## TODO
 
 - TODO: You run every program of this repo on `prototype/pile.c`, and `slap.c` is gone.
-  1. Add `calendar`, `play`, `queued`, `random` and the float words `fpow` and `float-str` as a ported program needs each. `render-midi` and `utf8-check` come over from `slap.c`.
+  1. Add `calendar`, `play`, `queued`, `random` and `fpow` as a ported program needs each. `render-midi` and `utf8-check` come over from `slap.c`.
   2. Port the rest of `examples/lib`, then the other examples and `examples/euler`, each with its tests.
   3. Bring over the shell, `--check`, `--profile` and the wasm build. For wasm, `event` returns from the interpreter loop and the next frame goes on from there.
   4. Point `tests/run_uxn_refs.py` at the port, move `tests/errors.slap` and `tests/expect.slap`, then delete `slap.c` and rename `prototype/pile.c`.
