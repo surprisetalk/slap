@@ -993,6 +993,7 @@ pile (7 push 0 ref must 'r let 8 push 9 r store) build print                   -
 - `print` shows a text as text when each byte is printable ASCII, and as a list of numbers otherwise, so a stranger's text can't forge a line of a log. `out` writes the bytes as they are, and `say` adds a newline.
 - `byte` is a type of its own, packed in a list, a pile or a stack, and `str` is a list of them. `itob` and `btoi` convert. Every other value is 8-byte words.
 - `float-bits` gives a float's 64 bits as an int, and `bits-float` the float of such bits. `prototype/lua.slap` rounds to float32 with them.
+- `fsqrt`, `fexp`, `flog` and `fatan2` are C's. `ffloor` and `fround` are slap, and give what C's `floor` and `round` give, down to the sign of a 0.
 - `NOTE:` An `edit` leaves its record in place when its body uses only the field, and `xs (push) each` is one block copy. Alternative: move the record each time. The state of a large program is one record, so each read of a field then costs the whole record.
 - `'x of` puts a copy of the field `'x` on top of the record, short for `(dup) 'x edit swap`.
 
@@ -1065,6 +1066,8 @@ A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a con
 
 `prototype/wav.slap` ports the WAV decoder, and `wav-run.slap` runs it. A program can hold all three decoders and `http.slap`: `NOTE:` where two libraries used one name, it starts with the library's own, as `flac-byte` does. Alternative: a prefix on each name. It costs every line of a library, for clashes that a test finds. A sample's width and format are known before the first frame, so `each-frame` takes the body that reads one sample, and each of the four kinds gets a loop of its own with no test inside. `wav-decode` gives at most 256 MiB. A loop over `wav-next` has no such limit.
 
+`prototype/formats.slap` holds the seven small formats of `examples/lib` in one file: `icn`, `chr`, `nmt`, `gly`, `ufx`, `tga` and `ulz`. `NOTE:` A pixel is a byte, so an image is a `str`. Alternative: an int each, as in the old libraries. It takes eight times the memory, and saves a `btoi` where a program adds pixels up. `prototype/banner.slap` and `prototype/plasma.slap` run on it and pass the same checks, `tests/run_codec.py`: `cat prototype/strings.slap prototype/formats.slap prototype/banner.slap | /tmp/pile "Hi!"`.
+
 `prototype/uxn.slap` ports the machine of `examples/uxn.slap`. With `uxn-run.slap` after it, `/tmp/pile game.rom 60` prints the same palette and pixels, and with `uxn-sdl.slap` it runs in a window. Its machine is one record, `{'mem byte pile 'px byte pile 'pc int ...}`. What it shows about the design:
 
 - An opcode is a number from the ROM, and `case` takes tags. So a list of 32 tags turns the number into one, `OPS op get must nip {'add (...) 'sub (...)} case`, and the 32 bodies become a jump table.
@@ -1108,7 +1111,7 @@ A connected socket times out: `tcp-recv` after 30 s with no data (`SO_RCVTIMEO`,
 ## TODO
 
 - TODO: You run every program of this repo on `prototype/pile.c`, and `slap.c` is gone.
-  1. Add `calendar`, `play`, `queued`, `random` and the float words (`ffloor`, `fround`, `fexp`, `flog`, `fpow`, `fatan2`, `float-str`) as a ported program needs each. `render-midi` and `utf8-check` come over from `slap.c`.
+  1. Add `calendar`, `play`, `queued`, `random` and the float words `fpow` and `float-str` as a ported program needs each. `render-midi` and `utf8-check` come over from `slap.c`.
   2. Port the rest of `examples/lib`, then the other examples and `examples/euler`, each with its tests.
   3. Bring over the shell, `--check`, `--profile` and the wasm build. For wasm, `event` returns from the interpreter loop and the next frame goes on from there.
   4. Point `tests/run_uxn_refs.py` at the port, move `tests/errors.slap` and `tests/expect.slap`, then delete `slap.c` and rename `prototype/pile.c`.

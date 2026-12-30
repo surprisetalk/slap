@@ -3,6 +3,7 @@
    list, which is read-only and shared by address. Read, then two passes over the same walk: the first infers
    each word's general type, the second writes every word out at its call with concrete types, so sizes, stacks
    and releases are all fixed before the program runs. A value is 8-byte words with no tag. */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -356,8 +357,8 @@ static const char *date_names[] = { "year", "month", "day", "hour", "minute", "s
 static const char *event_names[] = { "tick", "keydown", "keyup", "text", "mousedown", "mouseup", "mousemove", "resize" };
 static int headless, windows; /* windows: this run may use event and fill-rect */
 static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pop", "len", "get", "set", "each", "slice", "view", "ref", "load", "store", "eq", "print", "write", "read", "ls", "args", "millis", "datetime", "event", "fill-rect", "tcp-connect", "tls-connect", "tcp-listen", "tcp-accept", "tcp-recv", "tcp-send", "tcp-close",
-    "plus", "sub", "mul", "band", "bor", "bxor", "shl", "shr", "lt", "div", "mod", "fplus", "fsub", "fmul", "fdiv", "flt", "itof", "ftoi", "fsqrt", "itob", "btoi", "float-bits", "bits-float", NULL };
-enum { B_PLUS, B_SUB, B_MUL, B_BAND, B_BOR, B_BXOR, B_SHL, B_SHR, B_LT, B_DIV, B_MOD, B_FPLUS, B_FSUB, B_FMUL, B_FDIV, B_FLT, U_ITOF, U_FTOI, U_FSQRT, U_ITOB, U_BTOI, U_FBITS, U_BITSF }; /* from U_BTOI on, only the type changes */
+    "plus", "sub", "mul", "band", "bor", "bxor", "shl", "shr", "lt", "div", "mod", "fplus", "fsub", "fmul", "fdiv", "fatan2", "flt", "itof", "ftoi", "fsqrt", "fexp", "flog", "itob", "btoi", "float-bits", "bits-float", NULL };
+enum { B_PLUS, B_SUB, B_MUL, B_BAND, B_BOR, B_BXOR, B_SHL, B_SHR, B_LT, B_DIV, B_MOD, B_FPLUS, B_FSUB, B_FMUL, B_FDIV, B_FATAN2, B_FLT, U_ITOF, U_FTOI, U_FSQRT, U_FEXP, U_FLOG, U_ITOB, U_BTOI, U_FBITS, U_BITSF }; /* from U_BTOI on, only the type changes */
 static int *prim_of, cprim;
 static int is_prim(int s) { return s < cprim ? prim_of[s] : 0; }
 
@@ -562,9 +563,9 @@ static U touched(IRs *l) { U m = 0; for (int i = 0; i < l->n; i++) { IR *r = l->
 /* ---- code ----
    Every operand is a place in the running word's frame: the stack first, then its names. */
 #define OPS(X) X(MOVI) X(MOV1) X(MOV2) X(MOVN) X(MOVG) X(SWAP1) X(SWAPN) X(STR) \
-    X(PLUS) X(SUB) X(MUL) X(BAND) X(BOR) X(BXOR) X(SHL) X(SHR) X(LT) X(DIV) X(MOD) X(FPLUS) X(FSUB) X(FMUL) X(FDIV) X(FLT) X(EQ) \
+    X(PLUS) X(SUB) X(MUL) X(BAND) X(BOR) X(BXOR) X(SHL) X(SHR) X(LT) X(DIV) X(MOD) X(FPLUS) X(FSUB) X(FMUL) X(FDIV) X(FATAN2) X(FLT) X(EQ) \
     X(PLUSK) X(SUBK) X(MULK) X(BANDK) X(BORK) X(BXORK) X(SHLK) X(SHRK) X(LTK) X(DIVK) X(MODK) X(EQK) \
-    X(ITOF) X(FTOI) X(FSQRT) X(ITOB) X(EQB) X(EQS) X(EQT) X(JMP) X(JZ) X(JNLT) X(JNLTK) X(JNEQ) X(JNEQK) X(JNZ) X(JNTAG) X(SWITCH) \
+    X(ITOF) X(FTOI) X(FSQRT) X(FEXP) X(FLOG) X(ITOB) X(EQB) X(EQS) X(EQT) X(JMP) X(JZ) X(JNLT) X(JNLTK) X(JNEQ) X(JNEQK) X(JNZ) X(JNTAG) X(SWITCH) \
     X(EACHI) X(EACHN) X(EACHB) X(PILE) X(TOP) X(PUSH1) X(PUSHN) X(PUSHB) X(PUSHALL) X(POP) X(GET) X(GETB) X(SET) X(SLICE) X(REF) X(LOAD) X(LOADB) X(STORE) X(FPUSH) X(FPOP) X(FGET) X(FSET) X(FEACH) \
     X(PRINT) X(WRITE) X(READ) X(LS) X(ARGS) X(MILLIS) X(DATETIME) X(EVENT) X(FILL) X(TCP) X(FAIL) X(MARK) X(REWIND) X(CALL) X(RET) X(HALT)
 enum {
@@ -1040,10 +1041,12 @@ OPS(X)
     BINOP(PLUS, (U)a + (U)b) BINOP(SUB, (U)a - (U)b) BINOP(MUL, (U)a * (U)b) BINOP(BAND, a & b) BINOP(BOR, a | b) BINOP(BXOR, a ^ b)
     BINOP(SHL, b < 0 || b > 63 ? (at_pc = pc, die(0, "shl: a shift by %lld", (long long)b), 0) : (U)a << b) BINOP(SHR, b < 0 || b > 63 ? (at_pc = pc, die(0, "shr: a shift by %lld", (long long)b), 0) : (U)a >> b) BINOP(LT, a < b) BINOP(EQ, a == b)
     BINOP(DIV, !b || (b == -1 && a == INT64_MIN) ? (at_pc = pc, die(0, "div: %lld by %lld", (long long)a, (long long)b), 0) : a / b - (a % b < 0 ? b > 0 ? 1 : -1 : 0)) BINOP(MOD, !b || (b == -1 && a == INT64_MIN) ? (at_pc = pc, die(0, "mod: %lld by %lld", (long long)a, (long long)b), 0) : a % b + (a % b < 0 ? b > 0 ? b : -b : 0))
-    FBIN(FPLUS, B(a + b)) FBIN(FSUB, B(a - b)) FBIN(FMUL, B(a * b)) FBIN(FDIV, B(a / b)) FBIN(FLT, a < b)
+    FBIN(FPLUS, B(a + b)) FBIN(FSUB, B(a - b)) FBIN(FMUL, B(a * b)) FBIN(FDIV, B(a / b)) FBIN(FATAN2, B(atan2(a, b))) FBIN(FLT, a < b)
     Z_ITOF: F(1) = B((double)F(2)); pc += 3; NEXT;
     Z_FTOI: { double d = D(F(2)); if (!(d >= -9223372036854775808.0 && d < 9223372036854775808.0)) at_pc = pc, die(0, "ftoi: %g does not fit an int", d); F(1) = (I)d; pc += 3; NEXT; }
     Z_FSQRT: F(1) = B(__builtin_sqrt(D(F(2)))); pc += 3; NEXT;
+    Z_FEXP: F(1) = B(exp(D(F(2)))); pc += 3; NEXT;
+    Z_FLOG: F(1) = B(log(D(F(2)))); pc += 3; NEXT;
     Z_ITOB: { I v = F(2); if ((U)v > 255) at_pc = pc, die(0, "itob: %lld is not a byte: 0 to 255", (long long)v); F(1) = v; pc += 3; NEXT; }
     Z_EQB: { I *a = &F(2), *b = &F(3); F(1) = a[1] == b[1] && !memcmp((void*)a[0], (void*)b[0], (size_t)a[1]); pc += 5; NEXT; }
     Z_EQS: { I *a = &F(2), *b = &F(3); F(1) = a[1] == b[1] && !memcmp((void*)a[0], (void*)b[0], sizeof(I) * (size_t)a[1]); pc += 5; NEXT; }
@@ -1116,6 +1119,10 @@ static const char *PRELUDE_WINDOW =
 static const char *PRELUDE =
     "('x let) 'drop let  ('x let x x) 'dup let  ((dup) dip swap) 'over let  (swap drop) 'nip let  ((swap) dip swap) 'rot let\n"
     "(0 eq) 'not let  (swap lt) 'gt let  (lt not) 'ge let  (gt not) 'le let  (eq not) 'neq let\n"
+    /* C's floor and round, down to the sign of a 0. 2^104 is the square of 2^52: a float past that has no fraction */
+    "('x let x x fmul 20282409603651670423947251286016.0 flt (x ftoi itof 'whole let {(x whole flt) (whole 1.0 fsub) (whole x flt) (whole) (x)} if) (x) if) 'ffloor let\n"
+    "('x let x x fmul 20282409603651670423947251286016.0 flt (x ftoi itof 'whole let x whole fsub 'rest let\n"
+    "  {(rest 0.5 flt not) (whole 1.0 fplus) (-0.5 rest flt not) (whole 1.0 fsub) (whole 0.0 eq) (x 0.0 fmul) (whole)} if) (x) if) 'fround let\n"
     "(1 plus) 'inc let  (1 sub) 'dec let  (0 swap sub) 'neg let  ('b let 'a let a b lt (b) (a) if) 'max let  ('b let 'a let a b lt (a) (b) if) 'min let\n"
     "({'ok () 'no (drop \"must: expected 'ok, got 'no\" fail)} case) 'must let  ('ok tag) 'ok let  ({} 'no tag) 'none let\n"
     "('f let {'ok (f apply) 'no ('no tag)} case) 'then let\n"

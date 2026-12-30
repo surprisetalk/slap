@@ -8,3 +8,6 @@
 ("\n" split 'all let all all len nip dec nth len nip 0 eq (all all len nip dec take-n) (all) if) 'lines let
 -- [str list] []: each on a line of its own, in one write
 ('all let pile (all ((push) each 10 itob push) each) build out) 'say-all let
+-- [str] [{'ok int 'no {}}]: a whole number of up to 18 digits, with a minus or without
+('text let text "-" starts-with 'minus let text minus drop-n 'digits let digits len nip 'n let
+ 0 digits (btoi 'c let c 48 lt c 57 gt bor bor) each n 0 eq n 18 gt bor bor (none) (0 digits (btoi 48 sub swap 10 mul plus) each minus (neg) () if ok) if) 'to-int let

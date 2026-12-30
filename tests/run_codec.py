@@ -16,6 +16,10 @@ PLASMA_LIBS = [STRINGS, PARSE, "examples/lib/tga.slap"]
 BANNER = "examples/banner.slap"
 PLASMA = "examples/plasma.slap"
 FONT = "fonts/atari8.uf1"
+# run_codec.py BINARY STRINGS FORMATS BANNER PLASMA tests the ports of the prototype
+if len(sys.argv) > 1:
+    harness.BIN, *BANNER_LIBS, BANNER, PLASMA = sys.argv[1:]
+    PLASMA_LIBS = BANNER_LIBS
 
 check, count = harness.make_check("codec")
 
@@ -24,7 +28,7 @@ PLASMA_SRC = harness.cat(*PLASMA_LIBS, PLASMA)
 
 
 def run(src, *argv):
-    return subprocess.run(["./slap", *argv], input=src, capture_output=True, text=True, timeout=60)
+    return subprocess.run([harness.BIN, *argv], input=src, capture_output=True, text=True, timeout=60)
 
 
 # ===== banner.slap =====
@@ -151,4 +155,4 @@ with tempfile.TemporaryDirectory() as d:
     r = run(PLASMA_SRC, os.path.join(d, "abc.tga"), "4x")
     check("plasma-size-not-a-number", r.returncode != 0 and "plasma: expected a whole number as the size, got 4x" in r.stderr, r.stderr[-300:])
 
-print(f"codec: {count[0]} checks passed")
+print(f"codec: {count[0]} checks passed on {PLASMA}")

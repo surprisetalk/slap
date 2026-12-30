@@ -1,0 +1,38 @@
+-- formats-run.slap: tests formats.slap.
+--   cat prototype/formats.slap prototype/formats-run.slap | /tmp/pile
+((itob) map) 'bytes let
+({'ok (drop "") 'no ()} case) 'why let
+[60 66 129 129 129 129 66 60] bytes 'ring let
+ring icn-decode 'ring-px let ring-px 0 8 slice [0 0 1 1 1 1 0 0] bytes eq assert ring-px len nip 64 eq assert ring-px icn-encode ring eq assert
+[255 0 0 0 0 0 0 0 255 128 0 0 0 0 0 1] bytes 'both let
+both chr-decode must 'both-px let both-px 0 16 slice [3 3 3 3 3 3 3 3 2 0 0 0 0 0 0 0] bytes eq assert both-px 63 nth btoi 2 eq assert both-px chr-encode both eq assert
+[1 2 3] bytes chr-decode why "chr: a tile is exactly 16 bytes" eq assert
+[0 1 2 3 4 5] bytes 'two-cells let
+two-cells nmt-decode must [{'addr 256 'color 2} {'addr 1027 'color 5}] list eq assert two-cells nmt-decode must nmt-encode two-cells eq assert
+[0 1 2 3] bytes nmt-decode why "nmt: cells are 3 bytes each, and the length is not a multiple of 3" eq assert
+
+"D?" gly-decode must {'width 2 'height 4 'pixels [1 0 0 0 1 0 0 0] bytes} eq assert
+["D?" "H" "D\nH" "D?\nHN\n" "" "A\n\nB"] list ["D?" "H" "D\nH" "D?\nHN" "" "A\n?\nB"] list 'glyphs-back let 0 swap ('g let 'i let g gly-decode must gly-encode glyphs-back i nth eq assert i inc) each drop
+["D 1" "O"] list (gly-decode why "gly: a byte outside ? to N, space and newline" eq assert) each
+
+pile (0 256 range (drop 4 itob push) each ring (push) each) build 'one-glyph let
+one-glyph ufx-decode must 'one-font let one-font 'widths at len nip 256 eq assert one-font 'glyphs at [ring-px] list eq assert one-font ufx-encode one-glyph eq assert
+"fonts/atari8.uf1" read must 'atari let atari ufx-decode must ufx-encode atari eq assert
+"abc" ufx-decode why "ufx: shorter than the 256-byte width table" eq assert
+one-glyph "x" cat ufx-decode why "ufx: glyph data is not a whole number of 8-byte tiles" eq assert
+
+[0 0 2 0 0 0 0 0 0 0 0 0 2 0 2 0 24 0 255 0 0 0 255 0 0 0 255 128 128 128] bytes 'four-px let
+four-px tga-decode must 'four let four 'width at 2 eq assert four 'height at 2 eq assert four 'depth at 24 eq assert four 'pixels at four-px 18 drop-n eq assert four tga-encode four-px eq assert
+[2 0 2 0 0 0 0 0 0 0 0 0 1 0 1 0 32 0 9 9 1 2 3 4 7] bytes tga-decode must {'width 1 'height 1 'depth 32 'pixels [1 2 3 4] bytes} eq assert                          -- 2 bytes of ID, and one byte too many
+{'width 300 'height 2 'depth 24 'pixels pile (1800 (7 itob push) repeat) build} 'wide let wide tga-encode tga-decode must wide eq assert              -- a side takes two bytes
+('v let 'i let four-px i take-n v itob pile (swap push) build cat four-px i inc drop-n cat tga-decode why) 'with-byte let
+four-px 17 take-n tga-decode why "tga: shorter than the 18-byte header" eq assert
+2 10 with-byte "tga: only uncompressed true-colour (type 2) is supported" eq assert  1 1 with-byte "tga: only uncompressed true-colour (type 2) is supported" eq assert
+17 32 with-byte "tga: byte 17 puts the first pixel at a corner other than the bottom left" eq assert
+16 16 with-byte "tga: pixel depth must be 24 or 32" eq assert  12 3 with-byte "tga: pixel data is shorter than width x height x depth" eq assert
+
+[2 65 66 67] bytes ulz-decode must "ABC" eq assert  [2 65 66 67 128 2] bytes ulz-decode must "ABCABCA" eq assert  "" ulz-decode must "" eq assert
+[0 65 193 0 0] bytes ulz-decode must pile (261 (65 itob push) repeat) build eq assert                                                                 -- a long copy, from the byte that it has just written
+[5 65] bytes ulz-decode why "ulz: a literal run goes past the end" eq assert  [128] bytes ulz-decode why "ulz: a copy is missing its offset" eq assert
+[192 1] bytes ulz-decode why "ulz: a copy is missing its offset" eq assert  [0 65 128 5] bytes ulz-decode why "ulz: a copy reaches back before the start" eq assert
+"formats-selftest-ok" print
