@@ -20,6 +20,8 @@ S=('L','y'); LI=('L','i')
 R1=('R',(('a','i'),('b',S))); R2=('R',(('o',S),)); R3=('R',(('v','y'),('w',R1),('k','u')))
 R0=('R',(('z','u'),)); 
 WORD={'P':'pile','K':'stack'}
+IDS="{'pile () 'stack () 'slots () 'list ()} ['a 't kind] ['a 't kind] generic 'id let "
+REFS=[('F','i',1),('F',('L','y'),1),('F',('L','i'),1)]
 def opt(t): return ('T',(('ok',t),('no','u')))
 V6=('T',(('t1','i'),('t2',S),('t3','u'),('t4','y'),('t5',R1),('t6',LI),('t7',('S','i',3))))
 FIN=['i','i','y',S,S,LI,'u',R1,R2,R3,R0,('L',S),('L','u'),('L',R1),V6,('L',V6),'f',opt('y'),('S','i',2),('S','y',3),('S',S,1),('S',R1,2),('S','u',2),('S',('S','i',2),2),('L',('S','f',2))]
@@ -35,14 +37,17 @@ def tstr(t):
     if t=='u':return '{}'
     if t[0]=='L': return 'str' if t[1]=='y' else tstr(t[1])+' list'
     if t[0]=='S': return tstr(t[1])+' %d slots'%t[2]
+    if t[0]=='F': return tstr(t[1])+' ref'
     if t[0] in 'PK': return tstr(t[1])+{'P':' pile','K':' stack'}[t[0]]
     s='{'+' '.join("'%s %s"%(n,tstr(x)) for n,x in t[1])+'}'
     return s+(' either' if t[0]=='T' else '')
 def ids(t): return set() if isinstance(t,str) or t[0] in 'LSF' else {t[2]} if t[0] in 'PK' else {i for _,x in t[1] for i in ids(x)}
 class No(Exception): pass
 class G:
-    # a pile that is viewed is never changed, and a pile that is changed is never viewed
-    def __init__(s,seed): s.r=random.Random(seed); s.n=0; s.words=[]; s.viewed=set(); s.changed=set()
+    # A pile that is viewed is never changed, and a pile that is changed is never viewed. A loose program breaks
+    # these rules, takes a ref into one pile for a ref into any other, and keeps refs from turn to turn. Most are refused.
+    def __init__(s,seed,loose=0): s.r=random.Random(seed); s.n=0; s.words=[]; s.viewed=set(); s.changed=set(); s.loose=loose; s.fin=FIN+[opt(F) for F in REFS]*3 if loose else FIN
+    def ref(s,e,p): return ('F',e,1 if s.loose else p)
     def name(s): s.n+=1; return 'n%d'%s.n
     def lit(s,t,env,d=2):
         r=s.r; c=[x for x,u in env if u==t]
@@ -63,6 +68,8 @@ class G:
         if t[0]=='R':
             f=list(t[1]); r.shuffle(f)
             return '{'+' '.join("'%s %s"%(n,s.lit(x,env,d-1)) for n,x in f)+'}'
+        if t[0]=='T' and t in [opt(F) for F in REFS]:
+            c=[x for x,u in env if u==t[1][0][1]]; return r.choice(c)+' ok' if c else 'none'
         if t[0]=='T': n,x=r.choice(t[1]); return s.lit(x,env,d-1)+" '%s tag"%n
         raise 0
     def mkpile(s,t):
@@ -74,7 +81,7 @@ class G:
             c=r.random()
             if c<.5: e=r.choice(['i','y','y','u',S,LI,R1,V6,'f']); p=s.mkpile(e); f.append((nm,p)); lits.append("'%s %s"%(nm,WORD[p[0]]))
             elif c<.65 and d>0: t,l=s.state(d-1); f.append((nm,t)); lits.append("'%s %s"%(nm,l))
-            else: t=r.choice(FIN); f.append((nm,t)); lits.append("'%s %s"%(nm,s.lit(t,[])))
+            else: t=r.choice(s.fin); f.append((nm,t)); lits.append("'%s %s"%(nm,s.lit(t,[])))
         return ('R',tuple(f)),'{'+' '.join(lits)+'}'
     def bal(s,*a):
         try: return s.bal_(*a)
@@ -95,16 +102,37 @@ class G:
         out=[]; r=s.r
         for _ in range(r.randint(1,n)):
             for _try in range(12):
-                x=s.step(st,env,d)
+                was=st[:],env[:]
+                try: x=s.kept(env) if s.loose and s.r.random()<.2 else s.step(st,env,d)
+                except No: x=None; st[:],env[:]=was
                 if x is not None: out.append(x); break
         return ' '.join(out)
+    def kept(s,env):
+        """a loop that keeps a ref from turn to turn, into a pile made in the turn or before the loop"""
+        r=s.r; e=r.choice(REFS)[1]; old,x=s.name(),s.name(); refs=[]; o=[]; lit=lambda: s.lit(e,env); use=lambda b: "%s {'ok (%s) 'no (drop)} case"%(old,b)
+        for _ in range(r.randint(2,6)):
+            k=r.randrange(12); q=s.name()
+            if k<=2: o.append("%s add '%s let"%(lit(),q)); refs.append(q)
+            elif k==3: o.append("%s push len 1 sub ref must '%s let"%(lit(),q)); refs.append(q)
+            elif k==4: o.append(use(lit()+' swap store'))
+            elif k==5: o.append(use("'%s let %s%s %s store"%(q,'%s %s eq drop '%(q,r.choice(refs)) if refs else '',lit(),q)))
+            elif k==6 and e!=LI: o.append(use(lit()+(' put-ref' if e=='i' else ' put-str')))
+            elif k==7: o.append(use('load print'))
+            elif k==8: o.append('view print')
+            elif k==9: o.append('id')
+            elif k==10 and refs: o.append('%s %s store'%(lit(),r.choice(refs)))
+            elif k==11 and r.random()<.3: o.append('() build print pile')
+        b=' '.join(o); keep=r.choice([old,'none']+[q+' ok' for q in refs]*3); n=r.randint(1,3); inside=r.random()<.6
+        turn="pile (%s %s swap) build print"%(b,keep) if inside else b+' '+keep
+        loop="none [%s] ('%s let '%s let %s) each drop"%(' '.join('1'*n),x,old,turn) if r.random()<.4 else "none %d (dup 0 gt) ('%s let '%s let %s %s 1 sub) while drop drop"%(n,x,old,turn,x)
+        return loop if inside else 'pile (%s) build print'%loop
     def step(s,st,env,d):
         r=s.r; t=st[-1] if st else None; u=st[-2] if len(st)>1 else None; c=r.random()
         def rep(k,new,code):
             if k: del st[-k:]
             st.extend(new); return code
         if t is None or c<.10:
-            ty=r.choice(FIN); return rep(0,[ty],s.lit(ty,env))
+            ty=r.choice(s.fin); return rep(0,[ty],s.lit(ty,env))
         if c<.15 and u is not None: return rep(2,[t,u],'swap')
         if c<.19 and u is not None and not haspile(u): return rep(0,[u],'over')
         if d>0 and c<.40:
@@ -118,24 +146,24 @@ class G:
                 if b is None: return
                 return "%d (dup 0 gt) ('%s let %s %s 1 sub) while drop"%(r.randint(0,3),x,b,x)
             if k==2 or k==3:
-                ty=r.choice(FIN); w=st+([ty] if r.random()<.7 else []); m=r.choice([2,2,3,4]); bs=[s.bal(st,env,d-1,3,w) for _ in range(m)]
+                ty=r.choice(s.fin); w=st+([ty] if r.random()<.7 else []); m=r.choice([2,2,3,4]); bs=[s.bal(st,env,d-1,3,w) for _ in range(m)]
                 if None in bs: return
                 st[:]=w; tests=[s.lit('i',env)+' 1 band' for _ in range(m)]
                 if m==2: return '%s (%s) (%s) if'%(tests[0],*bs)
                 return '{'+' '.join('(%s) (%s)'%(tests[i],bs[i]) for i in range(m-1))+' (%s)} if'%bs[-1]
             if k==4 and u is not None:
-                top=st[-1]; w=st[:-1]+([r.choice(FIN)] if r.random()<.3 else []); b=s.bal(st[:-1],env,d-1,3,w)
+                top=st[-1]; w=st[:-1]+([r.choice(s.fin)] if r.random()<.3 else []); b=s.bal(st[:-1],env,d-1,3,w)
                 if b is None: return
                 st[:]=w+[top]; return '(%s) dip'%b
             if k in(5,6):
-                if r.random()<.3: e=r.choice(['i','y',S,R1,'u',V6]); T=s.mkpile(e); l=WORD[T[0]]
+                if r.random()<.3: e=r.choice(['i','y',S,R1,'u',V6]+REFS*3*s.loose); T=s.mkpile(e); l=WORD[T[0]]
                 else: T,l=s.state(1)
                 if not haspile(T): return
                 w=list(st)
-                if r.random()<.2: w.append(r.choice(FIN))
+                if r.random()<.2: w.append(r.choice(s.fin))
                 b=s.bal(st+[T],env,d-1,6,w+[T])
                 if b is None: return
-                if T[0]=='P' and r.random()<.3: w.append(('F',T[1],0)); b+=' %s add swap'%s.lit(T[1],env)
+                if T[0]=='P' and r.random()<.3: w.append(s.ref(T[1],0)); b+=' %s add swap'%s.lit(T[1],env)
                 def fin(t): return t if isinstance(t,str) or t[0] in 'LTSF' else ('L',t[1]) if t[0] in 'PK' else ('R',tuple((a,fin(x)) for a,x in t[1]))
                 st[:]=w+[fin(T)]; return l+' (%s) build'%b
             if k==7:
@@ -159,8 +187,8 @@ class G:
                     if d<0: return
                     below=st[:-1]
                     if haspile(ft): nt=ft
-                    else: nt=ft if r.random()<.7 else r.choice(FIN)
-                    ex=[r.choice(FIN) for _ in range(r.choice([0,0,1,1,2,3]))]
+                    else: nt=ft if r.random()<.7 else r.choice(s.fin)
+                    ex=[r.choice(s.fin) for _ in range(r.choice([0,0,1,1,2,3]))]
                     b=s.bal(below+[ft],env,d-1,4,below+ex+[nt])
                     if b is None: return
                     if '%' in b: b=b
@@ -173,7 +201,7 @@ class G:
                 return rep(1,[ft],"'%s at"%nm)
             if t[0]=='L':
                 k=r.randrange(10); e=t[1]
-                if k==9 and r.random()<.5: return rep(1,[('F',e,0)],"%s ref nip {'ok () 'no (drop [%s] list 0 ref must nip)} case"%(s.lit('i',env),s.lit(e,env)))
+                if k==9 and r.random()<.5: return rep(1,[s.ref(e,0)],"%s ref nip {'ok () 'no (drop [%s] list 0 ref must nip)} case"%(s.lit('i',env),s.lit(e,env)))
                 if k==9: return rep(1,[e],"%s ref nip {'ok (load) 'no (drop %s)} case"%(s.lit('i',env),s.lit(e,env)))
                 if k==0: return rep(1,['i'],'len nip')
                 if k==1: return rep(1,[opt(e)],'%s get nip'%s.lit('i',env))
@@ -186,14 +214,14 @@ class G:
                 if k==7: return 'dup len nip 2 div 0 swap slice'
                 if k in(1,2,8) and e[0]=='R' and r.random()<.6: nm,ft=r.choice(e[1]); return rep(1,[('L',ft)],"('%s at) map dup print"%nm)
                 if k==8 and d>0:
-                    e2=r.choice(FIN); b=s.bal([e],env,d-1,2,[e2])
+                    e2=r.choice(s.fin); b=s.bal([e],env,d-1,2,[e2])
                     if b is None: return
                     return rep(1,[('L',e2)],'(%s) map'%b)
             if t[0] in 'PKS':
                 e=t[1]; k=r.randrange(18); p=t[2]; at=s.lit('i',env)+' 7 band'
                 def change():
                     if t[0]!='S': s.changed.add(p)
-                    return p not in s.viewed or t[0]=='S'
+                    return s.loose or p not in s.viewed or t[0]=='S'
                 if k<=2: return '%s push'%s.lit(e,env) if t[0]!='S' else 'len %d lt (%s push) () if'%(p,s.lit(e,env))
                 if k==3: return s.lit(('L',e),env)+' (push) each' if t[0]!='S' else rep(1,[('L',e)],r.choice(['list','reverse','() map']))
                 if k==4 and t[0]!='P': return rep(0,[opt(e)],'pop')
@@ -201,21 +229,22 @@ class G:
                 if k==6 and change(): return rep(0,[opt('u')],s.lit(e,env)+' '+at+' set')
                 if k==7: return rep(0,['i'],'len')
                 if t[0]=='P':
-                    if k==8 and p not in s.changed: s.viewed.add(p); return rep(0,[('L',e)],'view')
-                    if k in (9,10): return rep(0,[('F',e,p)],s.lit(e,env)+' add')
-                    if k==11: return rep(0,[('F',e,p)],"%s ref {'ok () 'no (drop %s add)} case"%(at,s.lit(e,env)))
-                    refs=[x for x,q in env if q==('F',e,p)]
-                    if refs and r.random()<.3: return rep(0,[('F',e,p)],r.choice(refs))
-                    if refs and e in ('i',S) and change(): return '%s %s %s'%(r.choice(refs),s.lit(e,env),'put-ref' if e=='i' else 'put-str')
-                    if not refs: x=s.name(); env.append((x,('F',e,p))); return "%s add '%s let"%(s.lit(e,env[:-1]),x)
+                    if k==8 and (s.loose or p not in s.changed): s.viewed.add(p); return rep(0,[('L',e)],'view')
+                    if k in (9,10): return rep(0,[s.ref(e,p)],s.lit(e,env)+' add')
+                    if k==11: return rep(0,[s.ref(e,p)],"%s ref {'ok () 'no (drop %s add)} case"%(at,s.lit(e,env)))
+                    refs=[x for x,q in env if q==s.ref(e,p)]
+                    if refs and r.random()<.3: return rep(0,[s.ref(e,p)],r.choice(refs))
+                    if refs and e in ('i',S) and change(): return '%s %s %s'%(r.choice(refs),s.lit(e,env),'put-ref' if e=='i' else r.choice(['put-str','keep-str']))
+                    if not refs: x=s.name(); env.append((x,s.ref(e,p))); return "%s add '%s let"%(s.lit(e,env[:-1]),x)
                     if change(): return '%s %s store'%(s.lit(e,env),r.choice(refs))
             if t[0]=='F':
                 e,p=t[1:]; k=r.randrange(6)
                 if r.random()<.3: x=s.name(); st.pop(); env.append((x,t)); return "'%s let"%x
                 if k<=1: return rep(1,[e],'load')
                 if k==2 and e=='i': return rep(1,['i'],'read-ref')
-                if k in (3,4) and p and p not in s.viewed: s.changed.add(p); return rep(1,[],s.lit(e,env)+' swap store')
-                if k==5 and u==t and p and e not in ('u',('S','u',2)): return rep(2,['i'],'eq')
+                if k in (3,4) and p and (s.loose or p not in s.viewed): s.changed.add(p); return rep(1,[],s.lit(e,env)+' swap store')
+                if s.loose and r.random()<.4: return rep(1,[opt(t)],'ok')
+                if k==5 and u==t and p and e not in ('u',('S','u',2)) and (e=='i' or not s.loose): return rep(2,['i'],'eq')
             if t[0]=='T' and c<.9: return s.casev(st,env,d,t)
         if not haspile(t):
             if c>.8 and r.random()<.6: x=s.name(); st.pop(); env.append((x,t)); return "'%s let"%x
@@ -228,7 +257,7 @@ class G:
         r=s.r; pre=''
         if t is None: t=V6; pre=s.lit(V6,env)+' '; under=list(st)
         else: under=st[:-1]
-        w=under+([r.choice(FIN)] if r.random()<.6 else []); cl=list(t[1]); r.shuffle(cl); o=[]; 
+        w=under+([r.choice(s.fin)] if r.random()<.6 else []); cl=list(t[1]); r.shuffle(cl); o=[]; 
         dflt=len(cl)>2 and r.random()<.4
         for i,(n,x) in enumerate(cl):
             if dflt and i>=len(cl)-2:
@@ -240,9 +269,9 @@ class G:
             o.append("'%s (%s)"%(n,b))
         st[:]=w; return pre+'{'+' '.join(o)+'} case'
     def program(s):
-        r=s.r; o=["'read-ref [int ref] [int] effect (load) 'read-ref let 'put-ref [int pile int ref int] [int pile] effect (swap store) 'put-ref let 'put-str [str pile str ref str] [str pile] effect ('v let 'r let v \"!\" cat r store) 'put-str let"]
+        r=s.r; o=["('v let 'r let v \"!\" cat r store) 'keep-str let 'read-ref [int ref] [int] effect (load) 'read-ref let 'put-ref [int pile int ref int] [int pile] effect (swap store) 'put-ref let 'put-str [str pile str ref str] [str pile] effect ('v let 'r let v \"!\" cat r store) 'put-str let"]+[IDS]*s.loose
         for i in range(r.randint(0,3)):
-            tin=[r.choice(FIN) for _ in range(r.randint(0,3))]; tout=[r.choice(FIN) for _ in range(r.randint(0,2))]; nm='w%d'%i
+            tin=[r.choice(s.fin) for _ in range(r.randint(0,3))]; tout=[r.choice(s.fin) for _ in range(r.randint(0,2))]; nm='w%d'%i
             b=s.bal(tin,[],3,5,tout)
             if b is None: continue
             if r.random()<.6: o.append("'ty%d [%s] type '%s [%s] [%s] effect"%(i,tstr(tin[0]) if tin else 'int',nm,' '.join(['ty%d'%i]*(len(tin)>0)+[tstr(x) for x in tin[1:]]),' '.join(map(tstr,tout))))
@@ -264,6 +293,8 @@ def parse(t,i,end):
         if t[i] in '([{': x,j=parse(t,i+1,{'(':')','[':']','{':'}'}[t[i]]); o.append((t[i],x)); i=j+1
         else: o.append(t[i]); i+=1
     return o,i
+class Wrong(Exception): pass # a list that must not change was changed
+class Arr(list): fixed=viewed=0
 class V: # a list: n elements of arr from a on. A pile and a stack are all of arr, however long it is.
     def __init__(s,arr,a=0,n=None): s.arr=arr; s.a=a; s.n=n
     def __len__(s): return len(s.arr) if s.n is None else s.n
@@ -282,7 +313,8 @@ class Env:
         while s:
             if n in s.v: return s.v[n]
             s=s.up
-def fin(v): return V(v.arr,v.a,len(v)) if isinstance(v,V) else {k:fin(x) for k,x in v.items()} if isinstance(v,dict) else v
+def fix(v): v.arr.fixed=1; return V(v.arr,v.a,len(v))
+def fin(v): return fix(v) if isinstance(v,V) else {k:fin(x) for k,x in v.items()} if isinstance(v,dict) else v
 class Tag:
     def __init__(s,t,v): s.t=t; s.v=v
     def __eq__(s,o): return s.t==o.t and s.v==o.v
@@ -312,7 +344,7 @@ def run(code,st,env,out,fuel):
                 else: call((cl[-1][1],env))
             else:
                 s=[]; run(c[1],s,env,out,fuel); st.append({s[k][1:]:s[k+1] for k in range(0,len(s),2)})
-        elif c[0]=='"': st.append(V([Y(b) for b in c[1:-1].encode()],0,len(c)-2))
+        elif c[0]=='"': st.append(fin(V(Arr(Y(b) for b in c[1:-1].encode()),0,len(c)-2)))
         elif c[0]=="'":
             w=code[i] if i<n else ''
             if w=='let': env.v[c[1:]]=('V',st.pop()); i+=1
@@ -322,7 +354,7 @@ def run(code,st,env,out,fuel):
             else: st.append(St(c))
         elif re.match(r'-?\d+$',c): st.append(int(c))
         elif re.match(r'-?\d+\.\d+$',c): st.append(float(c))
-        elif c in ('pile','stack'): st.append(V([]))
+        elif c in ('pile','stack'): st.append(V(Arr()))
         elif c=='slots': st[-1]=Q()
         elif c=='swap': st[-1],st[-2]=st[-2],st[-1]
         elif c=='apply': call(st.pop())
@@ -338,23 +370,28 @@ def run(code,st,env,out,fuel):
         elif c=='push':
             v=st.pop()
             if isinstance(st[-1],Q): st[-1]=Q(st[-1]+(v,))
+            elif st[-1].arr.fixed: raise Wrong('push')
             else: st[-1].arr.append(v)
         elif c=='pop':
             p=st[-1]
             if not len(p): st.append(Tag('no',{}))
             elif isinstance(p,Q): st[-1]=Q(p[:-1]); st.append(Tag('ok',p[-1]))
             else: st.append(Tag('ok',p.arr.pop()))
-        elif c=='view': st.append(fin(st[-1]))
+        elif c=='view': st.append(fix(st[-1])); st[-1].arr.fixed=0; st[-1].arr.viewed=1
         elif c=='ref': k=st.pop(); p=st[-1]; st.append(Tag('ok',Ref(p.arr,p.a+k)) if 0<=k<len(p) else Tag('no',{}))
         elif c=='load': q=st.pop(); st.append(q.arr[q.k])
-        elif c=='store': q=st.pop(); q.arr[q.k]=st.pop()
+        elif c=='store':
+            q=st.pop(); q.arr[q.k]=st.pop()
+            if q.arr.fixed or q.arr.viewed: raise Wrong('store')
         elif c=='len': st.append(len(st[-1]))
         elif c=='get': k=st.pop(); p=st[-1]; st.append(Tag('ok',p[k]) if 0<=k<len(p) else Tag('no',{}))
         elif c=='set':
             k=st.pop(); v=st.pop(); p=st[-1]
             if 0<=k<len(p):
                 if isinstance(p,Q): st[-1]=Q(p[:k]+(v,)+p[k+1:])
-                else: p.arr[k]=v
+                else:
+                    p.arr[k]=v
+                    if p.arr.fixed or p.arr.viewed: raise Wrong('set')
                 st.append(Tag('ok',{}))
             else: st.append(Tag('no',{}))
         elif c=='each':
@@ -382,17 +419,21 @@ def sh(v,inn):
     return '['+' '.join(sh(x,1) for x in v)+']'
 ORD=threading.local()
 def oracle(code):
-    t=toks(PRE)+toks(code); o={}
+    t=toks(PRE)+toks(code.replace(IDS,"() 'id let ")); o={}
     for x in PRIMS+[y.lstrip("'") if y[0]=="'" else y for y in t if y[0]!='"' and not re.match(r'-?\d',y) and y not in '()[]{}']: o.setdefault(x,len(o))
     ORD.o=o; out=[]; run(parse(t,0,None)[0],[],Env(None),out,[200000]); return '\n'.join(out)+('\n' if out else '')
-def one(seed):
-    code=G(seed).program()
+def one(seed,loose=0):
+    code=G(seed,loose).program()
     if len(code)>40000: return 'skip'
     try: want=oracle(code)
     except (TimeoutError,RecursionError): return 'skip'
+    except Wrong as e: want=e
     res=[]
-    for b in BINS: p=subprocess.run([b],input=code.encode(),capture_output=True,timeout=60); res.append((p.returncode,p.stdout.decode('latin1'),p.stderr.decode('latin1')))
+    for b in BINS:
+        p=subprocess.run([b],input=code.encode(),capture_output=True,timeout=60); res.append((p.returncode,p.stdout.decode('latin1'),p.stderr.decode('latin1')))
+        if loose and p.returncode==1 and p.stderr.startswith(b'-- '): return 'refused'
     if res[0]!=res[1]: return ('BUILDS',seed,str(res[0])[-300:],str(res[1])[-300:],code)
+    if isinstance(want,Wrong): return ('A LIST CHANGED',seed,str(want),'',code)
     if res[0][0]: return ('REFUSED',seed,res[0][2][:300],'',code)
     # an empty list of bytes prints as nothing, or "" inside; the oracle can't tell it from []
     a=res[0][1].replace('""','[]'); w=want
@@ -453,7 +494,22 @@ C=[ # (program, text the refusal must hold)
 ("'put [int pile int ref] [int pile] effect (9 swap store) 'put let [1] list 0 ref must 'r let pile (2 push r put) build","finished list"),
 ("'f [int ref] [] effect (9 swap store) 'f let","doesn't take the pile"),("'f [int pile int pile int ref] [int pile int pile] effect (9 swap store) 'f let","takes two piles of int"),
 (NODE+"pile (1 new 'a let pile (5 new 'b let b load (drop a ok) 'next edit b store) build drop) build","keep refs into two piles apart"),
-(NODE+"pile (1 new drop) build 0 ref must nip 'o let pile (5 new 'b let b load (drop o ok) 'next edit b store) build","in 'next: in 'ok: one ref points into a finished list"),
+(NODE+"pile (1 new drop) build 0 ref must nip 'o let pile (5 new 'b let b load (drop o ok) 'next edit b store) build","in 'next: in 'ok: a finished list never changes"),
+# a loop is planned once, so what its state holds may come from an earlier turn
+("pile (1 push view 'v let none 0 (dup 2 lt) (inc 'i let {'ok (9 swap store) 'no (drop)} case 0 ref i) while drop drop v print) build","viewed as a list and changed"),
+("pile (1 push view 'v let 0 ref must stack swap push 0 (dup 2 lt) (inc 'i let pop must 'r let 9 r store r push i) while drop () build drop v print) build","viewed as a list and changed"),
+("stack 0 (dup 3 lt) (inc 'i let pop {'ok (100 swap store) 'no (drop)} case pile (i push 0 ref must 'r let swap r push swap) build print i) while drop () build drop","earlier turn"),
+("stack 0 (dup 3 lt) (inc 'i let pop 'old let pile (i add 'r let old {'ok ('q let q r eq drop 100 q store) 'no (drop)} case swap r push swap) build print i) while drop () build drop","earlier turn"),
+("'put [int pile int ref int] [int pile] effect (swap store) 'put let stack 0 (dup 3 lt) (inc 'i let pop 'old let pile (i add 'r let old {'ok (100 put) 'no (drop)} case swap r push swap) build print i) while drop () build drop","earlier turn"),
+(NODE+"none [1 2 3] ('i let 'old let pile (i new 'r let old {'ok ('q let q load (drop none) 'next edit q store) 'no (drop)} case r ok swap) build drop) each drop","in 'ok: a finished list never changes"),
+# a body that uses a generic word can't finish a pile it was given, and a kind must be known
+(IDS+"pile (1 push id () build pile (2 push) build swap) build","made in the same"),(IDS+"pile 1 push pile 2 push swap 0 (id () build) (id) if swap () build print pile (7 push 8 push) build print () build print","made in the same"),
+(IDS+"pile 1 push 0 (dup 3 lt) (swap id 5 push () build pile (7 push) build print swap inc) while drop () build print","made in the same"),
+("{'list (len) 'pile (len 100 plus) 'slots (len 1000 plus)} ['a 't kind] ['a 't kind int] generic 'g let none 0 (dup 2 lt) (inc 'i let {'ok (len drop g print drop) 'no (drop)} case [1 2 3] list ok i) while drop drop","isn't known"),
+(IDS+"([1] list id drop f) 'f let f","'f' is not defined"),
+("4096 slots 1023 slots 1024 slots 7 push push push 0 get must 0 get must 0 get must print drop drop","words"),
+("'t [{'v 'a 'k t list}] type 'f [t] [int] effect ('v at 1 plus) 'f let","can't have"),("'f [{'x int 'x float}] [float] effect ('x at) 'f let","twice"),
+("[1 2] list 0 ref must nip 5 swap store","a finished list never changes"),
 # a type that names itself
 ("'tree [{'leaf int 'branch tree 2 slots} either] type 'f [tree] [] effect (drop) 'f let","lies inside itself"),("'tree [{'leaf int 'branch tree pile} either] type 'f [tree] [] effect (drop) 'f let","one owner"),
 ("'tree [{'leaf int 'branch tree list} either] type 'wood [{'leaf int 'branch wood list} either] type 'f [tree] [] effect (drop) 'f let 'g [wood] [] effect (f) 'g let","different names"),
@@ -470,7 +526,7 @@ RUNS = [
 ("[none none] list 'g let 'second ['a list] ['a] effect (1 get must nip) 'second let 'f [int] [int] effect (g ({'ok (plus) 'no (drop)} case) each) 'f let g second print 1 f print", "{} 'no\n1\n"),
 ("5 'a tag 'g let 'wrap ['a] ['a list] effect ('x let [x x] list) 'wrap let 'f [int] [int] effect (g {'a (plus) 'b ('r let r 'x at r 'y at plus plus)} case) 'f let g wrap ({'a (print) 'b (drop 777 print)} case) each 1 f print", "5\n5\n6\n"),
 ("[] 'e let 'f [int] [int] effect (e len nip plus) 'f let 1 f print e print", "1\n[]\n"),
-("{'a 0 'b 0 'c 0 'd 0 'e 0 'f 0 'g 0 'h 0 'i 0 'j 0 'k 0 'l 0 'm 0 'n 0 'o 0 'p 0} 'wide let (pile) 'mk let 0 (dup 5000 lt) (mk (0 (dup 1000 lt) (swap wide push swap 1 plus) while drop) build drop 1 plus) while print", "5000\n"),
+("{'a 0 'b 0 'c 0 'd 0 'e 0 'f 0 'g 0 'h 0 'i 0 'j 0 'k 0 'l 0 'm 0 'n 0 'o 0 'p 0} 'wide let 0 1000 range (drop wide) map 'xs let (pile) 'mk let 0 (dup 5000 lt) (mk (xs (push) each) build drop 1 plus) while print", "5000\n"),
 ("[1 1 (2) (\"b\" fail) if] print", "[1 2]\n"),
 ("'p ['a] [] effect (print) 'p let \"ab\" p [65 66] p", "ab\n[65 66]\n"),
 ("([1 2 3 4 5 6 7 8] drop) 'a let a (pile 5 push 6 push) 'mk let mk (7 push) build print", "[5 6 7]\n"),
@@ -498,6 +554,11 @@ RUNS += [
 # a list stored through a ref outlives the turn, the word and the call that made it
 ("pile ([1] list add 'r let 0 (dup 300 lt) ('i let pile (i push i push) build r store i 1 plus) while drop [1 2 3] (drop pile (5 push 6 push 7 push) build drop) each) build print", "[[299 299]]\n"),
 ("'put [int list pile int list ref int] [int list pile] effect ('i let 'r let pile (i push i push) build r store) 'put let pile ([1] list add 'r let 0 (dup 300 lt) ('i let r i put i 1 plus) while drop pile (1 push 2 push 3 push) build drop) build print", "[[299 299]]\n"),
+("('r let \"ab\" \"cd\" cat r store) 'put let pile (\"q\" push 0 ref must put \"wx\" \"yz\" cat print) build print pile (\"q\" push 0 ref must 'r let 1 (\"ab\" \"cd\" cat r store) repeat \"wx\" \"yz\" cat print) build print", 'wxyz\n["abcd"]\nwxyz\n["abcd"]\n'),
+# a ref kept from turn to turn: it loads what finished lists hold, and stores while its pile stays open
+("stack 0 (dup 3 lt) (inc 'i let pop {'ok (load print) 'no (drop)} case pile (i push 0 ref must 'r let swap r push swap) build print i) while drop () build drop", "[1]\n1\n[2]\n2\n[3]\n"),
+("none pile (0 (dup 3 lt) ('i let i add 'r let swap {'ok (100 swap store) 'no (drop)} case r ok swap i inc) while drop) build print drop", "[100 100 2]\n"),
+(IDS+"pile (1 push id 2 push) build id print [1 2] id print stack (3 push id pop drop) build print", "[1 2]\n[1 2]\n[]\n"),
 # and one stored into a pile the turn made itself goes with that pile
 ("0 10000 range 'xs let 0 (dup 700 lt) (pile ([1] list add 'r let pile ([1 2 3 4 5 6 7 8 9 10] (drop xs (push) each) each) build r store) build drop 1 plus) while print", "700\n"),
 # what a ref, or a list inside slots, leads to outlives the turn that made it
@@ -538,9 +599,11 @@ def lua_cases():
     draws = re.compile(r"pset|pget|fset|fget|spr\(|mget|mset|camera")
     kept = [c for c in cases["PICO8"] if not draws.search(c[1])]
     p8 = write("pico8", "\n".join(f"print('#{i}')\ndo\n{t}\nend" for i, (_, t, _) in enumerate(kept))), "".join(f"#{i}\n{w}" for i, (_, _, w) in enumerate(kept))
-    both = [(f, subprocess.run(["lua", f], capture_output=True, text=True, check=True).stdout) for f in sorted(glob.glob(tests + "/lua/*.lua"))] + [p8]
+    # the ASan build runs all the files as one, since most of a run goes to checking lua.slap
+    files = sorted(glob.glob(tests + "/lua/*.lua")); files.append(write("all", "\n".join(f"do\n{open(f).read()}\nend" for f in files)))
+    wants = [(f, subprocess.run(["lua", f], capture_output=True, text=True, check=True).stdout) for f in files]
     errors = sorted(cases["ERRORS"], key=lambda c: c[0] != "string bytes")  # the slowest first
-    return [(write("error-" + name.replace(" ", "-"), text), want, 1, BINS[0]) for name, text, want in errors] + [(*c, 0, b) for c in both for b in BINS] + [(write(name, text), want, code, BINS[0]) for name, text, want, code in LUA] + [(TMP + "/missing.lua", "lua: cannot open " + TMP, 1, BINS[0])]
+    return [(write("error-" + name.replace(" ", "-"), text), want, 1, BINS[0]) for name, text, want in errors] + [(*c, 0, BINS[0]) for c in wants[:-1] + [p8]] + [(*c, 0, BINS[1]) for c in (wants[-1], p8)] + [(write(name, text), want, code, BINS[0]) for name, text, want, code in LUA] + [(TMP + "/missing.lua", "lua: cannot open " + TMP, 1, BINS[0])]
 def program(c):
     name, args, want = c
     out = [subprocess.run([b, *args], stdin=open(f"{HERE}/{name}.slap"), capture_output=True, text=True, timeout=60) for b in BINS]
@@ -559,11 +622,15 @@ def main():
         # the plain build is ready first, and the slowest cases need only that one
         build(0); plain = ex.map(lua, [c for c in luas if c[3] == BINS[0]]); build(1)
         bad = [b for m in [plain, ex.map(lua, [c for c in luas if c[3] == BINS[1]]), ex.map(program, progs), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
-        done = 0
+        done = loose = 0
         for r in ex.map(one, range(first, last)):
             done += r == 'checked'
             if isinstance(r, tuple): bad.append("random program %d: %s\n%s\n%s\n%s" % (r[1], r[0], r[2], r[3], r[4]))
+        for r in ex.map(lambda i: one(i, 1), range(2 * first, 2 * last)):
+            loose += r == 'checked'
+            if isinstance(r, tuple): bad.append("loose program %d: %s\n%s\n%s\n%s" % (r[1], r[0], r[2], r[3], r[4]))
+    if done < (last - first) * .9: bad.append(f"only {done} of {last - first} random programs were short enough to check")
     for b in bad: print(b)
-    print(f"prototype: {len(progs)} programs, {len(C)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {len(bad)} failed")
+    print(f"prototype: {len(progs)} programs, {len(C)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {loose} of {2 * (last - first)} loose ones accepted, {len(bad)} failed")
     sys.exit(bool(bad))
 main()

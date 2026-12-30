@@ -22,6 +22,7 @@ make test-slow        # the TCP timeout tests (tests/suite.py)
 make status           # reads .status.json only; red when it graded a commit other than origin/main
 ```
 
+- The suite keeps every core busy to its end, so its floor is the CPU time of all steps. In Low Power Mode (`pmset -g` shows `powermode 1`) that is close to 10 s: when the limit fails there, time the parent commit before you look for a slow step.
 - A check that reads only committed files goes in `steps()`, so the pre-commit hook runs it. A check that times the CPU or the wall clock goes in `push()`. A check that needs the network goes in `push()` and `LIVE`.
 
 - New behaviour gets an assertion in `tests/expect.slap`. expect.slap needs `examples/lib/strings.slap` and `parse.slap` prepended and runs as `./slap hello world <scratch-file>`; suite.py does both.

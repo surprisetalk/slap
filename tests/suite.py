@@ -1573,13 +1573,14 @@ def steps(slow):
             )
         else:
             out[name] = (headless_demo(files, ok), None)
-    # The pool starts steps in this order. The run_*.py scripts and the demos take seconds each, so they go
+    # The pool starts steps in this order. The Python scripts and the demos take seconds each, so they go
     # first, and the suite takes about as long as its longest step. run_kv.py takes longest. The demos with
     # a self-test come last in demos and take longest of the demos, so the demos go in reverse.
     first = {
         name: step
         for name, step in out.items()
-        if isinstance(step[0], str) and step[0].startswith("python3 tests/run_")
+        if isinstance(step[0], str)
+        and step[0].startswith(("python3 prototype/", "python3 tests/run_"))
     } | {name: out[name] for name in reversed(demos)}
     return first | out
 
