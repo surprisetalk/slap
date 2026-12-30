@@ -1,0 +1,32 @@
+-- a search tree in one pile: a node is 3 words, and its kids are refs into the pile it lies in
+'node [{'key int
+        'left  {'ok node ref 'no {}} either
+        'right {'ok node ref 'no {}} either}] type
+
+('k let {'key k 'left none 'right none} add) 'leaf let
+
+'insert [node pile  node ref  int] [node pile] effect
+('k let 'here let  here load 'n let
+ k n 'key at lt
+  (n 'left  at {'ok (k insert)
+                'no (drop k leaf 'kid let  n (drop kid ok) 'left  edit here store)} case)
+  (n 'right at {'ok (k insert)
+                'no (drop k leaf 'kid let  n (drop kid ok) 'right edit here store)} case)
+ if) 'insert let
+
+'keys [int pile  node ref] [int pile] effect
+(load 'n let
+ n 'left  at {'ok (keys) 'no (drop)} case
+ n 'key at push
+ n 'right at {'ok (keys) 'no (drop)} case) 'keys let
+
+pile (50 leaf 'root let  [30 70 20 40] ('k let root k insert) each) build 'nodes let
+pile (nodes 0 ref must nip keys) build print
+
+-- the same tree from the root down, with a stack of the refs still to visit
+'visit [node ref stack] [node ref stack] effect
+(pop must load 'n let
+ n 'key at print
+ n 'right at {'ok (push) 'no (drop)} case
+ n 'left  at {'ok (push) 'no (drop)} case) 'visit let
+stack (nodes 0 ref must nip push (len 0 gt) (visit) while) build drop

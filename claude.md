@@ -41,7 +41,7 @@ One file, `slap.c`: lex → type-check → eval. It includes `vendor/tsf.h` (Tin
 
 A body never changes once built, so `build_tuple` records its element starts once (`body_starts`) and the header's `flags` carry the index from bit 8 up; `eval_run` reads them there, and any code that writes a tuple header must keep those bits. The `run` rules name, as tokens, the primitives that run a body and drop it (`dip`, `pthen`, `if`, `while`, `case`, and `{...} if`); a primitive that keeps, returns or prints a body it takes must never join them. A profile charges an inlined word for a call that a plain run does not make, so time the plain binary before you optimize one. `fail` (`..a str -> ..b`) dies with its text at the nearest call outside the prelude, so any stack may follow it; use it where a branch needs a free stack.
 
-`prototype/` is a trial of the next design (piles and finished lists on bump stacks, no heap), with its own checker, evaluator and tests. `slap.c` shares no code with it. `python3 prototype/test.py 1000 1500` runs those random programs; it also runs `prototype/lua.slap` on the cases in `tests/run_lua.py` that do not draw; readme.md's "The pile prototype" has its rules.
+`prototype/` is a trial of the next design (piles, stacks, slots, refs and finished lists on bump stacks, no heap), with its own checker, evaluator and tests. `slap.c` shares no code with it. `python3 prototype/test.py 1000 1500` runs those random programs; it also runs `prototype/lua.slap` on the cases in `tests/run_lua.py` that do not draw; readme.md's "The pile prototype" has its rules.
 
 Architecture, the shell and the fallible-operations table are in readme.md under "## Internals".
 

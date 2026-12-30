@@ -958,25 +958,46 @@ With a TTY on stdin and no `--check`, `./slap` is a shell (`shell`): each line i
 ```
 pile (0 (dup 5 lt) ('i let i i mul push i 1 plus) while drop) build print      -- [0 1 4 9 16]
 {'odd pile 'even pile} ([1 2 3] ('x let x 2 mod ((x push) 'odd edit) ((x push) 'even edit) if) each) build print
+stack (1 push 2 push pop must print) build print                               -- 2, then [1]
+[7 8 9] 5 1 set print print                                                    -- {} 'ok, then [7 5 9]
+pile (7 push 0 ref must 'r let 8 push 9 r store) build print                   -- [9 8]
 ```
 
-- A list grows as a `pile`, which has one owner, and ends as a list, which is read-only. A name, `dup` and `slice` share a list's address, so nothing copies one. `NOTE:` Finished lists never change. Alternative: change them in place. It needs a borrow checker, since names share them.
-- `START (body) build` turns each pile in START into a list. Each open pile has a stack of its own, so a push never moves it. There is no heap.
-- `NOTE:` A body releases what it made, unless it hands back a list, a body, or a pile that holds lists. Alternative: lifetimes on each list type. They release sooner, but each signature carries them. The cost here is a loop that touches a pile of lists each turn: it keeps its scratch until the build ends. Read a finished dict by name, not from the stack, and the loop releases again.
-- A pile carries a hidden identity, so a body cannot hand back some other pile of the same type.
+| | `pile` | `stack` | `4 slots`, `[1 2 3]` | list, `"text"` |
+|---|---|---|---|---|
+| Written in a type | `int pile` | `int stack` | `int 4 slots` | `int list`, `str` |
+| Lies | on a stack of its own | on a stack of its own | inside the value | on a stack, or in the program |
+| A name, `dup`, a literal | refused: it has one owner | refused | copies it | shares its address |
+| `push` | yes | yes | yes; past the last slot the program stops | no |
+| `pop` | no | yes | yes | no |
+| `set` | yes | yes | yes | no |
+| `len`, `get` | yes | yes | yes | yes |
+| `each` | of its `view` | after `build` | yes | yes |
+| `slice` | of its `view` | after `build` | after `list` | yes |
+| `ref` | yes | no | no | yes, to `load` only |
+
+- `START (body) build` turns each pile and stack in START into a list. There is no heap, and a push never moves what is there. `[1 2] list` copies slots into a list.
+- `NOTE:` A pile never shrinks, and a stack does. Alternative: one growing kind, with `pop` allowed while no ref is used later. It takes a liveness check through every loop and word.
+- `NOTE:` A list never changes. Alternative: change it in place. It needs a borrow checker, since names share it. So a pile that `view` reads is never changed by `set` or `store`, and only grows.
+- `NOTE:` Slots say how many in their type, so `4 slots` takes a written number. Alternative: a length known only at run time. The value's size would then be unknown when the stack is planned.
+- `i ref` gives a ref to an element: one word, an address. `load` copies the element out and `value ref store` overwrites it. `value add` pushes a value and gives the ref to it.
+- A ref's type holds the pile it points into, though it is not written: `node ref`. In an effect, a ref points into the pile there whose elements have its type. When the effect has no such pile, the word can load from the ref and not store. A ref into one pile never stands for a ref into another, and after `build` a ref only loads.
+- `'point [{'x int 'y int}] type` names a type for later effects. A type may contain itself behind `ref` or `list`: `prototype/tree.slap` is a search tree with refs, and `'tree [{'leaf int 'branch tree list} either] type` one with lists. The refs in such a type all point into one pile.
+- `{'pile (push) 'array (...)} ['a 't kind 'a] ['a 't kind] generic 'put let` makes one word for many containers. `'t` is the value's tag, or `'pile`, `'stack`, `'slots` or `'list`. The clause is picked when the program is planned, and a value that has only one possible tag does not store it.
+- `NOTE:` A body releases what it made, unless it hands back a list, a ref or a body, or stores one into a pile from outside. Alternative: lifetimes on each list type. They release sooner, but each signature carries them. The cost here is a loop that touches a pile of lists each turn: it keeps its scratch until the build ends. Read a finished dict by name, not from the stack, and the loop releases again.
 - `NOTE:` Words are written out at each call with concrete types, and a word that calls itself is compiled once for each set of types. Alternative: tags at runtime, as in `slap.c`. They cost a header on each value. The cost here: which body runs must be known before the start, so an `if` cannot choose between two bodies.
 - A word that calls itself needs `'name [takes] [gives] effect` first. It cannot take a body, make a pile and hand it back, or call itself inside an open `build`.
-- `'point [{'x int 'y int}] type` names a type for later effects. A pile in it is a new pile at each use.
-- `byte` is a type of its own, packed in a list or a pile, and `str` is a list of them. `itob` and `btoi` convert. Every other value is 8-byte words.
+- `div` and `mod` are Euclidean: `-7 2 div` is -4 and `-7 2 mod` is 1.
+- `byte` is a type of its own, packed in a list, a pile or a stack, and `str` is a list of them. `itob` and `btoi` convert. Every other value is 8-byte words.
 - `NOTE:` An `edit` leaves its record in place when its body uses only the field, and `xs (push) each` is one block copy. Alternative: move the record each time. The state of a large program is one record, so each read of a field then costs the whole record.
 
-`prototype/lua.slap` ports the plain-Lua half of `examples/lua.slap`: run it with `/tmp/pile prog.lua < prototype/lua.slap`. It has no carts, screen, `sin`, `cos`, `atan2` or `sqrt`. Its state is one record of piles, and a Lua table is an index into three of them. What it shows about the design:
+`prototype/lua.slap` ports the plain-Lua half of `examples/lua.slap`: run it with `/tmp/pile prog.lua < prototype/lua.slap`. It has no carts, screen, `sin`, `cos`, `atan2` or `sqrt`. Its state is one record of piles and stacks, and a Lua table is an index into three of the piles. What it shows about the design:
 
 - Each phase finishes its lists, and every later word reads them by name. Nothing threads the source, the tokens or the code through the stack.
 - A Lua value and an instruction are tagged types, so `case` runs each instruction and the checker sees that a handler fits its operand.
 - A value above the state hides it, so a word names what it read before it reads more: `kind 'k let kind2 'k2 let k k2 eq`.
 - A word with an effect can read only names bound before the effect line, so its constants stand above it.
-- A string is copied byte by byte when it lies in a pile, since `slice` takes only finished lists. A program that joins very long strings is slower here than on `slap.c`.
+- A string's text lies in a pile that only grows, so reading it is a `view` and a `slice`, with no copy. A join is `cat`, and a new text goes to the pile as one block copy, only if it is not there already.
 
 ### Fallible operations
 
