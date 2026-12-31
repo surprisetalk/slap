@@ -770,6 +770,8 @@ def limits(_):
     if r.returncode or r.stderr: return f"60 frames of under 1000 steps each: exit {r.returncode} {r.stderr[-300:]!r}"
 # what the writers of the libraries refuse: the libraries, a program, and the error
 REFUSED = [
+# no run of the suite gives it a ROM, since that needs the network once, so this is what checks its types
+("http png uxn uxn-refs", "", "uxn-refs: expected a name, a number of pixels and still or moves as arguments, got 0"),
 ("nodes json", "0.0 0.0 fdiv je-float json-render", "json: json-render: nan is not a JSON number"),
 ("nodes json", "0.0 1.0 0.0 fdiv fsub je-float json-render", "json: json-render: -inf is not a JSON number"),
 ("nodes json", "[{'key \"a\" 'value je-null} {'key \"a\" 'value 1 je-int}] list je-obj", 'json: je-obj: duplicate key "a"; the parser refuses it'),
@@ -1097,7 +1099,7 @@ def scale(section):
     if r.returncode or r.stderr or r.stdout: return f"scale.slap, {section[3:section.index(chr(10))]}: {(r.stdout[-300:] + r.stderr[-300:])!r}"
 # no name of one library is a name inside another, so a program can hold them all
 def together(_):
-    libs = [harness.source(g) for g in ("wav", "flac", "mp3", "midi", "http", "formats", "ui", "nodes json cbor xml rss state")]
+    libs = [harness.source(g) for g in ("wav", "flac", "mp3", "midi", "http", "formats", "png", "ui", "nodes json cbor xml rss state")]
     for order in (libs, libs[::-1]):
         r = subprocess.run([BINS[0], "--headless"], input="\n".join(order) + "\n1 print", capture_output=True, text=True, timeout=60)
         if r.stdout != "1\n": return f"the libraries in one program: {r.stderr[-300:]!r}"
@@ -1139,7 +1141,7 @@ def main():
         with open(f"{TMP}/{name}.rom", "wb") as f: f.write(rom)
     first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 30)
     progs = [("expect", ["hello", "world", TMP + "/expect"], "expect-ok", 0), ("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("nodes json json-run", [], "json-selftest-ok", 0), ("nodes json cbor cbor-run", [], "cbor-selftest-ok", 0), ("nodes xml xml-run", [], "xml-selftest-ok", 0), ("nodes xml rss rss-run", [], "rss-selftest-ok", 0), ("nodes json json-run", [TMP + "/ok.json"], DOC.replace("-3e2", "-300.0").replace("\\u20ac\\ud83d\\ude00", "€😀") + "\n", 0),
-        ("flac flac-run", [], "flac-selftest-ok", 0), ("mp3 mp3-run", [], "mp3-selftest-ok", 0), ("wav wav-run", [], "wav-selftest-ok", 0), ("http http-run", [], "http-selftest-ok", 0), ("formats formats-run", [], "formats-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("ui ui-run", [], "ui-selftest-ok", 0), ("ui clock-app. clock-app-run", [], "clock-selftest-ok", 0), ("nodes json cbor state ui cal-app. cal-app-run", ["x"], "cal-selftest-ok", 0), ("nodes json cbor state ui book-app. book-app-run", ["no.cbor", "readme.md"], "book-selftest-ok", 0), ("midi midi-run", [], "midi-selftest-ok", 0), ("nodes json cbor state ui midi midi-app. midi-app-run", [TMP + "/tune.cbor", TMP + "/tune.mid", "tests/audio/pizzicato.sf2"], "midi-app-selftest-ok", 0), ("nodes json cbor state ui wav flac mp3 audio-app. audio-app-run", ["no.cbor", "tests/audio"], "audio-selftest-ok", 0), ("chip8. chip8-run", [], "chip8-selftest-ok", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
+        ("flac flac-run", [], "flac-selftest-ok", 0), ("mp3 mp3-run", [], "mp3-selftest-ok", 0), ("wav wav-run", [], "wav-selftest-ok", 0), ("http http-run", [], "http-selftest-ok", 0), ("formats formats-run", [], "formats-selftest-ok", 0), ("png png-run", [], "png-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("ui ui-run", [], "ui-selftest-ok", 0), ("ui clock-app. clock-app-run", [], "clock-selftest-ok", 0), ("nodes json cbor state ui cal-app. cal-app-run", ["x"], "cal-selftest-ok", 0), ("nodes json cbor state ui book-app. book-app-run", ["no.cbor", "readme.md"], "book-selftest-ok", 0), ("midi midi-run", [], "midi-selftest-ok", 0), ("nodes json cbor state ui midi midi-app. midi-app-run", [TMP + "/tune.cbor", TMP + "/tune.mid", "tests/audio/pizzicato.sf2"], "midi-app-selftest-ok", 0), ("nodes json cbor state ui wav flac mp3 audio-app. audio-app-run", ["no.cbor", "tests/audio"], "audio-selftest-ok", 0), ("chip8. chip8-run", [], "chip8-selftest-ok", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
         ("uxn uxn-run", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn uxn-run", [TMP + "/no.rom"], "uxn: cannot read ", 1), ("lua lua-sdl", ["tests/tic80/draw.lua"], "lua-sdl: give a .p8 cart and no frame count", 1), ("lua lua-sdl", ["tests/pico8/draw.p8", "2"], "lua-sdl: give a .p8 cart and no frame count", 1)]
     luas = lua_cases()
     with ThreadPoolExecutor(os.cpu_count()) as ex:

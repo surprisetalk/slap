@@ -1,0 +1,128 @@
+-- png.slap: reads PNG images, and the zlib streams inside them.
+--   png-decode  [str] [{'ok png 'no str}]       8 bits a channel, RGB or RGBA, not interlaced. The pixels are RGBA, from the top left
+--   zlib-decode [str int] [{'ok str 'no str}]   what a zlib stream holds, which is at most so many bytes
+-- 'no holds the reason. Both check every checksum, and neither reads what follows the end.
+-- NOTE: A few bytes can stand for a gigabyte, so png-decode stops at 64 MiB of pixels, 4096 by 4096. Alternative: no limit. A small
+-- file then fills a stack, which ends the program.
+67108864 'PNG-MAX let
+'png [{'width int 'height int 'pixels str}] type
+-- [str int] [int]: the 4 bytes from a place on, the high one first
+('i let 'text let 0 text i i 4 plus slice (btoi swap 8 shl bor) each) 'long-at let
+
+-- ===== deflate, RFC 1951 =====
+-- A canonical Huffman code, from the length of each symbol's code: 0 for none, 15 at most. For the lengths from 1 on, 'ends holds where
+-- the codes of that length end, written as 15 bits, and 'shifts what to add to such a code for its place in 'symbols. 'used is how
+-- many of the 32768 texts of 15 bits start with a code: more say that codes overlap, and fewer that some texts are no code
+'huffman [{'ends int list 'shifts int list 'symbols int list 'used int}] type
+'to-huffman [int list] [huffman] effect
+('sizes let
+ pile (1 16 range ('size let 0 sizes len nip range ('s let sizes s nth size eq (s push) () if) each) each) build 'symbols let
+ {'ends pile 'shifts pile} (0 0 1 (dup 16 lt) ('size let 'place let 'code let
+   0 sizes (size eq plus) each 'count let
+   (code count plus 15 size sub shl push) 'ends edit (place code sub push) 'shifts edit
+   code count plus 1 shl place count plus size inc) while drop drop drop) build 'made let
+ {'ends made 'ends at 'shifts made 'shifts at 'symbols symbols 'used made 'ends at 14 nth}) 'to-huffman let
+-- [huffman] [int]: as zlib has it, a code may leave texts out only when it has no symbol, or one with 1 bit
+('h let h 'symbols at len nip 'n let h 'used at 32768 eq n 0 eq bor n 1 eq h 'used at 16384 eq band bor) 'is-usable let
+0 288 range ('s let {(s 144 lt) (8) (s 256 lt) (9) (s 280 lt) (7) (8)} if) map to-huffman 'FIXED-SYMBOLS let
+0 32 range (drop 5) map to-huffman 'FIXED-DISTANCES let
+-- [int int list] [code-span list]: the lengths and the distances. Each starts where the one before it ends, 2 to its extra bits further on
+'code-span [{'base int 'extra int}] type
+('extras let 'first let pile (first extras ('extra let 'base let {'base base 'extra extra} push base 1 extra shl plus) each drop) build) 'to-spans let
+3 0 28 range (2 shr dec 0 max) map to-spans [{'base 258 'extra 0}] list cat 'LENGTHS let
+1 0 30 range (1 shr dec 0 max) map to-spans 'DISTANCES let
+0 256 range ('b let 0 0 8 range ('i let 1 shl b i shr 1 band bor) each) map 'MIRRORED let                                 -- each byte's bits, backwards
+
+-- why a stream ends early: -1 is the first. A place in a stream is a number of bits, and a negative one is such a reason
+["it ends too early" "its bits are no code" "it holds more than was asked for" "a copy reaches back before the start" "a block's codes are damaged"
+ "a stored block's length does not match its check" "a block of the unknown kind 3"] list 'ZLIB-FAULTS let
+'zlib-decode [str int] [{'ok str 'no str} either] effect
+('most let 'in let in len nip 'size let size 8 mul 'end let ('why let "zlib: " why cat 'no tag) 'refuse-zlib let
+ -- zeros behind the end, so that a block's header or a symbol can be read first and checked against the end afterwards
+ in pile (16 (0 itob push) repeat) build cat 'padded let
+ (padded swap nth btoi) 'padded-at let
+ ('bit let bit 3 shr 'k let k padded-at k 1 plus padded-at 8 shl bor k 2 plus padded-at 16 shl bor bit 7 band shr) 'peek let   -- [bit] [int]: 17 bits or more
+ ('n let peek 1 n shl dec band) 'bits let                                                                               -- [bit n] [int], for n up to 17
+ -- [bit huffman] [bit symbol]: the next symbol, or -1. A code's first bit is its high one, so the bits are mirrored
+ ('h let 'bit let bit peek 'b let MIRRORED b 255 band nth 7 shl MIRRORED b 8 shr 127 band nth 1 shr bor 'v let h 'ends at 'ends let
+  0 (dup 15 lt (dup ends swap nth v le) (0) if) (inc) while 'n let
+  n 15 eq (bit -1) (bit n plus 1 plus h 'symbols at v 14 n sub shr h 'shifts at n nth plus nth) if) 'symbol let
+
+ -- each of these three takes the pile and a place, and gives the pile and the place after a block
+ ('distances let 'symbols let 1 (dup) (drop symbols symbol 's let 'a let
+   {(s 0 lt) (-2 0) (a end gt) (-1 0) (s 256 eq) (a 0) (s 285 gt) (-2 0)
+    (s 256 lt) (len most ge (-3 0) (s itob push a 1) if)
+    (LENGTHS s 257 sub nth 'l let a l 'extra at bits l 'base at plus 'count let
+     a l 'extra at plus distances symbol 'd let 'b let d 0 lt d 29 gt bor (-2 0) (
+     DISTANCES d nth 'far let b far 'extra at bits far 'base at plus 'back let b far 'extra at plus 'c let
+     {(len back lt) (-4 0) (len count plus most gt) (-3 0) (count (len back sub get must push) repeat c 1)} if) if)} if) while drop) 'run-block let
+ (7 plus 3 shr 'k let k 8 mul 16 bits 'n let
+  {(k 4 plus size gt) (-1) (k 2 plus 8 mul 16 bits n plus 65535 neq) (-6) (k 4 plus n plus size gt) (-1) (len n plus most gt) (-3)
+   (in k 4 plus dup n plus slice (push) each k 4 plus n plus 8 mul)} if) 'stored-block let
+ ('bit let bit 5 bits 257 plus 'n-symbols let bit 5 plus 5 bits 1 plus 'n-distances let bit 10 plus 4 bits 4 plus 'n-sizes let n-symbols n-distances plus 'total let
+  -- the lengths of the codes are themselves in a code. The stream gives the lengths of that one in an order of its own: here is each one's place
+  [3 17 15 13 11 9 7 5 4 6 8 10 12 14 16 18 0 1 2] list ('i let i n-sizes lt (bit 14 plus i 3 mul plus 3 bits) (0) if) map to-huffman 'sizes let
+  bit 14 plus n-sizes 3 mul plus 'start let
+  {(start end gt) (-1) (n-symbols 286 gt n-distances 30 gt bor sizes 'used at 32768 neq bor) (-5) (
+   pile (start 1 (dup) (drop sizes symbol 's let 'a let
+     {(s 16 lt) (s 1 0) (s 16 eq) (-1 3 2) (s 17 eq) (0 3 3) (0 11 7)} if 'extra let 'least let 'value let                     -- 16 repeats the length before it
+     a extra bits least plus 'count let a extra plus 'b let
+     {(b end gt) (-1 0) (len count plus total gt) (-5 0) (value 0 lt (len 0 eq) (0) if) (-5 0)
+      (value 0 lt (len dec get must) (value) if 'v let count (v push) repeat len 'so-far let b so-far total lt)} if) while drop swap) build 'all let 'place let
+   place 0 lt (place) (all n-symbols take-n to-huffman 'symbols let all n-symbols drop-n to-huffman 'distances let
+   -- without a code for 256 a block has no end
+   all 256 nth 0 eq symbols is-usable distances is-usable band not bor (-5) (place symbols distances run-block) if) if)} if) 'coded-block let
+
+ size 2 lt ("it is shorter than its header" refuse-zlib) (0 padded-at 'method let 1 padded-at 'flags let
+ {(method 15 band 8 neq method 127 gt bor method 256 mul flags plus 31 mod 0 neq bor) ("its header is not one of zlib's" refuse-zlib)
+  (flags 32 band 0 neq) ("it needs a dictionary" refuse-zlib)
+  (pile (16 1 (dup) (drop 'bit let bit 1 bits 'last let bit 1 plus 2 bits 'kind let bit 3 plus
+      {(kind 0 eq) (stored-block) (kind 1 eq) (FIXED-SYMBOLS FIXED-DISTANCES run-block) (kind 2 eq) (coded-block) (drop -7)} if 'next let
+      next next 0 ge last not band) while drop swap) build 'held let 'stop let
+   stop 0 lt (ZLIB-FAULTS -1 stop sub nth refuse-zlib) (
+   stop 7 plus 3 shr 'k let 1 0 held ('v let 'high let v btoi plus 65521 mod dup high plus 65521 mod) each 16 shl bor 'checksum let                     -- Adler-32
+   {(k 4 plus size gt) ("it ends too early" refuse-zlib) (in k long-at checksum neq) ("its checksum does not match" refuse-zlib) (held ok)} if) if)} if) if) 'zlib-decode let
+
+-- ===== chunks and rows =====
+0 256 range (8 (dup 1 band 3988292384 mul swap 1 shr bxor) repeat) map 'CRCS let
+(4294967295 swap (btoi over bxor 255 band CRCS swap nth swap 8 shr bxor) each 4294967295 bxor) 'crc32 let
+-- the signature, then the length and the name of the chunk that comes first
+[137 80 78 71 13 10 26 10 0 0 0 13 73 72 68 82] (itob) map 'PNG-START let
+["the file ends too early" "a chunk's checksum does not match" "a chunk of a kind that this reader does not know is marked as needed"
+ "one colour is marked as transparent (tRNS), which this reader does not know"] list 'PNG-FAULTS let
+-- [left up corner] [int]: of the three neighbours, the one closest to left + up - corner
+('c let 'b let 'a let b c sub abs 'to-a let a c sub abs 'to-b let a b plus c 2 mul sub abs 'to-c let
+ {(to-a to-b le to-a to-c le band) (a) (to-b to-c le) (b) (c)} if) 'paeth let
+-- [str int int int] [str]: the bytes of each row, whose first byte says what was taken away from the others
+('n let 'height let 'stride let 'rows let
+ pile (0 height range ('y let y stride 1 plus mul 'from let rows from nth btoi 'method let
+   0 stride range ('x let
+     x n lt (0) (len n sub get must btoi) if 'left let   y 0 eq (0) (len stride sub get must btoi) if 'up let
+     {(method 0 eq) (0) (method 1 eq) (left) (method 2 eq) (up) (method 3 eq) (left up plus 1 shr)
+      (x n lt y 0 eq bor (0) (len stride sub n sub get must btoi) if 'corner let left up corner paeth)} if
+     rows from x plus 1 plus nth btoi plus 255 band itob push) each) each) build) 'unfilter let
+
+'png-decode [str] [{'ok png 'no str} either] effect
+('file let file len nip 'size let ('why let "png: " why cat 'no tag) 'refuse-png let
+ file PNG-START starts-with not ("the file does not start as a PNG does" refuse-png) (
+ pile (8 1 (dup) (drop 'from let from 12 plus size gt (-1 0) (
+   file from long-at 'n let from 12 plus n plus 'next let next size gt (-1 0) (
+   file from 4 plus from 8 plus n plus slice 'chunk let chunk 4 take-n 'kind let
+   {(chunk crc32 file next 4 sub long-at neq) (-2 0)
+    (kind "IEND" eq) (next 0)
+    (kind "IDAT" eq) (chunk 4 drop-n (push) each next 1)
+    (kind "tRNS" eq) (-4 0)
+    -- a small first letter marks a chunk that a reader may skip. PLTE only suggests colours to a screen that has few
+    (from 8 eq kind "PLTE" eq bor kind 0 nth btoi 96 gt bor) (next 1)
+    (-3 0)} if) if) if) while drop swap) build 'data let 'stop let
+ stop 0 lt (PNG-FAULTS -1 stop sub nth refuse-png) (
+ file 16 long-at 'width let file 20 long-at 'height let (file swap nth btoi) 'header-at let 25 header-at 'colour let colour 2 eq (3) (4) if 'n let
+ {(24 header-at 8 neq colour 2 neq colour 6 neq band bor 26 header-at 27 header-at bor 28 header-at bor 0 neq bor)
+   ("expected 8 bits a channel, RGB or RGBA and no interlacing, which a header writes as 8 2 0 0 0 or 8 6 0 0 0, got" [24 25 26 27 28] (header-at int-str " " swap cat cat) each refuse-png)
+  (width 1 lt height 1 lt bor width PNG-MAX gt bor height PNG-MAX gt bor (1) (width height mul 4 mul PNG-MAX gt) if)
+   ("expected 1 to " PNG-MAX 4 div int-str cat " pixels, got " cat width int-str cat " by " cat height int-str cat refuse-png)
+  (width n mul 'stride let stride 1 plus 'line let data line height mul zlib-decode ('rows let
+   {(rows len nip line height mul neq) ("it has fewer rows than its header says" refuse-png)
+    (0 0 height range (line mul rows swap nth btoi max) each 4 gt) ("a row's filter is not one of 0 to 4" refuse-png)
+    (rows stride height n unfilter 'bytes let
+     {'width width 'height height 'pixels n 4 eq (bytes) (pile (0 (dup bytes len nip lt) ('i let bytes i i 3 plus slice (push) each 255 itob push i 3 plus) while drop) build) if} ok)} if) then)} if) if) if) 'png-decode let

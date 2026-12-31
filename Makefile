@@ -36,12 +36,15 @@ test-slow: slap
 # The network checks that .githooks/pre-push stored, scored so that 1.0 is the minimum pass. It builds nothing.
 status:
 	@python3 tests/suite.py status
-# Outside `test`: the first run downloads ROMs and reference renders from GitHub.
-test-uxn-refs: slap
-	@python3 tests/run_uxn_refs.py
-test-uxn-sweep: slap
-	@python3 tests/run_uxn_refs.py --sweep
-# Prints uxn instructions/sec; never fails.
-bench-uxn: slap
-	@python3 tests/run_uxn_refs.py --bench
-.PHONY: slap-wasm clean test test-slow status test-uxn-refs test-uxn-sweep bench-uxn
+# Each ROM of raven's: its name, its canvas, how many pixels may differ from raven's picture, and whether more frames change the picture.
+# piano shows how loud it plays, and uxn.slap has no Audio device. One ROM alone: make uxn-ref-screen-256-176-0-moves
+UXN_ROMS = mandelbrot-378-288-0-still screen-256-176-0-moves screen_auto-160-32-0-still screen_blending-256-268-0-still screen_bounds-512-320-0-still \
+	screen_pixel-200-200-0-still controller-512-320-0-still audio-512-320-0-moves piano-384-224-22-still
+# Outside `test`: the first run downloads ROMs and pictures from GitHub.
+test-uxn-refs: $(UXN_ROMS:%=uxn-ref-%)
+	@echo "uxn-refs: $(words $(UXN_ROMS)) ROMs match raven"
+uxn-ref-%: slap
+	@mkdir -p tests/.uxn-refs; set -- $(subst -, ,$*); \
+	sed "s/^320 'SCR-W let  240 'SCR-H let/$$2 'SCR-W let  $$3 'SCR-H let/" examples/lib/uxn.slap | \
+	cat examples/lib/http.slap examples/lib/png.slap - tests/uxn-refs.slap | ./slap $$1 $$4 $$5
+.PHONY: slap-wasm clean test test-slow status test-uxn-refs

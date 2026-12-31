@@ -138,15 +138,7 @@ args len nip 0 eq (
          () (drop "uxn: expected a frame count of digits as argument 2, got " s cat fail) if)} case 'FRAMES let
   ('n let n 10 lt (n 48 plus) (n 87 plus) if itob) 'hex let
   rom-arg boot (
-    256 2000000 run-at
-    -- mandelbrot draws for long before its first BRK. For a machine that stopped, this does nothing
-    60 (2000000 run-more) repeat
-    -- the input that raven's harness gives before it draws: the mouse in the middle, its button, then right and a
-    146 SCR-W 2 div dev2! 148 SCR-H 2 div dev2! 150 1 dev! 144 dev-at2 2000000 run-at
-    130 128 dev! 128 dev-at2 2000000 run-at
-    131 97 dev! 128 dev-at2 2000000 run-at 131 0 dev!
-    -- only the steps that draw the frames count
-    (drop 0) 'steps edit FRAMES (32 dev-at2 2000000 run-at) repeat
+    raven-start FRAMES (32 dev-at2 2000000 run-at) repeat
   ) build 'end let
   end 'con-open at ("" print) () if
   "INS " end 'steps at int-str cat print

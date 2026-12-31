@@ -43,7 +43,7 @@ python3 tests/run_slap.py 1000 1500     # random programs with those seeds, afte
 
 - `tests/pico8/*.p8` carts are compared pixel for pixel with `.ref` renders from zepto8. After changing a cart, remake the refs with `tests/pico8/refs.sh`, which runs zepto8 on pc. After changing lua.slap's numbers or drawing, run `python3 tests/pico8/fuzz.py 40 <seed>`: random carts against zepto8.
 - `tests/tic80/*.lua` carts (`-- script: lua` and `-- frames: N`) are compared with renders from TIC-80's core v1.1.2837, built on pc by `tests/tic80/build.sh`. Remake the refs with `tests/tic80/refs.sh`. TIC-80 steps a line in C `float`, so lua.slap rounds to float32 there.
-- `make test-uxn-refs` compares `examples/lib/uxn.slap` with raven's renders (network on the first run, then `tests/.uxn-refs/`). Run it after touching the Screen path. The count of 60 frames matches raven's harness and is load-bearing. `make test-uxn-sweep` checks that still ROMs stay still and moving ones move. bunnymark is no benchmark: its population never grows.
+- `make test-uxn-refs` compares `examples/lib/uxn.slap` with raven's renders (network on the first run, then `tests/.uxn-refs/`). Run it after touching the Screen path. The count of 60 frames matches raven's harness and is load-bearing. `tests/uxn-refs.slap` also checks that still ROMs stay still and moving ones move. For a clean speed, run `make uxn-ref-screen-256-176-0-moves` alone. bunnymark is no benchmark: its population never grows.
 
 ## Architecture
 

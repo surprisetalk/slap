@@ -510,6 +510,7 @@ The first lines of each file say what it does, how to run it and which files it 
 | `flac.slap` `mp3.slap` `wav.slap` | decoders to 16-bit stereo, a chunk at a time |
 | `midi.slap` | reads and writes MIDI files, and makes the notes that `render-midi` plays |
 | `formats.slap` | small tile, font, image and compression formats: icn, chr, nmt, gly, ufx, tga and ulz |
+| `png.slap` | reads PNG images of 8-bit RGB or RGBA, and zlib streams |
 | `ui.slap` | measures, wraps and draws text in the fonts of `fonts/` |
 | `state.slap` | the file in which an app keeps its state |
 | `strings.slap` | what the command-line programs share |
@@ -566,7 +567,7 @@ cat examples/lib/lua.slap examples/lua-sdl.slap | ./slap-sdl cart.p8
 cat examples/lib/lua.slap examples/lua-run.slap | ./slap cart.p8 60
 ```
 
-Both are checked against other implementations, pixel for pixel: `make test-uxn-refs` compares uxn with [raven](https://github.com/mkeeter/raven)'s reference renders, and the carts of `tests/pico8` and `tests/tic80` have renders from [zepto8](https://github.com/samhocevar/zepto8) and tic80 itself. `make test-uxn-sweep` checks that still ROMs stay still and moving ones move, and `make bench-uxn` times them.
+Both are checked against other implementations, pixel for pixel. `make test-uxn-refs` compares uxn with [raven](https://github.com/mkeeter/raven)'s reference renders, checks that still ROMs stay still and moving ones move, and says how fast a busy one runs. The carts of `tests/pico8` and `tests/tic80` have renders from [zepto8](https://github.com/samhocevar/zepto8) and tic80 itself.
 
 ## building
 

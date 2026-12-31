@@ -395,7 +395,7 @@ def steps(slow):
             "tcp-connect to a blackhole gives 'no within 15 s": connect_blackhole,
         }
     # run_slap.py goes first, since it takes the longest
-    out = {n: script(n) for n in ["run_slap", *sorted(os.path.basename(p)[:-3] for p in glob.glob("tests/run_*.py") if p[10:-3] not in ("slap", "uxn_refs"))]}
+    out = {n: script(n) for n in ["run_slap", *sorted(os.path.basename(p)[:-3] for p in glob.glob("tests/run_*.py") if p != "tests/run_slap.py")]}
     out["write replaces a file whole"] = write_replaces
     out["the docs name each word, and only files that exist"] = docs
     for i, code in enumerate(re.findall(r"```slap\n(.*?)```", open("readme.md").read(), re.S)):
