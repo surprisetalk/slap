@@ -43,7 +43,7 @@
 ('text let 0 text (btoi 'c let c 10 eq c 32 eq bor c 63 ge c 78 le band bor not bor) each ("gly: a byte outside ? to N, space and newline" 'no tag) (
  text "\n" split 'all let all all len nip dec nth "" eq (all all len nip dec take-n) (all) if 'rows let                      -- the last newline ends a row
  0 rows (len nip max) each 'width let rows len nip 4 mul 'height let
- width height mul FORMATS-MAX gt ("gly: more than " FORMATS-MAX int-str cat " pixels" cat 'no tag) (
+ width 1 max height mul FORMATS-MAX gt ("gly: more than " FORMATS-MAX int-str cat " pixels" cat 'no tag) (
  {'width width 'height height 'pixels pile (0 height range ('y let rows y 4 div nth 'row let 0 width range ('x let
    x row len nip lt (x row fmt-byte) (32) if 'c let c 32 eq (0) (c 63 sub y 4 mod shr 1 band) if itob push) each) each) build} 'ok tag) if) if) 'gly-decode let
 'gly-encode [image] [str] effect

@@ -299,6 +299,8 @@ These stop a running program, with a message. Ints wrap at 64 bits.
 - division by zero, and a shift outside of 0 to 63
 - `itob` outside of 0 to 255, and `ftoi` of a float that no int holds
 - `split` at an empty text
+- `random` below 1, a year of `calendar` outside of 1900 to 9999, a port outside of 0 to 65535, a colour outside of 0 to 3, and drawing before the first event
+- a rate or a length that `play` can't take
 - a stack that passes 512 MiB, or more than a million calls inside each other
 
 ## words
@@ -344,7 +346,7 @@ These stop a running program, with a message. Ints wrap at 64 bits.
 | `fatan2` | `[float float] [float]` | `y x fatan2` |
 | `itof` | `[int] [float]` | |
 | `ftoi` | `[float] [int]` | cuts toward 0 |
-| `float-str` | `[float] [str]` | the shortest text that reads back as the same float |
+| `float-str` | `[float] [str]` | a text of 17 digits at most that reads back as the same float |
 | `str-float` | `[str] [{'ok float 'no {}} either]` | a decimal number, and `'no` for any other text |
 | `float-bits` | `[float] [int]` | the 64 bits of a float |
 | `bits-float` | `[int] [float]` | |

@@ -462,10 +462,12 @@ C=[ # (program, text the refusal must hold)
     (DEEP + "pile (" * 13 + "1 g drop" + ") build drop" * 13, "'g takes 20 stacks and 13 are in use here"), (DEEP + "pile (" * 12 + "1 g drop" + ") build drop" * 12, None),
     ("'ev [int] [int] effect 'od [int] [int] effect ('n let n 0 eq (1) (pile (n 1 sub od push) build 0 nth) if) 'ev let ('n let n 0 eq (0) (n 1 sub ev) if) 'od let 10 ev print", "'od leads back here while a pile is open"),
     ("'down [int] [int] effect ('n let n 0 eq (0) ([1 2] list (drop n dec down) map sum) if) 'down let ('n let pile (n down push) build sum) 'g let 3 g print", "'down calls itself while a pile is open"),
+    # the call that lies too deep is named, not the word's own call of itself before it
+    (DEEP + "'f [int] [int] effect ('n let n 0 eq (0) (n 1 sub f " + "pile (" * 13 + "1 g drop" + ") build drop" * 13 + ") if) 'f let 3 f print", "'g takes 20 stacks and 13 are in use here"),
     # the body goes where its effect is, so a branch that does not run defines no word
-    ("'f [int] [int] effect 0 ((1 plus) 'f let) () if 3 f print", "'f has its effect outside of these brackets"), ("'f [int] [int] effect [1 2] ('k let ('n let n 1 plus) 'f let k f print) each", "'f has its effect outside of these brackets"), ("'f [int] [int] effect [(1 plus) 'f let 1] print", "'f has its effect outside of these brackets"),
+    ("'f [int] [int] effect 0 ((1 plus) 'f let) () if 3 f print", "'f has its effect outside of these brackets"), ("'f [int] [int] effect [1 2] ('k let ('n let n 1 plus) 'f let k f print) each", "'f has its effect outside of these brackets"), ("'f [int] [int] effect [(1 plus) 'f let 1] print", "'f has its effect outside of these brackets"), ("'f [int] [int] effect (1 plus) 'f let ((2 plus) 'f let) apply", "'f' is already defined"),
     # refs in an effect: each of these is refused, and says why
-    ("'mk [int] [int ref] effect ('i let [i] list 0 ref must nip) 'mk let 3 mk load print", "A word that makes what its refs point into needs no effect"),
+    ("'mk [int] [int ref] effect ('i let [i] list 0 ref must nip) 'mk let 3 mk load print", "Without an effect the word can do this, unless it calls itself"),
     ("'g [int ref int ref] [int] effect (eq) 'g let pile (4 push 0 ref must 'r let pile (4 push 0 ref must r g print) build print) build print", "Two refs of one type in an effect point into one pile"),
 
 *((t, "needs a 'name right before it") for t in ("1 let", "{'a 1} at", "{'a 1} edit", "1 tag")), ("1 of", "of needs 'name before it"), ("(1) (2) (drop) case", "case needs its {'name (body) ...}"),

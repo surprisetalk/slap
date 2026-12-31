@@ -61,9 +61,11 @@ args 1 get nip {'ok () 'no (drop "examples/wiki-pages")} case 'DIR let
 
 -- ===== requests =====
 'request [{'method str 'path str 'body str}] type
--- [str] [{'ok request 'part {} 'no str}]: what came so far. It is a 'part while more must come
 -- [header list] [int]: whether another site's page sent the form. A browser names the page's site in Origin, which must be the Host asked for
+-- NOTE: Any Host is taken at its word. Alternative: only localhost and 127.0.0.1. It also stops a name that another site points at this
+-- machine, and it refuses a tunnel or a proxy with a name of its own.
 ('all let "http://" all "host" values-of 0 get nip {'ok () 'no (drop "")} case cat 'here let all "origin" values-of (here neq) filter len nip 0 gt) 'foreign let
+-- [str] [{'ok request 'part {} 'no str}]: what came so far. It is a 'part while more must come
 'request-in [str] [{'ok request 'part {} 'no str} either] effect
 ('text let text "\r\n\r\n" find {'no (drop {} 'part tag) 'ok ('cut let text cut 4 plus drop-n 'body let
  text cut take-n headers-of {'no ('why let "bad request: " why cat 'no tag) 'ok ('headers let

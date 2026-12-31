@@ -257,7 +257,7 @@ static int same_pile(int a, int b) { a = list_id(find(a)); b = list_id(find(b));
     if (ty[a + b - p].k == ID_DONE && (k == ID_PILE || k == ID_SIG || (k == T_VAR && !elab && !(ty[p].flags & STORES)))) { if (elab) *facts(instn, p) |= MIXED; return 1; }
     if (unify(a, b)) return 1;
     if (k == T_VAR) return a + b - p == done ? no("a finished list never changes, so a ref into it only loads. This ref is stored through, or an effect says that it points into a pile that is still open") : 0;
-    if (ty[a + b - p].k == ID_DONE && k == T_RIGID) return no("the ref in the effect points into a pile that only the word's caller knows, and this one into a list. A word that makes what its refs point into needs no effect, unless it calls itself");
+    if (ty[a + b - p].k == ID_DONE && k == T_RIGID) return no("the ref in the effect points into a pile that only the word's caller knows, and this one into a list. Without an effect the word can do this, unless it calls itself");
     return no(ty[a].k == T_RIGID || ty[b].k == T_RIGID ? "this word doesn't take the pile that the ref points into, so where it points isn't known here" : "these refs point into two different piles"); }
 static int lacks(int s) { static char w[300]; if (!viol) { snprintf(w, sizeof w, "only one of them has '%.200s", syms[s]); viol = w; } return 0; }
 static int unify(int a, int b) { step();
@@ -511,7 +511,7 @@ static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; i
     case N_SLOTS: push(seq(var_f(NOPILE|NOFN), mk(ID_FIX, (int)n->i, 0))); emit(IR_SLOTS, s0); break;
     case N_LET: { int t = pop("let"); char q[160]; snprintf(q, 160, "'%s let", syms[n->sym]); only(t, NOPILE, q); if (!elab && !lvl && !inword) n->learned = t; else if (elab && n->learned && !learn(t, n->learned)) err("%s: its type differs between the two passes: a bug in slap", q); Bind *b = bind_(env, n->sym); b->var = calloc(1, sizeof(Var)); b->var->t = t; b->var->slot = -1; b->var->inst = instn; b->var->stamp = b->stamp; r = emit(IR_LET, s0); r->var = b->var; r->t = t; break; }
     case N_DEF: { Bind *o = lookup(*env, n->sym), *b; int s = serial;
-        if (o && o->sig && o->in != brackets) err("'%s has its effect outside of these brackets, so its body goes there too", syms[n->sym]);
+        if (o && o->sig && !o->body && o->in != brackets) err("'%s has its effect outside of these brackets, so its body goes there too", syms[n->sym]);
         if (o && o->sig && !o->body) { if (!elab) { lvl++; tenv = *env; int sg = tsig(o->sig, 1); int c = cur; cur = ty[sg].a; char q[160]; walk(&n->x, *env); snprintf(q, 160, "'%s", syms[n->sym]); want(cur, ty[sg].b, q); own_piles(cur, s, 0, q); cur = c; lvl--; } o->body = &n->x; o->env = *env; break; }
         int f = -1, op = opens(&n->x, *env); if (!elab && n->x.n == 1 && n->x.v[0].k == N_GEN) check_generic(&n->x.v[0], *env); if (!elab && !op) { lvl++; f = infer(&n->x, *env, 0); lvl--; gen(f); } b = bind_(env, n->sym); b->body = &n->x; b->env = b->next; b->scheme = f; b->open = op; if (op) break; 
         if (show_ && !elab && !n->prelude) { nshown = 0; hide_rest = same_rest(ty[f].a, ty[f].b); const char *i = str_of(ty[f].a), *o = str_of(ty[f].b); hide_rest = 0; printf("'%s %s %s effect\n", syms[n->sym], i, o); } break; }
@@ -599,10 +599,11 @@ static void need(IR *r, void *p) { int *m = p, n = 0; if (r->k == IR_CALL) n = (
 static char *leads;
 static void leads_on(IR *r, void *p) { if (r->k == IR_CALL && leads[r->t]) *(int *)p = 1; }
 static void bad_call(IR *r, void *p) { if (r->k != IR_CALL || r->i <= 0 || !leads[r->t]) return; user_at = r->at; err("'%s %s, so each call would need another stack. Pass the pile to it instead", syms[r->f->sym], r->t == *(int *)p ? "calls itself while a pile is open here" : "leads back here while a pile is open"); }
-static void deep_call(IR *r, void *p) { (void)p; if (r->k == IR_CALL && r->i + fns[r->t]->stacks > LANES) { user_at = r->at; err("'%s takes %d stacks and %d are in use here, of the %d that there are. Each open pile takes one", syms[r->f->sym], fns[r->t]->stacks, (int)r->i, LANES); } }
+static void open_call(IR *r, void *p) { if (r->k == IR_CALL && r->i > 0) *(int *)p = 1; }
+static void deep_call(IR *r, void *p) { (void)p; if (r->k == IR_CALL && r->i > 0 && r->i + fns[r->t]->stacks > LANES) { user_at = r->at; err("'%s takes %d stacks and %d are in use here, of the %d that there are. Each open pile takes one", syms[r->f->sym], fns[r->t]->stacks, (int)r->i, LANES); } }
 static void too_deep(int i) { leads = malloc((size_t)nfns);
-    for (int k = 0; k < nfns; k++) { memset(leads, 0, (size_t)nfns); leads[k] = 1;
-        for (int more = 1; more; ) { more = 0; for (int j = 0; j < nfns; j++) if (!leads[j]) { int hit = 0; each_ir(&fns[j]->ir, leads_on, &hit); if (hit) leads[j] = 1, more = 1; } }
+    for (int k = 0; k < nfns; k++) { int opens_ = 0; each_ir(&fns[k]->ir, open_call, &opens_); if (!opens_) continue; memset(leads, 0, (size_t)nfns); leads[k] = 1;
+        for (int more = 1; more; ) { more = 0; for (int j = nfns; j--; ) /* most words come before those that they call */ if (!leads[j]) { int hit = 0; each_ir(&fns[j]->ir, leads_on, &hit); if (hit) leads[j] = 1, more = 1; } }
         each_ir(&fns[k]->ir, bad_call, &k); }
     each_ir(&fns[i]->ir, deep_call, NULL); }
 /* What each word does to each pile: its own code first, then what the words it calls do to the piles they take. It is
@@ -1214,7 +1215,7 @@ static void played(I rate, const char *pcm, I n) { U h = 14695981039346656037u; 
 /* NOTE: print shows a text as text when each byte is printable ASCII, and as its numbers otherwise. Alternative: write the
    bytes as they are, as out and say do. A stranger's text could then forge a line of a log, or steer the terminal. */
 static int plain(const char *p, I n) { for (I i = 0; i < n; i++) if (p[i] < 32 || p[i] > 126) return 0; return 1; }
-/* the shortest text that reads back as d, with a point, so it never reads as an int. A float holds 15 digits, and fewer below 2^-1022. A nan prints as nan
+/* a text that reads back as d in the fewest digits that %g finds, with a point, so it never reads as an int. A float holds 15 digits, and fewer below 2^-1022. A nan prints as nan
    on every system: glibc puts a minus before a negative one */
 static const char *float_text(double d) { static char b[40]; if (d != d) return "nan"; for (int p = fabs(d) < 0x1p-1022 ? 1 : 15; p <= 17; p++) { snprintf(b, 40, "%.*g", p, d); if (strtod(b, NULL) == d) break; } if (!strpbrk(b, ".eni")) strcat(b, ".0"); return b; }
 /* The syntax is checked here, since strtod also takes blanks, hex, inf and nan. A number past the largest float, or
