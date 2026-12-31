@@ -976,8 +976,9 @@ def options(_):
         ([], " " * (2 ** 24 + 1), (1, "", "-- the program is longer than 16 MiB. Data comes from read, not from the program's text\n")), ([], " " * (2 ** 24 - 7) + "1 print", (0, "1\n", "")),
         (["--chekc"], "1 print", (1, "", "unknown flag: --chekc\nusage: slap [--check] [--headless] [--profile] [--show] [args...] < file.slap\n"))):
         if (got := go(*args, code=code)) != want: return f"{args} {code}: wanted {want}, got {got}"
+    # the ticks of the profile's clock come seldom on a busy machine, so each path that is asked for takes some 80 ms.
     # call paths: a word called by its own frame and one written out in place, a recursion that folds, a chain of ifs as one, and a name that copies
-    code, _, err = go("--profile", code="'fib [int] [int] effect ('n let {(n 0 eq) (0) (n 1 eq) (1) (n 1 sub fib n 2 sub fib plus)} if) 'fib let (35 fib drop) 'f let [1 2 3 4 5 6 7 8] 'v let [v v v v v v v v] 'w let 0 (dup 3000000 lt) (w drop 1 plus) while drop f 1 0 div")
+    code, _, err = go("--profile", code="'fib [int] [int] effect ('n let {(n 0 eq) (0) (n 1 eq) (1) (n 1 sub fib n 2 sub fib plus)} if) 'fib let (35 fib drop) 'f let [1 2 3 4 5 6 7 8] 'v let [v v v v v v v v] 'u let [u u u u u u u u] 'w let 0 (dup 2000000 lt) (w drop 1 plus) while drop f 1 0 div")
     lines = [l for l in err.splitlines() if l != "-- line 1: div: 1 by 0"]; paths = {l.rsplit(" ", 1)[0] for l in lines}
     if code != 1 or len(lines) == len(err.splitlines()) or not {"f;fib", "f;fib;if;plus", "while;w"} <= paths or any(bad in p for p in paths for bad in ("fib;fib", "if;if", "w;")) or not all(re.fullmatch(r"\S+ [1-9]\d*", l) for l in lines): return f"--profile: exit {code} {err}"
 # The shell, a line at a time from a terminal: what it shows after each, as a text or, when it fails, a pattern. A failed line leaves everything as it was
