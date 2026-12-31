@@ -139,19 +139,14 @@
      name that is not known before the program starts is an error, as a body
      is. A literal is known, also through `swap` and through a name:
      `'a =k {'a 1} k at`. No type for each symbol.
- 13. `text symbol` gives a symbol, for a text that is constant: the shortest
-     row of words before it that needs nothing from below, no name's value
-     and no effect. The checker runs that row in `vm`. A prototype did, and
-     `1 slots 65 push text symbol at` found its field.
-     Count its steps and stop at a limit, since a loop may not end and a clock
-     would make the answer depend on the machine. Run it in the same process,
-     for wasm has no fork. When a row isn't constant, name the word that
-     isn't, such as `args`. `--check` then runs these rows too.
-     `slots` can take its number the same way, as in `2 3 mul slots`.
- 14. A word can't take a name, `(=k k at) =field`, since its type is found
+ 13. A word can't take a name, `(=k k at) =field`, since its type is found
      before any call. So `'k set` and `'k ask` are read as longer forms, as
      `of` is. Alternative: check such a word only where it is called, as
      `generic` did.
+     On hold, so build none of it: `"a" symbol`, and a symbol or a number of
+     slots worked out while checking. A prototype ran constant rows of words
+     in `vm`, and `1 slots 65 push text symbol at` found its field. It needs a
+     limit on steps, and no fork, since wasm has none.
 
 - [ ] You write a slap program with no `must`, and the word is gone.
   1. Delete `nth` and the `put` that stops, for `get must` and an optional
