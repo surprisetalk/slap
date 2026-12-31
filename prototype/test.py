@@ -649,6 +649,7 @@ RUNS += [
 ("none 'r let pile (1 push) build drop r {'ok (load) 'no (drop 5)} case print", "5\n"),
 # the shortest text that reads back as the float, and nothing but a decimal number read as one
 ("[0.1 2.0 0.30000000000000004 1e300 -0.0 5e-324] (float-str print) each 0.0 0.0 fdiv float-str print 1.0 0.0 fdiv float-str print", "0.1\n2.0\n0.30000000000000004\n1e+300\n-0.0\n4.94065645841247e-324\nnan\ninf\n"),
+("-0.0 fabs print 0.0 fabs print -2.5 fabs print 2.5 fabs print", "0.0\n0.0\n2.5\n2.5\n"),
 ('["1" "-1.5E+3" "00.50" "0e999" "1e-310" "1e999" "0.1e-400" "" "-" "1." ".5" " 1" "1 " "0x1" "inf" "nan" "1e" "1e+" "+1"] (str-float {\'ok (float-str) \'no (drop "no")} case out " " out) each', "1.0 -1500.0 0.5 0.0 9.99999999999997e-311" + " no" * 14 + " "),
 # the first byte that is no UTF-8: a cut, overlong, surrogate or too high one
 ("[[] list [65 0 66] list [195 188 230 176 180 240 144 133 145] list [65 192 128] list [237 160 128] list [244 144 128 128] list [65 66 230 176] list [128] list] ('l let pile (l (itob push) each) build utf8-check print) each", "{} 'ok\n{} 'ok\n{} 'ok\n1 'no\n0 'no\n0 'no\n2 'no\n0 'no\n"),
@@ -909,6 +910,7 @@ def options(_):
     for o in (["--show", "--headless"], ["--headless", "--show"]):
         if "\n1\nstack 0 held at most" not in (got := go(*o, "a", code="args len print drop"))[1]: return f"{o}: {got}"
     for args, code, want in ((["--check"], '"ran" print event drop', (0, "", "type check passed\n")), (["--check"], '"a" 1 plus drop', (1, "", "-- line 1: plus: expected int, got str\n")), (["a", "--check"], "args print", (0, '["a" "--check"]\n', "")),
+        (["--headless"], '7999 "abcd" play', (1, "", "-- line 1: play: expected a rate of 8000 to 384000 Hz, got 7999\n")), (["--headless"], '8000 "abc" play', (1, "", "-- line 1: play: expected whole frames of 4 bytes, a 16-bit left and then right sample, got 3 bytes\n")),
         (["--chekc"], "1 print", (1, "", "unknown flag: --chekc\nusage: pile [--check] [--headless] [--profile] [--show] [args...] < file.slap\n"))):
         if (got := go(*args, code=code)) != want: return f"{args} {code}: wanted {want}, got {got}"
     # call paths: a word called by its own frame and one written out in place, a recursion that folds, a chain of ifs as one, and a name that copies
@@ -963,11 +965,11 @@ def cbor(x):
     if isinstance(x, dict): return bytes([0xa0 + len(x)]) + b"".join(cbor(k) + cbor(v) for k, v in x.items())
     if isinstance(x, list): return bytes([0x80 + len(x)]) + b"".join(map(cbor, x))
     major, n, rest = (3, len(x.encode()), x.encode()) if isinstance(x, str) else (0, x, b"") if x >= 0 else (1, -1 - x, b"")
-    return (bytes([major << 5 | n]) if n < 24 else bytes([major << 5 | 25]) + n.to_bytes(2, "big")) + rest
+    return (bytes([major << 5 | n]) if n < 24 else bytes([major << 5 | 24, n]) if n < 256 else bytes([major << 5 | 25]) + n.to_bytes(2, "big")) + rest
 def day(y, m, d, text): return {"y": y, "m": m, "d": d, "text": text}
 def books(*places): return {"last": places[-1][0] if places else "", "books": [{"path": p, "p": q, "w": w} for p, q, w in places]}
 STATES = [
-("cal", None, [], "cal: usage: EVENTS.cbor"), ("cal", None, ["no/s.cbor"], "cal: no/s.cbor: No such file or directory"), ("cal", None, ["dir"], "cal: dir: Is a directory"),
+("cal", None, [], "cal: usage: EVENTS.cbor"), ("cal", None, ["no/s.cbor"], "cal: no/s.cbor: No such file or directory"), ("cal", None, ["dir"], "cal: dir: Is a directory"), ("cal", "hidden", ["s.cbor"], "cal: s.cbor: Permission denied"),
 ("cal", {"events": [day(2026, 2, 28, ""), day(2026, 2, 29, "")]}, ["s.cbor"], "cal: s.cbor: $.events[1]: expected a day in the years 1900 to 9999, got 2026-2-29. Fix or delete it."),
 ("midi", None, [], "midi: usage: STATE.cbor [FILE.mid [FONT.sf2]]"), ("midi", None, ["s.cbor", "a.mid", "b.sf2", "c"], "midi: usage: STATE.cbor [FILE.mid [FONT.sf2]]"), ("midi", None, ["s.cbor"], "midi: no file named, and s.cbor names none opened before."),
 ("midi", None, ["no/s.cbor", "a.mid"], "midi: no/s.cbor: No such file or directory"), ("midi", {"mid": "a.mid"}, ["s.cbor"], 'midi: s.cbor: $: missing field "font". Fix or delete it.'),
@@ -987,13 +989,34 @@ def stated(c):
     app, state, args, want = c
     d = tempfile.mkdtemp(dir=TMP); os.mkdir(d + "/dir")
     for f in ("fonts", "book.txt", "songs"): os.symlink(f"{TMP}/{f}", f"{d}/{f}")
-    raw = cbor(state) if state else b""
+    raw = cbor(state) if state else b""  # an app may write a hidden file, but not read it
     if state:
         with open(d + "/s.cbor", "wb") as f: f.write(raw)
+        if state == "hidden": os.chmod(d + "/s.cbor", 0o200)
     loop = "(session 'again of) () while" if app == "audio" else "(react) events"
     text = "".join(open(f"{HERE}/{n}.slap").read() for n in f"nodes json cbor state ui { {'audio': 'wav flac mp3 ', 'midi': 'midi ', 'feed': 'xml rss http '}.get(app, '')}{app}-app".split()); assert text.count(loop) == 1
     r = subprocess.run([BINS[0], "--headless", *args], input=text.replace(loop, '"it started" fail'), cwd=d, capture_output=True, text=True, timeout=10)
+    if state: os.chmod(d + "/s.cbor", 0o600)
     if r.returncode != 1 or want not in r.stderr or state and open(d + "/s.cbor", "rb").read() != raw: return f"{app} {args}: wanted {want!r}, got exit {r.returncode} {r.stderr[:400]!r}"
+# (app, arguments, the file at the start, what another window writes on the third tick, the events, the file at the end): a save keeps what the other window did
+TWO = [("cal", [], {"events": [day(2026, 10, 24, "a"), day(2026, 10, 24, "b")]}, {"events": [day(2026, 10, 24, "a"), day(2026, 10, 24, "b"), day(2026, 1, 2, "theirs")]}, [(4, "keydown", 13), (5, "text", "mine"), (5, "keydown", 13), (6, "keydown", 108), (7, "keydown", 120)],
+        {"events": [day(2026, 10, 24, "a"), day(2026, 1, 2, "theirs"), day(2026, 10, 23, "mine")]}),
+    # an event that the other window dropped does not come back, and dropping it here too drops no other
+    ("cal", [], {"events": [day(2026, 10, 23, "a"), day(2026, 10, 23, "b")]}, {"events": [day(2026, 10, 23, "a")]}, [(4, "keydown", 120)], {"events": [day(2026, 10, 23, "a")]}),
+    ("book", ["book.txt"], books(("x", 1, 2), ("book.txt", 3, 2)), books(("book.txt", 3, 2), ("y", 5, 6), ("x", 7, 8)), [(4, "keydown", 103)], books(("y", 5, 6), ("x", 7, 8), ("book.txt", 0, 0))),
+    ("feed", ["a.com", "sample.xml"], {"read": ["old"]}, {"read": ["old", "theirs"]}, [(4, "keydown", 13)], {"read": ["old", "theirs", "http://example.com/slap/peek"]})]
+def two(c):
+    app, args, start, other, script, want = c
+    d = tempfile.mkdtemp(dir=TMP); path = d + "/two.cbor"
+    for f in ("fonts", "book.txt", "sample.xml"): os.symlink(f"{TMP}/{f}", f"{d}/{f}")
+    with open(path, "wb") as f: f.write(cbor(start))
+    with open(d + "/other", "wb") as f: f.write(cbor(other))
+    text = "".join(open(f"{HERE}/{n}.slap").read() for n in f"nodes json cbor state ui {'xml rss http ' if app == 'feed' else ''}{app}-app".split())
+    text = re.sub(r"\bdatetime\b", "2026 9 23 calendar", text).replace("host path https-get", "{'status 200 'headers [] list 'body path read must 'whole 1} 'ok tag"); assert text.count("'tick (drop ") == 1
+    text = text.replace("'tick (drop ", "'tick (3 eq (\"two.cbor\" \"other\" read must write must drop) () if ")
+    r = subprocess.run([BINS[1], "--headless", "two.cbor", *args], input=text, cwd=d, env=dict(os.environ, SHOTS="9", EVENTS="".join(" ".join(map(str, e)) + "\n" for e in script) + "\n"), capture_output=True, text=True, timeout=60)
+    got = open(path, "rb").read()
+    if r.returncode or r.stderr or got != cbor(want): return f"two windows on {app}: exit {r.returncode} {r.stderr[-300:]}\n  wanted {cbor(want)}\n     got {got}"
 # no name of one library is a name inside another, so a program can hold them all
 def together(_):
     libs = ["\n".join(open(f"{HERE}/{n}.slap").read() for n in g.split()) for g in ("wav", "flac", "mp3", "midi", "http", "formats", "ui", "nodes json cbor xml rss state")]
@@ -1044,7 +1067,7 @@ def main():
     luas = lua_cases()
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         # the slowest cases go first
-        server = ex.map(served, [("run_kv", 2, "kv-server.slap", "kv-server.slap", "kv-client.slap"), ("run_serve", 1, "serve.slap", "http.slap", "serve.slap", "fetch.slap"), ("run_wiki", 1, "wiki.slap", "http.slap", "wiki.slap"), ("run_utils", 1, "utils", "strings.slap", "utils"), ("run_lua", 1, "lua-run.slap", "lua.slap", "lua-run.slap"), ("run_codec", 1, "plasma.slap", "strings.slap", "formats.slap", "banner.slap", "plasma.slap"), ("run_todo", 1, "todo.slap", "strings.slap", "nodes.slap", "json.slap", "todo.slap"), ("run_feed", 1, "feed.slap", "nodes.slap", "xml.slap", "rss.slap", "feed.slap")]); lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, options, limits, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(stated, STATES)]
+        server = ex.map(served, [("run_kv", 2, "kv-server.slap", "kv-server.slap", "kv-client.slap"), ("run_serve", 1, "serve.slap", "http.slap", "serve.slap", "fetch.slap"), ("run_wiki", 1, "wiki.slap", "http.slap", "wiki.slap"), ("run_utils", 1, "utils", "strings.slap", "utils"), ("run_lua", 1, "lua-run.slap", "lua.slap", "lua-run.slap"), ("run_codec", 1, "plasma.slap", "strings.slap", "formats.slap", "banner.slap", "plasma.slap"), ("run_todo", 1, "todo.slap", "strings.slap", "nodes.slap", "json.slap", "todo.slap"), ("run_feed", 1, "feed.slap", "nodes.slap", "xml.slap", "rss.slap", "feed.slap")]); lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, options, limits, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(stated, STATES), ex.map(two, TWO)]
         bad = [b for m in [server, lines, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):

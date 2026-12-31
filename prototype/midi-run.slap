@@ -71,6 +71,9 @@ kept midi-encode midi-tracks must kept eq assert
 -- half a second of middle C, then its release until a block is silent, in whole blocks of 64 frames
 45 0 192 0 0 cue-of 'program let  60 100 144 0 0 cue-of 'on let  60 64 128 0 480 cue-of 'off let
 [program on off] play-of on-pz must 'note let note len nip 94208 eq assert
+[0 0 224 0 0 cue-of program on off] play-of on-pz must note neq assert  [8192 0 224 0 0 cue-of program on off] play-of on-pz must note eq assert       -- a bend, and none
+-- the sound that dies away after the last event needs room too: this one is 5 s before the end of the room
+[16777215 0 81 0 0 cue-of 60 100 144 0 86900 cue-of] play-of on-pz refusal "lasts past 50:" starts-with assert
 -- each render peaks 1 dB below full scale, soft or loud: 8 keys at full velocity sum past it
 'loudest [str] [int] effect
 ('pcm let 0 0 pcm len nip 2 div range ('i let pcm i 2 mul nth btoi pcm i 2 mul inc nth btoi 8 shl bor dup 32767 gt (65536 sub) () if abs max) each) 'loudest let
@@ -93,6 +96,7 @@ pile (program push [48 52 55 60 64 67 72 76] ('key let key 127 144 0 0 cue-of pu
 [16777215 0 81 0 0 cue-of 60 100 144 0 1 32 shl dec cue-of] play-of on-pz refusal "lasts past 50:" starts-with assert
 ('name let [on] play-of [name] list render-midi refusal) 'font-refusal let
 "no.sf2" font-refusal "no.sf2: No such file or directory" eq assert  "readme.md" font-refusal "readme.md: not a SoundFont" eq assert  [97 0 98] list bytes font-refusal "the path holds a NUL byte" eq assert
+pile (5000 (97 itob push) repeat) build 'far-name let far-name font-refusal far-name ": File name too long" cat eq assert
 -- a long file
 pile (200000 ([0 144 60 100] (itob push) each) repeat) build 'long let pile ([0 0 0 1 0 96] header (push) each "MTrk" long END cat chunk (push) each) build midi-decode must 'events at len nip 200000 eq assert
 "midi-selftest-ok" print

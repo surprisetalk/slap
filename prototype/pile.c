@@ -854,8 +854,8 @@ static int has_key(tsf *f, int preset, int key) { struct tsf_preset *p = &f->pre
 static int is_held(tsf *f) { for (int i = 0; i < f->voiceNum; i++) if (f->voices[i].playingPreset != -1 && f->voices[i].ampenv.segment < TSF_SEGMENT_RELEASE) return 1; return 0; }
 static const char *clock_at(I frame) { static char s[32]; snprintf(s, 32, "%lld:%02lld", (long long)(frame / RATE / 60), (long long)(frame / RATE % 60)); return s; }
 static const char *render_midi(I division, I (*cues)[5], I n, I (*fonts)[2], I nfonts, char *to, size_t room, size_t *bytes) {
-    static char why[PATH_MAX + 512]; why[0] = 0; tsf *own[16], *of[16] = {0}; int owned = 0, ready[16] = {0}, notes = 0; float *pcm = NULL; Cue *cs = NULL;
-#define REFUSE(...) do { snprintf(why, sizeof why, __VA_ARGS__); goto done; } while (0)
+    static char why[PATH_MAX + 512]; const char *no = NULL; tsf *own[16], *of[16] = {0}; int owned = 0, ready[16] = {0}, notes = 0; float *pcm = NULL; Cue *cs = NULL;
+#define REFUSE(...) do { snprintf(why, sizeof why, __VA_ARGS__); no = why; goto done; } while (0)
 #define FONT (int)fonts[c][1], (char *)fonts[c][0]
     /* the cues come from midi.slap or from the program itself, so a bad one is a bug there */
     if (division < 1 || division > 32767) die(0, "render-midi: expected a division of 1 to 32767 ticks a quarter note, got %lld", (long long)division);
@@ -872,7 +872,7 @@ static const char *render_midi(I division, I (*cues)[5], I n, I (*fonts)[2], I n
         c->frame = end = us * RATE / 1000000; if (c->status == 81) { base_us = us; base = c->tick; tempo = c->a; } notes |= c->status == 144 && c->b; }
     if (!notes) REFUSE("holds no notes");
     for (int c = 0; c < nfonts; c++) { if (!fonts[c][1]) continue; for (int k = 0; k < c; k++) if (fonts[k][1] == fonts[c][1] && !memcmp((char *)fonts[k][0], (char *)fonts[c][0], (size_t)fonts[c][1])) of[c] = of[k];
-        if (!of[c]) { const char *bad = NULL, *name = c_path((char *)fonts[c][0], fonts[c][1], &bad); FILE *f = name ? fopen(name, "rb") : NULL; if (!f) REFUSE("%s", bad ? bad : path_why(name, strlen(name))); fclose(f);
+        if (!of[c]) { const char *bad = NULL, *name = c_path((char *)fonts[c][0], fonts[c][1], &bad); FILE *f = name ? fopen(name, "rb") : NULL; if (!f) { no = bad ? bad : path_why(name, strlen(name)); goto done; } fclose(f);
             if (!(of[c] = own[owned] = tsf_load_filename(name))) REFUSE("%s: not a SoundFont", name);
             owned++; tsf_set_output(of[c], TSF_STEREO_INTERLEAVED, RATE, 0.0f); tsf_set_max_voices(of[c], VOICES); }
         /* each channel starts on preset 0. A font without one leaves the channel unset until its first program change */
@@ -895,7 +895,7 @@ static const char *render_midi(I division, I (*cues)[5], I n, I (*fonts)[2], I n
     if (peak * 32767 < 1) REFUSE("renders only silence: no sample reaches one step of 16 bits. A note's velocity may fall outside every region of its preset, or its channel's volume may be 0");
     float gain = powf(10, PEAK_DB / 20.0f) / peak * 32767; for (I i = 0; i < at * 2; i++) { uint16_t v = (uint16_t)(int16_t)lrintf(pcm[i] * gain); to[2*i] = (char)(v & 255); to[2*i+1] = (char)(v >> 8); }
     *bytes = (size_t)at * 4;
-done: for (int i = 0; i < owned; i++) tsf_close(own[i]); free(pcm); free(cs); return why[0] ? why : NULL; }
+done: for (int i = 0; i < owned; i++) tsf_close(own[i]); free(pcm); free(cs); return no; }
 /* The names in a directory, as a list of texts whose bytes lie before it, in the order that the system gives them. */
 static const char *list_dir(const char *path, I len, char **to, I *n) { const char *why = NULL, *name = c_path(path, len, &why); if (!name) return why; DIR *d = opendir(name); if (!d) return path_why(name, strlen(name));
     char *p = *to; size_t room = room_at(p), used = 0; *n = 0;
@@ -1385,7 +1385,7 @@ static const char *PRELUDE =
     "  to w 2 mul) while drop swap) build 'both let 'from let both from dup n plus slice) 'sort let\n"
     "('b let 'a let pile (a (dup b lt) ('i let i push i inc) while drop) build) 'range let\n"
     "('f let (dup 0 gt) (dec (f apply) dip) while drop) 'repeat let\n"
-    "(swap flt) 'fgt let  (dup 0.0 flt (0.0 swap fsub) () if) 'fabs let\n"
+    "(swap flt) 'fgt let  (dup 0.0 flt (0.0 swap fsub) (0.0 fplus) if) 'fabs let\n"
     "(dup 0 lt (neg) () if) 'abs let  ('x let 0 x lt x 0 lt sub) 'sign let  ('hi let 'lo let lo max hi min) 'clamp let\n"
     "(len (pop must drop) repeat) 'empty let\n"
     /* the elements from one place to another of a pile or a stack that goes on changing: a new list */

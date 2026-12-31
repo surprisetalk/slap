@@ -142,6 +142,17 @@ def main():
                     "HTTP/1.0 405"
                 ),
             )
+            if TESTED:
+                code, _ = fetch(base + "/edit/Two", data=b"content=y&z=1")
+                check("second-field-400", code == 400 and not os.path.exists(os.path.join(pages, "Two.txt")), f"(code {code})")
+                huge = os.path.join(pages, "Huge.txt")
+                for size, want in ((1 << 20, 200), ((1 << 20) + 1, 500)):
+                    with open(huge, "w") as f:
+                        f.write("&" * size)
+                    for path in ("/Huge", "/edit/Huge"):
+                        code, body = fetch(base + path)
+                        check(f"{size}-bytes{path}", code == want and (code == 200 or "Cannot read page Huge: File too large." in body), f"(code {code}) {body[-200:]}")
+                os.remove(huge)
             big = (
                 b"POST /edit/Big HTTP/1.0\r\nContent-Length: 50000\r\n\r\n"
                 + b"x" * 50000

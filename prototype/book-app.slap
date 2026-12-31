@@ -54,7 +54,8 @@ START 'p at PARAS len nip ge (1) (START 'w at 0 gt START 'w at PARAS START 'p at
  (start-text ", past its end, so the book changed. Remove its entry from the state file to start over." cat fail) () if
 
 -- ===== the window =====
-('at of 'here let "book" STATE STATE0 BOOK here with-place state-out save-state) 'save let             -- [state] [state]
+-- [state] [state]: the place goes into what the file holds now, so a window on another book keeps its place too
+('at of 'here let "book" STATE "book" STATE STATE0 state-in load-state BOOK here with-place state-out save-state) 'save let
 -- [state] [state layout]: a column of about 70 characters, with a margin of a line or more. The last row says how far the page is
 ('w of 'w let 'h of 'h let w h text-scale 'scale let 18 scale mul 'line let w line 2 mul sub 480 scale mul min 1 max 'wide let
  {'scale scale 'line line 'wide wide 'left w wide sub 2 quot 'rows h line 3 mul sub line div 1 max}) 'layout let

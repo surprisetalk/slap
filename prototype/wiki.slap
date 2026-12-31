@@ -5,6 +5,7 @@ args 0 get nip {'ok (parse-port {'ok () 'no (fail)} case) 'no (drop 8080)} case 
 args 1 get nip {'ok () 'no (drop "examples/wiki-pages")} case 'DIR let
 12000 'REQUEST-MAX let
 2000 'PAGE-MAX let                                                            -- bytes of a page that a form may save
+1048576 'FILE-MAX let                                                         -- bytes of a page put there by hand. A longer one could fill a stack
 ("wiki" swap log-line) 'log let
 
 -- ===== names and text =====
@@ -14,8 +15,8 @@ args 1 get nip {'ok () 'no (drop "examples/wiki-pages")} case 'DIR let
 ('name let DIR "/" cat name cat ".txt" cat) 'page-path let
 ((btoi 'c let c 43 eq (32) (c) if itob) map url-decode) 'form-decode let                           -- [str] [str]: a + is a space
 -- [str] [str]: a page's text as HTML. A line end is a <br>, and a valid [PageName] a link
-('s let pile (0 (dup s len nip lt) ('i let s i inc drop-n 65 take-n "]" find {'ok ('n let s i inc drop-n n take-n) 'no (drop "")} case 'name let s i http-byte 'c let
-  {(c 91 eq name valid-name band) ("<a href='/" name cat "'>" cat name cat "</a>" cat (push) each i name len nip plus 2 plus)
+('s let pile (0 (dup s len nip lt) ('i let s i http-byte 'c let c 91 eq (s i inc drop-n 65 take-n 'rest let rest "]" find {'ok ('n let rest n take-n) 'no (drop "")} case) ("") if 'name let
+  {(name valid-name) ("<a href='/" name cat "'>" cat name cat "</a>" cat (push) each i name len nip plus 2 plus)
    (c 10 eq) ("<br>" (push) each i inc) (c 13 eq) (i inc) (s i i inc slice escape (push) each i inc)} if) while drop) build) 'render let
 
 -- ===== pages =====
@@ -34,14 +35,16 @@ args 1 get nip {'ok () 'no (drop "examples/wiki-pages")} case 'DIR let
 -- missing: the server is broken, and an offer to make the page would fail on save
 ('name let 'why let why name page-path is-missing (DIR ls {'ok (drop 1) 'no (drop 0)} case) (0) if) 'no-page let
 
-('name let name page-path read {
+-- [str] [{'ok str 'no str}]
+(page-path 'path let path read ('text let text len nip FILE-MAX gt (path ": File too large" cat 'no tag) (text ok) if) then) 'read-page let
+('name let name read-page {
   'ok ('text let 200 text render "<p><a href='/edit/" cat name cat "'>edit</a></p>" cat name layout)
   'no ('why let why name no-page (404 "<p>No such page.</p><p><a href='/edit/" name cat "'>create it</a></p>" cat name layout) (why name page-path "Cannot read page " name cat broken) if)} case) 'view-page let
 -- [str str] [reply]. A browser drops one newline right after <textarea>
 ('text let 'name let 200 "<form method=POST action='/edit/" name cat "'><textarea name=content rows=20>\n" cat text escape cat
  "</textarea><p><button>save</button></p></form>" cat "edit " name cat layout) 'edit-form let
 -- a page that can't be read gets no form, since saving an empty one would replace it
-('name let name page-path read {
+('name let name read-page {
   'ok ('text let name text edit-form)
   'no ('why let why name no-page (name "" edit-form) (why name page-path "Cannot read page " name cat broken) if)} case) 'edit-page let
 (DIR ls {
@@ -49,7 +52,7 @@ args 1 get nip {'ok () 'no (drop "examples/wiki-pages")} case 'DIR let
       name page-name ("<li><a href='/" name cat "'>" cat name cat "</a></li>" cat (push) each) () if) each "</ul>" (push) each) build "index" layout)
   'no ('why let why DIR "Cannot list the pages" broken)} case) 'index-page let
 -- [str str] [reply]: a page's name and a form
-('form let 'name let form "content=" starts-with not (400 "<p>Expected a form field named 'content'.</p>" "Bad Request" layout) (
+('form let 'name let form "content=" starts-with not form "&" has bor (400 "<p>Expected one form field, named 'content'.</p>" "Bad Request" layout) (
  form 8 drop-n form-decode (btoi 13 neq) filter 'text let
  text len nip PAGE-MAX gt (413 "<p>Too large: pages are capped at 2000 bytes in this demo.</p>" "Too Large" layout) (
  name page-path text write {

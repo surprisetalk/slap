@@ -19,12 +19,15 @@ args len nip 1 eq () ("cal: usage: EVENTS.cbor" fail) if args 0 nth 'EVENTS let
 
 -- ===== the state =====
 -- 'y 'm 'd is the chosen day. While 'typing is 1, 'draft holds the new event's text. The events lie in a stack, since one can go,
--- each with the place of its text in 'texts, which only grows
+-- each with the place of its text in 'texts
 -- [state event] [state]
 ('e let (len swap e 'text at (push) each) 'texts edit swap 'from let ({'y e 'y at 'm e 'm at 'd e 'd at 'from from 'to from e 'text at len nip plus} push) 'events edit) 'add-event let
-((view swap) 'texts edit swap 'texts let (len 0 swap copy-out swap) 'events edit swap
+((len 0 swap copy-out swap) 'texts edit swap 'texts let (len 0 swap copy-out swap) 'events edit swap
  ('e let {'y e 'y at 'm e 'm at 'd e 'd at 'text texts e 'from at e 'to at slice}) map) 'all-events let                                            -- [state] [state event list]
-(all-events 'all let "cal" EVENTS all events-out save-state) 'save let
+-- [state ([event list] [event list])] [state]: makes a change to what the file holds now, so a second window on it keeps its events too
+-- NOTE: Two saves in the same instant can still lose one. Alternative: a lock file. A crash leaves it behind, and the app then waits for no one
+('change let all-events 'mine let "cal" EVENTS mine events-in load-state change apply 'all let "cal" EVENTS all events-out save-state
+ (empty) 'texts edit (empty) 'events edit all (add-event) each) 'save let
 
 -- [state int int int] [state]: chooses a day. One past the end of its month is in the next
 (calendar 'c let (drop c 'year at) 'y edit (drop c 'month at) 'm edit (drop c 'day at) 'd edit) 'go let
@@ -34,8 +37,8 @@ args len nip 1 eq () ("cal: usage: EVENTS.cbor" fail) if args 0 nth 'EVENTS let
  k 12 div 'y let k 12 mod 'm let 'd of y m inc 0 calendar 'day at min 'd let y m d go) if) 'by-months let          -- the same day, or the month's last
 -- [state] [state]: the chosen day's last event goes
 ('y of 'y let 'm of 'm let 'd of 'd let all-events 'all let
- -1 0 all ('e let 'i let 'last let e 'y at y eq e 'm at m eq band e 'd at d eq band (i) (last) if i inc) each drop 'last let
- last 0 lt () ((len 'n let last inc (dup n lt) ('i let i get must i dec put i inc) while drop pop drop) 'events edit save) if) 'drop-event let
+ all ('e let e 'y at y eq e 'm at m eq band e 'd at d eq band) filter reverse 1 take-n 'gone let
+ gone len nip 0 eq () ((reverse 'back let back gone find {'ok ('i let back i take-n back i inc drop-n cat) 'no (drop back)} case reverse) save) if) 'drop-event let
 ((len 0 swap copy-out swap) 'draft edit swap) 'typed let                                           -- [state] [state str]
 ((empty) 'draft edit (drop 0) 'typing edit) 'end-typing let
 
@@ -62,7 +65,7 @@ args len nip 1 eq () ("cal: usage: EVENTS.cbor" fail) if args 0 nth 'EVENTS let
 
 ({'resize ('size let (drop size 'w at) 'w edit (drop size 'h at) 'h edit)
  'keydown ('key let 'typing of ({
-   (key 13 eq) (typed 'text let 'y of 'y let 'm of 'm let 'd of 'd let end-typing text len nip 0 gt ({'y y 'm m 'd d 'text text} add-event save) () if)
+   (key 13 eq) (typed 'text let 'y of 'y let 'm of 'm let 'd of 'd let end-typing text len nip 0 gt (([{'y y 'm m 'd d 'text text}] list cat) save) () if)
    (key 27 eq) (end-typing)
    -- the last UTF-8 character: the bytes that go on, 128 to 191, and then the one that it starts with
    (key 8 eq) (((pop {'ok (btoi 192 band 128 eq) 'no (drop 0)} case) () while) 'draft edit) ()} if) ({
@@ -74,7 +77,7 @@ args len nip 1 eq () ("cal: usage: EVENTS.cbor" fail) if args 0 nth 'EVENTS let
  'text ('text let 'typing of ((text (push) each) 'draft edit) () if)
  'tick (drop draw) '_ ()} case) 'react let
 
-datetime 'now let {'w 0 'h 0 'y now 'year at 'm now 'month at 'd now 'day at 'typing 0 'draft stack 'texts pile 'events stack}
+datetime 'now let {'w 0 'h 0 'y now 'year at 'm now 'month at 'd now 'day at 'typing 0 'draft stack 'texts stack 'events stack}
 "cal" EVENTS [] list events-in load-state (add-event) each
 -- a first run writes the file now, so a path that can't be written stops the app before the first event
-EVENTS read {'ok (drop) 'no (drop save)} case ((react) events) build drop
+EVENTS read {'ok (drop) 'no (drop () save)} case ((react) events) build drop

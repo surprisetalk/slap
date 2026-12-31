@@ -1038,40 +1038,54 @@ def tls_drip():
     return all(m and 29000 <= int(m[1]) <= 32000 for m in ok), f"slap.c {outs[0]!r}, prototype {outs[1]!r}"
 
 
-def kv_slow_client():
-    # A client that sends a byte every 2 s and no newline holds the prototype's kv server for 30 s, not for hours.
-    pile, port = "prototype/pile", random.randint(41000, 49000)
-    with open("prototype/kv-server.slap") as f:
-        server = subprocess.Popen(
-            [pile, str(port), os.path.join(SCRATCH, "slow.snap")],
-            stdin=f,
-            stdout=subprocess.DEVNULL,
-        )
-    stop = threading.Event()
-    try:
-        for _ in range(200):
-            try:
-                slow = socket.create_connection(("127.0.0.1", port), timeout=5)
-                break
-            except OSError:
-                time.sleep(0.02)
+def slow_clients():
+    # A client that sends a byte every 2 s and never ends its request holds a server of the prototype for 30 s, not for hours.
+    pages = os.path.join(SCRATCH, "slow-pages")
+    os.mkdir(pages)
+    http = b"GET / HTTP/1.0\r\n\r\n"
+    servers = [
+        ("kv-server", ["kv-server"], os.path.join(SCRATCH, "slow.snap"), b"PING\n", "PONG\n"),
+        ("serve", ["http", "serve"], ".", http, "HTTP/1.0 200"),
+        ("wiki", ["http", "wiki"], pages, http, "HTTP/1.0 404"),
+    ]
 
-        def trickle():
-            try:
-                while not stop.wait(2):
-                    slow.sendall(b"a")
-            except OSError:
-                pass
+    def one(server):
+        name, files, place, request, want = server
+        port = random.randint(41000, 49000)
+        source = os.path.join(SCRATCH, f"slow-{name}.slap")
+        with open(source, "w") as f:
+            f.write(harness.cat(*(f"prototype/{x}.slap" for x in files)))
+        with open(source) as f:
+            p = subprocess.Popen(["prototype/pile", str(port), place], stdin=f, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        stop = threading.Event()
+        try:
+            for _ in range(200):
+                try:
+                    slow = socket.create_connection(("127.0.0.1", port), timeout=5)
+                    break
+                except OSError:
+                    time.sleep(0.02)
 
-        threading.Thread(target=trickle, daemon=True).start()
-        time.sleep(0.5)
-        start = time.time()
-        reply = harness.raw(port, b"PING\n", timeout=60)
-        took = time.time() - start
-    finally:
-        stop.set()
-        harness.kill(server)
-    return reply == "PONG\n" and 25 < took < 35, f"{reply!r} after {took:.1f} s"
+            def trickle():
+                try:
+                    while not stop.wait(2):
+                        slow.sendall(b"a")
+                except OSError:
+                    pass
+
+            threading.Thread(target=trickle, daemon=True).start()
+            time.sleep(0.5)
+            start = time.time()
+            reply = harness.raw(port, request, timeout=60)
+            took = time.time() - start
+        finally:
+            stop.set()
+            harness.kill(p)
+        return reply.startswith(want) and 25 < took < 35, f"{name}: {reply[:60]!r} after {took:.1f} s"
+
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+        done = list(pool.map(one, servers))
+    return all(ok for ok, _ in done), "\n".join(detail for _, detail in done)
 
 
 def connect_blackhole():
@@ -1092,8 +1106,8 @@ def steps(slow):
                 send_trickle_peer,
                 None,
             ),
-            "a client that never ends its line holds the prototype's kv server for 30 s": (
-                kv_slow_client,
+            "a client that never ends its request holds the prototype's servers for 30 s": (
+                slow_clients,
                 None,
             ),
             "a TLS peer that drips a record holds tcp-recv for 30 s, in slap.c and the prototype": (
