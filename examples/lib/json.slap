@@ -1,8 +1,10 @@
--- json.slap: reads JSON, takes it apart with decoders in Elm's way, and writes it. It needs nodes.slap.
+-- json.slap: reads JSON, takes it apart with decoders in Elm's way, and writes it.
 --   json-parse [str] [{'ok json 'no str}]       a reason says at which byte
 --   json-render [json] [str]                    and je-int, je-str, je-list, je-obj ... make values to write
 --   jd-run [str decoder] [{'ok value 'no str}]
 -- A key is a node, and its value lies under it.
+"./nodes.slap" import
+
 'node [{'is {'null {} 'bool bool 'int int 'float float 'str str 'arr {} 'obj {} 'key str} either 'size int}] type
 'json [node list] type
 

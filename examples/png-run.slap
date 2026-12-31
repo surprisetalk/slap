@@ -1,5 +1,7 @@
 -- png-run.slap: tests png.slap. zlib wrote each stream here that is whole.
---   cat examples/lib/png.slap examples/png-run.slap | ./slap
+--   ./slap < examples/png-run.slap
+"./lib/png.slap" import
+
 ((itob) map) =bytes
 ({'ok (drop "") 'no ()} case) =why
 -- a stored block, one with the fixed codes, and one with codes of its own

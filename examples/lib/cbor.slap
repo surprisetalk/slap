@@ -1,10 +1,13 @@
 -- cbor.slap: reads and writes CBOR (RFC 8949), as a value like json.slap's, with 'bytes as one kind more.
--- It needs nodes.slap and json.slap before it, whose decoders (jd-...) and makers (je-...) all work on these values too.
+-- json.slap's decoders (jd-...) and makers (je-...) all work on these values too.
 --   cbor-parse [str] [{'ok cbor 'no str}]
 --   cbor-render [cbor] [str]                      the shortest form of each length and int, and 8 bytes for each float
 --   cbor-run [str decoder] [{'ok value 'no str}]
 -- It refuses tags, lengths left open, simple values but false, true and null, a map key that is no text, a repeated key, an int
 -- past 64 bits with a sign, a text that is not UTF-8, and bytes after the value.
+"./nodes.slap" import
+"./json.slap" import
+
 'cbor-node [{'is {'null {} 'bool bool 'int int 'float float 'str str 'arr {} 'obj {} 'key str 'bytes str} either 'size int}] type
 'cbor [cbor-node list] type
 'cbor-reader [{'src str 'pos int 'nodes cbor-node pile 'keys node-key pile 'why str}] type

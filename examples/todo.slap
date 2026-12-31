@@ -1,5 +1,5 @@
 -- todo.slap: a todo list kept in a JSON file.
---   cat examples/lib/strings.slap examples/lib/nodes.slap examples/lib/json.slap examples/todo.slap | ./slap FILE [COMMAND [ARGS...]]
+--   ./slap FILE [COMMAND [ARGS...]] < examples/todo.slap
 --   list              shows the list, and so does no command at all
 --   add TEXT...       appends an item
 --   done N            marks item N done
@@ -8,6 +8,10 @@
 -- The file is {"items":[{"text":"...","done":false}, ...]}. A command changes the values that were read and writes them back, so
 -- the keys and fields that this program does not use stay. A missing file is an empty list. A file that can't be read, or that is
 -- no todo list, is refused and left alone: to start empty would write over it.
+"./lib/strings.slap" import
+"./lib/nodes.slap" import
+"./lib/json.slap" import
+
 args 0 get (drop "todo: usage: FILE [list | add TEXT... | done N | undone N | rm N]" fail) else =FILE
 args 1 get (drop "list") else =CMD
 args 2 skip =REST

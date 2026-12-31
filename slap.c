@@ -66,22 +66,32 @@ static int prelude_on = 1, later; /* later: in the second walk of this many loop
 static int delim(int c) { return !c || strchr(" \t\r\n()[]{}\"", c); }
 /* A place in the user's text is its offset and 1, and 0 is a place in the prelude */
 static char *text; static size_t ntext; static int user_at;
-static int line_of(int at) { int n = 1; for (int i = 0; i < at - 1; i++) n += text[i] == '\n'; return n; }
-static void head(int at) { fflush(stdout); fputs("-- ", stderr); if (at) fprintf(stderr, "line %d: ", line_of(at)); }
+/* Each file's text lies in text, from one offset to another. The first file is the program, and in the shell its lines lie around the others */
+typedef struct File File; static File *files; static int nfiles;
+static int file_at(int at);
+static const char *place(int at);
+static void head(int at) { fflush(stdout); fputs("-- ", stderr); if (at) fprintf(stderr, "%s: ", place(at)); }
 /* the line that a place lies on, 100 bytes of it on each side, and a mark under its word */
+static const char *nul; /* a NUL byte that the program holds. Any other one ends a file */
 static void point(int at) { if (!at) return; const char *s = text + at - 1, *a = s, *w = s + 1, *z = s, *e = text + ntext;
-    while (a > text && a[-1] != '\n' && s - a < 100) a--; while (z < e && *z != '\n' && z - s < 100) z++; while (w < z && !delim(*s) && !delim(*w)) w++;
+    while (a > text && a[-1] && a[-1] != '\n' && s - a < 100) a--; while (z < e && (*z || z == nul) && *z != '\n' && z - s < 100) z++; while (w < z && !delim(*s) && !delim(*w)) w++;
 #define INSIDE(c) (((c) & 192) == 128) /* a byte inside a character */
     while (INSIDE(*a)) a++; while (z < e && INSIDE(*z)) z--;
     fputs("\n    ", stderr); fwrite(a, 1, (size_t)(z - a), stderr); fputs("\n    ", stderr); for (; a < w; a++) if (!INSIDE(*a)) fputc(a >= s ? '^' : *a == '\t' ? '\t' : ' ', stderr); fputc('\n', stderr); }
 static void err(const char *f, ...) { va_list a; va_start(a, f); head(user_at); vfprintf(stderr, f, a); if (later) fputs("\n   The first turn of the loop is fine. A later turn may meet this, when the piles and names of the first are gone", stderr); fputc('\n', stderr); va_end(a); point(user_at); exit(1); }
 
 /* ---- reading ---- */
-enum { N_INT, N_FLT, N_STR, N_SYM, N_WORD, N_BODY, N_LIST, N_REC, N_LET, N_DEF, N_AT, N_EDIT, N_SET, N_TAG, N_CASE, N_SIG, N_TYPE, N_SLOTS };
+enum { N_INT, N_FLT, N_STR, N_SYM, N_WORD, N_BODY, N_LIST, N_REC, N_LET, N_DEF, N_AT, N_EDIT, N_SET, N_TAG, N_CASE, N_SIG, N_TYPE, N_SLOTS, N_IMPORT };
 typedef struct Node Node; typedef struct { Node *v; int n, c; } Nodes;
 struct Node { int k, at, sym, prelude, learned; I i; char *w; Nodes x, y; };
 static Node *addn(Nodes *l, Node n) { if (l->n == l->c) l->v = realloc(l->v, (size_t)(l->c = l->c ? 2*l->c : 8) * sizeof *l->v); l->v[l->n] = n; return &l->v[l->n++]; }
 static const char *src;
+/* path is NULL for a program that is no file. env is each pass's names at the file's end, over those of the language */
+struct File { int from, to, open, walked[2]; char *path; Nodes nodes; struct Bind *env[2]; };
+static int file_at(int at) { for (int f = 1; f < nfiles; f++) if (files[f].from < at && at <= files[f].to + 1) return f; return 0; }
+static const char *shown_path(int f) { static char here[PATH_MAX]; size_t n = getcwd(here, sizeof here) ? strlen(here) : 0; const char *p = files[f].path; return n > 1 && !strncmp(p, here, n) && p[n] == '/' ? p + n + 1 : p; }
+static const char *place(int at) { static char two[2][PATH_MAX + 32]; static int turn; char *b = two[turn ^= 1]; int f = file_at(at), n = 1; for (int i = f ? files[f].from : 0; i < at - 1; i++) n += text[i] == '\n' && (f || !file_at(i + 1));
+    if (f) snprintf(b, sizeof *two, "%s, line %d", shown_path(f), n); else snprintf(b, sizeof *two, "line %d", n); return b; }
 /* The file of examples/lib that defines w outside of all brackets, or NULL. NOTE: It reads the files when a word is unknown.
    Alternative: an index that make writes. It costs a build step, and a file that goes stale. */
 static const char *library_of(const char *w) {
@@ -96,6 +106,7 @@ static const char *library_of(const char *w) {
     closedir(d); return hit ? name : NULL; }
 static int depth, text_float(const char *s, I n, char *to, double *d);
 static int says(Nodes *l, int s) { for (int i = 0; i < l->n; i++) if ((l->v[i].k == N_WORD && l->v[i].sym == s) || says(&l->v[i].x, s)) return 1; return 0; }
+static int import(const char *rel);
 static Nodes parse(int close) {
     Nodes l = {0}; int from = user_at; if (++depth > 1000) err("brackets nested more than 1000 deep");
     for (;;) {
@@ -133,6 +144,8 @@ static Nodes parse(int close) {
         else if (!strcmp(b, "case")) { if (!p || p->k != N_REC) err("%s needs its {'name (body) ...} right before it", b); n.k = N_CASE; n.x = p->x; l.n--;
             if (!n.x.n || n.x.n % 2) err("case takes pairs of a 'tag and a (body)");
             for (int i = 0; i < n.x.n; i += 2) if (n.x.v[i].k != N_SYM || n.x.v[i+1].k != N_BODY) err("case takes pairs of a 'tag and a (body)"); }
+        else if (!strcmp(b, "import")) { if (!p || p->k != N_STR) err("import needs a written path right before it, as in: \"./nodes.slap\" import"); if (close) err("import stands outside of all brackets"); if (memchr(p->w, 0, (size_t)p->i) || p->i >= PATH_MAX) err("this can't be a path");
+            char path[PATH_MAX]; snprintf(path, sizeof path, "%.*s", (int)p->i, p->w); l.n--; n.k = N_IMPORT; n.i = import(path); }
         else if (!strcmp(b, "slots")) { if (!p || p->k != N_INT || p->i < 0 || p->i > 4096) err("slots needs a written number right before it, 0 to 4096, as in: 4 slots. How many is part of the type"); n.k = N_SLOTS; n.i = p->i; l.n--; }
         else if (!strcmp(b, "effect") && l.n > 2 && p->k == N_BODY && p[-1].k == N_LIST && p[-2].k == N_LIST) { n = *p; n.y = (Nodes){0}; addn(&n.y, p[-2]); addn(&n.y, p[-1]); l.n -= 3; }
         else if (!strcmp(b, "effect")) { if (l.n < 3 || p->k != N_LIST || p[-1].k != N_LIST || p[-2].k != N_SYM) err("effect needs [takes] [gives] (body) before it, as in: [int int] [int] (mul) effect 'area let. For two words that call each other it takes 'name [takes] [gives], and the body follows later");
@@ -146,6 +159,20 @@ static Nodes parse(int close) {
         addn(&l, n);
     }
 }
+
+static void add_text(const char *s, size_t n) { text = realloc(text, ntext + n + 1); memcpy(text + ntext, s, n); text[ntext += n] = 0; }
+/* NOTE: 16 MiB at most. Alternative: read to the end. A program that never ends would fill the disk with swap. */
+static void slurp(FILE *f, const char *what) { char b[65536]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) { add_text(b, n); if (ntext > 16 << 20) err("the program is longer than 16 MiB. Data comes from read, not from the program's text"); }
+    if (ferror(f)) err("can't read %s: %s", what, strerror(errno)); }
+static void no_nul(size_t from) { nul = memchr(text + from, 0, ntext - from); if (nul) { user_at = (int)(nul - text) + 1; err("the program holds a NUL byte"); } }
+/* A path starts from the directory of the file that says it. What is no file, such as a pipe or a terminal, says it from the working directory.
+   NOTE: A file is known by where it really is, so it is read once, whichever paths lead there. Alternative: by the path as written. Two links to one file would then define each of its words twice. */
+static int import(const char *rel) { char dir[PATH_MAX] = ".", full[2*PATH_MAX], real[PATH_MAX]; if (strncmp(rel, "./", 2) && strncmp(rel, "../", 3)) err("import takes a path that starts with ./ or ../, from the directory of this file, and this is \"%s\"", rel);
+    int by = file_at(user_at), at = user_at, d = depth; if (files[by].path) { snprintf(dir, sizeof dir, "%s", files[by].path); *strrchr(dir, '/') = 0; } snprintf(full, sizeof full, "%s/%s", dir, rel);
+    FILE *f = realpath(full, real) ? fopen(real, "rb") : NULL; if (!f) err("can't import \"%s\" from %s: %s", rel, *dir ? dir : "/", strerror(errno));
+    for (int i = 0; i < nfiles; i++) if (files[i].path && !strcmp(files[i].path, real)) { if (files[i].open) err("\"%s\" is a file that leads here by its own imports, so neither can be first. Move what both need to a third file", rel); fclose(f); return i; }
+    size_t back = (size_t)(src - text); add_text("\n", 2); files = realloc(files, (size_t)(nfiles + 1) * sizeof *files); int me = nfiles++; files[me] = (File){ .from = (int)ntext, .to = INT_MAX - 1, .open = 1, .path = strdup(real) };
+    slurp(f, rel); fclose(f); files[me].to = (int)ntext; no_nul((size_t)files[me].from); src = text + files[me].from; depth = 0; Nodes l = parse(0); files[me].nodes = l; files[me].open = 0; depth = d; src = text + back; user_at = at; return me; }
 
 /* ---- types ----
    A container is T_SEQ. Its b says which: ID_DONE for a list, ID_FIX for slots, and for a pile or a stack the
@@ -364,10 +391,10 @@ static int tsig(Node *n, int rigid) { nnm = npids = nshown = 0; rigid_ = rigid; 
 
 /* ---- names ---- */
 typedef struct { int t, slot, inst, stamp; } Var;
-struct Bind { int *self, sym, at; Nodes *body, *type; Bind *env; int scheme; Node *sig; Var *var; Bind *next; int prelude, stamp; Nodes *in; /* the brackets that hold its effect */ };
+struct Bind { Bind *of; /* what an import brought here */ int *self, sym, at; Nodes *body, *type; Bind *env; int scheme; Node *sig; Var *var; Bind *next; int prelude, stamp; Nodes *in; /* the brackets that hold its effect */ };
 static Nodes *brackets;
 static int stamps; static Bind *planning;
-static Bind *lookup(Bind *e, int s) { for (; e; e = e->next) if (e->sym == s) return e; return NULL; }
+static Bind *lookup(Bind *e, int s) { for (; e; e = e->next) if (e->sym == s) return e->of ? e->of : e; return NULL; }
 static int is_prim(int s);
 /* A type's name stands for what it was given, so each use of one with piles in it means new piles. */
 /* Whether t is met again inside t with no list between: such a value would have no end. */
@@ -377,7 +404,7 @@ static int tnamed(int s) { Bind *b = lookup(tenv, s), *o = tenv; if (!b || !b->t
     if (self) { t = find(t); if (ty[t].k != T_REC && ty[t].k != T_TAG) err("'%s names itself, so it must be a record or an either", syms[s]); ty[*b->self].to = t; if (endless(t, ty[t].a)) err("'%s lies inside itself, so it would have no end. Put it in a list: %s list", syms[s], syms[s]); ty[t].sym = s; ty[t].def = t; ty[t].b = has_self(ty[t].a) ? self_ : 0; only(ty[t].a, NOPILE|NOFN, syms[s]); *b->self = t; } return t; }
 static Bind *bind_(Bind **e, int s) { Bind *o = lookup(*e, s); const char *w = syms[s];
     if (!w[0] || w[0] == '\'' || (w[w[0] == '-'] >= '0' && w[w[0] == '-'] <= '9')) err("'%s can't be a name: %s", w, !w[0] ? "it has no letters" : w[0] == '\'' ? "it would read as a symbol" : "it would read as a number");
-    int form = (strchr(".=#", w[0]) && w[0] && w[1]) || !strcmp(w, "let") || !strcmp(w, "at") || !strcmp(w, "edit") || !strcmp(w, "set") || !strcmp(w, "ask") || !strcmp(w, "tag") || !strcmp(w, "case") || !strcmp(w, "slots") || !strcmp(w, "of") || !strcmp(w, "effect") || !strcmp(w, "type"); if (o || form || is_prim(s)) err("'%s' is already defined%s. Names are never rebound; pick another", syms[s], !o || o->prelude ? " by the language" : "");
+    int form = (strchr(".=#", w[0]) && w[0] && w[1]) || !strcmp(w, "let") || !strcmp(w, "at") || !strcmp(w, "edit") || !strcmp(w, "set") || !strcmp(w, "ask") || !strcmp(w, "tag") || !strcmp(w, "case") || !strcmp(w, "slots") || !strcmp(w, "of") || !strcmp(w, "effect") || !strcmp(w, "type") || !strcmp(w, "import"); if (o || form || is_prim(s)) { int f = o && !o->prelude ? file_at(o->at) : 0; err("'%s' is already defined%s%s. Names are never rebound; pick another", syms[s], !o || o->prelude ? " by the language" : f ? " in " : "", f ? place(o->at) : ""); }
     Bind *b = calloc(1, sizeof *b); b->sym = s; b->at = user_at; b->scheme = -1; b->prelude = prelude_on; b->stamp = ++stamps; b->next = *e; *e = b; return b; }
 
 /* ---- the plan: what the second pass leaves for the code writer ---- */
@@ -510,6 +537,8 @@ static int claim(Node *n, int f, Bind *env, int who_) { Node q = *n; q.x = n->y.
         if (side) { const char *v = viol, *what = side == 1 ? "takes" : "gives"; nshown = 0; t = tsig(&q, 1); g = inst(f); if (side == 2) unify(ty[g].a, ty[t].a); hide_rest = 1; const char *says_ = str_of(side == 1 ? ty[t].a : ty[t].b); hide_rest = 1; const char *is = str_of(side == 1 ? ty[g].a : ty[g].b); hide_rest = 0; err("%s says that it %s %s, but it %s %s%s%s", w, what, says_, what, is, v ? ".\n   " : "", v ? v : ""); }
         if (!rigid) { claiming = 0; gen(g); return g; } } }
 static int walked; /* words, in this pass */
+static Bind *language[2]; /* each pass's names of the prelude */
+static void walk1(Node *n, Bind **env); static void bodies(Bind *b, Bind *to);
 static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; int s0 = cur; IR *r;
     if (++walked > WORDS_MAX) too_long(WORDS_MAX, "words");
     switch (n->k) {
@@ -532,9 +561,16 @@ static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; i
         if (o && o->sig && !o->body && o->in != brackets) err("'%s has its effect outside of these brackets, so its body goes there too", syms[n->sym]);
         if (o && o->sig && !o->body) { if (!elab) { lvl++; tenv = *env; int sg = tsig(o->sig, 1); int c = cur; cur = ty[sg].a; char q[160]; walk(&n->x, *env); snprintf(q, 160, "'%s", syms[n->sym]); want(cur, ty[sg].b, q); own_piles(cur, s, 0, q); cur = c; lvl--; } o->body = &n->x; o->env = *env; break; }
         int f = -1; if (!elab) { lvl++; f = infer(&n->x, *env, 0); lvl--; gen(f); if (n->y.n) f = claim(n, f, *env, n->sym); } b = bind_(env, n->sym); b->body = &n->x; b->env = b->next; b->scheme = f;
-        if (show_ && !elab && !n->prelude) { nshown = 0; hide_rest = same_rest(ty[f].a, ty[f].b); char i[4096] = "", o[4096] = ""; showstack(i, ty[f].a); showstack(o, ty[f].b); hide_rest = 0; printf("%s %s (...) effect '%s let\n", i, o, syms[n->sym]); } break; }
+        if (show_ && !elab && !n->prelude && !file_at(n->at)) { nshown = 0; hide_rest = same_rest(ty[f].a, ty[f].b); char i[4096] = "", o[4096] = ""; showstack(i, ty[f].a); showstack(o, ty[f].b); hide_rest = 0; printf("%s %s (...) effect '%s let\n", i, o, syms[n->sym]); } break; }
     case N_TYPE: { static const char *own[] = { "int", "bool", "float", "sym", "byte", "str", "list", "pile", "stack", "slots", "ref", "either", "socket", "listener" }; for (int i = 0; i < 14; i++) if (!strcmp(own[i], syms[n->sym])) err("'%s is already a type", own[i]); Bind *b = bind_(env, n->sym); b->type = &n->x; b->self = &n->learned; /* one type for both passes */ if (!n->x.n) err("'%s stands for no type", syms[n->sym]); break; }
     case N_SIG: { tenv = *env; Bind *b = bind_(env, n->sym); b->sig = n; b->in = brackets; b->scheme = tsig(n, 0); break; }
+    case N_IMPORT: { File *f = &files[n->i]; char q[160]; snprintf(q, sizeof q, "%s", shown_path((int)n->i)); if (ty[find(cur)].k != S_NIL) err("import needs an empty stack, and it holds %s", str_of(cur));
+        if (!f->walked[elab]) { Nodes *outer = brackets; brackets = &f->nodes; Bind *e = language[elab]; for (int i = 0; i < f->nodes.n; i++) walk1(&f->nodes.v[i], &e); bodies(e, language[elab]); brackets = outer; user_at = n->at; if (dead) err("%s ends in code that fails", q); if (ty[find(cur)].k != S_NIL) err("%s leaves %s on the stack. A file that is imported only defines", q, str_of(cur)); f->env[elab] = e; f->walked[elab] = 1; }
+        int m = 0; for (Bind *b = f->env[elab]; b != language[elab]; b = b->next) m += !b->of; Bind **v = calloc((size_t)m + 1, sizeof *v); for (Bind *b = f->env[elab]; b != language[elab]; b = b->next) if (!b->of) v[--m] = b;
+        /* its own names, and not those that it imports */
+        for (; v[m]; m++) { Bind *o = lookup(*env, v[m]->sym); if (o == v[m]) continue; if (o) { err("'%s' is defined twice for this file: in %s, and in %s. Names are never rebound, so one of them needs another", syms[v[m]->sym], o->prelude ? "the language" : shown_path(file_at(v[m]->at)), place(o->at)); }
+            Bind *b = calloc(1, sizeof *b); b->of = v[m]; b->sym = v[m]->sym; b->at = n->at; b->next = *env; *env = b; }
+        free(v); break; }
     case N_AT: { int q = pop("at"), t = var_f(NOPILE), rest = var_f(NOPILE); want(q, mk(T_REC, rext(n->sym, t, rest), 0), "at"); push(t); r = emit(IR_AT, s0); r->a = n->sym; r->t = q; break; }
     case N_EDIT: { const char *w = n->w ? n->w : "edit"; int f = pop(w), q = pop(w), t = var(), rest = var(); want(q, mk(T_REC, rext(n->sym, t, rest), 0), w); r = emit(IR_EDIT, s0); r->i = n->sym; r->t = q; int below = count(cur), l0 = low; push(t); r->a = cur; low = below + 1; run(f, &r->x, w); r->b = cur; int g = pop(w); r->nres = low < below; if (low > l0) low = l0; push(mk(T_REC, rext(n->sym, g, rest), 0)); r->s1 = cur; break; }
     case N_SET: { int v = pop("set"), q = pop("set"), t = var_f(NOPILE), rest = var(); want(q, mk(T_REC, rext(n->sym, t, rest), 0), "set"); push(mk(T_REC, rext(n->sym, v, rest), 0)); r = emit(IR_FIELD, s0); r->i = n->sym; r->t = q; break; }
@@ -547,7 +583,8 @@ static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; i
         dead = alld; used = ur; cur = find(res); r->s1 = cur; break; }
     case N_WORD: { Bind *b = lookup(*env, n->sym); const char *w = syms[n->sym]; int p = is_prim(n->sym);
         if (p) { prim(p, n->sym); break; }
-        if (!b) { const char *lib = library_of(w); if (lib) err("'%s' is not defined. examples/lib/%s defines it: put that file before this one", w, lib); }
+        if (!b) for (int i = 1; i < nfiles; i++) for (Bind *o = files[i].env[elab]; o; o = o->next) if (o->sym == n->sym && !o->of && !o->prelude) err("'%s' is not defined here. %s defines it, and a file sees only what it imports itself", w, shown_path(i));
+        if (!b) { const char *lib = library_of(w); if (lib) err("'%s' is not defined. examples/lib/%s defines it: import that file first", w, lib); }
         if (!b) err("'%s' is not defined. A word that calls itself says what it takes and gives: [takes] [gives] (body) effect '%s let", w, w);
         if (b->type) err("'%s' is a type, not a word", w);
         if (b->var) {
@@ -800,7 +837,7 @@ static void full(void) { die("out of memory: one stack passed %d MB. A loop may 
 static char *cstack; /* an address in main's frame */
 static void on_fault(int s, siginfo_t *i, void *u) { (void)s; (void)u; char *a = i->si_addr, m[200]; fflush(stdout);
     if (lanes && a >= lanes && a < lanes + LANES * (LANE_BYTES + GUARD)) snprintf(m, sizeof m, "-- out of memory: one stack passed %d MB. A loop may be keeping what each turn makes; --show lists those\n", LANE_MB);
-    else if (a < cstack && cstack - a < 64 << 20) snprintf(m, sizeof m, "-- line %d: this is nested too deep: a value to print or compare, or a type\n", line_of(at_pc ? places[at_pc - code] : user_at));
+    else if (a < cstack && cstack - a < 64 << 20) snprintf(m, sizeof m, "-- %s: this is nested too deep: a value to print or compare, or a type\n", place(at_pc ? places[at_pc - code] : user_at));
     else snprintf(m, sizeof m, "-- a bad memory address: a bug in slap\n");
     if (write(2, m, strlen(m)) < 0) _exit(2);
     _exit(1); }
@@ -1458,17 +1495,22 @@ static const char *PRELUDE =
     /* [str str] [bool]: whether a read, a write or an ls failed, for this reason, because the path names no file.
        NOTE: read's 'no holds a text, as each parser's does, so then can join them. Alternative: a tag 'missing. Each read then needs a clause for it before a parser can follow. */
     "(=path =why false [\"No such file or directory\" \"Not a directory\" \"File name too long\"] (=part why path \": \" cat part cat eq or) each) =is-missing\n";
-static void add_text(const char *s, size_t n) { text = realloc(text, ntext + n + 1); memcpy(text + ntext, s, n); text[ntext += n] = 0; }
-/* NOTE: 16 MiB at most. Alternative: read to the end. A program that never ends would fill the disk with swap. */
-static void slurp(FILE *f) { char b[65536]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) { add_text(b, n); if (ntext > 16 << 20) err("the program is longer than 16 MiB. Data comes from read, not from the program's text"); }
-    if (ferror(f)) err("can't read the program: %s", strerror(errno)); }
 static void loops(IR *r, void *p) { (void)p; if ((r->k != IR_WHILE && r->k != IR_EACH) || !r->at || !(touched(&r->x) | touched(&r->y))) return; int t = holds_top(r->k == IR_WHILE ? r->t : r->a, r->nres); const char *w = r->k == IR_WHILE ? "while" : "each";
-    if (t >= 0) printf("line %d: %s keeps what each turn makes, because its state holds %s\n", line_of(r->at), w, str_of(t)); else if (!spare(&r->x, &r->y)) printf("line %d: %s keeps what each turn makes, because it stores a list or a ref into a pile from outside\n", line_of(r->at), w); }
+    if (t >= 0) printf("%s: %s keeps what each turn makes, because its state holds %s\n", place(r->at), w, str_of(t)); else if (!spare(&r->x, &r->y)) printf("%s: %s keeps what each turn makes, because it stores a list or a ref into a pile from outside\n", place(r->at), w); }
 #ifdef __EMSCRIPTEN__
-#define PROGRAM fopen("program.slap", "rb") /* the Makefile embeds it */
+#define PROGRAM fopen(PROGRAM_FILE, "rb") /* the Makefile embeds it and what it imports */
+static char *own_path(void) { return realpath(PROGRAM_FILE, NULL); }
 static void turn(void) { if (!vm()) { emscripten_cancel_main_loop(); exit(0); } }
 #else
 #define PROGRAM stdin
+/* where the file on stdin is, or NULL for a pipe or a terminal */
+static char *own_path(void) { struct stat st; char p[PATH_MAX]; if (fstat(0, &st) || !S_ISREG(st.st_mode)) return NULL;
+#ifdef F_GETPATH
+    if (fcntl(0, F_GETPATH, p) < 0) return NULL;
+#else
+    ssize_t n = readlink("/proc/self/fd/0", p, sizeof p - 1); if (n <= 0) return NULL; p[n] = 0;
+#endif
+    return *p == '/' ? strdup(p) : NULL; }
 #endif
 static void stdout_check(void) { fflush(stdout); if (out_failed()) { fprintf(stderr, "cannot write to stdout: %s\n", strerror(out_failed())); _exit(1); } }
 /* ---- from the text to the code ----
@@ -1476,7 +1518,7 @@ static void stdout_check(void) { fflush(stdout); if (out_failed()) { fprintf(std
 static struct { Bind *env; int cur; U used; } seen[2]; static Fn top_fn; static int planned = 1; /* the words with an effect before this one are written */
 static void plan_text(const char *from) { src = from; Nodes l = parse(0); for (elab = 0; elab < 2; elab++) { cur = seen[elab].cur; used = seen[elab].used; walked = low = dead = 0; out = &fns[0]->ir;
         for (int i = 0; i < l.n; i++) walk1(&l.v[i], &seen[elab].env); if (!shell_) bodies(seen[elab].env, NULL); seen[elab].cur = cur; seen[elab].used = used; } elab = 1; fns[0]->s1 = cur; }
-static void plan_user(size_t from) { const char *nul = memchr(text + from, 0, ntext - from); if (nul) { user_at = (int)(nul - text) + 1; err("the program holds a NUL byte"); } plan_text(text + from); }
+static void plan_user(size_t from) { no_nul(from); plan_text(text + from); }
 static void write_text(void) {
     for (int i = 0; i < nfns; i = i ? i + 1 : planned) { Fn *f = fns[i]; if (i) { instn = i; planning = f->b; settled = nty; used = 0; dead = low = 0; cur = snil; for (int k = 0; k < f->nin; k++) push(f->in[k]); f->s0 = cur; out = &f->ir; user_at = f->b->at; walk(f->b->body, f->b->env); int s = snil; for (int k = 0; k < f->nout; k++) s = mk(S_EXT, s, f->out[k]); want(cur, s, syms[f->b->sym]); f->s1 = s; f->frees = holds_top(s, f->nout) < 0; settled = instn = 0; } each_ir(&f->ir, number, NULL); each_ir(&f->ir, resolve, NULL); }
     do { carried = 0; for (carry_in = 0; carry_in < nfns; carry_in++) each_ir(&fns[carry_in]->ir, carry, NULL); } while (carried);
@@ -1541,11 +1583,12 @@ int main(int argc, char **argv) {
 #ifndef __EMSCRIPTEN__
     int by_line = isatty(0) && !check; if (by_line && profile) { fputs("--profile expects a program on stdin, and this is a terminal. Run slap --profile < file.slap\n", stderr); return 1; } if (by_line && !headless) windows = 0;
 #endif
-    fns = malloc(sizeof *fns); fns[0] = &top_fn; nfns = 1; top_fn.s0 = seen[0].cur = seen[1].cur = snil; plan_text(PRELUDE); if (windows) plan_text(PRELUDE_WINDOW); prelude_on = 0;
+    fns = malloc(sizeof *fns); fns[0] = &top_fn; nfns = 1; top_fn.s0 = seen[0].cur = seen[1].cur = snil; plan_text(PRELUDE); if (windows) plan_text(PRELUDE_WINDOW); prelude_on = 0; for (int k = 0; k < 2; k++) language[k] = seen[k].env;
+    files = calloc(1, sizeof *files); nfiles = 1; files[0].open = 1; files[0].path = own_path();
 #ifndef __EMSCRIPTEN__
     if (by_line) { make_stacks(); return shell(); }
 #endif
-    add_text("", 0); slurp(PROGRAM); plan_user(0); own_piles(cur, 0, 0, "the program"); write_text();
+    add_text("", 0); slurp(PROGRAM, "the program"); plan_user(0); own_piles(cur, 0, 0, "the program"); write_text();
     if (check) { fprintf(stderr, "type check passed\n"); return 0; }
     make_stacks(); if (profile) start_profile();
     start();

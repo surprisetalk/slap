@@ -1,4 +1,7 @@
--- the self-test of book-app.slap. It runs after the libraries, and book-app.slap without its last paragraph
+-- the self-test of book-app.slap
+"./book-app-words.slap" import
+"./lib/ui.slap" import
+
 "a\tb\r\n\n c  d \n" paragraphs (words) map [["a" "b"] list [] list ["c" "d"] list] list expect  "" paragraphs [""] list expect  "\n\n" paragraphs ["" ""] list expect
 "one two" text-width =two ["one two three" "" "four five"] list =paras
 (=w =p {'p p 'w w}) =spot

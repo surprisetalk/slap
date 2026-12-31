@@ -1,5 +1,7 @@
 -- fonts.slap: a font book. Up and down pick a font, and typing changes the sample text.
---   cat examples/lib/ui.slap examples/fonts.slap | ./slap-sdl
+--   ./slap-sdl < examples/fonts.slap
+"./lib/ui.slap" import
+
 'state [{'w int 'h int 'sel int 'text byte stack}] type
 ["chicago12.uf2" "geneva12.uf2" "geneva14.uf2" "geneva24.uf3" "helvetica12.uf2" "helvetica14.uf2" "helvetica24.uf3" "times12.uf2" "times15.uf2"
  "times24.uf3" "newyork12.uf2" "newyork14.uf2" "newyork24.uf3" "palatino12.uf2" "palatino14.uf2" "palatino24.uf3" "monaco12.uf2" "courier12.uf2"

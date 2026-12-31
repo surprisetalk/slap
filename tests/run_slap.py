@@ -14,7 +14,7 @@ os.environ["ASAN_OPTIONS"] = "detect_leaks=0"
 sys.setrecursionlimit(10000)
 import threading
 PRE=open('slap.c').read()
-PRE=PRE[PRE.index('PRELUDE ='):];PRE=PRE[:PRE.index(';\nstatic void add_text')]
+PRE=PRE[PRE.index('PRELUDE ='):];PRE=PRE[:PRE.index(';\nstatic void loops')]
 PRE=''.join(m.replace('\\n','\n').replace('\\"','"') for m in re.findall(r'^    "((?:[^"\\]|\\.)*)"',PRE,re.M))
 # types: 'i','y','f','u' ; ('L',t) list ; ('S',t,n) slots ; ('P',t,id) pile ; ('K',t,id) stack ; ('F',t,id) a ref
 # into that pile, 0 once it is built ; ('R',((n,t),..)) record ; ('T',((n,t),..)) either
@@ -590,7 +590,7 @@ C=[ # (program, text the refusal must hold)
 ("pile (1 push () build pile (2 push) build swap) build","made in the same"),("pile 1 push 0 (dup 3 lt) (swap 5 push () build pile (7 push) build print swap inc) while drop () build print","made in the same"),
 ("([1] list drop f) 'f let f","'f' is not defined"),
 # 'colour let lies inside a word of a library, where no program can reach it
-('"a" jd-int',"'jd-int' is not defined. examples/lib/json.slap defines it: put that file before this one"),
+('"a" jd-int',"'jd-int' is not defined. examples/lib/json.slap defines it: import that file first"),
 ("1 colour","'colour' is not defined. A word that calls itself"),
 ("4096 slots 1023 slots 1024 slots 7 push push push 0 peek must 0 peek must 0 peek must print drop drop","words"),
 ("'t [{'v 'a 'k t list}] type 'f [t] [int] effect ('v at 1 add) 'f let","can't have"),("'f [{'x int 'x float}] [float] effect ('x at) 'f let","twice"),
@@ -785,7 +785,7 @@ def refusal(c):
     ok = r.returncode == 0 and not r.stderr if c[1] is None else r.returncode == 1 and c[1] in e and "runtime error" not in e and "a bug" not in e
     return None if ok else f"{c[0]}\n  wanted {c[1]!r}, got {e[:400]}"
 DOC = '{"a":[1,2.5,-3e2,{"b":"x\\n\\u20ac\\ud83d\\ude00"}],"c":null,"d":[]}'
-LUA_RUN = harness.source("lua lua-run")
+LUA_RUN = harness.source("lua-run")
 def lua(c):
     path, args, want, code, b = c
     r = subprocess.run([b, path, *args], input=LUA_RUN.encode(), capture_output=True, timeout=60)
@@ -823,15 +823,15 @@ def limits(_):
 # what the writers of the libraries refuse: the libraries, a program, and the error
 REFUSED = [
 # no run of the suite gives it a ROM, since that needs the network once, so this is what checks its types
-("http png uxn uxn-refs", "", "uxn-refs: expected a name, a number of pixels and still or moves as arguments, got 0"),
-("nodes json", "0.0 0.0 div je-float json-render", "json: json-render: nan is not a JSON number"),
-("nodes json", "0.0 1.0 0.0 div sub je-float json-render", "json: json-render: -inf is not a JSON number"),
-("nodes json", "[{'key \"a\" 'value je-null} {'key \"a\" 'value 1 je-int}] list je-obj", 'json: je-obj: duplicate key "a"; the parser refuses it'),
+("uxn-refs", "", "uxn-refs: expected a name, a number of pixels and still or moves as arguments, got 0"),
+("json", "0.0 0.0 div je-float json-render", "json: json-render: nan is not a JSON number"),
+("json", "0.0 1.0 0.0 div sub je-float json-render", "json: json-render: -inf is not a JSON number"),
+("json", "[{'key \"a\" 'value je-null} {'key \"a\" 'value 1 je-int}] list je-obj", 'json: je-obj: duplicate key "a"; the parser refuses it'),
 *(("midi", f"{{'format 0 'division 96 'tracks [[{{'tick 0 'status 255 'type 81 'data \"abc\"}}] list] list}} {ratio} midi-stretch drop", "midi-stretch: num and den must be 1-1000000; received") for ratio in ("288230376151711745 1", "1 288230376151711745")),
-("nodes json cbor", "[97 128] list (itob) map je-str cbor-render", "cbor: cbor-render: a text is not UTF-8 at byte 1"),
-("nodes xml", "\"1a\" [] list [] list xe-elem", 'xml: element name "1a" is not an XML name'),
-("nodes xml", "\"a\" [{'name \"b c\" 'value \"\"}] list [] list xe-elem", 'xml: attribute name "b c" in <a> is not an XML name'),
-("nodes xml", "\"a\" [{'name \"b\" 'value \"\"} {'name \"b\" 'value \"\"}] list [] list xe-elem", 'xml: duplicate attribute "b" in <a>; the parser refuses it'),
+("cbor", "[97 128] list (itob) map je-str cbor-render", "cbor: cbor-render: a text is not UTF-8 at byte 1"),
+("xml", "\"1a\" [] list [] list xe-elem", 'xml: element name "1a" is not an XML name'),
+("xml", "\"a\" [{'name \"b c\" 'value \"\"}] list [] list xe-elem", 'xml: attribute name "b c" in <a> is not an XML name'),
+("xml", "\"a\" [{'name \"b\" 'value \"\"} {'name \"b\" 'value \"\"}] list [] list xe-elem", 'xml: duplicate attribute "b" in <a>; the parser refuses it'),
 ("formats", "{'width 2 'height 2 'pixels pile 4 (drop 0 itob push) for} () build gly-encode", "gly: gly-encode: the height is not a multiple of 4"),
 ("formats", "{'width 65536 'height 0 'depth 24 'pixels \"\"} tga-encode", "tga: tga-encode: a side is longer than 65535 pixels"),
 ("formats", "{'width 0 'height 65536 'depth 24 'pixels \"\"} tga-encode", "tga: tga-encode: a side is longer than 65535 pixels"),
@@ -855,13 +855,13 @@ REFUSED = [
 ]
 def refused(c):
     libs, code, want = c
-    r = subprocess.run([BINS[0]], input=harness.source(libs) + "\n" + code, capture_output=True, text=True, timeout=60)
+    r = subprocess.run([BINS[0]], input=(harness.source(libs) if libs else "") + "\n" + code, capture_output=True, text=True, timeout=60)
     if r.returncode != 1 or want not in said(r.stderr): return f"{code}: wanted {want!r}, got exit {r.returncode} {(r.stdout + r.stderr)[-400:]!r}"
 def program(c):
     name, args, want, code = c
-    # "chip8." is chip8.slap without its last paragraph, which opens the window
-    text = "".join(open(harness.home(n.strip("."))).read().rsplit("\n\n", "." in n)[0] + "\n" for n in name.split())
-    out = [subprocess.run([b, *["--headless"] * ("rect" in text), *args], input=text, capture_output=True, text=True, timeout=60) for b in BINS]
+    window = ["--headless"] * ("rect" in harness.source(name)); out = []
+    for b in BINS:
+        with open(harness.home(name)) as f: out.append(subprocess.run([b, *window, *args], stdin=f, capture_output=True, text=True, timeout=60))
     for r in out:
         if r.returncode != code or (code == 0 and r.stderr) or want not in (said(r.stderr) if code else r.stdout): return f"{name}: wanted {want!r}, got {(r.stdout + r.stderr)[:600]}"
 # uxn-sdl.slap without a window: a ROM, what is done to the shell at tick tf, and what it all prints
@@ -893,7 +893,7 @@ SHELL = [
 ("console", "80 68 80 18 17 80 69 80 18 17 00", "", "hi"),
 ]
 def shell_source(driver, end):
-    text = harness.source("uxn uxn-sdl"); last = "(react) events) build drop"
+    text = harness.source("uxn-sdl"); last = "(react) events) build drop"
     assert text.count(last) == 1 and len(re.findall(r"\brect\b", text)) == 1
     head, main = re.sub(r"\brect\b", "paint", text).split("{'m rom-arg boot")
     return "('c let 'h let 'w let 'y let 'x let [x y w h c] print) 'paint let\n" + head + """
@@ -933,30 +933,30 @@ WINDOWS = [
 ("chip8", [], [], 12, [(3, "keydown", 119), (6, "keyup", 119), (7, "keydown", 97), (9, "resize", 0, 0), (10, "resize", 1920, 1080)], "1314a8ea2634d03c"),
 # it draws a 0 at a random place, and beeps for half a second
 ("chip8", ["beep.ch8"], [], 35, [(20, "resize", 300, 100)], "4d51eaa493e42215"),
-("ui fonts", [], [], 14, [(1, "keydown", UP), (2, "keydown", DOWN), (3, "keydown", DOWN), (4, "text", "a word~\u00e9\t"), (5, "keydown", 8), (6, "keydown", DOWN), (7, "keydown", 127), (8, "keydown", 65), (10, "resize", 0, 0), (11, "resize", 300, 300)] + [(12, "keydown", DOWN)] * 50, "e5f06c63e71622d3"),
+("fonts", [], [], 14, [(1, "keydown", UP), (2, "keydown", DOWN), (3, "keydown", DOWN), (4, "text", "a word~\u00e9\t"), (5, "keydown", 8), (6, "keydown", DOWN), (7, "keydown", 127), (8, "keydown", 65), (10, "resize", 0, 0), (11, "resize", 300, 300)] + [(12, "keydown", DOWN)] * 50, "e5f06c63e71622d3"),
 # each kind of change saves, so each of them comes last once
-("ui scratch", ["pad1"], [], 40, [(1, "keydown", 13), (2, "text", "A line that is long enough to run past the right edge of the window, so that it wraps. \u00e9 is left out"), (3, "keydown", LEFT), (4, "keydown", 8),
+("scratch", ["pad1"], [], 40, [(1, "keydown", 13), (2, "text", "A line that is long enough to run past the right edge of the window, so that it wraps. \u00e9 is left out"), (3, "keydown", LEFT), (4, "keydown", 8),
  (5, "mousedown", 100, 50), (6, "keydown", 127), (7, "keydown", 13), (8, "keydown", RIGHT), (9, "text", "x"), (10, "mousedown", 100, 5), (34, "resize", 0, 0), (36, "resize", 200, 100)], "4b5bbcedb8ea0ecd"),
-("ui scratch", ["pad2"], [], 6, [(1, "mousedown", 30, 45), (3, "text", "typed~\t")], "9595d156740edf95"),
-("ui scratch", ["pad3"], [], 6, [(1, "mousedown", 30, 45), (3, "keydown", 13)], "2e71f5b22fab12bb"),
-("ui scratch", ["pad4"], [], 6, [(1, "mousedown", 600, 400), (2, "keydown", RIGHT), (3, "keydown", LEFT), (4, "keydown", 8)], "98f42d50e4f03d32"),
-("ui scratch", ["pad5"], [], 6, [(1, "mousedown", 0, 24), (2, "keydown", LEFT), (3, "keydown", 8), (4, "keydown", 127)], "5bbf8ef26f548145"),
-("nodes json cbor state ui cal-app", ["cal.cbor"], [], 46, [(1, "resize", 200, 150), (2, "keydown", 13), (3, "text", "Hi\u00e9"), (4, "keydown", 8), (5, "keydown", 13), (6, "keydown", 13), (7, "text", "a line too long for the window"), (9, "keydown", 27), (10, "text", "no"),
+("scratch", ["pad2"], [], 6, [(1, "mousedown", 30, 45), (3, "text", "typed~\t")], "9595d156740edf95"),
+("scratch", ["pad3"], [], 6, [(1, "mousedown", 30, 45), (3, "keydown", 13)], "2e71f5b22fab12bb"),
+("scratch", ["pad4"], [], 6, [(1, "mousedown", 600, 400), (2, "keydown", RIGHT), (3, "keydown", LEFT), (4, "keydown", 8)], "98f42d50e4f03d32"),
+("scratch", ["pad5"], [], 6, [(1, "mousedown", 0, 24), (2, "keydown", LEFT), (3, "keydown", 8), (4, "keydown", 127)], "5bbf8ef26f548145"),
+("cal-app", ["cal.cbor"], [], 46, [(1, "resize", 200, 150), (2, "keydown", 13), (3, "text", "Hi\u00e9"), (4, "keydown", 8), (5, "keydown", 13), (6, "keydown", 13), (7, "text", "a line too long for the window"), (9, "keydown", 27), (10, "text", "no"),
  (11, "keydown", 13), (12, "keydown", 13), (13, "keydown", RIGHT), (14, "keydown", 120), (15, "keydown", 108), (16, "keydown", DOWN), (17, "keydown", 106), (18, "keydown", 110), (19, "keydown", UP), (20, "keydown", 107), (21, "keydown", LEFT), (22, "keydown", 104), (23, "keydown", 112), (24, "keydown", 112),
  (25, "resize", 0, 0), (27, "resize", 700, 900), (28, "keydown", 116), (29, "keydown", 120), (29, "keydown", 120), (29, "keydown", 120), (30, "keydown", 13), (31, "keydown", 8), (32, "text", "x")] + [(i, "keydown", 13) for i in range(33, 44)] + [(44, "text", "last"), (45, "keydown", 13)], "54eadf4024faa877"),
-("nodes json cbor state ui book-app", ["book.cbor", "book.txt"], [], 60, [(1, "resize", 300, 200), (3, "keydown", 32), (4, "keydown", 108), (5, "keydown", 106), (6, "keydown", RIGHT), (7, "keydown", DOWN), (8, "keydown", PAGE_DOWN), (9, "keydown", 65), (10, "keydown", 98), (11, "keydown", 104),
+("book-app", ["book.cbor", "book.txt"], [], 60, [(1, "resize", 300, 200), (3, "keydown", 32), (4, "keydown", 108), (5, "keydown", 106), (6, "keydown", RIGHT), (7, "keydown", DOWN), (8, "keydown", PAGE_DOWN), (9, "keydown", 65), (10, "keydown", 98), (11, "keydown", 104),
  (12, "keydown", 107), (13, "keydown", LEFT), (14, "keydown", UP), (15, "keydown", PAGE_UP), (16, "keydown", 103), (17, "keydown", 98), (18, "resize", 0, 0), (19, "resize", 1920, 1080), (20, "keydown", 32), (21, "resize", 150, 90)] + [(i, "keydown", 32) for i in range(22, 50)] + [(50, "resize", 400, 100), (52, "keydown", 98), (54, "keydown", 98), (56, "keydown", 98)], "9d7942707b105f00"),
-("nodes json cbor state ui wav flac mp3 audio-app", ["audio.cbor", "songs"], [], 48, [(1, "keydown", 32), (5, "keydown", DOWN), (6, "keydown", 13), (8, "keydown", 107), (10, "keydown", 32), (12, "keydown", 32), (24, "resize", 1300, 800), (25, "keydown", 106), (26, "keydown", UP), (28, "resize", 300, 108), (29, "keydown", DOWN), (30, "keydown", 106),
+("audio-app", ["audio.cbor", "songs"], [], 48, [(1, "keydown", 32), (5, "keydown", DOWN), (6, "keydown", 13), (8, "keydown", 107), (10, "keydown", 32), (12, "keydown", 32), (24, "resize", 1300, 800), (25, "keydown", 106), (26, "keydown", UP), (28, "resize", 300, 108), (29, "keydown", DOWN), (30, "keydown", 106),
  (31, "keydown", 106), (32, "keydown", 106), (33, "keydown", 65), (34, "keydown", 13), (39, "keydown", 107), (40, "keydown", UP), (41, "resize", 0, 0), (42, "resize", 90, 40)], "56ccd0642ffe226a"),
-("nodes json cbor state ui wav flac mp3 audio-app", ["new.cbor", "songs"], [], 14, [(1, "keydown", 106), (1, "keydown", 106), (2, "keydown", 13)], "22b5803a639012c8"),
-("nodes json cbor state ui midi midi-app", ["song.cbor", "song.mid", "pz.sf2"], [], 8, [(1, "keydown", 97), (2, "keydown", 98), (4, "resize", 1300, 800), (6, "resize", 90, 40)], "e64d570cda05d763"),
-("nodes json cbor state ui midi midi-app", ["kept.cbor"], [], 4, [(2, "keydown", 98)], "d9acb2a9565ff037"),
-("nodes json cbor xml rss state http ui feed-app", ["feeds.cbor", "a.com", "sample.xml", "b.org", "atom.xml", "c.net", "sample.xml"], [("host path https-get", "{'status 200 'headers [] list 'body path read must 'whole true} 'ok tag")], 16,
+("audio-app", ["new.cbor", "songs"], [], 14, [(1, "keydown", 106), (1, "keydown", 106), (2, "keydown", 13)], "22b5803a639012c8"),
+("midi-app", ["song.cbor", "song.mid", "pz.sf2"], [], 8, [(1, "keydown", 97), (2, "keydown", 98), (4, "resize", 1300, 800), (6, "resize", 90, 40)], "e64d570cda05d763"),
+("midi-app", ["kept.cbor"], [], 4, [(2, "keydown", 98)], "d9acb2a9565ff037"),
+("feed-app", ["feeds.cbor", "a.com", "sample.xml", "b.org", "atom.xml", "c.net", "sample.xml"], [("host path https-get", "{'status 200 'headers [] list 'body path read must 'whole true} 'ok tag")], 16,
  [(1, "keydown", DOWN), (1, "keydown", 106), (2, "keydown", 13), (3, "resize", 200, 100), (4, "keydown", 106), (4, "keydown", 106), (5, "keydown", UP), (6, "keydown", 27), *[(7, "keydown", 106)] * 9, (8, "keydown", 107), *[(9, "keydown", UP)] * 20, (10, "keydown", 1073741912), (11, "keydown", 107), *[(12, "keydown", 106)] * 40, (13, "resize", 90, 300), (14, "resize", 900, 300), (15, "keydown", 27)], "4514840cb4a41f05"),
-("nodes json cbor xml rss state http ui feed-app", ["none.cbor", "a.com", "none.xml"], [("host path https-get", "{'status 200 'headers [] list 'body path read must 'whole true} 'ok tag")], 3, [(1, "keydown", DOWN), (1, "keydown", 13)], "91c576f5f392ab39"),
-("lua lua-sdl", ["keys.p8"], [], 9, [(1, "resize", 300, 200), (1, "keydown", RIGHT), (1, "keydown", 122), (3, "keyup", RIGHT), (3, "keydown", DOWN), (3, "keydown", 97), (4, "resize", 100, 140), (5, "keydown", 120), (6, "keyup", 122), (7, "keydown", LEFT), (7, "keydown", UP)], "d166dc22dcb4e6e8"),
-("lua lua-sdl", ["held.p8"], [], 45, [(2, "keydown", LEFT)], "d00398b85d10d221"),
-("ui clock-app", [], [], 12, [(2, "keydown", 32), (4, "keydown", 114), (6, "keydown", 65), (8, "resize", 0, 0), (10, "resize", 200, 90)], "6b5b97e6645de7bc"),
+("feed-app", ["none.cbor", "a.com", "none.xml"], [("host path https-get", "{'status 200 'headers [] list 'body path read must 'whole true} 'ok tag")], 3, [(1, "keydown", DOWN), (1, "keydown", 13)], "91c576f5f392ab39"),
+("lua-sdl", ["keys.p8"], [], 9, [(1, "resize", 300, 200), (1, "keydown", RIGHT), (1, "keydown", 122), (3, "keyup", RIGHT), (3, "keydown", DOWN), (3, "keydown", 97), (4, "resize", 100, 140), (5, "keydown", 120), (6, "keyup", 122), (7, "keydown", LEFT), (7, "keydown", UP)], "d166dc22dcb4e6e8"),
+("lua-sdl", ["held.p8"], [], 45, [(2, "keydown", LEFT)], "d00398b85d10d221"),
+("clock-app", [], [], 12, [(2, "keydown", 32), (4, "keydown", 114), (6, "keydown", 65), (8, "resize", 0, 0), (10, "resize", 200, 90)], "6b5b97e6645de7bc"),
 ]
 def window(c):
     files, args, parts, frames, script, want = c
@@ -1077,7 +1077,7 @@ def by_line(b):
 def decodes(_):
     for f, want in harness.PCM.items():
         lib = f.rsplit(".", 1)[1]
-        r = subprocess.run([BINS[0], f], input=harness.source(f"{lib} {lib}-run").encode(), capture_output=True, timeout=60)
+        r = subprocess.run([BINS[0], f], input=harness.source(f"{lib}-run").encode(), capture_output=True, timeout=60)
         if (len(r.stdout), hashlib.sha256(r.stdout).hexdigest()) != want: return f"{lib}.slap on {f}: {len(r.stdout)} bytes that are not the expected {want[0]} {r.stderr[-300:]!r}"
 # a long list of records or of computed values compiles in time in line with its length, though each lies on the stack above the others
 def table(_):
@@ -1119,7 +1119,7 @@ def stated(c):
         with open(d + "/s.cbor", "wb") as f: f.write(raw)
         if state == "hidden": os.chmod(d + "/s.cbor", 0o200)
     loop = "(session 'again of) () while" if app == "audio" else "(react) events"
-    text = harness.source(f"nodes json cbor state ui { {'audio': 'wav flac mp3 ', 'midi': 'midi ', 'feed': 'xml rss http '}.get(app, '')}{app}-app"); assert text.count(loop) == 1
+    text = harness.source(app + "-app"); assert text.count(loop) == 1
     r = subprocess.run([BINS[0], "--headless", *args], input=text.replace(loop, '"it started" fail'), cwd=d, capture_output=True, text=True, timeout=10)
     if state: os.chmod(d + "/s.cbor", 0o600)
     if r.returncode != 1 or want not in said(r.stderr) or state and open(d + "/s.cbor", "rb").read() != raw: return f"{app} {args}: wanted {want!r}, got exit {r.returncode} {r.stderr[:400]!r}"
@@ -1136,24 +1136,60 @@ def two(c):
     for f in ("fonts", "book.txt", "sample.xml"): os.symlink(f"{TMP}/{f}", f"{d}/{f}")
     with open(path, "wb") as f: f.write(cbor(start))
     with open(d + "/other", "wb") as f: f.write(cbor(other))
-    text = harness.source(f"nodes json cbor state ui {'xml rss http ' if app == 'feed' else ''}{app}-app")
+    text = harness.source(app + "-app")
     text = re.sub(r"\bdatetime\b", "2026 9 23 calendar", text).replace("host path https-get", "{'status 200 'headers [] list 'body path read must 'whole true} 'ok tag"); assert text.count("'tick (drop ") == 1
     text = text.replace("'tick (drop ", "'tick (3 eq (\"two.cbor\" \"other\" read must write must drop) when ")
     r = subprocess.run([BINS[1], "--headless", "two.cbor", *args], input=text, cwd=d, env=dict(os.environ, SHOTS="9", EVENTS="".join(" ".join(map(str, e)) + "\n" for e in script) + "\n"), capture_output=True, text=True, timeout=60)
     got = open(path, "rb").read()
     if r.returncode or r.stderr or got != cbor(want): return f"two windows on {app}: exit {r.returncode} {r.stderr[-300:]}\n  wanted {cbor(want)}\n     got {got}"
-# each section of scale.slap is a program, after the libraries on its first line and the words of the first section
+# each section of scale.slap is a program, after the words of the first section
 _, TIMES, *SCALE = open("tests/scale.slap").read().split("\n\n")
 def scale(section):
-    text = harness.source(section[3:section.index(":")]) + TIMES + "\n" + section
+    text = harness.flat(TIMES + "\n" + section, "tests", set())
     r = subprocess.run([BINS[0]], input=text, capture_output=True, text=True, timeout=20)
     if r.returncode or r.stderr or r.stdout: return f"scale.slap, {section[3:section.index(chr(10))]}: {(r.stdout[-300:] + r.stderr[-300:])!r}"
-# no name of one library is a name inside another, so a program can hold them all
+# no two libraries give one name, so a program can import them all. lua.slap and uxn.slap are each a whole machine
 def together(_):
-    libs = [harness.source(g) for g in ("wav", "flac", "mp3", "midi", "http", "formats", "png", "ui", "nodes json cbor xml rss state")]
+    libs = [f'"./{f}" import\n' for f in sorted(glob.glob("examples/lib/*.slap")) if "lua" not in f and "uxn" not in f]
     for order in (libs, libs[::-1]):
-        r = subprocess.run([BINS[0], "--headless"], input="\n".join(order) + "\n1 print", capture_output=True, text=True, timeout=60)
+        r = subprocess.run([BINS[0], "--headless"], input="".join(order) + "1 print", capture_output=True, text=True, timeout=60)
         if r.stdout != "1\n": return f"the libraries in one program: {r.stderr[-300:]!r}"
+# a program and the files around it, by their paths, and what it prints, or its error up to the line that it shows. Each runs from its
+# own file, and through a pipe in its directory
+NODES = "'node [{'size int}] type\n(=n {'size n}) =node-of\n0 =ZERO\n[node] [int] (.size) effect =size-of\n\"made \" out\n"
+JSON = '"./nodes.slap" import\n(node-of size-of) =via\n[int] [int] (=n n 0 eq (7) (n 1 sub down) if) effect =down\n(0 get must) =first\n'
+IMPORTS = [
+({"a.slap": '"./lib/json.slap" import\n3 via print 5 down print', "lib/json.slap": JSON, "lib/nodes.slap": NODES}, "made 3\n7\n"),
+# a file is read and run once, whichever paths lead there, and its types are one type
+({"a.slap": '"./lib/json.slap" import "./lib/nodes.slap" import "./lib/../lib/nodes.slap" import\n[node list] [int] (len) effect =many [3 node-of] list many ZERO add 3 via add print', "lib/json.slap": JSON, "lib/nodes.slap": NODES}, "made 4\n"),
+# a file may use a name that one of its imports keeps to itself
+({"a.slap": '"./lib/json.slap" import\n(1) =node-of node-of print', "lib/json.slap": JSON, "lib/nodes.slap": NODES}, "made 1\n"),
+({"b/a.slap": '"../lib/nodes.slap" import ZERO print', "lib/nodes.slap": NODES}, "made 0\n"),
+({"a.slap": '\n"./lib/json.slap" import\n3 node-of print', "lib/json.slap": JSON, "lib/nodes.slap": NODES}, "-- line 3: 'node-of' is not defined here. lib/nodes.slap defines it, and a file sees only what it imports itself"),
+({"a.slap": '1 =via\n"./lib/json.slap" import', "lib/json.slap": JSON, "lib/nodes.slap": NODES}, "-- line 2: 'via' is defined twice for this file: in lib/json.slap, and in line 1"),
+({"a.slap": '"./lib/json.slap" import\n1 =via', "lib/json.slap": JSON, "lib/nodes.slap": NODES}, "-- line 2: 'via' is already defined in lib/json.slap, line 2"),
+({"a.slap": '"./b.slap" import\n"./c.slap" import', "b.slap": "1 =x", "c.slap": "\n2 =x"}, "-- line 2: 'x' is defined twice for this file: in c.slap, and in b.slap, line 1"),
+({"a.slap": '"./b.slap" import', "b.slap": '1 =x\n\n"a" x add print'}, '-- b.slap, line 3: add: expected int, got str\n\n    "a" x add print\n          ^^^'),
+({"a.slap": '"./lib/json.slap" import [] list first', "lib/json.slap": JSON, "lib/nodes.slap": NODES}, "-- lib/json.slap, line 4: must: expected 'ok"),
+({"a.slap": '"./b.slap" import', "b.slap": '"./a.slap" import'}, "leads here by its own imports"), ({"a.slap": '"./a.slap" import'}, "leads here by its own imports"),
+({"a.slap": '"./b.slap" import', "b.slap": '"./c.slap" import', "c.slap": '"./b.slap" import'}, "-- c.slap, line 1: \"./b.slap\" is a file that leads here by its own imports"),
+({"a.slap": '"./b.slap" import', "b.slap": "1 2.0"}, "-- line 1: b.slap leaves [int float] on the stack"), ({"a.slap": '1 "./b.slap" import', "b.slap": ""}, "import needs an empty stack, and it holds [int]"),
+({"a.slap": '"./b.slap" import', "b.slap": "'f [int] [int] effect"}, "-- b.slap, line 1: 'f has an effect but no body"), ({"a.slap": '"./b.slap" import', "b.slap": "\n(1 2"}, "-- b.slap, line 2: the text ends before the closing )"),
+({"a.slap": '"./b.slap" import', "b.slap": "1 =x\n2 \0"}, "-- b.slap, line 2: the program holds a NUL byte"),
+({"a.slap": '("./b.slap" import) =f', "b.slap": ""}, "import stands outside of all brackets"), ({"a.slap": '"b.slap" import', "b.slap": ""}, "import takes a path that starts with ./ or ../"), ({"a.slap": "import"}, "import needs a written path"),
+({"a.slap": '"./b.slap" import'}, "No such file or directory"), ({"a.slap": '"./b" import', "b/c": ""}, "Is a directory"), ({"a.slap": "1 =import"}, "already defined by the language"),
+]
+def imports(c):
+    files, want = c; d = tempfile.mkdtemp(dir=TMP)
+    for path, text in files.items():
+        os.makedirs(os.path.dirname(f"{d}/{path}"), exist_ok=True)
+        with open(f"{d}/{path}", "w") as f: f.write(text)
+    main = next(iter(files)); home = os.path.dirname(f"{d}/{main}"); bad = not want.endswith("\n"); cyclic = "leads here" in want
+    for b in BINS:
+        with open(f"{d}/{main}") as f: whole = subprocess.run([os.path.abspath(b)], stdin=f, cwd=d, capture_output=True, text=True, timeout=60)
+        piped = subprocess.run([os.path.abspath(b)], input=files[main], cwd=home, capture_output=True, text=True, timeout=60)
+        for r in [whole] + [piped] * (not cyclic and home == d):
+            if r.returncode != bad or want not in r.stderr if bad else (r.returncode, r.stdout, r.stderr) != (0, want, ""): return f"{files}: wanted {want!r}, got exit {r.returncode} {(r.stdout + r.stderr)[-500:]!r}"
 # a player reads chunk after chunk: each turn must let go of its own, 32 KiB of pcm a time here, and what the decoder made on the way
 def plays(_):
     for lib, turns, size, most in (("wav", 200, 17640, 200000), ("flac", 200, 17640, 200000), ("mp3", 20, 23040, 200000)):
@@ -1191,13 +1227,13 @@ def main():
     for name, rom in (("brk", b"\0"), ("long", b" " * 65281)):
         with open(f"{TMP}/{name}.rom", "wb") as f: f.write(rom)
     first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 30)
-    progs = [("expect", ["hello", "world", TMP + "/expect"], "expect-ok", 0), ("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("nodes json json-run", [], "json-selftest-ok", 0), ("nodes json cbor cbor-run", [], "cbor-selftest-ok", 0), ("nodes xml xml-run", [], "xml-selftest-ok", 0), ("nodes xml rss rss-run", [], "rss-selftest-ok", 0), ("nodes json json-run", [TMP + "/ok.json"], DOC.replace("-3e2", "-300.0").replace("\\u20ac\\ud83d\\ude00", "€😀") + "\n", 0),
-        ("flac flac-run", [], "flac-selftest-ok", 0), ("mp3 mp3-run", [], "mp3-selftest-ok", 0), ("wav wav-run", [], "wav-selftest-ok", 0), ("http http-run", [], "http-selftest-ok", 0), ("formats formats-run", [], "formats-selftest-ok", 0), ("png png-run", [], "png-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("ui ui-run", [], "ui-selftest-ok", 0), ("ui clock-app. clock-app-run", [], "clock-selftest-ok", 0), ("nodes json cbor state ui cal-app. cal-app-run", ["x"], "cal-selftest-ok", 0), ("nodes json cbor state ui book-app. book-app-run", ["no.cbor", "readme.md"], "book-selftest-ok", 0), ("midi midi-run", [], "midi-selftest-ok", 0), ("nodes json cbor state ui midi midi-app. midi-app-run", [TMP + "/tune.cbor", TMP + "/tune.mid", "tests/audio/pizzicato.sf2"], "midi-app-selftest-ok", 0), ("nodes json cbor state ui wav flac mp3 audio-app. audio-app-run", ["no.cbor", "tests/audio"], "audio-selftest-ok", 0), ("chip8. chip8-run", [], "chip8-selftest-ok", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
-        ("uxn uxn-run", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn uxn-run", [TMP + "/no.rom"], "uxn: cannot read ", 1), ("lua lua-sdl", ["tests/tic80/draw.lua"], "lua-sdl: give a .p8 cart and no frame count", 1), ("lua lua-sdl", ["tests/pico8/draw.p8", "2"], "lua-sdl: give a .p8 cart and no frame count", 1)]
+    progs = [("expect", ["hello", "world", TMP + "/expect"], "expect-ok", 0), ("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("json-run", [], "json-selftest-ok", 0), ("cbor-run", [], "cbor-selftest-ok", 0), ("xml-run", [], "xml-selftest-ok", 0), ("rss-run", [], "rss-selftest-ok", 0), ("json-run", [TMP + "/ok.json"], DOC.replace("-3e2", "-300.0").replace("\\u20ac\\ud83d\\ude00", "€😀") + "\n", 0),
+        ("flac-run", [], "flac-selftest-ok", 0), ("mp3-run", [], "mp3-selftest-ok", 0), ("wav-run", [], "wav-selftest-ok", 0), ("http-run", [], "http-selftest-ok", 0), ("formats-run", [], "formats-selftest-ok", 0), ("png-run", [], "png-selftest-ok", 0), ("uxn-run", [], "uxn-selftest-ok", 0), ("ui-run", [], "ui-selftest-ok", 0), ("clock-app-run", [], "clock-selftest-ok", 0), ("cal-app-run", ["x"], "cal-selftest-ok", 0), ("book-app-run", ["no.cbor", "readme.md"], "book-selftest-ok", 0), ("midi-run", [], "midi-selftest-ok", 0), ("midi-app-run", [TMP + "/tune.cbor", TMP + "/tune.mid", "tests/audio/pizzicato.sf2"], "midi-app-selftest-ok", 0), ("audio-app-run", ["no.cbor", "tests/audio"], "audio-selftest-ok", 0), ("chip8-run", [], "chip8-selftest-ok", 0), ("uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
+        ("uxn-run", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn-run", [TMP + "/no.rom"], "uxn: cannot read ", 1), ("lua-sdl", ["tests/tic80/draw.lua"], "lua-sdl: give a .p8 cart and no frame count", 1), ("lua-sdl", ["tests/pico8/draw.p8", "2"], "lua-sdl: give a .p8 cart and no frame count", 1)]
     luas = lua_cases()
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         # the slowest cases go first
-        lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, small_stack, deep_words, options, limits, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(scale, SCALE)]
+        lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, small_stack, deep_words, options, limits, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(scale, SCALE), ex.map(imports, IMPORTS)]
         bad = [b for m in [lines, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(marked, MARKS), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):

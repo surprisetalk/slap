@@ -1,4 +1,6 @@
 -- flac-run.slap: writes the audio of a FLAC file to stdout. Without a file it tests flac.slap.
+"./lib/flac.slap" import
+
 (flac-decode {'ok (drop "") 'no ()} case) =why
 (flac-decode must .pcm) =pcm-of
 -- a copy with another byte at a place

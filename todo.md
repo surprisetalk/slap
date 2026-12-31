@@ -101,25 +101,18 @@
   4. Show tic80 carts in lua-sdl.slap.
   5. Then duskos and decker.
 
-- [ ] You write slap in its second vocabulary: a file imports
-      the files that it needs.
+- [ ] You write slap in its second vocabulary: the brackets are
+      short for words, and a name comes from the stack.
       Decided: every symbol but the brackets and the quotes is optional, and
       short for a word on a symbol, as `.x` is for `'x at`.
-  1. `"./nodes.slap" import`: relative to the file that says it, loaded once,
-     no cycles. All top-level names come along. A file sees only what it
-     imports itself, and an error names its file.
-  2. A program on stdin imports relative to its own file, from F_GETPATH or
-     /proc/self/fd/0, and one from a pipe relative to the working directory.
-  3. An imported file only defines, so each app with a `-run` test splits
-     into its words and its `events` line.
-  4. The brackets reduce to words too. A prototype ran `record 1 'a with` for
+  1. The brackets reduce to words too. A prototype ran `record 1 'a with` for
      `{'a 1}` and `1 slots 65 push text` for `"A"`. `with` is worth having: it
      adds a field to any record.
-  5. `let`, `at`, `edit` and `tag` take their name from the stack. Decided: a
+  2. `let`, `at`, `edit` and `tag` take their name from the stack. Decided: a
      name that is not known before the program starts is an error, as a body
      is. A literal is known, also through `swap` and through a name:
      `'a =k {'a 1} k at`. No type for each symbol.
-  6. A word can't take a name, `(=k k at) =field`, since its type is found
+  3. A word can't take a name, `(=k k at) =field`, since its type is found
      before any call. So `'k set` and `'k ask` are read as longer forms, as
      `of` is. Alternative: check such a word only where it is called, as
      `generic` did.

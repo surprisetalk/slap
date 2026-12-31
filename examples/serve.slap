@@ -1,6 +1,8 @@
 -- serve.slap: a static file server for HTTP/1.0, one connection at a time, on this machine only.
---   cat examples/lib/http.slap examples/serve.slap | ./slap [port] [root]      as in: 8080 .
+--   ./slap [port] [root] < examples/serve.slap      as in: 8080 .
 -- A path that ends in "/" lists that directory. Anything else is a file, with a type guessed from its name. GET and HEAD only.
+"./lib/http.slap" import
+
 args 0 get {'ok (parse-port (fail) else) 'no (drop 8080)} case =PORT
 args 1 get (drop ".") else =ROOT
 8192 =REQUEST-MAX

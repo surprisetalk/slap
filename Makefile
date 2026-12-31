@@ -12,17 +12,18 @@ slap-sdl: $(NEEDS)
 # The tests run each program on this one too, and a warning stops it: another compiler's new warning must not stop an install. POISON overwrites what a program releases, and checks each read and write.
 slap-asan: $(NEEDS)
 	$(CC) $(CFLAGS) -Werror -O1 -g1 -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPOISON -o $@ slap.c -lm $(TLS)
-# One program as a web page. FILE is its files in order, and the last one names the page.
+# One program as a web page. FILE is its file, and names the page, which holds what it imports and the fonts that ui.slap reads.
 # GROWABLE_ARRAYBUFFERS=0: with ALLOW_MEMORY_GROWTH, emscripten >=6 backs the heap with a *resizable* ArrayBuffer, and
 # TextDecoder.decode() refuses those. Startup throws before the main loop runs and the canvas stays blank.
 slap-wasm: $(NEEDS) shell.html
-	@if [ -z "$(FILE)" ]; then echo 'usage: make slap-wasm FILE="library.slap program.slap"' >&2; exit 1; fi
+	@if [ ! -f "$(FILE)" ]; then echo 'usage: make slap-wasm FILE=program.slap, one file. It imports the others. Received: "$(FILE)"' >&2; exit 1; fi
 	@command -v emcc > /dev/null || { echo "slap-wasm: expected emcc on PATH, and it is not there. Install it with: brew install emscripten" >&2; exit 1; }
-	@NAME=$(basename $(notdir $(lastword $(FILE)))); trap 'rm -f .wasm_$$NAME.*' EXIT; \
-	cat $(FILE) > .wasm_$$NAME.slap && sed "s/SLAP_NAME/$$NAME/g" shell.html > .wasm_$$NAME.html && \
-	emcc -std=gnu99 -Wall -Wextra -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -O3 -DSLAP_SDL -sUSE_SDL=2 -sEXIT_RUNTIME=1 \
+	@NAME=$(basename $(notdir $(FILE))); trap 'rm -f .wasm_$$NAME.*' EXIT; \
+	FILES=$$(python3 -c 'import os,re,sys; q = [os.path.relpath(sys.argv[1])]; [q.append(p) for f in q for m in re.findall(r"\"(\.\.?/[^\"\n]*)\" import", open(f).read()) for p in [os.path.relpath(os.path.join(os.path.dirname(f), m))] if p not in q]; print(*("--embed-file " + f + "@" + f for f in q))' $(FILE)) && \
+	sed "s/SLAP_NAME/$$NAME/g" shell.html > .wasm_$$NAME.html && \
+	emcc -std=gnu99 -Wall -Wextra -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -O3 -DSLAP_SDL -DPROGRAM_FILE='"$(FILE)"' -sUSE_SDL=2 -sEXIT_RUNTIME=1 \
 	    -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB -sSTACK_SIZE=4194304 -sGROWABLE_ARRAYBUFFERS=0 \
-	    --embed-file .wasm_$$NAME.slap@program.slap -o $$NAME.html slap.c -lm --shell-file .wasm_$$NAME.html && \
+	    $$FILES --embed-file fonts@fonts -o $$NAME.html slap.c -lm --shell-file .wasm_$$NAME.html && \
 	echo "wrote $$NAME.html $$NAME.js $$NAME.wasm"
 clean:
 	rm -rf slap slap-sdl slap-asan slap-asan.dSYM *.wasm *.js
@@ -47,6 +48,6 @@ UXN_FILES = examples/lib/http.slap examples/lib/png.slap examples/lib/uxn.slap t
 # A program that is empty prints nothing and exits 0, so a ROM passes only with a line of output.
 uxn-ref-%: slap $(UXN_FILES)
 	@mkdir -p tests/.uxn-refs; set -- $(subst -, ,$*); \
-	out=$$(sed "s/^320 =SCR-W  240 =SCR-H/$$2 =SCR-W  $$3 =SCR-H/" examples/lib/uxn.slap | \
-	cat examples/lib/http.slap examples/lib/png.slap - tests/uxn-refs.slap | ./slap $$1 $$4 $$5); code=$$?; echo "$$out"; [ $$code = 0 ] && [ -n "$$out" ]
+	sed "s/^320 =SCR-W  240 =SCR-H/$$2 =SCR-W  $$3 =SCR-H/" examples/lib/uxn.slap > tests/.uxn-refs/$$1.slap; \
+	out=$$(sed 's|^"../examples/lib/uxn.slap"|"./tests/.uxn-refs/'$$1'.slap"|; s|^"../|"./|' tests/uxn-refs.slap | ./slap $$1 $$4 $$5); code=$$?; echo "$$out"; [ $$code = 0 ] && [ -n "$$out" ]
 .PHONY: slap-wasm clean test test-slow status test-uxn-refs

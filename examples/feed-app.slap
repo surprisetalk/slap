@@ -1,8 +1,15 @@
 -- feed-app.slap: a feed reader. It fetches feeds over https, lists their items and remembers which ones were read.
---   cat examples/lib/{nodes,json,cbor,xml,rss,state,http,ui}.slap examples/feed-app.slap | ./slap-sdl state.cbor HOST PATH [HOST PATH ...]
+--   ./slap-sdl state.cbor HOST PATH [HOST PATH ...] < examples/feed-app.slap
 --   as in: state.cbor github.com /surprisetalk/slap/commits/main.atom
 -- j, k and the arrows move and scroll. Enter opens an item and marks it read, and escape goes back to the list. A feed that can't be
 -- read stops the app at the start, since it would look like an empty one.
+"./lib/json.slap" import
+"./lib/cbor.slap" import
+"./lib/xml.slap" import
+"./lib/rss.slap" import
+"./lib/state.slap" import
+"./lib/http.slap" import
+"./lib/ui.slap" import
 
 -- ===== items =====
 'entry [{'feed str 'title str 'id str 'summary str}] type

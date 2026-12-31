@@ -1,5 +1,7 @@
--- the self-test of cal-app.slap. It runs after the libraries, and cal-app.slap without its last paragraph
+-- the self-test of cal-app.slap
 -- the days that a file may hold, and those that it may not
+"./cal-app-words.slap" import
+
 (=d =m =y [{'y y 'm m 'd d 'text "x"}] list events-out events-in apply) =reads
 (=p p 0 get must p 1 get must p 2 get must) =three
 [[1900 0 1] [9999 11 31] [2024 1 29] [2026 1 28] [2026 0 31]] (three reads {'ok (0 get must .y 1899 gt) 'no (drop false)} case assert) each

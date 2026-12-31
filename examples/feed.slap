@@ -1,5 +1,9 @@
 -- feed.slap: prints a digest of a feed.
---   cat examples/lib/nodes.slap examples/lib/xml.slap examples/lib/rss.slap examples/feed.slap | ./slap [feed.xml]
+--   ./slap [feed.xml] < examples/feed.slap
+"./lib/nodes.slap" import
+"./lib/xml.slap" import
+"./lib/rss.slap" import
+
 args 0 get (drop "examples/feeds/sample.xml") else =SRC
 64 =SUMMARY-MAX  512 =TEXT-MAX
 

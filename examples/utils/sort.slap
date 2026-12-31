@@ -1,5 +1,7 @@
 -- sort.slap: print the lines of a file in byte order, like LC_ALL=C sort.
---   cat examples/lib/strings.slap examples/utils/sort.slap | ./slap FILE
+--   ./slap FILE < examples/utils/sort.slap
+"../lib/strings.slap" import
+
 1 "FILE" arg-count
 -- the first differing byte decides, and a text that ends there comes first
 [str str] [bool]

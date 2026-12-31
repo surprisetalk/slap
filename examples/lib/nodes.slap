@@ -1,4 +1,4 @@
--- nodes.slap: what json.slap, cbor.slap and xml.slap share. Load it before them.
+-- nodes.slap: what json.slap, cbor.slap and xml.slap share.
 -- A value is a list of nodes in reading order, itself first: {'is ... 'size int}. A node's size counts it and all that lies under
 -- it, so a part of a value is a slice, and the next part starts right after it. 'is tells a node's kind and what it holds.
 [{'size int 'a} list int] [{'size int 'a} list] (=i =v v i v i get must .size i add slice) effect =node-part

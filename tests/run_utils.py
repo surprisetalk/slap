@@ -51,7 +51,7 @@ ENV = dict(os.environ, LC_ALL="C")
 
 
 def slap(util, *argv):
-    src = harness.source(f"strings utils/{util}").encode()
+    src = harness.source(f"utils/{util}").encode()
     return subprocess.run([harness.BIN, *argv], input=src, capture_output=True, timeout=60)
 
 

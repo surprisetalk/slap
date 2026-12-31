@@ -1,6 +1,8 @@
 -- wiki.slap: a wiki server for HTTP/1.0, one connection at a time, on this machine only.
---   cat examples/lib/http.slap examples/wiki.slap | ./slap [port] [pages]      as in: 8080 examples/wiki-pages
+--   ./slap [port] [pages] < examples/wiki.slap      as in: 8080 examples/wiki-pages
 -- A page is a text file, NAME.txt. [PageName] in a page is a link to /PageName, and /edit/NAME edits a page or makes a new one.
+"./lib/http.slap" import
+
 args 0 get {'ok (parse-port (fail) else) 'no (drop 8080)} case =PORT
 args 1 get (drop "examples/wiki-pages") else =DIR
 12000 =REQUEST-MAX

@@ -1,0 +1,56 @@
+-- midi-app-words.slap: midi-app.slap without the line that opens its window, so that midi-app-run.slap can test the words.
+"./lib/json.slap" import
+"./lib/state.slap" import
+"./lib/midi.slap" import
+"./lib/ui.slap" import
+
+-- ===== channels and the WAV =====
+-- a line for each channel that has a cue. Its program is the first that it asks for, or 0, where a channel starts
+'shown [{'w int 'h int 'changed bool 'status byte stack}] type
+[cue list] [str list]
+(=cues pile (0 16 range (=c cues (=e e .channel c eq e .status 81 neq and) filter =own own len 0 gt (
+  own (.status 192 eq) filter 0 get {'ok (.a) 'no (drop 0)} case =program
+  own (=e e .status 144 eq e .b 0 gt and) filter len =notes
+  "ch " c int-str cat "  program " cat program int-str cat "  notes " cat notes int-str cat push) when) each) build) effect =channel-lines
+-- song.mid becomes song.wav, and any other name gets .wav after it
+[str] [str] (=path path ".mid" ends-with path ".MID" ends-with or (path path len 4 sub take) (path) if ".wav" cat) effect =wav-path
+-- 44.1 kHz 16-bit stereo, as render-midi gives it, in a WAV file
+[str] [str]
+(=pcm pcm len =size (=k =n 0 k range (8 mul n swap shr 255 band itob push) each) =add-little
+ pile ("RIFF" append size 36 add 4 add-little "WAVEfmt " append 16 4 add-little 1 2 add-little 2 2 add-little 44100 4 add-little
+  176400 4 add-little 4 2 add-little 16 2 add-little "data" append size 4 add-little pcm append) build) effect =wav-bytes
+[int] [str] (1000 div =s s 60 div int-str ":" cat s 60 mod 10 lt ("0") ("") if cat s 60 mod int-str cat) effect =clock  -- ms as m:ss
+-- writes the WAV of a MIDI file, and says what came of it
+[str str] [str]
+(=font =path (path ": " cat swap cat) =about
+ font "" eq ("midi: no font named. Run once with STATE.cbor FILE.mid FONT.sf2; the font is then kept") (path read {'no () 'ok (midi-decode {'no (about) 'ok (=music
+  music pile (16 (drop font push) for) build render-midi {'no (about) 'ok (=pcm path wav-path =to
+   to pcm wav-bytes write {'no () 'ok (drop to " | " cat pcm len 1000 mul 176400 div clock cat)} case)} case)} case)} case) if) effect =bounce
+
+-- ===== the state file =====
+-- {"mid": path, "font": path}: the file opened last, and the font. NOTE: The font comes from the command line. Alternative: a key that
+-- types its path in the window. It needs a text field with keys of its own, and the shell already completes a path.
+(=s [{'key "mid" 'value s .mid je-str} {'key "font" 'value s .font je-str}] list je-obj) =state-out
+((=v v "mid" jd-str jd-field apply (=mid v "font" jd-str jd-field apply (=font {'mid mid 'font font} ok) then) then)) =state-in
+
+args len 1 lt args len 3 gt or ("midi: usage: STATE.cbor [FILE.mid [FONT.sf2]]" fail) when
+args 0 get must =STATE
+"midi" STATE {'mid "" 'font ""} state-in load-state =STATE0
+args 1 get (drop STATE0 .mid) else =MID
+args 2 get (drop STATE0 .font) else =SF2
+MID "" eq ("midi: no file named, and " STATE cat " names none opened before. Usage: STATE.cbor [FILE.mid [FONT.sf2]]" cat fail) when
+"midi" STATE {'mid MID 'font SF2} state-out save-state
+-- a file that can't be read says so where its channels would be
+MID read {'ok (midi-decode {'ok (.events channel-lines "b writes a WAV") 'no (=why [] list MID ": " cat why cat)} case) 'no (=why [] list why)} case =STATUS =LINES
+
+-- ===== the window =====
+[shown str] [shown] (=text (empty text append) 'status edit true 'changed set) effect =tell
+[shown] [shown]
+(false 'changed set 'w of =w 'h of =h (count 0 swap copy-out) 'status ask =status
+ w h text-scale =scale 18 scale mul =line w line sub =end 0 clear
+ line pile (MID push LINES append) build (=text =y text line y scale add 3 scale end draw-text y line add) each drop
+ status line h line 2 mul sub 2 scale end draw-text) effect =draw
+
+({'resize (=size size .w 'w set size .h 'h set true 'changed set)
+ 'keydown (98 eq (MID SF2 bounce tell) when)
+ 'tick (drop 'changed of (draw) when) '_ ()} case) =react

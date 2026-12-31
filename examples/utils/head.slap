@@ -1,5 +1,7 @@
 -- head.slap: print the first 10 lines of a file.
---   cat examples/lib/strings.slap examples/utils/head.slap | ./slap FILE
+--   ./slap FILE < examples/utils/head.slap
+"../lib/strings.slap" import
+
 1 "FILE" arg-count
 0 arg-bytes =text
 0 0 ((dup) dip swap 10 lt (dup text len lt) (false) if) (=i text i get must btoi 10 eq (inc) when i inc) while =end drop

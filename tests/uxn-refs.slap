@@ -1,8 +1,11 @@
 -- uxn-refs.slap: runs a ROM on uxn.slap and compares its screen with mkeeter/raven's picture of it, pixel for pixel.
 --   make test-uxn-refs        gives it each ROM, with uxn.slap's canvas set to that ROM's size. The arguments are the ROM's name, how
 --                             many pixels may differ, and `still` or `moves`: whether more frames change the picture
--- It needs http.slap, png.slap and uxn.slap. uxn.slap passed every assertion of its own while Screen had three faults, and this found
--- each one. The ROMs and the pictures come from GitHub once, and then stay in tests/.uxn-refs/, so make test leaves it out.
+-- uxn.slap passed every assertion of its own while Screen had three faults, and this found each one. The ROMs and the pictures come from GitHub once, and then stay in tests/.uxn-refs/, so make test leaves it out.
+"../examples/lib/http.slap" import
+"../examples/lib/png.slap" import
+"../examples/lib/uxn.slap" import
+
 args len 'given let
 given 3 eq () ("uxn-refs: expected a name, a number of pixels and still or moves as arguments, got " given int-str cat " of them. Run make test-uxn-refs" cat fail) if
 args 0 get must 'name let ('why let "uxn-refs: " name cat ": " cat why cat fail) 'stop-with let

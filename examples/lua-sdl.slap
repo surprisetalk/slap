@@ -1,6 +1,8 @@
 -- lua-sdl.slap: a window for the pico8 carts of lua.slap. The arrows, z and x are the buttons. A cart runs a frame each tick, or each
 -- second one when it has no _update60, since pico8 then runs at 30 frames a second.
---   cat examples/lib/lua.slap examples/lua-sdl.slap | ./slap-sdl cart.p8
+--   ./slap-sdl cart.p8 < examples/lua-sdl.slap
+"./lib/lua.slap" import
+
 'shell [{'w int 'h int 'm mach}] type
 IS-CART FRAMES 0 eq and () ("lua-sdl: give a .p8 cart and no frame count" fail) if
 

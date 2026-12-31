@@ -1,4 +1,4 @@
--- xml.slap: reads XML, takes it apart with decoders in Elm's way, and writes it. It needs nodes.slap.
+-- xml.slap: reads XML, takes it apart with decoders in Elm's way, and writes it.
 --   xml-parse [str] [{'ok xml 'no str}]         the root element. A reason says at which byte
 --   xml-render [xml] [str]                      and xe-elem and xe-text make values to write
 --   xml-unescape [str] [{'ok str 'no str}]      each entity as its character, and the rest as it is
@@ -6,6 +6,8 @@
 -- An element's attributes lie under it first, then its children. The reader is no validator: it refuses non-ASCII names and a
 -- DOCTYPE with declarations inside, keeps CR LF as it is, and reads some text that XML forbids (`<` in an attribute, `--` in a
 -- comment, control bytes).
+"./nodes.slap" import
+
 'xml-node [{'is {'elem str 'attr {'name str 'value str} 'text str} either 'size int}] type
 'xml [xml-node list] type
 'xml-reader [{'src str 'pos int 'nodes xml-node pile 'keys node-key pile 'why str}] type

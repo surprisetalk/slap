@@ -1,6 +1,9 @@
 -- plasma.slap: renders a plasma and writes it as a 24-bit TGA.
---   cat examples/lib/strings.slap examples/lib/formats.slap examples/plasma.slap | ./slap [OUT.tga] [SIZE]      as in: plasma.tga 64
+--   ./slap [OUT.tga] [SIZE] < examples/plasma.slap      as in: plasma.tga 64
 -- A TGA holds blue, green and red in that order, and its first row is the bottom one.
+"./lib/strings.slap" import
+"./lib/formats.slap" import
+
 args 0 get (drop "plasma.tga") else =OUT
 args 1 get {'ok (=text text to-int (drop "plasma: expected a whole number as the size, got " text cat fail) else) 'no (drop 64)} case =N
 N 1 lt ("plasma: size must be at least 1" fail) when

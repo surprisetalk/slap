@@ -1,6 +1,6 @@
 """Shared helpers for the tests/run_*.py integration test runners."""
 
-import os, resource, socket, struct, subprocess, sys, time
+import os, re, resource, socket, struct, subprocess, sys, time
 
 BIN = "./slap"
 
@@ -8,14 +8,6 @@ BIN = "./slap"
 def die(prefix, msg):
     print(f"{prefix}: {msg}", file=sys.stderr)
     sys.exit(1)
-
-
-def cat(*paths):
-    out = ""
-    for p in paths:
-        with open(p) as f:
-            out += f.read()
-    return out
 
 
 def make_check(prefix, tail=lambda: ""):
@@ -245,6 +237,23 @@ def home(name):
     return next(p for d in ("examples/lib", "examples", "tests") if os.path.exists(p := f"{d}/{name}.slap"))
 
 
-def source(names):
-    """A program: its files in order, by their bare names."""
-    return cat(*(home(n) for n in names.split()))
+def flat(text, where, seen):
+    """A program with each file that it imports written out in place, so that a test can change a line of any of them and run it
+    from any directory. No two of these files use one name. seen holds the files that are in it already."""
+
+    def whole(m):
+        path = os.path.normpath(os.path.join(where, m[1]))
+        if path in seen:
+            return ""
+        seen.add(path)
+        with open(path) as f:
+            return flat(f.read(), os.path.dirname(path), seen)
+
+    return re.sub(r'"(\.\.?/[^"\n]*)" import', whole, text)
+
+
+def source(name):
+    """A program with its imports written out, by its bare name."""
+    path = home(name)
+    with open(path) as f:
+        return flat(f.read(), os.path.dirname(path), {path})

@@ -456,6 +456,7 @@ These take a list, so they work on a text too. The first three of them share it,
 | `tag` | `x 'kind tag` or `x #kind` |
 | `effect` | `[takes] [gives] (body) effect`, or `'name [takes] [gives] effect` before two words that call each other |
 | `type` | `'name [T] type` |
+| `import` | `"./file.slap" import` |
 | `slots` | `4 slots` takes a written number |
 
 ### text and bytes
@@ -526,20 +527,27 @@ A TLS socket checks the server's certificate against the system's store. A path 
 
 ## programs
 
-There is no import. A program is what you pipe into `slap`, so files compose with `cat`, each after the ones it uses. An unknown word that a file of `examples/lib` defines names that file.
+A program is one file, and it imports the others:
 
-```bash
-cat examples/lib/{strings,nodes,json}.slap examples/todo.slap | ./slap todo.json add buy milk
+```slap
+"./examples/lib/json.slap" import
+"[1, 2, 3]" jd-int jd-list jd-run must sum print     --> 6
 ```
 
-The first lines of each file say what it does, how to run it and which files it needs before it. A file that ends in `-run.slap` runs its library or its app without a window and tests it.
+A path starts with `./` or `../`, from the directory of the file that says it, or from the working directory in a pipe and in the shell. `import` brings in each name that the file defines outside of all brackets, but not what that file imports itself. A name that is here already is an error, and so are two files that import each other. A file runs once, however many import it, and it leaves nothing on the stack.
+
+```bash
+./slap todo.json add buy milk < examples/todo.slap
+```
+
+The first lines of each file say what it does and how to run it. A file that ends in `-run.slap` runs its library or its app without a window and tests it. The words of an app that has one are in a `-words.slap`, since importing the app itself would open its window.
 
 ### libraries, in `examples/lib/`
 
 | File | |
 |---|---|
 | `http.slap` | reads requests and responses, `https-get`, and what a small server shares |
-| `nodes.slap` | the values that JSON, CBOR and XML share. Each of them needs it |
+| `nodes.slap` | the values that JSON, CBOR and XML share |
 | `json.slap` `cbor.slap` `xml.slap` | readers, decoders in Elm's way, and writers |
 | `rss.slap` | RSS and Atom feeds |
 | `flac.slap` `mp3.slap` `wav.slap` | decoders to 16-bit stereo, a chunk at a time |
@@ -552,13 +560,16 @@ The first lines of each file say what it does, how to run it and which files it 
 | `uxn.slap` `lua.slap` | the two machines below |
 
 ```bash
-f="examples/lib/nodes.slap examples/lib/json.slap"
-echo '"{\"a\": [1, 2, 3]}" "a" jd-int (1 add) d-map jd-list jd-field jd-run print' | cat $f - | ./slap     # [2 3 4] 'ok
+./slap <<'END'                                       # [2 3 4] 'ok
+"./examples/lib/nodes.slap" import
+"./examples/lib/json.slap" import
+"{\"a\": [1, 2, 3]}" "a" jd-int (1 add) d-map jd-list jd-field jd-run print
+END
 ```
 
 ### with a window
 
-`gradient`, `ant`, `life`, `dots`, `snake`, `fish`, `flock`, `maze`, `raycast`, `chip8` and `zoom` run alone: `./slap-sdl < examples/snake.slap`. `fonts`, `scratch` and `clock-app` need `ui.slap` before them. These keep a file:
+`gradient`, `ant`, `life`, `dots`, `snake`, `fish`, `flock`, `maze`, `raycast`, `chip8`, `zoom`, `fonts`, `scratch` and `clock-app` take no file: `./slap-sdl < examples/snake.slap`. These keep one:
 
 | File | |
 |---|---|
@@ -569,7 +580,7 @@ echo '"{\"a\": [1, 2, 3]}" "a" jd-int (1 add) d-map jd-list jd-field jd-run prin
 | `midi-app.slap` | plays a MIDI file through a SoundFont into a WAV |
 
 ```bash
-cat examples/lib/{nodes,json,cbor,state,ui}.slap examples/book-app.slap | ./slap-sdl state.cbor book.txt
+./slap-sdl state.cbor book.txt < examples/book-app.slap
 ```
 
 ### in a terminal
@@ -587,8 +598,8 @@ cat examples/lib/{nodes,json,cbor,state,ui}.slap examples/book-app.slap | ./slap
 
 ```bash
 ./slap 4321 kv.snap < examples/kv-server.slap
-cat examples/lib/http.slap examples/wiki.slap | ./slap 8080 examples/wiki-pages     # http://localhost:8080
-cat examples/lib/http.slap examples/fetch.slap | ./slap example.com 443 / -s
+./slap 8080 examples/wiki-pages < examples/wiki.slap     # http://localhost:8080
+./slap example.com 443 / -s < examples/fetch.slap
 ```
 
 ### two machines
@@ -596,10 +607,10 @@ cat examples/lib/http.slap examples/fetch.slap | ./slap example.com 443 / -s
 `uxn.slap` runs [uxn](https://100r.co/site/uxn.html) ROMs. `lua.slap` runs Lua in pico8's dialect, pico8 carts, and tic80 carts that are Lua text.
 
 ```bash
-cat examples/lib/uxn.slap examples/uxn-sdl.slap | ./slap-sdl game.rom
-cat examples/lib/uxn.slap examples/uxn-run.slap | ./slap game.rom 60        # the screen after 60 frames, as text
-cat examples/lib/lua.slap examples/lua-sdl.slap | ./slap-sdl cart.p8
-cat examples/lib/lua.slap examples/lua-run.slap | ./slap cart.p8 60
+./slap-sdl game.rom < examples/uxn-sdl.slap
+./slap game.rom 60 < examples/uxn-run.slap        # the screen after 60 frames, as text
+./slap-sdl cart.p8 < examples/lua-sdl.slap
+./slap cart.p8 60 < examples/lua-run.slap
 ```
 
 Both are checked against other implementations, pixel for pixel. `make test-uxn-refs` compares uxn with [raven](https://github.com/mkeeter/raven)'s reference renders, checks that still ROMs stay still and moving ones move, and says how fast a busy one runs. The carts of `tests/pico8` and `tests/tic80` have renders from [zepto8](https://github.com/samhocevar/zepto8) and tic80 itself.
@@ -611,7 +622,7 @@ It needs a C compiler that knows gcc's labels as values, such as clang or gcc, a
 ```bash
 make slap
 make slap-sdl
-make slap-wasm FILE="examples/lib/ui.slap examples/scratch.slap"
+make slap-wasm FILE=examples/scratch.slap
 make clean
 ```
 
@@ -708,7 +719,9 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - `NOTE:` A JSON value is a list of nodes in reading order, each with the number of nodes that it spans, so a part of a document is a slice, and a decoder copies nothing. Alternative: a type that contains itself behind `list`. A part is then as cheap, but the reader needs an open pile for each level of nesting.
 - A decoder that takes decoders is a word that takes bodies and gives one, so nothing is made at run time.
 - `NOTE:` A pixel is a byte, so an image is a `str`. Alternative: an int each. It takes eight times the memory, and saves a `btoi` where a program adds pixels up.
-- `NOTE:` A program can hold all three audio decoders and `http.slap`: where two libraries used one name, it starts with the library's own, as `flac-byte` does. Alternative: a prefix on each name. It costs every line of a library, for clashes that a test finds.
+- `NOTE:` An import brings all names of a file in as they are. Alternative: names that carry their file, as in `json.parse`. It costs every line that uses a library, and `.x` is a field here. So where two libraries used one name, it starts with the library's own, as `flac-byte` does, and a test imports them all at once.
+- `NOTE:` A file sees only what it imports itself. Alternative: also what its imports import. A library could then not change what it uses without breaking the programs above it.
+- `NOTE:` An import is relative to its own file, never a search path. Alternative: a list of directories. The same program then means something else on another machine.
 - `NOTE:` A meta event of a MIDI file may have any type up to 255, as real files do. Alternative: refuse a type past 127, as the standard says. A file that any player opens would then not open.
 - An opcode is a number from a ROM, and `case` takes tags. So a list of 32 tags turns the number into one, `OPS op get must {'add (...) 'sub (...)} case`, and the 32 bodies become a jump table.
 

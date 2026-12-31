@@ -1,4 +1,6 @@
 -- the self-test of ui.slap
+"./lib/ui.slap" import
+
 FONT .raw len 256 256 32 mul add expect                                       -- the widths, and 4 tiles for each byte
 "" text-width 0 expect
 "ab" text-width FONT 97 itob char-width FONT 98 itob char-width add expect

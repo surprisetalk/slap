@@ -1,5 +1,8 @@
 -- json-run.slap: tests json.slap. With a file, prints its value as JSON again, or the reason that it is none.
---   cat examples/lib/nodes.slap examples/lib/json.slap examples/json-run.slap | ./slap [FILE]
+--   ./slap [FILE] < examples/json-run.slap
+"./lib/nodes.slap" import
+"./lib/json.slap" import
+
 ({'ok (drop "") 'no ()} case) =why
 ((itob) map) =bytes
 [int str] [str] (=text =n pile (n (drop text append) for) build) effect =times

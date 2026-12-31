@@ -44,7 +44,7 @@ def defined(src):
 def docs():
     readme, src = open("readme.md").read(), open("slap.c").read()
     prose = re.sub(r"```.*?```", "", readme, flags=re.S)
-    lines = re.findall(r'^ *"(.*)"', src[src.index("PRELUDE =") : src.index(";\nstatic void add_text")], re.M)
+    lines = re.findall(r'^ *"(.*)"', src[src.index("PRELUDE =") : src.index(";\nstatic void loops")], re.M)
     prims = re.search(r"prim_names\[\] = \{(.*?)\};", src, re.S)[1]
     words = defined("\n".join(lines).replace(r"\n", "").replace(r"\"", '"')) | set(re.findall(r'"([^"]*)"', prims)) - {""}
     missing = sorted(words - {"must-got"} - set(w for c in re.findall(r"`([^`\n]+)`", prose) for w in c.split()))
@@ -305,8 +305,8 @@ def slow_clients():
     http = b"GET / HTTP/1.0\r\n\r\n"
     servers = [
         ("kv-server", "kv-server", os.path.join(SCRATCH, "slow.snap"), b"PING\n", "PONG\n"),
-        ("serve", "http serve", ".", http, "HTTP/1.0 200"),
-        ("wiki", "http wiki", pages, http, "HTTP/1.0 404"),
+        ("serve", "serve", ".", http, "HTTP/1.0 200"),
+        ("wiki", "wiki", pages, http, "HTTP/1.0 404"),
     ]
 
     def one(server):
@@ -422,7 +422,7 @@ def audio_in_time():
         ' f int-str " " cat a int-str cat " " cat p ("1") ("0") if cat " " cat queued int-str cat " " cat d ("1") ("0") if cat print'
         " f 2 gt p not and (\"probe-done\" fail) when f 2 eq (13 'keydown tag) (f 'tick tag) if) '_ (ev)} case) 'probe let\n"
     )
-    src = harness.source("nodes json cbor state ui wav flac mp3 audio-app")
+    src = harness.source("audio-app")
     for part, other in (("'session [player] [player] effect", probe + "'session [player] [player] effect"), ("event {'ok (file react", "event {'ok (probe file react")):
         assert src.count(part) == 1, part
         src = src.replace(part, other)
@@ -465,7 +465,7 @@ def push():
     if not (shutil.which("emcc") and shutil.which("node")):
         grade(wasm, 0.0, "expected emcc and node on PATH, and one is not there. Fix: brew install emscripten node")
     else:
-        made = subprocess.run(["make", "slap-wasm", "FILE=examples/lib/nodes.slap examples/lib/json.slap examples/json-run.slap"], capture_output=True, text=True, timeout=300)
+        made = subprocess.run(["make", "slap-wasm", "FILE=examples/json-run.slap"], capture_output=True, text=True, timeout=300)
         r = subprocess.run(["node", "json-run.js"], capture_output=True, text=True, timeout=60)
         for kind in ("html", "js", "wasm"):
             if os.path.exists(f"json-run.{kind}"):
@@ -475,7 +475,7 @@ def push():
     with open(feed, "w") as f:
         f.write(harness.big_feed(4100))
     assert os.path.getsize(feed) >= 600_000, os.path.getsize(feed)
-    budget("A 600 KB feed renders in under a quarter second of CPU.", 0.25, ["./slap", feed], harness.source("nodes xml rss feed"), lambda out: out.rstrip().endswith(b"4100 items"))
+    budget("A 600 KB feed renders in under a quarter second of CPU.", 0.25, ["./slap", feed], harness.source("feed"), lambda out: out.rstrip().endswith(b"4100 items"))
     # Five minutes of 44.1 kHz 24-bit stereo, the widest WAV under ~/Music.
     wav = os.path.join(SCRATCH, "5min.wav")
     n = 44100 * 300 * 6
@@ -488,14 +488,14 @@ def push():
     # speakers on a loaded machine: a quarter of real time.
     for fmt in ("flac", "mp3"):
         path = f"tests/audio/chord/5s.{fmt}"
-        budget(f"{fmt}-decode decodes 5 s of stereo in under 1.25 s of CPU.", 1.25, ["./slap", path], harness.source(f"{fmt} {fmt}-run"), lambda out: (len(out), hashlib.sha256(out).hexdigest()) == harness.PCM[path])
+        budget(f"{fmt}-decode decodes 5 s of stereo in under 1.25 s of CPU.", 1.25, ["./slap", path], harness.source(f"{fmt}-run"), lambda out: (len(out), hashlib.sha256(out).hexdigest()) == harness.PCM[path])
     rng = random.Random(1)
     vocab = ["apple", "Apple", "banana", "cherry", "ö", "日本", "zeta", "alpha", "beta", "gamma", "delta"]
     text = "".join(" ".join(rng.choice(vocab) for _ in range(rng.randrange(1, 6))) + "\n" for _ in range(20000)).encode()
     lines = os.path.join(SCRATCH, "lines.txt")
     with open(lines, "wb") as f:
         f.write(text)
-    budget("sort.slap sorts 20,000 lines in under a quarter second of CPU.", 0.25, ["./slap", lines], harness.source("strings utils/sort"), lambda out: out == b"".join(sorted(text.splitlines(keepends=True))))
+    budget("sort.slap sorts 20,000 lines in under a quarter second of CPU.", 0.25, ["./slap", lines], harness.source("utils/sort"), lambda out: out == b"".join(sorted(text.splitlines(keepends=True))))
     sdl = HAS_SDL and subprocess.run(["make", "-s", "slap-sdl"], capture_output=True).returncode == 0
     ok, detail = audio_in_time() if sdl else (False, "no SDL2 on this machine")
     grade("The audio app plays two tracks with no gap inside either.", float(ok), detail)
@@ -509,7 +509,7 @@ def push():
     # The feed app end to end: it fetches a real https feed, the driver presses j and enter, and the item's id is in its state file.
     state = os.path.join(SCRATCH, "feed-state.cbor")
     part, keys = "(react) events", "('ev let ev {'tick ('f let {(f 3 eq) (106 'keydown tag) (f 4 eq) (13 'keydown tag) (f 6 eq) (\"test-done\" fail) (ev)} if) '_ (ev)} case react) events"
-    src = harness.source("nodes json cbor xml rss state http ui feed-app")
+    src = harness.source("feed-app")
     assert src.count(part) == 1
     try:
         r = subprocess.run(["./slap", "--headless", state, "github.com", "/surprisetalk/slap/commits/main.atom"], input=src.replace(part, keys), capture_output=True, text=True, timeout=60)

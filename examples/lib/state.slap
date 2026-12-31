@@ -1,6 +1,8 @@
--- state.slap: the file in which an app keeps its state, as CBOR. It needs nodes.slap, json.slap and cbor.slap before it.
+-- state.slap: the file in which an app keeps its state, as CBOR.
 -- what the file holds, or the value given when there is no file. An app that can't read its file
 -- stops, since the next save would write over it. The first text is the app's name, which leads each message
+"./cbor.slap" import
+
 [str str 'a ([{'is {'arr {} 'bool bool 'bytes str 'float float 'int int 'key str 'null {} 'obj {} 'str str} either 'size int} list] [{'no str list 'ok 'a} either])] ['a]
 (=decoder =start =path =app path read {
  'ok (decoder cbor-run (=why app ": " cat path cat ": " cat why cat ". Fix or delete it." cat fail) else)

@@ -9,7 +9,7 @@ import os, random, socket, ssl, subprocess, sys, tempfile, threading, time
 sys.path.insert(0, os.path.dirname(__file__))
 import harness
 
-SERVE_SRC, FETCH_SRC = harness.source("http serve"), harness.source("http fetch")
+SERVE_SRC, FETCH_SRC = harness.source("serve"), harness.source("fetch")
 
 port = random.randint(20000, 40000)
 

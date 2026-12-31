@@ -1,4 +1,6 @@
 -- the self-test of midi.slap and render-midi. It runs from the repo root, after midi.slap
+"./lib/midi.slap" import
+
 [int list] [str] ((itob) map) effect =bytes
 'chunk [str str] [str] effect
 (=body =name pile (name append body len be32 body append) build) =chunk

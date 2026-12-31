@@ -1,5 +1,7 @@
 -- formats-run.slap: tests formats.slap.
---   cat examples/lib/formats.slap examples/formats-run.slap | ./slap
+--   ./slap < examples/formats-run.slap
+"./lib/formats.slap" import
+
 ((itob) map) =bytes
 ({'ok (drop "") 'no ()} case) =why
 [60 66 129 129 129 129 66 60] bytes =ring

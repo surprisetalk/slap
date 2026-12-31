@@ -1,5 +1,7 @@
 -- scratch.slap: a note pad that fills the window. Each change to the text is saved in the file.
---   cat examples/lib/ui.slap examples/scratch.slap | ./slap-sdl [file.txt]
+--   ./slap-sdl [file.txt] < examples/scratch.slap
+"./lib/ui.slap" import
+
 'state [{'w int 'h int 'before byte stack 'after byte stack}] type
 "geneva12.uf2" load-font =BODY 18 =LINE             -- the text's font, 16 pixels high, and a line's height
 20 =BAR 26 =TOP 16 =SIDE                        -- the title bar's height, the first line's place, and the margins

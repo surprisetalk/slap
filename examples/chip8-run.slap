@@ -1,5 +1,7 @@
--- the self-test of chip8.slap: what each opcode does. It runs after chip8.slap without its last paragraph
+-- the self-test of chip8.slap: what each opcode does
 -- a machine that is prepared, runs a code so many steps, and must then answer 1
+"./chip8-words.slap" import
+
 [([machine] [machine]) str int ([machine] [machine bool])] []
 (=answer =steps =code =prepare blank (prepare apply code 512 load-at steps (drop cycle) for answer apply assert) build drop) effect =check
 (list (itob) map) =code

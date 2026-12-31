@@ -8,13 +8,13 @@ Guidance for working in this repo. The language is documented in readme.md, and 
 make slap                        # the terminal build (gnu99, -O3, OpenSSL)
 make slap-sdl                    # with SDL2
 make slap-asan                   # the test build: ASan, UBSan and POISON, and a warning is an error
-make slap-wasm FILE="lib.slap prog.slap"
+make slap-wasm FILE=prog.slap
 ./slap [--check] [--headless] [--profile] [--show] [args...] < file.slap
 ```
 
 - A plain run checks the types first, so `--check` before a run is redundant.
 - `./slap` refuses a program with a window's words before anything runs. `--check` and `--headless` take them.
-- There is no import: `cat` the files, each after the ones it uses. The first lines of each file in `examples/` name what it needs.
+- `"./lib/json.slap" import` is relative to the file that says it, and to the working directory in a pipe. A file sees only what it imports itself.
 
 ## Tests
 

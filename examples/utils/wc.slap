@@ -1,5 +1,7 @@
 -- wc.slap: count the lines, words and bytes of a file.
---   cat examples/lib/strings.slap examples/utils/wc.slap | ./slap FILE
+--   ./slap FILE < examples/utils/wc.slap
+"../lib/strings.slap" import
+
 1 "FILE" arg-count
 0 arg-bytes =text
 (=c c 32 eq c 9 ge c 13 le and or) =space?

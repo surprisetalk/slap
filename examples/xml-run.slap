@@ -1,5 +1,8 @@
 -- xml-run.slap: tests xml.slap. With a file, prints its root element as XML again, or the reason that there is none.
---   cat examples/lib/nodes.slap examples/lib/xml.slap examples/xml-run.slap | ./slap [FILE]
+--   ./slap [FILE] < examples/xml-run.slap
+"./lib/nodes.slap" import
+"./lib/xml.slap" import
+
 ({'ok (drop "") 'no ()} case) =why
 ((itob) map) =bytes
 [int str] [str] (=text =n pile (n (drop text append) for) build) effect =times

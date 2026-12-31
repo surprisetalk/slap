@@ -1,5 +1,8 @@
--- the self-test of midi-app.slap. It runs after the libraries, and midi-app.slap without its last paragraph. Its arguments are a state
+-- the self-test of midi-app.slap. Its arguments are a state
 -- file, a MIDI file with one note and the pizzicato font
+"./lib/midi.slap" import
+"./midi-app-words.slap" import
+
 "a.mid" wav-path "a.wav" expect  "a.MID" wav-path "a.wav" expect  "d/x.y.mid" wav-path "d/x.y.wav" expect  "a.midi" wav-path "a.midi.wav" expect  "mid" wav-path "mid.wav" expect
 0 clock "0:00" expect  61999 clock "1:01" expect  600000 clock "10:00" expect
 (=tick =channel =status =b =a {'tick tick 'status status 'channel channel 'a a 'b b}) =cue-of

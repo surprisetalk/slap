@@ -11,7 +11,7 @@ import harness
 
 check, count = harness.make_check("todo")
 
-SRC = harness.source("strings nodes json todo")
+SRC = harness.source("todo")
 
 
 def run(*argv):

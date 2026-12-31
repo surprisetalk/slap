@@ -1,8 +1,9 @@
 -- uxn-sdl.slap: a window for the machine of uxn.slap. Arrows, z and x (A and B), left shift (select) and enter (start)
 -- are the controller's buttons.
---   cat examples/lib/uxn.slap examples/uxn-sdl.slap | ./slap-sdl [game.rom]
+--   ./slap-sdl [game.rom] < examples/uxn-sdl.slap
 -- The shell is one record: 'm is the machine, 'w and 'h the window's size, 'btn, 'x, 'y and 'ms the buttons and the
 -- mouse now. 'queue holds the events that came, and 'head says which one is next.
+"./lib/uxn.slap" import
 
 'shell [{'w int 'h int 'm mach 'head int 'queue {'btn int 'key int 'x int 'y int 'ms int 'port int 'move bool} stack 'btn int 'x int 'y int 'ms int}] type
 [shell] [shell bool] (((dup) 'run edit) 'm edit swap not) effect =idle  -- no vector is unfinished

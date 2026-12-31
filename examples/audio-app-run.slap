@@ -1,4 +1,8 @@
--- the self-test of audio-app.slap. It runs after the libraries, and audio-app.slap without its last paragraph
+-- the self-test of audio-app.slap
+"./audio-app-words.slap" import
+"./lib/flac.slap" import
+"./lib/mp3.slap" import
+
 "a" "b" str-lt assert  "b" "a" str-lt not assert  "a" "ab" str-lt assert  "ab" "a" str-lt not assert  "ab" "ab" str-lt not assert  "" "a" str-lt assert  "a" "" str-lt not assert
 ["b.mp3" "notes.txt" "A.FLAC" "a.wav" "mp3" "c.Mp3" "cover.jpg"] list audio-tracks ["A.FLAC" "a.wav" "b.mp3" "c.Mp3"] list expect
 "x.tar.gz" track-ext "gz" expect  "README" track-ext "" expect  "a@Z[z.@AZ[" track-ext "@az[" expect

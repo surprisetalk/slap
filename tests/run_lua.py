@@ -11,7 +11,7 @@ import harness
 check, count = harness.make_check("lua")
 tmp = tempfile.mkdtemp(prefix="slap-lua-")
 atexit.register(shutil.rmtree, tmp)
-SRC = harness.source("lua lua-run").encode()
+SRC = harness.source("lua-run").encode()
 # Every interpreter starts at once, since each spends most of its time checking
 # lua.slap, and the checks read the results in order.
 POOL = concurrent.futures.ThreadPoolExecutor(os.cpu_count())

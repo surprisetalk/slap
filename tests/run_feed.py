@@ -20,7 +20,7 @@ def run(*argv):
     )
 
 
-SRC = harness.source("nodes xml rss feed")
+SRC = harness.source("feed")
 
 
 # ---- RSS 2.0 fixture ----

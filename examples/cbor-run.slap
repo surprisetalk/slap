@@ -1,5 +1,9 @@
 -- cbor-run.slap: tests cbor.slap. The rows are from RFC 8949's Appendix A.
---   cat examples/lib/nodes.slap examples/lib/json.slap examples/lib/cbor.slap examples/cbor-run.slap | ./slap
+--   ./slap < examples/cbor-run.slap
+"./lib/nodes.slap" import
+"./lib/json.slap" import
+"./lib/cbor.slap" import
+
 ({'ok (drop "") 'no ()} case) =why
 ((itob) map) =bytes
 [int str] [str] (=text =n pile (n (drop text append) for) build) effect =times

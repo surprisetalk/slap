@@ -1,10 +1,12 @@
--- rss.slap: reads a feed, RSS 2.0, RSS 1.0 (<rdf:RDF>) or Atom, as one kind of record, and writes one. It needs
--- nodes.slap and xml.slap.
+-- rss.slap: reads a feed, RSS 2.0, RSS 1.0 (<rdf:RDF>) or Atom, as one kind of record, and writes one.
 --   rss-parse [str] [{'ok feed 'no str}]
 --   rss-render [feed] [{'ok str 'no str}]
 -- A field that the feed leaves out or leaves empty is 'no. Titles, 'description and 'summary hold markup, what lies inside the
 -- element, so AT&amp;T stays AT&amp;T, and xml-unescape makes it a text. 'link, 'published and 'id hold text.
 -- An RSS channel needs <title> and <link>, and an Atom feed needs <title>.
+"./nodes.slap" import
+"./xml.slap" import
+
 'rss-item [{'title {'ok str 'no {}} either 'link {'ok str 'no {}} either 'summary {'ok str 'no {}} either 'published {'ok str 'no {}} either 'id {'ok str 'no {}} either}] type
 'feed [{'kind {'rss {} 'atom {}} either 'title str 'link {'ok str 'no {}} either 'description {'ok str 'no {}} either 'items rss-item list}] type
 

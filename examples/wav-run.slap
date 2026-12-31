@@ -1,4 +1,6 @@
 -- wav-run.slap: writes the audio of a WAV file to stdout. Without a file it tests wav.slap.
+"./lib/wav.slap" import
+
 (wav-decode {'ok (drop "") 'no ()} case) =why
 (wav-decode must .pcm) =pcm-of
 ((itob) map) =bytes  (=f pile (f apply) build) =made

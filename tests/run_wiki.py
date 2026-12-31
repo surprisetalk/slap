@@ -17,7 +17,7 @@ def fetch(url, data=None, timeout=5):
 
 
 def main():
-    src = harness.source("http wiki")
+    src = harness.source("wiki")
 
     with tempfile.TemporaryDirectory() as pages:
         with open(os.path.join(pages, "Home.txt"), "w") as f:

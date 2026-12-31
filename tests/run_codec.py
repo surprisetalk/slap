@@ -12,8 +12,8 @@ import harness
 FONT = "fonts/atari8.uf1"
 check, count = harness.make_check("codec")
 
-BANNER_SRC = harness.source("strings formats banner")
-PLASMA_SRC = harness.source("strings formats plasma")
+BANNER_SRC = harness.source("banner")
+PLASMA_SRC = harness.source("plasma")
 
 
 def run(src, *argv):
