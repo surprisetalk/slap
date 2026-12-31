@@ -46,11 +46,9 @@ W H plus 'P let P W H mul plus 'SIZE let                    -- a keyframe's colu
 ('b let b STEPS mul depth b inc STEPS mul dec depth min STEPS div) 'need let
 
 -- The state: 'levels holds two keyframes. 'at says where the finished one starts, and the other is being built
--- [float pile from count] [float list, float pile]
-('n let 'from let pile (0 (dup n lt) ('i let swap from i plus get must 'v let swap v push i inc) while drop) build swap) 'copied let
 -- [state tick] [state]: a part of the rows of the next keyframe
 ('t let t STEPS mod 'part let t STEPS div inc need 'n let n pixel-size 's let 100 8 n mul plus 'lim let 'at of 'old let SIZE old sub 'new let
- (old W copied swap TX s lines 'xs let 'cols let old W plus H copied swap TY s lines 'ys let 'rows let
+ (old dup W plus copy-out TX s lines 'xs let 'cols let old W plus old P plus copy-out TY s lines 'ys let 'rows let
   part H mul STEPS div (dup part inc H mul STEPS div lt) ('y let rows y nth 'r let ys y nth 'cy let r 0 ge 'kept let
    y 0 gt (rows y dec nth) (-1) if 'up let y H dec lt (rows y inc nth) (-1) if 'down let up 0 ge down 0 ge band 'between let
    ('line let old P plus line W mul plus) 'row-at let r row-at 'here let up row-at 'above let down row-at 'below let new P plus y W mul plus 'to let

@@ -25,9 +25,8 @@
 ('lines let 'h let 'w let 0 clear w 9 mul 10 div 'most let ('n let lines n nth text-width) 'wide let
  most 0 wide div h 32 div min 1 max 'big let big 3 div 1 lines len nip range ('n let most n wide div min) each 1 max 'small let
  h 16 big mul sub 20 small mul lines len nip dec mul sub 2 div 'top let
- ('colour let 'scale let 'y let 'n let lines n nth w n wide scale mul sub 2 div y colour scale w draw-text) 'centred let
- 0 top big 3 centred
- 1 lines len nip range ('n let n top 16 big mul plus 4 small mul plus n dec 20 small mul mul plus small 2 centred) each) 'draw let
+ lines 0 nth 0 w top 3 big centred
+ 1 lines len nip range ('n let lines n nth 0 w top 16 big mul plus 4 small mul plus n dec 20 small mul mul plus 2 small centred) each) 'draw let
 
 ({'resize ('size let (drop size 'w at) 'w edit (drop size 'h at) 'h edit)
  'keydown ('key let {(key 32 eq) (millis start-stop) (key 114 eq) ((drop 0 'stopped tag) 'watch edit) ()} if)

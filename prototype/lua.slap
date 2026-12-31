@@ -24,7 +24,7 @@ IS-CART (0) ("\n" FILE cat "\n-- script: lua" has) if 'IS-TIC let
 ('i let i start-of 'a let i 1 plus start-of 'b let (view swap) 'text edit swap a b slice) 'str-text let   -- [strs int] [strs str]
 ((0 cut) 'new edit) 'unsay let                                                            -- [strs] [strs]
 -- [strs] [strs str]: takes the string that was being made
-((len 'n let pile (0 (dup n lt) ('i let swap i get must 'c let swap c push i 1 plus) while drop) build swap 0 cut) 'new edit swap) 'take-new let
+((len 0 swap copy-out swap 0 cut) 'new edit swap) 'take-new let
 
 -- [strs str hash] [strs slot]: the slot that holds this text's number plus one, or the 0 where it would go
 ('h let 's let

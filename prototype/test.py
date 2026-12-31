@@ -794,7 +794,7 @@ def shell(c):
 # a program with a window, run without one: what happens at which tick, and a hash of what every tick shows, of what it prints and
 # of the files that it was given. When it was recorded, the old program in examples/ showed the same, but for rounding in raycast.
 # To keep a run short, a part of a program gives way to another: [(part, other)]
-UP, RIGHT, DOWN, LEFT = 1073741906, 1073741903, 1073741905, 1073741904
+UP, RIGHT, DOWN, LEFT, PAGE_UP, PAGE_DOWN = 1073741906, 1073741903, 1073741905, 1073741904, 1073741899, 1073741902
 WINDOWS = [
 ("gradient", [], [], 3, [(1, "resize", 100, 50), (2, "resize", 0, 0)], "0d93ca54d7b39570"),
 ("ant", [], [], 12, [(4, "resize", 0, 0), (8, "resize", 1920, 1080)], "7e891bafef2f0fc8"),
@@ -822,6 +822,11 @@ WINDOWS = [
 ("ui scratch", ["pad3"], [], 6, [(1, "mousedown", 30, 45), (3, "keydown", 13)], "2e71f5b22fab12bb"),
 ("ui scratch", ["pad4"], [], 6, [(1, "mousedown", 600, 400), (2, "keydown", RIGHT), (3, "keydown", LEFT), (4, "keydown", 8)], "98f42d50e4f03d32"),
 ("ui scratch", ["pad5"], [], 6, [(1, "mousedown", 0, 24), (2, "keydown", LEFT), (3, "keydown", 8), (4, "keydown", 127)], "5bbf8ef26f548145"),
+("nodes json cbor state ui cal-app", ["cal.cbor"], [], 46, [(1, "resize", 200, 150), (2, "keydown", 13), (3, "text", "Hi\u00e9"), (4, "keydown", 8), (5, "keydown", 13), (6, "keydown", 13), (7, "text", "a line too long for the window"), (9, "keydown", 27), (10, "text", "no"),
+ (11, "keydown", 13), (12, "keydown", 13), (13, "keydown", RIGHT), (14, "keydown", 120), (15, "keydown", 108), (16, "keydown", DOWN), (17, "keydown", 106), (18, "keydown", 110), (19, "keydown", UP), (20, "keydown", 107), (21, "keydown", LEFT), (22, "keydown", 104), (23, "keydown", 112), (24, "keydown", 112),
+ (25, "resize", 0, 0), (27, "resize", 700, 900), (28, "keydown", 116), (29, "keydown", 120), (29, "keydown", 120), (29, "keydown", 120), (30, "keydown", 13), (31, "keydown", 8), (32, "text", "x")] + [(i, "keydown", 13) for i in range(33, 44)] + [(44, "text", "last"), (45, "keydown", 13)], "6158e3e4bef7db49"),
+("nodes json cbor state ui book-app", ["book.cbor", "book.txt"], [], 60, [(1, "resize", 300, 200), (3, "keydown", 32), (4, "keydown", 108), (5, "keydown", 106), (6, "keydown", RIGHT), (7, "keydown", DOWN), (8, "keydown", PAGE_DOWN), (9, "keydown", 65), (10, "keydown", 98), (11, "keydown", 104),
+ (12, "keydown", 107), (13, "keydown", LEFT), (14, "keydown", UP), (15, "keydown", PAGE_UP), (16, "keydown", 103), (17, "keydown", 98), (18, "resize", 0, 0), (19, "resize", 1920, 1080), (20, "keydown", 32), (21, "resize", 150, 90)] + [(i, "keydown", 32) for i in range(22, 50)] + [(50, "resize", 400, 100), (52, "keydown", 98), (54, "keydown", 98), (56, "keydown", 98)], "594b32378e783992"),
 ("ui clock-app", [], [], 12, [(2, "keydown", 32), (4, "keydown", 114), (6, "keydown", 65), (8, "resize", 0, 0), (10, "resize", 200, 90)], "a64f2045e26d0ff5"),
 ]
 def scripted(text, parts, frames, script):
@@ -834,10 +839,10 @@ def scripted(text, parts, frames, script):
     return re.sub(r"\bmillis\b", "7", re.sub(r"\bdatetime\b", "2026 9 23 calendar", text))
 def window(c):
     files, args, parts, frames, script, want = c
-    text = "".join(open(f"{HERE}/{n}.slap").read() for n in files.split()); args = [f"{TMP}/{a}" for a in args]
-    r = subprocess.run([BINS[1], "--headless", *args], input=scripted(text, parts, frames, script), env=dict(os.environ, SHOTS="1"), capture_output=True, text=True, timeout=60)
-    got = hashlib.sha256(r.stdout.encode() + b"".join(open(a, "rb").read() for a in args)).hexdigest()[:16]; shots = r.stdout.count("shot ")
-    if r.returncode or r.stderr or shots != frames or got != want: return f"{files} {' '.join(map(os.path.basename, args))}: exit {r.returncode}, {shots} of {frames} ticks shown, {len(set(re.findall('shot .*', r.stdout)))} of them different, hash {got}, not {want} {r.stderr[-500:]}"
+    text = "".join(open(f"{HERE}/{n}.slap").read() for n in files.split())
+    r = subprocess.run([BINS[1], "--headless", *args], input=scripted(text, parts, frames, script), cwd=TMP, env=dict(os.environ, SHOTS="1"), capture_output=True, text=True, timeout=60)
+    got = hashlib.sha256(r.stdout.encode() + b"".join(open(f"{TMP}/{a}", "rb").read() for a in args)).hexdigest()[:16]; shots = r.stdout.count("shot ")
+    if r.returncode or r.stderr or shots != frames or got != want: return f"{files} {' '.join(args)}: exit {r.returncode}, {shots} of {frames} ticks shown, {len(set(re.findall('shot .*', r.stdout)))} of them different, hash {got}, not {want} {r.stderr[-500:]}"
 # the demo's blob moves in a window of an odd size. The rectangles, painted here, must show the machine's own screen
 def drawn(w, h):
     source = shell_source(f"tf 1 eq ({{'w {w} 'h {h}}} 'resize tag react 1073741903 key-down) () if", "'end let end 'm at 'shade at print end 'm at 'px at (btoi 48 plus itob) map print")
@@ -896,9 +901,36 @@ def table(_):
                 "1 (dup 5 lt) (inc) while ", "{(1 0 eq) (none) (3 'ok tag)} if "):
         r = subprocess.run([BINS[0]], input="[" + row * 40000 + "] list len print drop", capture_output=True, text=True, timeout=5)
         if (r.returncode, r.stdout) != (0, "40000\n"): return f"a list of 40,000 times {row}: {r.stderr[-300:]!r}"
+# an app that can't use its state file, or what the file names, says why and leaves it alone
+def cbor(x):
+    if isinstance(x, dict): return bytes([0xa0 + len(x)]) + b"".join(cbor(k) + cbor(v) for k, v in x.items())
+    if isinstance(x, list): return bytes([0x80 + len(x)]) + b"".join(map(cbor, x))
+    major, n, rest = (3, len(x.encode()), x.encode()) if isinstance(x, str) else (0, x, b"") if x >= 0 else (1, -1 - x, b"")
+    return (bytes([major << 5 | n]) if n < 24 else bytes([major << 5 | 25]) + n.to_bytes(2, "big")) + rest
+def day(y, m, d, text): return {"y": y, "m": m, "d": d, "text": text}
+def books(*places): return {"last": places[-1][0] if places else "", "books": [{"path": p, "p": q, "w": w} for p, q, w in places]}
+STATES = [
+("cal", None, [], "cal: usage: EVENTS.cbor"), ("cal", None, ["no/s.cbor"], "cal: no/s.cbor: No such file or directory"), ("cal", None, ["dir"], "cal: dir: Is a directory"),
+("cal", {"events": [day(2026, 2, 28, ""), day(2026, 2, 29, "")]}, ["s.cbor"], "cal: s.cbor: $.events[1]: expected a day in the years 1900 to 9999, got 2026-2-29. Fix or delete it."),
+("book", None, [], "book: usage: STATE.cbor [BOOK.txt]"), ("book", None, ["s.cbor", "book.txt", "book.txt"], "book: usage: STATE.cbor [BOOK.txt]"), ("book", None, ["no/s.cbor", "book.txt"], "book: no/s.cbor: No such file or directory"),
+("book", books(), ["s.cbor"], "book: no book named, and s.cbor names none read before."), ("book", books(), ["s.cbor", "gone.txt"], "book: gone.txt: No such file or directory"),
+("book", books(("gone.txt", 0, 0)), ["s.cbor"], "book: s.cbor names gone.txt as read last, relative to the directory it ran in: gone.txt: No such file or directory"),
+("book", books(("x", 0, 1), ("y", 0, 0), ("x", 1, 1)), ["s.cbor", "book.txt"], "book: s.cbor has two entries for x. Delete one."),
+*(("book", books(("book.txt", p, w)), ["s.cbor"], f"book: s.cbor places book.txt at paragraph {p}, word {w}, {why}") for p, w, why in ((-1, 0, "but a place counts from 0."), (0, -1, "but a place counts from 0."), (13, 0, "past its end, so the book changed."), (0, 4, "past its end, so the book changed."), (1, 1, "past its end, so the book changed."))),
+]
+def stated(c):
+    app, state, args, want = c
+    d = tempfile.mkdtemp(dir=TMP); os.mkdir(d + "/dir")
+    for f in ("fonts", "book.txt"): os.symlink(f"{TMP}/{f}", f"{d}/{f}")
+    raw = cbor(state) if state else b""
+    if state:
+        with open(d + "/s.cbor", "wb") as f: f.write(raw)
+    text = "".join(open(f"{HERE}/{n}.slap").read() for n in f"nodes json cbor state ui {app}-app".split()); assert text.count("(react) events") == 1
+    r = subprocess.run([BINS[0], "--headless", *args], input=text.replace("(react) events", '"it started" fail'), cwd=d, capture_output=True, text=True, timeout=10)
+    if r.returncode != 1 or want not in r.stderr or state and open(d + "/s.cbor", "rb").read() != raw: return f"{app} {args}: wanted {want!r}, got exit {r.returncode} {r.stderr[:400]!r}"
 # no name of one library is a name inside another, so a program can hold them all
 def together(_):
-    libs = ["\n".join(open(f"{HERE}/{n}.slap").read() for n in g.split()) for g in ("wav", "flac", "mp3", "http", "formats", "ui", "nodes json cbor xml rss")]
+    libs = ["\n".join(open(f"{HERE}/{n}.slap").read() for n in g.split()) for g in ("wav", "flac", "mp3", "http", "formats", "ui", "nodes json cbor xml rss state")]
     for order in (libs, libs[::-1]):
         r = subprocess.run([BINS[0], "--headless"], input="\n".join(order) + "\n1 print", capture_output=True, text=True, timeout=60)
         if r.stdout != "1\n": return f"the libraries in one program: {r.stderr[-300:]!r}"
@@ -912,17 +944,20 @@ def plays(_):
 def main():
     tls = subprocess.run(["pkg-config", "--cflags", "--libs", "openssl"], capture_output=True, text=True, check=True).stdout.split()
     builds = [subprocess.Popen(["cc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", *f, "-o", b, HERE + "/pile.c", "-lm", *tls]) for f, b in ((["-O1"], BINS[0]), (["-gline-tables-only", "-O1", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-DPOISON"], BINS[1]))]
-    os.makedirs(TMP + "/dir/a b")
+    os.makedirs(TMP + "/dir/a b"); os.symlink(os.path.abspath("fonts"), TMP + "/fonts")
     with open(TMP + "/ok.json", "w") as f: f.write(DOC)
     with open(TMP + "/beep.ch8", "wb") as f: f.write(bytes.fromhex("601ef018a050c01fc10fd015120c"))
     with open(TMP + "/bad.ch8", "wb") as f: f.write(b"\x8a\xb9")
+    for name, state in (("cal", {"events": [day(2026, 10, 24, "Tea"), day(2026, 10, 23, "one"), day(2026, 9, 30, "\u00e9"), day(2025, 10, 23, "old")]}), ("book", books(("x", 1, 2), ("book.txt", 3, 2)))):
+        with open(f"{TMP}/{name}.cbor", "wb") as f: f.write(cbor(state))
+    with open(TMP + "/book.txt", "w", newline="") as f: f.write("A book\tof words\r\n\n\n" + " ".join("word" * (i % 5) + "\u00e9" * (i % 3) + str(i) for i in range(300)) + "\n" + "x" * 90 + " end\n\nlast  words\n" * 3)
     for i in range(1, 6):
         with open(f"{TMP}/pad{i}", "w") as f: f.write("some\ntext\nin a note")
     for name, rom in (("brk", b"\0"), ("long", b" " * 65281)):
         with open(f"{TMP}/{name}.rom", "wb") as f: f.write(rom)
     first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 30)
     progs = [("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("nodes json json-run", [], "json-selftest-ok", 0), ("nodes json cbor cbor-run", [], "cbor-selftest-ok", 0), ("nodes xml xml-run", [], "xml-selftest-ok", 0), ("nodes xml rss rss-run", [], "rss-selftest-ok", 0), ("nodes json json-run", [TMP + "/ok.json"], DOC.replace("-3e2", "-300.0").replace("\\u20ac\\ud83d\\ude00", "€😀") + "\n", 0),
-        ("flac flac-run", [], "flac-selftest-ok", 0), ("mp3 mp3-run", [], "mp3-selftest-ok", 0), ("wav wav-run", [], "wav-selftest-ok", 0), ("http http-run", [], "http-selftest-ok", 0), ("formats formats-run", [], "formats-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("ui ui-run", [], "ui-selftest-ok", 0), ("ui clock-app. clock-app-run", [], "clock-selftest-ok", 0), ("chip8. chip8-run", [], "chip8-selftest-ok", 0), ("chip8", [TMP + "/bad.ch8"], "chip8: unknown opcode 0x8ab9 at address 0x0200", 1), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
+        ("flac flac-run", [], "flac-selftest-ok", 0), ("mp3 mp3-run", [], "mp3-selftest-ok", 0), ("wav wav-run", [], "wav-selftest-ok", 0), ("http http-run", [], "http-selftest-ok", 0), ("formats formats-run", [], "formats-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("ui ui-run", [], "ui-selftest-ok", 0), ("ui clock-app. clock-app-run", [], "clock-selftest-ok", 0), ("nodes json cbor state ui cal-app. cal-app-run", ["x"], "cal-selftest-ok", 0), ("nodes json cbor state ui book-app. book-app-run", ["no.cbor", "readme.md"], "book-selftest-ok", 0), ("chip8. chip8-run", [], "chip8-selftest-ok", 0), ("chip8", [TMP + "/bad.ch8"], "chip8: unknown opcode 0x8ab9 at address 0x0200", 1), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
         ("uxn uxn-run", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn uxn-run", [TMP + "/no.rom"], "uxn: cannot read ", 1)]
     luas = lua_cases()
     # the window code compiles where SDL2 is installed. The tests run without a window
@@ -932,7 +967,7 @@ def main():
     with ThreadPoolExecutor(8) as ex:
         # the plain build is ready first, and the slowest cases need only that one
         build(0); server = ex.map(served, [("run_kv", 2, "kv-server.slap", "kv-server.slap", "kv-client.slap"), ("run_serve", 1, "serve.slap", "http.slap", "serve.slap", "fetch.slap"), ("run_utils", 1, "utils", "strings.slap", "utils"), ("run_lua", 1, "lua.slap", "lua.slap"), ("run_codec", 1, "plasma.slap", "strings.slap", "formats.slap", "banner.slap", "plasma.slap"), ("run_todo", 1, "todo.slap", "strings.slap", "nodes.slap", "json.slap", "todo.slap"), ("run_feed", 1, "feed.slap", "nodes.slap", "xml.slap", "rss.slap", "feed.slap")]); once = ex.map(lambda f: f(0), [closed, options, limits, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); build(1); build(-1)
-        bad = [b for m in [server, once, plain, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(refused, REFUSED), ex.map(euler, range(1, 53)), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
+        bad = [b for m in [server, once, plain, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(refused, REFUSED), ex.map(euler, range(1, 53)), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(stated, STATES), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):
             done += r == 'checked'
@@ -943,6 +978,6 @@ def main():
     if done < (last - first) * .9: bad.append(f"only {done} of {last - first} random programs were short enough to check")
     if loose < (last - first) * .2: bad.append(f"only {loose} of {2 * (last - first)} loose programs were accepted, so the checker refuses too much")
     for b in bad: print(b)
-    print(f"prototype: {len(progs) + 52} programs, {len(SHELL) + len(WINDOWS) + 2} window runs, {len(C) + len(REFUSED)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {loose} of {2 * (last - first)} loose ones accepted, {len(bad)} failed")
+    print(f"prototype: {len(progs) + 52} programs, {len(SHELL) + len(WINDOWS) + 2} window runs, {len(C) + len(REFUSED) + len(STATES)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {loose} of {2 * (last - first)} loose ones accepted, {len(bad)} failed")
     sys.exit(bool(bad))
 main()

@@ -1,0 +1,13 @@
+-- the self-test of book-app.slap. It runs after the libraries, and book-app.slap without its last paragraph
+"a\tb\r\n\n c  d \n" paragraphs (words) map [["a" "b"] list [] list ["c" "d"] list] list eq assert  "" paragraphs [""] list eq assert  "\n\n" paragraphs ["" ""] list eq assert
+"one two" text-width 'two let ["one two three" "" "four five"] list 'paras let
+('w let 'p let {'p p 'w w}) 'spot let
+-- [int int int int] [lines place]: the page of so many rows and so wide, from a place
+('most let 'rows let spot 'from let paras from rows most page 'made let made 'lines at made 'next at) 'paged let
+0 0 2 two paged 1 0 spot eq assert ["one two" "three"] list eq assert  0 0 2 two dec paged 0 2 spot eq assert ["one" "two"] list eq assert  0 2 1 two paged 1 0 spot eq assert ["three"] list eq assert
+1 0 2 10000 paged 3 0 spot eq assert ["" "four five"] list eq assert  1 0 9 1 paged 3 0 spot eq assert ["" "four" "five"] list eq assert
+-- back from a place is the start of the page that ends there
+('most let 'rows let spot 'from let paras from rows most page-back) 'back let
+1 0 2 two back 0 0 spot eq assert  1 0 1 two back 0 2 spot eq assert  2 0 1 two back 1 0 spot eq assert  2 0 2 two back 0 2 spot eq assert  2 0 3 two back 0 0 spot eq assert  2 0 9 two back 0 0 spot eq assert
+2 1 1 1 back 2 0 spot eq assert  2 1 2 1 back 1 0 spot eq assert  2 1 3 1 back 0 2 spot eq assert  2 1 4 1 back 0 1 spot eq assert  0 2 5 two back 0 0 spot eq assert  0 0 5 two back 0 0 spot eq assert
+"book-selftest-ok" print

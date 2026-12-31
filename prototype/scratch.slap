@@ -13,8 +13,7 @@ FILE {'ok ('name let name read {'ok () 'no ("scratch: cannot read " swap cat fai
 
 -- The state: 'before holds the text before the cursor, and 'after the rest, from its end back to the cursor
 -- [state] [state str]: the whole text
-((len 'n let pile (0 (dup n lt) ('i let swap i get must 'c let swap c push i inc) while drop) build swap) 'all let
- (all) 'before edit swap 'left let (all) 'after edit swap 'right let left right reverse cat) 'whole let
+((len 0 swap copy-out swap) 'before edit swap 'left let (len 0 swap copy-out swap) 'after edit swap 'right let left right reverse cat) 'whole let
 (whole 'str let FILE {'ok (str write {'ok (drop) 'no ("scratch: cannot save " swap cat print)} case) 'no (drop)} case) 'save let
 -- [int int byte int] [int int]: where the next character goes in a window of this width
 ('w let 'c let 'y let 'x let x BODY c char-width plus inc 'x1 let c btoi 10 eq x1 w SIDE sub gt bor (SIDE y LINE plus) (x1 y) if) 'after-char let

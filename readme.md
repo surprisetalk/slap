@@ -1012,7 +1012,7 @@ The words that find, cut and sort are written in slap, over any list, so a text 
 - `find` gives an optional, so a program that forgets the missing case does not compile. `has`, `starts-with` and `ends-with` give 1 or 0.
 - `i nth` stops the program when there is no element `i`, and `i get` gives an optional. `v i put` and `v i set` are the same pair for writing.
 - `sort` takes the order as a body, and equal elements keep their places. `each` with a value under the list is a fold.
-- `(inc) update` changes each element of a pile, a stack or slots in place, and `empty` pops all of a stack.
+- `(inc) update` changes each element of a pile, a stack or slots in place, and `empty` pops all of a stack. `2 5 copy-out` copies elements 2 to 4 of an open pile or stack into a list, for one that goes on changing.
 - `-7 2 quot` is -3, C's division, where `div` gives -4. `x lo hi clamp`, `abs` and `sign` are words of the prelude too.
 - `2026 9 23 calendar` gives a day at midnight as the record that `datetime` gives, with its weekday. Months count from 0. A day past the end of its month is one of the next. The years 1900 to 9999 work.
 - `seed 6 random` gives the next seed and a number from 0 to 5. `NOTE:` The seed is a value that the program keeps, `(6 random swap) 'seed edit`, and starts from `millis`. Alternative: a primitive that hides it. A run could then not be repeated in a test. It is no source of secrets.
@@ -1030,6 +1030,8 @@ A window is a stream of events. Build it with `cc -O3 -DSLAP_SDL -o /tmp/pile-sd
 - `x y w h colour fill-rect` is the one word that draws. `pixel` and `clear` are words over it.
 - A program with a window is one file: its words, then `(... case) 'react let`, then the state and `(react) events`. The larger old ones are two, since the terminal build refuses a drawing word. Here `--headless` runs any of them. `prototype/test.py` runs each without a window, sends it keys, clicks and sizes, and compares a hash of all it drew.
 - `gradient`, `ant`, `life`, `dots`, `snake`, `fish`, `flock`, `maze`, `raycast`, `chip8` and `zoom` run alone: `/tmp/pile-sdl < prototype/snake.slap`. `fonts`, `scratch` and `clock-app` need `prototype/ui.slap` before them, which measures, wraps and draws text in the fonts of `fonts/`.
+- `cal-app` and `book-app` keep a file, through `prototype/state.slap`: `cat prototype/{nodes,json,cbor,state,ui,book-app}.slap | /tmp/pile-sdl state.cbor book.txt`. They write the same bytes as the old ones. An app that can't read its file stops, since the next save would write over it.
+- `NOTE:` An app's state holds no list, so its loop releases what each turn makes. The calendar's events lie in a `stack`, each with the place of its text in a `byte pile`. Alternative: each event with its own `str`. The loop would then keep the scratch of every frame.
 - Each draws the same pixels as the old one, with three exceptions. The raycaster's exact distances move the edge of a wall by a pixel now and then. Zoom's powers come from `fexp` and `flog`, which can move the edge of a shade. And the flock follows a mouse dragged out of the window along the window's edge, no longer out of sight.
 
 A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a container refuses it, and a program that could end with one open is refused too:

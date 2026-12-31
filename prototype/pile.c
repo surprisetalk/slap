@@ -1197,6 +1197,8 @@ static const char *PRELUDE =
     "(swap flt) 'fgt let  (dup 0.0 flt (0.0 swap fsub) () if) 'fabs let\n"
     "(dup 0 lt (neg) () if) 'abs let  ('x let 0 x lt x 0 lt sub) 'sign let  ('hi let 'lo let lo max hi min) 'clamp let\n"
     "(len (pop must drop) repeat) 'empty let\n"
+    /* the elements from one place to another of a pile or a stack that goes on changing: a new list */
+    "('b let 'a let pile (a (dup b lt) ('i let swap i get must 'x let swap x push i inc) while drop) build) 'copy-out let\n"
     /* C's division, which rounds toward 0 on both sides of it; div rounds down */
     "('b let 'a let a b div a 0 lt a b mod 0 neq band (b sign plus) () if) 'quot let\n"
     /* each element of a pile, a stack or slots, changed in place */

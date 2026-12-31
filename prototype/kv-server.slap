@@ -33,7 +33,6 @@
 (count 2 mul swap (dup) 'live edit swap rot plus) 'dict-size let                         -- [dict] [dict int]: bytes of snapshot
 (5381 swap (btoi swap 33 mul bxor 1073741823 band) each) 'hash-of let
 -- [stack a b] [stack str]: a copy of a stretch of a byte stack
-('b let 'a let pile (a (dup b lt) ('i let swap i get must 'c let swap c push i inc) while drop) build) 'copy-out let
 ('e let (e 'at at e 'at at e 'key at plus copy-out swap) 'text edit swap) 'key-text let
 ('e let (e 'at at e 'key at plus e 'at at e 'size at plus copy-out swap) 'text edit swap) 'value-text let
 
