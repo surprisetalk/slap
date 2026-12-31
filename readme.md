@@ -185,7 +185,7 @@ A word that can fail gives `'ok` with the answer or `'no` with the reason. `ok` 
 [1 2 3] print                                                        --> [1 2 3]
 4 slots (1 push 2 push) apply print                                  --> [1 2]
 pile (1 push 2 push) build print                                     --> [1 2]
-stack (1 push 2 push pop (fail) else print) build print                     --> 2
+stack (1 push 2 push pop (fail) else print) build print              --> 2
                                                                      --> [1]
 ```
 

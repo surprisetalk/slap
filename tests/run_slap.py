@@ -560,6 +560,7 @@ C=[ # (program, text the refusal must hold)
 ("[int list-or-slots] [int list] (0 1 slice) effect =f", "'f says that it takes [int list-or-slots], but it takes [int list]"), ("[int list] [int list-or-slots] () effect =f", "'f says that it gives [int list-or-slots], but it gives [int list]"),
 ("[int container] [int list-or-slots] () effect =f", "'f says that it"), ("[int container] [] ((drop) each) effect =f", "'f says that it takes [int container], but it takes [int list-or-slots]"),
 *((t, "here two must be of one") for t in ("[int list-or-slots int list-or-slots] [bool] (eq) effect =f", "[int list-or-slots int list-or-slots bool] [int list-or-slots] (=c =b =a c (a) (b) if) effect =f", "[{'a int list-or-slots 'b int list-or-slots}] [bool] (=r r .a r .b eq) effect =f", "[int list-or-slots int list-or-slots ([int list-or-slots] [int])] [int] (=f =b =a a f apply =x b f apply x add) effect =g")),
+*((t, "one owner") for t in ("[int pile-or-stack] [int] (len) effect =f", "[int pile-or-stack] [str] (show) effect =f", "[int pile-or-stack int] [int] (=n =p n) effect =f")),
 ("[int list ([int container] [int])] [int] (apply) effect =f", "but it takes [int list ([int list] [int])]"),
 ("'tree [{'v int 'kids tree list-or-slots}] type [tree] [int] (.v) effect =f", "a type that names itself can't have list-or-slots"), ("{'a 1} (=x x x) 'a 5 (drop) apply ask", "ask needs its (body) and a 'name right before it"), ("[int list-or-pie] [int] (len) effect =f", "'list-or-pie' is not a type"), ("[{'x int 'x int}] [] (drop) effect =f", "twice"), ("'n [{'k int 'next n list 'r}] type [n] [int] (.k) effect =f", "has no type here"),
 # set and ask take a name, and ask its body
@@ -567,7 +568,7 @@ C=[ # (program, text the refusal must hold)
 # a stop shows what the program got
 ('"/nope" read (fail) else', "/nope: No such file or directory"), ("5 none (fail) else print", "fail got {}"), ("{'at 3} 'no tag (fail) else print", "fail got {'at 3}"),
 ("[1 2] list 5 get (fail) else print", "fail got {'of 2 'place 5}"), ("5 none (fail) else print", "fail got {}"), ('"/nope" read (fail) else say', "1: /nope: No such file or directory"), ("(fail) =stop {'a \"x\"} stop", """fail got {'a "x"}"""), ("[] list fail", "fail got []"), ("pile fail", "one owner"), ("(1) fail", "a body can't be put in a container, compared or printed"),
-("1 2 expect", "expect: {'expected 2 'got 1}"), ('["a" "b"] list ["a"] list expect', """expect: {'expected ["a"] 'got ["a" "b"]}"""), ("1 true expect", "an int is not a bool"), ("pile show", "one owner"), ("(1) show", "a body can't be put in a container, compared or printed"),
+("[] list true (dup fail) () if \"a\" cat say", "-- line 1: \n"), ("1 2 expect", "expect: {'expected 2 'got 1}"), ('["a" "b"] list ["a"] list expect', """expect: {'expected ["a"] 'got ["a" "b"]}"""), ("1 true expect", "an int is not a bool"), ("pile show", "one owner"), ("(1) show", "a body can't be put in a container, compared or printed"),
 ("300 itob print","not a byte"),("'int [str] type","already a type"),("'f [{'a int 'b {'c int pile 'd str}}] [{'a int 'b {'c int pile 'd str}}] effect () 'f let {'a 1 'b {'c pile 'd 5}} f","in 'b: in 'd: "),("[72] say","it takes"),("'x [int int] type 'f [x] [x] effect","more than one type"),("'x [x list] type 'f [x] [x] effect","must be a record or an either"),("'x [int] type x","is a type"),
 ("1 {(1) (2)} if","then an (else)"),("pile (65 push) build say","it takes"),("1 'case let","already defined"),("1 0 div print","line 1"),
 ("("*5000,"deep"),("(pile) (apply) 'g let g","still open"),
@@ -999,7 +1000,7 @@ def window(c):
     r = subprocess.run([BINS[1], "--headless", *args], input=text, cwd=TMP, env=dict(os.environ, SHOTS=str(frames), EVENTS="".join(" ".join(map(str, e)) + "\n" for e in script) + "\n"), capture_output=True, text=True, timeout=60)
     got = hashlib.sha256(r.stdout.encode() + b"".join(open(f"{TMP}/{a}", "rb").read() for a in args if os.path.isfile(f"{TMP}/{a}"))).hexdigest()[:16]; shots = r.stdout.count("shot ")
     if r.returncode or r.stderr or shots != frames or got != want: return f"{files} {' '.join(args)}: exit {r.returncode}, {shots} of {frames} ticks shown, {len(set(re.findall('shot .*', r.stdout)))} of them different, hash {got}, not {want} {r.stderr[-500:]}"
-# the demo's blob moves in a window of an odd size. The rectangles, painted here, (fail) else show the machine's own screen
+# the demo's blob moves in a window of an odd size. The rectangles, painted here, must show the machine's own screen
 def drawn(w, h):
     source = shell_source(f"tf 1 eq ({{'w {w} 'h {h}}} 'resize tag react 1073741903 key-down) when", "'end let end 'm at 'shade at print end 'm at 'px at (btoi 48 add itob) map print")
     r = subprocess.run([BINS[0], "--headless"], input=source, capture_output=True, text=True, timeout=60)
@@ -1233,7 +1234,7 @@ def imports(c):
         with tempfile.TemporaryFile("w+", dir=TMP) as f: f.write(files[main]); f.seek(0); here = subprocess.run([os.path.abspath(b)], stdin=f, cwd=home, capture_output=True, text=True, timeout=60)
         for r in [whole] + [piped, here] * (not cyclic and home == d):
             if r.returncode != bad or want not in r.stderr if bad else (r.returncode, r.stdout, r.stderr) != (0, want, ""): return f"{files}: wanted {want!r}, got exit {r.returncode} {(r.stdout + r.stderr)[-500:]!r}"
-# a player reads chunk after chunk: each turn (fail) else let go of its own, 32 KiB of pcm a time here, and what the decoder made on the way
+# a player reads chunk after chunk: each turn must let go of its own, 32 KiB of pcm a time here, and what the decoder made on the way
 def plays(_):
     for lib, turns, size, most in (("wav", 200, 17640, 200000), ("flac", 200, 17640, 200000), ("mp3", 20, 23040, 200000)):
         code = f"""args 0 peek (fail) else swap drop read (fail) else 'file let file {lib}-open (fail) else 0 (dup {turns} lt) ('i let 'd let file file d 0 {lib}-seek {lib}-next (fail) else len {size} expect i inc) while drop drop"""

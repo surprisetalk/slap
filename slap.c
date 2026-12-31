@@ -207,6 +207,7 @@ static int find(int t) { for (int u; (u = ty[t].to) >= 0; t = u) if (ty[u].to >=
 static int tint, tbool, tflt, tsym, tbyte, tsock, tlisten, snil, rnil, done, tunit;
 static int seq(int e, int id) { return mk(T_SEQ, e, id); }
 static int tstr(void) { return seq(tbyte, done); }
+static int is_text(int t) { Ty x = ty[find(t)]; return x.k == T_SEQ && ty[find(x.b)].k == ID_DONE && ty[find(x.a)].k == T_BYTE; }
 static int rext(int s, int t, int r) { int x = mk(R_EXT, t, r); ty[x].sym = s; return x; }
 
 static int shown[64], nshown; static char sbuf[8][4096]; static int sbi;
@@ -256,8 +257,8 @@ static int unify(int a, int b);
 static int no(const char *why) { viol = why; return 0; }
 static int restrict1(int t, int f, Ty x);
 /* which: the kinds of container that f forbids. */
-/* Refuses a pile, a body or both anywhere in t, or a kind of container, now and in whatever t's variables become. */
 static int which(int f) { if (f & (NOPILE|NOEACH)) f |= NOGROW|NOSTACK; return f & (NOLIST|NOSLOTS|NOGROW|NOSTACK); }
+/* Refuses a pile, a body or both anywhere in t, or a kind of container, now and in whatever t's variables become. */
 static int restrict_(int t, int f) { step(); t = find(t); Ty x = ty[t]; if (!f || (own(t) && !(f & NUM)) || (x.shut && (x.passed & f) == f)) return 1; int ok = restrict1(t, f, x); if (ok && x.shut) ty[t].passed |= (uint16_t)f; return ok; }
 static int restrict1(int t, int f, Ty x) {
     if (f & NUM && x.k != T_VAR && x.k != T_INT && x.k != T_FLT && !(x.k == T_RIGID && x.flags & NUM)) return no("it is neither an int nor a float");
@@ -266,7 +267,7 @@ static int restrict1(int t, int f, Ty x) {
     case T_REC: case T_TAG: case T_REF: return restrict_(x.a, f); case R_EXT: return restrict_(x.a, f) && restrict_(x.b, f);
     case T_FN: return f & NOFN ? no("a body can't be put in a container, compared or printed") : 1;
     case T_SOCK: return f & NOPILE ? no("a socket has one owner, so it can't be named, copied, dropped or put in a container. Leave it on the stack, and end it with close") : 1;
-    case T_RIGID: if (x.sym < 0) return !(which(f) & ~which(x.flags)); return f & NOLIST ? no("this word doesn't take the pile that the ref points into, so it can only load from it") : 1;
+    case T_RIGID: if (x.sym < 0) return which(f) & ~which(x.flags) ? f & NOPILE ? no(OWNER) : 0 : 1; return f & NOLIST ? no("this word doesn't take the pile that the ref points into, so it can only load from it") : 1;
     case ID_FIX: return f & NOSLOTS ? no("slots lie inside the value, which moves, so nothing can point into them. Use a pile, or a finished list: [1 2] list") : 1;
     case ID_DONE: return f & NOLIST ? no(t == far ? "this word has an effect, and can't tell whether a pile outside it is still open. Pass in both the ref and its pile" : "a finished list never changes. Copy it into a new one: pile (xs (push) each ...) build") : 1;
     case ID_PILE: case ID_SIG: if (f & NOPILE) return no(OWNER); if (f & NOEACH) return no("it is still open, and could change while each goes over it. Loop over its view, or over count and peek");
@@ -495,7 +496,7 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
             first -= twice && !k; later -= twice && k; }
         r->nres = count(c) - low; if (!each) r->t = cur; if (low > l0) low = l0; dead = d0; cur = find(after); r->s1 = cur; break; }
     /* NOTE: fail takes any value, so (fail) else stops on a 'no and shows its reason. Alternative: a word of its own for that. It costs a name, and hides the reason that a program could have answered. */
-    case P_FAIL: { int a = pop(w), text = 1; only(a, NOPILE|NOFN, w); if (elab) { Ty x = ty[find(a)]; text = x.k == T_SEQ && ty[find(x.b)].k == ID_DONE && ty[find(x.a)].k == T_BYTE; } if (!text) { push(tstr()); r = emit(IR_READ, s0); r->i = P_SHOW; r->a = lane(); r->t = a; s0 = cur; } r = emit(IR_FAIL, s0); r->i = !text; cur = var(); dead = 1; break; }
+    case P_FAIL: { int a = pop(w), text = 1; only(a, NOPILE|NOFN, w); if (elab) text = is_text(a); if (!text) { push(tstr()); r = emit(IR_READ, s0); r->i = P_SHOW; r->a = lane(); r->t = a; s0 = cur; } r = emit(IR_FAIL, s0); r->t = a; cur = var(); dead = 1; break; }
     case P_PILE: case P_STACK: { int id = mk(ID_PILE, ++serial, 0); ty[id].sym = p == P_STACK ? STACK : 0; if (elab) { int l = lane(); ty[id].b = l; used |= (U)1 << l; } push(seq(var_f(NOPILE|NOFN), id)); r = emit(IR_PILE, s0); r->a = ty[id].b; r->b = id; break; }
     case P_BUILD: { int f = pop(w), q = pop(w); if (ty[find(q)].k == T_VAR) err("build needs its starting value right before it, as in: pile (...) build"); push(q); r = emit(IR_BUILD, s0); r->a = cur; r->nres = run(f, &r->x, w); r->b = cur;
         int g = pop(w); viol = NULL; nshown = 0; if (!unify(g, q)) { const char *v = viol; err("build: its body was given %s but left %s%s%s", str_of(q), str_of(g), v ? ".\n   " : "", v ? v : ""); }
@@ -820,7 +821,7 @@ static void ir(IR *r, IR *nx, int *skip) { user_at = r->at; int o = E(r->s0), e 
     case IR_PLAY: op(O_PLAY); sl(e); break;
     case IR_QUEUED: op(O_QUEUED); sl(o); break;
     case IR_DATETIME: { int day = r->i == P_CALENDAR; op(O_DATETIME); sl(day ? o-3 : o); raw(r->t); raw(day); break; }
-    case IR_FAIL: op(O_FAIL); sl(o-2); raw((int)r->i); break;
+    case IR_FAIL: op(O_FAIL); sl(o-2); raw(!is_text(r->t)); break; /* what the list holds may be settled only now */
     case IR_SCOPE: { U m = holds_top(r->s1, r->nres) < 0 ? spare(&r->x, &r->y) : 0; int k = mark(m); write_(&r->x); rewind_(m, k); break; }
     case IR_CALL: { int n = 0; Fn *f = fns[r->t]; for (int i = 0; i < f->nin; i++) n += size(f->in[i]); op(O_CALL); raw(r->t); sl(o - n); raw((int)r->i); raw(cfn); barrier(); break; }
     }

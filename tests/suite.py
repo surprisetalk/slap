@@ -53,7 +53,7 @@ def docs():
     r = subprocess.run(["./slap", "--check"], input=code, capture_output=True, text=True, timeout=TIMEOUT)
     paths = set(re.findall(r"\b(?:examples|tests|fonts|assets|vendor)/[\w./-]*\w\.\w+", readme + open("claude.md").read()))
     gone = sorted(p for p in paths if not os.path.exists(p))
-    ok = len(words) > 90 and len(typed) > 50 and not missing and not gone and r.returncode == 0
+    ok = len(words) >= 100 and len(typed) > 50 and not missing and not gone and r.returncode == 0
     return ok, f"the readme names no word {missing}, of {len(words)}; the docs name files that do not exist: {gone}; its {len(typed)} types: {r.stderr}"
 
 
