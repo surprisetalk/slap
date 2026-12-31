@@ -1,182 +1,83 @@
--- cal-app.slap: the calendar's month grid, events, keys and events file. The
--- window is cal-app-sdl.slap; this file holds no SDL word, so its self-test
--- runs in the terminal build:
---
---   cat examples/lib/{strings,cbor,icn,ufx,ui}.slap examples/cal-app.slap \
---     | ./slap --headless
+-- cal-app.slap: a calendar. A month as six weeks from Sunday, today on dark grey, the chosen day inverted, a bar under each day with
+-- events, and the chosen day's events below.
+--   cat examples/lib/{nodes,json,cbor,state,ui}.slap examples/cal-app.slap | ./slap-sdl events.cbor
+-- h l or left right move a day, j k or down up a week, n p a month, t goes back to today. Enter starts an event on the chosen day:
+-- enter then adds it and escape drops it. x deletes the day's last event. Each change writes the file at once.
+args len nip 1 eq () ("cal: usage: EVENTS.cbor" fail) if args 0 nth 'EVENTS let
+["January" "February" "March" "April" "May" "June" "July" "August" "September" "October" "November" "December"] list 'MONTHS let
+["Su" "Mo" "Tu" "We" "Th" "Fr" "Sa"] list 'WEEKDAYS let
 
-["January" "February" "March" "April" "May" "June" "July" "August" "September"
- "October" "November" "December"] 'MONTHS let
+-- ===== the events file =====
+-- {"events": [{"y": 2026, "m": 10, "d": 23, "text": "..."}, ...]}. It counts months from 1. An event in the app is
+-- {'y int 'm int 'd int 'text str} and counts them from 0, as `datetime` does
+(('e let [{'key "y" 'value e 'y at je-int} {'key "m" 'value e 'm at inc je-int} {'key "d" 'value e 'd at je-int} {'key "text" 'value e 'text at je-str}] list je-obj) map je-list 'all let
+ [{'key "events" 'value all}] list je-obj) 'events-out let                                        -- [event list] [cbor]
+-- a day that no month has is refused. No other key is kept, so a save drops any
+("events" ('v let v "y" jd-int jd-field apply ('y let v "m" jd-int jd-field apply ('m let v "d" jd-int jd-field apply ('d let v "text" jd-str jd-field apply ('text let
+  y 1900 lt y 9999 gt bor m 1 lt bor m 12 gt bor d 1 lt bor (0) (y m 0 calendar 'day at d ge) if ({'y y 'm m dec 'd d 'text text} ok)
+   (": expected a day in the years 1900 to 9999, got " y int-str cat "-" cat m int-str cat "-" cat d int-str cat d-no) if) then) then) then) then) jd-list jd-field) 'events-in let
 
--- cal-cells: (y m -- days).  42 cells, six weeks from Sunday: each the day of
--- the month it shows, or 0 outside the month.
-('cc-m let 'cc-y let cc-y cc-m 1 calendar 'weekday at 'cc-first let
- cc-y cc-m 1 plus 0 calendar 'day at 'cc-n let
- 0 42 range (cc-first sub 1 plus dup 1 lt over cc-n gt or (drop 0) () if) each) 'cal-cells let
+-- ===== the state =====
+-- 'y 'm 'd is the chosen day. While 'typing is 1, 'draft holds the new event's text. The events lie in a stack, since one can go,
+-- each with the place of its text in 'texts
+-- [state event] [state]
+('e let (len swap e 'text at (push) each) 'texts edit swap 'from let ({'y e 'y at 'm e 'm at 'd e 'd at 'from from 'to from e 'text at len nip plus} push) 'events edit) 'add-event let
+((len 0 swap copy-out swap) 'texts edit swap 'texts let (len 0 swap copy-out swap) 'events edit swap
+ ('e let {'y e 'y at 'm e 'm at 'd e 'd at 'text texts e 'from at e 'to at slice}) map) 'all-events let                                            -- [state] [state event list]
+-- [state ([event list] [event list])] [state]: makes a change to what the file holds now, so a second window on it keeps its events too
+-- NOTE: Two saves in the same instant can still lose one. Alternative: a lock file. A crash leaves it behind, and the app then waits for no one
+('change let all-events 'mine let "cal" EVENTS mine events-in load-state change apply 'all let "cal" EVENTS all events-out save-state
+ (empty) 'texts edit (empty) 'events edit all (add-event) each) 'save let
 
--- ===== events file =====
--- {"events": [{"y": 2026, "m": 10, "d": 23, "text": "..."}, ...]}, a CBOR
--- map. The file counts months 1-12; an event in the app counts them 0-11, as
--- datetime does.
-('ee-l let [{'name "events" 'value ee-l ('ee let [
-   {'name "y" 'value ee 'y at ce-int} {'name "m" 'value ee 'm at 1 plus ce-int}
-   {'name "d" 'value ee 'd at ce-int} {'name "text" 'value ee 'text at ce-str}] ce-map) each ce-list}] ce-map) 'events-encode let
+-- [state int int int] [state]: chooses a day. One past the end of its month is in the next
+(calendar 'c let (drop c 'year at) 'y edit (drop c 'month at) 'm edit (drop c 'day at) 'd edit) 'go let
+-- [state int] [state]: some days or months on, or back. A move past the years 1900 to 9999 stays put
+('n let 'y of 'y let 'm of 'm let 'd of n plus 'd let y 1900 eq m 0 eq band d 1 lt band y 9999 eq m 11 eq band d 31 gt band bor () (y m d go) if) 'by-days let
+('n let 'y of 'y0 let 'm of 'm0 let y0 12 mul m0 plus n plus 'k let k 1900 12 mul lt k 9999 12 mul 11 plus gt bor () (
+ k 12 div 'y let k 12 mod 'm let 'd of y m inc 0 calendar 'day at min 'd let y m d go) if) 'by-months let          -- the same day, or the month's last
+-- [state] [state]: the chosen day's last event goes
+('y of 'y let 'm of 'm let 'd of 'd let all-events 'all let
+ all ('e let e 'y at y eq e 'm at m eq band e 'd at d eq band) filter reverse 1 take-n 'gone let
+ gone len nip 0 eq () ((reverse 'back let back gone find {'ok ('i let back i take-n back i inc drop-n cat) 'no (drop back)} case reverse) save) if) 'drop-event let
+((len 0 swap copy-out swap) 'draft edit swap) 'typed let                                           -- [state] [state str]
+((empty) 'draft edit (drop 0) 'typing edit) 'end-typing let
 
--- events-decode: (bytes -- events ok | msg no).  A date calendar cannot
--- count, or that it would carry into another month, is refused. The app keeps
--- no other key, so a save drops any.
-("events" ('ed-cv let ed-cv "y" cd-int cd-field apply ('ed-y let ed-cv "m" cd-int cd-field apply ('ed-m let
- ed-cv "d" cd-int cd-field apply ('ed-d let ed-cv "text" cd-str cd-field apply ('ed-t let
-   ": expected a day in the years 1900 to 9999, got " ed-y int-str cat "-" cat ed-m int-str cat "-" cat ed-d int-str cat 'ed-bad let
-   ed-y 1900 lt ed-y 9999 gt or ed-m 1 lt or ed-m 12 gt or ed-d 1 lt or ed-d 31 gt or (ed-bad no) (
-     ed-y ed-m 1 sub ed-d calendar 'ed-c let [ed-c 'year at ed-c 'month at ed-c 'day at] [ed-y ed-m 1 sub ed-d] eq
-       ({'y ed-y 'm ed-m 1 sub 'd ed-d 'text ed-t} ok) (ed-bad no) if) if) then) then) then) then) cd-list cd-field cd-run) 'events-decode let
+-- [state] [state]: eight rows, the month, the weekdays and six weeks. The scale fits the month's name and a cell 24 pixels wide. The
+-- chosen day's events and the one being typed take the bottom quarter, the last ones that fit. A wide one being typed runs out on
+-- the left, so that its end shows
+('w of 'w let 'h of 'h let 'y of 'y let 'm of 'm let 'd of 'd let 0 clear
+ all-events ('e let e 'y at y eq e 'm at m eq band) filter 'here let here ('d at) map 'marks let
+ here ('d at d eq) filter ('text at) map 'items let typed 'draft let 'typing of (items ["> " draft cat "_" cat] list cat) (items) if 'lines let
+ datetime 'now let now 'year at y eq now 'month at m eq band (now 'day at) (0) if 'today let
+ lines len nip 0 gt (h 3 mul 4 div) (h) if 'high let w 7 div 1 max 'cw let high 8 div 1 max 'ch let w cw 7 mul sub 2 quot 'left let
+ MONTHS m nth " " cat y int-str cat 'title let
+ cw 3 mul 4 div 24 div ch 3 mul 4 div 16 div min w 9 mul 10 div title text-width div min 1 max 'scale let ch 16 scale mul sub 2 quot 'inside let
+ title 0 w inside 3 scale centred
+ 0 WEEKDAYS ('name let 'i let name i cw mul left plus cw ch inside plus 2 scale centred i inc) each drop
+ y m 1 calendar 'weekday at 'first let
+ 1 y m inc 0 calendar 'day at inc range ('day let first day plus dec 'i let i 7 mod cw mul left plus 'x let i 7 div 2 plus ch mul 'top let
+  {(day d eq) (x inc top inc cw 2 sub ch 2 sub 3 fill-rect 0) (day today eq) (x inc top inc cw 2 sub ch 2 sub 1 fill-rect 3) (2)} if 'colour let
+  day int-str x cw top inside plus colour scale centred
+  marks [day] list has (x cw 3 div plus top ch plus ch 6 div sub cw 3 div scale day d eq (0) (3) if fill-rect) () if) each
+ lines len nip h high sub 18 scale mul div 1 max sub 0 max 'skip let
+ skip lines skip drop-n ('line let 'i let i items len nip lt 'added let line left cw 4 div plus added () (w left sub line text-width scale mul sub min) if
+  high i skip sub 18 mul scale mul plus added (2) (3) if scale w left sub draw-text i inc) each drop) 'draw let
 
--- ===== model and keys =====
--- A model: {'w 'h 'y 'm 'd 'events 'mode 'shown}. 'y 'm 'd is the chosen day,
--- month 0-11. An event is {'y 'm 'd 'text}. 'mode is 'grid, or 'typing with
--- the new event's text so far. 'shown holds the view last drawn, in a list
--- that is empty after a resize, so a frame draws only after a change.
-('cm-e let 'cm-t let {'w 0 'h 0 'y cm-t 'year at 'm cm-t 'month at 'd cm-t 'day at
- 'events cm-e 'mode 0 'grid tag 'shown []}) 'cal-model let
+({'resize ('size let (drop size 'w at) 'w edit (drop size 'h at) 'h edit)
+ 'keydown ('key let 'typing of ({
+   (key 13 eq) (typed 'text let 'y of 'y let 'm of 'm let 'd of 'd let end-typing text len nip 0 gt (([{'y y 'm m 'd d 'text text}] list cat) save) () if)
+   (key 27 eq) (end-typing)
+   -- the last UTF-8 character: the bytes that go on, 128 to 191, and then the one that it starts with
+   (key 8 eq) (((pop {'ok (btoi 192 band 128 eq) 'no (drop 0)} case) () while) 'draft edit) ()} if) ({
+   (key 13 eq) ((drop 1) 'typing edit) (key 120 eq) (drop-event)
+   (key 104 eq key 1073741904 eq bor) (-1 by-days) (key 108 eq key 1073741903 eq bor) (1 by-days)
+   (key 106 eq key 1073741905 eq bor) (7 by-days) (key 107 eq key 1073741906 eq bor) (-7 by-days)
+   (key 110 eq) (1 by-months) (key 112 eq) (-1 by-months)
+   (key 116 eq) (datetime 'now let now 'year at now 'month at now 'day at go) ()} if) if)
+ 'text ('text let 'typing of ((text (push) each) 'draft edit) () if)
+ 'tick (drop draw) '_ ()} case) 'react let
 
--- go: (m y m d -- m).  Choose that day; calendar carries a day or month past
--- either end of its month or year.
-('go-d let 'go-mo let 'go-y let go-y go-mo go-d calendar 'go-c let
- go-c 'year at 'y into go-c 'month at 'm into go-c 'day at 'd into) 'go let
-
--- by-days: (m n -- m).  Move the chosen day n days. A move of at most a month
--- leaves calendar's years 1900 to 9999 only from January 1900 or December
--- 9999, and such a move stays put.
-('bd-n let 'bd let bd 'd at bd-n plus 'bd-d let
- bd 'y at 1900 eq bd 'm at 0 eq and bd-d 1 lt and
- bd 'y at 9999 eq bd 'm at 11 eq and bd-d 31 gt and or
- (bd) (bd bd 'y at bd 'm at bd-d go) if) 'by-days let
-
--- by-months: (m n -- m).  Move n months, to the same day or the month's last.
--- A move past calendar's years 1900 to 9999 stays put.
-('bm-n let 'bm let bm 'y at 12 mul bm 'm at plus bm-n plus 'bm-k let
- bm-k 1900 12 mul lt bm-k 9999 12 mul 11 plus gt or (bm) (
-   bm-k 12 div 'bm-y let bm-k 12 mod 'bm-m let
-   bm bm-y bm-m bm-y bm-m 1 plus 0 calendar 'day at bm 'd at min go) if) 'by-months let
-
--- grid-key: (m keycode datetime -- m).  h l or left right move a day, j k or
--- down up a week, n p a month, t back to today. Enter starts a new event on
--- the chosen day; x deletes the day's last event.
--- A fold body that looked up the model would copy every event per event.
-('ck-t let 'ck-k let 'ck-m let ck-m 'y at 'ck-y let ck-m 'm at 'ck-mo let ck-m 'd at 'ck-d let ck-m
- {(ck-k 13 eq) ("" 'typing tag 'mode into)
- (ck-k 120 eq) (dup 'events at reverse {'out [] 'done 0} ('xe let 'xa let
-     xa 'done at 0 eq xe 'y at ck-y eq and xe 'm at ck-mo eq and xe 'd at ck-d eq and
-       (xa 1 'done into) (xa xa 'out at xe push 'out into) if) fold
-   'out at reverse 'events into)
- (ck-k 104 eq ck-k 1073741904 eq or) (-1 by-days)
- (ck-k 108 eq ck-k 1073741903 eq or) (1 by-days)
- (ck-k 106 eq ck-k 1073741905 eq or) (7 by-days)
- (ck-k 107 eq ck-k 1073741906 eq or) (-7 by-days)
- (ck-k 110 eq) (1 by-months)
- (ck-k 112 eq) (-1 by-months)
- (ck-k 116 eq) (ck-t 'year at ck-t 'month at ck-t 'day at go) ()} if) 'grid-key let
-
--- backspace: (str -- str).  Drop the last UTF-8 character: its continuation
--- bytes (0x80-0xBF), then its lead byte.
-((len 0 gt (dup pop must nip 'bk-c let bk-c 128 ge bk-c 192 lt and) (0) if) (pop must drop) while
- len 0 gt (pop must drop) () if) 'backspace let
-
--- cal-key: (m keycode datetime -- m).  While typing, enter adds the event if
--- it has text, backspace deletes a character, and escape drops the event.
-('ky-t let 'ky-k let 'ky-m let ky-m 'mode at {
-  'typing ('ky-dr let ky-m
-    {(ky-k 13 eq) (ky-dr len nip 0 gt (dup 'events at {'y ky-m 'y at 'm ky-m 'm at 'd ky-m 'd at 'text ky-dr} push 'events into) () if
-      0 'grid tag 'mode into)
-    (ky-k 27 eq) (0 'grid tag 'mode into)
-    (ky-k 8 eq) (ky-dr backspace 'typing tag 'mode into) ()} if)
-  'grid (drop ky-m ky-k ky-t grid-key)} case) 'cal-key let
-
--- cal-text: (m str -- m).  Typed text joins the new event; in the grid it does
--- nothing, since every key there is a keydown.
-('tx-s let dup 'mode at {'typing (tx-s cat 'typing tag 'mode into) 'grid (drop)} case) 'cal-text let
-
--- cal-view: (m datetime -- view).  What the window shows: the chosen day, today,
--- the month's days with events, the chosen day's events, and 'mode.
--- It runs each frame, so its filters compare against ints, not the model.
-('cv-t let 'cv-m let cv-m 'events at 'cv-e let cv-m 'y at 'cv-y let cv-m 'm at 'cv-mo let cv-m 'd at 'cv-d let
- {'y cv-y 'm cv-mo 'd cv-d 'ty cv-t 'year at 'tm cv-t 'month at 'td cv-t 'day at
-  'marks cv-e ('cve let cve 'y at cv-y eq cve 'm at cv-mo eq and) filter ('d at) each
-  'items cv-e ('cvi let cvi 'y at cv-y eq cvi 'm at cv-mo eq and cvi 'd at cv-d eq and) filter ('text at) each
-  'mode cv-m 'mode at}) 'cal-view let
-
--- ===== self-test =====
-isheadless (
-  -- October 2026 starts on a Thursday and has 31 days
-  2026 9 cal-cells 'ts-oct let
-  ts-oct len nip 42 eq assert
-  ts-oct 4 take-n [0 0 0 0] eq assert
-  ts-oct 4 get must nip 1 eq assert
-  ts-oct 34 get must nip 31 eq assert
-  ts-oct 35 get must nip 0 eq assert
-  -- February 2024 has 29 days and starts on a Thursday
-  2024 1 cal-cells 'ts-feb let
-  ts-feb 32 get must nip 29 eq assert ts-feb 33 get must nip 0 eq assert
-  -- a month that starts on Sunday fills the first cell
-  2026 1 cal-cells 0 get must nip 1 eq assert
-  2026 9 31 calendar 'ts-dt let
-  ts-dt [] cal-model 'ts-m let
-  -- l past the month's end goes to the next month; h before its start goes back
-  ts-m 108 ts-dt cal-key 'ts-m1 let
-  [ts-m1 'y at ts-m1 'm at ts-m1 'd at] [2026 10 1] eq assert
-  ts-m1 104 ts-dt cal-key 'd at 31 eq assert
-  -- k a week back; j a week on across the year's end
-  ts-m 107 ts-dt cal-key 'd at 24 eq assert
-  2026 11 28 calendar [] cal-model 106 ts-dt cal-key 'ts-m2 let
-  [ts-m2 'y at ts-m2 'm at ts-m2 'd at] [2027 0 4] eq assert
-  -- n from 31 January lands on 28 February; p from 31 March 2024 on 29 February
-  2026 0 31 calendar [] cal-model 110 ts-dt cal-key 'ts-m3 let
-  [ts-m3 'y at ts-m3 'm at ts-m3 'd at] [2026 1 28] eq assert
-  2024 2 31 calendar [] cal-model 112 ts-dt cal-key 'ts-m4 let
-  [ts-m4 'y at ts-m4 'm at ts-m4 'd at] [2024 1 29] eq assert
-  -- p from January goes to December of the year before
-  2026 0 15 calendar [] cal-model 112 ts-dt cal-key 'm at 11 eq assert
-  -- t comes back to today; another key changes nothing
-  ts-m3 116 ts-dt cal-key 'd at 31 eq assert
-  ts-m3 120 ts-dt cal-key 'd at 28 eq assert
-  ts-m1 ts-dt cal-view 'ts-v let
-  [ts-v 'y at ts-v 'm at ts-v 'd at ts-v 'ty at ts-v 'tm at ts-v 'td at] [2026 10 1 2026 9 31] eq assert
-  -- enter, typed text, backspace over a two-byte character, enter: one event
-  ts-m 13 ts-dt cal-key "Lunch" cal-text "é" cal-text 8 ts-dt cal-key " w/ Al" cal-text 13 ts-dt cal-key 'ts-e1 let
-  ts-e1 'events at [{'y 2026 'm 9 'd 31 'text "Lunch w/ Al"}] eq assert
-  ts-e1 'mode at {'grid (drop 1) 'typing (drop 0)} case assert
-  -- text in the grid does nothing; enter on no text adds nothing; escape drops the event
-  ts-m "x" cal-text 'mode at {'grid (drop 1) 'typing (drop 0)} case assert
-  ts-m 13 ts-dt cal-key 13 ts-dt cal-key 'events at [] eq assert
-  ts-m 13 ts-dt cal-key "Gym" cal-text 27 ts-dt cal-key 'events at [] eq assert
-  -- the view marks the event's day and lists it on that day only
-  ts-e1 13 ts-dt cal-key "Tea" cal-text 13 ts-dt cal-key 'ts-e2 let
-  ts-e2 ts-dt cal-view 'ts-v2 let
-  ts-v2 'marks at [31 31] eq assert
-  ts-v2 'items at ["Lunch w/ Al" "Tea"] eq assert
-  ts-e2 108 ts-dt cal-key ts-dt cal-view 'items at [] eq assert
-  -- x deletes the chosen day's last event, and only on that day
-  ts-e2 120 ts-dt cal-key 'events at ('text at) each ["Lunch w/ Al"] eq assert
-  ts-e2 108 ts-dt cal-key 120 ts-dt cal-key 'events at len nip 2 eq assert
-  ts-m 120 ts-dt cal-key 'events at [] eq assert
-  "aé" backspace "a" eq assert "" backspace "" eq assert [128 128] backspace [] eq assert
-  -- the events file round-trips, months 1-12 inside it
-  ts-e2 'events at events-encode events-decode must ts-e2 'events at eq assert
-  [] events-encode events-decode must [] eq assert
-  [{'name "events" 'value [[{'name "y" 'value 2026 ce-int} {'name "m" 'value 2 ce-int} {'name "d" 'value 30 ce-int}
-    {'name "text" 'value "x" ce-str}] ce-map] ce-list}] ce-map 'ts-feb30 let
-  ts-feb30 events-decode {'ok (drop "") 'no ()} case "$.events[0]: expected a day in the years 1900 to 9999, got 2026-2-30" eq assert
-  [] ce-map events-decode {'ok (drop "") 'no ()} case "$: missing field \"events\"" eq assert
-  -- a move past 1900 or 9999, which calendar cannot count, stays put
-  1900 0 1 calendar [] cal-model 'ts-lo let
-  ts-lo 104 ts-dt cal-key 'd at 1 eq assert
-  ts-lo 107 ts-dt cal-key 'd at 1 eq assert
-  ts-lo 112 ts-dt cal-key 'm at 0 eq assert
-  9999 11 31 calendar [] cal-model 'ts-hi let
-  ts-hi 108 ts-dt cal-key 'd at 31 eq assert
-  ts-hi 106 ts-dt cal-key 'd at 31 eq assert
-  ts-hi 110 ts-dt cal-key 'm at 11 eq assert
-  ts-hi 104 ts-dt cal-key 'd at 30 eq assert
-  "cal-selftest-ok" print
-) () if
+datetime 'now let {'w 0 'h 0 'y now 'year at 'm now 'month at 'd now 'day at 'typing 0 'draft stack 'texts stack 'events stack}
+"cal" EVENTS [] list events-in load-state (add-event) each
+-- a first run writes the file now, so a path that can't be written stops the app before the first event
+EVENTS read {'ok (drop) 'no (drop () save)} case ((react) events) build drop

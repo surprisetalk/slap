@@ -1,117 +1,81 @@
--- uxn-sdl.slap: the SDL shell for uxn.slap. It feeds keys and the mouse to the
--- Controller and Mouse devices, runs the Screen vector each tick and draws the
--- changed rectangle, scaled to the largest centered fit in the window.
---
---   cat examples/uxn.slap examples/uxn-sdl.slap | ./slap-sdl game.rom
+-- uxn-sdl.slap: a window for the machine of uxn.slap. Arrows, z and x (A and B), left shift (select) and enter (start)
+-- are the controller's buttons.
+--   cat examples/lib/uxn.slap examples/uxn-sdl.slap | ./slap-sdl [game.rom]
+-- The shell is one record: 'm is the machine, 'w and 'h the window's size, 'btn, 'x, 'y and 'ms the buttons and the
+-- mouse now. 'queue holds the events that came, and 'head says which one is next.
 
--- Fourteen cells after the machine's own state: the canvas size, a redraw-all flag
--- that a resize sets, the rectangle render draws, the buttons, mouse position and
--- mouse state now, where the event queue's head and tail are, counted from Q-B, and
--- whether the event at its tail is a mouse move.
-14 (0 push) repeat
-STATE-N 'CW-I let  STATE-N 1 plus 'CH-I let  STATE-N 2 plus 'FULL-I let
-STATE-N 3 plus 'RX0-I let  STATE-N 4 plus 'RY0-I let  STATE-N 5 plus 'RX1-I let  STATE-N 6 plus 'RY1-I let
-STATE-N 7 plus 'BTN-I let  STATE-N 8 plus 'MX-I let  STATE-N 9 plus 'MY-I let  STATE-N 10 plus 'MS-I let
-STATE-N 11 plus 'QH-I let  STATE-N 12 plus 'QT-I let  STATE-N 13 plus 'MOVE-I let  STATE-N 14 plus 'Q-B let
+(((dup) 'run edit) 'm edit swap 0 eq) 'idle let                                          -- [shell] [shell int]: no vector is unfinished
+((dup) 'head edit swap 'i let (len swap) 'queue edit swap i gt) 'waits let                -- [shell] [shell int]: an event waits
 
--- machine -- machine ox oy dw dh: the aspect-preserving fit of the screen in the canvas
-(CW-I cell 'cw let CH-I cell 'ch let
- cw SCR-H mul ch SCR-W mul le (cw  cw SCR-H mul SCR-W div) (ch SCR-W mul SCR-H div  ch) if
- 'dh let 'dw let  cw dw sub 2 div  ch dh sub 2 div  dw dh) 'fit let
+-- [shell ox oy dw dh]: the largest centred fit of the screen in the window
+((dup) 'w edit swap 'w let (dup) 'h edit swap 'h let
+ w SCR-H mul h SCR-W mul le (w w SCR-H mul SCR-W div) (h SCR-W mul SCR-H div h) if 'dh let 'dw let
+ w dw sub 2 div h dh sub 2 div dw dh) 'fit let
+-- [v o d n] [int]: the pixel of n under the window's point v, when they are drawn from o on, d wide
+('n let 'd let 'o let 'v let d 0 eq (0) (v o sub n mul d div) if 0 max n 1 sub min) 'unmap let
 
--- window point v, drawn origin o and extent d, screen extent n -- screen pixel, clamped
-('n let 'd let 'o let 'v let
- d 0 eq (0) (v o sub n mul d div) if 'p let
- p 0 lt (0) (p n ge (n 1 sub) (p) if) if) 'unmap let
+-- ===== input =====
+-- NOTE: An event that comes while a vector is unfinished waits in a queue, since a Varvara vector runs to its end.
+-- Alternative: keep only the newest state. It needs no queue, but a click inside one slow vector vanishes.
+-- Moves and button repeats never pile up; typed keys do.
+((idle 'free let waits free band) (
+   (dup) 'head edit swap 'i let (inc) 'head edit (i get must swap) 'queue edit swap 'e let
+   (130 e 'btn at dev! 131 e 'key at dev! 146 e 'x at dev2! 148 e 'y at dev2! 150 e 'ms at dev!
+    e 'port at dev-at2 60000 run-at) 'm edit
+   idle ((131 0 dev!) 'm edit) () if) while
+ waits () ((empty) 'queue edit (drop 0) 'head edit) if) 'deliver let
 
-('h let 'w let CW-I w cell!  CH-I h cell!  FULL-I 1 cell!) 'resize on
+-- [shell port key move]: an event for the vector at a port, with a byte in Controller/key
+('move let 'key let 'port let
+ (dup) 'btn edit swap 'b let (dup) 'x edit swap 'x let (dup) 'y edit swap 'y let (dup) 'ms edit swap 's let
+ ({'port port 'btn b 'key key 'x x 'y y 'ms s 'move move} push) 'queue edit deliver) 'input let
+(128 swap 0 input) 'type-key let
 
--- SDL keysym -> Varvara Controller button bit
---   up down left right  z=A x=B lshift=select return=start
-[1073741906 1073741905 1073741904 1073741903 122 120 1073742049 13] 'KEY-SDL let
-[16         32          64          128         1   2   4          8] 'KEY-BIT let
+[{'key 1073741906 'bit 16} {'key 1073741905 'bit 32} {'key 1073741904 'bit 64} {'key 1073741903 'bit 128}
+ {'key 122 'bit 1} {'key 120 'bit 2} {'key 1073742049 'bit 4} {'key 13 'bit 8}] list 'BUTTONS let
+('k let 0 BUTTONS ('b let b 'key at k eq (b 'bit at plus) () if) each) 'bit-of let
 
--- NOTE: An event that comes while a vector is unfinished waits in a queue, since a Varvara vector runs to
--- its end. Alternative: keep only the newest state. It needs no queue, but a click or a tap inside one slow
--- vector vanishes. Moves and button repeats never pile up; typed keys do, and behind a vector that never ends
--- more than 100,000 of them fill the stack, which stops the program with a message.
--- An event is six cells at the machine's end: its vector's port, then Controller/button and key, then Mouse/x, y and state.
--- deliver: (machine -- machine).  Runs the waiting events' vectors in order, until one is unfinished.
-((RUN-I cell 'r let QH-I cell 'h let QT-I cell 'n let r 0 eq h n lt and) (
-   QH-I cell 'h let QH-I h 6 plus cell!  Q-B h plus 'e let
-   e cell 'port let e 1 plus cell 'b let e 2 plus cell 'c let e 3 plus cell 'x let e 4 plus cell 'y let e 5 plus cell 's let
-   130 b dev!  131 c dev!  146 x dev2!  148 y dev2!  150 s dev!
-   port dev2 60000 run-at  RUN-I cell 0 eq (131 0 dev!) () if) while
- QT-I cell 'n let QH-I cell n eq (n (pop must drop) repeat  QH-I 0 cell!  QT-I 0 cell!) () if) 'deliver let
--- input!: (machine port c -- machine).  One event for the vector at port, with the byte c in Controller/key.
-('c let 'port let BTN-I cell 'b let MX-I cell 'x let MY-I cell 'y let MS-I cell 's let
- port push b push c push x push y push s push  QT-I cell 'n let QT-I n 6 plus cell!  MOVE-I 0 cell!  deliver) 'input! let
--- type!: (machine c -- machine).  One typed byte.  click!: (machine s -- machine).  The mouse state becomes s.
-('c let 128 c input!) 'type! let
-('s let MS-I s cell!  144 0 input!) 'click! let
-
--- NOTE: Keydown types only control keys (backspace, tab, enter, escape); 'text brings the rest with shift and
--- layout applied. Alternative: also type letters held with ctrl, which send no 'text; it needs a cell
--- that tracks ctrl.
+-- NOTE: Keydown types only control keys (backspace, tab, enter, escape); 'text brings the rest with shift and layout
+-- applied. Alternative: also type letters held with ctrl, which send no 'text; it needs a field that tracks ctrl.
 -- A held button repeats, and its vector runs each time; a repeat that finds an event waiting is dropped.
-('k let KEY-SDL k index-of {
-   'ok ('i let KEY-BIT i get must nip 'bit let
-        BTN-I cell 'b let QH-I cell 'h let QT-I cell 'n let
-        b bit band 0 neq h n lt and () (BTN-I b bit bor cell!  128 0 input!) if
-        k 13 eq (13 type!) () if)
-   'no (drop k 0 gt k 32 lt k 127 eq or and (k type!) () if)
- } case) 'key-down let
+('k let k bit-of 'bit let
+ bit 0 eq () ((dup) 'btn edit swap bit band 0 neq 'held let waits held band () ((bit bor) 'btn edit 128 0 0 input) if) if
+ k 13 eq k 127 eq bor bit 0 eq k 0 gt k 32 lt band band bor (k type-key) () if) 'key-down let
+('k let k bit-of 'bit let bit 0 eq () ((-1 bit bxor band) 'btn edit 128 0 0 input) if) 'key-up let
+('s let (drop s) 'ms edit 144 0 0 input) 'click let
+-- a move that follows a waiting move takes its place
+('p let fit 'dh let 'dw let 'oy let 'ox let
+ p 'x at ox dw SCR-W unmap 'x let p 'y at oy dh SCR-H unmap 'y let (drop x) 'x edit (drop y) 'y edit
+ waits ((len 1 sub get must swap) 'queue edit swap 'move at) (0) if
+ ((len 1 sub 'i let i get must (drop x) 'x edit (drop y) 'y edit i put) 'queue edit) (144 0 1 input) if) 'move-to let
 
-(key-down) 'keydown on
-('s let s len nip 1 eq (s 0 get must nip type!) () if) 'text on
-('k let KEY-SDL k index-of {
-   'ok ('i let KEY-BIT i get must nip 'bit let
-        BTN-I cell 'b let BTN-I b bit bnot band cell!  128 0 input!)
-   'no (drop)
- } case) 'key-up let
-(key-up) 'keyup on
+-- ===== drawing =====
+-- [shell x y] [shell int]: a pixel's place in the palette
+('y let 'x let y SCR-W mul x plus 'k let
+ ((SCR-N k plus get must btoi swap) 'px edit) 'm edit swap 'f let
+ f 0 eq (((k get must btoi swap) 'px edit) 'm edit swap) (f) if) 'pixel-of let
+-- The canvas keeps what it shows, so only the part that changed is drawn: a run of one colour is one rectangle.
+(((dup) 'shade edit) 'm edit swap 'greys let
+ ((dup) 'x0 edit) 'm edit swap 'x0 let ((dup) 'y0 edit) 'm edit swap 'y0 let
+ ((dup) 'x1 edit) 'm edit swap 'x1 let ((dup) 'y1 edit) 'm edit swap 'y1 let
+ fit 'dh let 'dw let 'oy let 'ox let
+ ('x let ox x dw mul SCR-W div plus) 'left let  ('y let oy y dh mul SCR-H div plus) 'top let
+ y0 (dup y1 le) ('y let
+   x0 (dup x1 le) ('x let
+     x y pixel-of 'c let
+     x 1 plus ('e let e x1 le (e y pixel-of c eq) (0) if e swap) (inc) while 'e let
+     x left y top e left x left sub y 1 plus top y top sub greys c nth fill-rect
+     e) while drop
+   y 1 plus) while drop
+ ((drop SCR-W) 'x0 edit (drop SCR-H) 'y0 edit (drop -1) 'x1 edit (drop -1) 'y1 edit) 'm edit) 'draw let
 
--- A move that follows a waiting move replaces it, so moves never pile up behind a slow vector.
-('y let 'x let fit 'dh let 'dw let 'oy let 'ox let
-  x ox dw SCR-W unmap 'mox let MX-I mox cell!  y oy dh SCR-H unmap 'moy let MY-I moy cell!
-  QH-I cell 'h let QT-I cell 'n let MOVE-I cell 'mv let Q-B n plus 'end let
-  h n lt mv and (end 3 sub mox cell!  end 2 sub moy cell!) (144 0 input!  MOVE-I 1 cell!) if) 'move! let
-(move!) 'mousemove on
-(drop drop 1 click!) 'mousedown on
-(drop drop 0 click!) 'mouseup on
+-- a vector that ran out of steps goes on before the Screen vector starts again
+({'resize ('r let (drop r 'w at) 'w edit (drop r 'h at) 'h edit (0 0 mark SCR-W 1 sub SCR-H 1 sub mark) 'm edit)
+  'tick (drop (60000 run-more) 'm edit idle ((131 0 dev!) 'm edit) () if deliver
+    idle ((32 dev-at2 60000 run-at) 'm edit) () if draw)
+  'keydown (key-down) 'keyup (key-up) 'mousemove (move-to) 'mousedown (drop 1 click) 'mouseup (drop 0 click)
+  'text ('s let s len nip 1 eq (s 0 nth btoi type-key) () if)} case) 'react let
 
--- The render body only ever sees a copy of the machine and cannot clear the dirty
--- box. So each tick hands the box to render and empties it for the next, and
--- what a key or the mouse draws between ticks is in it. A vector that ran out of
--- steps goes on before the Screen vector starts again.
-(drop
-  60000 run-more  RUN-I cell 0 eq (131 0 dev!) () if  deliver
-  RUN-I cell 0 eq (32 dev2 60000 run-at) () if
-  FULL-I cell 0 neq (
-    DX0-I 0 cell!  DY0-I 0 cell!  DX1-I SCR-W 1 sub cell!  DY1-I SCR-H 1 sub cell!
-    FULL-I 0 cell!) () if
-  DX0-I cell 'x0 let DY0-I cell 'y0 let DX1-I cell 'x1 let DY1-I cell 'y1 let
-  RX0-I x0 cell!  RY0-I y0 cell!  RX1-I x1 cell!  RY1-I y1 cell!
-  DX0-I SCR-W cell!  DY0-I SCR-H cell!  DX1-I -1 cell!  DY1-I -1 cell!) 'tick on
-
--- The render body gets a COPY of the machine, so anything written here is
--- discarded.
--- The canvas persists between frames, so only the changed rectangle is redrawn;
--- a resize clears the canvas, so it marks the whole screen changed. Source
--- pixel x fills canvas columns [ox + x*dw/SCR-W, ox + (x+1)*dw/SCR-W). The
--- machine stays on the stack: a name would copy it at each pixel.
-( fit 'dh let 'dw let 'oy let 'ox let
-  RX0-I cell 'x0 let RY0-I cell 'y0 let RX1-I cell 'x1 let RY1-I cell 'y1 let
-  y0 (dup y1 le) ('y let
-    oy y dh mul SCR-H div plus 'ya let
-    oy y 1 plus dh mul SCR-H div plus ya sub 'yh let
-    x0 (dup x1 le) ('x let
-      y SCR-W mul x plus 'k let
-      FG-B k plus get must 'fg let
-      fg 0 neq (fg) (BG-B k plus get must) if 'ci let
-      SHADE-I ci plus get must 'shade let
-      ox x dw mul SCR-W div plus 'xa let
-      ox x 1 plus dw mul SCR-W div plus xa sub 'xw let
-      xa ya xw yh shade fill-rect
-      x 1 plus) while drop
-    y 1 plus) while drop drop) show
+{'m rom-arg boot 'w 0 'h 0 'btn 0 'x 0 'y 0 'ms 0 'queue stack 'head 0}
+((256 2000000 run-at) 'm edit
+ (react) events) build drop

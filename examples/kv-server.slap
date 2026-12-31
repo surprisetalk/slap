@@ -1,202 +1,182 @@
--- kv-server.slap: a persistent key/value store over TCP.
---
---   cat examples/lib/strings.slap examples/lib/parse.slap examples/kv-server.slap | ./slap [port] [snapshot]
---
--- Defaults: port 4321, snapshot file kv.snap. One LF-terminated command per
--- connection, at most 4095 bytes before the LF (a CR before the LF is not
--- counted), one line back, connection closed:
---
---   SET k v...  -> OK        GET k -> VALUE v | NIL   DEL k -> OK
---   KEYS        -> KEYS ...  SAVE  -> OK              PING  -> PONG
---   SHUTDOWN    -> saves, then BYE and exits 0
---
--- Anything else answers ERR <why>. Keys are 1-64 printable non-space bytes;
--- values may hold spaces but not tabs (the snapshot is one key TAB value LF
--- per line). The store holds at most 1000000 bytes of snapshot; a SET past that
--- answers ERR store full. The store and its size are threaded on the stack,
--- since a lookup of a bound dict copies it.
+-- kv-server.slap: a persistent key/value store over TCP. Port 4321 and kv.snap are what it takes without arguments.
+--   ./slap [port] [snapshot] < examples/kv-server.slap
+-- Each connection sends one line, of 4095 bytes at most, gets one line back, and is closed. A CR before the LF is dropped.
+--   SET k v...  OK                        GET k  VALUE v, or NIL      DEL k  OK
+--   KEYS        KEYS and each key         SAVE   OK                   PING   PONG
+--   SHUTDOWN    saves, answers BYE and ends with exit code 0
+-- Anything else is answered with ERR and why. A key is 1 to 64 printable bytes and no space. A value may hold spaces and no
+-- tab, since the snapshot is one key, tab and value on each line.
 
-args 0 get nip {'ok (parse-port must) 'no (drop 4321)} case 'PORT let
-args 1 get nip "kv.snap" default 'SNAP let
 4096 'LINE-CAP let
--- NOTE: The store holds at most a million bytes of snapshot. Alternative: no cap. Any client could then fill the
--- memory, and each SAVE writes the whole store while the other clients wait.
+-- NOTE: The store holds at most a million bytes of snapshot. Alternative: no cap. Any client could then fill the memory,
+-- and each SAVE writes the whole store while the other clients wait.
 1000000 'STORE-CAP let
--- pair-bytes: (key value -- n).  The pair's line in the snapshot: key, TAB, value, LF.
-('pv let 'pk let pk len nip pv len nip plus 2 plus) 'pair-bytes let
-('fb let "the store would hold " fb int-str cat " of " cat STORE-CAP int-str cat " bytes" cat) 'full-text let
-([] 9 push) 'TAB let
-("kv-server" swap log-line) 'log let
 
--- ===== pure helpers =====
+-- ===== text =====
+('s let 0 s (btoi 32 lt (inc) () if) each 0 gt) 'has-control let
+('s let s len nip 1 ge s len nip 64 le band 0 s (btoi 'c let c 33 ge c 126 le band () (inc) if) each 0 eq band) 'valid-key let
+((btoi 'c let c 97 ge c 122 le band (c 32 sub) (c) if itob) map) 'upper let
+('b let 'a let pile (a (push) each b (push) each "\n" (push) each) build "/dev/stderr" swap write must drop) 'log2 let
+("kv-server: " swap log2) 'log let
 
-('us let us [] ('uc let uc 97 ge uc 122 le and (uc 32 sub) (uc) if push) fold) 'upper let
+-- ===== the store: a dict of texts, for a program that runs for months =====
+-- An entry's key and value lie one after the other in 'text. 'slots is a hash table, always a power of two long and at
+-- most half full: a slot holds an entry's place plus one, or 0. 'live counts the bytes of 'text that an entry still uses.
+-- NOTE: The hash is fixed, so a client can pick keys that share a slot and make each SET walk past all of them: 20,000 such
+-- keys take 14 s instead of 0.1. Alternative: a hash with a secret start. The language has no random numbers yet, and
+-- only programs on this machine can connect.
+-- NOTE: The text lies in a stack, and once most of it is dead the store packs it. Alternative: a pile of str. It is
+-- shorter, but a pile only grows, so each SET of an old key would take memory until the server stops.
+'entry [{'at int 'key int 'size int 'hash int}] type
+'dict [{'text byte stack 'entries entry stack 'slots int stack 'live int}] type
+({'text stack 'entries stack 'slots stack 'live 0} (8 (0 push) repeat) 'slots edit) 'dict-new let
 
-('vk let vk len nip 1 ge vk len nip 64 le and vk ('kc let kc 33 ge kc 126 le and) filter len nip vk len nip eq and) 'valid-key let
+('i let (i get must swap) 'entries edit swap) 'entry-at let
+('i let (i get must swap) 'slots edit swap) 'slot-at let
+('i let 'v let (v i put) 'slots edit) 'slot! let
+((len swap) 'entries edit swap) 'count let                                                -- [dict] [dict int]
+(count 2 mul swap (dup) 'live edit swap rot plus) 'dict-size let                         -- [dict] [dict int]: bytes of snapshot
+(5381 swap (btoi swap 33 mul bxor 1073741823 band) each) 'hash-of let
+-- [stack a b] [stack str]: a copy of a stretch of a byte stack
+('e let (e 'at at e 'at at e 'key at plus copy-out swap) 'text edit swap) 'key-text let
+('e let (e 'at at e 'key at plus e 'at at e 'size at plus copy-out swap) 'text edit swap) 'value-text let
 
-('hs let hs "\n" str-find {'ok (drop 1) 'no (drop 0)} case) 'has-lf let
+-- [dict e str] [dict int]: the entry's key is this text
+('key let 'e let
+ (e 'key at key len nip eq (0 ('i let i key len nip lt (e 'at at i plus get must key i nth eq) (0) if i swap) (inc) while key len nip eq) (0) if swap) 'text edit swap) 'key-is let
+-- [dict str hash] [dict slot]: the key's slot, or the free one where it would go
+('h let 'key let (len swap) 'slots edit swap dec 'mask let h mask band
+ ('i let i slot-at 'v let v 0 eq (0) (v dec entry-at 'e let e 'hash at h eq (e key key-is not) (1) if) if i swap) (inc mask band) while) 'slot-of let
+-- [dict v hash] [dict slot]: the slot that holds v
+('h let 'v let (len swap) 'slots edit swap dec 'mask let h mask band ('i let i slot-at v neq i swap) (inc mask band) while) 'slot-with let
 
--- take the bytes before the LF, then drop a single trailing CR (CRLF clients).
--- An embedded CR is left in place so it surfaces as invalid input, not silently eaten.
-('lh let lh lh "\n" str-find {'ok (take-n) 'no (drop)} case
- len 0 gt (dup len 1 sub get must nip 13 eq (len 1 sub take-n) () if) () if) 'line-head let
+-- [dict] [dict]: doubles the slots, so that one more entry leaves half of them free
+'more-slots [dict] [dict] effect
+((len 'n let 0 (dup n lt) ('i let 0 i put i inc) while drop n (0 push) repeat) 'slots edit
+ count 'n let 0 (dup n lt) ('i let i entry-at 'hash at 'h let 0 h slot-with 's let i inc s slot! i inc) while drop) 'more-slots let
 
--- no space: the whole line is the head and drop-n clamps the rest to empty
-('sf let sf " " str-find sf len nip default 'sp let sf sp take-n sf sp 1 plus drop-n) 'split-first let
+-- [dict] [dict]: moves the live text together, over what no entry uses
+'pack [dict] [dict] effect
+(count 'n let
+ pile (0 (dup n lt) ('i let swap i entry-at 'e let swap e push i inc) while drop) build 'all let
+ (pile (all ('e let e 'at at (dup e 'at at e 'size at plus lt) ('i let swap i get must 'c let swap c push i inc) while drop) each) build
+  'kept let empty kept (push) each) 'text edit
+ 0 0 (dup n lt) ('i let 'to let (i get must (drop to) 'at edit i put) 'entries edit to all i nth 'size at plus i inc) while drop drop) 'pack let
+((dup) 'live edit swap 2 mul 4096 plus 'most let (len swap) 'text edit swap most gt (pack) () if) 'tidy let
 
-("ERR bad key: expected 1-64 printable bytes, no spaces") 'bad-key let
+'dict-get [dict str] [dict {'ok str 'no {}} either] effect
+('key let key key hash-of slot-of slot-at 'v let v 0 eq (none) (v dec entry-at value-text ok) if) 'dict-get let
+-- [dict str] [dict int]: the key's line in the snapshot has so many bytes, or 0
+'pair-size [dict str] [dict int] effect
+('key let key key hash-of slot-of slot-at 'v let v 0 eq (0) (v dec entry-at 'size at 2 plus) if) 'pair-size let
 
--- ===== snapshot =====
+'dict-set [dict str str] [dict] effect
+('val let 'key let
+ count 2 mul 2 plus 'want let (len swap) 'slots edit swap want lt (more-slots) () if
+ key hash-of 'h let key h slot-of 's let s slot-at 'v let
+ (len swap) 'text edit swap 'start let (key (push) each val (push) each) 'text edit
+ {'at start 'key key len nip 'size key len nip val len nip plus 'hash h} 'e let
+ (e 'size at plus) 'live edit
+ v 0 eq (count inc s slot! (e push) 'entries edit)
+        (v dec entry-at 'size at 'old let (old sub) 'live edit (e v dec put) 'entries edit) if tidy) 'dict-set let
 
--- Fallible: returns the write's tagged result so callers choose crash vs report.
-(dict-entries [] (dup 'key at 'fk let 'value at 'fv let fk cat TAB cat fv cat "\n" cat) fold
- SNAP swap write) 'save-snapshot let
+'dict-del [dict str] [dict] effect
+('key let key key hash-of slot-of 's let s slot-at 'v let
+ v 0 eq () (
+   v dec entry-at 'size at 'old let (old sub) 'live edit
+   -- the slots after it move back, so that no search meets the hole
+   (len swap) 'slots edit swap dec 'mask let
+   s s inc mask band ('i let 'hole let i slot-at 0 neq 'go let hole i go) ('i let 'hole let
+     i slot-at 'w let w dec entry-at 'hash at mask band 'home let
+     i home sub mask band i hole sub mask band ge (w hole slot! i) (hole) if i inc mask band) while drop 'hole let 0 hole slot!
+   -- the last entry takes its place
+   count 'n let n v eq () (n dec entry-at 'last let n last 'hash at slot-with 't let v t slot! (last v dec put) 'entries edit) if
+   (pop must drop) 'entries edit tidy) if) 'dict-del let
 
--- Each line must be what save-snapshot writes: a valid key, a TAB, a value with
--- no byte under 32 and a LF, each key once. Anything else means the file was
--- corrupted or a prior save was torn mid-write; refuse to load rather than drop
--- or change a pair (and then overwrite it on the next save). A missing file is
--- the normal first-run case: start empty. Any other read failure stops the boot,
--- since the boot save would overwrite the store.
-('cw let 'cn let "refusing to load corrupt snapshot " SNAP cat " -- line " cat cn int-str cat ": " cat cw cat fail) 'corrupt let
+-- ===== snapshot: one line for each pair, key TAB value LF =====
+args 0 get nip {'no (drop 4321) 'ok ('s let
+  0 s (btoi 'c let c 48 ge c 57 le band (10 mul c plus 48 sub 70000 min) (drop 70000) if) each 'p let
+  p 0 gt p 65536 lt band (p) ("expected a port from 1 to 65535, got " s cat fail) if)} case 'PORT let
+args 1 get nip {'ok () 'no (drop "kv.snap")} case 'SNAP let
 
--- load-line: (store size line n -- store size).  Line n of the snapshot into the store.
-('lnum let 'll let 'lsz let
- ll len nip 0 eq (lnum "the line is empty" corrupt) () if
- ll len nip LINE-CAP gt (lnum "the line holds " ll len nip int-str cat " bytes, more than a SET can write" cat corrupt) () if
- ll TAB str-find {'ok () 'no (drop lnum "the line has no TAB separator" corrupt)} case 'tp let
- ll tp take-n 'lk let ll tp 1 plus drop-n 'lv let
- lk valid-key not (lnum "bad key: expected 1-64 printable bytes, no spaces" corrupt) () if
- lv (32 lt) filter len nip 0 gt (lnum "the value holds a control byte" corrupt) () if
- lk of {'ok (drop lnum "key " lk cat " appears twice" cat corrupt) 'no (drop)} case
- lsz lk lv pair-bytes plus 'nsz let
- nsz STORE-CAP gt (lnum nsz full-text corrupt) () if
- lk lv insert nsz) 'load-line let
+'save [dict] [dict {'ok {} 'no str} either] effect
+(count 'n let pile (0 (dup n lt) ('i let
+   swap i entry-at 'e let e key-text 'k let e value-text 'v let swap k (push) each 9 itob push v (push) each 10 itob push i inc) while drop) build
+ SNAP swap write) 'save let
 
-(dict SNAP read {
-   'no ('re let re SNAP is-missing (0) ("cannot read snapshot " re cat fail) if)
-   'ok (len 'sn let
-        sn 0 gt (sn 1 sub get must 10 eq not) (0) if (
-          "refusing to load corrupt snapshot " SNAP cat " -- the last line has no newline" cat fail) () if
-        -- stack: store, its size, the text, the index of the next line, its number
-        0 swap 0 1 (over sn lt) ('ln let 'p let
-          -- stack: ... line, the text, the index of the next byte, whether the line ended
-          [] swap p 0 (dup 0 eq) (drop 'i let i get must 'c let
-            c 10 eq () ((c push) dip) if i 1 plus c 10 eq) while drop 'e let
-          swap 'line let (line ln load-line) dip
-          e ln 1 plus) while
-        drop drop drop)
- } case) 'load-snapshot let
+("the store would hold " swap int-str cat " of " cat STORE-CAP int-str cat " bytes" cat) 'full-text let
+"ERR bad key: expected 1-64 printable bytes, no spaces" 'BAD-KEY let
+
+-- Each line must be what save writes, each key once. Anything else means that the file was cut or changed: refuse to
+-- load it, since the next save would write over what the store left out.
+'load-line [dict str int] [dict] effect
+('n let 'line let
+ ('why let "refusing to load corrupt snapshot " SNAP cat " -- line " cat n int-str cat ": " cat why cat fail) 'corrupt let
+ line len nip 0 eq ("the line is empty" corrupt) () if
+ line len nip LINE-CAP gt ("the line holds " line len nip int-str cat " bytes, more than a SET can write" cat corrupt) () if
+ line "\t" find {'ok () 'no (drop "the line has no TAB separator" corrupt)} case 'tab let
+ line tab take-n 'key let line tab inc drop-n 'val let
+ key valid-key () ("bad key: expected 1-64 printable bytes, no spaces" corrupt) if
+ val has-control ("the value holds a control byte" corrupt) () if
+ key pair-size 0 gt ("key " key cat " appears twice" cat corrupt) () if
+ dict-size line len nip plus inc 'size let size STORE-CAP gt (size full-text corrupt) () if
+ key val dict-set) 'load-line let
+
+-- A missing file is a first run. Any other failure stops the start, since the save at the start would overwrite the store.
+'restore [dict] [dict] effect
+(SNAP read {
+  'no ('why let why SNAP ": No such file or directory" cat eq () ("cannot read snapshot " why cat fail) if)
+  'ok ('text let text len nip 'end let
+    end 0 gt (text end dec nth btoi 10 neq) (0) if ("refusing to load corrupt snapshot " SNAP cat " -- the last line has no newline" cat fail) () if
+    1 0 (dup end lt) ('a let 'n let
+      a (dup text swap nth btoi 10 neq) (inc) while 'b let text a b slice n load-line n inc b inc) while drop drop)} case) 'restore let
 
 -- ===== protocol =====
+-- [dict str] [dict str int]: the reply, and 0 once the server must stop
+'answer [dict str] [dict str int] effect
+('line let line " " find {'ok () 'no (drop line len nip)} case 'cut let
+ line cut take-n upper 'cmd let line cut inc drop-n 'rest let
+ cmd "PING" eq cmd "KEYS" eq bor cmd "SAVE" eq bor cmd "SHUTDOWN" eq bor rest len nip 0 gt band 'extra let
+ {(extra) ("ERR " cmd cat " takes no argument" cat 1)
+  (cmd "PING" eq) ("PONG" 1)
+  (cmd "GET" eq) (rest valid-key (rest dict-get {'ok ("VALUE " swap cat) 'no (drop "NIL")} case) (BAD-KEY) if 1)
+  (cmd "SET" eq) (
+    rest " " find {'ok () 'no (drop rest len nip)} case 'gap let rest gap take-n 'key let rest gap inc drop-n 'val let
+    {(key valid-key not) (BAD-KEY)
+     (val has-control) ("ERR value must not contain control bytes (TAB, CR, etc.)")
+     (key pair-size 'old let dict-size old sub key len nip plus val len nip plus 2 plus 'size let
+      size STORE-CAP gt ("ERR store full: " size full-text cat) (key val dict-set "OK") if)} if 1)
+  (cmd "DEL" eq) (rest valid-key (rest dict-del "OK") (BAD-KEY) if 1)
+  (cmd "KEYS" eq) (count 'n let pile ("KEYS" (push) each 0 (dup n lt) ('i let swap i entry-at key-text 'k let swap 32 itob push k (push) each i inc) while drop) build 1)
+  (cmd "SAVE" eq) (save {'ok (drop "OK") 'no ("ERR save failed: " swap cat)} case 1)
+  (cmd "SHUTDOWN" eq) (save {'ok (drop "BYE" 0) 'no ("ERR save failed: " swap cat "; still running" cat 1)} case)
+  (cmd len nip 0 eq) ("ERR empty command; try PING" 1)
+  ("ERR unknown command: " cmd cat "; try SET GET DEL KEYS SAVE PING SHUTDOWN" cat 1)} if) 'answer let
 
--- pair-size: (store key -- store n).  The key's pair-bytes in the store; 0 when absent.
-('sk let sk of {'ok ('sv let sk sv pair-bytes) 'no (drop 0)} case) 'pair-size let
+-- ===== connections =====
+-- [socket] [socket str]: up to the first newline, a hang-up, one byte more than a line may have, or 30 s. A client that
+-- sends a byte now and then would hold the others up for hours otherwise. The last read may take 30 s more
+'recv-line [socket] [socket str] effect
+(millis 'start let pile ((swap 4096 tcp-recv {'ok () 'no ('why let "recv failed: " why cat log "")} case 'got let swap got (push) each
+   got "\n" has not got len nip 0 gt band 'more let len LINE-CAP le more band
+   (millis start sub 30000 lt (1) ("recv failed: no whole line within 30 s" log 0) if) (0) if) () while) build) 'recv-line let
+('text let pile (text (push) each 10 itob push) build tcp-send {'ok (drop) 'no ('why let "send failed: " why cat log)} case tcp-close) 'reply let
 
--- handle-cmd: (store size line -- store size reply continue?).  Each branch leaves
--- its reply and the store's new size.
-('cl let 'sz let cl split-first 'line-rest let upper 'cmd let
- {(["PING" "KEYS" "SAVE" "SHUTDOWN"] (cmd eq) filter len nip 0 gt line-rest len nip 0 gt and) ("ERR " cmd cat " takes no argument" cat sz)
- (cmd "PING" eq) ("PONG" sz)
- (cmd "GET" eq) (
-   line-rest valid-key (line-rest of {'ok ('gv let "VALUE " gv cat) 'no (drop "NIL")} case) (bad-key) if sz)
- (cmd "SET" eq) (
-   line-rest split-first 'sval let 'skey let
-   skey valid-key (
-     sval (32 lt) filter len nip 0 gt (
-       "ERR value must not contain control bytes (TAB, CR, etc.)" sz
-     ) (
-       skey pair-size sz swap sub skey sval pair-bytes plus 'nsz let
-       nsz STORE-CAP gt ("ERR store full: " nsz full-text cat sz)
-                        (skey sval insert "OK" nsz) if) if) (bad-key sz) if)
- (cmd "DEL" eq) (
-   line-rest valid-key (line-rest pair-size sz swap sub 'nsz let line-rest remove "OK" nsz) (bad-key sz) if)
- (cmd "KEYS" eq) (dict-keys "KEYS" (" " swap cat cat) fold sz)
- (cmd "SAVE" eq) (save-snapshot {'ok (drop "OK") 'no ('se let "ERR save failed: " se cat)} case sz)
- (cmd "SHUTDOWN" eq) (save-snapshot {'ok (drop "BYE") 'no ('se let "ERR save failed: " se cat "; still running" cat)} case sz)
- (cmd len nip 0 eq) ("ERR empty command; try PING" sz)
-              ("ERR unknown command: " cmd cat "; try SET GET DEL KEYS SAVE PING SHUTDOWN" cat sz)} if
- -- only SHUTDOWN copies its reply: KEYS can answer with most of a megabyte
- swap cmd "SHUTDOWN" eq (dup "BYE" eq not) (1) if) 'handle-cmd let
+-- [dict socket] [dict int]: one client, and 0 once the server must stop
+'client [dict socket] [dict int] effect
+(recv-line 'got let got "\n" find {'ok (1) 'no (drop got len nip 0)} case 'ended let 'end let
+ got end take-n "\r" ends-with ended band (end dec) (end) if 'n let                -- a client may end its line with CR LF
+ {(n LINE-CAP ge) ("ERR line too long: a command holds at most 4095 bytes before its newline" reply 1)
+  (ended not) (tcp-close 1)
+  (swap got n take-n dup print answer 'go let 'text let swap text reply go)} if) 'client let
 
--- ===== connection =====
-
--- LINE-CAP + 1 bytes with no LF are too long: the longest line is a head, CR and LF.
-("kv-server" LINE-CAP 1 plus (has-lf) recv-until) 'recv-line let
-
--- A socket stays on the stack: each word that uses it hands it on or closes it.
-('rtext let
- rtext "\n" cat tcp-send {'ok (drop) 'no ('sd let "send failed: " sd cat log)} case tcp-close) 'reply-close let
-
--- stack: store size client -> store size continue?
--- One rule for every line: its head holds at most LINE-CAP - 1 bytes. Without a
--- LF, the head is at least the bytes that arrived, and a hang-up closes.
-(recv-line 'rline let rline line-head 'hline let
- hline len nip LINE-CAP ge (
-   "ERR line too long: a command holds at most 4095 bytes before its newline" reply-close 1
- ) (
-   rline has-lf (
-     hline print
-     (hline handle-cmd) dip rot rot 'hcont let reply-close hcont
-   ) (tcp-close 1) if
- ) if) 'handle-conn let
-
--- ===== self-tests =====
-
-"hello" upper "HELLO" eq assert
-"a-B_9" valid-key assert
-"" valid-key not assert
-"a b" valid-key not assert
-0 64 range (drop 97) each valid-key assert
-0 65 range (drop 97) each valid-key not assert
-"SET a b" split-first "a b" eq assert "SET" eq assert
-"PING" split-first len nip 0 eq assert "PING" eq assert
-"GET x" "\n" cat "junk" cat line-head "GET x" eq assert
-"no newline" has-lf not assert
-
-dict 0
-"SET a hello world" handle-cmd 1 eq assert "OK" eq assert
-dup 14 eq assert   -- a TAB hello world LF
-"GET a" handle-cmd 1 eq assert "VALUE hello world" eq assert
-"get a" handle-cmd 1 eq assert "VALUE hello world" eq assert
-"GET nope" handle-cmd 1 eq assert "NIL" eq assert
-"SET b x" handle-cmd 1 eq assert "OK" eq assert
-"KEYS" handle-cmd 1 eq assert len nip 8 eq assert
-"DEL a" handle-cmd 1 eq assert "OK" eq assert
-"GET a" handle-cmd 1 eq assert "NIL" eq assert
-"PING" handle-cmd 1 eq assert "PONG" eq assert
-"GET a b" handle-cmd 1 eq assert bad-key eq assert
-"SET  v" handle-cmd 1 eq assert bad-key eq assert
-"SET k va" TAB cat "lue" cat handle-cmd 1 eq assert 4 take-n "ERR " eq assert
-"SET sp a b c" handle-cmd 1 eq assert "OK" eq assert
-"GET sp" handle-cmd 1 eq assert "VALUE a b c" eq assert
-"" handle-cmd 1 eq assert "ERR empty command; try PING" eq assert
-"SHUTDOWN now" handle-cmd 1 eq assert "ERR SHUTDOWN takes no argument" eq assert
-"FLY" handle-cmd 1 eq assert 4 take-n "ERR " eq assert
-dup 13 eq assert   -- b x and sp "a b c": 4 and 9
-drop drop
--- the size reaches STORE-CAP and no further; DEL and a replacing SET take a pair's old size off
-dict STORE-CAP 3 sub
-"SET k v" handle-cmd 1 eq assert "ERR store full: the store would hold 1000001 of 1000000 bytes" eq assert
-dup STORE-CAP 3 sub eq assert
-"GET k" handle-cmd 1 eq assert "NIL" eq assert
-1 sub "SET k v" handle-cmd 1 eq assert "OK" eq assert
-dup STORE-CAP eq assert
-"SET k" handle-cmd 1 eq assert "OK" eq assert
-dup STORE-CAP 1 sub eq assert
-"DEL k" handle-cmd 1 eq assert "OK" eq assert
-STORE-CAP 4 sub eq assert
-drop
--- SAVE/SHUTDOWN touch the filesystem, so they're exercised in run_kv.py, not here.
-[97 13 98 10] line-head [97 13 98] eq assert   -- embedded CR is preserved (surfaces as invalid input)
-[97 98 13 10] line-head [97 98] eq assert       -- a trailing CR from CRLF is stripped
-[97 98 13] line-head [97 98] eq assert
-
--- ===== serve =====
-
-load-snapshot
-swap save-snapshot must drop swap  -- an unwritable snapshot is a deployment bug: fail at boot, not on the first SAVE
-PORT print
-PORT tcp-listen must
--- stack: store size server
-"kv-server" (handle-conn) accept-loop tcp-close
+dict-new (
+  restore save {'ok (drop) 'no (fail)} case   -- a snapshot that can't be written must stop the start, not the first SAVE
+  PORT print
+  PORT tcp-listen {'ok () 'no (fail)} case
+  -- A failure to accept is a fault of the host, such as no free file descriptor. On Linux it repeats without end, so
+  -- 100 in a row stop the server.
+  0 ('fails let tcp-accept {
+    'ok (swap (client) dip swap 'go let 0 go)
+    'no ('why let fails 99 ge ("kv-server: accept failed 100 times in a row; the last: " why cat fail) ("accept failed: " why cat log) if fails inc 1)} case) () while
+  drop tcp-close) build drop

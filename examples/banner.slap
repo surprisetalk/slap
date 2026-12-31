@@ -1,53 +1,18 @@
--- banner.slap: print text as ASCII art from a real bitmap font.
---
---   cat examples/lib/strings.slap examples/lib/icn.slap examples/banner.slap | ./slap [TEXT] [FONT]
---
--- Defaults: "SLAP" in fonts/atari8.uf1. Quote TEXT if it contains spaces.
---
--- A .uf1 file is 256 width bytes followed by 256 glyphs of 8 bytes each: one
--- bit per pixel, MSB first, eight rows of eight. That is exactly icn.slap's
--- tile format, so one glyph is one icn-decode of an 8-byte slice. Slicing
--- decodes only the glyphs drawn; ufx.slap decodes all 256.
---
--- .uf2 and .uf3 are the same idea at 32 and 72 bytes per glyph. They are
--- rejected by name below rather than decoded as garbage.
+-- banner.slap: prints a text as ASCII art from a bitmap font.
+--   cat examples/lib/strings.slap examples/lib/formats.slap examples/banner.slap | ./slap [TEXT] [FONT]      as in: SLAP fonts/atari8.uf1
+-- A .uf1 file is 256 widths, then 256 tiles of 8 bytes. .uf2 and .uf3 have 32 and 72 bytes a glyph, and are refused by name.
+args 0 get nip {'ok () 'no (drop "SLAP")} case 'TEXT let
+args 1 get nip {'ok () 'no (drop "fonts/atari8.uf1")} case 'FONT let
+FONT read {'ok () 'no ("banner: cannot read " swap cat fail)} case 'RAW let
+RAW len nip 'SIZE let
+SIZE 256 le ("banner: " FONT cat " is " cat SIZE int-str cat " bytes\n  a bitmap font is 256 width bytes followed by the glyphs" cat fail) () if
+SIZE 256 mod 0 neq ("banner: " FONT cat " does not hold 256 equal-sized glyphs\n  " cat SIZE int-str cat " bytes is not 256 + 256*n" cat fail) () if
+SIZE 256 div dec 'STRIDE let
+STRIDE 8 neq ("banner: " FONT cat " has " cat STRIDE int-str cat " bytes per glyph\n  this reads .uf1 only, which is 8 (8x8). .uf2 is 32 and .uf3 is 72." cat fail) () if
 
-
-args 0 get nip "SLAP" default 'TEXT let
-args 1 get nip "fonts/atari8.uf1" default 'FONT let
-35 'INK let
-32 'BG let
-
-FONT read {'ok () 'no (drop "banner: cannot read " FONT cat fail)} case 'RAW let
-
-RAW len nip 256 le (
-  "banner: " FONT cat " is " cat RAW len nip int-str cat " bytes" cat "\n" cat
-  "  a bitmap font is 256 width bytes followed by the glyphs" cat fail) () if
-RAW len nip 256 sub 256 mod 0 eq not (
-  "banner: " FONT cat " does not hold 256 equal-sized glyphs" cat "\n" cat
-  "  " cat RAW len nip int-str cat " bytes is not 256 + 256*n" cat fail) () if
-
-RAW len nip 256 sub 256 div 'STRIDE let
-STRIDE 8 eq not (
-  "banner: " FONT cat " has " cat STRIDE int-str cat " bytes per glyph" cat "\n" cat
-  "  this reads .uf1 only, which is 8 (8x8). .uf2 is 32 and .uf3 is 72." cat fail) () if
-
-RAW 256 take-n 'WIDTHS let
-
--- One glyph as 64 bits, MSB first, without ever materializing the other 255.
-('c let RAW 256 c 8 mul plus drop-n 8 take-n icn-decode) 'glyph let
-
--- Widths are advances and a few are 0 or wider than the cell; clamp so a font
--- with a junk width table still prints something rectangular.
-('c let WIDTHS c get must nip 1 8 clamp) 'cell-width let
-
--- ===== render =====
-
-0 8 range ('row let
-  TEXT [] ('ch let
-    ch glyph 'g let
-    ch cell-width 'cw let
-    g row 8 mul drop-n cw take-n (1 eq (INK) (BG) if) each
-    cat) fold
-  say
-  row) each drop
+RAW ufx-decode {'ok () 'no (fail)} case 'GLYPHS let
+-- A width is how far to go on, and some are 0 or wider than the tile: keep each line rectangular
+(GLYPHS 'widths at fmt-byte 1 max 8 min) 'cell-width let
+pile (0 8 range ('row let
+  TEXT (btoi 'c let GLYPHS 'glyphs at c nth 'px let 0 c cell-width range ('x let row 8 mul x plus px fmt-byte 0 eq (32) (35) if itob push) each) each
+  10 itob push) each) build out

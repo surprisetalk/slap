@@ -1,9 +1,0 @@
--- Project Euler #37: Truncatable Primes
--- Sum of the 11 primes that are truncatable from both left and right.
--- Answer: 748317
-
-('n let 2 (dup dup mul n le (dup n swap mod) (0) if) (inc) while dup mul n gt n 1 gt band) 'prime? let
--- the primes that stay prime when digits go from the right: each is another one and a digit
-pile ([2 3 5 7] (push) each
-  0 ('i let len i gt i swap) ('i let i get must 10 mul 'n let [1 3 7 9] ('d let n d plus prime? (n d plus push) () if) each i inc) while drop) build
-4 drop-n ('n let 10 (dup n lt (dup n swap mod prime?) (0) if) (10 mul) while n gt) filter sum print

@@ -2,33 +2,7 @@
 -- Sum of the digits of 100!
 -- Answer: 648
 
--- mul-digits: digits n -> digits' (multiplies big number by n)
-(
-  'n let 'ds let
-  {'carry 0 'result [] 'j 0}
-  (dup 'j at ds len nip lt)
-  (
-    dup 'j at ds swap get must nip n mul over 'carry at plus 'val let
-    (val 10 mod push) 'result edit
-    (drop val 10 div) 'carry edit
-    (1 plus) 'j edit
-  )
-  while
-  (dup 'carry at 0 gt)
-  (
-    dup 'carry at 'c let
-    (c 10 mod push) 'result edit
-    (10 div) 'carry edit
-  )
-  while
-  'result at
-) 'mul-digits let
-
-('nn let (nn mul-digits) mutate) 'mul-box let
-
-[1] box 2
-(dup 100 le)
-(dup (mul-box) dip 1 plus)
-while
-drop
-() lend sum swap free print
+-- a number is a list of its digits, the last one first
+('n let n 10 mod push n 10 div) 'digit let                                 -- [int pile int] [int pile int]: a digit, and the carry
+('k let 'digits let pile (0 digits (k mul plus digit) each (dup) (digit) while drop) build) 'times let
+[1] list 2 101 range (times) each sum print

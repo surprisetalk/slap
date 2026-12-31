@@ -1,6 +1,0 @@
--- Project Euler #40: Champernowne's Constant
--- d1 * d10 * d100 * d1000 * d10000 * d100000 * d1000000
--- Answer: 210
-
-pile (1 ('n let len 1000000 lt n swap) ('n let n int-str (push) each n inc) while drop) build 'digits let
-1 [1 10 100 1000 10000 100000 1000000] (dec digits swap nth btoi 48 sub mul) each print

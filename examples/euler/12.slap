@@ -2,48 +2,9 @@
 -- First triangle number with over 500 divisors.
 -- Answer: 76576500
 
--- inc-at: box idx -> box (increments value at idx)
-('idx let ('arr let arr idx get must nip inc 'v let arr v idx put must) mutate) 'inc-at let
-
--- Precompute divisor counts using sieve in a boxed array.
--- stack: box step
-[] 12377 (1 push) repeat box 2
-(dup 12377 lt)
-(
-  -- stack: box step
-  dup
-  -- stack: box step j
-  (dup 12377 lt)
-  (
-    -- stack: box step j
-    dup (swap (inc-at) dip swap) dip rot swap
-    over plus
-  )
-  while
-  drop
-  1 plus
-)
-while
-drop
--- stack: box
-() lend swap free 'divs let
-
--- T(n) = n(n+1)/2. Split into coprime pair and look up divisor counts.
--- stack: found n
-0 1
-(over not)
-(
-  -- stack: found n
-  dup 'n let
-  n 2 mod 0 eq
-    (n 2 div n inc)
-    (n n inc 2 div)
-  if
-  'b let 'a let
-  divs a get must nip divs b get must nip mul 'ndivs let
-  ndivs 500 gt ((drop 1) dip) (inc) if
-)
-while
--- stack: found n
-'nn let drop
-nn nn inc mul 2 div print
+-- divisors d and n/d come in pairs, except the root of a square
+('n let 0 1 (dup dup mul n lt) ('d let n d mod 0 eq (2 plus) () if d inc) while dup mul n eq plus) 'divisors let
+-- the triangle number n(n+1)/2 is the product of two coprime halves, so their counts multiply
+(dup 2 mod 0 eq (2 div) () if divisors) 'half let
+1 ('n let n n half n inc half mul 500 le) (inc) while 'n let
+n n inc mul 2 div print

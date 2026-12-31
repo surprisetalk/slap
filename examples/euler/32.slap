@@ -2,29 +2,8 @@
 -- Sum of products c=a*b where digits of a,b,c form 1-9 pandigital
 -- Answer: 45228
 
-(
-  'gdh-n let 'gdh-lst let
-  gdh-n 0 gt (gdh-lst gdh-n 10 mod push gdh-n 10 div gd-helper) (gdh-lst) if
-) 'gd-helper let
-([] swap gd-helper) 'get-digits let
-
-(
-  'ipt-c let 'ipt-b let 'ipt-a let
-  ipt-a get-digits ipt-b get-digits cat ipt-c get-digits cat
-  len 9 eq (sort [1 2 3 4 5 6 7 8 9] eq) (drop 0) if
-) 'is-pan9 let
-
--- scan-inner: products a b -> products', while a*b has four digits
-(
-  'si-b let 'si-a let 'si-prods let
-  si-a si-b mul 'si-c let
-  si-c 9999 le (
-    si-a si-b si-c is-pan9 (si-prods si-c push) (si-prods) if
-    si-a si-b 1 plus scan-inner
-  ) (si-prods) if
-) 'scan-inner let
-
--- A one-digit a takes a four-digit b, a two-digit a takes a three-digit b.
-[] 2 (dup 9 le) (swap over 1234 scan-inner swap 1 plus) while drop
-12 (dup 98 le) (swap over 123 scan-inner swap 1 plus) while drop
-sort dedup sum print
+('b let 1 (dup b le) (10 mul) while mul b plus) 'join let                                      -- [int int] [int]: 12 34 gives 1234
+-- a bit for each digit: 9 digits with the bits 1 to 9 set are each of them once
+(int-str 'digits let digits len nip 9 eq 0 digits (btoi 48 sub 1 swap shl bor) each 1022 eq band) 'pandigital? let
+-- c has as many digits as a and b together, or one less, so 4 of the 9 are its own
+1234 9877 range ('c let 0 2 99 range ('a let c a mod 0 eq (a c a div join c join pandigital? bor) () if) each) filter sum print

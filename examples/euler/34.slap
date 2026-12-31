@@ -2,26 +2,8 @@
 -- Sum of numbers equal to the sum of factorial of their digits
 -- Answer: 40730
 
-[1 1 2 6 24 120 720 5040 40320 362880] 'facts let
-
--- stack: total n
-0 3
-(dup 2540161 lt)
-(
-  -- stack: total n
-  dup 0 swap
-  -- stack: total n acc dn
-  (dup 0 gt)
-  (
-    -- stack: total n acc dn
-    dup 10 mod facts swap get must nip swap (plus) dip
-    -- stack: total n acc' dn
-    10 div
-    -- stack: total n acc' dn'
-  ) while
-  drop
-  -- stack: total n dfs
-  over eq (dup (plus) dip) () if
-  1 plus
-) while
-drop print
+[1 1 2 6 24 120 720 5040 40320 362880] 'factorials let
+-- 8 digits give at most 8 * 9! = 2903040, so 7 digits are the most. The sum of n is that of n / 10 and one digit more
+pile (0 push 0 1 (dup 2540161 lt) ('n let 'total let
+  n 10 div get must factorials n 10 mod nth plus 'n-sum let n-sum push total n-sum n eq (n plus) () if n inc) while drop
+  3 sub print) build drop                                               -- without 1 and 2, whose one factorial is no sum

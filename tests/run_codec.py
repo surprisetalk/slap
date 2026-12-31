@@ -9,22 +9,11 @@ import os, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(__file__))
 import harness
 
-STRINGS = "examples/lib/strings.slap"
-PARSE = "examples/lib/parse.slap"
-BANNER_LIBS = [STRINGS, "examples/lib/icn.slap"]
-PLASMA_LIBS = [STRINGS, PARSE, "examples/lib/tga.slap"]
-BANNER = "examples/banner.slap"
-PLASMA = "examples/plasma.slap"
 FONT = "fonts/atari8.uf1"
-# run_codec.py BINARY STRINGS FORMATS BANNER PLASMA tests the ports of the prototype
-if len(sys.argv) > 1:
-    harness.BIN, *BANNER_LIBS, BANNER, PLASMA = sys.argv[1:]
-    PLASMA_LIBS = BANNER_LIBS
-
 check, count = harness.make_check("codec")
 
-BANNER_SRC = harness.cat(*BANNER_LIBS, BANNER)
-PLASMA_SRC = harness.cat(*PLASMA_LIBS, PLASMA)
+BANNER_SRC = harness.source("strings formats banner")
+PLASMA_SRC = harness.source("strings formats plasma")
 
 
 def run(src, *argv):
@@ -155,4 +144,4 @@ with tempfile.TemporaryDirectory() as d:
     r = run(PLASMA_SRC, os.path.join(d, "abc.tga"), "4x")
     check("plasma-size-not-a-number", r.returncode != 0 and "plasma: expected a whole number as the size, got 4x" in r.stderr, r.stderr[-300:])
 
-print(f"codec: {count[0]} checks passed on {PLASMA}")
+print(f"codec: {count[0]} checks passed")

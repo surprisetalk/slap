@@ -1,157 +1,64 @@
--- raycast.slap: a grid raycaster, the Wolfenstein 3D way.
---
---   cat examples/raycast.slap examples/raycast-sdl.slap | ./slap-sdl  -- walk: W/S or up/down, A/D sideways, left/right turn
---   ./slap --headless < examples/raycast.slap                         -- run the self-test, print raycast-selftest-ok
---
--- One ray per screen column, each stepped through the grid with DDA: jump
--- straight from one cell boundary to the next instead of sampling along the
--- ray, so the cost is the number of cells crossed and the hit is exact rather
--- than within a step size. The wall slice is a 1-pixel-wide fill-rect, which is
--- all the SDL layer here has -- there is no line primitive.
---
--- There is no sin or cos either, so fsin below is Bhaskara I's approximation
--- (c. 1150), the same one examples/plasma.slap uses. Everything else is the
--- float family: fsqrt, fabs, ffloor, itof, ftoi.
---
--- The distance used for the wall height is the *perpendicular* one. Using the
--- true ray length instead bends flat walls into a fisheye bulge, and it is the
--- classic bug here, so the self-test pins a straight-on wall rendering flat.
+-- raycast.slap: a walk through a walled map in 3D. W and S or up and down walk, A and D step sideways, left and right turn.
+--   ./slap-sdl < examples/raycast.slap
+"################
+#..............#
+#..............#
+#...##.........#
+#...##.........#
+#..............#
+#.........#....#
+#.........#....#
+#.........#....#
+#..............#
+#..............#
+#....######....#
+#..............#
+#..............#
+#..............#
+################
+" 'MAP let
+17 'ROW let                                                 -- a row's bytes, with its line end
 
-16 'MW let
-16 'MH let
+3.14159265358979323846 'PI let PI 2.0 fmul 'TAU let PI 3.0 fdiv 'VIEW let                          -- how wide the player sees, 60 degrees
+1000000.0 'FAR let                                          -- as good as never
+-- NOTE: Bhaskara's formula, off by less than 0.002. Alternative: C's sin as a primitive. No other program needs it.
+('t let t TAU fdiv ffloor TAU fmul 't0 let t t0 fsub 'u let PI u flt 'low let low (u PI fsub) (u) if 'v let v PI v fsub fmul 'q let
+ 16.0 q fmul 5.0 PI PI fmul fmul 4.0 q fmul fsub fdiv low (0.0 swap fsub) () if) 'sine let         -- [float] [float]
+(PI 2.0 fdiv fplus sine) 'cosine let
+('y let 'x let MAP y ROW mul x plus nth btoi 35 eq) 'wall? let                                     -- [int int] [bool]: the map has a wall all around
 
-"################"
-"#..............#"
-"#..............#"
-"#...##.........#"
-"#...##.........#"
-"#..............#"
-"#.........#....#"
-"#.........#....#"
-"#.........#....#"
-"#..............#"
-"#..............#"
-"#....######....#"
-"#..............#"
-"#..............#"
-"#..............#"
-"################"
-cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat
-('mc let mc 35 eq (1) (0) if) each 'MAP let
+-- [x y angle] [float]: how far a ray goes from there to a wall, or 0 from inside one. It steps from one edge between two cells
+-- to the next, so it is exact, and takes a step for each cell. 'to-x is how far along the ray its next edge across x lies, and
+-- 'per-x how far it goes from one such edge to the next
+('angle let 'y let 'x let angle cosine 'dx let angle sine 'dy let x ffloor ftoi 'col0 let y ffloor ftoi 'row0 let
+ ('d let d fabs 0.0000001 flt (FAR) (1.0 d fabs fdiv) if) 'per let dx per 'per-x let dy per 'per-y let
+ dx 0.0 flt 'west let dy 0.0 flt 'north let
+ col0 row0 wall? (0.0) (
+  col0 row0 west (x col0 itof fsub) (col0 inc itof x fsub) if per-x fmul north (y row0 itof fsub) (row0 inc itof y fsub) if per-y fmul 0.0
+  (drop 'to-y let 'to-x let 'row let 'col let
+   to-x to-y flt (col west (dec) (inc) if row to-x per-x fplus to-y to-x) (col row north (dec) (inc) if to-x to-y per-y fplus to-y) if
+   'gone let 'next-y let 'next-x let 'r let 'c let c r next-x next-y gone c r wall? not) () while
+  'gone let drop drop drop drop gone) if) 'cast let
 
-1.0472 'FOV let          -- 60 degrees
-0.0000001 'TINY let
-1000000.0 'FAR let
+-- [state] [state]: the player turns and walks, but not into a wall. 'keys has a 1 for each key that is down
+('keys of 'keys let ('b let 'a let keys a nth keys b nth sub itof) 'less let
+ 'x of 'x let 'y of 'y let 'angle of 5 4 less 0.06 fmul fplus 'angle let 0 1 less 0.08 fmul 'ahead let 3 2 less 0.08 fmul 'aside let
+ angle PI 2.0 fdiv fplus 'right let
+ x angle cosine ahead fmul fplus right cosine aside fmul fplus 'x1 let y angle sine ahead fmul fplus right sine aside fmul fplus 'y1 let
+ (drop angle) 'angle edit x1 ftoi y1 ftoi wall? () ((drop x1) 'x edit (drop y1) 'y edit) if) 'walk let
+-- [state] [state]: a wall slice for each strip of pixels, at most 640 of them. The distance is the one straight ahead: along
+-- the ray, a flat wall would bulge
+('w of 'w let 'h of 'h let 'x of 'x let 'y of 'y let 'angle of 'angle let w 639 plus 640 div 1 max 'K let
+ 0 clear 0 h 2 div w h h 2 div sub 1 fill-rect
+ 0 (dup K mul w lt) ('i let i K mul K 2 div plus itof w itof fdiv 0.5 fsub VIEW fmul 'off let
+  x y angle off fplus cast off cosine fmul 'far let far 0.05 flt (0.05) (far) if 'd let h itof d fdiv ftoi h min 'tall let
+  i K mul h tall sub 2 div K tall {(d 3.0 flt) (3) (d 6.0 flt) (2) (1)} if fill-rect i inc) while drop) 'draw let
 
--- ===== float helpers =====
+-- up, down, left and right are 1073741906, 1073741905, 1073741904 and 1073741903
+[{'key 119 'at 0} {'key 1073741906 'at 0} {'key 115 'at 1} {'key 1073741905 'at 1} {'key 97 'at 2} {'key 100 'at 3}
+ {'key 1073741904 'at 4} {'key 1073741903 'at 5}] 'KEYS let
+('down let 'key let (KEYS ('k let k 'key at key eq (down k 'at at put) () if) each) 'keys edit) 'press let   -- [state key int] [state]
+({'resize ('size let (drop size 'w at) 'w edit (drop size 'h at) 'h edit) 'keydown (1 press) 'keyup (0 press) 'tick (drop walk draw) '_ ()} case) 'react let
 
--- Bhaskara I: sin t ~ 16 t (pi - t) / (5 pi^2 - 4 t (pi - t)) on [0, pi],
--- reduced to [0, tau) and mirrored. Error stays under 0.002 of a full turn.
-('t0 let
- t0 tau fdiv ffloor tau fmul t0 swap fsub 'tr let
- tr pi fgt (tr pi fsub) (tr) if 'tm let
- tm pi tm fsub fmul 'q let
- 16.0 q fmul 5.0 pi pi fmul fmul 4.0 q fmul fsub fdiv 'sv let
- tr pi fgt (sv fneg) (sv) if) 'fsin let
-
-(pi 2.0 fdiv fplus fsin) 'fcos let
-
--- x y off-map -- bool. The two axes are tested against their own bound; with
--- a square map a swap here is invisible, which is exactly why it is written out.
-('yv let 'xv let xv 0 lt xv MW ge or  yv 0 lt yv MH ge or  or) 'off-map let
-
--- ===== DDA =====
-
--- Step from cell boundary to cell boundary until a wall is hit. Returns the
--- perpendicular distance along the ray direction, or FAR if the ray leaves the
--- map without hitting anything.
--- px py angle -- dist
-('ang let 'py let 'px let
- ang fcos 'rdx let
- ang fsin 'rdy let
- rdx fabs TINY flt (FAR) (1.0 rdx fabs fdiv) if 'ddx let
- rdy fabs TINY flt (FAR) (1.0 rdy fabs fdiv) if 'ddy let
- rdx 0.0 flt (-1) (1) if 'sx let
- rdy 0.0 flt (-1) (1) if 'sy let
- px ffloor ftoi 'mx0 let
- py ffloor ftoi 'my0 let
- rdx 0.0 flt (px mx0 itof fsub) (mx0 itof 1.0 fplus px fsub) if ddx fmul 'sdx0 let
- rdy 0.0 flt (py my0 itof fsub) (my0 itof 1.0 fplus py fsub) if ddy fmul 'sdy0 let
-
- -- DDA tests the cell it steps *into*, so it never looks at the one it starts
- -- in. A player clipped into a wall would otherwise see straight through it.
- mx0 my0 off-map (1) (MAP my0 MW mul mx0 plus get must nip 1 eq) if 'inside let
-
- mx0 my0 sdx0 sdy0 0 0
- (dup 0 eq) (
-   drop drop 'sdy let 'sdx let 'my let 'mx let
-   sdx sdy flt 'stepx let
-   stepx (mx sx plus) (mx) if 'nmx let
-   stepx (my) (my sy plus) if 'nmy let
-   stepx (sdx ddx fplus) (sdx) if 'nsdx let
-   stepx (sdy) (sdy ddy fplus) if 'nsdy let
-   stepx (0) (1) if 'nside let
-   nmx nmy off-map (2) (MAP nmy MW mul nmx plus get must nip 1 eq (1) (0) if) if 'nhit let
-   nmx nmy nsdx nsdy nside nhit
- ) while
- 'hitv let 'sidev let 'sdyv let 'sdxv let drop drop
- {(inside) (0.0)
-   (hitv 2 eq) (FAR) (sidev 0 eq) (sdxv ddx fsub) (sdyv ddy fsub)} if) 'cast let
-
--- ===== player =====
-
-3.5 'PX0 let
-3.5 'PY0 let
-
--- ===== self-test =====
-
-isheadless (
-
-  -- the map parsed into the grid it looks like
-  MAP len nip MW MH mul eq assert
-  MAP 0 get must nip 1 eq assert                       -- top-left is wall
-  MAP 1 MW mul 1 plus get must nip 0 eq assert         -- (1,1) is open
-  MAP 3 MW mul 4 plus get must nip 1 eq assert         -- the 2x2 block at (4,3)
-  MAP 6 MW mul 10 plus get must nip 1 eq assert        -- the pillar at (10,6)
-
-  -- Hand-computed distances from (1.5, 1.5). Row 1 is "#..............#", so
-  -- east hits the wall cell at x=15 (its near face is x=15.0) and west hits the
-  -- one at x=0 (its far face is x=1.0). Column 1 is open top to bottom, so
-  -- south hits y=15 and north hits y=1.0.
-  1.5 1.5 0.0      cast 13.5 fsub fabs 0.01 flt assert   -- east
-  1.5 1.5 pi       cast 0.5  fsub fabs 0.01 flt assert   -- west
-  1.5 1.5 pi 2.0 fdiv      cast 13.5 fsub fabs 0.01 flt assert   -- south (+y)
-  1.5 1.5 pi 1.5 fmul      cast 0.5  fsub fabs 0.01 flt assert   -- north (-y)
-
-  -- Straight at the 2x2 block: from (1.5, 3.5) facing east its near face is
-  -- x=4.0, so the distance is 2.5. One cell up at y=2.5 the block is not there
-  -- and the ray runs to the far wall instead -- which is what says the y index
-  -- is not being used as the x index.
-  1.5 3.5 0.0 cast 2.5  fsub fabs 0.01 flt assert
-  1.5 2.5 0.0 cast 13.5 fsub fabs 0.01 flt assert
-
-  -- Standing inside a wall returns 0 rather than reporting the next wall out.
-  4.5 3.5 0.0 cast fabs 0.01 flt assert
-
-  -- A ray that leaves the map cannot happen here (the border is solid), so the
-  -- FAR sentinel must never be the answer for a ray fired from open floor.
-  PX0 PY0 0.7 cast FAR flt assert
-
-  -- No fisheye: a wall square to the view renders flat. Sampling three columns
-  -- across the field and correcting by cos(offset) must give the same
-  -- perpendicular distance for all three. Without the cosine the edges read
-  -- further away than the centre and flat walls bow outward.
-  -- The west border spans the whole map height, so a +/-15 degree spread off
-  -- (3.5, 7.5) lands on it in all three cases and the perpendicular distance is
-  -- 3.5 - 1.0 = 2.5 every time. The 2x2 block is only two cells tall and the
-  -- spread walks off it, which is why the flat surface has to be the border.
-  3.5 7.5 'fy let 'fx let
-  fx fy pi cast 'd-mid let
-  d-mid 2.5 fsub fabs 0.01 flt assert
-  fx fy pi FOV 4.0 fdiv fplus       cast FOV 4.0 fdiv fcos fmul 'd-right let
-  fx fy pi FOV 4.0 fdiv fneg fplus  cast FOV 4.0 fdiv fneg fcos fmul 'd-left let
-  d-right d-mid fsub fabs 0.02 flt assert
-  d-left  d-mid fsub fabs 0.02 flt assert
-
-  "raycast-selftest-ok" print
-) () if
+-- each run starts in another direction
+{'w 0 'h 0 'x 3.5 'y 3.5 'angle millis 1000000 random nip itof 1000000.0 fdiv TAU fmul 'keys [0 0 0 0 0 0]} (react) events drop

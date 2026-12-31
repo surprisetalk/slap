@@ -16,37 +16,8 @@
 70 11 33 28 77 73 17 78 39 68 17 57
 91 71 52 38 17 14 91 43 58 50 27 29 48
 63 66 04 68 89 53 67 30 73 16 69 87 40 31
-04 62 98 27 23 09 70 98 73 93 38 53 60 04 23]
-box
-
--- upd-tri: box left-idx right-idx cur-idx -> box
-(
-  'ci let 'ri let 'li let
-  ('t let t li get must nip t ri get must nip max t ci get must nip plus 'v let t v ci put must) mutate
-) 'upd-tri let
-
--- DP: bottom-up. stack: box r
-13
-(dup 0 ge)
-(
-  -- stack: box r
-  0
-  -- stack: box r c
-  (over over swap le)
-  (
-    -- stack: box r c
-    over 'r let dup 'c let
-    r 1 plus r 2 plus mul 2 div c plus 'li let
-    li 1 plus 'ri let
-    r r 1 plus mul 2 div c plus 'ci let
-    ((li ri ci upd-tri) dip) dip
-    1 plus
-  )
-  while
-  drop
-  1 sub
-)
-while
-drop
-
-(0 get must nip) lend swap free print
+04 62 98 27 23 09 70 98 73 93 38 53 60 04 23] 'triangle let
+-- from the last row up, each number becomes the best sum from there down; below the last row all are 0
+pile (16 (0 push) repeat) build
+0 15 range reverse ('r let 'below let
+  pile (0 r inc range ('c let below c nth below c inc nth max triangle r r inc mul 2 div c plus nth plus push) each) build) each 0 nth print

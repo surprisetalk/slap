@@ -1,8 +1,6 @@
 -- head.slap: print the first 10 lines of a file.
 --   cat examples/lib/strings.slap examples/utils/head.slap | ./slap FILE
 1 "FILE" arg-count
-0 arg-bytes len 'n let
--- Count newlines until the tenth, or until the end.
-0 0 (over 10 lt over n lt and) ('i let 'lines let i get must 10 eq (lines 1 plus) (lines) if i 1 plus) while
-'end let drop
-end take-n stdout-write
+0 arg-bytes 'text let
+0 0 (over 10 lt (dup text len nip lt) (0) if) (dup text swap nth btoi 10 eq swap inc 'next let plus next) while 'end let drop
+text end take-n out

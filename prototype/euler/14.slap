@@ -1,9 +1,0 @@
--- Project Euler #14: Longest Collatz Sequence
--- Which starting number under 1,000,000 produces the longest Collatz chain?
--- Answer: 837799
-
--- the pile holds the length of each chain; a chain is counted up to its first number below its start
-pile (0 push 1 push 1 1 2 (dup 1000000 lt) ('n let 'best let 'most let
-  0 n (dup n ge) (dup 1 band (3 mul inc) (1 shr) if (inc) dip) while
-  'm let 'steps let m get must steps plus 'length let
-  length push length most gt (length n) (most best) if n inc) while drop nip print) build drop

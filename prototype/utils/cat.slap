@@ -1,4 +1,0 @@
--- cat.slap: print a file.
---   cat prototype/strings.slap prototype/utils/cat.slap | prototype/pile FILE
-1 "FILE" arg-count
-0 arg-bytes out

@@ -1,0 +1,5 @@
+-- lua-run.slap: runs a Lua program or a cart in the terminal.
+--   cat examples/lib/lua.slap examples/lua-run.slap | ./slap prog.lua
+--   cat examples/lib/lua.slap examples/lua-run.slap | ./slap cart.p8 60     runs 60 frames, then prints the screen, a hex digit a pixel
+boot (FRAMES (frame) repeat) build 'px at 'SCREEN let
+FRAMES 0 gt (pile (0 (dup SCR-N lt) ('i let "0123456789abcdef" SCREEN i nth btoi nth push i 1 plus dup SCR-W mod 0 eq (swap 10 itob push swap) () if) while drop) build out) () if

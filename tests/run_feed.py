@@ -8,18 +8,8 @@ import os, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(__file__))
 import harness
 
-LIBS = [
-    "examples/lib/strings.slap",
-    "examples/lib/xml.slap",
-    "examples/lib/rss.slap",
-]
-FEED = "examples/feed.slap"
 RSS = "examples/feeds/sample.xml"
 ATOM = "examples/feeds/sample-atom.xml"
-
-# run_feed.py BINARY LIBRARY... PROGRAM tests the port of the prototype
-if len(sys.argv) > 1:
-    harness.BIN, *LIBS, FEED = sys.argv[1:]
 
 check, count = harness.make_check("feed")
 
@@ -30,7 +20,7 @@ def run(*argv):
     )
 
 
-SRC = harness.cat(*LIBS, FEED)
+SRC = harness.source("nodes xml rss feed")
 
 
 # ---- RSS 2.0 fixture ----
@@ -218,4 +208,4 @@ with tempfile.TemporaryDirectory() as d:
         b"    " + b"a" * 60 + "\U0001f600...\n".encode() in out,
         repr(out[-200:]),
     )
-print(f"feed: {count[0]} checks passed on {FEED}")
+print(f"feed: {count[0]} checks passed")

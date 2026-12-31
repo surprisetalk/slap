@@ -1,43 +1,21 @@
--- Langton's ant
--- Run with: ./slap-sdl < examples/ant.slap
+-- ant.slap: Langton's ant. On a black cell it turns right, on a white one left; it flips the cell and steps on.
+--   ./slap-sdl < examples/ant.slap
+4 'S let                                                    -- a cell's side in pixels
+('c let 'y let 'x let x S mul y S mul S S c fill-rect) 'block let           -- [x y colour] []
 
--- The model is a record: a grid of w by h cells of S pixels, held row by row in 'cells (0 black, 1 white),
--- and the ant's place, direction and step count.
-4 'S let
+-- The state is the grid row by row, 0 black and 1 white, and the ant's place, direction and steps
+('w of 'w let 'h of 'h let 'x of 'x let 'y of 'y let y w mul x plus 'i let
+ (i get must swap) 'cells edit swap 'cell let
+ (1 cell sub i put) 'cells edit  x y cell 0 eq (3) (0) if block
+ (cell 0 eq (1) (3) if plus 4 mod) 'dir edit 'dir of 'd let
+ ([0 1 0 -1] d nth plus w mod) 'x edit  ([-1 0 1 0] d nth plus h mod) 'y edit  (inc) 'steps edit) 'step let
 
--- Draw the block at grid (gx, gy) with color c
-('c let S mul 'py let S mul 'px let px py S S c fill-rect) 'draw-block let
+({
+ -- the canvas starts black, and so does a new grid, with the ant in the middle
+ 'resize ('size let size 'w at S div 1 max 'w let size 'h at S div 1 max 'h let
+  (drop w) 'w edit (drop h) 'h edit (drop w 2 div) 'x edit (drop h 2 div) 'y edit (drop 0) 'dir edit (drop 0) 'steps edit
+  (empty w h mul (0 push) repeat) 'cells edit)
+ 'tick (drop 40 (step) repeat 'x of 'x let 'y of 'y let 'steps of 'n let x y n 10 div 2 mod inc block)
+ '_ ()} case) 'react let
 
--- One ant step: model -> model
-(
-  dup 'w at 'w let dup 'h at 'h let dup 'x at 'x let dup 'y at 'y let
-  y w mul x plus 'i let
-  dup 'cells at i get must nip 'cell let
-
-  -- turn: black(0)->right, white(1)->left
-  dup 'dir at cell 0 eq (1) (3) if plus 4 mod 'dir let
-
-  -- flip the cell, in the grid and on the canvas
-  (1 cell sub i put must) 'cells edit
-  x y cell 0 eq (3) (0) if draw-block
-
-  -- move forward
-  x [0 1 0 -1] dir get must nip plus w plus w mod 'x into
-  y [-1 0 1 0] dir get must nip plus h plus h mod 'y into
-  dir 'dir into (inc) 'steps edit
-) 'ant-step let
-
--- (width height -- model).  An all-black grid for a canvas of that many pixels, with the ant at the center.
-('h let 'w let w S div 1 max 'gw let h S div 1 max 'gh let
- {'w gw 'h gh 'x gw 2 div 'y gh 2 div 'dir 0 'steps 0 'cells [] gw gh mul (0 push) repeat}) 'new-model let
-
-640 480 new-model
-
--- A resize starts a new grid, as the canvas starts
-('h let 'w let drop w h new-model) 'resize on
-
--- Step 40 times per tick
-(drop 40 (ant-step) repeat) 'tick on
-
--- Render: draw ant marker
-('m let m 'x at m 'y at m 'steps at 10 div 2 mod 1 plus draw-block) show
+{'w 1 'h 1 'x 0 'y 0 'dir 0 'steps 0 'cells stack} ((react) events) build drop

@@ -2,8 +2,5 @@
 -- Difference between sum-of-squares and square-of-sum for 1-100.
 -- Answer: 25164150
 
-1 101 range dup
-(sqr) each sum 'sum-of-sq let
-sum sqr 'sq-of-sum let
-
-sq-of-sum sum-of-sq sub print
+1 101 range 'ns let
+ns sum dup mul ns (dup mul) map sum sub print

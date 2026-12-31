@@ -1,173 +1,50 @@
--- Koi pond — fish swim in smooth curves, scatter from mouse
--- Run with: ./slap-sdl < examples/fish.slap
--- The pond fills the window.
+-- fish.slap: a koi pond. The fish swim in curves and scatter from the mouse, which leaves ripples.
+--   ./slap-sdl < examples/fish.slap
+('n let (n random) dip swap) 'dice let                      -- [seed x int] [seed x int]: a number below n
 
-12 'N let
-8 'NR let
+-- The stack holds the seed, then the state: the fish, the ripples, and the mouse, -1 -1 until it moves. 'x0 and 'y0 are a
+-- fish's place at the start of the tick, and 'bx and 'by its drift when idle. A ripple of age -1 is free, and the mouse makes
+-- 'turn next
+-- [state] [state]
+('t of 't let 'w of 'w let 'h of 'h let 'mx of 'mx let 'my of 'my let
+ ('f let f 'x at 'x let f 'y at 'y let f 'i at t plus 3 mod dec 'turn let
+  x mx sub 'dx let y my sub 'dy let dx abs dy abs plus 'far let mx -1 neq far 80 lt band far 0 gt band 'scared let
+  f 'vx at f 'vy at neg turn mul 8 quot plus f 'bx at plus scared (dx sign 20 mul plus) () if 'vx let
+  f 'vy at f 'vx at turn mul 8 quot plus f 'by at plus scared (dy sign 20 mul plus) () if 'vy let
+  -- away from each fish near this one. It is 0 away from itself
+  {'x vx 'y vy} swap 0 (dup 12 lt) ('j let j get must 'o let x o 'x0 at sub 'ox let y o 'y0 at sub 'oy let ox abs oy abs plus 'gap let
+   gap 30 lt gap 0 gt band (((ox sign 6 mul plus) 'x edit (oy sign 6 mul plus) 'y edit) dip) () if j inc) while drop swap 'v let
+  v 'x at abs v 'y at abs plus 4 lt 'slow let slow (7 dice 3 sub) (0) if 'jx let slow (7 dice 3 sub) (0) if 'jy let
+  v 'x at jx plus 63 mul 64 quot -24 24 clamp 'vx1 let v 'y at jy plus 63 mul 64 quot -24 24 clamp 'vy1 let
+  f (drop vx1) 'vx edit (drop vy1) 'vy edit (vx1 8 quot plus w mod) 'x edit (vy1 8 quot plus h mod) 'y edit) 'swim let
+ -- a diamond, an eye in front and three pixels of tail behind
+ ('f let f 'x at 'x let f 'y at 'y let f 'size at 'size let
+  0 size sub (dup size le) ('dy let size dy abs sub 'half let
+   half 0 gt (0 half sub (dup half le) (dup x plus y dy plus 3 pixel inc) while drop) () if dy inc) while drop
+  f 'vx at 0 lt (-1) (1) if 'ahead let ('c let 'dy let 'dx let x ahead dx mul plus y dy plus c pixel) 'dot let
+  size -1 0 dot  -1 size sub 0 2 dot  -2 size sub -1 2 dot  -2 size sub 1 2 dot) 'draw-fish let
+ ('p let p 'x at 'x let p 'y at 'y let p 'age at 'age let age 2 mul inc 'r let age 15 lt (2) (1) if 'c let
+  age -1 neq age 35 lt band (0 r sub (dup r le) ('dx let r dx abs sub 'dy let
+    x dx plus y dy plus c pixel  x dx plus y dy sub c pixel dx inc) while drop) () if) 'draw-ripple let
 
--- on resize: keep the canvas size and scatter the fish over it. Their speeds,
--- the ripples, the mouse and the frame count carry over.
--- w and h stay at least 1, since wrap and random refuse 0.
-(
-  'rh let 'rw let
-  rw 1 max 'cw let  rh 1 max 'ch let
-  dup 'ripples at 'frp let  dup 'rnext at 'frn let
-  dup 'mx at 'fmx let  dup 'my at 'fmy let  dup 'frame at 'ffr let
-  'fish at ('f let
-    {'i f 'i at 'sz f 'sz at 'bx f 'bx at 'by f 'by at 'vx f 'vx at 'vy f 'vy at 'x cw random 'y ch random}) each 'ffs let
-  {'w cw 'h ch 'fish ffs 'ripples frp 'rnext frn 'mx fmx 'my fmy 'frame ffr}
-) 'fit let
+ 0 clear
+ -- the shimmer: a grid of dots that grows with the window, so a frame draws about as many at any size
+ w 640 div h 480 div max 1 max 'S let
+ 0 (dup S mul h lt) ('y let 0 (dup S mul w lt) ('x let
+  x t plus y 3 div plus 8 mod 3 lt (x S mul y S mul S S 1 fill-rect) () if x 2 plus) while drop y 6 plus) while drop
+ ((dup 'age at -1 neq ((inc) 'age edit) () if) update) 'ripples edit
+ t 12 mod 0 eq mx -1 neq band ('turn of 'k let ({'x mx 'y my 'age 0} k put) 'ripples edit (inc 8 mod) 'turn edit) () if
+ ((dup draw-ripple) update) 'ripples edit
+ (('f let f (drop f 'x at) 'x0 edit (drop f 'y at) 'y0 edit) update (swim dup draw-fish) update) 'fish edit) 'frame let
 
--- State: record with the fish, the ripples, the mouse and the canvas size.
--- 'bx and 'by are a fish's idle drift. A ripple slot with age -1 is free. The mouse is -1 -1 until it moves.
-{'fish 0 N range ('i let
-   {'i i 'sz 3 random 2 plus 'bx 5 random 2 sub 'by 5 random 2 sub 'vx 25 random 12 sub 'vy 25 random 12 sub}) each
- 'ripples 0 NR range (drop {'x 0 'y 0 'age -1}) each
- 'rnext 0 'mx -1 'my -1 'frame 0} 640 480 fit
+({'resize ('size let size 'w at 1 max 'w let size 'h at 1 max 'h let (drop w) 'w edit (drop h) 'h edit
+   -- [seed fish-pile fish]: a fish lies above the pile, and that above the seed
+   (('f let w dice 'x let h dice 'y let f (drop x) 'x edit (drop y) 'y edit) update) 'fish edit)
+  'mousemove ('p let (drop p 'x at) 'mx edit (drop p 'y at) 'my edit)
+  'tick (drop (inc) 't edit frame)
+  '_ ()} case) 'react let
 
-(fit) 'resize on
-
-(
-  'mmy let 'mmx let
-  (drop mmx) 'mx edit (drop mmy) 'my edit
-) 'mousemove on
-
-(
-  drop
-  (1 plus) 'frame edit
-  dup 'frame at 'frame let
-  dup 'w at 'W let  dup 'h at 'H let
-
-  dup 'mx at 'mxv let  dup 'my at 'myv let
-
-  -- Age ripples
-  (((dup -1 neq (1 plus) () if) 'age edit) each) 'ripples edit
-
-  -- Spawn ripple from mouse
-  frame 12 mod 0 eq mxv -1 neq and (
-    dup 'rnext at 'rn let
-    ({'x mxv 'y myv 'age 0} rn put must) 'ripples edit
-    (drop rn 1 plus NR mod) 'rnext edit
-  ) () if
-
-  -- Update fish: each reads where the others were at the start of the tick
-  dup 'fish at ('f let [f 'x at f 'y at]) each 'shoal let
-  (('f let
-    f 'i at 'i let  f 'x at 'x let  f 'y at 'y let
-    f 'vx at 'vx0 let  f 'vy at 'vy0 let
-
-    -- Koi turning
-    frame i 7 mul plus 3 mod 1 sub 'turn let
-    vx0 vy0 neg turn mul 8 div plus 'vx1 let
-    vy0 vx0 turn mul 8 div plus 'vy1 let
-
-    -- Idle bias
-    vx1 f 'bx at plus 'vx2 let
-    vy1 f 'by at plus 'vy2 let
-
-    -- Flee from mouse
-    x mxv sub 'dx let  y myv sub 'dy let
-    dx abs dy abs plus 'dist let
-    dist 80 lt mxv -1 neq and dist 0 gt and (
-      vx2 dx sign 20 mul plus
-      vy2 dy sign 20 mul plus
-    ) (vx2 vy2) if
-    'vy3 let 'vx3 let
-
-    -- Avoid the fish near this one; its own distance is 0
-    shoal {'vx vx3 'vy vy3} ('o let
-      x o 0 get must nip sub 'fdx let  y o 1 get must nip sub 'fdy let
-      fdx abs fdy abs plus 'fdist let
-      fdist 30 lt fdist 0 gt and (
-        (fdx sign 6 mul plus) 'vx edit (fdy sign 6 mul plus) 'vy edit) () if
-    ) fold 'av let
-    av 'vx at 'vx4 let  av 'vy at 'vy4 let
-
-    -- Maintain minimum swimming speed
-    vx4 abs vy4 abs plus 'spd let
-    spd 4 lt (
-      vx4 7 random 3 sub plus
-      vy4 7 random 3 sub plus
-    ) (vx4 vy4) if
-    'vy5 let 'vx5 let
-
-    -- Light damping, clamp
-    vx5 63 mul 64 div -24 24 clamp 'fvx let
-    vy5 63 mul 64 div -24 24 clamp 'fvy let
-    x fvx 8 div plus W wrap 'xf let
-    y fvy 8 div plus H wrap 'yf let
-
-    f xf 'x into yf 'y into fvx 'vx into fvy 'vy into) each) 'fish edit
-) 'tick on
-
-(
-  drop
-  dup 'frame at 'frame let
-  dup 'w at 'W let  dup 'h at 'H let
-
-  0 clear
-
-  -- Water shimmer: the dot grid grows with the window, so a frame draws
-  -- about as many dots at any size.
-  W 640 div H 480 div max 1 max 'sc let
-  0 (dup sc mul H lt) (
-    'wy let
-    0 (dup sc mul W lt) (
-      dup frame plus wy 3 div plus 8 mod 3 lt (
-        dup sc mul wy sc mul sc sc 1 fill-rect
-      ) () if
-      2 plus
-    ) while drop
-    wy 6 plus
-  ) while drop
-
-  -- Ripples
-  dup 'ripples at ('rp let
-    rp 'age at 'ra let
-    ra -1 neq ra 35 lt and (
-      rp 'x at 'rx let  rp 'y at 'ry let
-      ra 2 mul 1 plus 'rr let
-      ra 15 lt (2) (1) if 'rc let
-      rr neg (dup rr 1 plus lt) (
-        rr over abs sub 'rdy let
-        rx over plus ry rdy plus rc pixel
-        rdy 0 neq (
-          rx over plus ry rdy sub rc pixel
-        ) () if
-        1 plus
-      ) while drop
-    ) () if
-    0) each drop
-
-  -- Fish
-  dup 'fish at ('f let
-    f 'x at 'fx let  f 'y at 'fy let
-    f 'vx at 'fvx let  f 'sz at 'sz let
-
-    -- Body: diamond
-    sz neg (dup sz 1 plus lt) (
-      'dy let
-      sz dy abs sub 'hw let
-      hw 0 gt (
-        hw neg (dup hw 1 plus lt) (
-          fx over plus fy dy plus 3 pixel
-          1 plus
-        ) while drop
-      ) () if
-      dy 1 plus
-    ) while drop
-
-    -- Eye + tail
-    fvx 0 lt (
-      fx sz sub fy 1 sub 0 pixel
-      fx sz 1 plus plus fy 2 pixel
-      fx sz 2 plus plus fy 1 sub 2 pixel
-      fx sz 2 plus plus fy 1 plus 2 pixel
-    ) (
-      fx sz plus fy 1 sub 0 pixel
-      fx sz 1 plus sub fy 2 pixel
-      fx sz 2 plus sub fy 1 sub 2 pixel
-      fx sz 2 plus sub fy 1 plus 2 pixel
-    ) if
-    0) each drop
-) show
+millis {'w 1 'h 1 't 0 'mx -1 'my -1 'fish pile 'ripples 8 slots 8 ({'x 0 'y 0 'age -1} push) repeat 'turn 0} (
+ (0 (dup 12 lt) ('i let 3 dice 2 plus 'size let 5 dice 2 sub 'bx let 5 dice 2 sub 'by let 25 dice 12 sub 'vx let 25 dice 12 sub 'vy let
+  {'i i 7 mul 'size size 'bx bx 'by by 'vx vx 'vy vy 'x 0 'y 0 'x0 0 'y0 0} push i inc) while drop) 'fish edit
+ (react) events) build drop drop

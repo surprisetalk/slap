@@ -2,24 +2,8 @@
 -- Which starting number under 1,000,000 produces the longest Collatz chain?
 -- Answer: 837799
 
--- lens[n] is the chain length of n, filled in ascending order: a chain stops at the first term below its start.
-[] 1000000 (1 push) repeat box
-(
-  1 1 2
-  (dup 1000000 lt)
-  (
-    'n let 'blen let 'best let
-    -- stack: lens steps m
-    0 n
-    (dup n ge)
-    (dup 1 band 0 eq (1 shr) (3 mul 1 plus) if swap 1 plus swap)
-    while
-    'm let 'k let
-    m get must k plus 'c let
-    c n put must
-    c blen gt (n c) (best blen) if
-    n 1 plus
-  ) while
-  drop drop print
-) mutate
-free
+-- the pile holds the length of each chain; a chain is counted up to its first number below its start
+pile (0 push 1 push 1 1 2 (dup 1000000 lt) ('n let 'best let 'most let
+  0 n (dup n ge) (dup 1 band (3 mul inc) (1 shr) if (inc) dip) while
+  'm let 'steps let m get must steps plus 'length let
+  length push length most gt (length n) (most best) if n inc) while drop nip print) build drop

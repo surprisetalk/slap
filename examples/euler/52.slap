@@ -2,26 +2,7 @@
 -- Smallest x where x, 2x, 3x, 4x, 5x, 6x all have same digits
 -- Answer: 142857
 
--- digit-sig: n -> signature (sorted digit list)
-(
-  [] swap
-  (dup 0 gt) (dup 10 mod (swap) dip push swap 10 div) while
-  drop sort
-) 'digit-sig let
-
--- check-permuted: x -> bool (do x..6x have same digit signature?)
-(
-  'cp-x let
-  cp-x digit-sig 'cp-sig let
-  cp-x 2 mul digit-sig cp-sig eq
-  cp-x 3 mul digit-sig cp-sig eq and
-  cp-x 4 mul digit-sig cp-sig eq and
-  cp-x 5 mul digit-sig cp-sig eq and
-  cp-x 6 mul digit-sig cp-sig eq and
-) 'check-permuted let
-
-1
-(dup check-permuted not)
-(1 plus)
-while
-print
+-- 16^d for each digit d of n: two numbers with the same digits have the same sum
+(int-str 0 swap (btoi 48 sub 4 mul 1 swap shl plus) each) 'digits let
+-- 2x and x have the same digits, so their difference x is a multiple of 9
+9 ('x let 0 2 7 range ('k let k x mul digits x digits neq bor) each x swap) (9 plus) while print

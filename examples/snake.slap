@@ -1,140 +1,42 @@
--- Snake game
--- Run with: ./slap-sdl < examples/snake.slap
+-- snake.slap: the snake game. An arrow starts it and turns the snake.
+--   ./slap-sdl < examples/snake.slap
+20 'S let                                                   -- a cell's side in pixels
 
--- Draw filled 20x20 cell
-(
-  'c let 'gy let 'gx let
-  gx 20 mul gy 20 mul 20 20 c fill-rect
-) 'draw-cell let
+-- The stack holds the seed, then the state: a board of 'w by 'h cells, numbered row by row. 'body holds each cell that a head
+-- was on, and the snake is those from 'tail on. 'mode is 0 before the game, 1 in it and 2 for a while after it, from tick
+-- 'died on. NOTE: 'body only grows, by 8 bytes for each step, or 7 MB for a day of play. Alternative: a ring of cells. It takes a
+-- second index, and a size known before the window is. 'dir is where the snake heads, 0 up, 1 right, 2 down and 3 left, and 'moved is where it went last
+('w of 'w let 'h of 'h let (w h mul random) dip swap 'cell let (drop cell) 'food edit) 'feed let
+-- three cells that end in the middle of the board, or fewer on a narrow one
+('w of 'w let 'h of 'h let w 2 div 2 max w dec min 'x let h 2 div w mul x plus 'head let
+ (len swap head x 2 min sub head inc range (push) each) 'body edit swap 'tail let (drop tail) 'tail edit
+ (drop 0) 'mode edit (drop 1) 'dir edit (drop 1) 'moved edit feed) 'reset let
+-- [state] [state str]: the snake, from its tail to its head
+('tail of 'tail let (view tail drop-n swap) 'body edit swap) 'snake-of let
 
--- Draw 16x16 cell inset by 2px (grid lines effect)
-(
-  'c let 'gy let 'gx let
-  gx 20 mul 2 plus gy 20 mul 2 plus 16 16 c fill-rect
-) 'draw-inset let
+-- one step on
+(snake-of 'snake let 'w of 'w let 'h of 'h let 'dir of 'dir let (drop dir) 'moved edit snake len dec nth 'head let
+ head w mod [0 1 0 -1] dir nth plus 'x let head w div [-1 0 1 0] dir nth plus 'y let y w mul x plus 'next let
+ x 0 lt x w ge bor y 0 lt bor y h ge bor 0 snake (next eq bor) each bor (
+  't of 't let (drop t) 'died edit (drop 2) 'mode edit) (
+  (next push) 'body edit 'food of next eq (feed) ((inc) 'tail edit) if) if) 'step let
 
--- Decode grid position (cell index, column count)
-(mod) 'pos-x let
-(div) 'pos-y let
+(snake-of 'snake let 'w of 'w let 't of 't let 'mode of 'mode let 'died of 'died let 'food of 'food let 0 clear
+ ('size let 'c let 'n let S size sub 2 div 'gap let n w mod S mul gap plus n w div S mul gap plus size size c fill-rect) 'cell let   -- [cell colour size] []
+ mode 2 eq (snake (t died sub 4 div 2 mod 1 eq (3) (1) if 20 cell) each) (
+  snake (2 16 cell) each snake len dec nth 3 16 cell
+  mode 0 eq t 20 div 2 mod 0 eq band (food 3 20 cell) (food 1 16 cell) if) if
+ -- the score: a mark for each cell that it grew
+ 0 (dup snake len nip 3 sub lt over S mul w S mul lt band) (dup S mul 0 S 2 3 fill-rect inc) while drop) 'draw let
 
--- Map SDL arrow key to direction, -1 if unknown
-(
-  {(dup 1073741906 eq) (drop 0)
-  (dup 1073741905 eq) (drop 2)
-  (dup 1073741904 eq) (drop 3)
-  (dup 1073741903 eq) (drop 1)
-  (drop -1
-  )} if
-) 'key-dir let
+[1073741906 1073741903 1073741905 1073741904] 'ARROWS let                                          -- up, right, down, left
+({
+ 'resize ('size let (drop size 'w at S div 1 max) 'w edit (drop size 'h at S div 1 max) 'h edit reset)
+ -- an arrow back along the last step does nothing
+ 'keydown ('key let 'moved of 'moved let 'mode of 'mode let 0 4 range ('d let
+   ARROWS d nth key eq moved d sub abs 2 neq band mode 2 lt band ((drop d) 'dir edit (drop 1) 'mode edit) () if) each)
+ 'tick (drop (inc) 't edit 't of 't let 'mode of 'mode let 'died of 'died let
+  {(mode 1 eq t 6 mod 0 eq band) (step) (mode 2 eq t died sub 90 gt band) (reset) ()} if draw)
+ '_ ()} case) 'react let
 
--- New game: three cells ending at the board's center, food anywhere on the board.
--- The canvas width, the board size and the frame count carry over.
-(
-  dup 'cols at 'cs let  dup 'rows at 'rs let  dup 'w at 'wd let  'frame at 'fr let
-  cs 2 div 2 max cs 1 sub min 'hx let
-  rs 2 div cs mul hx plus 'head let
-  [] hx 2 ge (head 2 sub push) () if
-     hx 1 ge (head 1 sub push) () if
-     head push 'snk let
-  {'w wd 'cols cs 'rows rs 'frame fr 'state 0 'death-at 0 'snake snk 'dir 1 'moved 1 'food cs rs mul random}
-) 'reset let
-
--- State record on stack: the board is the canvas in 20px cells
-{'w 0 'cols 32 'rows 24 'frame 0} reset
-
--- on resize: keep the canvas size and restart on the new board.
--- show runs this once before the first frame.
-(
-  'rh let 'rw let
-  rw 'w into
-  rw 20 div 1 max 'cols into
-  rh 20 div 1 max 'rows into
-  reset
-) 'resize on
-
--- An arrow turns the snake, or starts a new game, unless it points back along the last step.
-(
-  key-dir 'kd let
-  dup 'state at 2 lt kd -1 neq and  over 'moved at kd sub abs 2 neq and (
-    kd 'dir into (drop 1) 'state edit
-  ) () if
-) 'keydown on
-
-(
-  drop
-  (1 plus) 'frame edit
-  dup 'frame at 'frm let
-
-  dup 'state at 1 eq (
-    frm 6 mod 0 eq (
-      dup 'snake at last 'head let
-      dup 'cols at 'cs let  dup 'rows at 'rs let
-      head cs pos-x 'hx let
-      head cs pos-y 'hy let
-      dup 'dir at 'dr let
-      {(dr 0 eq) (hx hy 1 sub)
-      (dr 1 eq) (hx 1 plus hy)
-      (dr 2 eq) (hx hy 1 plus)
-                (hx 1 sub hy
-      )} if
-      'ny let 'nx let
-      dr 'moved into
-
-      nx 0 lt nx cs ge or ny 0 lt or ny rs ge or (
-        frm 'death-at into (drop 2) 'state edit
-      ) (
-        ny cs mul nx plus 'nh let
-        dup 'snake at nh member (
-          frm 'death-at into (drop 2) 'state edit
-        ) (
-          dup 'snake at nh push 'snk2 let
-          nh over 'food at eq (
-            snk2 'snake into cs rs mul random 'food into
-          ) (
-            snk2 1 drop-n 'snake into
-          ) if
-        ) if
-      ) if
-    ) () if
-  ) (
-    dup 'state at 2 eq (
-      frm over 'death-at at sub 90 gt (
-        reset
-      ) () if
-    ) () if
-  ) if
-) 'tick on
-
-(
-  drop
-  dup 'frame at 'frm let
-  dup 'state at 'stv let
-  dup 'food at 'fd let
-  dup 'cols at 'cs let
-  dup 'w at 'W let
-  dup 'snake at 'snk let
-  0 clear
-
-  stv 2 eq (
-    dup 'death-at at 'da let
-    frm da sub 4 div 2 mod 'flash let
-    snk (dup cs pos-x swap cs pos-y flash 1 eq (3) (1) if draw-cell 0) each drop
-  ) (
-    snk (dup cs pos-x swap cs pos-y 2 draw-inset 0) each drop
-    snk last dup cs pos-x swap cs pos-y 3 draw-inset
-
-    stv 0 eq frm 20 div 2 mod 0 eq and (
-      fd cs pos-x fd cs pos-y 3 draw-cell
-    ) (
-      fd cs pos-x fd cs pos-y 1 draw-inset
-    ) if
-  ) if
-
-  snk len nip 3 sub 'score let
-  score 0 gt (
-    0 (dup score lt over 20 mul W lt and) (
-      dup 20 mul 0 20 2 3 fill-rect
-      1 plus
-    ) while drop
-  ) () if
-) show
+millis {'w 32 'h 24 't 0 'mode 0 'died 0 'dir 1 'moved 1 'food 0 'body pile 'tail 0} ((react) events) build drop drop

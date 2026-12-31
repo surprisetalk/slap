@@ -1,48 +1,9 @@
 -- Project Euler #37: Truncatable Primes
 -- Sum of the 11 primes that are truncatable from both left and right.
 -- Answer: 748317
---
--- All 11 truncatable primes are < 10^6. Sieve once, then every primality
--- check (including during left/right truncation walks) is one O(1) read. The sieve stays on
--- the stack under every word that reads it; a name would copy it.
 
-[0 0] 999998 (1 push) repeat
-
-2
-(dup dup mul 1000000 lt)
-(
-  'i let
-  i i mul
-  (dup 1000000 lt)
-  (dup (0 swap put must) dip i plus) while
-  drop
-  i 1 plus
-) while
-drop
-
--- prime?: (sieve n -- sieve int)
-(get must) 'prime? let
-
--- left-trunc: (sieve n -- sieve int).  Every suffix of n is prime. m is the
--- power of ten that cuts the next suffix, or 0 after one that is not prime.
-(
-  'n let
-  1 (dup 10 mul n le) (10 mul) while
-  (dup 1 gt)
-  ('m let n m mod prime? (m 10 div) (0) if) while
-  1 eq
-) 'left-trunc let
-
--- right-trunc: (sieve n -- sieve int).  Every prefix of n is prime.
-((dup 9 gt) (10 div 'q let q prime? (q) (0) if) while 0 gt) 'right-trunc let
-
--- stack: sieve total count n
-0 0 11
-(over 11 lt)
-(
-  'n let 'count let 'total let
-  n prime? (n right-trunc (n left-trunc) (0) if) (0) if
-    (total n plus count 1 plus) (total count) if
-  n 2 plus
-) while
-drop drop nip print
+('n let 2 (dup dup mul n le (dup n swap mod) (0) if) (inc) while dup mul n gt n 1 gt band) 'prime? let
+-- the primes that stay prime when digits go from the right: each is another one and a digit
+pile ([2 3 5 7] (push) each
+  0 ('i let len i gt i swap) ('i let i get must 10 mul 'n let [1 3 7 9] ('d let n d plus prime? (n d plus push) () if) each i inc) while drop) build
+4 drop-n ('n let 10 (dup n lt (dup n swap mod prime?) (0) if) (10 mul) while n gt) filter sum print

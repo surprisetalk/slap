@@ -2,30 +2,7 @@
 -- Find d < 1000 with longest recurring cycle in 1/d
 -- Answer: 983
 
-(
-  'sf-f let 'sf-d let
-  sf-d sf-f mod 0 eq (sf-d sf-f div sf-f strip-factor) (sf-d) if
-) 'strip-factor let
-
-(
-  'cl-d let
-  cl-d 2 strip-factor 5 strip-factor 'cl-d2 let
-  cl-d2 1 le (0) (
-    (
-      'cl-k let 'cl-r let
-      cl-r 1 neq (cl-r 10 mul cl-d2 mod cl-k 1 plus cl-loop) (cl-k) if
-    ) 'cl-loop let
-    10 cl-d2 mod 1 cl-loop
-  ) if
-) 'cycle-len let
-
-(
-  'fb-d let 'fb-bestd let 'fb-best let
-  fb-d 1000 lt (
-    fb-d cycle-len 'fb-c let
-    fb-c fb-best gt
-    (fb-c fb-d fb-d 1 plus find-best)
-    (fb-best fb-bestd fb-d 1 plus find-best) if
-  ) (fb-bestd) if
-) 'find-best let
-0 0 2 find-best print
+-- the turns of 10^k mod d until it is 1 again. A factor 2 or 5 in d only delays the cycle, so d without them suffices
+('d let 1 10 d mod (dup 1 neq) (10 mul d mod (inc) dip) while drop) 'cycle let
+0 0 3 1000 range ('d let 'best let 'most let
+  d 2 mod d 5 mod mul (d cycle) (0) if 'n let n most gt (n d) (most best) if) each nip print

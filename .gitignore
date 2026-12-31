@@ -9,11 +9,7 @@ tests/.uxn-refs/
 __pycache__/
 plasma.tga
 slap-asan
-/prototype/pile
-/prototype/pile-asan
-/prototype/pile-sdl
 /.wasm_*
-/prototype/*.dSYM/
 slap-asan.dSYM/
 .env
 .env.*

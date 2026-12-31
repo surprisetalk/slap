@@ -2,24 +2,6 @@
 -- Sum of all numbers equal to the sum of fifth powers of their digits
 -- Answer: 443839
 
-[0 1 32 243 1024 3125 7776 16807 32768 59049] 'p5 let
-
-(
-  'dfs-n let
-  p5 dfs-n 10 mod get must nip
-  p5 dfs-n 10 div 10 mod get must nip plus
-  p5 dfs-n 100 div 10 mod get must nip plus
-  p5 dfs-n 1000 div 10 mod get must nip plus
-  p5 dfs-n 10000 div 10 mod get must nip plus
-  p5 dfs-n 100000 div 10 mod get must nip plus
-) 'digit-fifth-sum let
-
--- stack: total n
-0 2
-(dup 354295 lt)
-(
-  dup digit-fifth-sum over eq
-  (dup (plus) dip) () if
-  1 plus
-) while
-drop print
+-- 7 digits give at most 7 * 9^5 = 413343, so 6 digits are the most, and 6 * 9^5 = 354294. The sum of n is that of n / 10 and one digit more
+pile (0 push 1 354295 range ('n let n 10 div get must n 10 mod 'd let d d mul dup mul d mul plus push) each) build 'sums let
+2 354295 range ('n let sums n nth n eq) filter sum print

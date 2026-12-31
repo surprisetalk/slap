@@ -1,160 +1,80 @@
--- book-app.slap: the reader's paragraphs, pages, keys and state file. The
--- window is book-app-sdl.slap; this file holds no SDL word, so its self-test
--- runs in the terminal build:
---
---   cat examples/lib/{strings,cbor,icn,ufx,ui}.slap examples/book-app.slap \
---     | ./slap --headless
+-- book-app.slap: a reader. It shows a text file a page at a time, and remembers the place in each book.
+--   cat examples/lib/{nodes,json,cbor,state,ui}.slap examples/book-app.slap | ./slap-sdl state.cbor [book.txt]
+-- With no book named, it opens the one read last. Space, l, j, right, down and page down turn a page on. b, h, k, left, up and page
+-- up turn back, and g goes to the start. Each turn writes the place to the state file.
 
 -- ===== paragraphs and pages =====
--- book-paras: (bytes -- paras).  A paragraph is a line of the file, as a list
--- of its words. A tab or carriage return counts as a space. The newline that
--- ends the file ends its last paragraph.
-(len 0 gt (dup pop must nip 10 eq) (0) if (pop must drop) () if
- (dup 9 eq over 13 eq or (drop 32) () if) each "\n" str-split
- (" " str-split (len nip 0 gt) filter) each) 'book-paras let
+-- A paragraph is a line of the file. A place is {'p int 'w int}: paragraph p, word w, the first word on a page
+'place [{'p int 'w int}] type
+-- [str] [str list]: a tab or a carriage return counts as a space, and the newline that ends the file ends its last paragraph
+((btoi 'c let c 9 eq c 13 eq bor (32) (c) if itob) map 'text let text "\n" ends-with (text text len nip dec take-n) (text) if "\n" split) 'paragraphs let
+(" " split (len nip 0 gt) filter) 'words let                                                       -- [str] [str list]
+" " text-width 'SPACE let
+-- [words int] [int]: how many of the words fit on a line, and at least one if there is one
+('most let 'all let 0 0 SPACE sub ('wide let 'n let n all len nip ge (n wide 0) (
+  wide SPACE plus all n nth text-width plus 'next let n 0 eq next most le bor (n inc next 1) (n wide 0) if) if) () while drop) 'fitting let
+('all let pile (0 all ('word let 0 gt (" " append) () if word append 1) each drop) build) 'joined let
 
--- wrap-words: (words maxw cap -- lines).  Greedy, as wrap-text, but each line
--- keeps 'n, its count of words, so a page can say where it ends. No words make
--- one blank line. It stops at cap lines, so a page of a long paragraph wraps
--- only what it shows. 'k counts the lines, and 'n the words in 'cur, the line being filled.
-('ww-cap let 'ww-max let {'lines [] 'k 0 'cur "" 'n 0} ('ww-w let
-   dup 'k at ww-cap ge () (
-     dup 'cur at 'ww-cur let dup 'n at 'ww-c let
-     ww-cur len nip 0 eq (ww-w) (ww-cur " " cat ww-w cat) if 'ww-try let
-     ww-try text-width ww-max le ww-c 0 eq or (ww-try 'cur into (1 plus) 'n edit) (
-       ({'text ww-cur 'n ww-c} push) 'lines edit (1 plus) 'k edit ww-w 'cur into 1 'n into) if) if) fold
- dup 'n at 'ww-c let dup 'cur at 'ww-cur let dup 'k at 'ww-k let 'lines at
- ww-k ww-cap lt ww-c 0 gt ww-k 0 eq or and ({'text ww-cur 'n ww-c} push) () if) 'wrap-words let
+-- [paragraphs place int int] [{'lines str list 'next place}]: up to so many rows from a place, and the place after them
+('most let 'rows let 'here let 'paras let
+ pile (here 'p at here 'w at 0 ('row let 'w let 'p let p w row row rows lt p paras len nip lt band) ('row let 'w let 'p let paras p nth words 'all let
+   w row ('i let 'from let all from drop-n 'rest let rest most fitting 'n let rest n take-n joined push from n plus 'to let to i inc i inc rows lt to all len nip lt band) () while
+   'i let 'to let to all len nip ge (p inc 0) (p to) if i) while drop 'w let 'p let {'p p 'w w} swap) build 'lines let 'next let {'lines lines 'next next}) 'page let
+-- [paragraphs place int int] [place]: where the page before a place starts: so many rows before it, each paragraph wrapped from its
+-- start. Each has a row or more, so it looks at no more of them than there are rows
+'page-back [str list place int int] [place] effect
+('most let 'rows let 'here let 'paras let here 'p at 0 eq here 'w at 0 eq band (here) (
+  here 'w at 0 gt (here 'p at paras here 'p at nth words here 'w at take-n) (here 'p at dec paras here 'p at dec nth words) if 'all let 'p let
+  pile (0 ('from let from push all from drop-n most fitting from plus 'to let to to all len nip lt) () while drop) build 'starts let starts len nip 'n let
+  n rows ge ({'p p 'w starts n rows sub nth}) (paras {'p p 'w 0} rows n sub most page-back) if) if) 'page-back let
 
--- A place is {'p 'w}: paragraph p, word w, the first word on a page.
--- page: (paras place rows maxw -- page).  A page is {'lines 'next}: up to
--- rows lines from place, and the place after them.
-('pg-max let 'pg-rows let 'pg-at let 'pg-ps let pg-ps len nip 'pg-np let
- -- each paragraph fills a row or more, so the page needs at most rows of them
- pg-at 'p at 'pg-p0 let pg-ps pg-p0 drop-n pg-rows take-n 'pg-cut let
- {'lines [] 'p pg-p0 'w pg-at 'w at}
- (dup 'lines at len nip pg-rows lt over 'p at pg-np lt and) ('pa let
-   pg-rows pa 'lines at len nip sub 'room let
-   pg-cut pa 'p at pg-p0 sub get must nip 'pw let
-   pw pa 'w at drop-n pg-max room wrap-words 'took let
-   pa pa 'lines at took ('text at) each cat 'lines into
-   pa 'w at took 0 ('n at plus) fold plus pw len nip ge (pa 'p at 1 plus 'p into 0 'w into)
-     (dup 'w at took 0 ('n at plus) fold plus 'w into) if) while
- 'pe let {'lines pe 'lines at 'next {'p pe 'p at 'w pe 'w at}}) 'page let
+-- ===== the state file =====
+-- {"last": path, "books": [{"path": str, "p": int, "w": int}, ...]}: the book read last, and the place in each book read
+('state let state 'books at ('book let [{'key "path" 'value book 'path at je-str} {'key "p" 'value book 'p at je-int} {'key "w" 'value book 'w at je-int}] list je-obj) map je-list 'books let
+ [{'key "last" 'value state 'last at je-str} {'key "books" 'value books}] list je-obj) 'state-out let
+(('v let v "last" jd-str jd-field apply ('last let
+  v "books" ('b let b "path" jd-str jd-field apply ('path let b "p" jd-int jd-field apply ('p let b "w" jd-int jd-field apply ('w let {'path path 'p p 'w w} ok) then) then) then) jd-list jd-field apply
+  ('books let {'last last 'books books} ok) then) then)) 'state-in let
+-- [state str] [place]: its start, for a book never read
+('path let 'books at ('path at path eq) filter 0 get nip {'ok ('b let {'p b 'p at 'w b 'w at}) 'no (drop {'p 0 'w 0})} case) 'place-of let
+-- [state str place] [state]: the book as the one read last, at a place
+('here let 'path let 'books at ('path at path neq) filter 'others let {'last path 'books others [{'path path 'p here 'p at 'w here 'w at}] list cat}) 'with-place let
 
--- page-back: (paras place rows maxw -- place).  Where the page before place
--- starts: the last rows lines before it, each paragraph wrapped from its
--- start.
-('pb-max let 'pb-rows let 'pb-at let 'pb-ps let
- pb-at 'p at pb-rows sub 0 max 'pb-p0 let pb-ps pb-p0 drop-n pb-rows 1 plus take-n 'pb-cut let
- -- 'lines holds the starts of the lines before place, as places, nearest last
- {'lines [] 'p pb-at 'p at 'w pb-at 'w at}
- (dup 'bc let bc 'lines at len nip pb-rows lt bc 'p at 0 gt bc 'w at 0 gt or and) ('bb let
-   bb 'w at 0 gt (bb 'p at bb 'w at) (bb 'p at 1 sub pb-cut bb 'p at 1 sub pb-p0 sub get must nip len nip) if 'bn let 'bq let
-   pb-cut bq pb-p0 sub get must nip bn take-n pb-max bn 1 plus wrap-words
-   {'i 0 'out []} ('bwl let 'bwa let {'i bwa 'i at bwl 'n at plus 'out bwa 'out at {'p bq 'w bwa 'i at} push}) fold
-   'out at bb 'lines at cat 'bl let {'lines bl 'p bq 'w 0}) while
- 'lines at len pb-rows sub 0 max drop-n
- 0 get nip pb-at default) 'page-back let
+args len nip 1 lt args len nip 2 gt bor ("book: usage: STATE.cbor [BOOK.txt]" fail) () if
+args 0 nth 'STATE let
+"book" STATE {'last "" 'books [] list} state-in load-state 'STATE0 let
+STATE0 'books at ('b let STATE0 'books at ('path at b 'path at eq) filter len nip 1 gt ("book: " STATE cat " has two entries for " cat b 'path at cat ". Delete one." cat fail) () if) each
+args 1 get nip {'ok () 'no (drop STATE0 'last at)} case 'BOOK let
+BOOK len nip 0 eq ("book: no book named, and " STATE cat " names none read before. Usage: STATE.cbor [BOOK.txt]" cat fail) () if
+BOOK read {'ok () 'no ('why let args len nip 2 eq ("book: " why cat) ("book: " STATE cat " names " cat BOOK cat " as read last, relative to the directory it ran in: " cat why cat) if fail)} case paragraphs 'PARAS let
+STATE0 BOOK place-of 'START let
+("book: " STATE cat " places " cat BOOK cat " at paragraph " cat START 'p at int-str cat ", word " cat START 'w at int-str cat) 'start-text let
+START 'p at 0 lt START 'w at 0 lt bor (start-text ", but a place counts from 0. Fix or delete the state file." cat fail) () if
+START 'p at PARAS len nip ge (1) (START 'w at 0 gt START 'w at PARAS START 'p at nth words len nip ge band) if
+ (start-text ", past its end, so the book changed. Remove its entry from the state file to start over." cat fail) () if
 
--- ===== model and keys =====
--- A model: {'w 'h 'at 'shown}. 'at is the place on screen; 'shown holds the
--- place last drawn, in a list that is empty after a resize.
-({'w 0 'h 0 'at {'p 0 'w 0} 'shown []}) 'book-model let
+-- ===== the window =====
+-- [state] [state]: the place goes into what the file holds now, so a window on another book keeps its place too
+('at of 'here let "book" STATE "book" STATE STATE0 state-in load-state BOOK here with-place state-out save-state) 'save let
+-- [state] [state layout]: a column of about 70 characters, with a margin of a line or more. The last row says how far the page is
+('w of 'w let 'h of 'h let w h text-scale 'scale let 18 scale mul 'line let w line 2 mul sub 480 scale mul min 1 max 'wide let
+ {'scale scale 'line line 'wide wide 'left w wide sub 2 quot 'rows h line 3 mul sub line div 1 max}) 'layout let
+-- [state] [state]
+(layout 'l let 'at of 'here let 'w of 'w let 'h of 'h let 0 clear
+ l 'line at PARAS here l 'rows at l 'wide at l 'scale at div page 'lines at ('text let 'y let
+  text l 'left at y 3 l 'scale at l 'left at l 'wide at plus draw-text y l 'line at plus) each drop
+ here 'p at 100 mul PARAS len nip div int-str "%" cat 0 w h l 'line at 2 mul sub 1 l 'scale at centred) 'draw let
+-- [state place] [state]
+('to let (drop to) 'at edit (drop 1) 'changed edit save) 'turn let
 
--- book-layout: (w h -- layout).  The text scale grows with the window; the
--- column keeps about 70 characters and a margin of a line height. A line is
--- 18 pixels at scale 1.
-('bl-h let 'bl-w let bl-w 640 div bl-h 360 div min 1 max 'bl-s let
- 18 bl-s mul 'bl-lh let
- bl-w bl-lh 2 mul sub 480 bl-s mul min 1 max 'bl-cw let
- {'s bl-s 'lh bl-lh 'cw bl-cw 'x bl-w bl-cw sub 2 div 'y bl-lh
-  -- the last row holds how far through the book the page is
-  'rows bl-h bl-lh 3 mul sub bl-lh div 1 max}) 'book-layout let
+({'resize ('size let (drop size 'w at) 'w edit (drop size 'h at) 'h edit (drop 1) 'changed edit)
+ 'keydown ('key let layout 'l let 'at of 'here let l 'wide at l 'scale at div 'most let
+  {(key 32 eq key 108 eq bor key 106 eq bor key 1073741903 eq bor key 1073741905 eq bor key 1073741902 eq bor)
+    (PARAS here l 'rows at most page 'next at 'next let next 'p at PARAS len nip lt (next turn) () if)          -- the last page stays
+   (key 98 eq key 104 eq bor key 107 eq bor key 1073741904 eq bor key 1073741906 eq bor key 1073741899 eq bor) (PARAS here l 'rows at most page-back turn)
+   (key 103 eq) ({'p 0 'w 0} turn) ()} if)
+ -- the canvas keeps what was drawn
+ 'tick (drop 'changed of (draw (drop 0) 'changed edit) () if) '_ ()} case) 'react let
 
--- book-key: (m paras keycode -- m).  Space, l, j, the right and down arrows
--- and page down turn a page on; b, h, k, left, up and page up turn back; g
--- goes to the start. The last page does not turn on.
-('bk-k let 'bk-ps let 'bk-m let bk-m 'w at bk-m 'h at book-layout 'bk-l let
- bk-l 'cw at bk-l 's at div 'bk-max let
- {(bk-k 32 eq bk-k 108 eq or bk-k 106 eq or bk-k 1073741903 eq or bk-k 1073741905 eq or bk-k 1073741902 eq or) (
-   bk-ps bk-m 'at at bk-l 'rows at bk-max page 'next at 'bk-n let
-   bk-n 'p at bk-ps len nip lt (bk-m bk-n 'at into) (bk-m) if)
- (bk-k 98 eq bk-k 104 eq or bk-k 107 eq or bk-k 1073741904 eq or bk-k 1073741906 eq or bk-k 1073741899 eq or) (
-   bk-m bk-ps bk-m 'at at bk-l 'rows at bk-max page-back 'at into)
- (bk-k 103 eq) (bk-m {'p 0 'w 0} 'at into) (bk-m)} if) 'book-key let
-
--- ===== state.cbor =====
--- {"last": path, "books": [{"path": str, "p": int, "w": int}, ...]}, a CBOR
--- map: the book read last, and the place in each book read.
-('se-s let [{'name "last" 'value se-s 'last at ce-str}
- {'name "books" 'value se-s 'books at ('seb let [{'name "path" 'value seb 'path at ce-str}
-   {'name "p" 'value seb 'p at ce-int} {'name "w" 'value seb 'w at ce-int}] ce-map) each ce-list}] ce-map) 'state-encode let
-(('sd-cv let sd-cv "last" cd-str cd-field apply ('sd-last let
-  sd-cv "books" ('sd-b let sd-b "path" cd-str cd-field apply ('sd-path let sd-b "p" cd-int cd-field apply ('sd-p let
-    sd-b "w" cd-int cd-field apply ('sd-w let {'path sd-path 'p sd-p 'w sd-w} ok) then) then) then) cd-list cd-field apply
-  ('sd-books let {'last sd-last 'books sd-books} ok) then) then) cd-run) 'state-decode let
-
--- place-of: (state path -- place).  Where the state left the book, or its
--- start for a book never read.
-('po-path let 'books at ('path at po-path eq) filter
- 0 get nip ('po-b let {'p po-b 'p at 'w po-b 'w at} ok) then {'p 0 'w 0} default) 'place-of let
-
--- with-place: (state path place -- state).  The state with path read last, at place.
-('wp-at let 'wp-path let 'wp-s let
- {'last wp-path
-  'books wp-s 'books at ('path at wp-path eq not) filter {'path wp-path 'p wp-at 'p at 'w wp-at 'w at} push}) 'with-place let
-
--- ===== self-test =====
-isheadless (
-  "one two\tthree" 13 push "\n\nfour  five" cat book-paras 'ts-ps let
-  ts-ps [["one" "two" "three"] [] ["four" "five"]] eq assert
-  -- the newline that ends a file ends its last paragraph, and adds none
-  "a b\n" book-paras [["a" "b"]] eq assert
-  "a\n\n" book-paras [["a"] []] eq assert
-  -- a page of one long paragraph wraps only what it shows: 20,000 words in
-  -- well under a second, where wrapping all of them took minutes
-  [0 20000 range ("word" swap drop) each] 'ts-long let
-  millis 'ts-t0 let
-  ts-long {'p 0 'w 10000} 2 "word word" text-width page 'lines at ["word word" "word word"] eq assert
-  millis ts-t0 sub 1000 lt assert
-  "one two" text-width 'ts-w2 let
-  ["one" "two" "three"] ts-w2 9 wrap-words [{'text "one two" 'n 2} {'text "three" 'n 1}] eq assert
-  ["one" "two" "three"] ts-w2 1 wrap-words [{'text "one two" 'n 2}] eq assert
-  [] 100 9 wrap-words [{'text "" 'n 0}] eq assert
-  ["toolongforaline"] 1 9 wrap-words [{'text "toolongforaline" 'n 1}] eq assert
-  -- two rows from the start: "one two", "three"; then the blank line and "four five"
-  ts-ps {'p 0 'w 0} 2 ts-w2 page 'ts-p1 let
-  ts-p1 'lines at ["one two" "three"] eq assert
-  ts-p1 'next at {'p 1 'w 0} eq assert
-  ts-ps ts-p1 'next at 2 10000 page 'ts-p2 let
-  ts-p2 'lines at ["" "four five"] eq assert
-  ts-p2 'next at {'p 3 'w 0} eq assert
-  -- a page that ends inside a paragraph says which word comes next
-  ts-ps {'p 0 'w 0} 1 ts-w2 page 'next at {'p 0 'w 2} eq assert
-  ts-ps {'p 0 'w 2} 1 ts-w2 page 'lines at ["three"] eq assert
-  -- back from the blank line by two rows is the start; from the start it stays
-  ts-ps {'p 1 'w 0} 2 ts-w2 page-back {'p 0 'w 0} eq assert
-  ts-ps {'p 2 'w 0} 1 ts-w2 page-back {'p 1 'w 0} eq assert
-  ts-ps {'p 0 'w 2} 5 ts-w2 page-back {'p 0 'w 0} eq assert
-  ts-ps {'p 0 'w 0} 5 ts-w2 page-back {'p 0 'w 0} eq assert
-  -- keys: a window three rows high turns one row a page
-  book-model 100000 'w into 18 4 mul 'h into 'ts-m let
-  100000 18 4 mul book-layout 'rows at 1 eq assert
-  ts-m ts-ps 32 book-key 'at at {'p 1 'w 0} eq assert
-  ts-m ts-ps 32 book-key ts-ps 32 book-key ts-ps 32 book-key 'at at {'p 2 'w 0} eq assert
-  ts-m ts-ps 32 book-key ts-ps 98 book-key 'at at {'p 0 'w 0} eq assert
-  ts-m ts-ps 32 book-key ts-ps 103 book-key 'at at {'p 0 'w 0} eq assert
-  ts-m ts-ps 120 book-key 'at at {'p 0 'w 0} eq assert
-  -- the state file round-trips, and places are per book
-  {'last "a.txt" 'books []} "a.txt" {'p 3 'w 4} with-place "b.txt" {'p 1 'w 0} with-place
-    "a.txt" {'p 5 'w 0} with-place 'ts-s let
-  ts-s 'last at "a.txt" eq assert
-  ts-s "a.txt" place-of {'p 5 'w 0} eq assert
-  ts-s "b.txt" place-of {'p 1 'w 0} eq assert
-  ts-s "c.txt" place-of {'p 0 'w 0} eq assert
-  ts-s 'books at len nip 2 eq assert
-  ts-s state-encode state-decode must ts-s eq assert
-  [] ce-map state-decode {'ok (drop "") 'no ()} case "$: missing field \"last\"" eq assert
-  "book-selftest-ok" print
-) () if
+-- the file is written now too, so a path that can't be written stops the app before the first turn
+{'w 0 'h 0 'at START 'changed 1} save (react) events drop

@@ -1,111 +1,76 @@
--- feed-app.slap: the feed reader's model, keys and state file. The window is
--- feed-app-sdl.slap; this file holds no SDL word, so its self-test runs in the
--- terminal build:
---
---   cat examples/lib/{strings,http,xml,rss,cbor,icn,ufx,ui}.slap \
---       examples/feed-app.slap | ./slap --headless
+-- feed-app.slap: a feed reader. It fetches feeds over https, lists their items and remembers which ones were read.
+--   cat examples/lib/{nodes,json,cbor,xml,rss,state,http,ui}.slap examples/feed-app.slap | ./slap-sdl state.cbor HOST PATH [HOST PATH ...]
+--   as in: state.cbor github.com /surprisetalk/slap/commits/main.atom
+-- j, k and the arrows move and scroll. Enter opens an item and marks it read, and escape goes back to the list. A feed that can't be
+-- read stops the app at the start, since it would look like an empty one.
 
 -- ===== items =====
--- Titles and summaries are markup from xml-render, so each entity decodes.
--- Tags inside a summary stay as text: stripping them means parsing HTML.
+'entry [{'feed str 'title str 'id str 'summary str}] type
+4096 'SUMMARY-MAX let                                                         -- bytes of a summary that the item view wraps
+18 'LINE let
+-- [str] [str]: markup as a text. What xml-render wrote has only entities it knows. Tags in a summary stay: taking them out means reading HTML
 (xml-unescape must) 'plain let
--- The item view shows a screen of text, so a summary keeps its first 4 KiB.
-4096 'SUMMARY-CAP let
--- feed-items: (feed name url -- items).  An item is known by its id, else by
--- its link; one with neither cannot stay read, so it stops the app.
-('fi-url let 'fi-name let rss-items ('fi let
-  fi rss-item-id {'ok () 'no (drop fi rss-item-link {'ok () 'no (drop
-    "feed: " fi-url cat ": an item has no id and no link, so it cannot be marked read" cat fail)} case)} case 'fi-id let
-  {'feed fi-name
-   'title fi rss-item-title {'ok (plain) 'no (drop "(no title)")} case
-   'id fi-id
-   'summary fi rss-item-summary {'ok (plain SUMMARY-CAP take-n) 'no (drop "")} case}) each) 'feed-items let
+-- [feed str str] [entry list]: a feed's items, with its name and its url. An item is known by its id, or else by its link
+('url let 'name let 'items at ('item let
+ item 'id at {'ok () 'no (drop item 'link at {'ok () 'no (drop "feed: " url cat ": an item has no id and no link, so it cannot be marked read" cat fail)} case)} case 'id let
+ {'feed name 'title item 'title at {'ok (plain) 'no (drop "(no title)")} case 'id id 'summary item 'summary at {'ok (plain SUMMARY-MAX take-n) 'no (drop "")} case}) map) 'entries let
+('id let 0 swap (id eq bor) each) 'has-id let                                                      -- [str list str] [bool]
 
--- ===== model and keys =====
--- A model: {'w 'h 'n 'at 'top 'view 'scroll 'lines 'dirty 'read 'marks}. The
--- items stay outside it, since each lookup of the model copies it. 'n counts
--- the items, 'at is the chosen row, 'top the first row on screen, 'view 'list
--- or 'item, 'lines the open item's summary wrapped to the window, 'scroll the
--- first of them on screen, 'dirty 1 when the screen must redraw, 'read the ids
--- opened (all that state.cbor holds), and 'marks 1 for each item read, in item
--- order.
-18 'LH let
-('mk-read let 'mk-ids let
- {'w 0 'h 0 'n mk-ids len nip 'at 0 'top 0 'view 'list 'scroll 0 'lines [] 'dirty 1 'read mk-read
-  'marks mk-ids ('mki let mk-read mki member) each}) 'feed-model let
+-- ===== the state file =====
+-- {"read": [id, ...]}
+('ids let [{'key "read" 'value ids (je-str) map je-list}] list je-obj) 'ids-out let                -- [str list] [cbor]
+("read" jd-str jd-list jd-field) 'ids-in let
 
--- follow: (m -- m).  Keep 'at on screen.
-('fc let fc 'at at 'fc-at let fc 'top at 'fc-top let fc 'h at LH div 1 max 'fc-rows let
- fc fc-at fc-top lt (fc-at) (fc-at fc-top fc-rows plus ge (fc-at fc-rows sub 1 plus) (fc-top) if) if 'top into) 'follow let
+args len nip 3 lt args len nip 2 mod 0 eq bor ("feed: usage: STATE.cbor HOST PATH [HOST PATH ...]" fail) () if
+args 0 nth 'STATE let
+"feed" STATE [] list ids-in load-state 'READ let
+-- the file is written now too, so a path that can't be written stops the app before the fetch
+"feed" STATE READ ids-out save-state
+pile (0 args len nip dec 2 div range ('i let args i 2 mul inc nth 'host let args i 2 mul 2 plus nth 'path let host path cat 'url let
+ host path https-get {'ok () 'no ('why let "feed: " url cat ": " cat why cat fail)} case 'page let
+ page 'status at 200 neq ("feed: " url cat ": status " cat page 'status at int-str cat fail) () if
+ -- a body that nothing vouched for counts only when it parses, since one that was cut lost its last end tag
+ page 'body at rss-parse {'ok () 'no ('why let "feed: " url cat ": " cat
+  page 'whole at 0 eq ("the reply may be cut (no close_notify, no Content-Length), and it does not parse: ") ("") if cat why cat fail)} case 'found let
+ found found 'title at plain url entries (push) each) each) build 'ITEMS let
+ITEMS len nip 'COUNT let
 
--- relines: (m item -- m).  Wrap the item's summary to the window, and keep 'scroll on a line.
-('rl-it let 'rl-m let rl-m rl-it 'summary at rl-m 'w at 16 sub wrap-text 'lines into
- dup 'scroll at over 'lines at len nip 1 sub min 0 max 'scroll into) 'relines let
+-- ===== the list and an item =====
+-- The state: 'at is the chosen row and 'top the first one on the screen. 'open is 1 while the item is shown, from its line 'scroll on.
+-- 'marks holds a 1 for each item that was read
+((0 COUNT copy-out swap) 'marks edit swap) 'marks-of let                                           -- [state] [state int list]
+(LINE div 1 max) 'rows let                                                                         -- [int] [int]: of a window so many pixels high
+('at of 'here let 'h of rows 'n let ('top let {(here top lt) (here) (here top n plus ge) (here n sub inc) (top)} if) 'top edit) 'in-view let   -- [state] [state]
+('at of 'here let 'w of 'w let ITEMS here nth 'summary at w 16 sub wrap-text) 'summary-of let          -- [state] [state str list]
+-- [state int] [state]: the item from another line on, and no further than its last
+('by let summary-of len nip 'n let (by plus n dec min 0 max) 'scroll edit) 'scroll-by let
+-- [state] [state]: the ids of the marked items join what the file holds now, so a second window on it keeps its marks too
+(marks-of 'marks let "feed" STATE [] list ids-in load-state 'old let
+ pile (old (push) each 0 COUNT range ('i let marks i nth 1 eq (ITEMS i nth 'id at 'id let view id has-id () (id push) if) () if) each) build 'ids let
+ "feed" STATE ids ids-out save-state) 'save let
+-- [state] [state]: every item with the same id is read too
+('at of 'here let ITEMS here nth 'id at 'id let (0 COUNT range ('i let ITEMS i nth 'id at id eq (1 i set drop) () if) each) 'marks edit
+ (drop 1) 'open edit (drop 0) 'scroll edit save) 'open-item let
 
--- open: (m item ids -- m).  Show the item, and mark it read, with every other
--- item that has its id.
-('om-ids let 'om-it let 'om let om 'marks at 'om-marks let om-it 'id at 'oid let
- om om-it relines
- 0 om 'n at range ('omi let om-marks omi get must nip om-ids omi get must nip oid eq or) each 'marks into
- dup 'read at oid member (dup 'read at) (dup 'read at oid push) if 'read into
- 'item 'view into 0 'scroll into 1 'dirty into) 'open let
+-- [int str list colour int] [int]: rows of text from a y on, and the y below them
+('wide let 'colour let 'lines let lines ('line let 'y let line 8 y colour 1 wide draw-text y LINE plus) each) 'draw-lines let
+('w of 'w let 'h of 'h let 'at of 'here let 'top of 'top let marks-of 'marks let
+ COUNT 0 eq ("no items" 8 4 3 1 w draw-text) (
+  0 ITEMS top drop-n h rows take-n ('item let 'row let row top plus 'i let row LINE mul 'y let
+   i here eq (0 y w LINE 3 fill-rect 0) (marks i nth 1 eq (1) (3) if) if 'colour let
+   item 'feed at ": " cat item 'title at cat 8 y inc colour 1 w 8 sub draw-text row inc) each drop) if) 'draw-list let
+(summary-of 'lines let 'w of 'w let 'h of 'h let 'at of 'here let 'scroll of 'scroll let
+ 4 ITEMS here nth 'title at w 16 sub wrap-text 3 w 8 sub draw-lines LINE plus 'y let
+ y lines scroll drop-n h y sub LINE quot 0 max take-n 2 w 8 sub draw-lines drop) 'draw-item let
 
--- feed-key: (m keycode -- m).  j or down and k or up move in the list and
--- scroll an item, down to its last line; escape goes back to the list. Enter
--- needs the item, so the window opens it.
-('fk-k let 'fk-m let
- fk-k 106 eq fk-k 1073741905 eq or 'fk-down let
- fk-k 107 eq fk-k 1073741906 eq or 'fk-up let
- {(fk-m 'view at 'list eq) (
-   fk-down (fk-m fk-m 'at at 1 plus fk-m 'n at 1 sub min 0 max 'at into 1 'dirty into)
-   (fk-up (fk-m fk-m 'at at 1 sub 0 max 'at into 1 'dirty into) (fk-m) if) if follow
- )
-   (fk-k 27 eq) (fk-m 'list 'view into [] 'lines into 1 'dirty into)
-   (fk-down) (fk-m fk-m 'scroll at 1 plus fk-m 'lines at len nip 1 sub min 0 max 'scroll into 1 'dirty into)
-   (fk-up) (fk-m fk-m 'scroll at 1 sub 0 max 'scroll into 1 'dirty into) (fk-m)} if) 'feed-key let
-(dup 13 eq swap 1073741912 eq or) 'enter-key let
+({'resize ('size let (drop size 'w at) 'w edit (drop size 'h at) 'h edit (drop 1) 'changed edit in-view 'open of (0 scroll-by) () if)
+ 'keydown ('key let 'open of 'open let key 106 eq key 1073741905 eq bor 'down let key 107 eq key 1073741906 eq bor 'up let
+  {(COUNT 0 eq) ()
+   (open key 27 eq band) ((drop 0) 'open edit)
+   (open) ({(down) (1 scroll-by) (up) (-1 scroll-by) ()} if)
+   (key 13 eq key 1073741912 eq bor) (open-item)
+   ({(down) ((inc COUNT dec min) 'at edit) (up) ((dec 0 max) 'at edit) ()} if in-view)} if (drop 1) 'changed edit)
+ -- the canvas keeps what was drawn
+ 'tick (drop 'changed of (0 clear 'open of (draw-item) (draw-list) if (drop 0) 'changed edit) () if) '_ ()} case) 'react let
 
--- ===== state.cbor =====
--- {"read": [id, ...]}, a CBOR map.
-('se-ids let [{'name "read" 'value se-ids (ce-str) each ce-list}] ce-map) 'state-encode let
-("read" cd-str cd-list cd-field cd-run) 'state-decode let
-
--- ===== self-test =====
-isheadless (
-  "examples/feeds/sample.xml" read must rss-parse must "sample" "local/sample.xml" feed-items 'st-items let
-  st-items ('id at) each 'st-ids let
-  st-ids 0 get must nip 'st-id0 let st-ids 1 get must nip 'st-id1 let
-  -- the second item, read in an earlier run, starts marked
-  st-ids [] st-id1 push feed-model 640 'w into 480 'h into 'st-m let
-  st-m 'marks at 1 get must nip 1 eq assert
-  st-m 'marks at 0 get must nip 0 eq assert
-  -- k at the top stays; j moves; opening item 1 keeps 'read without a repeat; escape returns
-  st-m 107 feed-key 'at at 0 eq assert
-  st-m 106 feed-key 'at at 1 eq assert
-  st-m st-items 1 get must nip st-ids open 'st-m1 let
-  st-m1 'view at 'item eq assert
-  st-m1 'read at [] st-id1 push eq assert
-  st-m1 'lines at len nip 0 gt assert
-  st-m1 27 feed-key 'view at 'list eq assert
-  -- scrolling an item stops at its last line
-  st-m1 'lines at len nip 'st-nl let
-  0 st-nl 5 plus range st-m1 (drop 106 feed-key) fold 'scroll at st-nl 1 sub eq assert
-  -- a wider window needs fewer lines, and the scroll follows
-  st-m1 100 'w into st-items 1 get must nip relines dup 'lines at len nip 1 sub 'scroll into 100000 'w into st-items 1 get must nip relines
-  dup 'scroll at swap 'lines at len nip lt assert
-  -- opening item 0 adds its id and marks every item with that id
-  [st-id0 st-id1 st-id0] [] st-id1 push feed-model 640 'w into 480 'h into st-items 0 get must nip [st-id0 st-id1 st-id0] open 'st-m2 let
-  st-m2 'read at [] st-id1 push st-id0 push eq assert
-  st-m2 'marks at 0 get must nip 1 eq assert
-  st-m2 'marks at 2 get must nip 1 eq assert
-  -- j past the end stops at the last row, and 'top follows it on a short screen
-  st-items st-m 18 'h into (drop 106 feed-key) fold 'st-m3 let
-  st-m3 'at at st-items len nip 1 sub eq assert
-  st-m3 'top at st-m3 'at at eq assert
-  13 enter-key assert 1073741912 enter-key assert 106 enter-key not assert
-  -- the state file round-trips, and a map without "read" is refused
-  [st-id0 st-id1] state-encode state-decode must [st-id0 st-id1] eq assert
-  [] state-encode state-decode must [] eq assert
-  [] ce-map state-decode {'ok (drop "") 'no ()} case "$: missing field \"read\"" eq assert
-  "feed-selftest-ok" print
-) () if
+{'w 0 'h 0 'at 0 'top 0 'open 0 'scroll 0 'changed 1 'marks pile} (ITEMS ('id at 'id let READ id has-id push) each) 'marks edit ((react) events) build drop

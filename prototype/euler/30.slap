@@ -1,7 +1,0 @@
--- Project Euler #30: Digit Fifth Powers
--- Sum of all numbers equal to the sum of fifth powers of their digits
--- Answer: 443839
-
--- 7 digits give at most 7 * 9^5 = 413343, so 6 digits are the most, and 6 * 9^5 = 354294. The sum of n is that of n / 10 and one digit more
-pile (0 push 1 354295 range ('n let n 10 div get must n 10 mod 'd let d d mul dup mul d mul plus push) each) build 'sums let
-2 354295 range ('n let sums n nth n eq) filter sum print

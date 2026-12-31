@@ -1,72 +1,24 @@
 -- fetch.slap: an HTTP/1.0 client, and https with -s. A very small curl.
---
---   cat examples/lib/strings.slap examples/lib/parse.slap examples/lib/http.slap examples/fetch.slap | ./slap HOST PORT PATH [-i|-I] [-s]
---
---   (no flag)  print the body
---   -i         print the status line and headers, then the body
---   -I         print the status line and headers only
---   -s         https: TLS with the certificate checked (tls-connect)
---
--- e.g.  ... | ./slap 127.0.0.1 8080 /index.html -i
---
--- parse-http reads only a response, so wiki.slap and serve.slap parse requests
--- by hand.
---
--- The read ends when the peer closes. No redirects are followed: a 301 is
--- reported, not chased.
-
-
-1048576 'RESP-CAP let
-
-args len nip 3 lt (
-  "fetch: usage: HOST PORT PATH [-i|-I] [-s]" "\n" cat
-  "  e.g. ... | ./slap 127.0.0.1 8080 /index.html -i" cat fail) () if
-args 'ARGV let
-
-ARGV 0 get must nip 'HOST let
-ARGV 1 get must nip 'PORT-S let
-PORT-S parse-port must 'PORT let
-ARGV 2 get must nip 'PATH let
-ARGV 3 drop-n 'FLAGS let
-
-FLAGS "-I" member 'HEAD-ONLY let
-FLAGS "-i" member HEAD-ONLY or 'SHOW-HEAD let
-FLAGS "-s" member 'TLS let
-FLAGS ("-i" eq) filter FLAGS ("-I" eq) filter cat FLAGS ("-s" eq) filter cat len nip FLAGS len nip eq not (
-  "fetch: unknown flag; only -i, -I and -s are understood" fail) () if
-
--- Host carries the port so a server on anything but 80 still sees the origin it
--- was reached on. HTTP/1.0, so the server sends no chunked body; Connection:
--- close, so a server that keeps 1.0 connections alive still hangs up.
-"GET " PATH cat " HTTP/1.0" cat crlf cat "Host: " cat HOST hg-in-brackets cat ":" cat PORT-S cat crlf cat
-  "Connection: close" cat crlf cat crlf cat 'REQ let
-
-HOST PORT TLS (tls-connect) (tcp-connect) if must
-REQ tcp-send must drop
-
--- Connection: close: read until the peer hangs up. A response past the cap
--- dies rather than print a cut body.
-[] 0
-(rot 65536 tcp-recv {'ok () 'no ("fetch: read failed: " swap cat fail)} case 'ch let
- rot rot ch len nip plus (ch cat) dip
- dup RESP-CAP gt ("fetch: the response is larger than " RESP-CAP int-str cat " bytes" cat fail) () if
- ch len nip 0 gt) () while
-drop 'RESP let
+--   cat examples/lib/http.slap examples/fetch.slap | ./slap HOST PORT PATH [-i|-I] [-s]      as in: 127.0.0.1 8080 /index.html -i
+--   no flag prints the body, -i the status line and headers too, -I those alone, and -s asks over TLS, with the certificate checked
+-- It reads until the peer closes, and reports a redirect without following it.
+1048576 'REPLY-MAX let
+args len nip 3 lt ("fetch: usage: HOST PORT PATH [-i|-I] [-s]\n  as in: 127.0.0.1 8080 /index.html -i" fail) () if
+args 0 nth 'HOST let  args 1 nth 'port-text let  args 2 nth 'PATH let  args 3 drop-n 'flags let
+port-text parse-port {'ok () 'no ("fetch: " swap cat fail)} case 'PORT let
+('flag let 0 flags (flag eq bor) each) 'given let
+flags ('flag let flag "-i" eq flag "-I" eq flag "-s" eq bor bor () ("fetch: unknown flag; only -i, -I and -s are understood" fail) if) each
+"-I" given 'BARE let
+-- Host carries the port, so a server on anything but 80 sees where it was reached. HTTP/1.0 gets no chunked body, and a
+-- server that keeps 1.0 connections alive hangs up after Connection: close
+"GET " PATH cat " HTTP/1.0\r\nHost: " cat HOST in-brackets cat ":" cat port-text cat "\r\nConnection: close\r\n\r\n" cat 'REQUEST let
+HOST PORT "-s" given (tls-connect) (tcp-connect) if {'ok () 'no (fail)} case
+REQUEST tcp-send {'ok (drop) 'no ("fetch: send failed: " swap cat fail)} case
+pile ((swap 65536 tcp-recv {'ok () 'no ("fetch: read failed: " swap cat fail)} case 'got let swap got (push) each
+  len REPLY-MAX gt ("fetch: the response is larger than " REPLY-MAX int-str cat " bytes" cat fail) () if got len nip 0 gt) () while) build 'REPLY let
 tcp-close
-
-RESP len nip 0 eq ("fetch: " HOST cat " closed the connection without replying" cat fail) () if
-
-RESP parse-http {'ok () 'no ('pe let
-  "fetch: " HOST cat ":" cat PORT-S cat PATH cat " did not send an HTTP response: " cat pe cat fail)} case 'R let
-R hg-framed {'ok (drop) 'no ('we let "fetch: " we cat fail)} case
-R 'status at 'STATUS let
-R 'headers at 'HEADERS let
-R 'body at 'BODY let
-
-SHOW-HEAD (
-  "HTTP/1.0 " STATUS int-str cat say
-  HEADERS [] ('h let h 'key at ": " cat h 'value at cat "\n" cat cat) fold stdout-write
-  HEAD-ONLY () ("\n" stdout-write) if
-) () if
-
-HEAD-ONLY () (BODY stdout-write) if
+REPLY len nip 0 eq ("fetch: " HOST cat " closed the connection without replying" cat fail) () if
+REPLY parse-http {'ok () 'no ('why let "fetch: " HOST cat ":" cat port-text cat PATH cat " did not send an HTTP response: " cat why cat fail)} case 'PAGE let
+PAGE framed {'ok (drop) 'no ("fetch: " swap cat fail)} case
+"-i" given BARE bor ("HTTP/1.0 " PAGE 'status at int-str cat say PAGE 'headers at ('h let h 'key at ": " cat h 'value at cat say) each BARE () ("" say) if) () if
+BARE () (PAGE 'body at out) if

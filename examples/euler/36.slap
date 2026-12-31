@@ -2,15 +2,7 @@
 -- Sum of numbers < 1M palindromic in both base 10 and base 2
 -- Answer: 872187
 
--- rev: (n base -- m).  n with its digits in base reversed.
-('rv-b let 0 swap (dup 0 gt) (dup rv-b div swap rv-b mod rot rv-b mul plus swap) while drop) 'rev let
-
--- mirror: (h t -- n).  h's decimal digits, then t's reversed: 12 12 gives 1221, 12 1 gives 121.
-('mr-t let 'mr-h let mr-h mr-t (dup 0 gt) (10 div swap 10 mul swap) while drop mr-t 10 rev plus) 'mirror let
-
--- Each palindrome below 1M is a half of 1 to 3 digits and its mirror, with the middle digit once or twice.
--- An odd number is its own reverse in base 2 when it is a palindrome; an even one starts with 0 there.
-1 1000 range 0 (
-  'h let
-  [h h mirror h h 10 div mirror] (dup 1 band (dup 2 rev eq) (drop 0) if) filter swap (plus) fold
-) fold print
+-- [int int int] [int]: the digits of t in the base, the last one first, behind h: 12 12 10 gives 1221
+('base let (dup) ('t let base mul t base mod plus t base div) while drop) 'mirror let
+-- each half of 1 to 3 digits gives two palindromes in base 10. An even number starts with 0 when it is read backwards in base 2
+0 1 1000 range ('h let [h h 10 mirror h h 10 div 10 mirror] ('n let 0 n 2 mirror n eq (n plus) () if) each) each print

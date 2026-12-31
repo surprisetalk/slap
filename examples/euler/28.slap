@@ -2,13 +2,5 @@
 -- Sum of diagonals in a 1001x1001 number spiral
 -- Answer: 669171001
 
--- stack: total k
-1 1
-(dup 500 le)
-(
-  dup 2 mul 1 sub 's let
-  s s mul 4 mul over 20 mul plus
-  rot plus swap
-  1 plus
-) while
-drop print
+-- the corners of a ring of side s are s^2, then s - 1 less each
+1 1 501 range ('k let 2 k mul inc 's let s s mul 4 mul 12 k mul sub plus) each print

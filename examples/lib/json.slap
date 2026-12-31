@@ -1,500 +1,115 @@
--- json.slap: Elm-style JSON decoder library. Requires strings.slap (int-str, str-join).
--- Decoders are first-class composable values. Run with jd-run.
--- Errors are path-annotated strings: "$.a.b[0].c: expected int, got string".
-
--- ========== Internal parser: string -> tagged JSON value ==========
--- Tagged shapes: n 'int | f 'float | s 'str | 0/1 'bool | {} 'null
---                list 'arr | list-of-{'key str 'value jv} 'obj
--- The input stays on the stack, under what each step reads from it by index, so no token copies or
--- cuts it and nothing recurses per byte.  A name would copy it at each read.
--- A step's state is `i ok`, or `msg no` from the first failure; `then` and
--- `pthen` carry a failure past the steps after it.
-
--- _json-parse: (source -- jv ok | msg no).  in is the input.
-(
-  -- _jc: (in i -- in c).  The byte at i, or -1 past the end.
-  (get {'ok () 'no (drop -1)} case) '_jc let
-
-  -- _jpos: (msg i -- msg').  Appends " at byte i".  _jat: (in msg i -- in msg').  Also appends the byte found there.
-  -- _jstop: (in msg i -- in 0 st) and _jbad: (in msg i -- in jv st).  The refusal at i, with a stand-in for the value.
-  (int-str " at byte " swap cat cat) '_jpos let
-  ('jai let 'jam let jai _jc 'jac let jam jai _jpos jac 0 lt () (
-     jac 32 gt jac 127 lt and (", found '" cat [] jac push cat "'" cat) (", found byte " cat jac int-str cat) if) if) '_jat let
-  (_jat 'jsm let 0 jsm no) '_jstop let
-  (_jat 'jbm let {} 'null tag jbm no) '_jbad let
-
-  -- _jws: (in i -- in i').  Skips JSON whitespace.
-  (('jw let jw _jc 'c let jw c 32 eq c 9 eq or c 10 eq or c 13 eq or) (1 plus) while) '_jws let
-
-  -- _jlit: (in i lit -- in st).  Matches lit at i.
-  ('jl let 'ji let
-   0 ('jk let jk jl len nip lt (ji jk plus _jc jl jk get must nip eq) (0) if 'jm let jk jm) (1 plus) while 'jn let
-   jn jl len nip eq (ji jn plus ok) ("json: expected " jl cat ji jn plus _jat no) if) '_jlit let
-
-  -- _jhex4: (in i -- in n).  The four hex digits at i, or -1 if any is not a hex digit.
-  ('jhi let 0 0 (dup 4 lt) ('jhk let 'jha let jhi jhk plus _jc 'jhc let
-     {(jhc 48 ge jhc 57 le and) (jhc 48 sub) (jhc 97 ge jhc 102 le and) (jhc 87 sub)
-     (jhc 65 ge jhc 70 le and) (jhc 55 sub) (-1)} if 'jhv let
-     jha 0 lt jhv 0 lt or (-1) (jha 16 mul jhv plus) if jhk 1 plus) while drop) '_jhex4 let
-
-  -- _jutf8: (codepoint -- bytes).  The codepoint is a Unicode scalar value.
-  ('cp let
-   {(cp 128 lt) ([] cp push)
-   (cp 2048 lt) ([] 192 cp 6 shr bor push 128 cp 63 band bor push)
-   (cp 65536 lt) ([] 224 cp 12 shr bor push 128 cp 6 shr 63 band bor push 128 cp 63 band bor push)
-     ([] 240 cp 18 shr bor push 128 cp 12 shr 63 band bor push 128 cp 6 shr 63 band bor push 128 cp 63 band bor push
-   )} if) '_jutf8 let
-
-  -- _jstr: (in i -- in s st).  i is at the opening quote.  Loop state: bytes, in, index,
-  -- and 0 while scanning, 1 at the closing quote, 2 at the end of input, 3 on an
-  -- escape JSON does not have, 4 on a bad \u escape, 5 on a raw control byte.
-  -- \u escapes are UTF-8 encoded; a surrogate is only valid as the first half of
-  -- a \uD8xx\uDCxx pair.
-  ('jsi let [] swap jsi 1 plus 0
-   (dup 0 eq)
-   (drop 'ji let ji _jc 'jc let
-     {(jc 0 lt) (ji 2)
-     (jc 34 eq) (ji 1 plus 1)
-     (jc 92 eq) (
-       ji 1 plus _jc 'je let
-       je 117 eq (
-         ji 2 plus _jhex4 'jh let
-         {(jh 0 lt) (ji 4)
-         (jh 55296 ge jh 56319 le and) (
-           ji 6 plus _jc 'js1 let ji 7 plus _jc 'js2 let js1 92 eq js2 117 eq and (ji 8 plus _jhex4) (-1) if 'jl let
-           jl 56320 ge jl 57343 le and (
-             jh 55296 sub 10 shl jl 56320 sub bor 65536 plus _jutf8 'ju let (ju cat) dip ji 12 plus 0) (ji 4) if
-         )
-         (jh 56320 ge jh 57343 le and) (ji 4) (jh _jutf8 'ju let (ju cat) dip ji 6 plus 0)} if
-       ) (
-       {(je 110 eq) (10) (je 116 eq) (9) (je 114 eq) (13) (je 98 eq) (8) (je 102 eq) (12)
-       (je 34 eq) (34) (je 92 eq) (92) (je 47 eq) (47) (-1)} if 'jb let
-       je 0 lt (ji 2) (jb 0 lt (ji 3) ((jb push) dip ji 2 plus 0) if) if) if
-     )
-     (jc 32 lt) (ji 5) ((jc push) dip ji 1 plus 0)} if)
-   while
-   'jst let 'ji let
-   {(jst 1 eq) (ji ok)
-   (jst 2 eq) ("json: unterminated string" ji _jpos no)
-   (jst 3 eq) ("json: unknown escape in string" ji _jpos no)
-   (jst 4 eq) ("json: bad \\u escape in string" ji _jpos no) ("json: control byte in a string; escape it as \\u00XX" ji _jat no)} if (swap) dip) '_jstr let
-
-  -- _jdigits: (in n i -- in n' i').  Folds the decimal digits at i into n.
-  (48 sub 'jd let jd 0 ge jd 9 le and) '_jdigit let
-  (('jdi let 'jdn let jdi _jc 'jd let jdn jdi jd _jdigit)
-   ('jdi let 'jdn let jdi _jc 'jd let jdn 10 mul jd 48 sub plus jdi 1 plus) while) '_jdigits let
-
-  -- _jfin: (f -- bool).  Is f finite?  inf and nan minus themselves are not 0.
-  (dup dup fsub 0.0 eq nip) '_jfin let
-
-  -- _jexp: (in i -- in e st).  The exponent (e/E, sign, digits) at i and the index past it, or 0 and i if none follows.
-  -- An exponent past 10^8 stops growing, so its digits cannot wrap; _jnum refuses it unless the mantissa is 0.
-  ('jxi let
-   jxi _jc 'jxc let jxc 101 eq jxc 69 eq or (
-     jxi 1 plus _jc 'jxs let
-     jxs 45 eq (-1 jxi 2 plus) (jxs 43 eq (1 jxi 2 plus) (1 jxi 1 plus) if) if 'jxj let 'jxg let
-     0 jxj ('jdi let 'jde let jdi _jc 'jd let jde jdi jd _jdigit)
-       ('jdi let 'jde let jdi _jc 'jd let jde 100000000 gt (jde) (jde 10 mul jd 48 sub plus) if jdi 1 plus) while 'jxk let 'jxe let
-     jxk jxj eq ("json: expected a digit in the exponent" jxj _jstop) (
-       jxe jxg mul jxk ok) if
-   ) (0 jxi ok) if) '_jexp let
-
-  -- _jnum: (in i -- in jv st).  An int, unless a fraction or an exponent follows.
-  -- 18 digits always fit in an int, so a longer integer part is refused rather
-  -- than left to wrap.  A float is one integer mantissa m (the first 18 digits)
-  -- scaled once by 10^s, so "0.3" is 3 / 10, the float nearest 0.3.  That equals
-  -- strtod for up to 15 digits and |s| up to 22; past those it is within a few ulps.
-  -- A scale under -300 divides by 10^300 first, so 10^s does not overflow.
-  -- A zero mantissa is 0.0 at any exponent.  A nonzero one that rounds to 0 or past the range is refused.
-  ('jni let
-   jni _jc 45 eq (-1 jni 1 plus) (1 jni) if 'jn1 let 'jsg let
-   0 jn1 _jdigits 'jn2 let 'jint let
-   jn2 _jc 'jc let jn1 _jc 'jf0 let
-   {(jn2 jn1 eq) ("json: expected a digit" jn2 _jbad)
-   (jn2 jn1 sub 18 gt) ({} 'null tag "json: number has more than 18 digits before the point" jn1 _jpos no)
-   (jn2 jn1 sub 1 gt jf0 48 eq and) ({} 'null tag "json: leading zero in a number" jn1 _jpos no)
-   (jc 46 eq jc 101 eq or jc 69 eq or) (
-     jint 0 jn2 jc 46 eq (1 plus
-       ('jfi let 'jfs let 'jfm let jfi _jc 'jd let jfm jfs jfi jd _jdigit)
-       ('jfi let 'jfs let 'jfm let jfi _jc 48 sub 'jfd let
-         jfm 100000000000000000 lt (jfm 10 mul jfd plus jfs 1 sub) (jfm jfs) if
-         jfi 1 plus) while) () if 'jni2 let 'jsc let 'jm let
-     jc 46 eq jni2 jn2 1 plus eq and ("json: expected a digit after ." jni2 _jbad) (
-     jni2 _jexp {'ok ('jxi let jsc plus 'jsx let
-         jm 0 eq (0.0 jsg itof fmul 'float tag jxi ok) (
-         jm itof jsx -300 lt (10.0 300 itof fpow fdiv jsx 300 plus) (jsx) if 'jsy let 'jv0 let
-         10.0 jsy 0 lt (0 jsy sub) (jsy) if itof fpow 'jp let
-         jp _jfin (
-           jv0 jsy 0 lt (jp fdiv) (jp fmul) if jsg itof fmul 'jv let
-           jv _jfin jv 0.0 eq not and (jv 'float tag jxi ok) ({} 'null tag "json: number past the float range" jni _jpos no) if
-         ) ({} 'null tag "json: number past the float range" jni _jpos no) if) if)
-       'no ('jm2 let drop {} 'null tag jm2 no)} case) if
-   ) (jint jsg mul 'int tag jn2 ok)} if) '_jnum let
-
-  -- _jarr-next: (in i -- in more st).  Reads the separator after an array element.
-  (_jws 'jak let jak _jc 'jac let
-   {(jac 44 eq) (1 jak 1 plus ok)
-   (jac 93 eq) (0 jak 1 plus ok)
-   (jac 0 lt) ("json: unexpected end of input in an array" jak _jstop)
-     ("json: expected , or ] in an array" jak _jstop)} if) '_jarr-next let
-
-  -- Object parts.  _jkey: (in i -- in s st), _jcolon: (in i -- in st), _jobj-next: (in i -- in more st).
-  (_jws 'jki let jki _jc 34 eq (jki _jstr) ("json: expected \" to start an object key" jki _jat 'jkm let "" jkm no) if) '_jkey let
-  (_jws 'jci let jci _jc 58 eq (jci 1 plus ok) ("json: expected : after an object key" jci _jat no) if) '_jcolon let
-  (_jws 'jek let jek _jc 'jec let
-   {(jec 44 eq) (1 jek 1 plus ok)
-   (jec 125 eq) (0 jek 1 plus ok)
-   (jec 0 lt) ("json: unexpected end of input in an object" jek _jstop)
-     ("json: expected , or } in an object" jek _jstop)} if) '_jobj-next let
-
-  -- _jv-at: (in i depth -- in jv st).  One value at i.  An array or object reads each
-  -- element with _jv-at one level deeper; nesting past 256 is refused before it
-  -- can exhaust the interpreter's recursion limit.  A key repeated in one object is
-  -- refused.  An object entry is
-  -- {'key str 'value jv}.
-  ('jd let _jws 'ji let ji _jc 'jc let
-   {(jd 255 gt jc 91 eq jc 123 eq or and) ({} 'null tag "json: nested deeper than 256" ji _jpos no)
-   (jc 0 lt) ("json: unexpected end of input; expected a value" ji _jbad)
-   (jc 34 eq) (ji _jstr swap 'str tag swap)
-   (jc 91 eq) (
-     ji 1 plus _jws 'jai let
-     jai _jc 93 eq ([] 'arr tag jai 1 plus ok) (
-       -- stack: items in st more
-       [] swap jai ok 1
-       (dup) (drop {} 'null tag (jd 1 plus _jv-at) pthen (swap (push) dip) dip 0 (_jarr-next) pthen swap) while
-       drop (swap 'arr tag) dip) if)
-   (jc 123 eq) (
-     ji 1 plus _jws 'joi let
-     joi _jc 125 eq ([] 'obj tag joi 1 plus ok) (
-       -- stack: entries keys in st more
-       ([] dict) dip joi ok 1
-       (dup) (drop 'jo let jo {'ok (_jws) 'no (drop 0)} case 'jkp let
-         jo "" (_jkey) pthen swap 'jk let
-         ((jk of {'ok (drop 1) 'no (drop 0)} case 'jdf let jk 0 insert jdf) dip swap) dip swap 'jdp let
-         ('jdi let jdp ("json: duplicate key \"" jk cat "\"" cat jkp _jpos no) (jdi ok) if) then
-         (_jcolon) then {} 'null tag (jd 1 plus _jv-at) pthen swap 'jv let
-         ((({'key jk 'value jv} push) dip) dip) dip
-         0 (_jobj-next) pthen swap) while
-       drop (nip swap 'obj tag) dip) if)
-   (jc 116 eq) (ji "true" _jlit 1 'bool tag swap)
-   (jc 102 eq) (ji "false" _jlit 0 'bool tag swap)
-   (jc 110 eq) (ji "null" _jlit {} 'null tag swap)
-   (jc 45 eq jc 48 ge jc 57 le and or) (ji _jnum)
-     ("json: expected a value: { [ \" - a digit true false or null" ji _jbad
-   )} if) '_jv-at let
-
-  -- _jend: (in i -- in st).  Only whitespace may follow the value.
-  (_jws 'jti let jti _jc 0 lt (0 ok) ("json: expected the end of input after the value" jti _jat no) if) '_jend let
-  0 0 _jv-at (swap) dip (_jend) then nip {'ok (drop ok) 'no (nip no)} case) '_json-parse let
-
--- ========== Decoders ==========
--- A decoder is a body (jv -- value ok | msg no).  A failure message starts with
--- the path below the decoder, and each decoder on the way out puts its own step
--- in front, so jd-run reports "$.a.b[0].c: expected int, got string".
-
--- _type-name: (jv -- jv name-str).
-(dup
-  {'int   (drop "int")
-   'float (drop "float")
-   'str   (drop "string")
-   'bool  (drop "bool")
-   'null  (drop "null")
-   'arr   (drop "array")
-   'obj   (drop "object")} case) '_type-name let
-
--- _jwant: (jv want -- jv err).  The error a decoder gives when jv is not a want.
-('w let _type-name 'tn let ": expected " w cat ", got " cat tn cat no) '_jwant let
-
-(({'int (ok) '_ ("int" _jwant nip)} case)) 'jd-int let
-(({'float (ok) '_ ("float" _jwant nip)} case)) 'jd-float let
-(({'str (ok) '_ ("string" _jwant nip)} case)) 'jd-str let
-(({'bool (ok) '_ ("bool" _jwant nip)} case)) 'jd-bool let
-(({'null (ok) '_ ("null" _jwant nip)} case)) 'jd-null let
-
--- jd-list: (dec -- dec').  The first failing item wins, and its index is the
--- count of items decoded before it: "[1]: ...".
-('d let ({'arr (
-   [] ok ('x let (x d apply {'ok (push ok) 'no ('m let len nip int-str "[" swap cat "]" cat m cat no)} case) then) fold)
-   '_ ("array" _jwant nip)} case)) 'jd-list let
-
--- jd-field: (key dec -- dec').  The first entry with the key wins.
-('d let 'k let ({'obj ('es let
-   es ('key at) each k index-of
-   {'ok ('i let es i get must nip 'value at d apply {'ok (ok) 'no ("." k cat swap cat no)} case)
-       'no (drop ": missing field \"" k cat "\"" cat no)} case)
-   '_ ("object" _jwant nip)} case)) 'jd-field let
-
--- jd-map: (dec f -- dec').  f: (value -- value').
-('f let 'd let (d apply (f apply ok) then)) 'jd-map let
-
--- jd-and-then: (dec f -- dec').  f: (value -- dec2), and dec2 reads the same jv.
-('f let 'd let ('jv let jv d apply (f apply jv swap apply) then)) 'jd-and-then let
-
--- jd-one-of: (decs -- dec).  The first decoder that succeeds wins.  If none does,
--- the error lists each one's: ": oneOf: [0] .a: expected int, got string; [1] ...".
-('ds let ('jv let
-   ds {'n 0 'msg ""} no
-   ('dd let {'ok (ok) 'no ('r let jv dd apply {'ok (ok) 'no ('m let
-       {'n r 'n at 1 plus
-           'msg r 'msg at r 'n at 0 gt ("; " cat) () if "[" cat r 'n at int-str cat "] " cat m cat} no)} case)} case) fold
-   {'ok (ok) 'no ('r let ": oneOf: " r 'n at 0 eq ("no decoders") (r 'msg at) if cat no)} case)) 'jd-one-of let
-
--- jd-maybe: (dec -- dec').  value ok ok, or none ok when the field dec reads is missing.
--- Every other failure passes through: a field that is there but malformed fails.  It tells
--- them apart by the prefix ": missing field \"", so a jd-fail text that starts so also reads as absent.
-('d let (d apply {'ok (ok ok) 'no ('m let ": missing field \"" len m swap take-n eq (none ok) (m no) if)} case)) 'jd-maybe let
-
-('v let (drop v ok)) 'jd-succeed let
-('m let (drop ": " m cat no)) 'jd-fail let
-
--- ========== Public entry ==========
-
--- jd-run: (source dec -- value ok | msg no).
-('d let _json-parse (d apply {'ok (ok) 'no ("$" swap cat no)} case) then) 'jd-run let
-
--- ========== JSON encoder helpers (je-*) ==========
--- Each je-* returns a fragment-string ready to concatenate.
-
--- je-str: (s -- json-string).  Escapes \\ \" \n \r \t, and every other byte under
--- 0x20 as \u00XX, so the result reads back through jd-str.
-('c let c 10 lt (c 48 plus) (c 87 plus) if) '_je-hex let
-('s let
-  s [] 34 push ('c let
-    {(c 92 eq) ("\\\\" cat)
-    (c 34 eq) ("\\\"" cat)
-    (c 10 eq) ("\\n" cat)
-    (c 13 eq) ("\\r" cat)
-    (c 9 eq) ("\\t" cat)
-    (c 32 lt) ("\\u00" cat c 16 div _je-hex push c 16 mod _je-hex push)
-      (c push)} if) fold 34 push) 'je-str let
-
-(int-str) 'je-int let
-
--- je-list: (list-of-json-string-fragments -- json-array-string)
-("," str-join "[" swap cat 93 push) 'je-list let
-
--- je-obj: (list-of-{'name key-str 'value value-fragment} -- json-object-string)
--- Keys are plain strings (encoded via je-str); values are already JSON fragments.
--- A repeated key dies, since jd-run refuses it.
-('pairs let
-  pairs dict ('jq let jq 'name at 'jqk let
-    jqk of {'ok (drop "json: je-obj: duplicate key \"" jqk cat "\"; the parser refuses it" cat fail) 'no (drop)} case jqk 0 insert) fold drop
-  pairs ('kv let kv 'name at je-str ":" cat kv 'value at cat) each "," str-join "{" swap cat 125 push) 'je-obj let
-
--- je-value: (jv -- json-string).  Writes back the values the parser reads, in
--- the same key order, so a program can change one field and keep the rest. The
--- text can differ: 1e2 comes back as 100.0, and -0 as 0. A float that is nan or
--- inf dies: JSON has no text for it. f - f is 0.0 only for a finite f.
-({'int (int-str)
-  'float ('f let f f fsub 0.0 eq (f float-str) ("json: je-value: " f float-str cat " is not a JSON number" cat fail) if)
-  'str (je-str)
-  'bool (("true") ("false") if)
-  'null (drop "null")
-  'arr ((je-value) each je-list)
-  'obj (('e let e 'value at je-value 'ev let {'name e 'key at 'value ev}) each je-obj)} case) 'je-value let
-
--- ========== Tests ==========
-
--- jerr: (result -- msg).  The error, or "" on success.
-({'ok (drop "") 'no ()} case) 'jerr let
-
--- Primitives
-"42" jd-int jd-run 42 ok eq assert
-"-7" jd-int jd-run -7 ok eq assert
-"0" jd-int jd-run 0 ok eq assert
-"3.14" jd-float jd-run 3.14 ok eq assert
-"-1.5" jd-float jd-run -1.5 ok eq assert
-"true" jd-bool jd-run 1 ok eq assert
-"false" jd-bool jd-run 0 ok eq assert
-"null" jd-null jd-run {} ok eq assert
-"\"hello\"" jd-str jd-run "hello" ok eq assert
-"\"\"" jd-str jd-run "" ok eq assert
-
--- Whitespace tolerance
-"  42  " jd-int jd-run 42 ok eq assert
-
--- Lists
-"[]" jd-int jd-list jd-run [] ok eq assert
-"[1]" jd-int jd-list jd-run [1] ok eq assert
-"[1, 2, 3]" jd-int jd-list jd-run [1 2 3] ok eq assert
-" [ 1 , 2 ] " jd-int jd-list jd-run [1 2] ok eq assert
-"[[1,2],[3]]" jd-int jd-list jd-list jd-run [[1 2] [3]] ok eq assert
-
--- Fields
-"{\"a\": 1}" "a" jd-int jd-field jd-run 1 ok eq assert
-"{\"x\": [1, 2], \"y\": 3}" "x" jd-int jd-list jd-field jd-run [1 2] ok eq assert
-"{\"x\": 1, \"y\": 2}" "y" jd-int jd-field jd-run 2 ok eq assert
-
--- Map: headline example. In concatenative order, key "a" must be pushed *before* the inner decoder.
-("a" jd-int (1 plus) jd-map jd-list jd-field) 'headline-dec let
-"{ \"a\": [1,2,3] }" headline-dec jd-run [2 3 4] ok eq assert
-
--- Succeed / fail
-"42" 7 jd-succeed jd-run 7 ok eq assert
-"42" "nope" jd-fail jd-run jerr "$: nope" eq assert
-
--- And-then: validate positive int
-(jd-int ('n let n 0 gt (n jd-succeed) ("must be positive" jd-fail) if) jd-and-then) 'positive-int let
-"5" positive-int jd-run 5 ok eq assert
-"-1" positive-int jd-run jerr "$: must be positive" eq assert
-
--- One-of (list of decoders must be built at runtime since list literals are
--- eagerly evaluated at build time and can't see user def'd names)
-([] jd-int push "wrong" jd-fail push jd-one-of) 'try-int-or-fail let
-"42" try-int-or-fail jd-run 42 ok eq assert
-([] jd-str push jd-int (int-str) jd-map push jd-one-of) 'int-or-str let
-"\"hi\"" int-or-str jd-run "hi" ok eq assert
-"42" int-or-str jd-run "42" ok eq assert
-
--- Maybe: a missing field is none, and a present field that fails its decoder fails the decode
-"{\"a\": 1}" "a" jd-int jd-field jd-maybe jd-run 1 ok ok eq assert
-"{}" "a" jd-int jd-field jd-maybe jd-run none ok eq assert
-"{\"a\":\"x\"}" "a" jd-int jd-field jd-maybe jd-run jerr "$.a: expected int, got string" eq assert
-"{\"a\":{}}" "a" "b" jd-int jd-field jd-field jd-maybe jd-run jerr "$.a: missing field \"b\"" eq assert
-
--- Nested complex
-("id" jd-int jd-field) 'id-dec let
-("data" id-dec jd-list jd-field) 'ids-dec let
-
-"{\"data\": [{\"id\": 1, \"name\": \"alice\"}, {\"id\": 2, \"name\": \"bob\"}]}"
-  ids-dec jd-run [1 2] ok eq assert
-
--- ========== Adversarial tests ==========
-
-"\"x\"" jd-int jd-run jerr "$: expected int, got string" eq assert
-"42" jd-str jd-run jerr "$: expected string, got int" eq assert
-"true" jd-int jd-run jerr "$: expected int, got bool" eq assert
-"[1]" jd-int jd-run jerr "$: expected int, got array" eq assert
-"{}" jd-int jd-run jerr "$: expected int, got object" eq assert
-
-"{}" "a" jd-int jd-field jd-run jerr "$: missing field \"a\"" eq assert
-
-"[1, \"x\", 3]" jd-int jd-list jd-run jerr
-  "$[1]: expected int, got string" eq assert
-
-("c" jd-int jd-field) 'c-dec let
-("b" c-dec jd-list jd-field) 'b-dec let
-("a" b-dec jd-field) 'a-dec let
-"{\"a\":{\"b\":[{\"c\":\"wrong\"}]}}" a-dec jd-run
-  jerr "$.a.b[0].c: expected int, got string" eq assert
-
-([] jd-one-of) 'empty-one-of let
-"42" empty-one-of jd-run jerr "$: oneOf: no decoders" eq assert
-
-("v" positive-int jd-field) 'v-pos-dec let
-"{\"v\": -1}" v-pos-dec jd-run
-  jerr "$.v: must be positive" eq assert
-
-"3.14" jd-int jd-run jerr "$: expected int, got float" eq assert
-"42" jd-float jd-run jerr "$: expected float, got int" eq assert
-
--- ========== Encoder tests ==========
-
-"hi" je-str "\"hi\"" eq assert
-"" je-str "\"\"" eq assert
-"a\"b" je-str "\"a\\\"b\"" eq assert
-"a\nb" je-str "\"a\\nb\"" eq assert
-42 je-int "42" eq assert
--7 je-int "-7" eq assert
-
-[] je-list "[]" eq assert
-[] 42 je-int push je-list "[42]" eq assert
-[] 1 je-int push 2 je-int push 3 je-int push je-list "[1,2,3]" eq assert
-
-[] je-obj "{}" eq assert
-[] {'name "a" 'value 1 je-int} push je-obj "{\"a\":1}" eq assert
-[] {'name "a" 'value 1 je-int} push {'name "b" 'value "hi" je-str} push je-obj
-  "{\"a\":1,\"b\":\"hi\"}" eq assert
-
--- je-value writes back what the parser read, floats included
-"{\"a\":[1,-5,2.5,\"x\\n\\\"\\u0001\",true,false,null,{},[]],\"b\":-0.0,\"c\":0.30000000000000004,\"d\":1e+300}" 'jsrc let
-jsrc (ok) jd-run must je-value jsrc eq assert
-
-
--- ========== Malformed input returns 'no, never a crash ==========
-
-"" jd-int jd-run jerr "json: unexpected end of input; expected a value at byte 0" eq assert
-"  " jd-int jd-run jerr "json: unexpected end of input; expected a value at byte 2" eq assert
-"hello" jd-int jd-run jerr "json: expected a value: { [ \" - a digit true false or null at byte 0, found 'h'" eq assert
-"[1," jd-int jd-list jd-run jerr "json: unexpected end of input; expected a value at byte 3" eq assert
-"[1 2]" jd-int jd-list jd-run jerr "json: expected , or ] in an array at byte 3, found '2'" eq assert
-"[1" jd-int jd-list jd-run jerr "json: unexpected end of input in an array at byte 2" eq assert
-"{\"a\" 1}" "a" jd-int jd-field jd-run jerr "json: expected : after an object key at byte 5, found '1'" eq assert
-"{\"a\":1" "a" jd-int jd-field jd-run jerr "json: unexpected end of input in an object at byte 6" eq assert
-"{\"a\":1 \"b\":2}" "a" jd-int jd-field jd-run jerr "json: expected , or } in an object at byte 7, found '\"'" eq assert
-"{1:2}" "a" jd-int jd-field jd-run jerr "json: expected \" to start an object key at byte 1, found '1'" eq assert
-"\"abc" jd-str jd-run jerr "json: unterminated string at byte 4" eq assert
-"\"a\\qb\"" jd-str jd-run jerr "json: unknown escape in string at byte 2" eq assert
-"\"a\nb\"" jd-str jd-run jerr "json: control byte in a string; escape it as \\u00XX at byte 2, found byte 10" eq assert
-"tru" jd-bool jd-run jerr "json: expected true at byte 3" eq assert
-"trux" jd-bool jd-run jerr "json: expected true at byte 3, found 'x'" eq assert
-"1 2" jd-int jd-run jerr "json: expected the end of input after the value at byte 2, found '2'" eq assert
-"-" jd-int jd-run jerr "json: expected a digit at byte 1" eq assert
-"1." jd-float jd-run jerr "json: expected a digit after . at byte 2" eq assert
-"1e" jd-float jd-run jerr "json: expected a digit in the exponent at byte 2" eq assert
-"12345678901234567890" jd-int jd-run jerr "json: number has more than 18 digits before the point at byte 0" eq assert
-[] 257 (91 push) repeat jd-int jd-run jerr "json: nested deeper than 256 at byte 256" eq assert
-[] 256 (91 push) repeat 256 (93 push) repeat jd-int jd-run jerr "$: expected int, got array" eq assert
-[] 256 (123 push 34 push 97 push 34 push 58 push) repeat 49 push 256 (125 push) repeat jd-int jd-run jerr "$: expected int, got object" eq assert
-[] 257 (123 push 34 push 97 push 34 push 58 push) repeat 49 push 257 (125 push) repeat jd-int jd-run jerr "json: nested deeper than 256 at byte 1280" eq assert
-
--- A leading zero, a repeated key and a number past the float range are errors
-"0123" jd-int jd-run jerr "json: leading zero in a number at byte 0" eq assert
-"-01" jd-int jd-run jerr "json: leading zero in a number at byte 1" eq assert
-"0" jd-int jd-run 0 ok eq assert
-"-0" jd-int jd-run 0 ok eq assert
-"0.5" jd-float jd-run 0.5 ok eq assert
-"0e2" jd-float jd-run 0.0 ok eq assert
-"{\"a\":1,\"a\":2}" "a" jd-int jd-field jd-run jerr "json: duplicate key \"a\" at byte 7" eq assert
-"{\"a\":1,\"b\":{\"c\":1,\"c\":1}}" "b" jd-int jd-field jd-run jerr "json: duplicate key \"c\" at byte 18" eq assert
-"{\"a\":{\"x\":1},\"b\":{\"x\":2}}" "b" "x" jd-int jd-field jd-field jd-run 2 ok eq assert
-"2e308" jd-float jd-run jerr "json: number past the float range at byte 0" eq assert
--- A zero stays zero at any exponent; a subnormal is a float; a nonzero value that rounds to 0 or inf is refused
-"0e999" jd-float jd-run 0.0 ok eq assert
-"0e-999" jd-float jd-run 0.0 ok eq assert
-"0.0e-999" jd-float jd-run 0.0 ok eq assert
-"0e99999999999999999999" jd-float jd-run 0.0 ok eq assert
-"1e-310" jd-float jd-run must dup 0.0 swap flt assert "1e-300" jd-float jd-run must flt assert
-"4.9e-324" jd-float jd-run must 0.0 swap flt assert
-"0.1e309" jd-float jd-run "1e308" jd-float jd-run eq assert
-"-0.0" jd-float jd-run 0.0 ok eq assert
-"0.1234567890123456789012" jd-float jd-run 0.1234567890123456789012 ok eq assert
-"1e-400" jd-float jd-run jerr "json: number past the float range at byte 0" eq assert
-"1e99999999999999999999" jd-float jd-run jerr "json: number past the float range at byte 0" eq assert
-"1e-99999999999999999999" jd-float jd-run jerr "json: number past the float range at byte 0" eq assert
-"0." [] 400 (48 push) repeat cat "1e-300" cat jd-float jd-run jerr "json: number past the float range at byte 0" eq assert
-
--- A fraction is one integer scaled once, so it equals what the source language reads
-"0.3" jd-float jd-run 0.3 ok eq assert
-"0.1" jd-float jd-run 0.1 ok eq assert
-"0.07" jd-float jd-run 0.07 ok eq assert
-"1.1" jd-float jd-run 1.1 ok eq assert
-"123.456" jd-float jd-run 123.456 ok eq assert
-"-9.99" jd-float jd-run -9.99 ok eq assert
-"2.5e-3" jd-float jd-run 0.0025 ok eq assert
-"1e22" jd-float jd-run 10000000000000000000000.0 ok eq assert
-"0.000001" jd-float jd-run 0.000001 ok eq assert
-"3.141592653589793" jd-float jd-run 3.141592653589793 ok eq assert
-
--- oneOf lists the error of each alternative
-([] jd-int push "wrong" jd-fail push jd-one-of) 'int-or-wrong let
-"\"x\"" int-or-wrong jd-run jerr "$: oneOf: [0] : expected int, got string; [1] : wrong" eq assert
-([] "a" jd-int jd-field push "b" jd-int jd-field push jd-one-of) 'a-or-b let
-"{\"a\":\"s\",\"b\":true}" a-or-b jd-run jerr "$: oneOf: [0] .a: expected int, got string; [1] .b: expected int, got bool" eq assert
-
--- Valid JSON in each number form
-"1.5e3" jd-float jd-run 1500.0 ok eq assert
-"25e-1" jd-float jd-run 2.5 ok eq assert
-"\"a\\rb\\tc\"" jd-str jd-run [] 97 push 13 push 98 push 9 push 99 push ok eq assert
-
--- ========== je-str output reads back through jd-str ==========
-
-0 256 range 'all-bytes let
-all-bytes je-str jd-str jd-run all-bytes ok eq assert
-[] 7 push je-str "\"\\u0007\"" eq assert
-"\"\\u00e9\\u20ac\"" jd-str jd-run [] 195 push 169 push 226 push 130 push 172 push ok eq assert
-"\"\\ud83d\\ude00\"" jd-str jd-run [] 240 push 159 push 152 push 128 push ok eq assert
-"\"\\u12G4\"" jd-str jd-run jerr "json: bad \\u escape in string at byte 1" eq assert
-"\"\\ud83d\"" jd-str jd-run jerr "json: bad \\u escape in string at byte 1" eq assert
-"\"\\ude00\"" jd-str jd-run jerr "json: bad \\u escape in string at byte 1" eq assert
-"\"\\u00" jd-str jd-run jerr "json: bad \\u escape in string at byte 1" eq assert
+-- json.slap: reads JSON, takes it apart with decoders in Elm's way, and writes it. It needs nodes.slap.
+--   json-parse [str] [{'ok json 'no str}]       a reason says at which byte
+--   json-render [json] [str]                    and je-int, je-str, je-list, je-obj ... make values to write
+--   jd-run [str decoder] [{'ok value 'no str}]
+-- A key is a node, and its value lies under it.
+'node [{'is {'null {} 'bool int 'int int 'float float 'str str 'arr {} 'obj {} 'key str} either 'size int}] type
+'json [node list] type
+
+-- ===== the reader =====
+'json-reader [{'src str 'pos int 'nodes node pile 'keys node-key pile 'why str}] type
+(('c let c 48 ge c 57 le band) rd-skip) 'json-digits let
+-- [str int] [int]: the four hex digits at an index, or -1
+('i let 's let 0 i i 4 plus range ('k let 'n let s k rd-byte 'c let
+ {(n 0 lt) (-1) (c 48 ge c 57 le band) (n 16 mul c plus 48 sub) (c 97 ge c 102 le band) (n 16 mul c plus 87 sub) (c 65 ge c 70 le band) (n 16 mul c plus 55 sub) (-1)} if) each) 'json-hex4 let
+-- [reader] [reader str]: from the opening quote. Without an escape it is a slice of the text
+('src of 'src let rd-next 'pos of 'from let (dup 34 neq over 92 neq band swap 31 gt band) rd-skip 'pos of 'to let
+ rd-here 34 eq (rd-next src from to slice) (
+  pile (src from to slice (push) each
+   to "" ('why let 'i let i why  why "" eq src i rd-byte 34 neq band) (drop 'i let src i rd-byte 'c let src i inc rd-byte 'e let
+    "json: bad \\u escape in string" 'bad let
+    {(c 0 lt c 92 eq e 0 lt band bor) (i "json: unterminated string")
+     (c 92 eq e 117 eq band) (src i 2 plus json-hex4 'hi let hi 55296 ge hi 56319 le band 'first let
+       first src i 6 plus rd-byte 92 eq band src i 7 plus rd-byte 117 eq band (src i 8 plus json-hex4) (-1) if 'low let
+       {(hi 0 lt hi 56320 ge hi 57343 le band bor) (i bad) (first not) (hi utf8-push i 6 plus "")
+        (low 56320 ge low 57343 le band) (hi 55296 sub 10 shl low 56320 sub plus 65536 plus utf8-push i 12 plus "") (i bad)} if)
+     (c 92 eq) ({(e 110 eq) (10) (e 116 eq) (9) (e 114 eq) (13) (e 98 eq) (8) (e 102 eq) (12) (e 34 eq e 92 eq bor e 47 eq bor) (e) (-1)} if 'b let
+       b 0 lt (i "json: unknown escape in string") (b itob push i 2 plus "") if)
+     (c 32 lt) (i "json: control byte in a string; escape it as \\u00XX") (c itob push i inc "")} if) while rot) build 'text let 'why let 'end let
+  (drop end) 'pos edit {(why "" eq) (rd-next) (src end rd-byte 'c let c 0 ge c 32 lt band) (why end rd-found) (why end rd-stop)} if text) if) 'json-string let
+
+-- [reader str] [reader]
+('word let 'src of 'src let 'pos of 'from let
+ 0 (dup word len nip lt (dup from plus src swap rd-byte over word swap nth btoi eq) (0) if) (inc) while 'n let (drop from n plus) 'pos edit
+ n word len nip eq () ("json: expected " word cat from n plus rd-found) if) 'json-word let
+-- [reader] [reader]: an int, or a float if a fraction or an exponent follows. The digits wrap past 64 bits, so a long
+-- number is compared with its own text
+('src of 'src let 'pos of 'from let rd-here 45 eq 'minus let minus (rd-next) () if 'pos of 'first let json-digits 'pos of 'to let rd-here 'c let
+ {(to first eq) ("json: expected a digit" to rd-found)
+  (to first sub 1 gt src first rd-byte 48 eq band) ("json: leading zero in a number" first rd-stop)
+  (c 46 eq c 101 eq bor c 69 eq bor) (
+    c 46 eq (rd-next json-digits 'pos of to inc eq ("json: expected a digit after ." to inc rd-found) () if) () if
+    rd-here 32 bor 101 eq (rd-next rd-here 'mark let mark 45 eq mark 43 eq bor (rd-next) () if 'pos of 'e let json-digits
+      'pos of e eq ("json: expected a digit in the exponent" e rd-found) () if) () if
+    'pos of 'end let src from end slice str-float {'ok ('float tag rd-leaf) 'no (drop "json: number past the float range" from rd-stop)} case)
+  (0 src first to slice (btoi 48 sub swap 10 mul plus) each minus (neg) () if 'n let
+   to first sub 18 gt n int-str src from to slice neq band ("json: the number does not fit in 64 bits" from rd-stop) (n 'int tag rd-leaf) if)} if) 'json-number let
+
+-- [reader int str str] [reader more]: what follows a part, a comma or the byte that ends them all
+('want let 'ended let 'close let rd-spaces rd-here 'c let 'pos of 'i let
+ {(c 44 eq) (rd-next 1) (c close eq) (rd-next 0) (c 0 lt) (ended i rd-found 0) (want i rd-found 0)} if) 'json-more let
+-- [reader int int] [reader]: one value, so many arrays and objects deep
+'json-value [json-reader int] [json-reader] effect
+('d let rd-spaces rd-here 'c let 'pos of 'i let
+ {(d 255 gt c 91 eq c 123 eq bor band) ("json: nested deeper than 256" i rd-stop)
+  (c 0 lt) ("json: unexpected end of input; expected a value" i rd-found)
+  (c 34 eq) (json-string 'text let text 'str tag rd-leaf)
+  (c 91 eq) ({} 'arr tag rd-open 'n let rd-next rd-spaces
+    rd-here 93 eq (rd-next) (1 () (d inc json-value 93 "json: unexpected end of input in an array" "json: expected , or ] in an array" json-more) while) if n rd-close)
+  (c 123 eq) ({} 'obj tag rd-open 'n let rd-next rd-spaces
+    rd-here 125 eq (rd-next) (1 () (rd-spaces 'pos of 'at-key let
+      rd-here 34 eq (json-string 'key let ({'in n 'pos at-key 'key key} push) 'keys edit key 'key tag rd-open 'k let rd-spaces
+        rd-here 58 eq (rd-next) ('pos of 'p let "json: expected : after an object key" p rd-found) if d inc json-value k rd-close)
+       ("json: expected \" to start an object key" at-key rd-found) if
+      125 "json: unexpected end of input in an object" "json: expected , or } in an object" json-more) while) if n rd-close)
+  (c 116 eq) ("true" json-word 1 'bool tag rd-leaf) (c 102 eq) ("false" json-word 0 'bool tag rd-leaf) (c 110 eq) ("null" json-word {} 'null tag rd-leaf)
+  (c 45 eq c 48 ge c 57 le band bor) (json-number) ("json: expected a value: { [ \" - a digit true false or null" i rd-found)} if) 'json-value let
+
+'json-parse [str] [{'ok json 'no str} either] effect
+("json: duplicate key" (0 json-value rd-spaces 'pos of 'end let 'src of len nip end gt ("json: expected the end of input after the value" end rd-found) () if) rd-whole) 'json-parse let
+
+-- ===== decoders =====
+({'null (drop "null") 'bool (drop "bool") 'int (drop "int") 'float (drop "float") 'str (drop "string") 'arr (drop "array") 'obj (drop "object") '_ ("bytes")} case) 'json-kind let      -- only CBOR has bytes
+('want let node-is json-kind 'got let ": expected " want cat ", got " cat got cat d-no) 'jd-not let
+(('v let v node-is {'int (ok) '_ (v "int" jd-not)} case)) 'jd-int let
+(('v let v node-is {'float (ok) '_ (v "float" jd-not)} case)) 'jd-float let
+(('v let v node-is {'str (ok) '_ (v "string" jd-not)} case)) 'jd-str let
+(('v let v node-is {'bool (ok) '_ (v "bool" jd-not)} case)) 'jd-bool let
+(('v let v node-is {'null (ok) '_ (v "null" jd-not)} case)) 'jd-null let
+-- [decoder] [decoder]: every item, up to the first that fails
+('d let ('v let v node-is {'arr (drop
+   pile (1 0 none ('why let 'n let 'i let i n why  why {'ok (drop 0) 'no (drop i v len nip lt)} case) (drop 'n let 'i let v i node-part 'part let
+     part d apply {'ok (push i part len nip plus n inc none) 'no ('why let i n why ("[" n int-str cat "]" cat swap cat) map ok)} case) while nip nip swap) build 'items let
+   {'ok ('no tag) 'no (drop items 'ok tag)} case)
+  '_ (v "array" jd-not)} case)) 'jd-list let
+-- [json str] [{'ok json 'no {}}]: the value under a key
+('k let 'v let 1 (dup v len nip lt (dup v swap nth 'is at k 'key tag neq) (0) if) (dup v swap nth 'size at plus) while 'i let
+ i v len nip lt (v i inc node-part ok) (none) if) 'json-find let
+-- [str decoder] [decoder]
+('d let 'k let ('v let v node-is {'obj (drop v k json-find {'ok (d apply {'ok (ok) 'no ('why let why "." k cat d-under)} case) 'no (drop ": missing field \"" k cat "\"" cat d-no)} case)
+  '_ (v "object" jd-not)} case)) 'jd-field let
+-- [str decoder] [decoder]: 'no when the object lacks the field. One that is there must still pass its decoder
+('d let 'k let ('v let v node-is {'obj (drop v k json-find {'ok (d apply {'ok (ok ok) 'no ('why let why "." k cat d-under)} case) 'no (drop none ok)} case) '_ (v "object" jd-not)} case)) 'jd-maybe let
+('d let {'ok (d apply {'ok (ok) 'no ("$" d-top)} case) 'no ('no tag)} case) 'jd-from let   -- [{'ok json 'no str} decoder]: runs it on what was read
+('d let json-parse d jd-from) 'jd-run let
+
+-- ===== the writer =====
+({} 'null tag node-one) 'je-null let
+('b let b 0 eq b 1 eq bor () ("json: je-bool: expected 0 or 1, got " b int-str cat fail) if b 'bool tag node-one) 'je-bool let  ('int tag node-one) 'je-int let  ('float tag node-one) 'je-float let  ('str tag node-one) 'je-str let
+({} 'arr tag node-over) 'je-list let                                                               -- [json list] [json]
+-- [{'key str 'value json} list] [json]
+('pairs let pairs ('p let {'in 0 'pos 0 'key p 'key at}) map node-twice {'ok ('k let "json: je-obj: duplicate key \"" k 'key at cat "\"; the parser refuses it" cat fail) 'no (drop)} case
+ pairs ('p let [p 'value at] list p 'key at 'key tag node-over) map {} 'obj tag node-over) 'je-obj let
+
+(dup 10 lt (48) (87) if plus itob push) 'json-hex let
+('text let "\"" append text (btoi 'c let
+ {(c 92 eq) ("\\\\" append) (c 34 eq) ("\\\"" append) (c 10 eq) ("\\n" append) (c 13 eq) ("\\r" append) (c 9 eq) ("\\t" append)
+  (c 32 lt) ("\\u00" append c 16 div json-hex c 16 mod json-hex) (c itob push)} if) each "\"" append) 'json-quote let
+'json-write [byte pile json] [byte pile] effect
+('v let (v ('part let len dec get must btoi 'last let last 91 eq last 123 eq bor () ("," append) if part json-write) each-part) 'parts let     -- no value ends in [ or {
+ v node-is {'null (drop "null" append) 'bool (("true") ("false") if append) 'int (int-str append) 'str (json-quote)
+  'float ('f let f f fsub 0.0 eq (f float-str append) ("json: json-render: " f float-str cat " is not a JSON number" cat fail) if)
+  'key (json-quote ":" append v 1 node-part json-write)
+  'arr (drop "[" append parts "]" append) 'obj (drop "{" append parts "}" append)} case) 'json-write let
+'json-render [json] [str] effect
+('v let pile (v json-write) build) 'json-render let

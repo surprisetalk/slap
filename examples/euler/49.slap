@@ -2,81 +2,14 @@
 -- 4-digit primes forming an arithmetic triple that are digit-permutations.
 -- Answer: 296962999629 (not the 1487,4817,8147 sequence).
 
-(
-  'ip-n let
-  {(ip-n 2 lt) (0)
-    (ip-n 2 eq) (1)
-      (ip-n 2 mod 0 eq) (0)
-        (3 1
-        (over dup mul ip-n le over and)
-        (swap ip-n over mod 0 eq (nip 0 swap) () if 2 plus swap)
-        while
-        nip
-      )} if
-) 'is-prime let
-
--- digit-key: 4-digit n -> sorted-digit list (4 bytes in [0,9]; valid dict key)
-(
-  'dk-n let
-  []
-    dk-n 1000 div push
-    dk-n 100 div 10 mod push
-    dk-n 10 div 10 mod push
-    dk-n 10 mod push
-  sort
-) 'digit-key let
-
--- add-prime: dict p -> dict  (append p to the group keyed by its digit-key)
-(
-  'ap-p let
-  ap-p digit-key 'ap-k let
-  ap-k of [] default
-  ap-p push
-  ap-k swap insert
-) 'add-prime let
-
--- Build dict: sorted-digits -> list of 4-digit odd primes (ascending).
-dict 1001
-(dup 9999 le)
-(
-  'bn-n let
-  bn-n is-prime (bn-n add-prime) () if
-  bn-n 2 plus
-) while
-drop
-
--- scan-group: sorted list g -> composed 12-digit answer or 0.
--- Linear k = i*n+j scan, i<j. For each pair compute candidate = 2*p2-p1
--- and check membership; emit answer on first hit (excluding the 1487 run).
-(
-  'sg-g let
-  sg-g len nip 'sg-n let
-  0 0
-  (dup sg-n sg-n mul lt (over 0 eq) (0) if)
-  (
-    'sg-k let
-    sg-k sg-n div 'sg-i let
-    sg-k sg-n mod 'sg-j let
-    sg-j sg-i le (0) (
-      sg-g sg-i get must nip 'sg-p1 let
-      sg-g sg-j get must nip 'sg-p2 let
-      sg-p2 2 mul sg-p1 sub 'sg-c let
-      sg-p1 1487 neq sg-c 9999 le and sg-g sg-c member and (
-        sg-p1 100000000 mul sg-p2 10000 mul plus sg-c plus
-      ) (0) if
-    ) if
-    dup 0 gt (nip) (drop) if
-    sg-k 1 plus
-  ) while
-  drop
-) 'scan-group let
-
--- Fold over dict entries; acc carries first answer found (0 = not yet).
-dict-entries nip 0 (
-  'value at 'fb-g let
-  dup 0 gt () (
-    drop
-    fb-g len nip 3 lt (0) (fb-g scan-group) if
-  ) if
-) fold
-print
+-- [int] [int list]: 1 at each prime below n, 0 at the rest
+('n let pile (0 push 0 push n 2 sub (1 push) repeat
+  2 (dup dup mul n lt) ('p let p get must (p p mul (dup n lt) ('k let 0 k put k p plus) while drop) () if p inc) while drop) build) 'sieve let
+-- 16^d for each digit d of n: two numbers with the same digits have the same sum
+(int-str 0 swap (btoi 48 sub 4 mul 1 swap shl plus) each) 'digits let
+10000 sieve 'prime let
+-- the step between two odd numbers with the same digits is a multiple of 2 and 9. The problem gives the triple of 1487
+1000 10000 range ('n let prime n nth n 1487 neq band) filter ('p let
+  p 18 plus (dup 2 mul p sub 10000 lt) ('q let 2 q mul p sub 'r let
+    prime q nth prime r nth band (p digits q digits eq p digits r digits eq band ([p q r] (int-str out) each "" say) () if) () if
+    q 18 plus) while drop) each

@@ -1,7 +1,0 @@
--- Project Euler #24: Lexicographic Permutations
--- The millionth lexicographic permutation of digits 0-9
--- Answer: 2783915460
-
--- of the orders of 10 digits, 9! start with each digit; then 8! with each of the rest, and so on
-pile ("0123456789" 999999 [362880 40320 5040 720 120 24 6 2 1 1] ('f let 'n let 'left let
-  n f div 'i let left i nth push left i take-n left i inc drop-n cat n f mod) each drop drop) build say

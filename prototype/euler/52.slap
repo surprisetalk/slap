@@ -1,8 +1,0 @@
--- Project Euler #52: Permuted Multiples
--- Smallest x where x, 2x, 3x, 4x, 5x, 6x all have same digits
--- Answer: 142857
-
--- 16^d for each digit d of n: two numbers with the same digits have the same sum
-(int-str 0 swap (btoi 48 sub 4 mul 1 swap shl plus) each) 'digits let
--- 2x and x have the same digits, so their difference x is a multiple of 9
-9 ('x let 0 2 7 range ('k let k x mul digits x digits neq bor) each x swap) (9 plus) while print

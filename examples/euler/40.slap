@@ -2,31 +2,5 @@
 -- d1 * d10 * d100 * d1000 * d10000 * d100000 * d1000000
 -- Answer: 210
 
--- champer-digit: pos -> digit at that position in Champernowne sequence
--- Find which "band" the position falls in, then extract digit
-(
-  'cdb-count let 'cdb-start let 'cdb-digits let 'cdb-pos let
-  cdb-pos cdb-count cdb-digits mul gt (
-    cdb-pos cdb-count cdb-digits mul sub
-    cdb-digits 1 plus
-    cdb-start 10 mul
-    dup 10 mul over sub
-    cd-find-band
-  ) (cdb-pos cdb-digits cdb-start) if
-) 'cd-find-band let
-
-(
-  'cdd-k let 'cdd-n let
-  cdd-k 0 gt (cdd-n 10 div cdd-k 1 sub cd-divn) (cdd-n 10 mod) if
-) 'cd-divn let
-
-(
-  'cd-pos let
-  cd-pos 1 1 9 cd-find-band
-  'cd-start let 'cd-digits let 'cd-pos2 let
-  cd-pos2 1 sub cd-digits div cd-start plus 'cd-n let
-  cd-digits cd-pos2 1 sub cd-digits mod sub 1 sub 'cd-off let
-  cd-n cd-off cd-divn
-) 'champer-digit let
-
-[1 10 100 1000 10000 100000 1000000] 1 (champer-digit mul) fold print
+pile (1 ('n let len 1000000 lt n swap) ('n let n int-str (push) each n inc) while drop) build 'digits let
+1 [1 10 100 1000 10000 100000 1000000] (dec digits swap nth btoi 48 sub mul) each print

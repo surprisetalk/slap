@@ -1,31 +1,5 @@
 -- Project Euler #15: Lattice Paths
 -- Answer: 137846528820
--- C(40,20) using DP on a 21-element row
 
--- upd-row: box j -> box (update row[j] = row[j] + row[j-1])
-('j let ('r let r j get must nip r j 1 sub get must nip plus 'v let r v j put must) mutate) 'upd-row let
-
--- stack: box i
-[1] 20 (0 push) repeat box 1
-(dup 40 le)
-(
-  -- stack: box i
-  -- inner loop: box j (j goes from i down to 1, only updating j<=20)
-  dup
-  -- stack: box i j
-  (dup 0 gt)
-  (
-    -- stack: box i j
-    dup 20 le (
-      dup (swap (upd-row) dip swap) dip rot swap
-    ) () if
-    1 sub
-  )
-  while
-  drop
-  -- stack: box i
-  1 plus
-)
-while
-drop
-(20 get must nip) lend swap free print
+-- the paths through an n by n grid are C(2n, n), and C(20 + i, i) = C(19 + i, i - 1) (20 + i) / i
+1 1 21 range ('i let 20 i plus mul i div) each print

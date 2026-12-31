@@ -1,284 +1,102 @@
--- wiki.slap: an HTTP wiki server.
---
---   cat examples/lib/strings.slap examples/lib/parse.slap examples/wiki.slap | ./slap [port] [pages-dir]
---
--- Defaults: port 8080, pages in examples/wiki-pages (run from the repo root).
--- Pages are flat .txt files; [PageName] in a page links to /PageName.
--- Serves one blocking connection at a time, HTTP/1.0, connection-close.
--- Needs strings.slap and parse.slap.
-
-args 0 get nip {'ok (parse-port must) 'no (drop 8080)} case 'PORT let
-args 1 get nip "examples/wiki-pages" default 'DIR let
-12000 'REQ-CAP let
-
--- ===== pure helpers =====
-
-('wc let wc 65 ge wc 90 le and wc 97 ge wc 122 le and or wc 48 ge wc 57 le and or wc 95 eq or wc 45 eq or) 'word-char let
-
-('vs let vs len nip 1 ge vs len nip 64 le and vs (word-char) filter len nip vs len nip eq and) 'valid-name let
--- page-name: (name -- int).  /index is the page list, so no page has that name.
-('pn let pn valid-name pn "index" eq not and) 'page-name let
-
-('pfx let 'ss let ss pfx len nip take-n pfx eq) 'starts-with let
-
-
-
-('pn let DIR "/" cat pn cat ".txt" cat) 'page-path let
-
-('es let es [] ('ec let
-  {(ec 38 eq) ("&amp;" cat)
-  (ec 60 eq) ("&lt;" cat)
-  (ec 62 eq) ("&gt;" cat)
-  (ec 34 eq) ("&quot;" cat)
-  (ec push)} if) fold) 'esc let
-
-('bs let bs [] ('bc let
-  bc 10 eq ("<br>" cat) (
-  bc 13 eq () (
-  bc push) if) if) fold) 'br let
-
-('hx let hx 48 ge hx 57 le and hx 65 ge hx 70 le and or hx 97 ge hx 102 le and or) 'is-hex let
-
-('hv let hv 57 le (hv 48 sub) (hv 90 le (hv 55 sub) (hv 87 sub) if) if) 'hex-val let
-
--- percent-decoding for form bodies; '+' is space, malformed '%' copied literally
-([] swap
- (len 0 gt) (
-   0 get must 'uc let
-   uc 43 eq (
-     1 drop-n swap 32 push swap
-   ) (
-     uc 37 eq (
-       len 3 ge (1 get must 'h1 let 2 get must 'h2 let
-         h1 is-hex h2 is-hex and (
-           3 drop-n swap h1 hex-val 16 mul h2 hex-val plus push swap
-         ) (1 drop-n swap uc push swap) if
-       ) (1 drop-n swap uc push swap) if
-     ) (1 drop-n swap uc push swap) if
-   ) if
- ) while
- drop) 'url-decode let
-
--- turn [PageName] into links (input already escaped, so no stray tags)
-([] swap
- (len 0 gt) (
-   dup "[" str-find {
-     'no (drop 'r1 let 'a1 let a1 r1 cat [])
-     'ok ('p1 let 'r2 let 'a2 let
-          r2 p1 1 plus drop-n 'rest2 let
-          rest2 "]" str-find {
-            'no (drop a2 r2 cat [])
-            'ok ('p2 let
-                 rest2 p2 take-n 'cand let
-                 cand valid-name (
-                   a2 r2 p1 take-n cat "<a href='/" cat cand cat "'>" cat cand cat "</a>" cat
-                   rest2 p2 1 plus drop-n
-                 ) (
-                   a2 r2 p1 1 plus take-n cat
-                   rest2
-                 ) if)
-          } case)
-   } case
- ) while
- drop) 'linkify let
-
-(esc br linkify) 'render let
-
--- ===== html =====
-
-("Content-Type: text/html" crlf cat) 'ctype let
-
-('lbody let 'ltitle let
- "<!doctype html><meta charset=utf-8><title>" ltitle cat
- "</title><style>body{font-family:sans-serif;max-width:40em;margin:2em auto;padding:0 1em}textarea{width:100%}</style>" cat
- "<p><a href='/'>Home</a> | <a href='/index'>index</a></p><h1>" cat ltitle cat "</h1>" cat
- lbody cat) 'layout let
-
-(400 ctype "<p>Invalid page name: 1-64 letters, digits, dash, underscore. The name index is taken by the page list.</p>" "Bad Request" swap layout) 'bad-name let
+-- wiki.slap: a wiki server for HTTP/1.0, one connection at a time, on this machine only.
+--   cat examples/lib/http.slap examples/wiki.slap | ./slap [port] [pages]      as in: 8080 examples/wiki-pages
+-- A page is a text file, NAME.txt. [PageName] in a page is a link to /PageName, and /edit/NAME edits a page or makes a new one.
+args 0 get nip {'ok (parse-port {'ok () 'no (fail)} case) 'no (drop 8080)} case 'PORT let
+args 1 get nip {'ok () 'no (drop "examples/wiki-pages")} case 'DIR let
+12000 'REQUEST-MAX let
+2000 'PAGE-MAX let                                                            -- bytes of a page that a form may save
+1048576 'FILE-MAX let                                                         -- bytes of a page put there by hand. A longer one could fill a stack
 ("wiki" swap log-line) 'log let
--- server-error: (msg fspath what -- code type body).  A read, write or ls of
--- fspath failed with msg for a reason other than a missing page, such as
--- permissions. The log gets msg; the client gets what failed and the reason,
--- since where DIR lives is the server's own business.
-('sw let 'sp let 'sm let sm log
- 500 ctype "<p>" sw cat ": " cat sm sp len nip 2 plus drop-n esc cat ".</p>" cat "Server Error" swap layout) 'server-error let
 
--- page-missing: (msg name -- int).  1 when the page's read failed with msg because
--- the page does not exist. With the pages directory gone, no page is missing: the
--- server is broken, and an offer to create the page would fail on save.
-('pn let 'pm let pm pn page-path is-missing DIR ls {'ok (drop 1) 'no (drop 0)} case and) 'page-missing let
+-- ===== names and text =====
+-- 1 to 64 letters, digits, dashes and underscores, so a name leads to no other directory
+('name let name len nip 1 64 clamp name len nip eq name ('c let c letter-or-digit? c 45 eq bor c 95 eq bor not) count-bytes 0 eq band) 'valid-name let
+('name let name valid-name name "index" neq band) 'page-name let                                   -- /index is the list of the pages
+('name let DIR "/" cat name cat ".txt" cat) 'page-path let
+((btoi 'c let c 43 eq (32) (c) if itob) map url-decode) 'form-decode let                           -- [str] [str]: a + is a space
+-- [str] [str]: a page's text as HTML. A line end is a <br>, and a valid [PageName] a link
+('s let pile (0 (dup s len nip lt) ('i let s i http-byte 'c let c 91 eq (s i inc drop-n 65 take-n 'rest let rest "]" find {'ok ('n let rest n take-n) 'no (drop "")} case) ("") if 'name let
+  {(name valid-name) ("<a href='/" name cat "'>" cat name cat "</a>" cat (push) each i name len nip plus 2 plus)
+   (c 10 eq) ("<br>" (push) each i inc) (c 13 eq) (i inc) (s i i inc slice escape (push) each i inc)} if) while drop) build) 'render let
 
-('vn let vn page-path read {
-   'ok ('vraw let 200 ctype
-        vraw render "<p><a href='/edit/" vn cat "'>edit</a></p>" cat cat
-        vn swap layout)
-   'no ('ve let ve vn page-missing (404 ctype
-        "<p>No such page.</p><p><a href='/edit/" vn cat "'>create it</a></p>" cat
-        vn swap layout) (ve vn page-path "Cannot read page " vn cat server-error) if)
- } case) 'view-page let
+-- ===== pages =====
+"Content-Type: text/html\r\n" 'HTML let
+-- [int str str] [reply]: a page under a title
+('title let 'inside let 'code let {'code code 'headers HTML 'body
+ "<!doctype html><meta charset=utf-8><title>" title cat
+ "</title><style>body{font-family:sans-serif;max-width:40em;margin:2em auto;padding:0 1em}textarea{width:100%}</style>" cat
+ "<p><a href='/'>Home</a> | <a href='/index'>index</a></p><h1>" cat title cat "</h1>" cat inside cat}) 'layout let
+(400 "<p>Invalid page name: 1-64 letters, digits, dash, underscore. The name index is taken by the page list.</p>" "Bad Request" layout) 'bad-name let
+-- [str str str] [reply]: a read, a write or an ls of a path failed. The log gets the reason with the path, and the client what failed
+-- with the reason, since where the pages lie is the server's own business
+'broken [str str str] [reply] effect
+('what let 'path let 'why let why log 500 "<p>" what cat why path len nip drop-n escape cat ".</p>" cat "Server Error" layout) 'broken let
+-- [str str] [bool]: whether a page failed to read because there is no such page. With the directory of the pages gone, no page is
+-- missing: the server is broken, and an offer to make the page would fail on save
+('name let 'why let why name page-path is-missing (DIR ls {'ok (drop 1) 'no (drop 0)} case) (0) if) 'no-page let
 
--- edit-form: (name text -- code type body).  A browser drops one newline right after <textarea>.
-('etext let 'fname let 200 ctype
- "<form method=POST action='/edit/" fname cat "'><textarea name=content rows=20>\n" cat
- etext esc cat
- "</textarea><p><button>save</button></p></form>" cat
- "edit " fname cat swap layout) 'edit-form let
-
--- A missing page edits as empty; a page it cannot read gets no form, since saving
--- an empty form would replace it.
-('en let en page-path read {
-   'ok (en swap edit-form)
-   'no ('ee let ee en page-missing (en "" edit-form) (ee en page-path "Cannot read page " en cat server-error) if)
- } case) 'edit-page let
-
+-- [str] [{'ok str 'no str}]
+(page-path 'path let path read ('text let text len nip FILE-MAX gt (path ": File too large" cat 'no tag) (text ok) if) then) 'read-page let
+('name let name read-page {
+  'ok ('text let 200 text render "<p><a href='/edit/" cat name cat "'>edit</a></p>" cat name layout)
+  'no ('why let why name no-page (404 "<p>No such page.</p><p><a href='/edit/" name cat "'>create it</a></p>" cat name layout) (why name page-path "Cannot read page " name cat broken) if)} case) 'view-page let
+-- [str str] [reply]. A browser drops one newline right after <textarea>
+('text let 'name let 200 "<form method=POST action='/edit/" name cat "'><textarea name=content rows=20>\n" cat text escape cat
+ "</textarea><p><button>save</button></p></form>" cat "edit " name cat layout) 'edit-form let
+-- a page that can't be read gets no form, since saving an empty one would replace it
+('name let name read-page {
+  'ok ('text let name text edit-form)
+  'no ('why let why name no-page (name "" edit-form) (why name page-path "Cannot read page " name cat broken) if)} case) 'edit-page let
 (DIR ls {
-   'ok ((".txt" ends-with) filter
-        ('sfn let sfn sfn len nip 4 sub take-n) each
-        (page-name) filter
-        [] ('ip let "<li><a href='/" ip cat "'>" cat ip cat "</a></li>" cat cat) fold 'lis let
-        200 ctype "<ul>" lis cat "</ul>" cat "index" swap layout)
-   'no (DIR "Cannot list the pages" server-error)} case) 'index-page let
+  'ok ('files let 200 pile ("<ul>" (push) each files ('file let file ".txt" ends-with (file file len nip 4 sub take-n) ("") if 'name let
+      name page-name ("<li><a href='/" name cat "'>" cat name cat "</a></li>" cat (push) each) () if) each "</ul>" (push) each) build "index" layout)
+  'no ('why let why DIR "Cannot list the pages" broken)} case) 'index-page let
+-- [str str] [reply]: a page's name and a form
+('form let 'name let form "content=" starts-with not form "&" has bor (400 "<p>Expected one form field, named 'content'.</p>" "Bad Request" layout) (
+ form 8 drop-n form-decode (btoi 13 neq) filter 'text let
+ text len nip PAGE-MAX gt (413 "<p>Too large: pages are capped at 2000 bytes in this demo.</p>" "Too Large" layout) (
+ name page-path text write {
+  'ok (drop 303 "<p>saved: <a href='/" name cat "'>" cat name cat "</a></p>" cat "saved" layout (drop HTML "Location: /" cat name cat CRLF cat) 'headers edit)
+  'no ('why let why name page-path "Cannot save page " name cat broken)} case) if) if) 'save-page let
 
--- ===== http =====
+-- ===== requests =====
+'request [{'method str 'path str 'body str}] type
+-- [str] [{'ok request 'part {} 'no str}]: what came so far. It is a 'part while more must come
+'request-in [str] [{'ok request 'part {} 'no str} either] effect
+('text let text "\r\n\r\n" find {'no (drop {} 'part tag) 'ok ('cut let text cut 4 plus drop-n 'body let
+ text cut take-n headers-of {'no ('why let "bad request: " why cat 'no tag) 'ok ('headers let
+  headers "content-length" values-of 0 get nip {'ok (digits) 'no (drop 0)} case 'length let
+  {(length 0 lt) ("bad Content-Length header" 'no tag) (body len nip length lt) ({} 'part tag)
+   (text parse-request {'ok ('r let {'method r 'method at 'path r 'path at 'body body length take-n} 'ok tag) 'no ('no tag)} case)} if)} case)} case) 'request-in let
+'route [request] [reply] effect
+('r let r 'path at 'path let path "/edit/" starts-with 'edits let path 6 drop-n 'edited let path 1 drop-n 'name let
+ {(r 'method at "GET" eq) (
+    {(path "/" eq) ("Home" view-page) (path "/index" eq) (index-page) (edits) (edited page-name (edited edit-page) (bad-name) if)
+     (path "/" starts-with name valid-name band) (name view-page) (bad-name)} if)
+  (r 'method at "POST" eq edits band) (edited page-name (edited r 'body at save-page) (bad-name) if)
+  (405 "<p>Method not allowed.</p>" "Not Allowed" layout)} if) 'route let
+'client [socket] [] effect
+("wiki" REQUEST-MAX (request-in {'part (drop 0) '_ (1)} case) recv-until 'text let ('r let "wiki" r 0 respond) 'send let
+ text request-in {
+  'ok ('r let r 'method at " " cat r 'path at cat print r route send)
+  'no ('why let 400 "<p>" why cat "</p>" cat "Bad Request" layout send)
+  'part (drop text len nip REQUEST-MAX ge (413 "<p>Request too large: 12000 byte cap.</p>" "Too Large" layout send) () if)} case tcp-close) 'client let
 
--- {'ok n}: n is 0 when the header is absent; 'no when present but not a number from 0 up.
--- Only the pre-terminator block is scanned, anchored to a line start, so a
--- "content-length:" in the request target or in another header name cannot match.
-('cr let cr crlf crlf cat str-find {
-   'no (drop 0 ok)
-   'ok ('che let cr che take-n lower crlf "content-length:" cat str-find {
-     'no (drop 0 ok)
-     'ok ('clp let cr clp 17 plus drop-n dup crlf str-find {'ok (take-n) 'no (drop)} case ok parse-spaces parse-int {
-       'ok ((dup 32 eq swap 9 eq or not) filter len nip 0 gt 'junk let dup 0 lt junk or (drop "bad Content-Length header" no) (ok) if)
-       'no (drop drop "bad Content-Length header" no)
-     } case)
-   } case)
- } case) 'content-length let
+'self-test [] [] effect
+(
+"a<b>& c\"" render "a&lt;b&gt;&amp; c&quot;" eq assert  "x\r\ny" render "x<br>y" eq assert
+"see [Home] here" render "see <a href='/Home'>Home</a> here" eq assert  "[a/b] [ok" render "[a/b] [ok" eq assert  "[[a]]" render "[<a href='/a'>a</a>]" eq assert  "[]" render "[]" eq assert
+"a+b%21" form-decode "a b!" eq assert  "a%2Fb%2B" form-decode "a/b+" eq assert  "a%zz%" form-decode "a%zz%" eq assert
+"Home" valid-name assert  "a_b-9" valid-name assert  "" valid-name not assert  "a/b" valid-name not assert  "a.b" valid-name not assert  "a%2E" valid-name not assert
+('lines let 'line let "POST /edit/X?q HTTP/1.0\r\n" line cat "\r\n\r\n" cat lines cat request-in) 'posted let
+"Content-Length: 5" "hello, not this" posted {'ok ('r let r {'method "POST" 'path "/edit/X" 'body "hello"} eq) '_ (0)} case assert
+"content-length:5 " "he" posted {'part (drop 1) '_ (0)} case assert
+-- a content-length in the target or in another header's name does not count
+"GET /content-length:9 HTTP/1.0\r\n\r\n" request-in {'ok (drop 1) '_ (0)} case assert  "X-Content-Length: 50" "" posted {'ok ('body at "" eq) '_ (0)} case assert
+["Content-Length: 5abc" "Content-Length: 5 6" "Content-Length: -5" "Content-Length:" "Content-Length: 9223372036854775807"] list ('line let line "3 cats" posted {'no ("bad Content-Length header" eq) '_ (0)} case assert) each
+"junk" request-in {'part (drop 1) '_ (0)} case assert  "junk\r\n\r\n" request-in {'no (drop 1) '_ (0)} case assert) 'self-test let
+self-test
 
-('rr let rr crlf crlf cat str-find {
-   'no (drop 0)
-   'ok ('hp let rr len nip hp 4 plus sub rr content-length 0 default ge)
- } case) 'req-complete let
-
-('pq let pq crlf crlf cat str-find {
-   'no (drop "bad request: no header terminator" no)
-   'ok ('phe let
-        pq phe take-n 'phead let
-        phead crlf str-find {'ok ('plp let phead plp take-n) 'no (drop phead)} case
-        " " str-split 'pparts let pparts len nip 2 lt ("bad request: malformed request line" no) (
-          pq content-length {
-            'no (no)
-            'ok ('pcl let {
-                 'method pparts 0 get must nip
-                 'path pparts 1 get must nip dup "?" str-find {'ok (take-n) 'no (drop)} case
-                 'body pq phe 4 plus drop-n pcl take-n} ok)
-          } case) if)
- } case) 'parse-request let
-
--- accumulate one request: until headers + declared body arrive, peer closes, or 12k cap
-("wiki" REQ-CAP (req-complete) recv-until) 'recv-http let
-
-('rbody let 'rextra let 'rcode let
- "HTTP/1.0 " {(rcode 200 eq) ("200 OK") (rcode 303 eq) ("303 See Other") (rcode 404 eq) ("404 Not Found") (rcode 405 eq) ("405 Method Not Allowed") (rcode 413 eq) ("413 Content Too Large") (rcode 400 eq) ("400 Bad Request") (rcode 500 eq) ("500 Internal Server Error") ("wiki: no status line for code " rcode int-str cat fail)} if cat crlf cat
- rextra cat
- "Content-Length: " cat rbody len nip int-str cat crlf cat
- "Connection: close" cat crlf cat crlf cat
- rbody cat
- tcp-send {'ok (drop) 'no ('sd let "send failed: " sd cat log)} case) 'respond let
-
--- ===== routing =====
-
-('rb let 'rp let 'rm let
- rm "GET" eq (
-   {(rp "/" eq) ("Home" view-page)
-   (rp "/index" eq) (index-page)
-   (rp "/edit/" starts-with) (
-     rp 6 drop-n 'ren let ren page-name (ren edit-page) (bad-name) if
-   )
-   (rp "/" starts-with rp len nip 1 gt and) (
-     rp 1 drop-n 'rgn let rgn valid-name (rgn view-page) (bad-name) if
-   ) (bad-name)} if
- ) (
-   rm "POST" eq rp "/edit/" starts-with and (
-     rp 6 drop-n 'rpn let rpn page-name (
-       rb "content=" starts-with (
-         rb 8 drop-n url-decode (13 neq) filter 'rcontent let
-         rcontent len nip 2000 le (
-           rpn page-path rcontent write {
-             'ok (drop 303
-                  ctype "Location: /" cat rpn cat crlf cat
-                  "<p>saved: <a href='/" rpn cat "'>" cat rpn cat "</a></p>" cat "saved" swap layout)
-             'no (rpn page-path "Cannot save page " rpn cat server-error)} case
-         ) (413 ctype "<p>Too large: pages are capped at 2000 bytes in this demo.</p>" "Too Large" swap layout) if
-       ) (400 ctype "<p>Expected a form field named 'content'.</p>" "Bad Request" swap layout) if
-     ) (bad-name) if
-   ) (405 ctype "<p>Method not allowed.</p>" "Not Allowed" swap layout) if
- ) if) 'route let
-
-(recv-http 'rq let
- rq len nip 0 eq (tcp-close) (
-   rq req-complete not (
-     rq len nip REQ-CAP ge
-       (413 ctype "<p>Request too large: 12000 byte cap.</p>" "Too Large" swap layout respond tcp-close)
-       (tcp-close) if
-   ) (
-     rq parse-request {
-       'ok ('prr let
-            prr 'method at 'hm let prr 'path at 'hp2 let
-            hm " " cat hp2 cat print
-            hm hp2 prr 'body at route respond tcp-close)
-       'no ('bmsg let 400 ctype "<p>" bmsg cat "</p>" cat "Bad Request" swap layout respond tcp-close)
-     } case
-   ) if
- ) if) 'handle let
-
--- ===== self-tests =====
-
-"a<b>& c" esc "a&lt;b&gt;&amp; c" eq assert
-34 [] swap push esc "&quot;" eq assert
-"x" br "x" eq assert
-"a+b%21" url-decode "a b!" eq assert
-"a%2Fb" url-decode "a/b" eq assert
-"a%zz%" url-decode "a%zz%" eq assert
-"Home" valid-name assert
-"a_b-9" valid-name assert
-"" valid-name not assert
-"a/b" valid-name not assert
-"a.b" valid-name not assert
-"a%2E" valid-name not assert
-"index.txt" "ind" starts-with assert
-"see [Home] here" esc br linkify "see <a href='/Home'>Home</a> here" eq assert
-"[a/b] [ok" esc br linkify "[a/b] [ok" eq assert
-"GET /a?q=1 HTTP/1.0" crlf cat crlf cat 'treq1 let
-treq1 req-complete assert
-treq1 parse-request must 'tr1 let
-tr1 'method at "GET" eq assert
-tr1 'path at "/a" eq assert
-tr1 'body at "" eq assert
-"POST /edit/X HTTP/1.0" crlf cat "Content-Length: 5" cat crlf cat crlf cat "hello" cat 'treq2 let
-treq2 content-length must 5 eq assert
--- the largest length does not wrap
-"POST /x HTTP/1.0" crlf cat "Content-Length: 9223372036854775807" cat crlf cat crlf cat "he" cat req-complete not assert
--- the value is a number alone, on the header's own line
-["Content-Length: 5abc" "Content-Length: 5 6" "Content-Length: -5" "Content-Length:"]
-  ('th let "POST /edit/A HTTP/1.0" crlf cat th cat crlf cat crlf cat "3 cats" cat content-length "bad Content-Length header" no eq) each [1 1 1 1] eq assert
-"POST /edit/A HTTP/1.0" crlf cat "Content-Length: 5 " cat crlf cat crlf cat content-length must 5 eq assert
-treq2 req-complete assert
--- a "content-length:" in the target or in another header name must not count
-"GET /content-length:9 HTTP/1.0" crlf cat crlf cat req-complete assert
-"GET / HTTP/1.0" crlf cat "X-Content-Length: 50" cat crlf cat crlf cat req-complete assert
-"POST /x HTTP/1.0" crlf cat "Content-Length: abc" cat crlf cat crlf cat parse-request {'ok (drop 0) 'no (drop 1)} case assert
-"POST /x HTTP/1.0" crlf cat "Content-Length: -5" cat crlf cat crlf cat "hello" cat parse-request {'ok (drop 0) 'no (drop 1)} case assert
-treq2 parse-request must 'tr2 let
-tr2 'method at "POST" eq assert
-tr2 'path at "/edit/X" eq assert
-tr2 'body at "hello" eq assert
-"POST /x HTTP/1.0" crlf cat "Content-Length: 5" cat crlf cat crlf cat "he" cat req-complete not assert
-"junk" parse-request {'ok (drop 0) 'no (drop 1)} case assert
-
--- ===== serve =====
-
-DIR ls must drop  -- a missing pages dir is a deployment bug: fail at boot, not on first save
-PORT tcp-listen must
-"wiki" (handle 1) accept-loop
-tcp-close
+DIR ls {'ok (drop) 'no (fail)} case               -- a missing directory of pages stops the start, not the first save
+PORT tcp-listen {'ok () 'no (fail)} case
+"wiki" (client) accept-loop tcp-close

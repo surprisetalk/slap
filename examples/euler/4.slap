@@ -2,36 +2,7 @@
 -- Largest palindrome made from the product of two 3-digit numbers.
 -- Answer: 906609
 
-(
-  'num let
-  -- stack: rev tmp
-  0 num
-  (dup 0 gt)
-  (
-    swap 10 mul over 10 mod plus
-    swap 10 div
-  )
-  while
-  drop num eq
-) 'is-palindrome let
-
--- stack: best i
-0 999
-(dup 100 ge)
-(
-  'i let 'best let
-  -- inner loop stack: best j
-  best 999
-  (dup i ge)
-  (
-    'j let 'b let
-    j i mul 'p let
-    p b gt p is-palindrome and (p) (b) if
-    j 1 sub
-  )
-  while
-  drop
-  i 1 sub
-)
-while
-drop print
+(int-str dup reverse eq) 'palindrome? let
+-- best i, then best i j: from the largest factors down, while a product can still beat the best
+0 999 (over over 999 mul lt)
+  ('i let 999 (over over i mul lt) ('j let i j mul palindrome? (drop i j mul) () if j dec) while drop i dec) while drop print

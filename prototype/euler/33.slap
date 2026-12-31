@@ -1,9 +1,0 @@
--- Project Euler #33: Digit Cancelling Fractions
--- Product of four non-trivial digit-cancelling fractions, find denominator
--- Answer: 100
-
-((dup) (swap over mod) while drop) 'gcd let
--- xk/ky = x/y: the product of the numerators and that of the denominators
-1 1 1 10 range ('x let x inc 10 range ('y let 1 10 range ('k let
-  10 x mul k plus y mul 10 k mul y plus x mul eq (y mul (x mul) dip) () if) each) each) each
-dup rot gcd div print

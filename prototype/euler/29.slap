@@ -1,9 +1,0 @@
--- Project Euler #29: Distinct Powers
--- How many distinct terms in a^b for 2 <= a <= 100, 2 <= b <= 100?
--- Answer: 9183
-
--- a is root^e with the smallest root, so two powers a^b are equal when their roots are and their e b
-('root let 'a let 1 root (dup a lt) (root mul (inc) dip) while a eq mul) 'exponent let                  -- 0 when a is no power of root
-pile (101 601 mul (0 push) repeat
-  2 101 range ('a let 2 (dup a swap exponent not) (inc) while 'root let a root exponent 'e let
-    2 101 range ('b let 1 root 601 mul e b mul plus put) each) each) build sum print

@@ -1,114 +1,52 @@
--- midi-app.slap: the MIDI bouncer's channels, WAV bytes and state file. The
--- window is midi-app-sdl.slap; this file holds no SDL word, so its self-test
--- runs in the terminal build:
---
---   cat examples/lib/{strings,cbor,icn,ufx,ui,midi}.slap examples/midi-app.slap \
---     | ./slap --headless
+-- midi-app.slap: it lists the channels of a MIDI file, each with its program and its notes, and b writes the music as a WAV beside it.
+--   cat examples/lib/{nodes,json,cbor,state,ui,midi}.slap examples/midi-app.slap | ./slap-sdl state.cbor [song.mid [font.sf2]]
+-- With no file named, it opens the last one, and with no font named, it keeps the last one. Each channel plays on that font. The last
+-- row names the WAV and its length, or says why there is none. The window waits while it renders.
 
--- midi-channels: ({'division 'events} -- channels).  One {'channel 'program
--- 'notes} per channel that has an event, in channel order. 'program is the
--- first program change, or 0 when the file sets none: the preset a channel
--- starts on. 'notes counts the note ons with a velocity. One pass over the
--- events, which stay on the stack and read in place: a name would copy them at
--- each read.
--- mc-add: (acc i n -- acc).  Add n to slot i.
-('ma-n let 'ma-i let ma-i get must ma-n plus ma-i put must) 'mc-add let
--- The acc holds 16 event counts, 16 note counts, then 16 programs: -1 until a program change (192) sets one. A tempo (81) is no channel's event.
-('mc-m let [] 32 (0 push) repeat 16 (-1 push) repeat
- mc-m 'events at len 10 div 'mc-n let
- 0 (dup mc-n lt) ('mi let mi 10 mul 'mb let
-   mb 4 plus get must 'ms let mb 5 plus get must 'mc let mb 8 plus get must 'mp let mb 9 plus get must 'mv let
-   (mc ms 81 eq not mc-add
-    mc 16 plus ms 144 eq mv 0 gt and mc-add
-    mc 32 plus get must -1 eq ms 192 eq and (mp mc 32 plus put must) () if) dip mi 1 plus) while drop drop 'mc-r let
- 0 16 range ('mc-x let mc-r mc-x get must nip 0 gt) filter
- ('mc-y let {'channel mc-y 'program mc-r mc-y 32 plus get must nip dup 0 lt (drop 0) () if 'notes mc-r mc-y 16 plus get must nip}) each) 'midi-channels let
+-- ===== channels and the WAV =====
+-- [cue list] [str list]: a line for each channel that has a cue. Its program is the first that it asks for, or 0, where a channel starts
+('cues let pile (0 16 range ('c let cues ('e let e 'channel at c eq e 'status at 81 neq band) filter 'own let own len nip 0 gt (
+  own ('status at 192 eq) filter 0 get nip {'ok ('a at) 'no (drop 0)} case 'program let
+  own ('e let e 'status at 144 eq e 'b at 0 gt band) filter len nip 'notes let
+  "ch " c int-str cat "  program " cat program int-str cat "  notes " cat notes int-str cat push) () if) each) build) 'channel-lines let
+-- [str] [str]: song.mid becomes song.wav, and any other name gets .wav after it
+('path let path ".mid" ends-with path ".MID" ends-with bor (path path len nip 4 sub take-n) (path) if ".wav" cat) 'wav-path let
+-- [str] [str]: 44.1 kHz 16-bit stereo, as render-midi gives it, in a WAV file
+('pcm let pcm len nip 'size let ('k let 'n let 0 k range (8 mul n swap shr 255 band itob push) each) 'add-little let
+ pile ("RIFF" append size 36 plus 4 add-little "WAVEfmt " append 16 4 add-little 1 2 add-little 2 2 add-little 44100 4 add-little
+  176400 4 add-little 4 2 add-little 16 2 add-little "data" append size 4 add-little pcm append) build) 'wav-bytes let
+(1000 div 's let s 60 div int-str ":" cat s 60 mod 10 lt ("0") ("") if cat s 60 mod int-str cat) 'clock let                     -- [int] [str]: ms as m:ss
+-- [str str] [str]: writes the WAV of a MIDI file, and says what came of it
+('font let 'path let (path ": " cat swap cat) 'about let
+ font "" eq ("midi: no font named. Run once with STATE.cbor FILE.mid FONT.sf2; the font is then kept") (path read {'no () 'ok (midi-decode {'no (about) 'ok ('music let
+  music pile (16 (font push) repeat) build render-midi {'no (about) 'ok ('pcm let path wav-path 'to let
+   to pcm wav-bytes write {'no () 'ok (drop to " | " cat pcm len nip 1000 mul 176400 div clock cat)} case)} case)} case)} case) if) 'bounce let
 
--- wav-path: (path -- path).  NAME.mid becomes NAME.wav; any other name takes
--- .wav after it.
-('wp-p let wp-p len nip 4 ge (wp-p wp-p len nip 4 sub drop-n dup ".mid" eq swap ".MID" eq or) (0) if
- (wp-p wp-p len nip 4 sub take-n) (wp-p) if ".wav" cat) 'wav-path let
+-- ===== the state file =====
+-- {"mid": path, "font": path}: the file opened last, and the font. NOTE: The font comes from the command line. Alternative: a key that
+-- types its path in the window. It needs a text field with keys of its own, and the shell already completes a path.
+('s let [{'key "mid" 'value s 'mid at je-str} {'key "font" 'value s 'font at je-str}] list je-obj) 'state-out let
+(('v let v "mid" jd-str jd-field apply ('mid let v "font" jd-str jd-field apply ('font let {'mid mid 'font font} ok) then) then)) 'state-in let
 
--- lsb: (n k -- bytes).  n as k little-endian bytes.
-('lk let 'ln let 0 lk range ('li let ln li 8 mul shr 255 band) each) 'lsb let
+args len nip 1 lt args len nip 3 gt bor ("midi: usage: STATE.cbor [FILE.mid [FONT.sf2]]" fail) () if
+args 0 nth 'STATE let
+"midi" STATE {'mid "" 'font ""} state-in load-state 'STATE0 let
+args 1 get nip {'ok () 'no (drop STATE0 'mid at)} case 'MID let
+args 2 get nip {'ok () 'no (drop STATE0 'font at)} case 'SF2 let
+MID "" eq ("midi: no file named, and " STATE cat " names none opened before. Usage: STATE.cbor [FILE.mid [FONT.sf2]]" cat fail) () if
+"midi" STATE {'mid MID 'font SF2} state-out save-state
+-- a file that can't be read says so where its channels would be
+MID read {'ok (midi-decode {'ok ('events at channel-lines "b writes a WAV") 'no ('why let [] list MID ": " cat why cat)} case) 'no ('why let [] list why)} case 'STATUS let 'LINES let
 
--- midi-render: (bytes font -- wav ok | msg no).  Every channel that has an
--- event plays on the one font. The WAV is 44.1 kHz 16-bit stereo, which is
--- what render-midi gives.
-('mr-f let midi-decode ('mr-m let
-   mr-m midi-channels ('mr-x let {'channel mr-x 'channel at 'font mr-f}) each 'mr-parts let
-   mr-m mr-parts render-midi ('mr-a let mr-a 'pcm at 'mr-pcm let mr-pcm len nip 'mr-n let
-     "RIFF" mr-n 36 plus 4 lsb cat "WAVEfmt " cat 16 4 lsb cat 1 2 lsb cat 2 2 lsb cat 44100 4 lsb cat
-       176400 4 lsb cat 4 2 lsb cat 16 2 lsb cat "data" cat mr-n 4 lsb cat mr-pcm cat ok) then) then) 'midi-render let
+-- ===== the window =====
+('text let (empty text (push) each) 'status edit (drop 1) 'changed edit) 'tell let                                              -- [state str] [state]
+((drop 0) 'changed edit 'w of 'w let 'h of 'h let (len 0 swap copy-out swap) 'status edit swap 'status let
+ w h text-scale 'scale let 18 scale mul 'line let w line sub 'end let 0 clear
+ line pile (MID push LINES append) build ('text let 'y let text line y scale plus 3 scale end draw-text y line plus) each drop
+ status line h line 2 mul sub 2 scale end draw-text) 'draw let                                                                  -- [state] [state]
 
--- clock: (ms -- str).  m:ss.
-(1000 div 'ck-s let ck-s 60 div int-str ":" cat ck-s 60 mod 10 lt ("0") ("") if cat ck-s 60 mod int-str cat) 'clock let
+({'resize ('size let (drop size 'w at) 'w edit (drop size 'h at) 'h edit (drop 1) 'changed edit)
+ 'keydown (98 eq (MID SF2 bounce tell) () if)
+ 'tick (drop 'changed of (draw) () if) '_ ()} case) 'react let
 
--- bounce-status: (mid font -- msg).  Bounce the file and say what happened.
--- An empty font is a state file that names none. Every failure comes back as
--- text for the window; nothing is skipped.
-('bs-f let 'bs-p let
- bs-f len nip 0 eq ("midi: no font named. Run: midi FILE.mid FONT.sf2 once; the font is then kept") (
- bs-p read {
-  'no ()
-  'ok (bs-f midi-render {
-    'no (bs-p ": " cat swap cat)
-    'ok ('bs-w let bs-p wav-path 'bs-o let bs-o bs-w write {
-      'no ()
-      'ok (drop bs-o " | " cat bs-w len nip 44 sub 1000 mul 176400 div clock cat)} case)} case)} case) if) 'bounce-status let
-
--- ===== model and view =====
--- A model: {'w 'h 'mid 'font 'channels 'status 'shown}.
-('mm-ch let 'mm-font let 'mm-mid let
- {'w 0 'h 0 'mid mm-mid 'font mm-font 'channels mm-ch 'status "b bounces to a WAV" 'shown []}) 'midi-model let
-
--- midi-layout: (w h -- layout).  The text scale grows with the window. A line
--- is 18 pixels at scale 1. The last row holds the status.
-('ml-h let 'ml-w let ml-w 640 div ml-h 360 div min 1 max 'ml-s let 18 ml-s mul 'ml-lh let
- {'s ml-s 'lh ml-lh 'x ml-lh}) 'midi-layout let
-
--- midi-view: (m -- view).  The file's name over a line per channel, and the status.
-('mv-m let
- {'w mv-m 'w at 'h mv-m 'h at 'status mv-m 'status at
-  'rows [mv-m 'mid at] mv-m 'channels at ('mv-c let
-    "ch " mv-c 'channel at int-str cat "  program " cat mv-c 'program at int-str cat "  notes " cat mv-c 'notes at int-str cat) each cat}) 'midi-view let
-
--- ===== state.cbor =====
--- {"mid": path, "font": path}, a CBOR map: the file opened last and the font
--- that bounces it.
--- The font enters state.cbor from the command line: STATE.cbor [FILE.mid [FONT.sf2]]. A FONT is kept and the next run needs no argument. Alternative: a key that types the path in the window. It needs a text field and its own keys, and the command line already holds every path.
-('se-s let [{'name "mid" 'value se-s 'mid at ce-str} {'name "font" 'value se-s 'font at ce-str}] ce-map) 'state-encode let
-(('sd-cv let sd-cv "mid" cd-str cd-field apply ('sd-mid let sd-cv "font" cd-str cd-field apply ('sd-font let
-  {'mid sd-mid 'font sd-font} ok) then) then) cd-run) 'state-decode let
-
--- ===== self-test =====
-isheadless (
-  "a.mid" wav-path "a.wav" eq assert  "a.MID" wav-path "a.wav" eq assert  "a.midi" wav-path "a.midi.wav" eq assert
-  "mid" wav-path "mid.wav" eq assert  "" wav-path ".wav" eq assert  "d/x.y.mid" wav-path "d/x.y.wav" eq assert
-  3723000 clock "62:03" eq assert  5000 clock "0:05" eq assert
-  -- channel 0 sets program 45 and plays one note; channel 9 plays two, the second at velocity 0 (a note off)
-  [0 192 45  0 144 60 100  0 153 36 90  0 153 38 0  0 255 81 3 7 161 32] md-smf midi-decode must midi-channels
-    [{'channel 0 'program 45 'notes 1} {'channel 9 'program 0 'notes 1}] eq assert
-  -- a long file reads in one pass: 2^19 note ons on channel 0
-  [0 0 0 0 144 0 0 0 60 100] 19 (dup cat) repeat 'ts-long let
-  {'division 480 'events ts-long} midi-channels [{'channel 0 'program 0 'notes 524288}] eq assert
-  -- the first program change wins, and a later one on another channel is its own
-  [0 192 45  0 193 7  0 192 9  0 144 60 100] md-smf midi-decode must midi-channels
-    [{'channel 0 'program 45 'notes 1} {'channel 1 'program 7 'notes 0}] eq assert
-  -- a tempo alone is no channel
-  [0 255 81 3 7 161 32] md-smf midi-decode must midi-channels [] eq assert
-  -- the font renders the one preset it holds into a WAV: 44-byte header, then the pcm
-  [0 192 45  0 144 60 100  131 96 128 60 64] md-smf "tests/audio/pizzicato.sf2" midi-render must 'ts-w let
-  ts-w len nip 44 sub 4 mod 0 eq assert  ts-w len nip 88244 ge assert  ts-w 4 take-n "RIFF" eq assert
-  -- render-midi refuses a preset the font lacks, naming it
-  [0 144 60 100  131 96 128 60 64] md-smf "tests/audio/pizzicato.sf2" midi-render {'ok (drop "") 'no ()} case
-    "channel 0 plays a note at 0:00 before any program change, and tests/audio/pizzicato.sf2 has no preset 0" eq assert
-  -- the status line names each failure
-  "tests/audio/nope.mid" "tests/audio/pizzicato.sf2" bounce-status "tests/audio/nope.mid: No such file or directory" eq assert
-  "tests/audio/tone.wav" "tests/audio/pizzicato.sf2" bounce-status "tests/audio/tone.wav: midi: not a MIDI file: it does not start with MThd" eq assert
-  "tests/audio/tone.wav" "" bounce-status "midi: no font named. Run: midi FILE.mid FONT.sf2 once; the font is then kept" eq assert
-  -- the state file round-trips
-  {'mid "a.mid" 'font "f.sf2"} 'ts-s let ts-s state-encode state-decode must ts-s eq assert
-  [] ce-map state-decode {'ok (drop "") 'no ()} case "$: missing field \"mid\"" eq assert
-  "midi-selftest-ok" print
-) () if
+{'w 0 'h 0 'changed 1 'status stack} (STATUS tell (react) events) build drop

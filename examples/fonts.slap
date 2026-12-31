@@ -1,205 +1,36 @@
--- Font Book — two-pane viewer with editable preview
--- Run with: ./slap-sdl < examples/fonts.slap
+-- fonts.slap: a font book. Up and down pick a font, and typing changes the sample text.
+--   cat examples/lib/ui.slap examples/fonts.slap | ./slap-sdl
+["chicago12.uf2" "geneva12.uf2" "geneva14.uf2" "geneva24.uf3" "helvetica12.uf2" "helvetica14.uf2" "helvetica24.uf3" "times12.uf2" "times15.uf2"
+ "times24.uf3" "newyork12.uf2" "newyork14.uf2" "newyork24.uf3" "palatino12.uf2" "palatino14.uf2" "palatino24.uf3" "monaco12.uf2" "courier12.uf2"
+ "terminal12.uf2" "venice14.uf2" "losangeles12.uf2" "sapphire14.uf2" "sapphire19.uf3" "diamond12.uf2" "diamond20.uf3" "cream.uf2" "fool.uf2" "jgs7.uf2"
+ "sans10-regular.uf2" "sans10-bold.uf2" "sans12-regular.uf2" "sans12-bold.uf2" "sans14-regular.uf2" "sans14-bold.uf2" "msx816.uf2" "irisdot.uf3"
+ "atari8.uf1" "acorn8-regular.uf1" "acorn8-italic.uf1" "bbcmicro8.uf1" "orca8.uf1" "specter8.uf1" "left8.uf1" "816.uf1"] list 'FILES let
+FILES (load-font) map 'FONTS let
+(FILES swap nth len 4 sub take-n) 'font-name let                                                   -- [int] [str]: a file's name without its .uf2
+180 'LEFT let                                               -- the width of the list
+LEFT 8 plus 'MARGIN let
 
--- Draw one byte as 8 horizontal pixels (MSB = leftmost)
-(
-  'dc let 'py let 'px let 'b let
-  b 128 band 0 neq (px     py dc pixel) () if
-  b  64 band 0 neq (px 1 plus py dc pixel) () if
-  b  32 band 0 neq (px 2 plus py dc pixel) () if
-  b  16 band 0 neq (px 3 plus py dc pixel) () if
-  b   8 band 0 neq (px 4 plus py dc pixel) () if
-  b   4 band 0 neq (px 5 plus py dc pixel) () if
-  b   2 band 0 neq (px 6 plus py dc pixel) () if
-  b   1 band 0 neq (px 7 plus py dc pixel) () if
-) 'draw-byte let
+-- [state] [state]: the list, scrolled so that the chosen font is in view
+('h of 'h let 'sel of 'sel let sel 16 mul h 2 div 10 sub sub 0 max 'top let
+ 0 0 LEFT 14 1 fill-rect FONT "Fonts" 4 0 3 label
+ 0 FILES len nip range ('i let i 16 mul 16 plus top sub 'y let y 14 ge y 16 plus h le band (
+  i sel eq (0 y LEFT 16 0 fill-rect 3) (0) if 'colour let FONT i font-name 4 y inc colour label) () if) each) 'draw-list let
+-- [state tick] [state]: the chosen font's name, the text with its cursor, and the glyphs from 32 to 127 in 16 columns
+('t let 'w of 'w let 'h of 'h let 'sel of 'sel let FONTS sel nth 'font let font 'n at 8 mul 'high let w LEFT sub 16 sub 'wide let
+ LEFT inc 0 w LEFT sub dec 14 1 fill-rect LEFT 0 1 h 1 fill-rect FONT sel font-name MARGIN 0 3 label
+ (len 'n let MARGIN 22 0 (dup n lt) ('i let 'y let 'x let i get must 'c let font c char-width 'cw let
+   {(cw 0 eq) (x y) (x cw plus MARGIN wide plus gt) (MARGIN y high plus 2 plus) (x y)} if 'y1 let 'x1 let
+   cw 0 gt y1 h lt band (font c x1 y1 1 0 draw-char) () if cw 0 gt (x1 cw plus inc) (x1) if y1 i inc) while drop 'y let 'x let x swap y swap) 'text edit
+ swap 'y let swap 'x let
+ t 30 div 2 mod 1 eq (x y 1 high 0 fill-rect) () if LEFT 2 plus y high plus 8 plus wide 1 1 fill-rect
+ 0 96 range ('i let i 16 mod high 2 plus mul MARGIN plus 'gx let i 16 div high 2 plus mul y plus high plus 16 plus 'gy let
+  gy high plus h le (font i 32 plus itob gx gy 1 0 draw-char) () if) each) 'draw-font let
 
--- Draw one character from raw font bytes
-(
-  'dc let 'gy let 'gx let 'ch let 'n let
-  -- the glyph's own bytes, cut once
-  ch n n mul 8 mul mul 256 plus drop-n n n mul 8 mul take-n 'glyph let
-  0
-  (dup n n mul lt) (
-    dup 'ti let
-    ti n div 8 mul gx plus 'tx let
-    ti n mod 8 mul gy plus 'ty let
-    0
-    (dup 8 lt) (
-      dup 'row let
-      glyph ti 8 mul row plus get must nip
-      tx ty row plus dc draw-byte
-      1 plus
-    ) while
-    drop
-    1 plus
-  ) while
-  drop
-) 'draw-char let
+({'resize ('size let (drop size 'w at) 'w edit (drop size 'h at) 'h edit)
+ 'keydown ('key let {(key 1073741906 eq) ((dec 0 max) 'sel edit) (key 1073741905 eq) ((inc FILES len nip dec min) 'sel edit)
+  (key 8 eq key 127 eq bor) ((pop drop) 'text edit) ()} if)
+ 'text ('typed let (typed ('c let c btoi 32 ge c btoi 126 le band (c push) () if) each) 'text edit)
+ 'tick ('t let 3 clear draw-list t draw-font)
+ '_ ()} case) 'react let
 
--- Draw a string, no wrapping
-(
-  'dc let 'sy let 'sx let 'chars let 'n let 'raw let
-  chars sx (
-    'ch let 'cx-cur let
-    raw ch get must nip 'w let
-    w 0 gt (
-      raw n ch cx-cur sy dc draw-char
-      cx-cur w plus 1 plus
-    ) (cx-cur) if
-  ) fold drop
-) 'draw-text let
-
--- Draw text with wrapping, clipped at row mh; returns cur-x cur-y on stack
-(
-  'dc let 'mh let 'maxw let 'sy let 'sx let 'chars let 'n let 'raw let
-  n 8 mul 'rh let
-  sx sy 0
-  (dup chars len nip lt) (
-    dup 'si let
-    rot 'cx-cur let swap 'cy-cur let
-    chars si get must nip 'ch let
-    raw ch get must nip 'w let
-    w 0 gt (
-      cx-cur w plus sx maxw plus gt
-        (sx cy-cur rh 2 plus plus) (cx-cur cy-cur) if
-      'cy2 let 'cx2 let
-      cy2 mh lt (
-        raw n ch cx2 cy2 dc draw-char
-      ) () if
-      cx2 w plus 1 plus cy2
-    ) (cx-cur cy-cur) if
-    rot
-    1 plus
-  ) while
-  drop
-) 'draw-text-wrap let
-
--- N from filename last char
-(last 48 sub) 'font-n let
-
--- Font catalog
-[
-  "chicago12.uf2"
-  "geneva12.uf2"        "geneva14.uf2"        "geneva24.uf3"
-  "helvetica12.uf2"     "helvetica14.uf2"     "helvetica24.uf3"
-  "times12.uf2"         "times15.uf2"         "times24.uf3"
-  "newyork12.uf2"       "newyork14.uf2"       "newyork24.uf3"
-  "palatino12.uf2"      "palatino14.uf2"      "palatino24.uf3"
-  "monaco12.uf2"        "courier12.uf2"       "terminal12.uf2"
-  "venice14.uf2"        "losangeles12.uf2"
-  "sapphire14.uf2"      "sapphire19.uf3"
-  "diamond12.uf2"       "diamond20.uf3"
-  "cream.uf2"           "fool.uf2"            "jgs7.uf2"
-  "sans10-regular.uf2"  "sans10-bold.uf2"
-  "sans12-regular.uf2"  "sans12-bold.uf2"
-  "sans14-regular.uf2"  "sans14-bold.uf2"
-  "msx816.uf2"          "irisdot.uf3"
-  "atari8.uf1"          "acorn8-regular.uf1"  "acorn8-italic.uf1"
-  "bbcmicro8.uf1"       "orca8.uf1"           "specter8.uf1"
-  "left8.uf1"           "816.uf1"
-] 'fnames let
-fnames len nip 'nf let
-
--- Layout
-180 'PW let
-
--- Each font file is read once: the label font here, the selected font on selection
-"fonts/chicago12.uf2" read must 'lf let
-('s let "fonts/" fnames s get must nip cat read must) 'load-font let
-
--- State: record on stack, modified by keydown, read by show.
--- w and h are the canvas size, 640x480 until show's first resize.
-{'sel 0 'txt "The quick brown fox jumps over the lazy dog" 'w 640 'h 480 'raw 0 load-font}
-
--- on resize: keep the canvas size
-('rh let 'rw let rw 'w into rh 'h into) 'resize on
-
-(
-  'key let
-  {(key 1073741906 eq) ((1 sub 0 max) 'sel edit  dup 'sel at load-font 'raw into)
-  (key 1073741905 eq) ((1 plus nf 1 sub min) 'sel edit  dup 'sel at load-font 'raw into)
-  (key 8 eq key 127 eq or) (
-    dup 'txt at len nip 0 gt ((len 1 sub take-n) 'txt edit) () if
-  ) ()} if
-) 'keydown on
-
--- Typed text has shift and the layout applied, which keycodes lack.
-('typed let (typed (dup 32 ge swap 126 le and) filter cat) 'txt edit) 'text on
-
-(
-  drop
-  dup 'sel at 'sel-v let
-  dup 'txt at 'txt-v let
-  dup 'raw at 'raw let
-  dup 'w at 'cw let
-  dup 'h at 'ch let
-  3 clear
-
-  -- Auto-scroll left pane so selection is visible
-  sel-v 16 mul 'sely let
-  sely ch 2 div 10 sub sub 0 max 'lscr let
-
-  -- Left pane header
-  0 0 PW 14 1 fill-rect
-  lf 2 "Fonts" 4 0 3 draw-text
-
-  -- Font list
-  0
-  (dup nf lt) (
-    dup 'li let
-    li 16 mul 16 plus lscr sub 'ly let
-    ly 14 ge ly 16 plus ch le and (
-      fnames li get must nip len 4 sub take-n 'dn let
-      li sel-v eq (
-        0 ly PW 16 0 fill-rect
-        lf 2 dn 4 ly 1 plus 3 draw-text
-      ) (
-        lf 2 dn 4 ly 1 plus 0 draw-text
-      ) if
-    ) () if
-    1 plus
-  ) while
-  drop
-
-  -- Right pane header
-  PW 1 plus 0 cw PW sub 1 sub 14 1 fill-rect
-
-  -- Divider (full height, over headers)
-  PW 0 1 ch 1 fill-rect
-  fnames sel-v get must nip len 4 sub take-n 'sdn let
-  lf 2 sdn PW 8 plus 0 3 draw-text
-
-  fnames sel-v get must nip font-n 'pn let
-  pn 8 mul 'ph let
-  cw PW sub 16 sub 'pw let
-
-  -- Editable text preview
-  raw pn txt-v PW 8 plus 22 pw ch 0 draw-text-wrap
-  'cur-y let 'cur-x let
-
-  -- Cursor
-  millis 500 div 2 mod 1 eq (
-    cur-x cur-y 1 ph 0 fill-rect
-  ) () if
-
-  -- Separator
-  PW 2 plus cur-y ph plus 8 plus pw 1 1 fill-rect
-
-  -- Glyph grid: fixed cell size, 16 columns
-  pn 8 mul 2 plus 'gw let
-  16 'cols let
-  cur-y ph plus 16 plus 'gy0 let
-  32
-  (dup 128 lt) (
-    dup 'gc let
-    gc 32 sub 'gi let
-    gi cols mod gw mul PW 8 plus plus 'gcx let
-    gi cols div ph 2 plus mul gy0 plus 'gcy let
-    gcy ph plus ch le (
-      raw pn gc gcx gcy 0 draw-char
-    ) () if
-    1 plus
-  ) while
-  drop
-) show
+{'w 0 'h 0 'sel 0 'text stack "The quick brown fox jumps over the lazy dog" (push) each} ((react) events) build drop

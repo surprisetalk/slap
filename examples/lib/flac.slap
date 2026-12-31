@@ -1,441 +1,273 @@
--- flac.slap: native FLAC files as the audio record play takes. Requires strings.slap.
+-- flac.slap: native FLAC of 1 or 2 channels and 1 to 32 bits a sample, as 16-bit little-endian stereo.
+--   flac-open   [str] [{'ok flac 'no str}]           a file's bytes, or why they are refused
+--   flac-next   [str flac] [flac {'ok str 'no str}]  the next whole frames, 8192 sample frames or more, and "" after the last
+--   flac-seek   [str flac int] [flac]                the next chunk starts at that sample frame, or at the end past it
+--   flac-decode [str] [{'ok {'pcm str 'rate int} 'no str}]
+-- It reads native FLAC, after an ID3v2 tag or not. A sample becomes 16 bits as in dr_flac: its top 16 bits, or shifted up when
+-- it has fewer. Mono plays on both sides. A refusal names the reason: "flac: 6 channels; flac-decode reads mono or stereo".
+-- A damaged file gives what dr_flac gives. The CRC-8 of each frame's header and the CRC-16 of each frame are checked, and a
+-- frame with a bad CRC gives no audio. After a bad header it scans for the next sync code. A file whose header gives a length
+-- and that decodes to fewer frames is refused.
+-- NOTE: Refuse Ogg FLAC, which dr_flac reads. Alternative: unwrap the Ogg pages. It costs about 100 lines for a container that
+-- no file under ~/Music uses.
+-- NOTE: Skip a frame with a bad CRC. Alternative: refuse the file. It is simpler, but it refuses files that dr_flac reads when
+-- the header gives no length.
+-- NOTE: End a chunk at the first frame that reaches 8192 sample frames. Alternative: cut at exactly 8192. It splits a frame, and
+-- the next chunk would decode it again.
+-- NOTE: Each word takes the file beside the flac, which holds numbers only. Alternative: the file in the record. A loop that
+-- carries a list from turn to turn releases nothing, so a player would then keep all the audio that it has played.
+'flac [{'rate int 'channels int 'bits int 'total int
+  'first int 'block int 'most int    -- where the frames start, the fixed block size or 0, the largest block size
+  'next int 'ask int                 -- the byte to scan from (-1 at the end, -2 when the audio is too long), and the frames in this ask
+  'at int 'skip int}] type           -- the next sample frame to give, and those still to drop
+268435456 'FLAC-MAX let               -- the most bytes that flac-decode gives: half of what a stack holds. flac-next has no such limit
 
--- A FLAC plays as it decodes, a chunk at a time, so the first sound waits only
--- for the headers. The file's bytes travel apart from the decoder's state, on
--- the stack: a lookup of a bound record copies all of it, the bytes too.
--- flac-open: (bytes -- bytes res).  res is dec ok, or msg no. dec is {'rate 'ch
---   'bps 'total 'fz 'f0 'bs 'bm 'p 'ic 'at 'skip}: the STREAMINFO fields, the
---   file's length, where the frames start, the fixed block size (0 when it
---   varies) and the largest block size, then the next byte to scan, the
---   frames in the current ask (see "the frames" below), the next sample
---   frame to give, and the sample frames still to drop. The bytes it gives back
---   hold 1 MiB of zero bytes after the file; pass them on as they are.
--- flac-next: (bytes dec -- bytes dec chunk).  chunk is the next whole frames of
---   the file, 8192 sample frames or more unless the file ends, as pcm, ok; ""
---   ok after the last. A file that fails at its end gives msg no, as
---   flac-decode refuses it.
--- flac-seek: (bytes dec frame -- bytes dec).  The next chunk starts at that
---   sample frame, or at the end past it. A frame counts as the frame headers
---   number it, so a damaged file seeks as if it were whole. A seek to 0 or less starts at the first frame. A frame at or past
---   STREAMINFO's total, when it gives one, is the end.
--- flac-decode: (bytes -- {'rate 'pcm} ok | msg no).  The whole file at once, as
---   dr_flac decoded it.
--- pcm holds 16-bit little-endian stereo frames, and mono plays on both sides.
--- flac.slap reads native FLAC of 1 or 2 channels and 1 to 32 bits a sample,
--- after an ID3v2 tag or not. It makes each sample 16 bits as dr_flac does: the
--- top 16 bits of the sample, or the sample shifted up when it has fewer. Where
--- a file is damaged it does what dr_flac does. It checks the CRC-8 of each frame
--- header and the CRC-16 of each frame, and a frame with a bad CRC gives no
--- audio. It scans for the next sync code after a bad header, and after a frame
--- it cannot decode (see "the frames" below). It refuses a file whose STREAMINFO
--- gives a length and that decodes to fewer frames. A refusal names the reason:
--- "flac: 6 channels; flac-decode reads mono or stereo".
--- REVIEW: Refuse Ogg FLAC, which dr_flac reads. Alternative: unwrap the Ogg pages. It costs about 100 lines for a container no file under ~/Music uses.
--- REVIEW: Check both CRCs and skip a bad frame, as dr_flac does. Alternative: refuse a file with a bad CRC. It is simpler, but it refuses files that dr_flac reads when STREAMINFO gives no length.
--- REVIEW: Give the bytes back with the padding, so the bit reader reads past the last byte without a test. Alternative: pad in each flac-next. It copies the file a second time in each chunk.
--- REVIEW: End a chunk at the first frame that reaches 8192 sample frames. Alternative: cut at exactly 8192. It splits a frame, and the next chunk would decode it again.
--- REVIEW: flac-seek bisects the file's bytes: it scans for a sync code with str-find, accepts a CRC-8 header that fits STREAMINFO, and keeps the last header whose sample number is at most the target. Alternative: read the SEEKTABLE block. It misses files without one, and it leaves up to 10 s of frames to decode and drop.
--- REVIEW: Frames are numbered by block when the first sync code in the file is fff8, and then the block size is STREAMINFO's maximum (the last block alone is shorter, and some writers set the minimum from it). Alternative: read the first frame's header. It costs a header parse at open, and the scan for the sync code is cheaper.
--- fq-lz: leading zero bits of a byte, 8 for 0.
- 0 256 range (0 swap (dup 0 eq not) (1 shr swap 1 plus swap) while drop 8 swap sub) each 'fq-lz let
- 0 256 range (8 (dup 128 band (1 shl 7 bxor 255 band) (1 shl 255 band) if) repeat) each 'fq-c8 let
- 0 256 range (8 shl 8 (dup 32768 band (1 shl 32773 bxor 65535 band) (1 shl 65535 band) if) repeat) each 'fq-c16 let
--- The file stays on the stack, called fb below, under the small numbers each word takes: a read hands it back.
--- fv-u: (fb i k -- fb n).  k bytes from i, big-endian.
-('fu-k let 'fu-i let 0 fu-i (dup fu-i fu-k plus lt) ('fu-j let 'fu-a let fu-j get must fu-a 8 shl bor fu-j 1 plus) while drop) 'fv-u let
--- flac-open: (bytes -- bytes res).
-(len 'fz let
- -- the input, then 1 MiB of zero bytes: the bit reader reads past the last byte without a test, and every frame ends with a check that it stayed inside the file
- [0] 20 (dup cat) repeat cat
- ('id-i let dup id-i drop-n 4 take-n) 'fv-id let
- -- fv-open: (fb -- fb res).  res is {'mp 'last 'rate 'ch 'bps 'total} ok, or msg no.  The ID3v2 tags, fLaC and STREAMINFO.
- (0 ('t-p let t-p 4 plus fz le (t-p get must 73 eq (t-p 1 plus get must 68 eq (t-p 2 plus get must 51 eq) (0) if) (0) if) (0) if t-p swap) (
-    'id-p let
-    id-p 10 plus fz gt (id-p 10 plus) (
-      -- the tag's length: four bytes of 7 bits
-      id-p 6 plus 4 fv-u 'id-n let id-p 5 plus get must 16 band 0 eq (0) (10) if
-      id-n 3 shr 266338304 band id-n 2 shr 2080768 band bor id-n 1 shr 16256 band bor id-n 127 band bor plus id-p plus 10 plus) if) while
-  'o-p let
-  {(o-p 4 plus fz gt) (o-p fz gt ("flac: an ID3v2 tag ends at byte " o-p int-str cat ", but the file holds " cat fz int-str cat " bytes" cat no)
-    ("flac: the file holds " fz int-str cat " bytes, but fLaC starts at byte " cat o-p int-str cat no) if)
-  (o-p fv-id "fLaC" eq not) (
-    o-p fv-id 'o-m let o-m "OggS" eq ("flac: an Ogg FLAC file; flac-decode reads native FLAC" no)
-      ("flac: not a FLAC file: it starts " o-m cat ", not fLaC" cat no) if)
-  (o-p 8 plus fz gt) ("flac: the file ends at byte " fz int-str cat ", before the STREAMINFO block header at byte " cat o-p 4 plus int-str cat no)
-  (o-p 4 plus get must 'o-h let o-p 5 plus 3 fv-u 'o-z let
-  o-h 127 band 0 eq not o-z 34 eq not or
-    ("flac: the first metadata block is type " o-h 127 band int-str cat " of " cat o-z int-str cat " bytes; a FLAC file starts with STREAMINFO, type 0 of 34 bytes" cat no) (
-  o-p 42 plus fz gt ("flac: STREAMINFO holds 34 bytes, but " fz o-p 8 plus sub int-str cat " remain" cat no) (
-  o-p 18 plus 8 fv-u 'o-i let
-  o-i 41 shr 7 band 1 plus 'o-c let
-  o-c 2 gt ("flac: " o-c int-str cat " channels; flac-decode reads mono or stereo" cat no) (
-  {'mp o-p 42 plus 'last o-h 128 band 'rate o-i 44 shr 1048575 band 'ch o-c 'bps o-i 36 shr 31 band 1 plus 'total o-i 68719476735 band} ok) if) if) if)} if) 'fv-open let
- fv-open (
-  'g-r let
-  g-r 'rate at 'gr let g-r 'ch at 'gc let g-r 'bps at 'gb let g-r 'total at 'gn let
-  -- the metadata blocks, as mp rp go: the next block's byte, the byte dr_flac thinks that is (it counts from 42 even
-  -- after an ID3 tag), and 1 to go on, 0 when done, 2 when a block is bad, 3 when the file ends in a block header.
-  -- A bad block sends dr_flac to scan from byte 42 for the first frame.
-  g-r 'mp at 42 g-r 'last at 0 eq (1) (0) if
-  (dup 1 eq) (
-    'w-go let 'w-rp let 'w-mp let
-    w-mp 4 plus fz gt (w-mp w-rp 3) (
-    w-mp get must 'w-h let w-mp 1 plus 3 fv-u 'w-z let
-    w-h 127 band 'w-t let w-rp 4 plus 'w-r2 let w-mp 4 plus 'w-m2 let
-    w-r2 fz gt w-z fz w-r2 sub gt or w-t 127 eq or
-      w-t 2 eq w-z 4 lt and or w-t 3 eq w-z 18 mod 0 eq not and or w-t 5 eq w-z 396 lt and or w-t 6 eq w-z 32 lt and or
-      (w-m2 w-z plus w-r2 w-z plus 2) (w-m2 w-z plus w-r2 w-z plus w-h 128 band 0 eq (1) (0) if) if) if) while
-  'w-go let drop 'w-mp let
-  w-go 3 eq ("flac: the file ends inside a metadata block header, where 4 bytes were expected, at byte " w-mp int-str cat no) (
-  g-r 'mp at 34 sub 2 fv-u 'o-bmin let g-r 'mp at 32 sub 2 fv-u 'o-bmax let
-  w-go 2 eq (42) (w-mp) if fz min 'o-start let
-  -- the first sync code says how the frames number themselves: fff8 by block, fff9 by sample
-  dup o-start drop-n [255 248] str-find {'ok () 'no (drop fz)} case 'o-xf let
-  dup o-start drop-n [255 249] str-find {'ok () 'no (drop fz)} case 'o-xv let
-  o-xf o-xv lt (o-bmin o-bmax eq (o-bmin) (o-bmax) if) (0) if 'o-bs let
-  {'rate gr 'ch gc 'bps gb 'total gn 'fz fz 'f0 o-start 'bs o-bs 'bm o-bmax 'p o-start 'ic 0 'at 0 'skip 0} ok) if) then) 'flac-open let
--- fx-end: (dec -- res).  "" ok at the end of a whole file, or why the file is refused.
-('en-d let en-d 'p at 'en-p let en-d 'at at 'en-n let en-d 'total at 'en-t let
- {(en-p -2 eq) ("flac: decodes to more than 1073741824 bytes of audio, the most a string holds" no)
- (en-t 0 eq not en-n en-t lt and) ("flac: cut short: " en-n int-str cat " of " cat en-t int-str cat " frames" cat no)
- (en-n 0 eq) ("flac: holds no audio" no) ("" ok)} if) 'fx-end let
--- fv-c8, fv-c16: (fb i j -- fb crc).  The CRC of the bytes from i up to j.
-('c8-j let 'c8-i let 0 c8-i (dup c8-j lt) ('c8-x let 'c8-c let c8-x get must c8-c bxor fq-c8 swap get must nip c8-x 1 plus) while drop) 'fv-c8 let
-('c6-j let 'c6-i let 0 c6-i (dup c6-j lt) ('c6-x let 'c6-c let c6-x get must c6-c 8 shr bxor fq-c16 swap get must nip c6-c 8 shl 65535 band bxor c6-x 1 plus) while drop) 'fv-c16 let
--- The bit reader holds a and s over the file: a has the bits of the bytes read so far, and s is the next byte's
--- index times 64 plus the count of bits in a that are still unread, 63 at most.
--- fv-rf: (fb a s -- fb a s).  Reads bytes until at least 40 bits are unread.
-((dup 63 band 40 lt) ('rf-s let 'rf-a let rf-s 6 shr get must rf-a 8 shl bor rf-s 72 plus) while) 'fv-rf let
--- fv-rd, fv-sg: (fb a s k -- fb a s v).  The next k bits as an unsigned or a two's-complement number; k is 1 to 40 for fv-sg.
-('rd-k let fv-rf 'rd-s let 'rd-a let rd-a rd-s rd-k sub rd-a rd-s 63 band rd-k sub shr 1 rd-k shl 1 sub band) 'fv-rd let
-('sg-k let sg-k fv-rd 'sg-v let sg-v 1 sg-k 1 sub shl lt not (sg-v 1 sg-k shl sub) (sg-v) if) 'fv-sg let
--- fx: (bytes dec k mode -- bytes dec chunk).  Mode 0 decodes whole frames until the chunk holds k sample frames, after the dec's skip, or the
--- file ends. Mode 1 points dec at the frame that holds sample frame k, with the sample frames before k to skip, and the chunk is "".
-('x-m let 'x-k let 'x-d let
- x-d 'rate at 'gr let x-d 'ch at 'gc let x-d 'bps at 'gb let x-d 'total at 'gn let x-d 'fz at 'fz let x-d 'bs at 'sk-bs let x-d 'bm at 'sk-bm let
- -- where a scan for zero bits gives up inside the padding
- fz 262144 plus 'fe let
- -- fk makes a prediction positive before the shift: shr is logical
- 1 58 shl 'fk let
-  -- fv-sy: (fb p -- fb s).  The first byte at or after p that starts a sync code, or -1.
-  (('sy-p let sy-p fz 1 sub lt (sy-p get must 255 eq (sy-p 1 plus get must 2 shr 62 eq not) (1) if) (0) if sy-p swap) (1 plus) while
-   dup fz 1 sub lt () (drop -1) if) 'fv-sy let
-  -- fv-hv: (fb s bc rc ca bpc -- fb kind x bsz ca bps).  A frame header from its UTF-8 number on.
-  -- kind 0: a good header, and x is the first byte after it. kind 1: a bad one, and x is where the scan goes on.
-  -- kind 2: the file ends in it, or dr_flac gives up on the frame there, and x is where it goes on.
-  ('hv-bpc let 'hv-ca let 'hv-rc let 'hv-bc let 'hv-s let
-   hv-s 4 plus get must 255 bxor fq-lz swap get must nip 'hv-l let
-   hv-l 1 eq hv-l 8 eq or (1 hv-s 5 plus 0 0 0) (
-   hv-s 4 plus hv-l 0 eq (1) (hv-l) if plus 'hv-p let
-   hv-p fz gt (2 fz 0 0 0) (
-   {(hv-bc 6 eq) (hv-p get must 1 plus hv-p 1 plus)
-   (hv-bc 7 eq) (hv-p 2 fv-u 1 plus hv-p 2 plus)
-   (hv-bc 1 eq) (192 hv-p) (hv-bc 6 lt) (576 hv-bc 2 sub shl hv-p) (256 hv-bc 8 sub shl hv-p)} if 'hv-q let 'hv-z let
-   hv-z 65536 eq hv-q fz gt or (2 hv-q 0 0 0) (
-   hv-rc 15 eq (1 hv-q 0 0 0) (
-   hv-q hv-rc 12 eq (1 plus) (hv-rc 13 eq hv-rc 14 eq or (2 plus) () if) if 'hv-r let
-   hv-r fz ge (2 fz 0 0 0) (
-   [0 8 12 0 16 20 24 32] hv-bpc get must nip 'hv-f let
-   hv-f 0 eq (gb) (hv-f) if 'hv-b let
-   gb 32 lt hv-b 32 eq and gb 32 lt not hv-b 32 eq not and or (2 hv-r 0 0 0) (
-   hv-s hv-r fv-c8 'hv-c let hv-r get must hv-c eq not (1 hv-r 1 plus 0 0 0) (0 hv-r 1 plus hv-z hv-ca hv-b) if) if) if) if) if) if) if) 'fv-hv let
-  -- fv-hd: (fb s -- fb kind x bsz ca bps).  The frame header at s, an 0xFF whose next byte starts 111110.
-  -- Each bad field sends the scan on from the byte dr_flac has read to when it finds it.
-  ('hd-s let
-   hd-s 1 plus get must 'hd-b1 let
-   hd-b1 2 band 0 eq not (1 hd-s 2 plus 0 0 0) (
-   hd-s 2 plus fz lt not (2 fz 0 0 0) (
-   hd-s 2 plus get must 'hd-b2 let
-   hd-b2 4 shr 0 eq (1 hd-s 3 plus 0 0 0) (
-   hd-s 3 plus fz lt not (2 fz 0 0 0) (
-   hd-s 3 plus get must 'hd-b3 let
-   hd-b3 4 shr 'hd-ca let hd-b3 1 shr 7 band 'hd-bp let
-   hd-ca 10 gt hd-bp 3 eq or hd-b3 1 band or (1 hd-s 4 plus 0 0 0) (
-   hd-s 4 plus fz lt not (2 fz 0 0 0) (
-   hd-s hd-b2 4 shr hd-b2 15 band hd-ca hd-bp fv-hv) if) if) if) if) if) if) 'fv-hd let
-  -- fv-uz: (fb a s -- fb a s q).  Counts q zero bits, then reads the one bit that ends them. In the padding it gives up.
-  (0
-   ('uz-q let fv-rf 'uz-s let 'uz-a let uz-a uz-s uz-q uz-a uz-s 63 band 8 sub shr 255 band 0 eq uz-s 6 shr fe lt and)
-   (8 plus swap 8 sub swap) while
-   'uz-q let 'uz-s let 'uz-a let fq-lz uz-a uz-s 63 band 8 sub shr 255 band get must nip 'uz-z let uz-a uz-s uz-z 1 plus sub uz-q uz-z plus) 'fv-uz let
-  -- fv-sr: (out fb a s order cf shift bsz q -- out fb a s ok).  The residual of a fixed or LPC subframe, and the samples it makes.
-  -- out gets 32 zeros in front while it grows, so a prediction reads the samples before it from out itself, whatever the order.
-  -- q is the bits of a sample. A 32-bit stream decodes in 64 bits in dr_flac, which refuses a frame in two cases: a sample
-  -- outside q bits, and a Rice code past 32 bits (a unary count over 0xFFFFFFFF >> k, or the value 0xFFFFFFFF). Here such
-  -- a sample becomes 2^40, which no q bits hold, and the subframe ends with a scan for it.
-  ('sr-q let 'sr-z let 'sr-h let 'sr-c let 'sr-o let
-   gb 32 eq 'sr-big let 1 sr-q 1 sub shl 'sr-hw let
-   2 fv-rd 'sr-m let
-   sr-m 1 gt (0) (
-   4 fv-rd 'sr-po let 1 sr-po shl 'sr-np let
-   sr-z sr-np 1 sub band 0 eq not sr-z sr-po shr sr-o lt or (0) (
-   sr-z sr-po shr 'sr-ps let
-   sr-m 0 eq (4) (5) if 'sr-kb let
-   sr-m 0 eq (15) (31) if 'sr-esc let
-   fk sr-h shr 'sr-bs let
-   -- the coefficients, with zeros past the order, as k1 to k32
-   sr-c [0] 5 (dup cat) repeat cat 0 get must 'k1 let 1 get must 'k2 let 2 get must 'k3 let 3 get must 'k4 let 4 get must 'k5 let 5 get must 'k6 let 6 get must 'k7 let 7 get must 'k8 let 8 get must 'k9 let 9 get must 'k10 let 10 get must 'k11 let 11 get must 'k12 let 12 get must 'k13 let 13 get must 'k14 let 14 get must 'k15 let 15 get must 'k16 let 16 get must 'k17 let 17 get must 'k18 let 18 get must 'k19 let 19 get must 'k20 let 20 get must 'k21 let 21 get must 'k22 let 22 get must 'k23 let 23 get must 'k24 let 24 get must 'k25 let 25 get must 'k26 let 26 get must 'k27 let 27 get must 'k28 let 28 get must 'k29 let 29 get must 'k30 let 30 get must 'k31 let 31 get must 'k32 let drop
-   -- sr-sm: (out i e -- out).  Adds sample i, with residual e.
-   -- NOTE: Read the last 32 samples from out, with a branch per tier of taps. Alternative: one loop over the taps. It is much less code and about a quarter slower on a real track.
-   -- REVIEW: Predict with exact 64-bit sums and never wrap a sample to 32 bits. Alternative: wrap as dr_flac does. It costs two operations a sample and changes only a corrupt file whose samples overflow their declared width.
-   ('ps-e let 32 plus 'ps-b let
-    sr-o 0 eq (0) (ps-b 1 sub get must k1 mul 'm1 let ps-b 2 sub get must k2 mul 'm2 let ps-b 3 sub get must k3 mul 'm3 let ps-b 4 sub get must k4 mul m1 plus m2 plus m3 plus 't4 let sr-o 4 gt (ps-b 5 sub get must k5 mul 'm5 let ps-b 6 sub get must k6 mul 'm6 let ps-b 7 sub get must k7 mul 'm7 let ps-b 8 sub get must k8 mul m5 plus m6 plus m7 plus t4 plus 't8 let sr-o 8 gt (ps-b 9 sub get must k9 mul 'm9 let ps-b 10 sub get must k10 mul 'm10 let ps-b 11 sub get must k11 mul 'm11 let ps-b 12 sub get must k12 mul m9 plus m10 plus m11 plus t8 plus 't12 let sr-o 12 gt (ps-b 13 sub get must k13 mul 'm13 let ps-b 14 sub get must k14 mul 'm14 let ps-b 15 sub get must k15 mul 'm15 let ps-b 16 sub get must k16 mul m13 plus m14 plus m15 plus t12 plus 't16 let sr-o 16 gt (ps-b 17 sub get must k17 mul 'm17 let ps-b 18 sub get must k18 mul 'm18 let ps-b 19 sub get must k19 mul 'm19 let ps-b 20 sub get must k20 mul 'm20 let ps-b 21 sub get must k21 mul 'm21 let ps-b 22 sub get must k22 mul 'm22 let ps-b 23 sub get must k23 mul 'm23 let ps-b 24 sub get must k24 mul m17 plus m18 plus m19 plus m20 plus m21 plus m22 plus m23 plus t16 plus 't24 let sr-o 24 gt (ps-b 25 sub get must k25 mul 'm25 let ps-b 26 sub get must k26 mul 'm26 let ps-b 27 sub get must k27 mul 'm27 let ps-b 28 sub get must k28 mul 'm28 let ps-b 29 sub get must k29 mul 'm29 let ps-b 30 sub get must k30 mul 'm30 let ps-b 31 sub get must k31 mul 'm31 let ps-b 32 sub get must k32 mul m25 plus m26 plus m27 plus m28 plus m29 plus m30 plus m31 plus t24 plus) (t24) if) (t16) if) (t12) if) (t8) if) (t4) if) if fk plus sr-h shr sr-bs sub ps-e plus
-    sr-big (dup 0 sr-hw sub lt over sr-hw 1 sub gt or (drop 1099511627776) () if) () if push) 'sr-sm let
-   'sr-s0 let 'sr-a0 let ([0] 5 (dup cat) repeat swap cat) dip sr-a0 sr-s0 0
-   (dup sr-np lt) (
-     'sr-pi let
-     sr-kb fv-rd 'sr-k let
-     sr-pi 1 plus sr-ps mul 'sr-e let
-     sr-pi 0 eq (sr-o) (sr-pi sr-ps mul) if 'sr-i0 let
-     sr-k sr-esc eq 'h-esc let
-     h-esc (5 fv-rd) (0) if 'sr-eb let
-     -- a Rice parameter past 24 can need more than the 32 bits the fast path keeps
-     sr-k 24 gt 'sr-ks let sr-k 1 plus 'sr-k1 let
-     sr-i0 (dup sr-e lt) (
-       'h-i let 'h-s let 'h-a let
-       h-esc (h-a h-s sr-eb 0 eq (0) (sr-eb fv-sg) if) (
-         h-s 63 band 32 lt
-           (h-s 6 shr 'h-bp let
-            h-bp get must 'b0 let h-bp 1 plus get must 'b1 let h-bp 2 plus get must 'b2 let h-bp 3 plus get must 'b3 let
-            h-a 32 shl b0 24 shl bor b1 16 shl bor b2 8 shl bor b3 bor h-s 288 plus)
-           (h-a h-s) if 'h-s2 let 'h-a2 let
-         h-s2 63 band 'h-n let
-         fq-lz h-a2 h-n 8 sub shr 255 band get must nip 'h-q let
-         h-q 8 eq sr-ks or (
-           h-a2 h-s2 fv-uz 'h-q2 let sr-k fv-rd 'h-lo let sr-big h-q2 4294967295 sr-k shr gt and (4294967295) (h-q2 sr-k shl h-lo bor) if) (
-           h-q sr-k1 plus 'h-u let
-           h-a2 h-s2 h-u sub h-a2 h-n h-u sub shr 1 h-u shl 1 sub band h-q 1 sub sr-k shl plus) if
-         4294967295 band 'h-mm let
-         sr-big h-mm 4294967295 eq and (4611686018427387904) (h-mm 1 shr 0 h-mm 1 band sub bxor) if) if
-       'h-e let 'h-s9 let 'h-a9 let
-       (h-i h-e sr-sm) dip h-a9 h-s9 h-i 1 plus) while
-     drop sr-pi 1 plus) while
-   drop 'sr-ns let 'sr-na let (32 drop-n) dip
-   sr-big ((dup 0 ('sr-x let sr-x 1099511627776 eq or) fold 0 eq) dip swap) (1) if 'sr-ok let sr-na sr-ns sr-ok) if) if) 'fv-sr let
-  -- fv-sub: (fb a s sb bsz -- out fb a s w st).  One subframe of sb bits a sample, as out and its wasted bits w; st 0 ends the audio.
-  ('sf-z let 'sf-b let (([] swap) dip) dip
-   8 fv-rd 'sf-h let
-   sf-h 128 band 0 eq not (0 0) (
-   sf-h 1 shr 63 band 'sf-t let
-   {(sf-t 0 eq) (0 0) (sf-t 1 eq) (1 0) (sf-t 32 band 0 eq not) (3 sf-t 31 band 1 plus)
-     (sf-t 8 band 0 eq not) (sf-t 7 band 'sf-x let sf-x 4 gt (4 0) (2 sf-x) if) (4 0)} if 'sf-o let 'sf-ky let
-   sf-ky 4 eq (0 0) (
-   sf-h 1 band (fv-uz 1 plus) (0) if 'sf-w let
-   sf-b sf-w sub 'sf-q let
-   sf-q 1 lt sf-q gb 32 lt (32) (33) if gt or sf-z sf-o lt or (0 0) (
-   sf-ky 0 eq (sf-q fv-sg 'sf-v let (((drop 0 sf-z range (drop sf-v) each) dip) dip) dip sf-w 1) (
-   0 (dup sf-ky 1 eq (sf-z) (sf-o) if lt) ('v-j let sf-q fv-sg 'v-v let (((v-v push) dip) dip) dip v-j 1 plus) while drop
-   sf-ky 1 eq (sf-w 1) (
-   sf-ky 3 eq (
-     4 fv-rd 'sf-p0 let
-     sf-p0 15 eq (0 0) (
-     5 fv-rd 'sf-sh let
-     sf-sh 15 gt (0 0) (
-     [] (len sf-o lt) ((sf-p0 1 plus fv-sg) dip swap push) while 'sf-cf let
-     sf-o sf-cf sf-sh sf-z sf-q fv-sr 'sf-ok let sf-w sf-ok) if) if) (
-     [[] [1] [2 -1] [3 -3 1] [4 -6 4 -1]] sf-o get must nip 'sf-cf let
-     sf-o sf-cf 0 sf-z sf-q fv-sr 'sf-ok let sf-w sf-ok) if) if) if) if) if) if) 'fv-sub let
-  -- fv-fr: (ob fb n s ds bsz ca bps -- ob fb n pos d).  The frame whose header starts at s and whose subframes start at ds, added to ob, which holds n bytes.
-  -- pos is where the scan for the next frame goes on. d is the frames the frame gave: 0 when its CRC-16 was bad, -1 when
-  -- dr_flac gives up on it, -2 when the audio passes the string limit.
-  ('fr-b let 'fr-ca let 'fr-z let 'fr-ds let 'fr-s let 'fr-n let
-   fr-ca 0 eq (1) (fr-ca 8 lt (fr-ca 1 plus) (2) if) if 'fr-nc let
-   fr-nc gc eq not (fr-n fr-ds -1) (
-   0 fr-ds 6 shl
-   fr-b fr-ca 9 eq (1 plus) () if fr-z fv-sub 'fr-t0 let 'fr-w0 let
-   fr-nc 2 eq fr-t0 and (fr-b fr-ca 8 eq fr-ca 10 eq or (1 plus) () if fr-z fv-sub) ((([] swap) dip) dip 0 fr-nc 1 eq) if 'fr-t1 let 'fr-w1 let
-   'fr-s2 let drop
-   -- ob, the first channel, the second and the file are on the stack
-   fr-s2 6 shr fr-s2 63 band 3 shr sub 'fr-q let
-   {(fr-t0 fr-t1 and not fr-q 2 plus fz gt or) ((drop drop) dip fr-n fr-q fz min -1)
-   (fr-s fr-q fv-c16 'fr-c let fr-q 2 fv-u fr-c eq not) ((drop drop) dip fr-n fr-q 2 plus 0)
-   (fr-n fr-z 4 mul plus 1073741824 gt) ((drop drop) dip fr-n -2 -2)
-   (-- one pass over the samples: the channels, then 16 bits of each as two bytes, low first. At 16 bits per sample nothing shifts.
-    -- REVIEW: Branch on the channel layout in each sample of one fold. Alternative: one loop per layout. It saves 3 ops a sample and costs four copies of the byte code.
-    (fr-w1 0 gt ((fr-w1 shl) each) () if (fr-w0 0 gt ((fr-w0 shl) each) () if) dip
-     fr-nc 1 eq (drop dup) () if zip swap (
-     dup 'a at swap 'b at
-     fr-ca 7 gt (
-       fr-ca 10 eq ('o-y let 'o-x let o-y 1 band o-x 1 shl bor 'o-m let o-m o-y plus 2 div o-m o-y sub 2 div) (
-       fr-ca 8 eq ('o-y let dup o-y sub) ('o-y let o-y plus o-y) if) if) () if
-     fr-b 16 eq () (16 shl fr-b shr 65535 band swap 16 shl fr-b shr 65535 band swap) if
-     'o-r let 'o-l let
-     o-l 255 band push o-l 8 shr 255 band push o-r 255 band push o-r 8 shr 255 band push) fold) dip
-    fr-n fr-z 4 mul plus fr-q 2 plus fr-z)} if) if) 'fv-fr let
-  -- fx-sn: (fb s -- fb n).  The sample number of the frame header at s: its UTF-8 number, times the block size when that is fixed.
-  ('sn-s let sn-s 4 plus get must 'sn-b let fq-lz sn-b 255 bxor get must nip 'sn-l let
-   sn-l 0 eq (sn-b) (sn-b 1 7 sn-l sub shl 1 sub band sn-s 5 plus (dup sn-s 4 plus sn-l plus lt) ('sn-x let 'sn-v let sn-x get must 63 band sn-v 6 shl bor sn-x 1 plus) while drop) if
-   sk-bs 0 eq () (sk-bs mul) if) 'fx-sn let
-  -- fx-chk: (fb s -- fb sn).  The sample number of the frame header at s, or -1 when s holds no header that fits this stream:
-  -- a CRC-8 header with the channels and the sample rate of STREAMINFO, a block size within its maximum, and a sample number inside the file.
-  ('ck-s let
-   ck-s fv-hd drop 'ck-ca let 'ck-z let drop 'ck-k let
-   ck-s 2 plus get must 15 band 'ck-rc let
-   {(ck-k 0 eq not) (-1)
-   (ck-ca 0 eq (1) (ck-ca 8 lt (ck-ca 1 plus) (2) if) if gc eq not) (-1)
-   (ck-z sk-bm gt) (-1)
-   (ck-rc 0 eq ck-rc 11 gt or (1) ([0 88200 176400 192000 8000 16000 22050 24000 32000 44100 48000 96000] ck-rc get must nip gr eq) if not) (-1)
-   (ck-s fx-sn 'ck-n let
-   gn 0 eq not ck-n gn ge and (-1) (ck-n) if)} if) 'fx-chk let
-  -- fx-hs: (fb x hi -- fb s sn).  The first frame header that starts at x or after and before hi, or -1.
-  -- a scan gives up after 4096 sync codes that are no header
-  ('hs-hi let 'hs-x let
-   sk-bs 0 eq ([255 249]) ([255 248]) if 'hs-sync let
-   hs-x 0 -1 0
-   ('c-sn let 'c-s let 'c-n let 'c-x let c-x c-n c-s c-sn c-s 0 lt c-x hs-hi lt and c-n 4096 lt and) (
-     drop drop 'b-n let 'b-x let
-     dup b-x drop-n hs-sync str-find
-     {'ok ('b-i let b-x b-i plus 'b-c let
-           b-c hs-hi lt not (b-c b-n -1 0) (
-           b-c fx-chk 'b-v let
-           b-v 0 lt (b-c 1 plus b-n 1 plus -1 0) (b-c 1 plus b-n 1 plus b-c b-v) if) if)
-      'no (drop hs-hi b-n -1 0)} case) while
-   'r-sn let 'r-s let 'r-n let 'r-x let
-   r-s 0 lt r-x hs-hi lt and ("flac: seek: " r-n int-str cat " sync codes in a row from byte " cat hs-x int-str cat " are no frame header; expected one within 4096 of them" cat fail) () if
-   r-s r-sn) 'fx-hs let
-  x-m 0 eq (
-   x-d 'p at 'x-p0 let x-d 'ic at 'x-ic0 let x-d 'skip at 'x-sk0 let
-   x-k x-sk0 plus 4 mul 'x-lim let
-   -- the stack holds ob fb n ic p go: go is 0 once p ends the file or the chunk is full
-   [] swap 0 x-ic0 x-p0 x-p0 0 lt not
-   (dup) (
-    drop 'p let 'ic let 'n let
-    p fv-sy 'sy let
-    sy 0 lt (n fz -1) (
-      sy fv-hd 'hd-b let 'hd-c let 'hd-z let 'hd-x let 'hd-k let
-      hd-k 0 eq (n sy hd-x hd-z hd-c hd-b fv-fr) (n hd-k 1 eq (hd-x 0) (hd-x -1) if) if) if
-    'f-d let 'f-pos let
-    -- dr_flac's reader asks for 4096 frames at a time and stops when one ask gives none. A frame it gives up on ends an ask
-    -- that already holds frames, and the next ask scans on from there: one retry, then the end. ic counts the frames
-    -- in the ask, mod 4096.
-    -- REVIEW: Copy those asks, so a damaged frame in mid-file is skipped once, as dr_flac skipped it. Alternative: end the audio at the first frame that fails. It is simpler, but a file whose frames are not 4096 samples long then gives less audio than dr_flac gave.
-    f-d -2 eq (ic -2) (f-d -1 eq (ic 0 eq (ic -1) (0 f-pos) if) (ic f-d plus 4096 mod f-pos) if) if
-    'np let 'nic let 'nn let
-    nn nic np nn x-lim lt np 0 lt not and) while
-   drop 'x-p let 'x-ic let 'x-n let
-   x-sk0 4 mul x-n min 'x-dr let
-   swap x-dr 0 eq () (x-dr drop-n) if
-   (x-d x-p 'p into x-ic 'ic into x-n x-dr sub 4 div x-d 'at at plus 'at into x-sk0 x-dr 4 div sub 'skip into) dip) (
-   x-d 'f0 at fz fx-hs 'lo-n let 'lo-s let
-   lo-s 0 lt (x-d -1 'p into x-k 'at into 0 'skip into "") (
-    -- lo is a header whose sample number is at most k, and all headers from hi on are past k
-    lo-s lo-n fz 0
-    ('cq-c let 'cq-h let 'cq-n let 'cq-s let cq-s cq-n cq-h cq-c cq-s 1 plus cq-h lt cq-c 64 lt and) (
-      'q-c let 'q-h let 'q-n let 'q-s let
-      q-s q-h plus 2 div 'q-x let
-      q-x q-h fx-hs 'q-hn let 'q-hs let
-      q-hs 0 lt (q-s q-n q-x q-c 1 plus) (
-      q-hn x-k gt (q-s q-n q-hs q-c 1 plus) (q-hs q-hn q-h q-c 1 plus) if) if) while
-    'z-c let 'z-h let 'z-n let 'z-s let
-    z-s 1 plus z-h lt ("flac: seek: " z-c int-str cat " halvings did not find the frame of sample " cat x-k int-str cat "; expected at most 64" cat fail) () if
-    x-k z-n sub 0 max 'z-k let
-    x-d z-s 'p into 0 'ic into z-n z-k plus 'at into z-k 'skip into "") if) if) 'fx let
-(flac-open {
-  'ok (1099511627776 0 fx (nip dup 'rate at swap fx-end) dip 'fd-c let
-       {'ok (drop 'fd-r let {'rate fd-r 'pcm fd-c} ok) 'no (nip no)} case)
-  'no (nip no)} case) 'flac-decode let
-(dup 'p at 0 lt (dup fx-end) (8192 0 fx len 0 eq (drop dup fx-end) (ok) if) if) 'flac-next let
--- 2^60 is past any file's end, and the pcm offset of a larger frame would wrap.
-('fs-t let 'fs-d let
- fs-t 0 le (fs-d dup 'f0 at 'p into 0 'ic into 0 'at into 0 'skip into) (
- fs-d 'total at 0 eq not fs-t fs-d 'total at ge and
-  (fs-d fs-d 'total at 'at into -1 'p into 0 'skip into) (fs-d fs-t 1152921504606846976 min 1 fx drop) if) if) 'flac-seek let
+-- the leading zero bits of a byte, and the tables of the two CRCs
+0 256 range ('b let 8 b (dup 0 gt) (1 shr swap dec swap) while drop) map 'ZEROS let
+0 256 range (8 (dup 128 band (1 shl 7 bxor) (1 shl) if 255 band) repeat) map 'CRC8 let
+0 256 range (8 shl 8 (dup 32768 band (1 shl 32773 bxor) (1 shl) if 65535 band) repeat) map 'CRC16 let
 
--- ===== tests =====
-(flac-decode {'ok (drop "") 'no ()} case) 'ft-err let
-(flac-decode must 'pcm at) 'ft-pcm let
--- ft-t0: (bytes -- bytes).  The STREAMINFO length becomes 0, which means unknown.
-(dup 22 take-n [0 0 0 0] cat swap 26 drop-n cat) 'ft-t0 let
--- Four small files made by an independent FLAC writer and checked against dr_flac. ft-f1 is stereo 16-bit in four frames
--- of 8 samples: independent channels (verbatim, constant), mid/side (fixed 2, LPC 3 in Rice2 with an escape partition),
--- left/side (LPC 2, fixed 1) and right/side (fixed 3 in two partitions, verbatim). ft-f2 is mono 8-bit with one wasted bit,
--- ft-f3 stereo 24-bit with escape partitions, ft-f4 stereo 12-bit (header code 2) in mid/side.
-[102 76 97 67 128 0 0 34 0 16 0 16 0 0 0 0 0 0 10 196 66 240 0 0 0 32 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 255 248 105 24 0 7 170 2 7 225 9 62 9 36 7 151 4 216 1 79 253 154 250 65 0 5 177 12 253 255 248 105 168 0 7 64 20 249 179 242 0 71 235 70 76 93 77 208 211 74 105 195 17 2 144 192 218 48 36 202 136 95 66 71 237 168 34 206 1 43 5 140 248 90 179 166 255 248 105 136 0 7 3 66 196 19 207 179 64 143 224 99 93 142 50 51 12 148 6 41 37 70 37 209 40 3 59 175 50 36 232 8 127 25 36 53 200 87 16 49 95 255 248 105 152 0 7 161 22 232 148 114 143 57 121 160 179 221 113 245 55 102 86 223 2 242 235 5 119 23 44 37 49 45 95 46 99 40 14 27 104 140 155] 'ft-f1 let
-[225 7 177 5 62 9 177 5 36 9 177 5 151 7 177 5 216 4 177 5 79 1 177 5 154 253 177 5 65 250 177 5 246 3 112 239 210 248 47 235 204 238 51 234 123 231 175 236 13 228 49 242 9 229 228 249 69 234 138 2 241 242 204 10 19 196 235 242 179 207 119 5 249 226 44 23 206 250 49 37 123 19 95 45 17 41 99 46 46 56 14 40 106 62 104 27 19 196 235 242 179 207 119 5 249 226 44 23 206 250 49 37 123 19 95 45 17 41 99 46 46 56 14 40 106 62 104 27] 'ft-p1 let
-[102 76 97 67 128 0 0 34 0 16 0 16 0 0 0 0 0 0 1 244 0 112 0 0 0 16 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 255 248 100 2 0 15 73 19 153 5 18 212 85 101 119 209 223 206 75 48 225 0 86 191] 'ft-f2 let
-[0 50 0 50 0 68 0 68 0 78 0 78 0 76 0 76 0 54 0 54 0 28 0 28 0 4 0 4 0 228 0 228 0 198 0 198 0 182 0 182 0 178 0 178 0 180 0 180 0 202 0 202 0 226 0 226 0 254 0 254 0 30 0 30] 'ft-p2 let
-[102 76 97 67 128 0 0 34 0 16 0 16 0 0 0 0 0 0 23 112 3 112 0 0 0 8 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 255 248 105 28 0 7 1 2 72 115 68 62 149 224 42 214 104 16 80 144 243 57 76 216 42 88 195 91 0 184 37 20 20 20 30 200 1 54 40 72 31 159 205 56 90 135 31 162 177 216 56 245 68 222 226 64 226 69 0 131 106] 'ft-f3 let
-[115 72 30 20 149 62 54 1 214 42 26 238 80 16 211 221 57 243 240 210 42 216 43 207 91 195 30 211 37 184 36 222] 'ft-p3 let
-[102 76 97 67 128 0 0 34 0 16 0 16 0 0 0 0 0 0 10 196 66 176 0 0 0 8 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 255 248 105 164 0 7 186 18 205 176 33 9 145 40 196 208 226 31 35 64 4 19 79 197 247 255 151 188 3 223 63 28 187 22 80 168] 'ft-f4 let
-[80 215 16 196 192 193 16 201 112 182 128 214 144 182 192 234 96 194 48 2 160 215 48 25 128 243 96 44 80 17 160 56] 'ft-p4 let
-ft-f1 ft-pcm ft-p1 eq assert
-ft-f1 flac-decode must 'rate at 44100 eq assert
-ft-f2 ft-pcm ft-p2 eq assert
-ft-f2 flac-decode must 'rate at 8000 eq assert
-ft-f3 ft-pcm ft-p3 eq assert
-ft-f4 ft-pcm ft-p4 eq assert
--- an ID3v2 tag before fLaC, junk between frames, and bytes after the last one
-"ID3" [4 0 0 0 0 0 5 1 2 3 4 5] cat ft-f1 cat ft-pcm ft-p1 eq assert
-ft-f1 71 take-n [7 255 7] cat ft-f1 71 drop-n cat ft-pcm ft-p1 eq assert
-ft-f1 [0 0 255 7 1] cat ft-pcm ft-p1 eq assert
--- a padding block, and an invalid block that sends the scan for frames to byte 42, as in dr_flac
-ft-f1 0 4 put must 42 take-n [129 0 0 2 0 0] cat ft-f1 42 drop-n cat ft-pcm ft-p1 eq assert
-ft-f1 0 4 put must 42 take-n [255 0 0 0] cat ft-f1 42 drop-n cat ft-pcm ft-p1 eq assert
--- a frame with a bad CRC-16 gives no audio: the file is cut short, or when STREAMINFO gives no length, it is the shorter audio
-ft-f1 ft-f1 100 get must nip 255 bxor 100 put must 'ft-bad let
-ft-bad ft-err "flac: cut short: 24 of 32 frames" eq assert
-ft-bad ft-t0 ft-pcm ft-p1 32 take-n ft-p1 64 drop-n cat eq assert
--- a frame dr_flac cannot decode ends an ask for 4096 frames that already holds frames, and the next ask scans on: one retry, then the end
-ft-f1 128 78 put must ft-t0 ft-pcm ft-p1 32 take-n ft-p1 64 drop-n cat eq assert
-ft-f1 128 78 put must 128 125 put must ft-t0 ft-pcm ft-p1 32 take-n eq assert
-ft-f1 len 10 sub take-n ft-err "flac: cut short: 24 of 32 frames" eq assert
-ft-f1 len 10 sub take-n ft-t0 ft-pcm ft-p1 96 take-n eq assert
-ft-f1 42 take-n ft-err "flac: cut short: 0 of 32 frames" eq assert
-ft-f1 42 take-n ft-t0 ft-err "flac: holds no audio" eq assert
-[] ft-err "flac: the file holds 0 bytes, but fLaC starts at byte 0" eq assert
-"RIFF" ft-err "flac: not a FLAC file: it starts RIFF, not fLaC" eq assert
-"OggS" ft-err "flac: an Ogg FLAC file; flac-decode reads native FLAC" eq assert
-"fLaC" ft-err "flac: the file ends at byte 4, before the STREAMINFO block header at byte 4" eq assert
-"fLaC" [1 0 0 4 0 0 0 0] cat ft-err "flac: the first metadata block is type 1 of 4 bytes; a FLAC file starts with STREAMINFO, type 0 of 34 bytes" eq assert
-ft-f1 40 take-n ft-err "flac: STREAMINFO holds 34 bytes, but 32 remain" eq assert
-ft-f1 68 20 put must ft-err "flac: 3 channels; flac-decode reads mono or stereo" eq assert
--- the CRC-8 of a frame header, a reserved header bit, block size code 0 and a frame bps that STREAMINFO does not give: each skips the header, and the file is cut short as in dr_flac
-ft-f1 ft-f1 77 get must nip 1 bxor 77 put must 'ft-c8 let
-ft-c8 ft-err "flac: cut short: 24 of 32 frames" eq assert
-ft-c8 ft-t0 ft-pcm ft-p1 32 take-n ft-p1 64 drop-n cat eq assert
-ft-f1 250 72 put must ft-err "flac: cut short: 24 of 32 frames" eq assert
-ft-f1 9 73 put must ft-err "flac: cut short: 24 of 32 frames" eq assert
-ft-f1 174 74 put must ft-err "flac: cut short: 24 of 32 frames" eq assert
--- an ID3v2 tag that runs past the end of the file
-"ID3" [4 0 0 127 127 127 127 120 120 120 120] cat ft-err "flac: an ID3v2 tag ends at byte 268435465, but the file holds 14 bytes" eq assert
--- a 32-bit stream decodes in 64 bits, so dr_flac refuses a frame whose sample passes its width (fixed 1 with a warm-up of 2^31-1 and residual +1; LPC; an escape partition) or whose Rice code is past 32 bits (unary count 256 at parameter 24)
-[102 76 97 67 128 0 0 34 0 16 255 255 0 0 0 0 0 0 1 244 1 240 0 0 0 8 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 255 248 96 14 0 7 211 18 127 255 255 255 0 9 36 146 147 9] 'ft-s1 let
-[102 76 97 67 128 0 0 34 0 16 255 255 0 0 0 0 0 0 10 196 65 240 0 0 0 32 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 255 248 96 14 0 15 235 70 105 204 246 33 41 246 87 152 72 221 255 169 39 75 84 39 180 114 21 13 52 215 11 128 218 190 193 211 219 237 42 25 63 249 218 52 251 255 248 96 14 1 15 254 70 105 204 246 33 41 246 87 152 72 221 255 169 39 75 84 39 180 114 21 13 52 215 11 128 213 120 71 201 127 133 168 191 38 193 254 123 245] 'ft-s2 let
-[102 76 97 67 128 0 0 34 0 16 255 255 0 0 0 0 0 0 1 244 1 240 0 0 0 16 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 255 248 96 14 0 15 235 20 0 0 0 1 255 255 255 255 7 255 93 192 12 24 134 147 106 108 33 107 65 64 15 196 151 74 232 111 43 83 82 94 248 255 237 50 146 81 59 21 189 206 253 248 141 78 253 209 72 14 143 112 197 204 168 198 35 74 33 177 61 130 152 235 74 64 80 1] 'ft-s3 let
-[102 76 97 67 128 0 0 34 0 16 255 255 0 0 0 0 0 0 1 244 1 240 0 0 0 8 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 255 248 96 14 0 7 211 16 67 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 16 0 0 24 0 0 4 0 0 2 0 0 1 0 0 0 128 0 0 64 0 0 32 0 0 0 161 60] 'ft-s4 let
-[102 76 97 67 128 0 0 34 0 16 255 255 0 0 0 0 0 0 1 244 1 240 0 0 0 8 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 255 248 96 14 0 7 211 18 127 255 255 240 0 9 36 146 145 161] 'ft-s5 let
-ft-s1 ft-err "flac: cut short: 0 of 8 frames" eq assert
-ft-s2 ft-err "flac: cut short: 0 of 32 frames" eq assert
-ft-s3 ft-err "flac: cut short: 0 of 16 frames" eq assert
-ft-s4 ft-err "flac: cut short: 0 of 8 frames" eq assert
-ft-s5 ft-pcm len nip 32 eq assert
--- chunks. ft-r1 and ft-r2 hold 20000 sample frames in 5 blocks (the last holds 3616): the left channel is n - 10000 and the right 3n - 30000.
--- ft-r1 numbers its blocks and ft-r2 numbers its samples, as a stream with a variable block size does.
-[102 76 97 67 128 0 0 34 16 0 16 0 0 0 0 0 0 0 10 196 66 240 0 0 78 32 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 255 248 201 24 0 194 20 216 240 216 241 3 192 41 21 161 21 166 7 128 12 152 255 248 201 24 1 197 20 232 240 232 241 3 192 41 117 161 117 166 7 128 249 193 255 248 201 24 2 204 20 248 240 248 241 3 192 41 213 161 213 166 7 128 86 112 255 248 201 24 3 203 20 8 240 8 241 3 192 40 53 160 53 166 7 128 242 20 255 248 121 24 4 14 31 38 20 24 240 24 241 3 192 40 149 160 149 166 7 128 210 84] 'ft-r1 let
-[102 76 97 67 128 0 0 34 14 32 16 0 0 0 0 0 0 0 10 196 66 240 0 0 78 32 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 255 249 201 24 0 212 20 216 240 216 241 3 192 41 21 161 21 166 7 128 142 151 255 249 201 24 225 128 128 116 20 232 240 232 241 3 192 41 117 161 117 166 7 128 79 144 255 249 201 24 226 128 128 201 20 248 240 248 241 3 192 41 213 161 213 166 7 128 97 175 255 249 201 24 227 128 128 162 20 8 240 8 241 3 192 40 53 160 53 166 7 128 186 177 255 249 121 24 228 128 128 14 31 104 20 24 240 24 241 3 192 40 149 160 149 166 7 128 86 186] 'ft-r2 let
-0 20000 range [] ('rn let rn 10000 sub 'rl let rn 3 mul 30000 sub 'rr let rl 255 band push rl 8 shr 255 band push rr 255 band push rr 8 shr 255 band push) fold 'ft-x let
--- ft-from: (bytes k -- bool).  The chunk after a seek to k is the pcm from k, as far as it goes, and holds audio.
-('fs-k let flac-open must fs-k flac-seek flac-next must 'fs-c let drop drop fs-c len nip 0 eq not fs-c ft-x fs-k 4 mul drop-n fs-c len nip take-n eq and) 'ft-from let
-ft-r1 ft-pcm ft-x eq assert
--- chunks of two blocks, then the rest, then "" for good
-ft-r1 flac-open must flac-next must len nip 32768 eq assert flac-next must len nip 32768 eq assert
-  flac-next must len nip 14464 eq assert flac-next must "" eq assert drop drop
--- a seek starts the next chunk at its sample frame, inside a block or at its start, or at the end past it
-ft-r1 flac-open must 19999 flac-seek flac-next must ft-x 79996 drop-n eq assert flac-next must "" eq assert drop drop
-ft-r2 4096 ft-from assert
-ft-r1 flac-open must 99999 flac-seek flac-next must "" eq assert -5 flac-seek flac-next must 16 take-n ft-x 16 take-n eq assert drop drop
-ft-r1 ft-t0 flac-open must 4611686018427392000 flac-seek flac-next must "" eq assert drop drop
-"ID3" [4 0 0 0 0 0 5 1 2 3 4 5] cat ft-r1 cat 15000 ft-from assert
--- ft-s0: (bytes --).  The chunk after a seek to 0 is the chunk of a file that was never seeked.
-('s0-b let s0-b flac-open must flac-next must 's0-u let drop drop s0-b flac-open must 0 flac-seek flac-next must s0-u eq assert drop drop) 'ft-s0 let
--- STREAMINFO gives a minimum block size below the maximum, but the frames number their blocks: the first frame's sync code decides
-ft-r1 8 8 put must 'ft-mm let
-ft-mm 10000 ft-from assert
--- STREAMINFO gives a total below the frames the file holds: a seek to 0 still plays them all
-ft-r1 0 24 put must 8 25 put must ft-s0
--- a first frame twice: a seek to 0 plays both
-ft-r1 44 drop-n [255 248] str-find must 'ft-i let
-ft-r1 44 ft-i plus take-n ft-r1 42 drop-n cat ft-s0
--- a block with a bad CRC gives no audio, and the chunk that reaches the end of the file refuses it
-ft-r1 ft-r1 107 get must nip 255 bxor 107 put must 'ft-bad2 let
-ft-bad2 flac-open must flac-next must len nip 32768 eq assert flac-next must len nip 30848 eq assert flac-next {'ok (drop "") 'no ()} case "flac: cut short: 15904 of 20000 frames" eq assert drop drop
+-- [str int] [int]: a byte of the file, and 0 past its end, so that no read of a cut file needs a test
+(get nip {'ok (btoi) 'no (drop 0)} case) 'flac-byte let
+-- [str int int] [int]: so many bytes from there, big-endian
+('n let 'i let 'f let 0 0 (dup n lt) ('j let 8 shl f i j plus flac-byte bor j inc) while drop) 'flac-number let
+-- [str int (int -- int)] [int]: the first 0xFF from there on whose next byte passes the test, or -1
+('ok? let 'p let 'f let f len nip dec 'last let
+ p ('i let i last lt (f i flac-byte 255 eq (f i inc flac-byte ok? apply not) (1) if) (0) if i swap) (inc) while
+ 'i let i last lt (i) (-1) if) 'sync-from let
+
+-- ===== opening a file =====
+'flac-open [str] [{'ok flac 'no str} either] effect
+('file let file len nip 'end let
+ (file swap flac-byte) 'u8 let  (file rot rot flac-number) 'number let
+ (int-str cat) '& let
+ -- past the ID3v2 tags. A tag's length is four bytes of 7 bits
+ 0 ('p let p 4 plus end le (file p p 3 plus slice "ID3" eq) (0) if p swap) ('p let
+   p 10 plus dup end gt () (
+     p 6 plus 4 number 'n let n 3 shr 266338304 band n 2 shr 2080768 band bor n 1 shr 16256 band bor n 127 band bor plus
+     p 5 plus u8 16 band 0 eq (0) (10) if plus) if) while 'p let
+ p 4 plus end le (file p p 4 plus slice) ("") if 'magic let p 4 plus u8 127 band 'kind let p 5 plus 3 number 'size let
+ p 18 plus 8 number 'info let info 41 shr 7 band inc 'channels let
+ {(p end gt) ("flac: an ID3v2 tag ends at byte " p & ", but the file holds " cat end & " bytes" cat 'no tag)
+  (p 4 plus end gt) ("flac: the file holds " end & " bytes, but fLaC starts at byte " cat p & 'no tag)
+  (magic "OggS" eq) ("flac: an Ogg FLAC file; flac-decode reads native FLAC" 'no tag)
+  (magic "fLaC" eq not) ("flac: not a FLAC file: it starts " magic cat ", not fLaC" cat 'no tag)
+  (p 8 plus end gt) ("flac: the file ends at byte " end & ", before the STREAMINFO block header at byte " cat p 4 plus & 'no tag)
+  (kind 0 neq size 34 neq bor)
+    ("flac: the first metadata block is type " kind & " of " cat size & " bytes; a FLAC file starts with STREAMINFO, type 0 of 34 bytes" cat 'no tag)
+  (p 42 plus end gt) ("flac: STREAMINFO holds 34 bytes, but " end p 8 plus sub & " remain" cat 'no tag)
+  (channels 2 gt)
+    ("flac: " channels & " channels; flac-decode reads mono or stereo" cat 'no tag)
+  (-- The metadata blocks: the next block's byte, the byte that dr_flac takes it for (it counts from 42 even after a
+   -- tag), and 1 to go on, 0 when done, 2 when a block is bad, 3 when the file ends in a block's header.
+   p 42 plus 42 p 4 plus u8 128 band 0 eq
+   (dup 1 eq) (drop 'theirs let 'b let
+     b 4 plus end gt (b theirs 3) (
+     b u8 'head let head 127 band 'block-type let b inc 3 number 'long let theirs 4 plus 'data let
+     b 4 plus long plus data long plus
+     {(data end gt long end data sub gt bor block-type 127 eq bor) (2)
+      (block-type 2 eq long 4 lt band block-type 3 eq long 18 mod 0 neq band bor) (2)
+      (block-type 5 eq long 396 lt band block-type 6 eq long 32 lt band bor) (2)
+      (head 128 band 0 eq)} if) if) while 'how let drop 'b let
+   how 3 eq ("flac: the file ends inside a metadata block header, where 4 bytes were expected, at byte " b & 'no tag) (
+   p 10 plus 2 number 'most let
+   -- a bad block sends dr_flac to byte 42 to look for the first frame
+   how 2 eq (42) (b) if end min 'first let
+   -- the first sync code says how the frames number themselves: 0xFFF8 by block, 0xFFF9 by sample
+   file first (254 band 248 eq) sync-from 'sync let sync 0 lt (0) (sync inc u8 248 eq (most) (0) if) if 'block let
+   {'rate info 44 shr 'channels channels 'bits info 36 shr 31 band inc 'total info 68719476735 band
+    'first first 'block block 'most most 'next first 'ask 0 'at 0 'skip 0} 'ok tag) if)} if) 'flac-open let
+
+-- [flac] [{'ok str 'no str}]: "" at the end of a whole file, or why the file is refused
+'flac-end [flac] [{'ok str 'no str} either] effect
+('d let
+ {(d 'next at -2 eq) ("flac: decodes to more than " FLAC-MAX int-str cat " bytes of audio, the most that flac-decode gives" cat 'no tag)
+  (d 'total at 0 neq d 'at at d 'total at lt band) ("flac: cut short: " d 'at at int-str cat " of " cat d 'total at int-str cat " frames" cat 'no tag)
+  (d 'at at 0 eq) ("flac: holds no audio" 'no tag)
+  ("" ok)} if) 'flac-end let
+
+-- ===== a frame's header =====
+-- 'good: where the data starts, the block's size, the channel layout and the bits of a sample. 'bad: the scan for a
+-- sync code goes on from there. 'cut: dr_flac gives up on the frame, and may go on from there.
+'flac-header [str int int] [{'good {'data int 'size int 'layout int 'bits int} 'bad int 'cut int} either] effect
+('s let 'bits let 'file let file len nip 'end let (file swap flac-byte) 'u8 let
+ s inc u8 'b1 let s 2 plus u8 'b2 let s 3 plus u8 'b3 let s 4 plus u8 'b4 let
+ b2 4 shr 'size-code let b2 15 band 'rate-code let b3 4 shr 'layout let b3 1 shr 7 band 'bits-code let
+ ZEROS b4 255 bxor nth 'ones let s 4 plus ones 1 max plus 'p let
+ {(b1 2 band 0 gt) (s 2 plus 'bad tag)
+  (s 2 plus end ge) (end 'cut tag)
+  (size-code 0 eq) (s 3 plus 'bad tag)
+  (s 3 plus end ge) (end 'cut tag)
+  (layout 10 gt bits-code 3 eq bor b3 1 band bor) (s 4 plus 'bad tag)
+  (s 4 plus end ge) (end 'cut tag)
+  (ones 1 eq ones 8 eq bor) (s 5 plus 'bad tag)
+  (p end gt) (end 'cut tag)
+  (-- a size or a rate that has no code of its own lies in the next bytes
+   {(size-code 6 eq) (p u8 inc p inc) (size-code 7 eq) (file p 2 flac-number inc p 2 plus)
+    (size-code 1 eq) (192 p) (size-code 6 lt) (576 size-code 2 sub shl p) (256 size-code 8 sub shl p)} if 'q let 'size let
+   q {(rate-code 12 eq) (1) (rate-code 13 eq rate-code 14 eq bor) (2) (0)} if plus 'r let
+   [0 8 12 0 16 20 24 32] bits-code nth 'own let own 0 eq (bits) (own) if 'wide let
+   {(size 65536 eq q end gt bor) (q 'cut tag)
+    (rate-code 15 eq) (q 'bad tag)
+    (r end ge) (end 'cut tag)
+    (bits 32 eq wide 32 eq neq) (r 'cut tag)
+    (0 file s r slice (btoi bxor CRC8 swap nth) each r u8 neq) (r inc 'bad tag)
+    ({'data r inc 'size size 'layout layout 'bits wide} 'good tag)} if)} if) 'flac-header let
+
+-- ===== a subframe =====
+-- [a s file bits size stream] [a s samples]: one channel of a frame, and 'no when dr_flac gives up in it. bits is the
+-- width of a sample, and stream the width that the file's header gives.
+-- a and s are the bit reader's state: a holds the bits of the bytes read so far, and s is the next byte's place times
+-- 64 plus the count of bits in a that are still unread, 63 at most.
+'subframe [int int str int int int] [int int {'ok int list 'no {}} either] effect
+('stream let 'size let 'bits let 'file let file len nip 'end let
+ ((dup 63 band 40 lt) ('s let 'a let file s 6 shr flac-byte a 8 shl bor s 72 plus) while) 'fill let           -- at least 40 bits are unread
+ ('k let fill 's let 'a let a s k sub a s 63 band k sub shr 1 k shl dec band) 'take let                     -- [a s int] [a s int]: 0 to 40 bits
+ ('w let w take 'v let v 1 w dec shl lt (v) (v 1 w shl sub) if) 'take-signed let
+ (63 band 'n let 'a let ZEROS a n 8 sub shr 255 band nth) 'zeros let                               -- [a s] [int]: of the next 8 bits
+ -- [a s] [a s int]: counts zero bits, and reads the one bit that ends them. Past the file's end it gives up
+ (0 ('n let fill 's let 'a let a s n a s zeros 8 eq s 6 shr end 8 plus lt band) (8 plus swap 8 sub swap) while
+  'n let 's let 'a let a s zeros 'z let a s z inc sub n z plus) 'take-zeros let
+
+ 8 take 'head let head 1 shr 63 band 'kind let
+ -- constant, verbatim, fixed, LPC, or -1. The order is how many samples come before the first residual
+ {(head 128 band 0 gt) (-1 0) (kind 0 eq) (0 0) (kind 1 eq) (1 0) (kind 32 band 0 gt) (3 kind 31 band inc)
+  (kind 8 band 0 gt kind 7 band 4 le band) (2 kind 7 band) (-1 0)} if 'order let 'way let
+ way 0 lt (0) (head 1 band (take-zeros inc) (0) if) if 'waste let bits waste sub 'wide let
+ way 0 lt wide 1 lt bor wide stream 32 eq (33) (32) if gt bor size order lt bor (none) (
+ pile (rot rot
+   (wide take-signed 'v let rot v push rot rot) 'plain let                                                  -- [out a s] [out a s]
+   {(way 0 eq) (wide take-signed 'v let rot size (v push) repeat rot rot 1) (way 1 eq) (size (plain) repeat 1)
+    (order (plain) repeat
+     way 2 eq ([[] list [1] list [2 -1] list [3 -3 1] list [4 -6 4 -1] list] order nth 0) (
+       4 take inc 'fine let fine 16 eq (16) (5 take) if 'by let
+       by 15 gt ([] list -1) (pile (rot rot order (fine take-signed 'v let rot v push rot rot) repeat rot) build by) if) if 'shift let 'taps let
+     -- the residual comes in 2^part parts, each with a Rice parameter of 4 or 5 bits, or with plain numbers
+     shift 0 lt (2) (2 take) if 'code let code 1 gt (0) (4 take) if 'part let 1 part shl 'parts let size part shr 'each-size let
+     code 1 gt size parts dec band 0 neq bor each-size order lt bor (0) (
+     code 0 eq (4) (5) if 'rice-bits let code 0 eq (15) (31) if 'plain-mark let
+     -- shr fills with zeros, so a prediction is made positive before the shift
+     1 58 shl 'up let up shift shr 'down let
+     -- [out a s residual] [out a s]: the next sample is the residual more than what the samples before it foretell
+     ('e let 's let 'a let
+      len 0 taps ('c let 'so-far let dec 'j let j get must c mul so-far plus j swap) each nip up plus shift shr down sub e plus push a s) 'predict let
+     0 (dup parts lt) ('n let
+       rice-bits take 'k let each-size n 0 eq (order) (0) if sub 'count let
+       k plain-mark eq (5 take 'w let count (w 0 eq (0) (w take-signed) if predict) repeat) (
+       k 24 gt 'long let k inc 'k1 let
+       count (
+         -- 32 bits or more are unread: four bytes come at once
+         's let 'a let
+         s 63 band 32 lt (s 6 shr 'b let
+           a 32 shl file b flac-byte 24 shl bor file b inc flac-byte 16 shl bor file b 2 plus flac-byte 8 shl bor file b 3 plus flac-byte bor s 288 plus) (a s) if
+         's2 let 'a2 let a2 s2 zeros 'q let
+         q 8 eq long bor (
+           a2 s2 take-zeros 'q2 let k take 'low let
+           -- NOTE: A 32-bit stream's code past 32 bits becomes the value 2^32 - 1, and that value the sample 2^62, which the
+           -- scan at the end finds. Alternative: a flag beside the reader's state. It costs a test in each sample of every file.
+           stream 32 eq q2 4294967295 k shr gt band (4294967295) (q2 k shl low bor 4294967295 band) if) (
+           q k1 plus 'u let a2 s2 u sub a2 s2 63 band u sub shr 1 u shl dec band q dec k shl plus) if 'v let
+         stream 32 eq v 4294967295 eq band (1 62 shl) (v 1 shr v 1 band neg bxor) if predict) repeat) if n inc) while drop 1) if)} if
+   -- the last int says whether the audio went on to the block's end
+   'whole let rot whole swap) build 'samples let 'whole let
+ 1 wide dec shl 'top let
+ {(whole not) (none)
+  -- dr_flac refuses a frame of a 32-bit stream with a sample outside its width
+  (stream 32 eq (0 samples ('v let v top neg lt v top ge bor bor) each) (0) if) (none)
+  (waste 0 eq) (samples ok) (samples (waste shl) map ok)} if) if) 'subframe let
+
+-- ===== a frame =====
+-- [out file start header bits channels] [out result]: adds the frame's audio to out. 'audio: the next byte to scan and
+-- the sample frames it gave, 0 when its CRC-16 was bad. 'cut: dr_flac gives up on it, and may go on from there.
+-- 'full: the audio would pass FLAC-MAX.
+'flac-frame [byte pile str int {'data int 'size int 'layout int 'bits int} int int] [byte pile {'audio {'next int 'count int} 'cut int 'full {}} either] effect
+('channels let 'stream let 'h let 'start let 'file let file len nip 'end let
+ h 'size at 'size let h 'layout at 'layout let h 'bits at 'bits let
+ {(layout 0 eq) (1) (layout 8 lt) (layout inc) (2)} if channels neq (h 'data at 'cut tag) (
+ 0 h 'data at 64 mul file bits layout 9 eq (inc) () if size stream subframe 'one let
+ one {'ok (drop 1) 'no (drop 0)} case 'good let
+ {(good 0 eq) (none) (channels 1 eq) (one)
+  (file bits layout 8 eq layout 10 eq bor (inc) () if size stream subframe)} if 'two let
+ -- the first byte of which no bit was read
+ 's let drop s 6 shr s 63 band 3 shr sub 'q let
+ [] list 'nothing let one {'ok () 'no (drop nothing)} case 'left let two {'ok () 'no (drop nothing)} case 'right let
+ {(right len nip size neq q 2 plus end gt bor) (q end min 'cut tag)
+  (0 file start q slice ('b let 'c let CRC16 c 8 shr b btoi bxor nth c 8 shl 65535 band bxor) each file q 2 flac-number neq) ({'next q 2 plus 'count 0} 'audio tag)
+  (len size 4 mul plus FLAC-MAX gt) ({} 'full tag)
+  (-- one body for each way to tell left from right, and for whether the samples are 16 bits wide already
+   (dup 255 band itob rot swap push swap 8 shr 255 band itob push) 'low-high let                            -- [out int] [out]
+   ('tell let 'fit let 0 (dup size lt) ('i let left i nth right i nth tell apply 'r let fit apply low-high r fit apply low-high i inc) while drop) 'each-pair let
+   ('tell let bits 16 eq (() tell each-pair) ((16 shl bits shr) tell each-pair) if) 'write-pairs let
+   {(layout 8 lt) (() write-pairs) (layout 8 eq) (('side let dup side sub) write-pairs)
+    (layout 9 eq) (('r let r plus r) write-pairs) (('side let side 2 div sub dup side plus swap) write-pairs)} if
+   {'next q 2 plus 'count size} 'audio tag)} if) if) 'flac-frame let
+
+-- ===== chunks =====
+-- [str flac int] [flac str]: whole frames until the chunk holds so many sample frames after those to skip, or the file ends
+'flac-read [str flac int] [flac str] effect
+('want let 'd let 'file let d 'skip at 'skip let want skip plus 4 mul 'limit let
+ pile (d 'ask at d 'next at
+   ('next let 'ask let len limit lt next 0 ge band 'more let ask next more) ('next let 'ask let
+     file next (254 band 248 eq) sync-from 's let
+     s 0 lt (file len nip 'cut tag) (
+       file d 'bits at s flac-header {
+         'good ('h let file s h d 'bits at d 'channels at flac-frame)
+         'bad ('b let {'next b 'count 0} 'audio tag)
+         'cut ('cut tag)} case) if
+     -- dr_flac's reader asks for 4096 sample frames at a time and stops when one ask gives none. A frame that it gives up
+     -- on ends an ask that holds some, and the next ask scans on from there: one retry, then the end
+     {'audio ('a let ask a 'count at plus 4096 mod a 'next at) 'cut ('b let ask 0 eq (0 -1) (0 b) if) 'full (drop ask -2)} case) while
+   rot) build 'pcm let 'next let 'ask let
+ skip 4 mul pcm len nip min 'gone let
+ d (drop next) 'next edit (drop ask) 'ask edit (pcm len nip gone sub 4 div plus) 'at edit (gone 4 div sub) 'skip edit
+ pcm gone drop-n) 'flac-read let
+
+'flac-decode [str] [{'ok {'rate int 'pcm str} 'no str} either] effect
+('file let file flac-open {'ok (file swap 1 40 shl flac-read 'pcm let 'd let d flac-end {'ok (drop {'rate d 'rate at 'pcm pcm} 'ok tag) 'no ('no tag)} case) 'no ('no tag)} case) 'flac-decode let
+'flac-next [str flac] [flac {'ok str 'no str} either] effect
+('d let 'file let d 'next at 0 lt (d d flac-end) (file d 8192 flac-read 'pcm let pcm len nip 0 eq (dup flac-end) (pcm ok) if) if) 'flac-next let
+
+-- ===== seeking =====
+-- NOTE: A seek bisects the file's bytes: it scans for a sync code and keeps the last header whose sample number is at most the
+-- target. So a damaged file seeks as if it were whole. Alternative: read the SEEKTABLE block. It misses files without one, and
+-- it leaves up to 10 s of frames to decode and drop.
+-- [str flac int] [int]: the sample number of the frame header at a byte, or -1 when no header there fits this stream: the
+-- channels and the rate of the file's header, a block within its largest, and a sample inside the file
+'sample-at [str flac int] [int] effect
+('s let 'd let 'file let
+ file d 'bits at s flac-header {
+  'good ('h let h 'layout at 'layout let
+   file s 2 plus flac-byte 15 band 'rate-code let
+   file s 4 plus flac-byte 'lead let ZEROS lead 255 bxor nth 'ones let
+   ones 0 eq (lead) (lead 1 7 ones sub shl dec band 1 (dup ones lt) ('i let 6 shl file s 4 plus i plus flac-byte 63 band bor i inc) while drop) if
+   d 'block at 'block let block 0 eq () (block mul) if 'n let
+   {({(layout 0 eq) (1) (layout 8 lt) (layout inc) (2)} if d 'channels at neq) (-1)
+    (h 'size at d 'most at gt) (-1)
+    (rate-code 0 eq rate-code 11 gt bor (0) ([0 88200 176400 192000 8000 16000 22050 24000 32000 44100 48000 96000] rate-code nth d 'rate at neq) if) (-1)
+    (d 'total at 0 neq n d 'total at ge band) (-1)
+    (n)} if)
+  '_ (-1)} case) 'sample-at let
+-- [str flac int int] [int int]: the first frame header from one byte up to another and its sample number, or -1 -1.
+-- It gives up after 4096 sync codes that are no header
+'header-from [str flac int int] [int int] effect
+('hi let 'from let 'd let 'file let d 'block at 0 eq (249) (248) if 'second let
+ from -1 0 ('tries let 'n let 'p let p n tries n 0 lt p hi lt band tries 4096 lt band) ('tries let drop 'p let
+   file p (second eq) sync-from 's let s 0 lt s hi ge bor (hi -1 tries) (s inc file d s sample-at tries inc) if) while 'tries let 'n let 'p let
+ n 0 lt p hi lt band ("flac: seek: " tries int-str cat " sync codes in a row from byte " cat from int-str cat " are no frame header; expected one within 4096 of them" cat fail) () if
+ n 0 lt (-1 -1) (p dec n) if) 'header-from let
+
+'flac-seek [str flac int] [flac] effect
+-- 2^60 is past the end of any file, and four times a larger number would wrap
+(1 60 shl min 'to let 'd let 'file let d 'total at 'total let
+ -- [flac next pos skip] [flac]
+ ('skip let 'pos let 'next let (drop next) 'next edit (drop 0) 'ask edit (drop pos) 'at edit (drop skip) 'skip edit) 'aim let
+ {(to 0 le) (d d 'first at 0 0 aim)
+  (total 0 neq to total ge band) (d -1 total 0 aim)
+  (file d d 'first at file len nip header-from 'n0 let 's0 let
+   s0 0 lt (d -1 to 0 aim) (
+   -- the header at s holds a sample at most to, and each header from hi on lies past it
+   s0 n0 file len nip 0 ('c let 'hi let 'n let 's let s n hi c s inc hi lt c 64 lt band) ('c let 'hi let 'n let 's let
+     s hi plus 2 div 'mid let file d mid hi header-from 'n2 let 's2 let
+     s2 0 lt (s n mid) (n2 to gt (s n s2) (s2 n2 hi) if) if c inc) while 'c let 'hi let 'n let 's let
+   s inc hi lt ("flac: seek: " c int-str cat " halvings did not find the frame of sample " cat to int-str cat "; expected at most 64" cat fail) () if
+   to n sub 0 max 'skip let d s n skip plus skip aim) if)} if) 'flac-seek let

@@ -23,7 +23,7 @@
   3. Batteries to choose from as apps need them: sized ints and floats,
      slices, `dice`, sets, SIMD, GPU, go-like threads with input queues, a
      charm-like UI framework with a WYSIWYG editor, a graphics stack
-     language, a query language. Each: expect.slap, then TYPES, then readme.
+     language, a query language. Each: the readme row, a test, then slap.c.
   4. When SIMD, GPU or threads land, revisit zoom.slap: `escape` dominates
      deep keyframes, and every pass is data-parallel. Time the ticks
      first, then cut the tricks that no longer pay.
@@ -60,7 +60,7 @@
      organ loft), distance as reverb send plus a low-pass, and whether
      headphones want HRTF.
   7. Add a compressor, done correctly: each render now scales to a -1 dBFS
-     peak (`MIDI_PEAK_DB`), so a piano work with one sharp hit sounds
+     peak (`PEAK_DB`), so a piano work with one sharp hit sounds
      quieter than an organ at the same peak. Weigh a loudness target (EBU
      R128) with a look-ahead limiter against a compressor inside a work.
   8. Add humanization: a score typed in note by note (Mutopia, OpenScore)
@@ -102,20 +102,17 @@
   5. Then duskos and decker.
 
 - [ ] You write a slap program with no `must`, and the word is gone.
-  1. Most `must`s follow `get`, and mp3.slap and flac.slap hold more than
-     half of them. Read their fixed windows (`sl-a`, `im-g`, `sr-cp`) as
-     records or with `fold`, and count what is left.
-  2. Turn reads that visit a list in order into `each`, `fold` or `zip`.
-  3. Turn input checks into `then` chains that end in `msg no`, and give
+  1. `nth` and `put` stop the program as `must` does, so count all three:
+     `grep -ohE "[^ (]+ (must|nth|put)" -r examples | sort | uniq -c`.
+     lua.slap and mp3.slap hold most of them.
+  2. Turn reads that visit a list in order into `each`, `map` or `range`.
+  3. A read at a place that `band` or `mod` has just bounded, in slots of
+     that size, can't miss. Weigh an index type for it (`x 16 slots at`)
+     against leaving those.
+  4. Turn input checks into `then` chains that end in `'no tag`, and give
      each app one place that prints the message.
-  4. A miss that is a bug still has to stop the program: `case` with `fail`
-     names what broke. Never a made-up `default`.
-
-- [ ] You read one copy of the decoder combinators.
-  1. json, cbor and xml each define the same map, one-of, succeed and fail
-     (`jd-`, `cd-`, `xd-`); json and xml share and-then. Put one copy in
-     examples/lib/dec.slap and rename the sites. Cost: one more file to
-     prepend.
+  5. A miss that is a bug still has to stop the program: `case` with `fail`
+     names what broke. Never a made-up default.
 
 ## Blocked on you
 

@@ -1,89 +1,33 @@
--- plasma.slap: render a plasma field and write it as a real 24-bit TGA. No SDL.
---
---   cat examples/lib/strings.slap examples/lib/parse.slap examples/lib/tga.slap examples/plasma.slap | ./slap [OUT.tga] [SIZE]
---
--- Defaults: plasma.tga at 64x64. Open the result in any image viewer.
---
--- Two things about the format that tga.slap does not enforce and a writer has
--- to get right: channels are stored B, G, R (not R, G, B), and with descriptor
--- byte 17 set to 0 the origin is bottom-left, so the first row written is the
--- bottom row of the picture. Get either wrong and the file is still a valid
--- TGA -- just colour-swapped or upside down.
+-- plasma.slap: renders a plasma and writes it as a 24-bit TGA.
+--   cat examples/lib/strings.slap examples/lib/formats.slap examples/plasma.slap | ./slap [OUT.tga] [SIZE]      as in: plasma.tga 64
+-- A TGA holds blue, green and red in that order, and its first row is the bottom one.
+args 0 get nip {'ok () 'no (drop "plasma.tga")} case 'OUT let
+args 1 get nip {'ok ('text let text to-int {'ok () 'no (drop "plasma: expected a whole number as the size, got " text cat fail)} case) 'no (drop 64)} case 'N let
+N 1 lt ("plasma: size must be at least 1" fail) () if
 
-args 0 get nip "plasma.tga" default 'OUT let
-args 1 get nip {'ok ('sa let sa ok parse-int {
-   'ok (len nip 0 eq () ("plasma: expected a whole number as the size, got " sa cat fail) if)
-   'no (drop drop "plasma: expected a whole number as the size, got " sa cat fail)} case) 'no (drop 64)} case 'N let
+3.141592653589793 'PI let  6.283185307179586 'TAU let
+-- Bhaskara I's sine, from about the year 650: sin t ~ 16 t (pi - t) / (5 pi^2 - 4 t (pi - t)) for t from 0 to pi. It is
+-- off by 0.0016 at most, less than one step of a colour's 256
+'fsin [float] [float] effect
+('t let t t TAU fdiv ffloor TAU fmul fsub 'turn let PI turn flt 'low let
+ low (turn PI fsub) (turn) if 'u let u PI u fsub fmul 'q let
+ 16.0 q fmul 5.0 PI PI fmul fmul 4.0 q fmul fsub fdiv low (0.0 swap fsub) () if) 'fsin let
+-- [float] [byte]: from 0.0 to 1.0, and what lies outside goes to the nearer end
+('v let {(v 1.0 flt not) (255) (0.0 v flt) (v 255.0 fmul fround ftoi) (0)} if itob) 'chan let
 
-N 1 lt (
-  "plasma: size must be at least 1" fail) () if
-
--- ===== float helpers =====
-
--- fsin: Bhaskara I's sine approximation, c. 1150. Maximum error about 0.0016
--- over a full turn, which is under one step of a 256-level channel.
---   sin t ~ 16 t (pi - t) / (5 pi^2 - 4 t (pi - t))    for 0 <= t <= pi
--- Reduce to [0, tau) with ffloor, then mirror the upper half and negate.
--- There is no sin primitive; this is the whole reason the float family exists
--- on this page.
-('t0 let
- t0 tau fdiv ffloor tau fmul t0 swap fsub 'tr let
- tr pi fgt (tr pi fsub) (tr) if 'tm let
- tm pi tm fsub fmul 'q let
- 16.0 q fmul 5.0 pi pi fmul fmul 4.0 q fmul fsub fdiv 'sv let
- tr pi fgt (sv fneg) (sv) if) 'fsin let
-
--- 0.0..1.0 float to a 0..255 byte, saturating rather than wrapping
-('cv let cv 1.0 flt (cv) (1.0) if dup 0.0 fgt () (drop 0.0) if 255.0 fmul fround ftoi) 'chan let
-
--- ===== the field =====
-
--- Plane waves in x, y and x+y, a radial ripple, and a logarithmic spiral
--- (angle plus log radius is what makes the arms curl rather than radiate).
--- Sums to roughly -5..5.
-('ny let 'nx let
- 6.0 nx fmul fsin
- 6.0 ny fmul fsin fplus
- 5.0 nx ny fplus fmul fsin fplus
- nx nx fmul ny ny fmul fplus fsqrt 'rr let
- 8.0 rr fmul fsin fplus
- ny nx fatan2 3.0 fmul  rr 1.0 fplus flog 6.0 fmul  fplus fsin fplus) 'field let
-
--- exp(-r^2): a soft vignette, so the frame is dark and the eye lands centre
-('vr let vr vr fmul fneg fexp) 'vignette let
-
--- ===== render =====
+-- [float float] [float]: waves in x, in y and in both, a ripple, and a spiral, whose arms curl since it adds the log of the
+-- radius to the angle. The sum lies between about -5 and 5
+('ny let 'nx let nx nx fmul ny ny fmul fplus fsqrt 'r let
+ 6.0 nx fmul fsin  6.0 ny fmul fsin fplus  5.0 nx ny fplus fmul fsin fplus  8.0 r fmul fsin fplus
+ ny nx fatan2 3.0 fmul r 1.0 fplus flog 6.0 fmul fplus fsin fplus) 'field let
 
 N itof 2.0 fdiv 'HALF let
-
--- y counts from the bottom, which is the order a descriptor-0 TGA stores rows,
--- so no flip is needed anywhere.
-0 N range [] ('py let
-  py itof HALF fsub HALF fdiv 'ny let
-  0 N range ('px let
-    px itof HALF fsub HALF fdiv 'nx let
-    nx nx fmul ny ny fmul fplus fsqrt vignette 'vg let
-    nx ny field 5.0 fdiv 'v let
-    []
-      0.5 0.5 pi v fmul tau 2.0 fmul 3.0 fdiv fplus fsin fmul fplus vg fmul chan push   -- B
-      0.5 0.5 pi v fmul tau 3.0 fdiv fplus fsin fmul fplus vg fmul chan push           -- G
-      0.5 0.5 pi v fmul fsin fmul fplus vg fmul chan push                            -- R
-  ) each flatten
-  cat) fold
-'PIXELS let
-
-PIXELS len nip N N mul 3 mul eq assert
-
-OUT N N 24 PIXELS tga-header write must drop
-
--- ===== self-test: read back what we just wrote =====
-
-OUT read must tga-decode must 'IMG let
-IMG 'width  at N eq assert
-IMG 'height at N eq assert
-IMG 'depth  at 24 eq assert
-IMG 'pixels at len nip N N mul 3 mul eq assert
--- a plasma that came out one flat colour means the field collapsed
-IMG 'pixels at dedup len nip 1 gt assert
-
+(itof HALF fsub HALF fdiv) 'unit let                                                            -- a pixel's place, from -1.0 to 1.0
+pile (0 N range (unit 'y let 0 N range (unit 'x let
+  0.0 x x fmul y y fmul fplus fsqrt dup fmul fsub fexp 'light let                                -- dark at the edges
+  x y field 5.0 fdiv PI fmul 'v let
+  [TAU 2.0 fmul 3.0 fdiv TAU 3.0 fdiv 0.0] ('phase let 0.5 0.5 v phase fplus fsin fmul fplus light fmul chan push) each) each) each) build 'PIXELS let
+{'width N 'height N 'depth 24 'pixels PIXELS} 'IMAGE let
+OUT IMAGE tga-encode write {'ok (drop) 'no ("plasma: cannot write " swap cat fail)} case
+OUT read must tga-decode must IMAGE eq assert
 "plasma: wrote " OUT cat " (" cat N int-str cat "x" cat N int-str cat ", 24-bit TGA)" cat say

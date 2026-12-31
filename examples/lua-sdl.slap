@@ -1,47 +1,29 @@
--- lua-sdl.slap: the SDL shell for lua.slap's pico8 carts.  It runs a frame per
--- tick, or per two ticks for a cart without _update60 (30 fps), feeds the arrow keys and z/x to btn, and draws the screen scaled to the
--- largest whole-number fit in the window.
---
---   cat examples/lib/strings.slap examples/lua.slap examples/lua-sdl.slap | ./slap-sdl cart.p8
+-- lua-sdl.slap: a window for the pico8 carts of lua.slap. The arrows, z and x are the buttons. A cart runs a frame each tick, or each
+-- second one when it has no _update60, since pico8 then runs at 30 frames a second.
+--   cat examples/lib/lua.slap examples/lua-sdl.slap | ./slap-sdl cart.p8
+IS-CART FRAMES 0 eq band () ("lua-sdl: give a .p8 cart and no frame count" fail) if
 
-IS-CART FRAMES 0 eq and () ("lua-sdl: give a .p8 cart and no frame count" fail) if
+-- pico8's colours as the canvas's 4 greys, by rank of luminance: the darkest quarter of the first 16 is 0 and the lightest 3. They are
+-- pico8's RGB values, 0x1d2b53 and so on. The last 16 are the secret colours 128 to 143, which only the screen palette reaches
+[0 1977171 8267091 34641 11227702 6248271 12764103 16773608 16711757 16753408 16772135 58422 2731519 8615580 16742312 16764074
+ 2693140 1121589 4333878 1200985 7614249 4797243 10651769 15986557 12456528 16739364 11069230 46403 416437 7685733 16739929 16752001] list
+ ('c let c 16 shr 299 mul c 8 shr 255 band 587 mul plus c 255 band 114 mul plus) map 'LUMAS let
+LUMAS ('luma let 0 LUMAS 16 take-n (luma lt plus) each 4 mul 16 div 3 min) map 'GREYS let
 
--- pico8's 16 colours map to the canvas's 4 greys by rank of luminance, as
--- uxn.slap maps its palette: the darkest quarter is 0, the lightest 3.
--- The RGB values are pico8's, 0x1d2b53 and so on, written in decimal. The last 16 are the
--- secret colours 128-143, which only the screen palette reaches; each ranks among the first 16.
-[0 1977171 8267091 34641 11227702 6248271 12764103 16773608
- 16711757 16753408 16772135 58422 2731519 8615580 16742312 16764074
- 2693140 1121589 4333878 1200985 7614249 4797243 10651769 15986557
- 12456528 16739364 11069230 46403 416437 7685733 16739929 16752001]
-('c let c 16 shr 299 mul c 8 shr 255 band 587 mul plus c 255 band 114 mul plus) each 'LUM let
-LUM ('l let LUM 16 take-n (l lt) filter len nip 4 mul 16 div 3 min) each 'SHADE let
--- lua-shades: the shade of each of the 16 screen colours, through the screen palette.
-(((dup SPAL-B drop-n 16 take-n) dip) dip rot ('c let c 15 band c 128 band 0 eq (0) (16) if plus SHADE swap get must nip) each) 'lua-shades let
+-- left right up down, z = O, x = X: the bits of the buttons, from the lowest
+[1073741904 1073741903 1073741906 1073741905 122 120] list 'KEYS let
+-- [shell key bool] [shell]
+('down let 'key let (0 KEYS ('k let 'i let k key eq ((1 i shl -1 bxor band down i shl bor) 'buttons edit) () if i inc) each drop) 'm edit) 'press let
 
--- The view on top of the stack: the last frame's screen, its shades and the canvas size.
-lua-screen 'scr0 let lua-shades 'sh0 let {'screen scr0 'shades sh0 'w 640 'h 480}
-
-('h let 'w let w 'w into h 'h into) 'resize on
-
--- SDL keysym -> pico8 button bit: left right up down, z = O, x = X
-[1073741904 1073741903 1073741906 1073741905 122 120] 'KEY-SDL let
-('down let 'k let KEY-SDL k index-of {
-   'ok ('i let (BTN-I mget 'b let 1 i shl 'bit let BTN-I down (b bit bor) (b bit -1 bxor band) if mset) dip)
-   'no (drop)} case) 'key! let
-(1 key!) 'keydown on
-(0 key!) 'keyup on
-
-('tf let 'v let "_update60" _gkey hget 0 eq tf 2 mod 1 eq and () (lua-frame) if lua-screen 'scr let lua-shades 'sh let {'screen scr 'shades sh 'w v 'w at 'h v 'h at}) 'tick on
-
--- Each row draws as runs of one shade, scaled by the largest whole factor that fits.
-('v let v 'w at v 'h at min 128 div 1 max 's let
- v 'w at 128 s mul sub 2 div 'ox let v 'h at 128 s mul sub 2 div 'oy let
- v 'shades at 'sh let
+-- [shell] [shell]: each run of one grey in a row is a rectangle, scaled by the largest whole number that fits the window
+('w of 'w let 'h of 'h let w h min SCR-W div 1 max 's let w SCR-W s mul sub 2 quot 'left let h SCR-H s mul sub 2 quot 'top let
+ ((0 SCR-N copy-out swap) 'px edit (SCREEN-PAL dup 16 plus copy-out swap) 'mem edit) 'm edit swap 'pal let swap 'px let
+ pal (btoi 'c let GREYS c 15 band c 128 band 0 eq (0) (16) if plus nth) map 'greys let
  0 clear
- v 'screen at
- 0 (dup 128 lt) ('y let
-   0 (dup 128 lt) ('x0 let y 128 mul x0 plus get must 'p0 let sh p0 get must nip 'c let
-     x0 ('x let x 128 lt (y 128 mul x plus get must 'p let sh p get must nip c eq) (0) if 'same let x same) (1 plus) while 'x1 let
-     ox x0 s mul plus oy y s mul plus x1 x0 sub s mul s c fill-rect x1) while drop
-   y 1 plus) while drop drop) show
+ 0 SCR-H range ('y let px y SCR-W mul drop-n SCR-W take-n (btoi greys swap nth) map 'cells let
+  0 (dup SCR-W lt) ('x let cells x nth 'grey let x inc (dup SCR-W lt (dup cells swap nth grey eq) (0) if) (inc) while 'end let
+   left x s mul plus top y s mul plus end x sub s mul s grey fill-rect end) while drop) each) 'draw let
+
+({'resize ('size let (drop size 'w at) 'w edit (drop size 'h at) 'h edit) 'keydown (1 press) 'keyup (0 press)
+  'tick (1 band 'odd let ('dt of 2 eq odd band () (frame) if) 'm edit draw) '_ ()} case) 'react let
+{'m boot 'w 0 'h 0} ((react) events) build drop

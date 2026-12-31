@@ -1,92 +1,37 @@
--- Scared dots — flee from mouse, slowly sneak back home
--- Run with: ./slap-sdl < examples/dots.slap
+-- dots.slap: scared dots. They flee from the mouse, and sneak back home when it is gone.
+--   ./slap-sdl < examples/dots.slap
+7 'COLS let 5 'ROWS let
 
-7 'COLS let  5 'ROWS let
+-- The state holds the dots, each with its home, place and speed, and the mouse, -1 -1 until it moves
+-- [state] [state]: the 35 homes spread over the window, each in the middle of its part, with a dot at rest on it
+('w of 'w let 'h of 'h let
+ (('d let d 'i at 'i let i COLS mod 2 mul inc w mul COLS 2 mul div 'x let i COLS div 2 mul inc h mul ROWS 2 mul div 'y let
+  {'i i 'hx x 'hy y 'x x 'y y 'vx 0 'vy 0}) update) 'dots edit) 'spread let
 
--- on resize: keep the canvas size, spread the 7x5 homes across it, and put
--- every dot at rest on its home. Home (c, r) sits at the center of cell (c, r).
--- The mouse position and the frame count carry over.
-(
-  'rh let 'rw let
-  dup 'mx at 'fmx let  dup 'my at 'fmy let  'frame at 'ffr let
-  {'mx fmx 'my fmy 'frame ffr 'w rw 'h rh
-   'dots 0 COLS ROWS mul range ('i let
-     i COLS mod 2 mul 1 plus rw mul COLS 2 mul div 'hx let
-     i COLS div 2 mul 1 plus rh mul ROWS 2 mul div 'hy let
-     {'i i 'hx hx 'hy hy 'x hx 'y hy 'vx 0 'vy 0}) each}
-) 'fit let
+('c let 'size let 'y let 'x let size 2 div 'r let x r sub y r sub r 2 mul inc dup c fill-rect) 'square let   -- [x y size colour] []
 
--- State: record with the dots, the mouse, the frame count and the canvas size
-{'mx -1 'my -1 'frame 0} 640 480 fit
+-- [state] [state]
+('t of 't let 'w of 'w let 'h of 'h let 'mx of 'mx let 'my of 'my let
+ -- [dot] [dot]
+ ('d let d 'x at 'x let d 'y at 'y let d 'hx at 'hx let d 'hy at 'hy let x mx sub 'dx let y my sub 'dy let
+  mx -1 neq dx dx mul dy dy mul plus 10000 lt band 'scared let
+  -- the speed, with a push away from the mouse and a quarter less each time
+  d 'vx at scared (dx sign 6 mul plus) () if 3 mul 4 quot 'vx let
+  d 'vy at scared (dy sign 6 mul plus) () if 3 mul 4 quot 'vy let
+  x vx plus 0 w dec 0 max clamp 'x1 let y vy plus 0 h dec 0 max clamp 'y1 let
+  -- one that nearly stopped takes a step home on every third tick, each at its own
+  vx abs vy abs plus 2 lt t d 'i at 7 mul plus 3 mod 0 eq band 'sneaks let
+  d (drop x1 sneaks (hx x1 sub sign plus) () if) 'x edit (drop y1 sneaks (hy y1 sub sign plus) () if) 'y edit (drop vx) 'vx edit (drop vy) 'vy edit) 'move let
+ ('d let d 'x at 'x let d 'y at 'y let x mx sub 'dx let y my sub 'dy let
+  {(mx -1 neq dx dx mul dy dy mul plus 6400 lt band) (x y 3 1 square)
+   (x d 'hx at sub abs y d 'hy at sub abs plus 5 gt) (x y 5 2 square)
+   (x y t d 'i at 3 mul plus 10 div 3 mod dec plus 7 3 square)} if) 'draw-dot let
+ 0 clear ((move dup draw-dot) update) 'dots edit) 'frame let
 
-(fit) 'resize on
+({
+ 'resize ('size let (drop size 'w at) 'w edit (drop size 'h at) 'h edit spread)
+ 'mousemove ('p let (drop p 'x at) 'mx edit (drop p 'y at) 'my edit)
+ 'tick (drop (inc) 't edit frame)
+ '_ ()} case) 'react let
 
-(
-  'mmy let 'mmx let
-  (drop mmx) 'mx edit (drop mmy) 'my edit
-) 'mousemove on
-
-(
-  drop
-  (1 plus) 'frame edit
-  dup 'frame at 'frame let  dup 'mx at 'mxv let  dup 'my at 'myv let
-  dup 'w at 1 sub 0 max 'wm let  dup 'h at 1 sub 0 max 'hm let
-
-  (('d let
-    d 'x at 'x let  d 'y at 'y let  d 'vx at 'vx let  d 'vy at 'vy let
-    d 'hx at 'hx let  d 'hy at 'hy let
-    x mxv sub 'dx let  y myv sub 'dy let
-    dx dx mul dy dy mul plus 'dist2 let
-
-    -- Flee from mouse
-    dist2 10000 lt mxv -1 neq and (
-      vx dx sign 6 mul plus
-      vy dy sign 6 mul plus
-    ) (vx vy) if
-    'vy2 let 'vx2 let
-
-    -- Damping
-    vx2 3 mul 4 div 'vx3 let
-    vy2 3 mul 4 div 'vy3 let
-
-    -- Apply velocity
-    x vx3 plus 0 max wm min 'x2 let
-    y vy3 plus 0 max hm min 'y2 let
-
-    -- When nearly stopped, sneak back home directly
-    vx3 abs vy3 abs plus 2 lt (
-      hx x2 sub 'hdx let
-      hy y2 sub 'hdy let
-      hdx abs hdy abs plus 1 lt (hx hy) (
-        frame d 'i at 7 mul plus 3 mod 0 eq (
-          x2 hdx sign plus
-          y2 hdy sign plus
-        ) (x2 y2) if
-      ) if
-    ) (x2 y2) if
-    'yf let 'xf let
-
-    d xf 'x into yf 'y into vx3 'vx into vy3 'vy into) each) 'dots edit
-) 'tick on
-
-(
-  'c let 'sz let 'cy let 'cx let
-  sz 2 div 'r let
-  cx r sub cy r sub r 2 mul 1 plus dup c fill-rect
-) 'draw-sq let
-
-(
-  drop
-  dup 'frame at 'frame let  dup 'mx at 'mxv let  dup 'my at 'myv let
-  0 clear
-  dup 'dots at ('d let
-    d 'x at 'x let  d 'y at 'y let
-    x mxv sub 'dx let  y myv sub 'dy let
-    dx dx mul dy dy mul plus 'dist2 let
-    x d 'hx at sub abs y d 'hy at sub abs plus 'hd let
-    {(dist2 6400 lt mxv -1 neq and) (x y 3 1 draw-sq)
-     (hd 5 gt) (x y 5 2 draw-sq)
-     (frame d 'i at 3 mul plus 10 div 3 mod 1 sub 'bob let
-      x y bob plus 7 3 draw-sq)} if
-    0) each drop
-) show
+{'w 0 'h 0 'mx -1 'my -1 't 0 'dots pile 0 (dup COLS ROWS mul lt) ('i let {'i i 'hx 0 'hy 0 'x 0 'y 0 'vx 0 'vy 0} push i inc) while drop} ((react) events) build drop

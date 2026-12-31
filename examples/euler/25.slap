@@ -2,22 +2,5 @@
 -- Index of first Fibonacci number with 1000+ digits
 -- Answer: 4782
 
--- A number is a list of base-10^9 limbs, lowest first. 10^999 is (10^9)^111, so it is the first with 112 limbs.
-('b let 'a let
-  [] 0 0
-  (dup b len nip lt)
-  (
-    'i let 'carry let
-    b i get must nip a i get nip 0 default plus carry plus 'v let
-    v 1000000000 mod push  v 1000000000 div  i 1 plus
-  ) while
-  drop dup 0 gt (push) (drop) if
-) 'add let
-
-[1] [1] 2
-(over len nip 112 lt)
-(
-  'n let 'fb let 'fa let
-  fb fa fb add n 1 plus
-) while
-print drop drop
+-- the nth Fibonacci number is phi^n / sqrt 5, rounded, so it has 1000 digits from n = (999 log 10 + log (sqrt 5)) / log phi on
+999.0 10.0 flog fmul 5.0 fsqrt flog fplus 5.0 fsqrt 1.0 fplus 2.0 fdiv flog fdiv ftoi inc print

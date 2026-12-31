@@ -1,6 +1,0 @@
--- Project Euler #2: Even Fibonacci Numbers
--- Sum of even Fibonacci numbers not exceeding 4,000,000.
--- Answer: 4613732
-
--- total a b, with a and b neighbours in the sequence
-0 1 2 (dup 4000000 le) ('b let 'a let b 2 mod 0 eq (b plus) () if b a b plus) while drop drop print

@@ -2,34 +2,7 @@
 -- Find a*b*c where a+b+c=1000 and a^2+b^2=c^2.
 -- Answer: 31875000
 
-(
-  -- a b -> a b bool
-  over over
-  over over plus 1000 swap sub
-  dup sqr (swap sqr (swap sqr) dip plus) dip eq
-  nip
-) 'pyth? let
-
--- stack: a
-1
-(dup 998 lt)
-(
-  dup 1 plus
-  -- stack: a b
-  (over over plus 1000 swap sub 0 gt)
-  (
-    pyth?
-    (
-      -- stack: a b
-      over over over over plus 1000 swap sub
-      -- stack: a b a b c
-      (mul) dip mul print
-    ) () if
-    1 plus
-  )
-  while
-  drop
-  1 plus
-)
-while
-drop
+-- a^2 + b^2 = c^2 and c = 1000 - a - b give b = 1000 - 500000 / (1000 - a), so 1000 - a must divide 500000
+1 (dup 1000 swap sub 500000 swap mod) (inc) while 'a let
+1000 500000 1000 a sub div sub 'b let
+a b mul 1000 a sub b sub mul print

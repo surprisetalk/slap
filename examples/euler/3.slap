@@ -2,14 +2,5 @@
 -- Largest prime factor of 600851475143.
 -- Answer: 6857
 
-{'n 600851475143 'i 2}
-(dup 'i at dup mul over 'n at le)
-(
-  dup 'n at 'n let  dup 'i at 'i let
-  n i mod 0 eq
-    ((i div) 'n edit)
-    ((1 plus) 'i edit)
-  if
-)
-while
-'n at print
+-- n d: each factor d is divided out of n, so what is left at the end is the largest
+600851475143 2 (over over dup mul ge) ('d let 'n let n d mod 0 eq (n d div d) (n d inc) if) while drop print

@@ -1,8 +1,7 @@
 """Shared helpers for the tests/run_*.py integration test runners."""
 
-import resource, socket, struct, subprocess, sys, time
+import os, resource, socket, struct, subprocess, sys, time
 
-# run_kv.py sets it to test the prototype
 BIN = "./slap"
 
 
@@ -189,3 +188,63 @@ def big_feed(n_items):
         "<title>Big</title><link>http://e.com</link><description>d</description>\n"
         f"{items}</channel></rss>\n"
     )
+
+
+# Each test file's pcm from the slap decoders, as its length and SHA-256. They were recorded when
+# the C decoders they replaced still ran beside them: flac and wav equal to dr_flac's and dr_wav's
+# pcm byte for byte, mp3 within 1 of minimp3's in every sample. tests/audio/chord holds 5 s of a
+# chord, out of the audio app's sight; the pre-push decodes it, the suite the short files.
+PCM = {
+    "tests/audio/tone.flac": (
+        17640,
+        "42ffdc88e7887b17c7b135d3c547d7572edc054670ea634e7c7966917e65d7a5",
+    ),
+    "tests/audio/mono48.flac": (
+        9600,
+        "e2b99e54667f5ceb5d47ae7e7544b3b35058a2e8e83b4466ec38107020a0ef82",
+    ),
+    "tests/audio/chord/5s.flac": (
+        882000,
+        "be528153d41fcfc5acd28a3759f15f1822be4f5803f61573cc420f8b5960c5a0",
+    ),
+    "tests/audio/tone.mp3": (
+        23040,
+        "735b23b3007cab2d2c059259bb968247752bcc06198755b1bb130884893aa68e",
+    ),
+    "tests/audio/chord/5s.mp3": (
+        882000,
+        "8746e71268b0bf7fe300c73100cb5f487973a3967e3c79217bb9ce06f0ad192d",
+    ),
+    # streams written bit by bit, for what LAME never makes: mixed blocks at each rate, MPEG-2 intensity stereo with
+    # its marks for no position, and a reservoir of 511 bytes. The hashes are examples/lib/mp3.slap's own, not a C decoder's
+    "tests/audio/rare/1.mp3": (
+        4608,
+        "13862629948387a0edefc1310dfb85844082790ca6b566ec940d242ce1367564",
+    ),
+    "tests/audio/rare/2.mp3": (
+        9216,
+        "ba6015c9717defd6f6c2eef8ac6a674dd1f7e7dab5ec4ce93b1200a24640767f",
+    ),
+    "tests/audio/rare/3.mp3": (
+        18432,
+        "78b33037ba77d807d3e3a3fc84ed1c2f58e2f62ab6c749e655be28b3421c989e",
+    ),
+    "tests/audio/rare/4.mp3": (
+        16128,
+        "331fec6deab47a37a33b9c84879413604dbeede1d06d3dc8232f3477108e0579",
+    ),
+    "tests/audio/tone.wav": (
+        17640,
+        "42ffdc88e7887b17c7b135d3c547d7572edc054670ea634e7c7966917e65d7a5",
+    ),
+}
+
+
+def home(name):
+    """The file of a library, a program or a test program, by its bare name."""
+    return next(p for d in ("examples/lib", "examples", "tests") if os.path.exists(p := f"{d}/{name}.slap"))
+
+
+def source(names):
+    """A program: its files in order, by their bare names."""
+    return cat(*(home(n) for n in names.split()))

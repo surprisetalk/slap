@@ -1,55 +1,13 @@
--- String helpers. Cat alongside your program:
---   cat examples/lib/strings.slap myprog.slap | slap
-
-([] 13 push 10 push) 'crlf let
-
--- lower: (str -- str).  ASCII A-Z to a-z; other bytes stay.
-((dup 65 ge over 90 le and (32 plus) () if) each) 'lower let
-
-('n let n 0 gt (n 10 mod 48 plus push n 10 div int-str-digits) () if) 'int-str-digits let
-
--- A negative number splits off its last digit before it negates, since -9223372036854775808 has no positive twin. div truncates.
-('n let n 0 lt (n 10 div 'q let [] 45 push q 0 eq () (q neg int-str cat) if q 10 mul n sub 48 plus push) (n 0 eq ([] 48 push) ([] n int-str-digits reverse) if) if) 'int-str let
-
-('sep let 'parts let parts len nip 0 eq ([]) (parts 1 drop-n parts first (sep swap cat cat) fold) if) 'str-join let
-
--- Dies unless the program got exactly n arguments, naming them as usage does.
+-- strings.slap: what programs that read a file share.
+-- [int str] []: stops a program that did not get so many arguments
 ('usage let 'n let args len nip n eq () ("expected " n int-str cat " argument(s): " cat usage cat fail) if) 'arg-count let
--- The bytes of the file named by argument i. Dies naming what is missing.
-('i let args i get nip {'ok ('p let p read {'ok () 'no ('e let "cannot read " e cat fail)} case) 'no (drop "expected a file name as argument " i int-str cat ", got " cat args len nip int-str cat " argument(s)" cat fail)} case) 'arg-bytes let
-('s let "/dev/stdout" s write must drop) 'stdout-write let
--- ends-with: (str suffix -- int).  1 when the string ends with the suffix.
-('sfx let 'eh let eh len nip sfx len nip lt (0) (eh eh len nip sfx len nip sub drop-n sfx eq) if) 'ends-with let
--- say: (str --).  Writes the string and a newline to stdout.
-("\n" cat stdout-write) 'say let
--- log-line: (name msg --).  Writes "name: msg" and a newline to stderr.
-('lm let 'ln let "/dev/stderr" ln ": " cat lm cat [] 10 push cat write must drop) 'log-line let
--- accept-loop: (..s server name (..s client -- ..s continue) -- ..s server).
--- Hands each client to the handler while it leaves anything but 0. tcp-accept
--- skips a client that resets before it is accepted, so a failure here is a fault
--- of the host, such as no free file descriptors: the loop logs it and goes on.
--- On Linux that fault repeats at once without end, so 100 in a row stop the
--- program.
-('ah let 'an let
- 0 ('fails let tcp-accept {
-     'ok (swap (ah apply) dip swap 0 swap)
-     'no ('ae let fails 1 plus 'nf let
-          nf 100 lt (an "accept failed: " ae cat log-line)
-                    (an ": accept failed 100 times in a row; the last: " cat ae cat fail) if
-          nf 1)} case) () while
- drop) 'accept-loop let
--- recv-until: (sock name cap (buf -- done) -- sock bytes).  Reads until done, a
--- hang-up or cap bytes. A recv error ends it like a hang-up, and the log says why.
-('dn let 'cp let 'nm let
- [] (swap 4096 tcp-recv {'ok () 'no ('rr let nm "recv failed: " rr cat log-line [])} case 'ch let
-  swap ch cat
-  dup dn apply not
-  ch len nip 0 gt and
-  over len nip cp lt and) () while) 'recv-until let
--- is-missing: (msg path -- int).  1 when read, write or ls failed with msg
--- because path names no file: no such file, a file where a directory should
--- be, or a name too long to exist.
-('mp let 'mm let
- mm mp ": No such file or directory" cat eq
- mm mp ": Not a directory" cat eq or
- mm mp ": File name too long" cat eq or) 'is-missing let
+-- [int] [str]: the bytes of the file that an argument names
+('i let args i get nip {'ok (read {'ok () 'no ("cannot read " swap cat fail)} case)
+  'no (drop "expected a file name as argument " i int-str cat ", got " cat args len nip int-str cat " argument(s)" cat fail)} case) 'arg-bytes let
+-- [str] [str list]: a final newline ends the last line; it does not start another
+("\n" split 'all let all all len nip dec nth len nip 0 eq (all all len nip dec take-n) (all) if) 'lines let
+-- [str list] []: each on a line of its own, in one write
+('all let pile (all ((push) each 10 itob push) each) build out) 'say-all let
+-- [str] [{'ok int 'no {}}]: a whole number of up to 18 digits, with a minus or without
+('text let text "-" starts-with 'minus let text minus drop-n 'digits let digits len nip 'n let
+ 0 digits (btoi 'c let c 48 lt c 57 gt bor bor) each n 0 eq n 18 gt bor bor (none) (0 digits (btoi 48 sub swap 10 mul plus) each minus (neg) () if ok) if) 'to-int let

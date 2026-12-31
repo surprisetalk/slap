@@ -2,32 +2,7 @@
 -- How many Sundays fell on the first of the month from 1 Jan 1901 to 31 Dec 2000?
 -- Answer: 171
 
-(
-  'y let
-  y 400 mod 0 eq (1) (
-    y 100 mod 0 eq (0) (
-      y 4 mod 0 eq
-    ) if
-  ) if
-) 'is-leap let
-
-[31 28 31 30 31 30 31 31 30 31 30 31] 'mdays let
-
-(
-  'mo let 'yr let
-  mdays mo get must nip
-  mo 1 eq yr is-leap and (1 plus) () if
-) 'days-in-month let
-
-(
-  dup 'y at 1901 ge over 'dow at 0 eq and ((inc) 'cnt edit) () if
-  dup 'y at over 'm at days-in-month over 'dow at plus 7 mod 'dow into
-  dup 'm at 11 eq
-    ((inc) 'y edit (drop 0) 'm edit)
-    ((inc) 'm edit)
-  if
-) 'step-month let
-
-{'cnt 0 'dow 1 'y 1900 'm 0}
-1212 (step-month) repeat
-'cnt at print
+-- count weekday: the weekday of the first of the month, 0 for a Sunday. 1 Jan 1901 was a Tuesday.
+-- 2000 was a leap year, so every fourth year here is one
+0 2 1901 2001 range ('year let
+  [31 year 4 mod 0 eq (29) (28) if 31 30 31 30 31 31 30 31 30 31] ('days let 'day let day 0 eq (inc) () if day days plus 7 mod) each) each drop print

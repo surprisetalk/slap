@@ -2,35 +2,9 @@
 -- Sum of 0-9 pandigital numbers with sub-string divisibility property
 -- Answer: 16695334890
 
--- Digits are prepended to a multiple of 17, so each step tests the new leading three digits.
-[13 11 7 5 3 2 1] 'divs let
-
--- search: num place used k -> sum of the pandigitals that end in num. used is a bit per digit.
-(
-  'k let 'used let 'place let 'num let
-  k 7 eq (num) (
-    0 0
-    (dup 10 lt)
-    (
-      'd let
-      used 1 d shl band 0 eq (
-        d place mul num plus 'next let
-        next place 100 div div divs k get must nip mod 0 eq
-          (next place 10 mul used 1 d shl bor k 1 plus search plus) () if
-      ) () if
-      d 1 plus
-    ) while
-    drop
-  ) if
-) 'search let
-
-0 17
-(dup 1000 lt)
-(
-  'n let
-  n 100 div 'a let n 10 div 10 mod 'b let n 10 mod 'c let
-  a b neq a c neq and b c neq and
-    (n 1000 1 a shl 1 b shl bor 1 c shl bor 0 search plus) () if
-  n 17 plus
-) while
-drop print
+(0 swap (btoi 48 sub swap 10 mul plus) each) 'value let
+-- the endings of the pandigitals, one digit longer each time; the first 3 digits of each divide by the next divisor
+[""] list [1 1 17 13 11 7 5 3 2 1] ('divisor let 'endings let pile (endings ('ending let "0123456789" ('digit let
+  [digit] list 'd let d ending cat 'longer let
+  ending d has not (longer 3 take-n value divisor mod 0 eq) (0) if (longer push) () if) each) each) build) each
+0 swap (value plus) each print

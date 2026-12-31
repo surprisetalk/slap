@@ -7,12 +7,6 @@ import os, random, sys, tempfile, urllib.error, urllib.request
 sys.path.insert(0, os.path.dirname(__file__))
 import harness
 
-LIBS = ["examples/lib/strings.slap", "examples/lib/parse.slap"]
-WIKI, TESTED = "examples/wiki.slap", ""
-# run_wiki.py BINARY SOURCE... tests the port of the prototype
-if len(sys.argv) > 1:
-    harness.BIN, LIBS, WIKI, TESTED = sys.argv[1], sys.argv[2:-1], sys.argv[-1], f" on {sys.argv[-1]}"
-
 
 def fetch(url, data=None, timeout=5):
     try:
@@ -23,7 +17,7 @@ def fetch(url, data=None, timeout=5):
 
 
 def main():
-    src = harness.cat(*LIBS, WIKI)
+    src = harness.source("http wiki")
 
     with tempfile.TemporaryDirectory() as pages:
         with open(os.path.join(pages, "Home.txt"), "w") as f:
@@ -142,17 +136,16 @@ def main():
                     "HTTP/1.0 405"
                 ),
             )
-            if TESTED:
-                code, _ = fetch(base + "/edit/Two", data=b"content=y&z=1")
-                check("second-field-400", code == 400 and not os.path.exists(os.path.join(pages, "Two.txt")), f"(code {code})")
-                huge = os.path.join(pages, "Huge.txt")
-                for size, want in ((1 << 20, 200), ((1 << 20) + 1, 500)):
-                    with open(huge, "w") as f:
-                        f.write("&" * size)
-                    for path in ("/Huge", "/edit/Huge"):
-                        code, body = fetch(base + path)
-                        check(f"{size}-bytes{path}", code == want and (code == 200 or "Cannot read page Huge: File too large." in body), f"(code {code}) {body[-200:]}")
-                os.remove(huge)
+            code, _ = fetch(base + "/edit/Two", data=b"content=y&z=1")
+            check("second-field-400", code == 400 and not os.path.exists(os.path.join(pages, "Two.txt")), f"(code {code})")
+            huge = os.path.join(pages, "Huge.txt")
+            for size, want in ((1 << 20, 200), ((1 << 20) + 1, 500)):
+                with open(huge, "w") as f:
+                    f.write("&" * size)
+                for path in ("/Huge", "/edit/Huge"):
+                    code, body = fetch(base + path)
+                    check(f"{size}-bytes{path}", code == want and (code == 200 or "Cannot read page Huge: File too large." in body), f"(code {code}) {body[-200:]}")
+            os.remove(huge)
             big = (
                 b"POST /edit/Big HTTP/1.0\r\nContent-Length: 50000\r\n\r\n"
                 + b"x" * 50000
@@ -230,7 +223,7 @@ def main():
         finally:
             harness.kill(proc)
 
-    print(f"wiki: {count[0]} checks passed{TESTED}")
+    print(f"wiki: {count[0]} checks passed")
 
 
 if __name__ == "__main__":

@@ -2,37 +2,9 @@
 -- Find pair of pentagonal numbers whose sum and difference are pentagonal
 -- Answer: 5482660
 
-(
-  'ipn-x let
-  1 24 ipn-x mul plus itof fsqrt 'ipn-s let
-  ipn-s ftoi 'ipn-si let
-  ipn-si ipn-si mul itof ipn-s ipn-s fmul fsub fabs 0.5 flt (
-    ipn-si 1 plus 6 mod 0 eq
-  ) (0) if
-) 'is-pentagonal let
-
--- inner-search: k -> 0 or diff (the pentagonal difference found)
-(
-  'is-k let
-  is-k 3 is-k mul 1 sub mul 2 div 'is-pk let
-  -- stack: result j
-  0 1
-  (dup is-k lt (over 0 eq) (0) if)
-  (
-    dup 3 over mul 1 sub mul 2 div 'is-pj let
-    is-pk is-pj sub 'is-diff let
-    is-pk is-pj plus 'is-psum let
-    is-diff is-pentagonal (is-psum is-pentagonal) (0) if (
-      (drop is-diff) dip
-    ) () if
-    1 plus
-  ) while
-  drop
-) 'inner-search let
-
--- stack: k
-2
-(dup inner-search dup 0 eq)
-(drop 1 plus)
-while
-nip print
+('n let 3 n mul dec n mul 2 div) 'pentagon let
+('x let 24 x mul inc itof fsqrt ftoi inc 6 div pentagon x eq) 'pentagon? let
+-- P(j + m) - P(j) = D gives 6j = 2D/m - 3m + 1. So for each D, the smallest first, each divisor m of 2D gives a j, if any
+('d let d pentagon 'diff let 0 1 d range ('m let 2 diff mul m mod 0 eq
+  (2 diff mul m div 3 m mul sub inc 'j6 let j6 6 mod 0 eq (j6 6 div pentagon 2 mul diff plus pentagon? bor) () if) () if) each) 'found? let
+1 (dup found? not) (inc) while pentagon print

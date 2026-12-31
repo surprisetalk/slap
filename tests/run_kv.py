@@ -9,19 +9,10 @@ import multiprocessing, os, random, resource, shutil, socket, subprocess, sys, t
 sys.path.insert(0, os.path.dirname(__file__))
 import harness
 
-LIBS = ["examples/lib/strings.slap", "examples/lib/parse.slap"]
-SERVER = "examples/kv-server.slap"
-CLIENT = "examples/kv-client.slap"
-# run_kv.py BINARY SERVER CLIENT tests the ports of the prototype. This stands outside __main__,
-# since macOS starts each half in a new process that imports this file under another name.
-if len(sys.argv) > 1:
-    harness.BIN, SERVER, CLIENT = sys.argv[1:]
-    LIBS = []
-
 
 def protocol(port):
-    server_src = harness.cat(*LIBS, SERVER)
-    client_src = harness.cat(*LIBS, CLIENT)
+    server_src = harness.source("kv-server")
+    client_src = harness.source("kv-client")
 
     with tempfile.TemporaryDirectory() as d:
         snap = os.path.join(d, "kv.snap")
@@ -267,11 +258,11 @@ def protocol(port):
             err = p.stderr.read()
             check("cut-reply", p.wait(10) == 1 and "cut off before its newline, after 8 bytes" in err, err[-300:])
 
-    print(f"kv: {count[0]} protocol checks passed on {SERVER}")
+    print(f"kv: {count[0]} protocol checks passed")
 
 
 def snapshots(port):
-    server_src = harness.cat(*LIBS, SERVER)
+    server_src = harness.source("kv-server")
 
     with tempfile.TemporaryDirectory() as d:
         snap = os.path.join(d, "kv.snap")
@@ -471,7 +462,7 @@ def snapshots(port):
         finally:
             harness.kill(proc)
 
-    print(f"kv: {count[0]} snapshot checks passed on {SERVER}")
+    print(f"kv: {count[0]} snapshot checks passed")
 
 
 def main():

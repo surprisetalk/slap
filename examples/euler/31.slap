@@ -2,29 +2,6 @@
 -- How many ways to make 200p using 1p,2p,5p,10p,20p,50p,100p,200p?
 -- Answer: 73682
 
-[1] 200 (0 push) repeat box
-
-[1 2 5 10 20 50 100 200] 'coins let
-
--- uw-step: coin w j -> w' j'
-(
-  'uw-j let 'uw-w let 'uw-coin let
-  uw-w uw-j get must nip uw-w uw-j uw-coin sub get must nip plus 'uw-v let
-  uw-w uw-v uw-j put must uw-j 1 plus
-) 'uw-step let
-
--- update-ways: w coin -> w'
-(
-  'uwc let
-  uwc
-  (dup 200 le)
-  (swap uwc swap rot uw-step)
-  while
-  drop
-) 'update-ways let
-
--- Stack: [ways]. Iterate coin indices, mutating ways each time.
-coins swap ('coin let (coin update-ways) mutate) fold
-
--- Stack: [ways]. Read out index 200 then free.
-(200 get must nip) lend swap free print
+-- the ways to make each sum, with one more kind of coin each time
+pile (1 push 200 (0 push) repeat
+  [1 2 5 10 20 50 100 200] ('coin let coin 201 range ('n let n coin sub get must 'more let n get must more plus n put) each) each) build 200 nth print

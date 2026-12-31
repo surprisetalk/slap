@@ -1,8 +1,0 @@
--- Project Euler #16: Power Digit Sum
--- Sum of the digits of 2^1000.
--- Answer: 1366
-
--- a number is a list of its digits, the last one first
-('n let n 10 mod push n 10 div) 'digit let                                 -- [int pile int] [int pile int]: a digit, and the carry
-('k let 'digits let pile (0 digits (k mul plus digit) each (dup) (digit) while drop) build) 'times let
-[1] list 100 (1024 times) repeat sum print

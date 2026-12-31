@@ -17,7 +17,7 @@ N = int(sys.argv[1]) if len(sys.argv) > 1 else 20
 SEED = int(sys.argv[2]) if len(sys.argv) > 2 else 1
 PC = "taylor@100.97.122.7"
 SRC = b"".join(
-    open(f, "rb").read() for f in ["examples/lib/strings.slap", "examples/lua.slap"]
+    open(f, "rb").read() for f in ["examples/lib/lua.slap", "examples/lua-run.slap"]
 )
 
 OPERANDS = [

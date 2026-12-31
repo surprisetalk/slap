@@ -2,37 +2,6 @@
 -- Sum of all amicable numbers under 10000
 -- Answer: 31626
 
-(
-  'sd-n let
-  sd-n 1 le (0) (
-    (
-      'sd-i let 'sd-total let
-      sd-i sd-i mul sd-n le (
-        sd-n sd-i mod 0 eq (
-          sd-total sd-i plus
-          sd-i sd-i mul sd-n neq (sd-n sd-i div plus) () if
-        ) (sd-total) if
-        sd-i 1 plus sd-loop
-      ) (sd-total) if
-    ) 'sd-loop let
-    1 2 sd-loop
-  ) if
-) 'sum-divs let
-
-(
-  'ca-n let
-  ca-n sum-divs 'ca-m let
-  ca-m ca-n neq ca-m 0 gt and (
-    ca-m sum-divs ca-n eq (ca-n) (0) if
-  ) (0) if
-) 'check-amicable let
-
--- stack: ans n
-0 2
-(dup 10000 lt)
-(
-  dup (check-amicable) dip
-  (plus) dip
-  1 plus
-) while
-drop print
+-- the sum of the divisors of n below n, for n above 1: d and n/d come in pairs, except the root of a square
+('n let 1 2 (dup dup mul n lt) ('d let n d mod 0 eq (d plus n d div plus) () if d inc) while 'd let d d mul n eq (d plus) () if) 'divisor-sum let
+2 10000 range ('n let n divisor-sum 'm let m n neq (m divisor-sum n eq) (0) if) filter sum print

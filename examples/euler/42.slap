@@ -7,13 +7,6 @@
 -- Answer: 8
 -- The original problem uses words.txt (1786 words); the full-list answer is 162.
 
-(0 (64 sub plus) fold) 'word-value let
-
--- triangle numbers t1 to t12 (78): enough for the demo words, whose largest value is 72
-1 13 range (dup 1 plus mul 2 div) each 'tris let
-
-["SKY" "RUG" "LOG" "A" "AT" "IS" "WE" "IF"
- "HAS" "FOG" "HELLO" "WORLD" "CODE" "MATH" "TEST"]
-  (word-value) each
-  (tris swap member) filter
-  len nip print
+('v let 0 1 (over v lt) ('n let n plus n inc) while drop v eq) 'triangle? let
+["SKY" "RUG" "LOG" "A" "AT" "IS" "WE" "IF" "HAS" "FOG" "HELLO" "WORLD" "CODE" "MATH" "TEST"] list
+(0 swap (btoi 64 sub plus) each triangle?) filter len nip print

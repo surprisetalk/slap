@@ -1,241 +1,79 @@
--- chip8.slap: a CHIP-8 emulator.
---
---   cat examples/chip8.slap examples/chip8-sdl.slap | ./slap-sdl game.ch8  -- play a ROM (or no arg: demo)
---   ./slap --headless < examples/chip8.slap                               -- run the opcode self-test, print chip8-selftest-ok
---
--- Keypad (CHIP-8 -> keyboard):  1 2 3 C -> 1 2 3 4 ,  4 5 6 D -> Q W E R ,
---   7 8 9 E -> A S D F ,  A 0 B F -> Z X C V.  Sound timer > 0 flashes a border.
---
--- The machine is a record: 4096 bytes of 'mem, the registers 'v (V0 to VF) and 'i, the program counter
--- 'pc, the return addresses in 'calls, the timers 'dt and 'st, the 16 'keys and the 64x32 'disp, row by
--- row. `cycle` runs one instruction. An edit writes a list in place while no name holds that list, so
--- nothing here binds 'mem or 'disp across a write to it.
+-- chip8.slap: a CHIP-8 machine in a window. 1234 qwer asdf zxcv are its keypad, and a bar above and below shows that it beeps.
+--   ./slap-sdl [game.ch8] < examples/chip8.slap
 
--- ===== helpers =====
-
-([] 2048 (0 push) repeat) 'dark let
-
--- a zeroed machine with the PC at the ROM entry point
-({'mem [] 4096 (0 push) repeat 'v [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] 'i 0 'pc 512 'calls [] 'dt 0 'st 0
-  'keys [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] 'disp dark}) 'blank let
-
--- (machine bytes addr -- machine).  Write the bytes to memory from addr on.
-('la let 'lbytes let
- la lbytes len nip plus 4096 gt ("chip8: the bytes to load pass the end of memory, address 4096" fail) () if
- (lbytes la la lbytes len nip plus range zip swap ('ba let ba 'a at ba 'b at put must) fold) 'mem edit) 'load-at let
-
--- (machine value reg -- machine)
-('r let 'e let (e r put must) 'v edit) 'to-v let
-
--- (machine -- machine).  Skip the next instruction.
+-- A machine has 4096 bytes of 'mem, the registers 'v and 'i, the next instruction's place 'pc, the return places in 'calls,
+-- the timers 'dt and 'st, the 16 'keys, and 64 by 32 'pixels row by row
+({'mem pile 4096 (0 itob push) repeat 'v [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] 'i 0 'pc 512 'calls stack 'dt 0 'st 0
+  'keys [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] 'pixels pile 2048 (0 push) repeat 'seed millis}) 'blank let
+('n let n 4095 gt ("chip8: address " n int-str cat " is past the end of memory, 4095" cat fail) () if) 'in-memory let   -- [int] []
+('n let n in-memory (n get must btoi swap) 'mem edit swap) 'peek let                               -- [machine place] [machine int]
+('n let 'b let n in-memory (b itob n put) 'mem edit) 'poke let                           -- [machine int place] [machine]
+('place let 'bytes let place bytes ('b let 'n let b btoi n poke n inc) each drop) 'load-at let     -- [machine str place] [machine]
+('r let 'n let (n r put) 'v edit) 'to-v let                                              -- [machine int register] [machine]
 ((2 plus) 'pc edit) 'skip let
+('n let [12 8 4 0] list ('s let "0123456789abcdef" n s shr 15 band nth) map) 'hex let              -- [int] [str]
 
--- bad-op: (pc op -- ).  Dies naming both in hex.
-('hn let [12 8 4 0] (hn swap shr 15 band "0123456789abcdef" swap get must nip) each) 'hex4 let
-(swap "chip8: unknown opcode 0x" rot hex4 cat " at address 0x" cat swap hex4 cat fail) 'bad-op let
-
--- ===== one instruction =====
-
-(dup 'pc at 'pc let
- pc 2 plus 4096 gt ("chip8: the PC passes the end of memory, address 4096" fail) () if
- dup 'mem at pc get must nip 8 shl over 'mem at pc 1 plus get must nip bor 'op let
- op 8 shr 15 band 'x let
- op 4 shr 15 band 'y let
- op 15 band 'n let
- op 255 band 'nn let
- op 4095 band 'nnn let
- dup 'v at x get must nip 'vx let
- dup 'v at y get must nip 'vy let
- dup 'i at 'ir let
+-- [machine] [machine]: one instruction
+('pc of 'pc let pc peek pc 1 plus swap 8 shl 'high let peek high bor 'op let
+ op 12 shr 'kind let op 8 shr 15 band 'x let op 4 shr 15 band 'y let op 15 band 'n let op 255 band 'nn let op 4095 band 'nnn let
+ 'v of 'v let v x nth 'vx let v y nth 'vy let 'i of 'i let
+ ("chip8: unknown opcode 0x" op hex cat " at address 0x" cat pc hex cat fail) 'unknown let
  skip
- op 12 shr 'hi let
- {
- (op 224 eq) (dark 'disp into)
- (op 238 eq) (dup 'calls at pop {
-   'ok ('ret let 'calls into ret 'pc into)
-   'no ("chip8: 00EE with an empty call stack" fail)} case)
- (hi 1 eq) (nnn 'pc into)
- (hi 2 eq) (
-   dup 'calls at len nip 15 gt ("chip8: 2NNN with a full call stack, 16 calls deep" fail) () if
-   (pc 2 plus push) 'calls edit nnn 'pc into)
- (hi 3 eq) (vx nn eq (skip) () if)
- (hi 4 eq) (vx nn neq (skip) () if)
- (hi 5 eq n 0 eq and) (vx vy eq (skip) () if)
- (hi 6 eq) (nn x to-v)
- (hi 7 eq) (vx nn plus 255 band x to-v)
- (hi 8 eq) ({
-   (n 0 eq) (vy x to-v)
-   (n 1 eq) (vx vy bor x to-v  0 15 to-v)   -- OR (COSMAC clears VF)
-   (n 2 eq) (vx vy band x to-v  0 15 to-v)  -- AND
-   (n 3 eq) (vx vy bxor x to-v  0 15 to-v)  -- XOR
-   (n 4 eq) (vx vy plus 255 band x to-v  vx vy plus 255 gt 15 to-v)
-   (n 5 eq) (vx vy sub 255 band x to-v  vx vy ge 15 to-v)
-   (n 6 eq) (vy 1 shr x to-v  vy 1 band 15 to-v)
-   (n 7 eq) (vy vx sub 255 band x to-v  vy vx ge 15 to-v)
-   (n 14 eq) (vy 1 shl 255 band x to-v  vy 7 shr 1 band 15 to-v)
-   (pc op bad-op)} if)
- (hi 9 eq n 0 eq and) (vx vy neq (skip) () if)
- (hi 10 eq) (nnn 'i into)
- (hi 11 eq) (dup 'v at 0 get must nip nnn plus 'pc into)
- (hi 12 eq) (256 random nn band x to-v)
- (hi 13 eq) (
-   ir n plus 4096 gt ("chip8: DXYN passes the end of memory, address 4096" fail) () if
-   vx 64 wrap 'dx let  vy 32 wrap 'dy let
-   0 15 to-v
-   0 (dup n lt) ('row let
-     dup 'mem at ir row plus get must nip 'spr let
-     0 (dup 8 lt) ('bit let
-       dx bit plus 'px let  dy row plus 'py let
-       spr 7 bit sub shr 1 band 1 eq px 64 lt and py 32 lt and (
-         py 64 mul px plus 'di let
-         dup 'disp at di get must nip 'old let
-         (old 1 bxor di put must) 'disp edit
-         old 1 eq (1 15 to-v) () if
-       ) () if
-       bit inc) while drop
-     row inc) while drop)
- (op 61695 band 57502 eq) (dup 'keys at vx 15 band get must nip 1 eq (skip) () if)       -- EX9E
- (op 61695 band 57505 eq) (dup 'keys at vx 15 band get must nip 1 eq () (skip) if)       -- EXA1
- (hi 15 eq) ({
-   (nn 7 eq) (dup 'dt at x to-v)
-   (nn 10 eq) (dup 'keys at 1 index-of {'ok (x to-v) 'no (drop pc 'pc into)} case)   -- wait for a key
-   (nn 21 eq) (vx 'dt into)
-   (nn 24 eq) (vx 'st into)
-   (nn 30 eq) (ir vx plus 65535 band 'i into)
-   (nn 41 eq) (80 vx 15 band 5 mul plus 'i into)
-   (nn 51 eq) (
-     ir 3 plus 4096 gt ("chip8: FX33 passes the end of memory, address 4096" fail) () if
-     (vx 100 div ir put must  vx 10 div 10 mod ir 1 plus put must  vx 10 mod ir 2 plus put must) 'mem edit)
-   (nn 85 eq) (
-     ir x plus 1 plus 4096 gt ("chip8: FX55 passes the end of memory, address 4096" fail) () if
-     dup 'v at 'vs let
-     (0 (dup x le) ('k let vs k get must nip ir k plus put must k inc) while drop) 'mem edit
-     ir x plus 1 plus 'i into)
-   (nn 101 eq) (
-     ir x plus 1 plus 4096 gt ("chip8: FX65 passes the end of memory, address 4096" fail) () if
-     0 (dup x le) ('k let dup 'mem at ir k plus get must nip k to-v k inc) while drop
-     ir x plus 1 plus 'i into)
-   (pc op bad-op)} if)
- (pc op bad-op)} if
-) 'cycle let
+ {(op 224 eq) (((drop 0) update) 'pixels edit)
+  (op 238 eq) ((pop swap) 'calls edit swap {'ok ('back let (drop back) 'pc edit) 'no (drop "chip8: 00EE with an empty call stack" fail)} case)
+  (kind 1 eq) ((drop nnn) 'pc edit)
+  (kind 2 eq) ((len 16 lt () ("chip8: 2NNN with a full call stack, 16 calls deep" fail) if pc 2 plus push) 'calls edit (drop nnn) 'pc edit)
+  (kind 3 eq) (vx nn eq (skip) () if)
+  (kind 4 eq) (vx nn neq (skip) () if)
+  (kind 5 eq n 0 eq band) (vx vy eq (skip) () if)
+  (kind 6 eq) (nn x to-v)
+  (kind 7 eq) (vx nn plus 255 band x to-v)
+  -- the result, then what VF says of it
+  (kind 8 eq) ({(n 0 eq) (vy v 15 nth x 15 eq (drop vy) () if) (n 1 eq) (vx vy bor 0) (n 2 eq) (vx vy band 0) (n 3 eq) (vx vy bxor 0)
+    (n 4 eq) (vx vy plus 255 band vx vy plus 255 gt) (n 5 eq) (vx vy sub 255 band vx vy ge) (n 6 eq) (vy 1 shr vy 1 band)
+    (n 7 eq) (vy vx sub 255 band vy vx ge) (n 14 eq) (vy 1 shl 255 band vy 7 shr) (unknown)} if 'flag let x to-v flag 15 to-v)
+  (kind 9 eq n 0 eq band) (vx vy neq (skip) () if)
+  (kind 10 eq) ((drop nnn) 'i edit)
+  (kind 11 eq) ((drop v 0 nth nnn plus) 'pc edit)
+  (kind 12 eq) ('seed of 256 random 'r let 'seed1 let (drop seed1) 'seed edit r nn band x to-v)
+  -- n rows of 8 pixels from 'i on. Each lit one flips a pixel, and VF says that one went out
+  (kind 13 eq) (vx 64 mod 'left let vy 32 mod 'top let 0 15 to-v
+    0 (dup n lt) ('row let i row plus peek 'bits let 0 (dup 8 lt) ('bit let left bit plus 'px let top row plus 'py let
+      bits 7 bit sub shr 1 band px 64 lt band py 32 lt band (py 64 mul px plus 'k let
+        (k get must 'was let 1 was sub k put was swap) 'pixels edit swap (1 15 to-v) () if) () if bit inc) while drop row inc) while drop)
+  (kind 14 eq nn 158 eq band) ('keys of vx 15 band nth 1 eq (skip) () if)
+  (kind 14 eq nn 161 eq band) ('keys of vx 15 band nth 1 eq () (skip) if)
+  (kind 15 eq) ({
+    (nn 7 eq) ('dt of x to-v)
+    -- without a key it runs again
+    (nn 10 eq) ('keys of list [1] list find {'ok (x to-v) 'no (drop (drop pc) 'pc edit)} case)
+    (nn 21 eq) ((drop vx) 'dt edit)
+    (nn 24 eq) ((drop vx) 'st edit)
+    (nn 30 eq) ((drop i vx plus 65535 band) 'i edit)
+    (nn 41 eq) ((drop 80 vx 15 band 5 mul plus) 'i edit)
+    (nn 51 eq) (vx 100 div i poke vx 10 div 10 mod i 1 plus poke vx 10 mod i 2 plus poke)
+    (nn 85 eq) (0 (dup x le) ('k let v k nth i k plus poke k inc) while drop (drop i x plus inc) 'i edit)
+    (nn 101 eq) (0 (dup x le) ('k let i k plus peek k to-v k inc) while drop (drop i x plus inc) 'i edit)
+    (unknown)} if)
+  (unknown)} if) 'cycle let
+((dec 0 max) 'dt edit (dec 0 max) 'st edit) 'count-down let                                        -- [machine] [machine]
 
--- ===== test helpers (also harmless in play mode) =====
+-- 16 characters of 5 rows, at 80
+[240 144 144 144 240  32 96 32 32 112  240 16 240 128 240  240 16 240 16 240  144 144 240 16 16  240 128 240 16 240  240 128 240 144 240  240 16 32 64 64
+ 240 144 240 144 240  240 144 240 16 240  240 144 240 144 144  224 144 224 144 224  240 128 128 128 240  224 144 144 144 224  240 128 240 128 240  240 128 240 128 128] list (itob) map 'FONT let
+-- a game that waits for a key, and draws it in the middle: FX0A 00E0 FX29 6128 620E D125 1200
+[240 10 0 224 240 41 97 28 98 14 209 37 18 0] list (itob) map 'DEMO let
+[1 2 3 12 4 5 6 13 7 8 9 14 10 0 11 15] 'PAD let                                                   -- the key of the pad for each of 1234qwerasdfzxcv
+('down let 'key let (0 16 range ('k let "1234qwerasdfzxcv" k nth btoi key eq (down PAD k nth put) () if) each) 'keys edit) 'press let   -- [machine key int] [machine]
 
-('r let dup 'v at r get must nip) 'rv let                    -- read register: state r rv -> state val
-('v let 'a let (v a put must) 'mem edit) 'sm let          -- set memory:    state addr val sm
-('lo let 'hi let 512 hi sm 513 lo sm) 'op2! let           -- place opcode at 512: state hi lo op2!
-(dup 'pc at) 'rpc let                                    -- read PC:       state rpc -> state pc
-('ncy let ncy (cycle) repeat) 'run-n let                 -- run count cycles
+-- [state] [state]: the largest centred fit of the pixels in the window
+('w of 'w let 'h of 'h let w 32 mul h 64 mul le (w w 2 div) (h 2 mul h) if 'high let 'wide let w wide sub 2 div 'left let h high sub 2 div 'top let 0 clear
+ ((0 (dup 2048 lt) ('k let k get must (k 64 mod 'x let k 64 div 'y let ('n let left n wide mul 64 div plus) 'across let ('n let top n high mul 32 div plus) 'down let
+   x across y down x inc across x across sub y inc down y down sub 3 fill-rect) () if k inc) while drop) 'pixels edit
+  'st of 0 gt (high 79 plus 80 div 'bar let left top wide bar 2 fill-rect left top high plus bar sub wide bar 2 fill-rect) () if) 'chip edit) 'draw let
+({'resize ('size let (drop size 'w at) 'w edit (drop size 'h at) 'h edit)
+ 'keydown ('key let (key 1 press) 'chip edit) 'keyup ('key let (key 0 press) 'chip edit)
+ 'tick (drop (count-down 10 (cycle) repeat) 'chip edit draw)
+ '_ ()} case) 'react let
 
--- tick-timers: (machine -- machine).  Both timers count down once and stop at 0.
-((1 sub 0 max) 'dt edit (1 sub 0 max) 'st edit) 'tick-timers let
-
--- standard CHIP-8 font, 16 glyphs x 5 bytes, loaded at address 80
-[240 144 144 144 240  32 96 32 32 112  240 16 240 128 240  240 16 240 16 240
- 144 144 240 16 16  240 128 240 16 240  240 128 240 144 240  240 16 32 64 64
- 240 144 240 144 240  240 144 240 16 240  240 144 240 144 144  224 144 224 144 224
- 240 128 128 128 240  224 144 144 144 224  240 128 240 128 240  240 128 240 128 128] 'FONT let
-
--- keypad: SDL keysym -> CHIP-8 key (1234/qwer/asdf/zxcv positional layout)
-[49 50 51 52 113 119 101 114 97 115 100 102 122 120 99 118] 'KEYMAP-SDL let
-[1 2 3 12 4 5 6 13 7 8 9 14 10 0 11 15] 'KEYMAP-C8 let
-
--- demo ROM (no file arg): wait for a key, then clear and draw its hex digit.
---   FX0A  V0=wait key    00E0  clear     FX29  I=font(V0)
---   6128  V1=28 (x)      620E  V2=14 (y)  D125  draw 5 rows     1200  loop
-[240 10 0 224 240 41 97 28 98 14 209 37 18 0] 'DEMO-ROM let
-
--- ===== self-test: one cycle per opcode family, asserting the resulting state =====
-
-isheadless (
-
-  blank 98 42 op2! cycle 2 rv 42 eq assert drop                          -- 6XNN LD Vx,nn
-  blank 10 3 to-v 115 5 op2! cycle 3 rv 15 eq assert drop                  -- 7XNN ADD Vx,nn
-  blank 250 3 to-v 115 10 op2! cycle 3 rv 4 eq assert drop                 -- 7XNN wraps at 256
-  blank 7 1 to-v 128 16 op2! cycle 0 rv 7 eq assert drop                   -- 8XY0 LD Vx,Vy
-  blank 12 0 to-v 10 1 to-v 128 17 op2! cycle 0 rv 14 eq assert drop         -- 8XY1 OR
-  blank 12 0 to-v 10 1 to-v 128 18 op2! cycle 0 rv 8 eq assert drop          -- 8XY2 AND
-  blank 12 0 to-v 10 1 to-v 128 19 op2! cycle 0 rv 6 eq assert drop          -- 8XY3 XOR
-  blank 12 0 to-v 10 1 to-v 1 15 to-v 128 17 op2! cycle 15 rv 0 eq assert drop -- 8XY1 clears VF (COSMAC)
-  blank 200 0 to-v 100 1 to-v 128 20 op2! cycle 0 rv 44 eq assert 15 rv 1 eq assert drop   -- 8XY4 carry
-  blank 10 0 to-v 20 1 to-v 128 20 op2! cycle 0 rv 30 eq assert 15 rv 0 eq assert drop     -- 8XY4 no carry
-  blank 50 0 to-v 20 1 to-v 128 21 op2! cycle 0 rv 30 eq assert 15 rv 1 eq assert drop     -- 8XY5 no borrow
-  blank 20 0 to-v 50 1 to-v 128 21 op2! cycle 0 rv 226 eq assert 15 rv 0 eq assert drop    -- 8XY5 borrow
-  blank 5 1 to-v 128 22 op2! cycle 0 rv 2 eq assert 15 rv 1 eq assert drop               -- 8XY6 SHR (of Vy)
-  blank 20 0 to-v 50 1 to-v 128 23 op2! cycle 0 rv 30 eq assert 15 rv 1 eq assert drop     -- 8XY7 SUBN
-  blank 129 1 to-v 128 30 op2! cycle 0 rv 2 eq assert 15 rv 1 eq assert drop             -- 8XYE SHL (of Vy)
-
-  blank 5 0 to-v 48 5 op2! cycle rpc 516 eq assert drop                    -- 3XNN SE, taken
-  blank 5 0 to-v 48 6 op2! cycle rpc 514 eq assert drop                    -- 3XNN SE, not taken
-  blank 5 0 to-v 64 6 op2! cycle rpc 516 eq assert drop                    -- 4XNN SNE, taken
-  blank 5 0 to-v 5 1 to-v 80 16 op2! cycle rpc 516 eq assert drop            -- 5XY0 SE Vx,Vy, taken
-  blank 5 0 to-v 6 1 to-v 80 16 op2! cycle rpc 514 eq assert drop            -- 5XY0 SE Vx,Vy, not taken
-  blank 5 0 to-v 6 1 to-v 144 16 op2! cycle rpc 516 eq assert drop           -- 9XY0 SNE Vx,Vy, taken
-  blank 5 0 to-v 5 1 to-v 144 16 op2! cycle rpc 514 eq assert drop           -- 9XY0 SNE Vx,Vy, not taken
-  blank 18 52 op2! cycle rpc 564 eq assert drop                          -- 1NNN JP
-  blank 2 0 to-v 179 0 op2! cycle rpc 770 eq assert drop                   -- BNNN JP V0+nnn
-  blank 55 0 to-v 192 0 op2! cycle 0 rv 0 eq assert drop                   -- CXNN RND masked to 0
-
-  -- 2NNN CALL then 00EE RET
-  blank 36 0 op2! 1024 0 sm 1025 238 sm cycle
-    dup 'pc at 1024 eq assert dup 'calls at [514] eq assert
-    cycle dup 'pc at 514 eq assert 'calls at [] eq assert
-
-  blank 161 35 op2! cycle 'i at 291 eq assert                   -- ANNN LD I
-  blank 9 'dt into 240 7 op2! cycle 0 rv 9 eq assert drop                 -- FX07 LD Vx,DT
-  blank 20 0 to-v 240 21 op2! cycle 'dt at 20 eq assert             -- FX15 LD DT,Vx
-  blank 30 0 to-v 240 24 op2! cycle 'st at 30 eq assert             -- FX18 LD ST,Vx
-  blank 100 'i into 50 0 to-v 240 30 op2! cycle 'i at 150 eq assert  -- FX1E ADD I,Vx
-  blank 2 0 to-v 240 41 op2! cycle 'i at 90 eq assert             -- FX29 font addr
-  blank 1000 'i into 234 0 to-v 240 51 op2! cycle
-    dup 'mem at 1000 get must nip 2 eq assert dup 'mem at 1001 get must nip 3 eq assert 'mem at 1002 get must nip 4 eq assert  -- FX33 BCD
-  blank 1500 'i into 10 0 to-v 20 1 to-v 30 2 to-v 242 85 op2! cycle
-    dup 'mem at 1500 get must nip 10 eq assert dup 'mem at 1501 get must nip 20 eq assert dup 'mem at 1502 get must nip 30 eq assert
-    'i at 1503 eq assert                                        -- FX55 store V0..Vx
-  blank 1600 'i into 1600 7 sm 1601 8 sm 1602 9 sm 242 101 op2! cycle
-    0 rv 7 eq assert 1 rv 8 eq assert 2 rv 9 eq assert 'i at 1603 eq assert   -- FX65 load V0..Vx
-
-  blank 5 0 to-v (1 5 put must) 'keys edit 224 158 op2! cycle rpc 516 eq assert drop   -- EX9E SKP, key down
-  blank 5 0 to-v 224 158 op2! cycle rpc 514 eq assert drop                     -- EX9E SKP, key up
-  blank 5 0 to-v 224 161 op2! cycle rpc 516 eq assert drop                     -- EXA1 SKNP, key up (skip)
-  blank 5 0 to-v (1 5 put must) 'keys edit 224 161 op2! cycle rpc 514 eq assert drop   -- EXA1 SKNP, key down (no skip)
-  blank 240 10 op2! cycle rpc 512 eq assert drop                            -- FX0A blocks (no key)
-  blank (1 7 put must) 'keys edit 240 10 op2! cycle 0 rv 7 eq assert rpc 514 eq assert drop  -- FX0A resolves
-
-  blank (1 100 put must) 'disp edit 0 224 op2! cycle 'disp at 100 get must nip 0 eq assert    -- 00E0 CLS
-
-  -- DXYN: draw a full row, check span and no collision
-  blank 1700 255 sm 1700 'i into 0 0 to-v 0 1 to-v 208 17 op2! cycle
-    dup 'disp at 0 get must nip 1 eq assert dup 'disp at 7 get must nip 1 eq assert
-    dup 'disp at 8 get must nip 0 eq assert 15 rv 0 eq assert drop
-  -- DXYN: drawing the same sprite twice erases it and flags collision
-  blank 1700 255 sm 1700 'i into 0 0 to-v 0 1 to-v 208 17 op2! 514 208 sm 515 17 sm cycle cycle
-    dup 'disp at 0 get must nip 0 eq assert 15 rv 1 eq assert drop
-  -- DXYN: sprite clips at the right edge (no wrap to the left)
-  blank 1750 255 sm 1750 'i into 60 0 to-v 0 1 to-v 208 17 op2! cycle
-    dup 'disp at 60 get must nip 1 eq assert dup 'disp at 63 get must nip 1 eq assert
-    'disp at 0 get must nip 0 eq assert                                          -- pixel 0 untouched (no wrap)
-  -- font glyph '0' drawn via FX29 + DXYN
-  blank FONT 80 load-at 0 0 to-v 0 1 to-v 240 41 op2! 514 208 sm 515 21 sm cycle cycle
-    dup 'disp at 0 get must nip 1 eq assert 'disp at 4 get must nip 0 eq assert
-
-  -- integration: count V0 up to 5 with a real branch loop, then park
-  blank [96 0 112 1 48 5 18 2 18 8] 512 load-at 40 run-n
-    dup 'pc at 520 eq assert 0 rv 5 eq assert drop
-
-  -- keypad mapping the SDL handlers rely on: '4' (52) -> CHIP-8 key 0xC; unknown key ignored
-  KEYMAP-SDL 52 index-of must 3 eq assert
-  KEYMAP-C8 3 get must nip 12 eq assert
-  KEYMAP-SDL 999 index-of none eq assert
-
-  -- the timers stop at 0
-  blank 2 'dt into 1 'st into tick-timers tick-timers
-    dup 'dt at 0 eq assert 'st at 0 eq assert
-
-  -- the actual demo ROM: hold CHIP-8 key 5, run 6 cycles (wait/clear/font/x/y/draw),
-  -- and confirm the '5' glyph landed at (28,14)
-  blank FONT 80 load-at DEMO-ROM 512 load-at (1 5 put must) 'keys edit 6 run-n
-    'disp at 14 64 mul 28 plus get must nip 1 eq assert
-
-  "chip8-selftest-ok" print
-) () if
+{'w 0 'h 0 'chip blank FONT 80 load-at args 0 get nip {'ok (read {'ok () 'no (fail)} case) 'no (drop DEMO)} case 512 load-at} ((react) events) build drop

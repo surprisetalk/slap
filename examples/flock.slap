@@ -1,212 +1,66 @@
--- Boids flocking — swirl around mouse, flee predator
--- Run with: ./slap-sdl < examples/flock.slap
--- The flock fills the window.
-
+-- flock.slap: 60 boids swirl around the mouse, and flee from a predator that comes by now and then.
+--   ./slap-sdl < examples/flock.slap
 60 'N let
+('n let (n random) dip swap) 'dice let                      -- [seed x int] [seed x int]: a number below n
 
--- on resize: keep the canvas size, scatter the boids over it and drop the
--- predator (at -100 -100 with no time left). The boids keep their speeds.
--- The mouse point mx my is the mouse, kept on the canvas, or the canvas
--- center until the mouse moves. w and h stay at least 1, since wrap and
--- random refuse 0.
-(
-  'rh let 'rw let
-  rw 1 max 'cw let  rh 1 max 'ch let
-  dup 'mouse at 'fmouse let
-  fmouse {'at (dup 'x at 0 cw 1 sub clamp swap 'y at 0 ch 1 sub clamp) 'none (drop cw 2 div ch 2 div)} case
-  'fmy let 'fmx let
-  dup 'frame at 'ffr let
-  'boids at ('b let
-    {'sz b 'sz at 'vx b 'vx at 'vy b 'vy at 'x cw random 'y ch random
-     'x1 cw random 'y1 ch random 'x2 cw random 'y2 ch random 'x3 cw random 'y3 ch random}) each 'fbs let
-  {'w cw 'h ch 'boids fbs 'px -100 'py -100 'ptimer 0 'ppx -100 'ppy -100
-   'mx fmx 'my fmy 'mouse fmouse 'frame ffr}
-) 'fit let
+-- The stack holds the seed, then the state: the boids, each with its place, speed and last three places; the predator's place
+-- 'px 'py and its last one, and the ticks that it still stays; and the mouse's place, once it has moved
+-- [state] [state x y]: where the boids swirl, which is the mouse, or the middle of the window until it moves
+('w of 'w let 'h of 'h let 'mx of 'mx let 'my of 'my let 'moved of (mx 0 w dec clamp my 0 h dec clamp) (w 2 div h 2 div) if) 'middle let
+('f let 0 swap ('b let (b f apply plus) dip b) update swap N quot) 'mean let                       -- [boid pile (boid -- int)] [boid pile int]
 
--- State: record with the boids, the predator, the mouse and the canvas size.
--- A boid's trail is its last three places: x1 y1, x2 y2 and x3 y3.
-{'boids 0 N range (drop {'sz 3 random 1 plus 'vx 25 random 12 sub 'vy 25 random 12 sub}) each
- 'mouse {} 'none tag 'frame 0} 640 480 fit
+-- [state] [state]: the predator goes for the middle of the flock, or comes in from a side on every 500th tick
+('w of 'w let 'h of 'h let 't of 't let 'px of 'px let 'py of 'py let 'time of 0 gt (
+  (('x at) mean swap) 'boids edit swap px sub 6 quot -8 8 clamp px plus 'x let
+  (('y at) mean swap) 'boids edit swap py sub 6 quot -8 8 clamp py plus 'y let
+  (drop px) 'px1 edit (drop py) 'py1 edit (drop x) 'px edit (drop y) 'py edit (dec) 'time edit) (
+  t 500 mod 0 eq (4 dice 'side let side 2 lt (h) (w) if dice 'along let
+   {(side 0 eq) (-30 along) (side 1 eq) (w 30 plus along) (side 2 eq) (along -30) (along h 30 plus)} if 'y let 'x let
+   (drop x) 'px1 edit (drop y) 'py1 edit (drop x) 'px edit (drop y) 'py edit (drop 540) 'time edit) () if) if) 'hunt let
 
-(fit) 'resize on
+-- [state] [state]: every boid one step on
+('w of 'w let 'h of 'h let middle 'my let 'mx let 'px of 'px let 'py of 'py let 'time of 0 gt 'hunted let
+ (('x at) mean 'cx let ('y at) mean 'cy let ('vx at) mean 'cvx let ('vy at) mean 'cvy let
+  ('b let b (drop b 'x at) 'x1 edit (drop b 'y at) 'y1 edit (drop b 'x1 at) 'x2 edit (drop b 'y1 at) 'y2 edit (drop b 'x2 at) 'x3 edit (drop b 'y2 at) 'y3 edit) update
+   ('b let b 'x at 'x let b 'y at 'y let b 'vx at 'vx let b 'vy at 'vy let
+    -- away from each boid near this one. It is 0 away from itself
+    {'x 0 'y 0} swap 0 (dup N lt) ('j let j get must 'o let x o 'x1 at sub 'ox let y o 'y1 at sub 'oy let ox abs oy abs plus 'gap let
+     gap 25 lt gap 0 gt band (((ox plus) 'x edit (oy plus) 'y edit) dip) () if j inc) while drop swap 'away let
+    mx x sub 'dx let my y sub 'dy let x px sub 'fx let y py sub 'fy let fx abs fy abs plus 'far let
+    hunted far 140 lt band far 0 gt band 'flees let
+    -- toward the middle of the flock, its speed and the mouse, and around the mouse
+    away 'x at cx x sub 6 quot plus cvx vx sub 3 quot plus dx 16 quot plus dy neg 12 quot plus flees (fx sign 50 mul plus) () if 'ax let
+    away 'y at cy y sub 6 quot plus cvy vy sub 3 quot plus dy 16 quot plus dx 12 quot plus flees (fy sign 50 mul plus) () if 'ay let
+    vx ax 3 quot plus 15 mul 16 quot -28 28 clamp 'vx1 let vy ay 3 quot plus 15 mul 16 quot -28 28 clamp 'vy1 let
+    b (drop vx1) 'vx edit (drop vy1) 'vy edit (vx1 4 quot plus w mod) 'x edit (vy1 4 quot plus h mod) 'y edit) update) 'boids edit) 'fly let
 
-(
-  'mmy let 'mmx let
-  (drop mmx) 'mx edit (drop mmy) 'my edit {'x mmx 'y mmy} 'at tag 'mouse into
-) 'mousemove on
+('c let 'r let 'y let 'x let 0 r sub (dup r le) ('dx let r dx abs sub 'dy let
+ x dx plus y dy plus c pixel x dx plus y dy sub c pixel dx inc) while drop) 'diamond let           -- [x y radius colour] []
+-- [state] [state]
+('t of 't let middle 'my let 'mx let 0 clear
+ mx my t 3 div 6 mod 3 plus 1 diamond mx my t 2 div 8 mod 5 plus 1 diamond
+ 'time of 0 gt ('px of 'x let 'py of 'y let 'px1 of 'x1 let 'py1 of 'y1 let t 2 div 2 mod inc 'c let
+  x 3 sub y 7 2 c fill-rect x y 3 sub 2 7 c fill-rect x y t 4 div 10 mod 6 plus 1 diamond x1 y1 1 pixel) () if
+ -- the trails, oldest first, and wider behind a larger boid
+ (('b let b 'x3 at b 'y3 at 1 pixel b) update
+  ('b let b 'x2 at b 'y2 at b 'size at 2 gt (2) (1) if 1 1 fill-rect b) update
+  ('b let b 'x1 at b 'y1 at b 'size at 1 gt (2) (1) if 1 2 fill-rect b) update
+  -- a head and a body against the way it goes, brighter when it is fast, and wings on a large one
+  ('b let b 'vx at 'vx let b 'vy at 'vy let b 'x at 'x let b 'y at 'y let b 'size at 'size let vx sign 'sx let vy sign 'sy let
+   vx abs vy abs plus 'fast let {(fast 8 gt) (3) (fast 3 gt) (2) (1)} if 'c let
+   0 (dup size inc le) ('k let x sx k mul sub y sy k mul sub c pixel k inc) while drop
+   size 2 gt (x sy sub y sx plus c pixel x sy plus y sx sub c pixel) () if b) update) 'boids edit) 'draw let
 
-(
-  'frame let 'st let
-  st 'ptimer at 0 gt (
-    st 'px at 'cpx let  st 'py at 'cpy let
+({'resize ('size let size 'w at 1 max 'w let size 'h at 1 max 'h let (drop w) 'w edit (drop h) 'h edit
+  -- a wider window scatters the boids, and the predator goes
+  (('b let w dice 'x let h dice 'y let w dice 'x1 let h dice 'y1 let w dice 'x2 let h dice 'y2 let w dice 'x3 let h dice 'y3 let
+    b (drop x) 'x edit (drop y) 'y edit (drop x1) 'x1 edit (drop y1) 'y1 edit (drop x2) 'x2 edit (drop y2) 'y2 edit (drop x3) 'x3 edit (drop y3) 'y3 edit) update) 'boids edit
+  (drop -100) 'px edit (drop -100) 'py edit (drop 0) 'time edit)
+ 'mousemove ('p let (drop p 'x at) 'mx edit (drop p 'y at) 'my edit (drop 1) 'moved edit)
+ 'tick (drop (inc) 't edit hunt fly draw)
+ '_ ()} case) 'react let
 
-    -- Compute velocity toward flock center
-    st 'boids at 0 ('b let b 'x at plus) fold N div cpx sub 6 div -8 8 clamp 'npvx let
-    st 'boids at 0 ('b let b 'y at plus) fold N div cpy sub 6 div -8 8 clamp 'npvy let
-
-    st
-    (drop cpx) 'ppx edit (drop cpy) 'ppy edit
-    (1 sub) 'ptimer edit
-    (drop cpx npvx plus) 'px edit (drop cpy npvy plus) 'py edit
-  ) (
-    frame 500 mod 0 eq frame 0 gt and (
-      st 'w at 'pw let  st 'h at 'ph let
-      4 random
-      {(dup 0 eq) (drop -30 ph random)
-      (dup 1 eq) (drop pw 30 plus ph random)
-      (dup 2 eq) (drop pw random -30)
-      (drop pw random ph 30 plus
-      )} if
-      'spy let 'spx let
-      st
-      (drop 540) 'ptimer edit
-      (drop spx) 'px edit (drop spy) 'py edit
-      (drop spx) 'ppx edit (drop spy) 'ppy edit
-    ) (st) if
-  ) if
-) 'update-predator let
-
-(
-  drop
-  (1 plus) 'frame edit
-  dup 'frame at 'fr let
-
-  fr update-predator
-  -- Move every boid; each reads where the others were at the start of the tick
-  'st let
-  st 'mx at 'mxv let  st 'my at 'myv let  st 'w at 'w let  st 'h at 'h let
-  st 'px at 'pxv let  st 'py at 'pyv let  st 'ptimer at 'ptv let
-  st 'boids at ('b let [b 'x at b 'y at]) each 'places let
-  (0 (plus) fold N div) 'mean let
-  st 'boids at ('x at) each mean 'cx let   st 'boids at ('y at) each mean 'cy let
-  st 'boids at ('vx at) each mean 'avx let st 'boids at ('vy at) each mean 'avy let
-  st
-  (('b let
-    b 'x at 'xi let  b 'y at 'yi let  b 'vx at 'vxi let  b 'vy at 'vyi let
-
-    -- Separation; a boid's own distance is 0
-    places {'ax 0 'ay 0} ('o let
-      xi o 0 get must nip sub 'dx let  yi o 1 get must nip sub 'dy let
-      dx abs dy abs plus 'dist let
-      dist 25 lt dist 0 gt and ((dx plus) 'ax edit (dy plus) 'ay edit) () if
-    ) fold 'sep let
-
-    -- Cohesion
-    sep 'ax at cx xi sub 6 div plus 'ax1 let
-    sep 'ay at cy yi sub 6 div plus 'ay1 let
-
-    -- Alignment
-    ax1 avx vxi sub 3 div plus 'ax2 let
-    ay1 avy vyi sub 3 div plus 'ay2 let
-
-    -- Mouse attraction with swirl
-    mxv xi sub 'mdx let  myv yi sub 'mdy let
-    ax2 mdx 16 div plus mdy neg 12 div plus 'ax3 let
-    ay2 mdy 16 div plus mdx 12 div plus 'ay3 let
-
-    -- Flee predator
-    xi pxv sub 'pdx let  yi pyv sub 'pdy let
-    pdx abs pdy abs plus 'pdist let
-    ptv 0 gt pdist 140 lt and pdist 0 gt and (
-      ax3 pdx sign 50 mul plus
-      ay3 pdy sign 50 mul plus
-    ) (ax3 ay3) if
-    'ay4 let 'ax4 let
-
-    vxi ax4 3 div plus 15 mul 16 div -28 28 clamp 'vxn let
-    vyi ay4 3 div plus 15 mul 16 div -28 28 clamp 'vyn let
-    {'sz b 'sz at 'vx vxn 'vy vyn
-     'x xi vxn 4 div plus w wrap 'y yi vyn 4 div plus h wrap
-     'x1 xi 'y1 yi 'x2 b 'x1 at 'y2 b 'y1 at 'x3 b 'x2 at 'y3 b 'y2 at}) each) 'boids edit
-) 'tick on
-
--- Draw diamond outline
-(
-  'dc let 'dy let 'dx let 'dr let 'dd let
-  dd dr 1 plus lt (
-    dr dd abs sub 'ddy let
-    dx dd plus dy ddy plus dc pixel
-    ddy 0 neq (dx dd plus dy ddy sub dc pixel) () if
-    dd 1 plus dr dx dy dc draw-diamond-cd
-  ) () if
-) 'draw-diamond-cd let
-
-(
-  'dc let 'dr let 'dy let 'dx let
-  dr neg dr dx dy dc draw-diamond-cd
-) 'draw-diamond let
-
--- Draw a boid's body line
-(
-  'bc let 'sdy let 'sdx let 'by let 'bx let 'sz let 'k let
-  k sz 2 plus lt (
-    bx sdx k mul sub by sdy k mul sub bc pixel
-    k 1 plus sz bx by sdx sdy bc draw-boid-body
-  ) () if
-) 'draw-boid-body let
-
-(
-  drop
-  dup 'st let
-  st 'frame at 'frame let
-  0 clear
-
-  -- Mouse attractor
-  st 'mx at 'mxv let  st 'my at 'myv let
-  frame 3 div 6 mod 3 plus 'r1 let
-  frame 2 div 8 mod 5 plus 'r2 let
-  mxv myv r1 1 draw-diamond
-  mxv myv r2 1 draw-diamond
-
-  -- Predator
-  st 'ptimer at 0 gt (
-    frame 2 div 2 mod 1 plus 'pc let
-    st 'px at 'ppx let  st 'py at 'ppy let
-    -- Thick cross
-    (
-      'pd let
-      pd 4 lt (
-        ppx pd plus ppy pc pixel
-        ppx ppy pd plus pc pixel
-        ppx pd plus ppy 1 plus pc pixel
-        ppx 1 plus ppy pd plus pc pixel
-        pd 1 plus draw-cross
-      ) () if
-    ) 'draw-cross let
-    -3 draw-cross
-    -- Pulsing danger ring
-    frame 4 div 10 mod 6 plus 'dring let
-    ppx ppy dring 1 draw-diamond
-    -- Predator trail
-    st 'ppx at -100 neq (st 'ppx at st 'ppy at 1 pixel) () if
-  ) () if
-
-  -- Trails, oldest first; a larger boid's newer ones are 2 wide
-  st 'boids at ('b let b 'x3 at b 'y3 at 1 pixel 0) each drop
-  st 'boids at ('b let b 'x2 at 'tx let b 'y2 at 'ty let
-    tx ty 1 pixel  b 'sz at 2 gt (tx 1 plus ty 1 pixel) () if 0) each drop
-  st 'boids at ('b let b 'x1 at 'tx let b 'y1 at 'ty let
-    tx ty 2 pixel  b 'sz at 1 gt (tx 1 plus ty 2 pixel) () if 0) each drop
-
-  -- Boids
-  st 'boids at (
-    'b let
-    b 'vx at 'vx let  b 'vy at 'vy let
-    vx abs vy abs plus 'spd let
-    spd 8 gt (3) (spd 3 gt (2) (1) if) if 'bc let
-    vx sign 'sdx let  vy sign 'sdy let
-    b 'sz at 'sz let  b 'x at 'bx let  b 'y at 'by let
-
-    -- Head pixel
-    bx by bc pixel
-
-    -- Body line
-    1 sz bx by sdx sdy bc draw-boid-body
-
-    -- Wing pixels for larger boids
-    sz 2 gt (
-      bx sdy sub by sdx plus bc pixel
-      bx sdy plus by sdx sub bc pixel
-    ) () if
-    0) each drop
-) show
+millis {'w 1 'h 1 't 0 'boids pile 'px 0 'py 0 'px1 0 'py1 0 'time 0 'mx 0 'my 0 'moved 0} (
+ (N ((3 random) dip swap inc 'size let 25 dice 12 sub 'vx let 25 dice 12 sub 'vy let
+  {'size size 'vx vx 'vy vy 'x 0 'y 0 'x1 0 'y1 0 'x2 0 'y2 0 'x3 0 'y3 0} push) repeat) 'boids edit
+ (react) events) build drop drop

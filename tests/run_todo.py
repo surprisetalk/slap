@@ -9,19 +9,9 @@ import json, os, resource, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(__file__))
 import harness
 
-LIBS = [
-    "examples/lib/strings.slap",
-    "examples/lib/parse.slap",
-    "examples/lib/json.slap",
-]
-TODO = "examples/todo.slap"
-# run_todo.py BINARY LIBRARY... PROGRAM tests the port of the prototype
-if len(sys.argv) > 1:
-    harness.BIN, *LIBS, TODO = sys.argv[1:]
-
 check, count = harness.make_check("todo")
 
-SRC = harness.cat(*LIBS, TODO)
+SRC = harness.source("strings nodes json todo")
 
 
 def run(*argv):
@@ -250,4 +240,4 @@ with tempfile.TemporaryDirectory() as d:
     want["items"].pop()
     check("unknown-kept-rm", json.load(open(f)) == want, repr(json.load(open(f)))[:300])
 
-print(f"todo: {count[0]} checks passed on {TODO}")
+print(f"todo: {count[0]} checks passed")

@@ -2,70 +2,11 @@
 -- Prime below 1M that is sum of most consecutive primes
 -- Answer: 997651
 
-(
-  'ip-n let
-  {(ip-n 2 lt) (0)
-    (ip-n 2 eq) (1)
-      (ip-n 2 mod 0 eq) (0)
-        (3 1
-        (over dup mul ip-n le over and)
-        (swap ip-n over mod 0 eq (nip 0 swap) () if 2 plus swap)
-        while
-        nip
-      )} if
-) 'is-prime let
-
--- Generate primes up to 4600
-[]
-2
-(dup 4600 lt)
-(dup is-prime (swap over push swap) () if 1 plus)
-while
-drop
-'primes let
-
--- Prefix sums
-primes [0] ('p let dup last p plus push) fold 'prefix let
-prefix len nip 'pflen let
-
--- Find max window
-pflen 1 sub
-(dup prefix swap get must nip 1000000 ge) (1 sub) while
-'maxw let
-
--- inner-scan: w -> 0 (not found) or val (found, >0)
-(
-  'isw let
-  -- stack: result i
-  0 0
-  (dup isw plus pflen lt (over 0 eq) (0) if)
-  (
-    'isi let
-    prefix isi isw plus get must nip prefix isi get must nip sub 'is-sum let
-    is-sum 1000000 lt is-sum is-prime and (
-      drop is-sum
-    ) () if
-    isi 1 plus
-  ) while
-  drop
-) 'inner-scan let
-
--- outer loop
-(
-  'os-w let 'os-bv let 'os-bl let
-  os-w inner-scan 'os-sv let
-  os-sv 0 gt (os-w os-sv) (os-bl os-bv) if
-  os-w 1 sub
-) 'outer-step let
-
-(
-  'op-w let 'op-bv let 'op-bl let
-  op-bl op-bv op-w
-  op-w op-bl gt
-) 'outer-pred let
-
-0 0 maxw
-(outer-pred)
-(outer-step)
-while
-drop nip print
+('n let 2 (dup dup mul n le (dup n swap mod) (0) if) (inc) while dup mul n gt n 1 gt band) 'prime? let
+1000000 'limit let
+-- the sum of the first n primes, for each n. The primes below 5000 add up to 1.5 times the limit
+pile (0 push 0 2 5000 range (prime?) filter (plus 'total let total push total) each drop) build 'sums let
+('start let 'count let sums start count plus nth sums start nth sub) 'run let
+-- the first prime among the sums of so many neighbours, or a sum past the limit
+('count let 0 ('i let count i run 'total let total limit lt (total prime? not) (0) if i swap) (inc) while 'i let count i run) 'first-prime let
+0 (dup 0 run limit lt) (inc) while (dup first-prime limit ge) (dec) while first-prime print

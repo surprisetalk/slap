@@ -9,20 +9,7 @@ import os, random, socket, ssl, subprocess, sys, tempfile, threading, time
 sys.path.insert(0, os.path.dirname(__file__))
 import harness
 
-LIBS = ["examples/lib/strings.slap", "examples/lib/parse.slap"]
-SERVE = "examples/serve.slap"
-FETCH = "examples/fetch.slap"
-
-HTTP = ["examples/lib/strings.slap", "examples/lib/http.slap"]
-SERVE_SRC = harness.cat(*LIBS, SERVE)
-FETCH_SRC = harness.cat(*LIBS, "examples/lib/http.slap", FETCH)
-# what differs between the languages: how a text prints, and the name of the word that fetches with a port
-QUOTE, FETCH_PORT = '"', "hg-fetch"
-# run_serve.py BINARY HTTP SERVER CLIENT tests the ports of the prototype
-if len(sys.argv) > 1:
-    harness.BIN, HTTP, SERVE, FETCH = sys.argv[1], sys.argv[2:3], *sys.argv[3:]
-    SERVE_SRC, FETCH_SRC = harness.cat(*HTTP, SERVE), harness.cat(*HTTP, FETCH)
-    QUOTE, FETCH_PORT = "", "https-fetch"
+SERVE_SRC, FETCH_SRC = harness.source("http serve"), harness.source("http fetch")
 
 port = random.randint(20000, 40000)
 
@@ -349,7 +336,7 @@ with tempfile.TemporaryDirectory() as d:
             r = tls(f"\"localhost\" {tls_port} tls-connect must \"abc\\n\" tcp-send must drop 100 tcp-recv must print tcp-close", ca=True)
             check("tls-roundtrip", r.returncode == 0 and r.stdout == b"[99 98 97 10]\n", repr(r.stdout + r.stderr))
             r = tls(f"\"127.0.0.1\" {tls_port} tls-connect " + probe, ca=True)
-            check("tls-ip", r.stdout == f"{QUOTE}connected{QUOTE}\n".encode(), repr(r.stdout + r.stderr))
+            check("tls-ip", r.stdout == "connected\n".encode(), repr(r.stdout + r.stderr))
             # both reach the same server, whose certificate the CA vouches for, but under names that it does not hold:
             # getaddrinfo reads 127.1 as an address, and tls-connect takes it for a host name
             for host, why in (("127.1", b"hostname mismatch"), ("0.0.0.0", b"IP address mismatch")):
@@ -357,7 +344,7 @@ with tempfile.TemporaryDirectory() as d:
                 check(f"tls-other-name-{host}", b"certificate verify failed: " + why in r.stdout, repr(r.stdout + r.stderr))
             # a TLS session, a plain connection and a refused certificate take turns on the same few descriptors: a close
             # that keeps the old session would talk TLS to the plain server, and a failure that keeps its descriptor runs out
-            code = ("[13 10] 'CRLF let " if QUOTE else '"\\r\\n" \'CRLF let ') + f"""0 (dup 40 lt) ('i let
+            code = '"\\r\\n" \'CRLF let ' + f"""0 (dup 40 lt) ('i let
               "localhost" {tls_port} tls-connect must "ab\\n" tcp-send must drop 9 tcp-recv must "ba\\n" eq assert tcp-close
               "127.0.0.1" {port} tcp-connect must "GET /a.txt HTTP/1.0" CRLF CRLF cat cat tcp-send must drop 8 tcp-recv must "HTTP/1.0" eq assert tcp-close
               "127.1" {tls_port} tls-connect {{'ok (tcp-close 0) 'no (drop 1)}} case assert
@@ -405,18 +392,18 @@ with tempfile.TemporaryDirectory() as d:
                     c.close()
         threading.Thread(target=tls_server, daemon=True).start()
         paths = ["/len", "/nolen", "/clean", "/r1", "/c0", "/h", "/rel", "/big"]
-        hg = "".join(f"\"localhost\" {hport} \"{p}\" {FETCH_PORT} {{'ok ('hr let hr 'body at hr 'whole at int-str cat) 'no ()}} case print\n" for p in paths)
-        r = subprocess.run([harness.BIN], input=(harness.cat(*HTTP) + hg).encode(),
+        hg = "".join(f"\"localhost\" {hport} \"{p}\" https-fetch {{'ok ('hr let hr 'body at hr 'whole at int-str cat) 'no ()}} case print\n" for p in paths)
+        r = subprocess.run([harness.BIN], input=(harness.source("http") + hg).encode(),
                            capture_output=True, timeout=30, env=dict(os.environ, SSL_CERT_FILE=os.path.join(d, "ca.pem")))
         lines = r.stdout.decode(errors="replace").splitlines()
-        check("https-unclean-with-length", lines[0:1] == [f'{QUOTE}ok1{QUOTE}'], repr(lines))
-        check("https-unclean-no-length", lines[1:2] == [f'{QUOTE}ok0{QUOTE}'], repr(lines))
-        check("https-clean", lines[2:3] == [f'{QUOTE}ok1{QUOTE}'], repr(lines))
-        check("https-redirect", lines[3:4] == [f'{QUOTE}ok1{QUOTE}'], repr(lines))
-        check("https-redirect-limit", lines[4:5] == [f'{QUOTE}https-get: more than 5 redirects; the last went to /c6{QUOTE}'], repr(lines))
-        check("https-redirect-downgrade", lines[5:6] == [f'{QUOTE}https-get: localhost redirects to http://localhost/x, which drops TLS{QUOTE}'], repr(lines))
-        check("https-redirect-relative", lines[6:7] == [f'{QUOTE}https-get: localhost redirects to clean, which is not an https URL or an absolute path{QUOTE}'], repr(lines))
-        check("https-too-large", lines[7:8] == [f"{QUOTE}https-get: the response is larger than 16 MiB{QUOTE}"], repr(lines))
+        check("https-unclean-with-length", lines[0:1] == ['ok1'], repr(lines))
+        check("https-unclean-no-length", lines[1:2] == ['ok0'], repr(lines))
+        check("https-clean", lines[2:3] == ['ok1'], repr(lines))
+        check("https-redirect", lines[3:4] == ['ok1'], repr(lines))
+        check("https-redirect-limit", lines[4:5] == ['https-get: more than 5 redirects; the last went to /c6'], repr(lines))
+        check("https-redirect-downgrade", lines[5:6] == ['https-get: localhost redirects to http://localhost/x, which drops TLS'], repr(lines))
+        check("https-redirect-relative", lines[6:7] == ['https-get: localhost redirects to clean, which is not an https URL or an absolute path'], repr(lines))
+        check("https-too-large", lines[7:8] == ["https-get: the response is larger than 16 MiB"], repr(lines))
         check("https-sni", bool(names) and set(names) == {"localhost"}, repr(names))
         check("https-user-agent", bool(seen) and all(b"User-Agent: slap\r\n" in q for q in seen), repr(seen[:1]))
         check("https-host-port", bool(seen) and all(f"Host: localhost:{hport}\r\n".encode() in q for q in seen), repr(seen[:1]))
@@ -441,4 +428,4 @@ with tempfile.TemporaryDirectory() as d:
     finally:
         harness.kill(proc)
 
-print(f"serve: {count[0]} checks passed on {SERVE}")
+print(f"serve: {count[0]} checks passed")

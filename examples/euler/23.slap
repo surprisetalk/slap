@@ -2,72 +2,12 @@
 -- Sum of positive integers not expressible as sum of two abundant numbers
 -- Answer: 4179871
 
--- sum-divs: n -> sum of proper divisors (trial division, O(sqrt(n)))
-(
-  'sdn let
-  sdn 1 le (0) (
-    1 2
-    -- stack: total i
-    (dup dup mul sdn le)
-    (
-      sdn over mod 0 eq (
-        dup 'sdi let
-        swap sdi plus
-        sdi sdi mul sdn neq (sdn sdi div plus) () if
-        swap
-      ) () if
-      1 plus
-    ) while
-    drop
-  ) if
-) 'sum-divs let
-
--- Mark the sums of abundant pairs in a list of flags. The flags and the
--- abundant numbers stay on the stack: a name would copy them at each read.
-[] 28124 (0 push) repeat
-
--- Collect abundant numbers into a list
-[]
-1
-(dup 28124 lt)
-(
-  dup sum-divs over gt
-  (dup (push) dip) () if
-  1 plus
-) while
-drop
-len 'alen let
-
--- stack: flags abundants i
-0
-(dup alen lt)
-(
-  'ai let
-  ai get must 'av let
-  -- early break: if av+av >= 28124, no pair (i,j>=i) can produce a valid sum
-  av 2 mul 28124 lt (
-    ai
-    -- stack: flags abundants j
-    (dup alen lt)
-    (
-      'j let
-      j get must av plus 'sm let
-      -- if sm >= 28124, skip the remaining j
-      sm 28124 lt ((1 sm put must) dip j 1 plus) (alen) if
-    ) while
-    drop
-  ) () if
-  ai 1 plus
-) while
-drop drop
-
--- Sum all n not expressible as sum of two abundants
-0 1
--- stack: flags total n
-(dup 28124 lt)
-(
-  'n let 'total let
-  n get must not (total n plus) (total) if
-  n 1 plus
-) while
-drop nip print
+28124 'limit let                                                        -- every number from here on is such a sum
+-- the sum of the divisors of n below n, for each n
+pile (limit (0 push) repeat
+  1 limit range ('d let d 2 mul (dup limit lt) ('n let n get must d plus n put n d plus) while drop) each) build 'sums let
+1 limit range ('n let sums n nth n gt) filter 'abundant let
+-- an even number past 46 is 12, 20 or 40 and a multiple of 6 past 6, so an even one needs only the first 7: 12 18 20 24 30 36 40
+pile (limit (0 push) repeat
+  abundant ('a let abundant a 2 mod () (7 take-n) if (a plus 'n let n limit lt (1 n put) () if) each) each) build 'marks let
+1 limit range ('n let marks n nth not) filter sum print

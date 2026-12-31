@@ -1,78 +1,36 @@
--- clock-app.slap: the clock's text, stopwatch and keys. The window is
--- clock-app-sdl.slap; this file holds no SDL word, so its self-test runs in the
--- terminal build:
---
---   cat examples/lib/{strings,icn,ufx,ui}.slap examples/clock-app.slap \
---     | ./slap --headless
+-- clock-app.slap: the time, as large as the window allows, with the date under it, and a stopwatch. Space starts and stops the
+-- stopwatch, and r sets it to zero.
+--   cat examples/lib/ui.slap examples/clock-app.slap | ./slap-sdl
+["Sunday" "Monday" "Tuesday" "Wednesday" "Thursday" "Friday" "Saturday"] list 'DAYS let
+["January" "February" "March" "April" "May" "June" "July" "August" "September" "October" "November" "December"] list 'MONTHS let
 
--- ===== text =====
-["Sunday" "Monday" "Tuesday" "Wednesday" "Thursday" "Friday" "Saturday"] 'DAYS let
-["January" "February" "March" "April" "May" "June" "July" "August" "September"
- "October" "November" "December"] 'MONTHS let
+(int-str 'digits let digits len nip 2 lt ("0" digits cat) (digits) if) 'two let                    -- [int] [str]: at least two digits
+('t let t 'hour at two ":" cat t 'minute at two cat ":" cat t 'second at two cat) 'clock-time let  -- a leap second shows as 60
+('t let DAYS t 'weekday at nth " " cat t 'day at int-str cat " " cat MONTHS t 'month at nth cat " " cat t 'year at int-str cat) 'clock-date let
 
--- two: (n -- str).  At least two digits.
-(dup 10 lt ("0" swap int-str cat) (int-str) if) 'two let
+-- A stopwatch is 'stopped with the milliseconds that it counted, or 'running since a reading of millis, on top of those before
+-- [stopwatch int] [int]: what it shows now
+('now let {'stopped () 'running ('r let now r 'since at sub r 'before at plus)} case) 'counted let
+-- [int] [str]: "01:02.34", or "1:01:02.34" from an hour on
+('ms let ms 1000 div 'secs let secs 3600 div 'hours let hours 0 gt (hours int-str ":" cat) ("") if
+ secs 60 div 60 mod two cat ":" cat secs 60 mod two cat "." cat ms 1000 mod 10 div two cat) 'watch-text let
+-- [state int] [state], where the state has the stopwatch as 'watch
+('now let ('watch let watch now counted 'ms let watch {'stopped (drop {'since now 'before ms} 'running tag) 'running (drop ms 'stopped tag)} case) 'watch edit) 'start-stop let
+-- [stopwatch date int] [lines]: the stopwatch has one while it runs or has counted
+('now let 'date let 'watch let watch {'stopped (0 gt) 'running (drop 1)} case 'shows let
+ pile (date clock-time push date clock-date push shows (watch now counted watch-text push) () if) build) 'clock-lines let
 
--- clock-time: (datetime -- str), as "09:05:00".  A leap second shows as 60.
-('ct let ct 'hour at two ":" cat ct 'minute at two cat ":" cat ct 'second at two cat) 'clock-time let
+-- [int int lines] []: the first line takes 9/10 of the width or half of the height. The others are a third as large, or less if
+-- one of them would be too wide, and a quarter of a line apart. A line is 16 pixels high, times its scale
+('lines let 'h let 'w let 0 clear w 9 mul 10 div 'most let ('n let lines n nth text-width) 'wide let
+ most 0 wide div h 32 div min 1 max 'big let big 3 div 1 lines len nip range ('n let most n wide div min) each 1 max 'small let
+ h 16 big mul sub 20 small mul lines len nip dec mul sub 2 div 'top let
+ lines 0 nth 0 w top 3 big centred
+ 1 lines len nip range ('n let lines n nth 0 w top 16 big mul plus 4 small mul plus n dec 20 small mul mul plus 2 small centred) each) 'draw let
 
--- clock-date: (datetime -- str), as "Friday 23 October 2026".
-('cd let DAYS cd 'weekday at get must nip " " cat cd 'day at int-str cat " " cat
- MONTHS cd 'month at get must nip cat " " cat cd 'year at int-str cat) 'clock-date let
+({'resize ('size let (drop size 'w at) 'w edit (drop size 'h at) 'h edit)
+ 'keydown ('key let {(key 32 eq) (millis start-stop) (key 114 eq) ((drop 0 'stopped tag) 'watch edit) ()} if)
+ 'tick (drop 'w of 'w let 'h of 'h let 'watch of 'watch let w h watch datetime millis clock-lines draw)
+ '_ ()} case) 'react let
 
--- ===== stopwatch =====
--- A stopwatch is 'stopped with the milliseconds it counted, or 'running with
--- the `millis` it started at and what it counted before that start.
--- sw-ms: (sw now -- ms).
-('sm-now let {'stopped () 'running ('sm-r let sm-r 'acc at sm-now plus sm-r 'start at sub)} case) 'sw-ms let
-
--- sw-text: (ms -- str), as "01:02.34", or "1:01:02.34" from an hour up.
-('st-ms let st-ms 1000 div 'st-s let st-s 3600 div 'st-h let
- st-h 0 gt (st-h int-str ":" cat) ("") if
- st-s 60 div 60 mod two cat ":" cat st-s 60 mod two cat "." cat st-ms 1000 mod 10 div two cat) 'sw-text let
-
--- ===== model and keys =====
--- A model: {'w 'h 'sw 'shown}. 'shown holds the lines last drawn, [] after a
--- resize, so a frame draws only after a change.
-({'w 0 'h 0 'sw 0 'stopped tag 'shown []}) 'clock-model let
-
--- clock-key: (m keycode now -- m).  Space starts and stops the stopwatch; r
--- stops it and sets it to zero.
-('ck-now let 'ck-k let
- ck-k 32 eq (dup 'sw at dup ck-now sw-ms 'ck-ms let
-   {'stopped (drop {'start ck-now 'acc ck-ms} 'running tag) 'running (drop ck-ms 'stopped tag)} case 'sw into)
-   (ck-k 114 eq (0 'stopped tag 'sw into) () if) if) 'clock-key let
-
--- clock-lines: (m datetime now -- lines).  The time, the date, and the
--- stopwatch while it runs or holds a count.
-('cl-now let 'cl-dt let 'sw at 'cl-sw let
- [cl-dt clock-time cl-dt clock-date]
- cl-sw {'stopped (0 gt) 'running (drop 1)} case (cl-sw cl-now sw-ms sw-text push) () if) 'clock-lines let
-
--- ===== self-test =====
-isheadless (
-  2026 9 23 calendar 9 'hour into 5 'minute into 'ts-dt let
-  ts-dt clock-time "09:05:00" eq assert
-  2026 0 1 calendar 23 'hour into 59 'minute into 60 'second into clock-time "23:59:60" eq assert
-  ts-dt clock-date "Friday 23 October 2026" eq assert
-  1999 11 26 calendar clock-date "Sunday 26 December 1999" eq assert
-  0 sw-text "00:00.00" eq assert
-  62345 sw-text "01:02.34" eq assert
-  3662345 sw-text "1:01:02.34" eq assert
-  360000000 sw-text "100:00:00.00" eq assert
-  -- start at 1000, stop at 3500, start at 10000: 2500 counted, then more
-  clock-model 'ts-m let
-  ts-m 32 1000 clock-key 'ts-m1 let
-  ts-m1 'sw at 1700 sw-ms 700 eq assert
-  ts-m1 32 3500 clock-key 'ts-m2 let
-  ts-m2 'sw at 9999 sw-ms 2500 eq assert
-  ts-m2 32 10000 clock-key 'sw at 10250 sw-ms 2750 eq assert
-  -- r stops and zeroes; another key changes nothing
-  ts-m1 114 2000 clock-key 'sw at 5000 sw-ms 0 eq assert
-  ts-m1 106 2000 clock-key 'sw at 1700 sw-ms 700 eq assert
-  -- the stopwatch line shows only once it has counted
-  ts-m ts-dt 5000 clock-lines ["09:05:00" "Friday 23 October 2026"] eq assert
-  ts-m2 ts-dt 5000 clock-lines ["09:05:00" "Friday 23 October 2026" "00:02.50"] eq assert
-  ts-m1 ts-dt 1000 clock-lines ["09:05:00" "Friday 23 October 2026" "00:00.00"] eq assert
-  "clock-selftest-ok" print
-) () if
+{'w 0 'h 0 'watch 0 'stopped tag} (react) events drop

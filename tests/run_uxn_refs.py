@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check prototype/uxn.slap against another Uxn implementation's reference renders.
+"""Check examples/lib/uxn.slap against another Uxn implementation's reference renders.
 
 Deliberately NOT part of `make test`: it fetches ~90 KB of ROMs and PNGs from
 GitHub, and the suite has to work offline. Run it by hand, or `make test-uxn-refs`.
@@ -22,7 +22,7 @@ Two things make the comparison exact rather than "looks about right":
     reference's RGB is mapped back to an index. Nothing depends on how uxn.slap
     ranks the four entries into greys.
 
-The input replay lives in prototype/uxn-run.slap, not here -- several of these
+The input replay lives in examples/uxn-run.slap, not here -- several of these
 ROMs install only a Mouse or Controller vector and render blank without it.
 """
 
@@ -157,7 +157,7 @@ def patch_geometry(src, w, h):
     """Rebuild uxn.slap at w*h. The other sizes follow from these two."""
     line = "320 'SCR-W let  240 'SCR-H let"
     if src.count(line) != 1:
-        die(f"cannot find the canvas size in prototype/uxn.slap: expected one line that holds {line!r}, found {src.count(line)}.")
+        die(f"cannot find the canvas size in examples/lib/uxn.slap: expected one line that holds {line!r}, found {src.count(line)}.")
     return src.replace(line, f"{w} 'SCR-W let  {h} 'SCR-H let")
 
 
@@ -170,7 +170,7 @@ def load_dump(text, rom):
     if ins_line is None:
         die(
             f"{rom}: the dump has no INS line.",
-            "  prototype/uxn-run.slap prints it before PAL; if that was",
+            "  examples/uxn-run.slap prints it before PAL; if that was",
             "  removed, --bench has nothing to measure.",
         )
     ins = int(ins_line[4:])
@@ -209,12 +209,12 @@ def render(name, w, h, frames):
     patched = f"{CACHE}/uxn_{name}.slap"
     tmp = f"{patched}.{os.getpid()}.tmp"
     with open(tmp, "w") as f:
-        f.write(patch_geometry(open("prototype/uxn.slap").read(), w, h) + open("prototype/uxn-run.slap").read())
+        f.write(patch_geometry(open("examples/lib/uxn.slap").read(), w, h) + open("examples/uxn-run.slap").read())
     os.replace(tmp, patched)
     t = time.perf_counter()
     try:
         r = subprocess.run(
-            ["prototype/pile", rom_path, str(frames)],
+            ["./slap", rom_path, str(frames)],
             stdin=open(patched),
             capture_output=True,
             text=True,
@@ -423,8 +423,8 @@ def main():
 
     if a.sweep and a.bench:
         die("--sweep and --bench do different runs; pick one.")
-    if not os.access("prototype/pile", os.X_OK):
-        die("no prototype/pile binary; run 'make prototype/pile' from the repo root first.", f"  cwd: {os.getcwd()}")
+    if not os.access("./slap", os.X_OK):
+        die("no ./slap binary; run 'make slap' from the repo root first.", f"  cwd: {os.getcwd()}")
 
     want = {r.lower() for r in a.roms}
     known = {n for n, _, _, _, _ in ROMS}

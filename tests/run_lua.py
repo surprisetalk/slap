@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Integration test for examples/lua.slap: each tests/lua/*.lua must print
+"""Integration test for examples/lib/lua.slap: each tests/lua/*.lua must print
 exactly what the system `lua` prints; pico8-only syntax prints what pico8
 would; and each refused program dies with its message and line."""
 
@@ -8,18 +8,10 @@ import atexit, concurrent.futures, glob, os, re, shutil, subprocess, sys, tempfi
 sys.path.insert(0, os.path.dirname(__file__))
 import harness
 
-SOURCES, TESTED = ["examples/lib/strings.slap", "examples/lua.slap"], ""
-USAGE = "usage: cat examples/lib/strings.slap"
-# run_lua.py BINARY SOURCE... tests the port of the prototype
-if len(sys.argv) > 1:
-    harness.BIN, SOURCES, TESTED = sys.argv[1], sys.argv[2:], f" on {sys.argv[-1]}"
-    USAGE = "lua: usage: prog.lua|cart.p8"
-# The SDL shell is a program of ./slap-sdl only. prototype/test.py runs the port's.
-SDL = not TESTED and os.path.exists("./slap-sdl")
 check, count = harness.make_check("lua")
 tmp = tempfile.mkdtemp(prefix="slap-lua-")
 atexit.register(shutil.rmtree, tmp)
-SRC = b"".join(open(f, "rb").read() for f in SOURCES)
+SRC = harness.source("lua lua-run").encode()
 # Every interpreter starts at once, since each spends most of its time checking
 # lua.slap, and the checks read the results in order.
 POOL = concurrent.futures.ThreadPoolExecutor(os.cpu_count())
@@ -228,22 +220,6 @@ TIC_RUNS = [slap(write("tic-" + name.replace(" ", "-") + ".lua", "-- title: t\n-
 TIC_RAM_RUN = slap(write("tic-ram.lua", "-- script: lua\nfunction TIC() poke(16320, 7) trace(peek(16320)) trace(peek(16321)) trace(time()) trace(nil) end trace(time())\n"), "3")
 # (12, 23) lies on an edge, within TIC-80's DBL_EPSILON of it
 TIC_TRI_RUN = slap(write("tic-tri.lua", "-- script: lua\nfunction TIC() tri(8, 2, 12, 23, 27, 38, 5) trace(pix(12, 23)) end\n"), "1")
-# The SDL shell, headless: a held left arrow reaches btn(0), and the view the
-# render body draws holds the cart's screen and the shades its screen palette picks. Without _update60
-# a cart runs 3 frames in the 5 ticks.
-if SDL:
-    driver = (
-        "('tf let tf 2 eq (1073741904 1 key!) () if"
-        " tf 5 eq (dup 'screen at 0 get must print 1 get must nip print dup 'shades at 0 get must nip print \"test-done\" fail) () if) 'tick on show\n"
-    )
-    sdl = open("examples/lua-sdl.slap").read()
-    sdl = sdl[: sdl.rindex(") show")] + ") 'render let\n"
-    btn = write("btn.p8", HEAD + "__lua__\nfunction _draw() pal(0, 7, 1) cls(1) if btn(0) then pset(0, 0, 8) end n = (n or 0) + 1 pset(1, 0, n) end\n")
-    # btnp repeats after half a second, then 7.5 times a second: at 60 updates a second, 30 frames after the press at frame 2, then every 8
-    btnp = write("btnp.p8", HEAD + "__lua__\nfunction _update60() n = (n or 0) + 1 if btnp(0) then printh(n) end end\nfunction _draw() end\n")
-    hold = "('tf let tf 0 eq (1073741904 1 key!) () if tf 50 eq (\"test-done\" fail) () if) 'tick on show\n"
-    BTNP_RUN = slap("--headless", btnp, cmd="./slap-sdl", input=SRC + sdl.encode() + b"(render)" + hold.encode())
-    SDL_RUN = slap("--headless", btn, cmd="./slap-sdl", input=SRC + sdl.encode() + b"(render)" + driver.encode())
 LONG_RUN = slap(write("long.lua", "local s = 0\n" + "".join(f"function u{i}(a) local c = a * 2 return c end s = s + u{i}(2)\n" for i in range(4000)) + "print(s)\n"))
 NEED_CART_RUN = slap(write("frames-need-a-cart.lua", "print(1)"), "3")
 NO_ARG_RUN = slap()
@@ -324,12 +300,6 @@ check("tic80 palette in RAM", r.returncode == 0 and r.stdout.split(b"\n")[:9] ==
 r = TIC_TRI_RUN.result()
 check("tic80 triangle edge", r.returncode == 0 and r.stdout.startswith(b"5\n"), r.stdout[:200] + r.stderr[-600:])
 
-if SDL:
-    r = SDL_RUN.result()
-    b = BTNP_RUN.result()
-    check("btnp repeats at 60 updates a second", b.stdout.split() == [b"2", b"32", b"40", b"48"] and b"test-done" in b.stderr, f"{b.stdout!r}\n{b.stderr.decode()[-600:]}")
-    check("lua-sdl headless", r.returncode == 1 and r.stdout == b"8\n3\n3\n" and b"test-done" in r.stderr, f"exit {r.returncode} {r.stdout!r}\n{r.stderr.decode()[-600:]}")
-
 # A read of the code or of a token copies neither, so a long program compiles in about the time its length takes.
 r = LONG_RUN.result()
 check("a long program", r.returncode == 0 and r.stdout == b"16000\n", r.stdout[:200] + r.stderr[-600:])
@@ -340,7 +310,7 @@ check("frames need a cart", r.returncode == 1 and b"lua: a frame count needs a .
 r = NO_ARG_RUN.result()
 check(
     "no argument",
-    r.returncode == 1 and USAGE.encode() in r.stderr,
+    r.returncode == 1 and b"lua: usage: prog.lua|cart.p8" in r.stderr,
     r.stderr.decode()[-600:],
 )
 r = MISSING_RUN.result()
@@ -350,4 +320,4 @@ check(
     r.stderr.decode()[-600:],
 )
 
-print(f"lua: {count[0]} checks passed{TESTED}")
+print(f"lua: {count[0]} checks passed")
