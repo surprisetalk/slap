@@ -1,6 +1,6 @@
 -- lua.slap: runs a Lua program in pico8's dialect, a pico8 cart, or a tic80 cart that is Lua text. lua-run.slap runs one in the
 -- terminal, and lua-sdl.slap a pico8 cart in a window.
--- A number is pico8's: signed 16.16 fixed point. The words of pico8 follow zepto8 (github.com/samhocevar/zepto8), which matches
+-- A number of pico8 is signed 16.16 fixed point. A tic80 cart has Lua 5.3's: 64-bit ints and doubles. The words of pico8 follow zepto8 (github.com/samhocevar/zepto8), which matches
 -- pico8 pixel for pixel, and the words of tic80 follow its core (src/core/draw.c). sfx and music do nothing.
 -- NOTE: No garbage collector, so strings, tables, closures and cells each have a bound. Alternative: mark and sweep. It must find
 -- each live value in the machine, for about as much code again as the machine.
@@ -63,19 +63,21 @@ IS-CART (false) ("\n" FILE cat "\n-- script: lua" has) if =IS-TIC
 
 -- ===== tokens =====
 -- A token's kind is 1 name, 2 number, 3 string, 4 the end, 10 plus a keyword's place in KW, or 40 plus a
--- symbol's place in SY. n is the number of its text, or the number itself.
+-- symbol's place in SY. n is the number of its text, or the number itself. 5 is a float, and n its bits.
 'token [{'kind int 'line int 'n int}] type
 ["and" "break" "do" "else" "elseif" "end" "false" "for" "function" "goto" "if" "in"
  "local" "nil" "not" "or" "repeat" "return" "then" "true" "until" "while"] list =KW
--- Symbols with the same first byte are together, the longest first.
-["..." "..=" ".." "." ">>>=" ">>>" ">><=" ">><" ">>=" ">>" ">=" ">" "<<>=" "<<>" "<<=" "<<" "<=" "<"
- "^^=" "^^" "^=" "^" "==" "=" "~=" "~" "!=" "+=" "+" "-=" "-" "*=" "*" "/=" "/" "%=" "%" "\\=" "\\"
- "|=" "|" "&=" "&" "::" ":" "#" "(" ")" "{" "}" "[" "]" ";" "," "?"] list =SY
+-- Symbols with the same first byte are together, the longest first. tic80's Lua has none of pico8's own, such as != and +=.
+IS-TIC
+ (["..." ".." "." ">>" ">=" ">" "<<" "<=" "<" "^" "==" "=" "~=" "~" "+" "-" "*" "//" "/" "%" "|" "&" "::" ":" "#" "(" ")" "{" "}" "[" "]" ";" ","] list)
+ (["..." "..=" ".." "." ">>>=" ">>>" ">><=" ">><" ">>=" ">>" ">=" ">" "<<>=" "<<>" "<<=" "<<" "<=" "<"
+  "^^=" "^^" "^=" "^" "==" "=" "~=" "~" "!=" "+=" "+" "-=" "-" "*=" "*" "/=" "/" "%=" "%" "\\=" "\\"
+  "|=" "|" "&=" "&" "::" ":" "#" "(" ")" "{" "}" "[" "]" ";" "," "?"] list) if =SY
 -- where a word is in a list, or the list's length
 'index-of [str list str] [int] effect
 (=w =l l [w] list find (drop l len) else) =index-of
 (KW swap index-of 10 add) =kw   (SY swap index-of 40 add) =sy
-1 =T-NAME  2 =T-NUM  3 =T-STR  4 =T-EOF
+1 =T-NAME  2 =T-NUM  3 =T-STR  4 =T-EOF  5 =T-FLOAT
 0 128 range (=c 0 (=i i i SY len lt (SY i lua-get 0 lua-get btoi c eq not) (false) if) (1 add) while) map =SYS
 SY len =SY-LEN
 
@@ -84,6 +86,36 @@ SY len =SY-LEN
 (=c c 97 ge c 122 le and c 65 ge c 90 le and or c 95 eq or) =alpha
 (=c c 48 ge c 57 le and) =digit
 (=n n 2147483648 add 4294967295 band 2147483648 sub) =wrap32
+(=e =x x e abs (drop e 0 lt (0.5) (2.0) if mul) for) =scale-by  -- x times 2^e
+
+'val [{'nil {} 'bool bool 'num int 'float float 'str int 'tab int 'fn int 'prim int 'cell int} either] type
+-- NOTE: A tic80 cart's float is a kind of value of its own, 'float, and 'num is then a 64-bit int. A whole float turns into a 'num when it is
+-- a table's key, so 1 and 1.0 are one key. Alternative: 16.16 in both machines. It needs no second kind, but a cart's sin and / round to 1/65536, and time() wraps.
+IS-TIC (1) (65536) if =ONE   ONE 1 sub =FRACTION      -- how a 'num holds 1, and the bits of its fraction
+-- the number that a text holds, as Lua 5.3's luaO_str2num reads it: a sign, digits or 0x and hex digits, a point, an exponent, and blanks around it all
+'str-number [str] [{'ok val 'no {}} either] effect
+(=s s len =end (=i i 0 ge i end lt and (s i lua-get btoi) (-1) if) =at-c
+ ((=i i i at-c =c c 32 eq c 9 ge c 13 le and or) (1 add) while) =blanks
+ -- the digits from a place on, as an int that wraps, and where they end
+ [int int] [int int] (=b 0 swap (=i =n n i i at-c b digit-in 0 ge) (=i =n n b mul i at-c b digit-in add i 1 add) while) effect =digits-from
+ 0 blanks =i0 i0 at-c =c0 c0 45 eq =minus  minus c0 43 eq or (i0 1 add) (i0) if =i1
+ i1 at-c 48 eq i1 1 add at-c 32 bor 120 eq and =hex  hex (16 i1 2 add) (10 i1) if =p0 =base
+ p0 base digits-from =p1 =whole
+ p1 at-c 46 eq =dot  dot (p1 1 add base digits-from swap drop) (p1) if =p2
+ p2 at-c 32 bor hex (112) (101) if eq =has-e
+ p2 1 add at-c =c1 c1 45 eq =e-minus  e-minus c1 43 eq or (p2 2 add) (p2 1 add) if =e0 e0 10 digits-from =p3 =e-size
+ p2 p0 sub dot (1 sub) when 0 gt  has-e (p3 e0 gt) (true) if and  has-e (p3) (p2) if blanks end eq and not (none) (
+  p0 (dup =i i p1 lt i at-c 48 eq and) (1 add) while =p-first
+  -- a decimal int past 64 bits is a float. 19 digits fit in 64 bits without a sign, so one that is too large reads as negative
+  dot has-e or not hex p1 p-first sub 19 lt or p1 p-first sub 19 eq whole 0 ge minus whole 0 whole sub eq and or and or and
+  (whole minus (0 swap sub) when #num) (
+   e-size 0 lt e-size 99999 gt or (99999) (e-size) if e-minus (0 swap sub) when =e
+   hex (0.0 p0 (dup p2 lt) (=i =x x i at-c 16 digit-in =d d 0 ge (16.0 mul d itof add) when i 1 add) while drop
+     dot (p2 p1 sub 1 sub 4 mul) (0) if =less has-e (e) (0) if less sub -5000 max 5000 min scale-by)
+    ("0" s p0 p1 slice cat "." cat s p1 dot (1 add) when p2 slice cat "0" cat has-e (s p2 p3 slice cat) when str-float
+     -- refused: past the largest float, or closer to 0 than the smallest
+     (drop p1 p-first sub p1 p-first eq (drop 0 p1 1 add (dup at-c 48 eq) (1 add) while p1 1 add sub sub) when has-e (e add) when 0 gt (1.0 0.0 div) (0.0) if) else) if
+   minus (-1.0 mul) when #float) if ok) if) =str-number
 
 -- Lines past these are pico8's prelude and the frame loop, which are put around a program.
 1000000 =PRELUDE-LINE  2000000 =LOOP-LINE
@@ -198,6 +230,13 @@ args 1 get (drop "0") else =COUNT
   whole 1099511627776 lt () ("number is too large" l refuse) if
   i3 byte =z z alpha z digit or z 46 eq or ("malformed number" l refuse) when
   i3 whole 65536 mul frac add wrap32) effect =number
+ -- tic80's: takes what may belong to a number, as Lua does, and gives its place in the source's end, its token's kind and the token's n
+ [int int] [int int int]
+ (=l =i i byte 48 eq i 1 add byte 32 bor 120 eq and =hex  hex (112) (101) if =e-char
+  hex (i 2 add) (i) if
+  (dup =j j byte =d d 46 eq d hex-digit 0 ge or d 32 bor e-char eq or d 43 eq d 45 eq or j i gt and (j 1 sub byte 32 bor e-char eq) (false) if or) (1 add) while =j
+  src i j slice str-number ("malformed number" l refuse) else =v
+  j v {'num (T-NUM swap) 'float (float-bits T-FLOAT swap) '_ ("lex: not a number" fail)} case) effect =tic-number
  -- a .p8 file holds pico8's glyphs as UTF-8, which reads as several wrong characters
  (=l 127 gt IS-CART and ("a cart string holds a non-ASCII character; pico8's glyphs are not supported, write chr(n)" l refuse) when) =ascii
  -- i is at the quote
@@ -233,10 +272,10 @@ args 1 get (drop "0") else =COUNT
    (c 32 eq c 9 eq or c 11 eq or c 12 eq or) (i 1 add l)
    (c 45 eq c2 45 eq and) (i 2 add byte 91 eq (i 2 add long-level) (-1) if =v
      v 0 ge (i v add 4 add l v long =l2 =i2 (unsay) 'strs edit i2 l2) (i to-eol l) if)
-   (c 47 eq c2 47 eq and) (IS-TIC ("tic80's // (integer division) is not supported" l refuse) (i to-eol l) if)
+   (c 47 eq c2 47 eq and IS-TIC not and) (i to-eol l)
    (c alpha) (i (=j j j byte =d d alpha d digit or) (1 add) while =j
      (src i j slice intern) 'strs ask =n n 22 lt (n 10 add) (T-NAME) if l n add-tok j l)
-   (c digit c 46 eq c2 digit and or) (i l number =n =j T-NUM l n add-tok j l)
+   (c digit c 46 eq c2 digit and or) (IS-TIC (i l tic-number) (i l number T-NUM swap) if =n =k =j k l n add-tok j l)
    (c 34 eq c 39 eq or) (i l quoted =l2 =i2 seal-lex =n T-STR l n add-tok i2 l2)
    (c 91 eq (i long-level 0 ge) (false) if) (i long-level =v i v add 2 add l v long =l2 =i2
      i l ((dup) dip swap i2 lt) (=l3 =j j byte =d d l3 ascii d 10 eq d 13 eq or (j newline l3 1 add) (j 1 add l3) if) while drop drop
@@ -280,6 +319,81 @@ function pal(a, b, c) if type(a) == 'table' then for k, v in pairs(a) do __pal(k
 function t() return time() end
 function mapdraw(a, b, c, d, e, f, g) return map(a, b, c, d, e, f, g) end
 " =PRELUDE
+-- Lua 5.3's library for tic80. What starts with __ is a builtin of the machine. A string's fields are those of the first table made, so string comes first.
+-- NOTE: math.random draws from the machine's own generator, from one seed at each start. Alternative: C's rand, as tic80 has. Its numbers are glibc's in one build and another library's in the next.
+"
+do
+ string = {byte = __byte, char = __char, find = __find, format = __format, len = __len, lower = __lower, match = __match, rep = __rep, reverse = __reverse, sub = __sub, upper = __upper}
+ table = {concat = __concat, insert = __insert, pack = __pack, remove = __remove, unpack = __unpack}
+ local pi, mininteger, floor, ceil, sub, byte, pack, unpack, scan = 3.141592653589793, 0x8000000000000000, __floor, __ceil, __sub, __byte, __pack, __unpack, __scan
+ math = {abs = __abs, acos = __acos, asin = __asin, atan = __atan, ceil = ceil, cos = __cos, exp = __exp, floor = floor, fmod = __fmod, huge = 1e999, log = __log, max = __max,
+  maxinteger = 0x7fffffffffffffff, min = __min, mininteger = mininteger, pi = pi, random = __random, randomseed = __randomseed, sin = __sin, sqrt = __sqrt, tan = __tan, tointeger = __tointeger, type = __mathtype,
+  deg = function(x) return x * (180.0 / pi) end, rad = function(x) return x * (pi / 180.0) end, pow = function(x, y) return x ^ y end,
+  modf = function(x) local i = ceil(x) if type(x) == 'string' then x = x + 0 end if x > 0 then i = floor(x) end if x == i then return i, 0.0 end return i, x - i end,
+  ult = function(a, b) return (a ~ mininteger) < (b ~ mininteger) end}
+ coroutine = {create = __create, resume = __resume, running = __running, status = __status, wrap = __wrap, yield = __yield}
+ function string.gmatch(s, p)
+  local i, last = 1, 0
+  return function() local m = pack(scan(s, p, i, last)) if m[1] then i, last = m[2], m[2] return unpack(m, 3, m.n) end end
+ end
+ -- a replacement with its %0 to %9 filled in
+ local function fill(r, m, all)
+  local out, k, from = {}, 0, 1
+  for i, c in string.gmatch(r, '()%%(.?)') do
+   local d = byte(c) if not d or d ~= 37 and (d < 48 or d > 57) then error([[invalid use of '%' in replacement string]]) end
+   local v = c if d == 48 then v = all elseif d ~= 37 then v = m[d - 46] if v == nil then error('invalid capture index %' .. c) end end
+   out[k + 1], out[k + 2], k, from = sub(r, from, i - 1), v, k + 2, i + 2
+  end
+  out[k + 1] = sub(r, from)
+  return table.concat(out)
+ end
+ function string.gsub(s, p, r, most)
+  local kind, anchor, out, n, i, last, k = type(r), byte(p) == 94, {}, 0, 1, 0, 0
+  if kind == 'number' then r, kind = r .. '', 'string' elseif kind ~= 'string' and kind ~= 'table' and kind ~= 'function' then error([[bad argument #3 to 'gsub' (string/function/table expected, got ]] .. kind .. ')') end
+  if anchor then p = sub(p, 2) end
+  local plain = kind == 'string' and not __find(r, '%', 1, true)
+  while not most or n < most do
+   local m = pack(scan(s, p, i, last, anchor)) local a, e, v = m[1], m[2], r
+   if not a then break end
+   local all = sub(s, a, e - 1)
+   if kind == 'table' then v = r[m[3]] elseif kind == 'function' then v = r(unpack(m, 3, m.n)) elseif not plain then v = fill(r, m, all) end
+   if not v then v = all elseif type(v) ~= 'string' and type(v) ~= 'number' then error('invalid replacement value (a ' .. type(v) .. ')') end
+   out[k + 1], out[k + 2], k, n, i, last = sub(s, i, a - 1), v, k + 2, n + 1, e, e
+   if anchor then break end
+  end
+  out[k + 1] = sub(s, i)
+  return table.concat(out), n
+ end
+ function table.move(a, f, e, t, b) b = b or a
+  if t > e or t <= f or a ~= b then for i = 0, e - f do b[t + i] = a[f + i] end else for i = e - f, 0, -1 do b[t + i] = a[f + i] end end
+  return b end
+ -- ltablib.c's quicksort, step by step, so elements that count as equal land where they do there. It leaves out the random pivot of a large range that splits badly
+ local function sort(a, less, lo, up)
+  while lo < up do
+   if less(a[up], a[lo]) then a[lo], a[up] = a[up], a[lo] end
+   if up - lo == 1 then return end
+   local p = (lo + up) // 2
+   if less(a[p], a[lo]) then a[p], a[lo] = a[lo], a[p] elseif less(a[up], a[p]) then a[p], a[up] = a[up], a[p] end
+   if up - lo == 2 then return end
+   local pivot, i, j = a[p], lo, up - 1
+   a[p], a[j] = a[j], pivot
+   while true do
+    i = i + 1 while less(a[i], pivot) do if i == up - 1 then error('invalid order function for sorting') end i = i + 1 end
+    j = j - 1 while less(pivot, a[j]) do if j < i then error('invalid order function for sorting') end j = j - 1 end
+    if j < i then break end
+    a[i], a[j] = a[j], a[i]
+   end
+   a[up - 1], a[i] = a[i], a[up - 1]
+   if i - lo < up - i then sort(a, less, lo, i - 1) lo = i + 1 else sort(a, less, i + 1, up) up = i - 1 end
+  end
+ end
+ function table.sort(a, less) sort(a, less or function(x, y) return x < y end, 1, #a) end
+ -- without metatables the raw words are the plain ones
+ function rawequal(a, b) return a == b end
+ function rawget(t, k) return t[k] end
+ function rawset(t, k, v) t[k] = v return t end
+ function rawlen(t) return #t end
+end" =TIC-LIBRARY
 -- NOTE: map with a function for each tile is Lua, since a builtin can't call back into the machine. Alternative: a state in the machine for it. It would hold the loop's 10 numbers.
 "
 function map(x, y, w, h, sx, sy, colorkey, scale, remap)
@@ -287,10 +401,10 @@ function map(x, y, w, h, sx, sy, colorkey, scale, remap)
  x = __int(x) y = __int(y) w = __int(w) h = __int(h) sx = __int(sx) sy = __int(sy) scale = __int(scale)
  for j = 0, h - 1 do for i = 0, w - 1 do
   local tile, flip, rotate = remap(mget((x + i) % 240, (y + j) % 136), (x + i) % 240, (y + j) % 136)
-  spr(__int(tile or 0) % 256, sx + i * 8 * scale, sy + j * 8 * scale, colorkey, scale, flip or 0, rotate or 0)
+  spr(__int(tile or 0) & 255, sx + i * 8 * scale, sy + j * 8 * scale, colorkey, scale, flip or 0, rotate or 0)
  end end
 end
-" =TIC-PRELUDE
+" TIC-LIBRARY swap cat =TIC-PRELUDE
 -- The frame loop: _init once, then the machine calls __frame once a frame.
 {(IS-TIC) ("function __frame() TIC() end")
  (IS-CART) ("if _init then _init() end
@@ -298,7 +412,7 @@ function __frame() if _update60 then _update60() elseif _update then _update() e
 
 -- The globals that hold builtins. A tag picks the machine's branch.
 (=t =n {'name n 'do t}) =named   ({} #unsupported named) =missing
--- NOTE: A tic80 cart gets no pico8 prelude (flr, add, rnd, ...) and no `math`: tic80's Lua has `math.*`, which this lacks. Alternative: keep the prelude. It gives a cart pico8 names that tic80 does not have, and 16.16 rounding it would not expect.
+-- NOTE: A tic80 cart gets no pico8 prelude (flr, add, rnd, ...) but `math`, `string` and `table`. Alternative: keep the prelude. It gives a cart names that tic80 does not have, so a misspelt one would run.
 ["next" {} #next named  "pairs" {} #pairs named  "ipairs" {} #ipairs named  "ipairs iterator" {} #inext named
  "type" {} #type named  "tostring" {} #tostring named] list
 IS-TIC
@@ -307,10 +421,18 @@ IS-TIC
    "cls" {} #tic-cls named  "pix" {} #pix named  "rect" {} #tic-rect named  "rectb" {} #rectb named
    "circ" {} #tic-circ named  "circb" {} #circb named  "line" {} #tic-line named  "tri" {} #tri named
    "time" {} #tic-time named  "trace" {} #trace named  "btn" {} #tic-btn named  "btnp" {} #tic-btn named
-   "peek" {} #peek named  "poke" {} #poke named] list
+   "peek" {} #peek named  "poke" {} #poke named
+   "assert" {} #assert named  "error" {} #error named  "select" {} #select named  "tonumber" {} #tonumber named
+   "__byte" {} #byte-of named  "__char" {} #char-of named  "__find" true #find named  "__match" false #find named  "__scan" {} #scan named  "__format" {} #format named
+   "__len" {} #str-len named  "__lower" 65 #recase named  "__upper" 97 #recase named  "__rep" {} #rep named  "__reverse" {} #reversed named  "__sub" {} #str-sub named
+   "__concat" {} #join named  "__insert" {} #insert named  "__remove" {} #remove named  "__pack" {} #pack named  "__unpack" {} #unpack named
+   "__abs" {} #abs named  "__floor" false #to-whole named  "__ceil" true #to-whole named  "__fmod" {} #fmod named  "__max" 1 #extreme named  "__min" -1 #extreme named
+   "__mathtype" {} #math-type named  "__tointeger" {} #tointeger named  "__random" {} #random named  "__randomseed" {} #randomseed named  "__log" {} #log named  "__atan" {} #atan named
+   "__sqrt" {} #sqrt #of-float named  "__exp" {} #exp #of-float named  "__sin" {} #sin #of-float named  "__cos" {} #cos #of-float named  "__tan" {} #tan #of-float named
+   "__asin" {} #asin #of-float named  "__acos" {} #acos #of-float named] list
   ["font" "sfx" "music" "clip" "elli" "ellib" "trib" "ttri" "textri" "peek1" "peek2" "peek4"
    "poke1" "poke2" "poke4" "memcpy" "memset" "pmem" "sync" "reset" "exit" "vbank" "fget" "fset" "mouse" "key" "keyp" "tstamp"
-   "assert" "select" "error" "setmetatable" "getmetatable" "rawset" "rawget" "rawequal" "rawlen" "load"] list)
+   "setmetatable" "getmetatable" "pcall" "xpcall" "load" "dofile" "require" "__create" "__resume" "__running" "__status" "__wrap" "__yield"] list)
  (["print" IS-CART ({} #draw-text) ({} #print) if named
    "cls" {} #cls named  "pset" {} #pset named  "pget" {} #pget named  "rectfill" {} #rectfill named  "rect" {} #rect named
    "circfill" {} #circfill named  "circ" {} #circ named  "line" {} #line named  "spr" {} #spr named  "sspr" {} #sspr named
@@ -341,7 +463,6 @@ KW len =PRIM-0   PRIM-0 PRIMS len add =SELF   SELF 1 add =FRAME   SELF 2 add =UP
 (TOKS swap lua-get) =tok
 
 -- ===== instructions =====
-'val [{'nil {} 'bool bool 'num int 'str int 'tab int 'fn int 'prim int 'cell int} either] type
 -- A jump holds the place it goes to. Until the program is whole, an instruction that names a local holds
 -- the local's number in 'vars, not its slot: only then is it known whether a closure takes the local.
 'op [{'nop {} 'pop int 'nils int 'pushk val 'getg int 'setg int 'getl int 'setl int 'getu int 'setu int
@@ -371,10 +492,10 @@ PRIM-0 =PRINT
  (w "<<" eq) ({} #shl 7 7 bin)  (w ">>" eq) ({} #shr 7 7 bin)  (w ">>>" eq) ({} #lshr 7 7 bin)
  (w "<<>" eq) ({} #rotl 7 7 bin)  (w ">><" eq) ({} #rotr 7 7 bin)
  (w ".." eq) ({} #concat 9 8 bin)  (w "+" eq) ({} #add 10 10 bin)  (w "-" eq) ({} #sub 10 10 bin)
- (w "*" eq) ({} #mul 11 11 bin)  (w "/" eq) ({} #div 11 11 bin)  (w "%" eq) ({} #mod 11 11 bin)  (w "\\" eq) ({} #idiv 11 11 bin)
+ (w "*" eq) ({} #mul 11 11 bin)  (w "/" eq) ({} #div 11 11 bin)  (w "%" eq) ({} #mod 11 11 bin)  (w "\\" eq w "//" eq or) ({} #idiv 11 11 bin)
  (w "^" eq) ({} #pow 14 13 bin)  (none)} if) =bin-of
 -- the word of a kind, or "" for a name, a number, a string and the end
-(=k k 40 ge (SY k 40 sub lua-get) (k 10 ge (k 32 lt) (false) if (KW k 10 sub lua-get) ("") if) if) =word-of
+(=k k 40 ge k 40 SY-LEN add lt and (SY k 40 sub lua-get) (k 10 ge (k 32 lt) (false) if (KW k 10 sub lua-get) ("") if) if) =word-of
 0 95 range (word-of bin-of) map =BINS
 -- a compound assignment's operator is the word less its =
 0 95 range (word-of =w w len =n n 2 ge (w n 1 sub lua-get btoi 61 eq w "<=" eq not and w ">=" eq not and w "~=" eq not and w "!=" eq not and w "==" eq not and) (false) if
@@ -402,7 +523,7 @@ PRIM-0 =PRINT
 -- "expected ..., found ..." for the token here
 'mismatch [comp str] [comp str] effect
 (=w at-tok tok =t t .kind =k
- {(k T-NAME eq) ("'" t .n name-text cat "'" cat) (k T-NUM eq) ("a number") (k T-STR eq) ("a string") (k T-EOF eq) ("the end of the input")
+ {(k T-NAME eq) ("'" t .n name-text cat "'" cat) (k T-NUM eq k T-FLOAT eq or) ("a number") (k T-STR eq) ("a string") (k T-EOF eq) ("the end of the input")
   ("'" k word-of cat "'" cat)} if =f "expected " w cat ", found " cat f cat) =mismatch
 (mismatch refuse) =expected
 [comp int str] [comp] (=w =k kind k eq (next) (w expected) if) effect =skip-token
@@ -480,6 +601,7 @@ PRIM-0 =PRINT
 'primary [comp int] [comp] effect
 (=d kind =k line =l
  {(k T-NUM eq) (num #num #pushk l emit next)
+  (k T-FLOAT eq) (num bits-float #float #pushk l emit next)
   (k T-STR eq) (num #str #pushk l emit next)
   (k K-NIL eq) ({} #nil #pushk l emit next)
   (k K-FALSE eq) (false #bool #pushk l emit next)
@@ -511,7 +633,7 @@ PRIM-0 =PRINT
   {(k S-LSQ eq) (next 0 d 1 add expression S-RSQ "']' to close the key" skip-token S-EQ "'=' after the key" skip-token 0 d 1 add expression {} #settk l emit i)
    (k T-NAME eq after S-EQ eq and) (num #str #pushk l emit next next 0 d 1 add expression {} #settk l emit i)
    -- setmulti drops this key: it is written before the value shows that it is the last
-   (i 65536 mul #num #pushk l emit 0 d 1 add expression
+   (i ONE mul #num #pushk l emit 0 d 1 add expression
     kind =k2 kind2 =k3 k2 S-RCUR eq k2 S-COMMA eq k2 S-SEMI eq or k3 S-RCUR eq and or =last
     last (ends-call) (false) if (-1 set-want i #setmulti l emit i) ({} #settk l emit i 1 add) if)} if =i2
   kind =k2 {(k2 S-COMMA eq k2 S-SEMI eq or) (next) (k2 S-RCUR eq) () ("',' or '}' in the table" expected)} if i2) while drop next) =table
@@ -598,7 +720,7 @@ PRIM-0 =PRINT
 -- a one-line body may follow a condition in parentheses
 (line =l next at-tok =t0 here =top 0 0 expression here =j 0 #jf l emit
  loop-in =lp =b
- kind K-DO eq (next block K-END "'end' to close 'while'" skip-token) (t0 tok .kind S-LPAR eq (l line-block) ("'do' after the condition" expected) if) if
+ kind K-DO eq (next block K-END "'end' to close 'while'" skip-token) (t0 tok .kind S-LPAR eq IS-TIC not and (l line-block) ("'do' after the condition" expected) if) if
  top #jmp l emit j patch b lp loop-out) =while-stat
 (line =l next here =top loop-in =lp =b scope-in =a =s stats K-UNTIL "'until' to close 'repeat'" skip-token
  0 0 expression top #jf l emit s a scope-out b lp loop-out) =repeat-stat
@@ -609,7 +731,7 @@ PRIM-0 =PRINT
  kind K-THEN eq
  (next block kind =k
   {(k K-ELSEIF eq) ((if-stat) else-with) (k K-ELSE eq) ((next block K-END "'end' to close 'if'" skip-token) else-with) (K-END "'end' to close 'if'" skip-token j patch)} if)
- (t0 tok .kind S-LPAR eq () ("'then' after the condition" expected) if
+ (t0 tok .kind S-LPAR eq IS-TIC not and () ("'then' after the condition" expected) if
   l line-block kind =k line l eq k K-ELSE eq and ((next l line-block) else-with) (j patch) if) if) effect =if-stat
 
 -- for v = a, b, c: three hidden locals hold the counter, the limit and the step
@@ -617,7 +739,7 @@ PRIM-0 =PRINT
 (line =l next kind T-NAME eq () ("a name after 'for'" expected) if num =nm
  kind2 S-EQ eq
  (next next 0 0 expression S-COMMA "',' after the for's start" skip-token 0 0 expression
-  kind S-COMMA eq (next 0 0 expression) (65536 #num #pushk l emit) if
+  kind S-COMMA eq (next 0 0 expression) (ONE #num #pushk l emit) if
   kind K-DO eq (next) ("'do' after the for's bounds" expected) if
   loop-in =lp =b scope-in =a =s
   HIDDEN declare =h HIDDEN declare drop HIDDEN declare drop nm declare =v
@@ -685,8 +807,13 @@ PROGRAM .code (=x
         'px byte pile 'mem byte pile 'clip {'x0 int 'y0 int 'x1 int 'y1 int} 'color int 'cam-x int 'cam-y int 'cur-x int 'cur-y int
         'tick int 'dt int 'buttons int 'held int 8 slots}] type
 {} #nil =NIL
--- [mach str]: dies with the line of the instruction that runs. A frame's own call comes from no instruction, so from line 0
-(=s 'pc of 1 sub =p s p 0 lt (0) (CODE p lua-get .line) if at-line fail) =die
+-- the line of the instruction that runs. A frame's own call comes from no instruction, so from line 0. In tic80's library it is the line of the cart that called it
+'here-line [mach] [mach int] effect
+((=p p 0 gt (CODE p 1 sub lua-get .line) (0) if) =line-before  (=l IS-TIC l PRELUDE-LINE ge and l LOOP-LINE lt and) =in-library
+ 'pc of line-before =own (count) 'calls ask own
+ (=l =i i l l in-library i 0 gt and) (drop =i (i 1 sub lua-peek) 'calls ask .pc line-before =l i 1 sub l) while =l drop l in-library (own) (l) if) =here-line
+-- [mach str]: dies with that line
+(=s here-line =l s l at-line fail) =die
 -- Nothing a program makes is given back, so each kind has a limit. The largest are 32 bytes, and a stack has room for 16,777,216.
 16000000 =MAX-MADE
 [mach int str] [mach] (=what =n n MAX-MADE gt ("more than " MAX-MADE int-str cat " " cat what cat " made" cat die) when) effect =in-bounds
@@ -695,8 +822,55 @@ PROGRAM .code (=x
 [mach int] [mach val] (=i (i lua-peek) 'vals ask) effect =val-at
 [mach val int] [mach] (=i =v (v i lua-put) 'vals edit) effect =val-set
 [mach int] [mach int] (=i 'base of i add) effect =slot-at
-(=v v {'nil (drop "nil") 'bool (drop "boolean") 'num (drop "number") 'str (drop "string") 'tab (drop "table") 'cell (drop "cell") '_ ("function")} case) =type-name
+(=v v {'nil (drop "nil") 'bool (drop "boolean") 'num (drop "number") 'float (drop "number") 'str (drop "string") 'tab (drop "table") 'cell (drop "cell") '_ ("function")} case) =type-name
 (=v v {'nil (drop true) 'bool (not) '_ (false)} case) =falsy
+
+-- a float as C's printf writes it
+(=n pile (n (drop 48 itob push) for) build) =zero-text
+-- all the decimal digits of a float without its sign, and how many of them lie after the point: m * 2^e has the digits of m * 5^-e when e is below 0.
+-- NOTE: The digits come from whole numbers of any length, 9 digits each. Alternative: float-str and a second rounding. It is wrong where its 17 digits end on a tie that the float is not.
+'all-digits [float] [str int] effect
+(float-bits =b b 4503599627370495 band =low b 52 shr 2047 band =ex
+ b 9223372036854775807 band 0 eq ("0" 0) (
+  ex 0 eq (low -1074) (low 4503599627370496 bor ex 1075 sub) if
+  (=e =m m e e 0 lt m 1 band 0 eq and) (=e =m m 1 shr e 1 add) while =e =m
+  pile (m 1000000000 mod push m 1000000000 div push
+   (=f count 0 swap (=i =carry i lua-peek f mul carry add =v v 1000000000 mod i lua-put v 1000000000 div) for =carry carry 0 gt (carry push) when) =scale-all
+   e 0 lt (5 12 244140625) (2 29 536870912) if =many =per =base  e abs =times
+   times per div (drop many scale-all) for times per mod (drop base scale-all) for) build =parts
+  pile (parts reverse (=part 1000000000 part add int-str 1 10 slice append) each) build =ds
+  0 (dup =i ds i lua-get btoi 48 eq) (1 add) while =i ds i ds len slice e 0 lt (0 e sub) (0) if) if) =all-digits
+-- the first k digits, rounded to the nearest and a tie to even, with zeros where they end sooner. One digit more when the rounding carries past the first
+'round-at [str int] [str] effect
+(=k =ds
+ {(k 0 lt) ("") (k ds len ge) (ds k ds len sub zero-text cat)
+  (ds k lua-get btoi =c
+   k 1 add (dup =i i ds len lt (ds i lua-get btoi 48 eq) (false) if) (1 add) while ds len lt =rest
+   k 0 gt (ds k 1 sub lua-get btoi 1 band 1 eq) (false) if =odd
+   c 53 gt c 53 eq rest odd or and or (
+    k (dup =i i 0 gt (ds i 1 sub lua-get btoi 57 eq) (false) if) (1 sub) while =nines
+    nines 0 eq ("1") (pile (ds 0 nines 1 sub slice append ds nines 1 sub lua-get btoi 1 add itob push) build) if k nines sub zero-text cat)
+    (ds 0 k slice) if)} if) =round-at
+-- digits, of which so many lie after the point. With alt a point that ends the text stays
+'fixed-text [str int bool] [str] effect
+(=alt =after =ds after 1 add ds len sub 0 max zero-text ds cat =t t len after sub =i
+ t 0 i slice after 0 gt alt or ("." cat t i t len slice cat) when) =fixed-text
+'e-text [str int bool] [str] effect
+(=alt =ex =ds ds ds len 1 sub alt fixed-text ex 0 lt ("e-") ("e+") if cat ex abs =a a 10 lt ("0" cat) when a int-str cat) =e-text
+-- a finite float without its sign, for the letter e, f or g
+'float-digits [float int int bool] [str] effect
+(=alt =prec =letter all-digits =after =ds ds len after sub =whole
+ {(letter 102 eq) (ds whole prec add round-at prec alt fixed-text)
+  (letter 101 eq) (ds prec 1 add round-at =q q 0 prec 1 add slice whole 2 sub q len add prec sub alt e-text)
+  (prec 1 max =k ds k round-at =q whole 1 sub q len add k sub =ex
+   alt (k) (k (dup =i i 1 gt (q i 1 sub lua-get btoi 48 eq) (false) if) (1 sub) while) if =kept q 0 kept slice =d
+   ex -4 lt ex k ge or (d ex alt e-text) (kept 1 sub ex sub =right d 0 right sub 0 max zero-text cat right 0 max alt fixed-text) if)} if) =float-digits
+[float] [bool] (=x x x sub 0.0 eq) effect =finite
+-- "%.14g", and ".0" after a float that would read as an int
+'float-text [float] [str] effect
+(=x x float-bits 0 lt ("-") ("") if
+ {(x x eq not) ("nan") (x finite not) ("inf") (x abs 100000000000000.0 lt (x ftoi itof x eq) (false) if) (x ftoi abs int-str ".0" cat)
+  (x 103 14 false float-digits =d d d "." has d "e" has or not (".0" cat) when)} if cat) =float-text
 
 -- strings
 [mach int] [mach str] (=i (i str-text) 'strs ask) effect =text-of
@@ -709,10 +883,10 @@ PROGRAM .code (=x
  r 0 lt ("-") ("") if whole int-str cat
  frac 0 eq () (frac 10000 add int-str =d 5 (=n d n 1 sub lua-get btoi 48 eq n swap) (1 sub) while =n "." cat d 1 n slice cat) if) =num-str
 -- a value's text
-[mach val] [mach str]
-({'nil (drop "nil") 'bool (("true") ("false") if) 'num (num-str) 'str (text-of)
+'str-of [mach val] [mach str] effect
+({'nil (drop "nil") 'bool (("true") ("false") if) 'num (IS-TIC (int-str) (num-str) if) 'float (float-text) 'str (text-of)
   'tab (int-str =i "table: " i cat) 'fn (int-str =i "function: " i cat)
-  'prim (int-str =i "function: builtin " i cat) 'cell (int-str =i "cell: " i cat)} case) effect =str-of
+  'prim (int-str =i "function: builtin " i cat) 'cell (int-str =i "cell: " i cat)} case) =str-of
 -- the same, as pico8 shows it
 (=v v {'nil (drop "[nil]") 'bool (drop v str-of) 'num (drop v str-of) 'str (drop v str-of) '_ ("[" v type-name cat "]" cat)} case) =str-p8
 'new-str [mach str] [mach val] effect
@@ -733,7 +907,9 @@ PROGRAM .code (=x
  (whole 65536 mul frac add minus (0 swap sub) when wrap32 ok) (none) if) =to-num
 
 -- tables
-({'nil (drop 0) 'bool ((4) (3) if) 'num (=n n 16 shr n bxor) 'str (5 mul 1 add) 'tab (7 mul 2 add) 'fn (11 mul) 'prim (13 mul) 'cell ()} case) =hash-of
+({'nil (drop 0) 'bool ((4) (3) if) 'num (=n n 16 shr n bxor) 'float (float-bits =n n 32 shr n bxor) 'str (5 mul 1 add) 'tab (7 mul 2 add) 'fn (11 mul) 'prim (13 mul) 'cell ()} case) =hash-of
+-- a key as the table keeps it: a float that is whole is an int
+(=k k {'float (=x x -9223372036854775808.0 ge x 9223372036854775808.0 lt and (x ftoi =n n itof x eq (n #num) (k) if) (k) if) '_ (k)} case) =as-key
 -- or -1
 'entry-of [mach int val] [mach int] effect
 (=k =t (t lua-peek) 'tabs ask =r r .cap =cap
@@ -745,7 +921,7 @@ PROGRAM .code (=x
   (1 add mask band) while =i
   (a 2 mul i add lua-peek) 'idx ask =e e 0 eq (-1) (a e add 1 sub) if) if) =entry-of
 'table-get [mach int val] [mach val] effect
-(entry-of =e e 0 lt (NIL) ((e lua-peek) 'ents ask .v) if) =table-get
+(IS-TIC (as-key) when entry-of =e e 0 lt (NIL) ((e lua-peek) 'ents ask .v) if) =table-get
 -- [mach at cap n key]: hashes the key to the table's entry n
 'index [mach int int int val] [mach] effect
 (=k =n =cap =a cap 2 mul 1 sub =mask
@@ -760,10 +936,11 @@ PROGRAM .code (=x
  n (=i (a i add lua-peek =e e b i add lua-put e .k) 'ents ask =k b cap i k index) for
  ((b 'at set cap 'cap set) t edit-at) 'tabs edit) =grow
 'table-set [mach int val val] [mach] effect
-(=v =k =t
+(=v IS-TIC (as-key) when =k =t
  k NIL eq ("table index is nil" die) when
- v NIL eq (0) (k {'num (=n n 65535 band 0 eq (n 65536 div) (0) if) '_ (0)} case) if =whole
- whole 0 gt ((((whole max) 'high edit) t edit-at) 'tabs edit) when
+ IS-TIC (k k eq not ("table index is NaN" die) when) when
+ v NIL eq (0) (k {'num (=n n FRACTION band 0 eq (n ONE div) (0) if) '_ (0)} case) if =whole
+ whole 0 gt (true IS-TIC (drop (t lua-peek) 'tabs ask .n 1 add 2 mul whole ge) when ((((whole max) 'high edit) t edit-at) 'tabs edit) when) when
  t k entry-of =e
  e 0 ge (((v 'v set) e edit-at) 'ents edit) (
  v NIL eq () (
@@ -774,22 +951,83 @@ PROGRAM .code (=x
   (((1 add) 'n edit) t edit-at) 'tabs edit) if) if) =table-set
 -- the entry after the key's, or two nils
 'table-next [mach int val] [mach val val] effect
-(=k =t (t lua-peek) 'tabs ask =r r .at r .n add =end
+(as-key =k =t (t lua-peek) 'tabs ask =r r .at r .n add =end
  k NIL eq (r .at) (t k entry-of =e e 0 lt ("invalid key to 'next'" die) when e 1 add) if
  (=i i end lt ((i lua-peek) 'ents ask .v NIL eq) (false) if i swap) (1 add) while =i
  i end lt ((i lua-peek) 'ents ask =e e .k e .v) (NIL NIL) if) =table-next
--- where t[n] is not nil and t[n+1] is, walking down from the highest whole key ever set
+-- where t[n] is not nil and t[n+1] is, walking down from the highest whole key ever set. A key of tic80 can be 2^53, so there the walk
+-- starts from the highest that was at most twice the entries, and it goes up when others came below that one
 'table-len [mach int] [mach int] effect
 (=t (t lua-peek) 'tabs ask .high
- (=n n 0 gt (t n 65536 mul #num table-get NIL eq) (false) if n swap) (1 sub) while =n
+ (=n n 0 gt (t n ONE mul #num table-get NIL eq) (false) if n swap) (1 sub) while
+ IS-TIC ((=n t n 1 add #num table-get NIL eq not n swap) (1 add) while) when =n
  ((n 'high set) t edit-at) 'tabs edit n) =table-len
 
 -- arithmetic
+(=x x #num vpush) =push-num   (=x x #bool vpush) =push-bool   (#float vpush) =push-float
 'number-in [mach val] [mach int] effect
 (=v v {'num () 'str (text-of to-num (drop "attempt to perform arithmetic on a string value" die) else)
   '_ ("attempt to perform arithmetic on a " v type-name cat " value" cat die)} case) =number-in
 'two-nums [mach] [mach int int] effect
 (vpop =b vpop =a a number-in =x b number-in =y x y) =two-nums
+
+-- arithmetic as Lua 5.3 has it
+-- what an operation on no nan gives where C has no answer. x86 sets its sign, so tic80 prints -nan, and ARM does not.
+-2251799813685248 bits-float =NO-NUMBER   (float-bits -9223372036854775807 1 sub bxor bits-float) =minus-of
+'or-nan [float float float] [float] effect
+(=r =y =x {(r r eq) (r) (x x eq not) (x) (y y eq not) (y) (NO-NUMBER)} if) =or-nan
+-- a text gives a float to arithmetic, even when an int stands in it
+'float-in [mach val] [mach float] effect
+(=v v {'num (itof) 'float () 'str (text-of str-number (drop "attempt to perform arithmetic on a string value" die) else {'num (itof) 'float () '_ ("float-in: not a number" fail)} case)
+  '_ ("attempt to perform arithmetic on a " v type-name cat " value" cat die)} case) =float-in
+'whole-in [mach val] [mach int] effect
+(=v (=x x abs 9223372036854775808.0 lt x -9223372036854775808.0 eq or (x ftoi itof x eq) (false) if () ("number has no integer representation" die) if x ftoi) =exact
+ v {'num () 'float (exact) 'str (text-of str-number (drop "attempt to perform bitwise operation on a string value" die) else {'num () 'float (exact) '_ ("whole-in: not a number" fail)} case)
+  '_ ("attempt to perform bitwise operation on a " v type-name cat " value" cat die)} case) =whole-in
+-- pops two numbers. One body takes two ints and pushes, and the other takes two floats and gives one
+(=on-floats =on-ints vpop =b vpop =a
+ a {'num (=x b {'num (x swap on-ints apply true) '_ (false)} case) '_ (false)} case
+ () (a float-in =x b float-in =y x y x y on-floats apply or-nan push-float) if) =arith
+(=on-wholes vpop =b vpop =a a whole-in =x b whole-in =y x y on-wholes apply push-num) =bitwise
+-- both round down, and -1 is apart since C's division overflows with it
+'floor-div [mach int int] [mach int] effect
+(=b =a {(b 0 eq) ("attempt to divide by zero" die) (b -1 eq) (0 a sub) (a b quot =q a b bxor 0 lt q b mul a eq not and (q 1 sub) (q) if)} if) =floor-div
+'floor-mod [mach int int] [mach int] effect
+(=b =a {(b 0 eq) ("attempt to perform 'n%0'" die) (b -1 eq) (0) (a a b quot b mul sub =q a b bxor 0 lt q 0 eq not and (q b add) (q) if)} if) =floor-mod
+-- C's fmod takes the divisor times each power of two away, which is exact
+'float-rem [float float] [float] effect
+(=b =a b abs =m
+ {(a finite not b b eq not or m 0.0 eq or) (a b NO-NUMBER or-nan) (a abs m lt) (a)
+  (m (dup a abs 0.5 mul le) (2.0 mul) while =top
+   a abs top (dup m ge) (=p =q q p ge (q p sub) (q) if p 0.5 mul) while drop a float-bits 0 lt (-1.0 mul) when)} if) =float-rem
+'float-mod [float float] [float] effect
+(=b =a a b float-rem =q q b mul 0.0 lt (q b add) (q) if) =float-mod
+-- bits that a shift moves out are gone, and zeros come in. A count below 0 shifts the other way
+'shift-by [int int] [int] effect
+(=n =a {(n 63 gt n -63 lt or) (0) (n 0 lt) (a 0 n sub shr) (a n shl)} if) =shift-by
+-- A product as a float and what its rounding lost (Dekker), and a number held as such a pair to a power of a whole number
+(=x x 134217729.0 mul =c c c x sub sub =top top x top sub) =halves
+'exact-mul [float float] [float float] effect
+(=b =a a b mul =p a halves =a1 =a0 b halves =b1 =b0 p a0 b0 mul p sub a0 b1 mul add a1 b0 mul add a1 b1 mul add) =exact-mul
+'pair-mul [float float float float] [float float] effect
+(=b1 =b0 =a1 =a0 a0 b0 exact-mul a0 b1 mul a1 b0 mul add add =e =p p e add =s s e s p sub sub) =pair-mul
+'whole-power [float int] [float] effect
+(=n =x 1.0 0.0 x 0.0 n abs
+ (=k =p1 =p0 =q1 =q0 q0 q1 p0 p1 k k 0 gt)
+ (=k =p1 =p0 =q1 =q0 k 1 band 1 eq (q0 q1 p0 p1 pair-mul) (q0 q1) if k 1 gt (p0 p1 p0 p1 pair-mul) (p0 p1) if k 1 shr) while drop drop drop =q1 =q0
+ q0 q1 add =q
+ {(q finite q 0.0 eq not and not) (n 0 lt (1.0 x div) (x) if =base 1.0 base n abs (=k =p =s s p k k 0 gt) (=k =p =s k 1 band 1 eq (s p mul) (s) if p p mul k 1 shr) while drop drop)
+  (n 0 lt q0 abs 1e-290 lt and) (1.0 q0 div =i i finite (i i q1 i mul mul sub) (i) if)
+  (n 0 lt) (1.0 q0 div =i i q0 exact-mul =lost =p i 1.0 p sub lost sub i q1 mul sub i mul add) (q)} if) =whole-power
+-- C's pow: powers of whole numbers are exact to the last bit but one, and a fraction goes through log and exp
+'float-power [float float] [float] effect
+(=y =x y floor =n n y eq =is-whole
+ {(y 0.0 eq x 1.0 eq or) (1.0) (x x eq not) (is-whole y 0.5 mul floor 2.0 mul y eq not and x float-bits 0 lt and (x minus-of) (x) if) (y y eq not) (y)
+  (is-whole y abs 9007199254740992.0 lt and) (x y ftoi whole-power)
+  (x abs 1.0 eq is-whole and) (1.0)
+  (is-whole) (y x abs log mul exp)
+  (x 0.0 lt x finite and) (NO-NUMBER)
+  (x abs =a {(a 0.0 eq a finite not or) (y a log mul exp) (y 0.5 eq) (a sqrt) (a n ftoi whole-power y n sub a log mul exp mul)} if)} if) =float-power
 -- the quotient is cut toward zero, as in C
 (=b =a a b bxor 0 lt (-2147483647) (2147483647) if =most
  {(b 65536 eq) (a) (b 0 eq) (most) (a abs 65536 mul b abs div =u a b bxor 0 lt (0 u sub) (u) if =q q 2147483648 lt q -2147483648 gt and (q) (most) if)} if) =fix-div
@@ -805,15 +1043,24 @@ PROGRAM .code (=x
  1.0 x m 65536 div (dup 0 gt) (=w =p =r w 1 band 0 neq (r p mul) (r) if p p mul w 1 shr) while drop drop
  x 32768 (dup 0 gt) (=bit =p =r p sqrt =q m bit band 0 neq (r q mul) (r) if q bit 1 shr) while drop drop
  =r n 0 lt (1.0 r div) (r) if) =power
--- pops b, then a: -1, 0 or 1
+-- an int against a float, exactly: -1, 0, 1, or 2 when nan has no order
+'int-to-float [int float] [int] effect
+(=y =x {(y y eq not) (2) (9223372036854775808.0 y le) (-1) (y -9223372036854775808.0 lt) (1)
+ (y ftoi =n {(x n lt) (-1) (n x lt) (1) (n itof y lt) (-1) (y n itof lt) (1) (0)} if)} if) =int-to-float
+-- pops b, then a: -1, 0, 1 or 2
 'compare [mach] [mach int] effect
 (vpop =b vpop =a ("attempt to compare " a type-name cat " with " cat b type-name cat die) =cannot
- a {'num (=x b {'num (=y {(x y lt) (-1) (y x lt) (1) (0)} if) '_ (cannot)} case)
+ a {'num (=x b {'num (=y {(x y lt) (-1) (y x lt) (1) (0)} if) 'float (x swap int-to-float) '_ (cannot)} case)
+    'float (=x b {'num (x int-to-float =c c 2 eq (2) (0 c sub) if) 'float (=y {(x y lt) (-1) (y x lt) (1) (x y eq) (0) (2)} if) '_ (cannot)} case)
     'str (=x b {'str (=y x text-of =p y text-of =q
       p len =m q len =n
       0 (=i i i m n min lt (p i lua-get q i lua-get eq) (false) if) (1 add) while =i
       i m n min lt (p i lua-get btoi q i lua-get btoi lt (-1) (1) if) ({(m n lt) (-1) (n m lt) (1) (0)} if) if) '_ (cannot)} case)
     '_ (cannot)} case) =compare
+
+-- whether two values are an int and a float of the same size
+'same [val val] [bool] effect
+(=b =a a {'num (=x b {'float (x swap int-to-float 0 eq) '_ (false)} case) 'float (=x b {'num (x int-to-float 0 eq) '_ (false)} case) '_ (false)} case) =same
 
 -- calls
 -- the values from first up are results; they move down to at, and there are
@@ -828,7 +1075,6 @@ PROGRAM .code (=x
 -- calls the value at that place with the n values above it
 'invoke [mach int int int] [mach] effect
 
-(=x x #num vpush) =push-num   (=x x #bool vpush) =push-bool
 [int] [str] (=n pile (12 (dup 0 ge) (=s "0123456789abcdef" n s shr 15 band lua-get push s 4 sub) while drop) build) effect =hex4
 ('rng-a of =a 'rng-b of =b a 16 shr a 16 shl 4294967295 band bor b add 4294967295 band =a2
  a2 'rng-a set b a2 add 4294967295 band 'rng-b set a2) =next-rnd
@@ -1247,7 +1493,7 @@ SCREEN-PAL 16 add =TIC-PAL
 
 -- ===== tic80's API =====
 -- The draw calls follow TIC-80's core (src/core/draw.c), so a cart's screen matches it pixel for pixel. A coordinate
--- is the 16.16 number cut toward zero, as C's (s32) of a double. line and tri take floats, which are float32 in line.
+-- is a double cut toward zero, as C's (s32) does it. line and tri take floats, which are float32 in line.
 -- drawEllipse, Zingl's midpoint ellipse, for a circle. With equal radii its error terms all have the factor 4 * (2r)^2, which is left out here.
 -- NOTE: A filled one draws two rows for each step, and the first at each height is the widest. Alternative: note the ends of each row and fill at the end, as the core does. The pixels are the same, and it needs a list of ends.
 'zingl-circle [mach int int int int bool] [mach] effect
@@ -1339,14 +1585,192 @@ SCREEN-PAL 16 add =TIC-PAL
  x y scale 8 mul scale 8 mul off-screen c 255 eq or scale 1 lt or not (
   end start sub (=i 8 (=j j bits i start add shr 1 band 0 gt (x i scale mul add y j scale mul add scale scale c 15 band tic-box) when) for) for) when
  c 255 eq fixed not and (0) (end start sub) if) =char-on
+-- ===== Lua 5.3's library for tic80 =====
+-- fdlibm's kernels: the sine and the cosine of a float in a quarter of pi each way, and of the little y that is left after it
+'sin-near [float float] [float] effect
+(=y =x x x mul =z z x mul =v
+ 1.58969099521155010221e-10 z mul -2.50507602534068634195e-08 add z mul 2.75573137070700676789e-06 add z mul -1.98412698298579493134e-04 add z mul 8.33333333332248946124e-03 add =q
+ x z 0.5 y mul v q mul sub mul y sub v -1.66666666666666324348e-01 mul sub sub) =sin-near
+'cos-near [float float] [float] effect
+(=y =x x x mul =z
+ -1.13596475577881948265e-11 z mul 2.08757232129817482790e-09 add z mul -2.75573143513906633035e-07 add z mul 2.48015872894767294178e-05 add z mul -1.38888888888741095749e-03 add z mul 4.16666666666666019037e-02 add z mul =q
+ 0.5 z mul =half-z 1.0 half-z sub =w w 1.0 w sub half-z sub z q mul x y mul sub add add) =cos-near
+-- takes quarter turns away until at most half of one is left: how many, the float that is left and its rest. Two parts of pi/2 hold 106 bits of it.
+'quarter-turns [float] [int float float] effect
+(=x x 0.63661977236758134308 mul round =n
+ n 1.57079632679489655800 exact-mul =p-low =p x p sub =a a p-low sub =hi a hi sub p-low sub n 6.12323399573676603587e-17 mul sub =lo
+ n ftoi hi lo add =y y hi y sub lo add) =quarter-turns
+-- the sine for 0 turns more, and the cosine for 1
+'sin-turned [mach float int] [mach float] effect
+(=turns =x
+ {(x x eq not) (x) (x finite not) (NO-NUMBER) (x 0.0 eq turns 0 eq and) (x)
+  (x abs 1073741824.0 lt not) ("a sine or cosine past 2^30 is not supported" die)
+  (x quarter-turns =y =a turns add =q q 1 band 0 eq (a y sin-near) (a y cos-near) if q 2 band 0 eq not (-1.0 mul) when)} if) =sin-turned
+2.302585092994045684 =LN10  0.6931471805599453094 =LN2
+-- whole powers of 2 and of 10 have whole logarithms
+'log-2 [float] [float] effect
+(=x x float-bits =b b 52 shr =ex
+ ex 0 gt ex 2047 lt and (b 4503599627370495 band 4607182418800017408 bor bits-float =m m 1.41421356237309504880 lt (ex 1023 sub m) (ex 1022 sub m 0.5 mul) if log LN2 div swap itof add) (x log LN2 div) if) =log-2
+'log-10 [float] [float] effect
+(=x x log LN10 div =y y finite (y round =n 10.0 n float-power x eq (n) (y) if) (y) if) =log-10
+
+-- Patterns, as lstrlib.c matches them. 'at and 'size hold where each capture starts and its length, which is -1 while it is open and -2 for a place.
+'caps [{'n int 'at int 32 slots 'size int 32 slots 'line int}] type
+'pair [{'s str 'p str}] type
+(=m 'line of m swap at-line fail) =no-pattern
+'byte-at [str int] [int] effect
+(=i =s i 0 ge i s len lt and (s i lua-get btoi) (-1) if) =byte-at
+-- past the class that starts there: a character, % and one, or a set in brackets
+'class-end [caps str int] [caps int] effect
+(=i =p p i byte-at =c
+ {(c 37 eq) (i 1 add p len ge ("malformed pattern (ends with '%')" no-pattern) when i 2 add)
+  (c 91 eq) (i 1 add p i 1 add byte-at 94 eq (1 add) when true
+   () (=j p j byte-at =d d -1 eq ("malformed pattern (missing ']')" no-pattern) when
+     j 1 add d 37 eq (1 add) when =j2 p j2 byte-at 93 eq (j2 1 add false) (j2 true) if) while)
+  (i 1 add)} if) =class-end
+'in-class [int int] [bool] effect
+(=letter =c letter 32 bor =class  c 32 bor 97 ge c 32 bor 122 le and =is-alpha  is-alpha c 48 ge c 57 le and or =is-alnum  letter 65 ge letter 90 le and =other
+ {(class 97 eq) (is-alpha) (class 100 eq) (c digit) (class 119 eq) (is-alnum) (class 103 eq) (c 33 ge c 126 le and) (class 108 eq) (is-alpha c 97 ge and) (class 117 eq) (is-alpha c 97 lt and)
+  (class 112 eq) (c 33 ge c 126 le and is-alnum not and) (class 115 eq) (c 32 eq c 9 ge c 13 le and or) (class 99 eq) (c 0 ge c 32 lt and c 127 eq or) (class 120 eq) (c hex-digit 0 ge)
+  (letter c eq other neq)} if other neq) =in-class                                      -- a capital is the class's opposite
+'in-set [int str int int] [bool] effect
+(=to =from =p =c p from 1 add byte-at 94 eq =negated
+ from 1 add negated (1 add) when false
+ (=hit =j j hit j to lt hit not and)
+ (=hit =j {(p j byte-at 37 eq) (j 2 add c p j 1 add byte-at in-class) (p j 1 add byte-at 45 eq j 2 add to lt and) (j 3 add c p j byte-at ge c p j 2 add byte-at le and) (j 1 add c p j byte-at eq)} if) while
+ swap drop negated neq) =in-set
+-- whether the character at i belongs to the class from j to its end
+'one-fits [pair int int int] [bool] effect
+(=ep =j =i =q q .s i byte-at =c q .p j byte-at =d
+ {(i q .s len ge) (false) (d 46 eq) (true) (d 37 eq) (c q .p j 1 add byte-at in-class) (d 91 eq) (c q .p j ep 1 sub in-set) (c d eq)} if) =one-fits
+-- where the pattern from j on ends when it matches from i on, or -1
+'match-from [caps pair int int] [caps int] effect
+(=j =i =q q .p =p q .s =s p j byte-at =c p j 1 add byte-at =c2
+ {(j p len ge) (i)
+  (c 40 eq) ('n of =l l 32 ge ("too many captures" no-pattern) when
+   (i l lua-put) 'at edit (c2 41 eq (-2) (-1) if l lua-put) 'size edit l 1 add 'n set
+   q i j c2 41 eq (2) (1) if add match-from =e e 0 lt (l 'n set) when e)
+  (c 41 eq) ('n of 1 sub (=k (k 0 lt (-1) (k lua-peek) if) 'size ask =z k k 0 ge z -1 eq not and) (1 sub) while =l
+   l 0 lt ("invalid pattern capture" no-pattern) when
+   (l lua-peek) 'at ask =from (i from sub l lua-put) 'size edit
+   q i j 1 add match-from =e e 0 lt ((-1 l lua-put) 'size edit) when e)
+  (c 36 eq j 1 add p len eq and) (i s len eq (i) (-1) if)
+  (c 37 eq c2 98 eq and) (j 3 add p len ge ("malformed pattern (missing arguments to '%b')" no-pattern) when
+   p j 2 add byte-at =open-c p j 3 add byte-at =shut-c
+   s i byte-at open-c eq i s len lt and not (-1) (
+    i 1 add 1 (=deep =k k deep k s len lt deep 0 gt and) (=deep =k k 1 add s k byte-at =d {(d shut-c eq) (deep 1 sub) (d open-c eq) (deep 1 add) (deep)} if) while =deep =k
+    deep 0 gt (-1) (q k j 4 add match-from) if) if)
+  (c 37 eq c2 102 eq and) (p j 2 add byte-at 91 eq () ("missing '[' after '%f' in pattern" no-pattern) if
+   p j 2 add class-end =ep
+   i 0 eq (0) (s i 1 sub byte-at) if p j 2 add ep 1 sub in-set not s i byte-at 0 max p j 2 add ep 1 sub in-set and (q i ep match-from) (-1) if)
+  (c 37 eq c2 digit and) (c2 49 sub =l 'n of =made
+   l 0 ge l made lt and ((l lua-peek) 'size ask -1 eq not) (false) if () ("invalid capture index %" l 1 add int-str cat no-pattern) if
+   (l lua-peek) 'at ask =from (l lua-peek) 'size ask =z
+   z 0 ge i z add s len le and (s from from z add slice s i i z add slice eq) (false) if (q i z add j 2 add match-from) (-1) if)
+  (p j class-end =ep p ep byte-at =more
+   {(more 63 eq) (q i j ep one-fits (q i 1 add ep 1 add match-from) (-1) if =e e 0 ge (e) (q i ep 1 add match-from) if)
+    (more 42 eq more 43 eq or) (more 43 eq (i 1 add) (i) if =least
+     i (dup =k q k j ep one-fits) (1 add) while -1
+     (=e =k k e e 0 lt k least ge and) (drop =k q k ep 1 add match-from k 1 sub swap) while swap drop)
+    (more 45 eq) (i -1 true () (drop =k q k ep 1 add match-from =e {(e 0 ge) (k e false) (q k j ep one-fits) (k 1 add -1 true) (k -1 false)} if) while swap drop)
+    (q i j ep one-fits (q i 1 add ep match-from) (-1) if)} if)} if) =match-from
+
+-- Tries each place from i on, or only the first with once, and passes over a match that ends at last. Gives where it starts and ends, or -1 twice
+'search [caps pair int int bool] [caps int int] effect
+(=once =last =i =q i -1 true ()
+ (drop =k 0 'n set q k 0 match-from =e {(e 0 ge e last eq not and) (k e false) (once k q .s len ge or) (-1 -1 false) (k 1 add -1 true)} if) while) =search
+32 slots (32 (drop 0 push) for) apply =NO-CAPS
+'new-caps [mach] [mach caps] effect
+(here-line =l {'n 0 'at NO-CAPS 'size NO-CAPS 'line l}) =new-caps
+-- the captures, or with whole all of the match when it has none
+'push-caps [mach caps str int int bool] [mach] effect
+(=whole =e =k =s =c c .n 0 eq whole and (s k e slice new-str vpush) (
+ c .n (=l c .at l lua-get =from c .size l lua-get =z
+  {(z -1 eq) ("unfinished capture" die) (z -2 eq) (from 1 add ONE mul push-num) (s from from z add slice new-str vpush)} if) for) if) =push-caps
+
+-- arguments, as lauxlib.c's checks take them
+(=w w "__" starts-with (w 2 skip) (w) if) =bare-name
+'bad-arg [mach int str str] [mach] effect
+(=why =name =i "bad argument #" i 1 add int-str cat " to '" cat name bare-name cat "' (" cat why cat ")" cat die) =bad-arg
+'num-arg [mach val int str] [mach val] effect
+(=name =i =v (i name "number expected, got " v type-name cat bad-arg v) =wrong v {'num (drop v) 'float (drop v) 'str (text-of str-number (drop wrong) else) '_ (wrong)} case) =num-arg
+({'num (itof) 'float () '_ ("as-float: not a number" fail)} case) =as-float
+'whole-arg [mach val int str] [mach int] effect
+(=name =i i name num-arg {'num () 'float (=x x #float as-key {'num () '_ (i name "number has no integer representation" bad-arg 0)} case) '_ (0)} case) =whole-arg
+'str-arg [mach val int str] [mach str] effect
+(=name =i =v v {'str (text-of) 'num (int-str) 'float (float-text) '_ (i name "string expected, got " v type-name cat bad-arg "")} case) =str-arg
+-- a place in a text of that size: a negative one counts from the end
+(=size =i {(i 0 ge) (i) (i size add 0 lt) (0) (i size add 1 add)} if) =from-end
+'new-table [mach] [mach int] effect
+((count swap {'at 0 'cap 0 'n 0 'high 0} push) 'tabs edit swap =t t 1 add "tables" in-bounds t) =new-table
+
+'add-text [mach str] [mach] effect
+(=x ((x append) 'new edit) 'strs edit) =add-text
+(=c pile (c itob push) build) =byte-text
+-- a whole number without a sign in an even base
+'base-text [int int] [str] effect
+(=b =x pile (x true () (=y y 1 shr b 1 shr quot =q y q b mul sub "0123456789abcdef" swap lua-get push q q 0 eq not) while drop) build reverse) =base-text
+-- string.format: writes the text to 'new. It has no %a, C's hex float
+'format-args [mach int int] [mach] effect
+(=n =f
+ [mach int] [mach val] (=i i n lt () (i "format" "no value" bad-arg) if f 1 add i add val-at) effect =arg-at
+ 0 arg-at 0 "format" str-arg =m (=i m i byte-at) =at-m
+ (=c {(c 32 eq) (1) (c 43 eq) (2) (c 45 eq) (4) (c 35 eq) (8) (c 48 eq) (16) (0)} if) =flag-bit
+ -- at most two digits
+ [int] [int int] (=j j at-m digit (j 1 add at-m digit (j at-m 48 sub 10 mul j 1 add at-m 48 sub add j 2 add) (j at-m 48 sub j 1 add) if) (0 j) if) effect =two-digits
+ 0 1
+ (=k =i i k i m len lt)
+ (=k =i {
+  (i at-m 37 eq not) (i (dup =j j m len lt j at-m 37 eq not and) (1 add) while =j m i j slice add-text j k)
+  (i 1 add at-m 37 eq) ("%" add-text i 2 add k)
+  (i 1 add 0 (=flags =j j flags j at-m flag-bit 0 gt) (=flags =j j 1 add flags j at-m flag-bit bor) while =flags
+   two-digits =j2 =width j2 at-m 46 eq (j2 1 add two-digits) (-1 j2) if =j3 =prec
+   j3 at-m digit ("invalid format (width or precision too long)" die) when
+   j3 at-m =letter k arg-at =v
+   {(flags 2 band 0 gt) ("+") (flags 1 band 0 gt) (" ") ("")} if =plus
+   (=ds prec 0 eq ds "0" eq and ("") (prec ds len sub 0 max zero-text ds cat) if) =to-prec
+   prec 0 lt =zeros-fill
+   (=ds letter 97 lt (ds (=ch ch btoi =c c 97 ge c 122 le and (c 32 sub itob) (ch) if) map) (ds) if) =in-case
+   -- what stands before the zeros that fill, the text, and whether zeros may fill
+   {(letter 100 eq letter 105 eq or) (v k "format" whole-arg =x x int-str =ds x 0 lt ("-" ds 1 skip to-prec) (plus ds to-prec) if zeros-fill)
+    (letter 117 eq) (v k "format" whole-arg =x "" x 10 base-text to-prec zeros-fill)
+    (letter 32 bor 120 eq) (v k "format" whole-arg =x flags 8 band 0 gt x 0 eq not and ("0x" in-case) ("") if x 16 base-text to-prec in-case zeros-fill)
+    (letter 111 eq) (v k "format" whole-arg 8 base-text to-prec =ds "" flags 8 band 0 gt ds "0" starts-with not and ("0" ds cat) (ds) if zeros-fill)
+    (letter 99 eq) (v k "format" whole-arg =x "" x 255 band byte-text false)
+    (letter 115 eq) (v str-of =s "" prec 0 lt (s) (s prec take) if false)
+    (letter 113 eq) (v {'str (text-of =s pile ("\"" append s (=nth =ch ch btoi =c
+        {(c 34 eq c 92 eq or c 10 eq or) ("\\" append ch push)
+         (c 32 lt c 127 eq or) ("\\" append c int-str =ds s nth 1 add byte-at digit (3 ds len sub zero-text append) when ds append)
+         (ch push)} if) each-at "\"" append) build)
+      'num (=x x 0 lt x 0 x sub eq and ("0x8000000000000000") (x int-str) if) 'nil (drop "nil") 'bool (("true") ("false") if) 'float (drop "string.format's %q of a float is not supported" die "")
+      '_ (k "format" "value has no literal form" bad-arg "")} case =s "" s false)
+    (letter 32 bor =low low 101 ge low 103 le and letter 70 eq not and) (v k "format" num-arg as-float =x
+      x float-bits 0 lt ("-") (plus) if x finite (x letter 32 bor prec 0 lt (6) (prec) if flags 8 band 0 gt float-digits) (x x eq ("inf") ("nan") if) if in-case x finite)
+    ("invalid option '%" letter byte-text cat "' to 'format'" cat die "" "" false)} if =may-fill =body =before
+   width before len sub body len sub 0 max =gap
+   {(flags 4 band 0 gt) (before body gap (=z pile (z (drop " " append) for) build) apply cat cat)
+    (flags 16 band 0 gt may-fill and) (before gap zero-text cat body cat)
+    (gap (=z pile (z (drop " " append) for) build) apply before cat body cat)} if add-text
+   j3 1 add k 1 add)} if) while drop drop) =format-args
+
+-- an argument of tic80's words: a number, or a text that reads as one
+'tic-number-in [mach val int] [mach val] effect
+(=i =v ("tic80: argument " i 1 add int-str cat " must be a number, got " cat v type-name cat die) =refuse-it
+ v {'num (drop v) 'float (drop v) 'str (text-of str-number (drop refuse-it) else) '_ (refuse-it)} case) =tic-number-in
+'tic-whole-in [mach val int] [mach int] effect
+(tic-number-in {'num (=x x wrap32 x eq (x) (-2147483648) if) 'float (s32) '_ ("tic-whole-in: not a number" fail)} case) =tic-whole-in
+-- the argument i of a call with n of them above the place f, or nil
+'nth-arg [mach int int int] [mach val] effect
+(=i =n =f i n lt (f 1 add i add val-at) (NIL) if) =nth-arg
+
 -- a builtin's results go on top of the stack. Its arguments are the n values above at.
 'builtin [mach int int int] [mach] effect
 (=id =n =f PRIMS id PRIM-0 sub lua-get =prim
- [mach int] [mach val] (=i i n lt (f 1 add i add val-at) (NIL) if) effect =arg
+ (=i f n i nth-arg) =arg
  (arg as-num 65536 div) =int-arg
  [mach int] [mach int int] (=i i int-arg =x i 1 add int-arg =y x y) effect =two-args
  (arg NIL eq not) =given   (arg falsy not) =truthy
- (65536 mul push-num) =push-int
+ (ONE mul push-num) =push-int
  (=what 0 arg =v v {'tab () '_ ("bad argument #1 to '" what cat "' (table expected, got " cat v type-name cat ")" cat die)} case) =table-arg
  (0 arg str-p8) =text-arg
  (0 two-args =y0 =x0 2 two-args =y1 =x1 4 arg pen =c x0 y0 x1 y1 c) =box-args
@@ -1355,11 +1779,9 @@ SCREEN-PAL 16 add =TIC-PAL
  (=test (=i (i lua-peek) 'held ask test apply) =pressed
   0 given (0 two-args =player =b b 0 ge b 8 lt and player 0 eq and (b pressed) (false) if push-bool)
    (0 8 (=i =mask i pressed (1 i shl mask bor) (mask) if) for push-int) if) =button
- -- tic80's: a wrong count of arguments dies as TIC-80's does, and an argument is a number or a text that reads as one
+ -- tic80's: a wrong count of arguments dies as TIC-80's does,
  (=usage () ("invalid parameters, " usage cat die) if) =takes
- (=i i arg =v ("tic80: argument " i 1 add int-str cat " must be a number, got " cat v type-name cat die) =refuse-it
-  v {'num () 'str (text-of to-num (drop refuse-it) else) '_ (refuse-it)} case) =tic-arg
- (tic-arg 65536 quot) =tic-int   (tic-int 15 band) =tic-color   (tic-arg itof 65536.0 div f32) =tic-float
+ (=i i arg i tic-number-in as-float f32) =tic-float   (=i i arg i tic-whole-in) =tic-int   (tic-int 15 band) =tic-color
  (0 tic-int =x 1 tic-int =y 2 tic-int =w 3 tic-int =h 4 tic-color =c x y w h c) =tic-box-args
  (=solid 0 tic-int =x 1 tic-int =y 2 tic-int =r 3 tic-color =c x y r c solid zingl-circle) =tic-circle
  (=i i tic-float =x i 1 add tic-float =y {'x x 'y y}) =tic-point
@@ -1368,17 +1790,25 @@ SCREEN-PAL 16 add =TIC-PAL
  (=other =i i given (i tic-int) (other) if) =tic-or   (=b =a =i i 1 add given (i tic-int =one i 1 add tic-int =two one two) (a b) if) =tic-pair
  -- the colours to leave out, a bit each: a number, or a table's numbers up to the first gap
  (=i i arg {'nil (drop 0)
-   'tab (=t 0 1 (=k =bits k 17 lt (t k 65536 mul #num table-get {'num (65536 quot 255 band =key bits key 16 lt (1 key shl bor) () if k 1 add true) '_ (bits k false)} case) (bits k false) if) () while drop)
+   'tab (=t 0 1 (=k =bits k 17 lt (t k #num table-get {'num (true) 'float (s32 true) '_ (0 false)} case =is-num 255 band =key
+     is-num (bits key 16 lt (1 key shl bor) when k 1 add true) (bits k false) if) (bits k false) if) () while drop)
    '_ (i tic-int 255 band =key key 16 lt (1 key shl) (0) if)} case) =tic-skip
  -- tic80's RAM holds only the palette here
  (=does =a a 16320 ge a 16368 lt and () ("tic80's " does cat " only the palette, 16320 to 16367 (0x3FC0 to 0x3FEF), not " cat a int-str cat die) if
   a 16320 sub TIC-PAL add) =palette-at
+ (=i i arg i prim .name whole-arg) =lib-int   (=i i arg i prim .name str-arg) =lib-str   (=i i arg i prim .name num-arg) =lib-num   (lib-num as-float) =lib-float
+ -- C's own test for an int says no to a text
+ (=i i arg =given-as i lib-num given-as {'str (drop as-float #float) '_ ()} case) =typed-num
+ (=i i arg =v v {'tab () '_ (i prim .name "table expected, got " v type-name cat bad-arg 0)} case) =lib-table
+ (new-str vpush) =push-str
+ -- dies as an error whose value is that argument
+ (=i i arg =v v {'str (text-of) 'num (int-str) 'float (float-text) '_ ("(error object is a " v type-name cat " value)" cat)} case die) =raise
  prim .do {
   'print (drop n (=i i 0 gt ("\t" out) when i arg str-of out) for "\n" out)
   'next (drop "next" table-arg =t 1 arg =k0 t k0 table-next =v =k k vpush k NIL eq () (v vpush) if)
   'pairs (drop "pairs" table-arg =t NEXT #prim vpush t #tab vpush NIL vpush)
   'ipairs (drop "ipairs" table-arg =t INEXT #prim vpush t #tab vpush 0 push-int)
-  'inext (drop "ipairs" table-arg =t 1 arg as-num 65536 add #num =k t k table-get =v v NIL eq (NIL vpush) (k vpush v vpush) if)
+  'inext (drop "ipairs" table-arg =t 1 arg as-num ONE add #num =k t k table-get =v v NIL eq (NIL vpush) (k vpush v vpush) if)
   'type (drop 0 arg type-name new-str vpush)
   'tostring (drop 0 arg str-of new-str vpush)
   'rnd (drop 0 given =h 0 arg as-num =r h r 0 eq and (0) (next-rnd =a h (r 4294967295 band) (65536) if =m m 0 gt (a m mod) (0) if) if wrap32 push-num)
@@ -1497,13 +1927,88 @@ SCREEN-PAL 16 add =TIC-PAL
     p .x q .x sub f32 abs p .y q .y sub f32 abs lt
     (p .x q .x p .y q .y false c long-line) (p .y q .y p .x q .x true c long-line) if)
   'tri (drop n 7 eq "tri(x1,y1,x2,y2,x3,y3,color)" takes 0 tic-point =p1 2 tic-point =p2 4 tic-point =p3 6 tic-color =c p1 p2 p3 c triangle)
-  -- in milliseconds, 1000/60 a frame, from the first frame, and 0 before it. The 16.16 number wraps at 32768 ms.
-  'tic-time (drop 'tick of 1 sub 0 max 65536000 mul 60 div wrap32 push-num)
-  'trace (drop 0 arg str-of say)
+  -- in milliseconds, 1000/60 a frame, from the first frame, and 0 before it
+  'tic-time (drop 'tick of 1 sub 0 max itof 1000000.0 mul 60000.0 div push-float)
+  'trace (drop 0 arg str-of =text text [0] (itob) map find (drop text len) else text swap take say)      -- a text of C ends at its first 0
   'tic-btn (drop n 0 eq (0 push-int) (false push-bool) if)                                      -- no input reaches a tic80 cart
   'peek (drop n 0 gt "peek(addr [bits])" takes 1 "peek reads" whole-byte 0 tic-int =a a "peek reads" palette-at =at-a at-a mem-at push-int)
   'poke (drop n 1 gt "poke(addr value [bits])" takes 2 "poke writes" whole-byte 0 tic-int =a 1 tic-int 255 band =v a "poke writes" palette-at =at-a v at-a mem!)
-  'unsupported (drop IS-TIC ("tic80's '") ("pico8's '") if prim .name cat "' is not supported" cat die)} case) =builtin
+  -- Lua 5.3's library
+  'assert (drop n 0 eq (0 "assert" "value expected" bad-arg) when 0 truthy (n (arg vpush) for) (n 1 gt (1 raise) ("assertion failed!" die) if) if)
+  'error (drop 0 raise)
+  'select (drop 0 arg {'str (text-of "#" starts-with) '_ (false)} case (n 1 sub push-num) (
+    0 lib-int =i {(i 0 lt) (n i add) (i n min)} if =at-i at-i 1 lt (0 "select" "index out of range" bad-arg) when n at-i sub (at-i add arg vpush) for) if)
+  'tonumber (drop n 0 eq (0 "tonumber" "value expected" bad-arg) when 1 given
+    (1 lib-int =base 0 arg =v v {'str (drop) '_ (0 "tonumber" "string expected, got " v type-name cat bad-arg)} case
+     base 2 ge base 36 le and () (1 "tonumber" "base out of range" bad-arg) if
+     0 lib-str =s ((=i i s i byte-at 115 in-class) (1 add) while) =blanks-from
+     0 blanks-from =i0 s i0 byte-at =c0 c0 45 eq =minus minus c0 43 eq or (i0 1 add) (i0) if =i1
+     (=i s i byte-at =c {(c digit) (c 48 sub) (c 32 bor =low low 97 ge low 122 le and) (c 32 bor 87 sub) (-1)} if =d d base lt (d) (-1) if) =digit-of
+     0 i1 (dup digit-of 0 ge) (=i base mul i digit-of add i 1 add) while =i2 =whole
+     i2 i1 gt i2 blanks-from s len eq and (whole minus (0 swap sub) when push-num) (NIL vpush) if)
+    (0 arg =w w {'num (drop w) 'float (drop w) 'str (text-of str-number (drop NIL) else) '_ (NIL)} case vpush) if)
+  'byte-of (drop 0 lib-str =s 1 given (1 lib-int s len from-end) (1) if =i 2 given (2 lib-int s len from-end) (i) if s len min =j
+    i 1 max =i1 j i1 sub 1 add 0 max (=k s i1 k add 1 sub byte-at push-num) for)
+  'char-of (drop n (=i i lib-int =c c 0 ge c 255 le and () (i "char" "value out of range" bad-arg) if c byte-text add-text) for (take-new) 'strs ask push-str)
+  'find (=finding 0 lib-str =s 1 lib-str =p 2 given (2 lib-int s len from-end 1 max) (1) if 1 sub =from
+    {(from s len gt) (NIL vpush)
+     (finding (3 truthy false "^$*+?.([%-" (=ch p [ch] list has or) each not or) (false) if)
+      (s from skip p find {'ok (from add =a a 1 add push-num a p len add push-num) 'no (drop NIL vpush)} case)
+     (p "^" starts-with =once {'s s 'p once (p 1 skip) (p) if} =q
+      new-caps q from -1 once search =e =k =c
+      k 0 lt (NIL vpush) (finding (k 1 add push-num e push-num) when c s k e finding not push-caps) if)} if)
+  -- a search of gmatch and gsub from the third argument on, which passes over a match that ends at the fourth. Gives where the match starts, where it ends plus one, and its captures
+  'scan (drop 0 lib-str =s 1 lib-str =p 2 lib-int 1 sub =i 3 lib-int 1 sub =last 4 truthy =once new-caps {'s s 'p p} i last once search =e =k =c
+    k 0 lt (NIL vpush) (k 1 add push-num e 1 add push-num c s k e true push-caps) if)
+  'format (drop f n format-args (take-new) 'strs ask push-str)
+  'str-len (drop 0 lib-str len push-num)
+  'recase (=low 0 lib-str (=ch ch btoi =c c low ge c low 26 add lt and (c 32 bxor itob) (ch) if) map push-str)
+  'reversed (drop 0 lib-str reverse push-str)
+  'rep (drop 0 lib-str =s 1 lib-int 0 max =times 2 given (2 lib-str) ("") if =between
+    s len between len add 0 gt (times 268435456 s len between len add div gt ("resulting string too large" die) when) when
+    pile (s len between len add 0 gt (times) (0) if (0 gt (between append) when s append) for) build push-str)
+  'str-sub (drop 0 lib-str =s 1 lib-int s len from-end 1 max =i 2 given (2 lib-int s len from-end s len min) (s len) if =j i j gt ("") (s i 1 sub j slice) if push-str)
+  'join (drop 0 lib-table =t 1 given (1 lib-str) ("") if =between 2 given (2 lib-int) (1) if =i 3 given (3 lib-int) (t table-len) if =j
+    j i sub 1 add 0 max (=k k 0 gt (between add-text) when t i k add #num table-get =v
+      v {'str (text-of) 'num (int-str) 'float (float-text) '_ ("invalid value (" v type-name cat ") at index " cat i k add int-str cat " in table for 'concat'" cat die "")} case add-text) for
+    (take-new) 'strs ask push-str)
+  'insert (drop 0 lib-table =t t table-len 1 add =e
+    {(n 2 eq) (1 arg =v t e #num v table-set)
+     (n 3 eq) (1 lib-int =at-i at-i 1 ge at-i e le and () (1 "insert" "position out of bounds" bad-arg) if
+      e at-i sub (=k t e k sub 1 sub #num table-get =v t e k sub #num v table-set) for 2 arg =v t at-i #num v table-set)
+     ("wrong number of arguments to 'insert'" die)} if)
+  'remove (drop 0 lib-table =t t table-len =e 1 given (1 lib-int) (e) if =at-i
+    at-i e eq at-i 1 ge at-i e 1 add le and or () (0 "remove" "position out of bounds" bad-arg) if
+    t at-i #num table-get vpush
+    e at-i sub 0 max (=k t at-i k add 1 add #num table-get =v t at-i k add #num v table-set) for
+    t at-i e max #num NIL table-set)
+  'pack (drop new-table =t n (=i i arg =v t i 1 add #num v table-set) for "n" new-str =key t key n #num table-set t #tab vpush)
+  'unpack (drop 0 lib-table =t 1 given (1 lib-int) (1) if =i 2 given (2 lib-int) (t table-len) if =j
+    i j gt () (j i sub =more more 0 lt more 999999 gt or ("too many results to unpack" die) when more 1 add (=k t i k add #num table-get vpush) for) if)
+  'abs (drop 0 typed-num {'num (=x x 0 lt (0 x sub) (x) if push-num) 'float (float-bits 9223372036854775807 band bits-float push-float) '_ ()} case)
+  'to-whole (=up 0 lib-num {'num (push-num) 'float (=x up (x -1.0 mul floor -1.0 mul) (x floor) if #float as-key vpush) '_ ()} case)
+  'fmod (drop 0 typed-num =v 1 typed-num =w (v as-float w as-float float-rem push-float) =of-floats
+    v {'num (=a w {'num (=b {(b 0 eq) (1 "fmod" "zero" bad-arg) (b -1 eq) (0 push-num) (a a b quot b mul sub push-num)} if) '_ (of-floats)} case) '_ (of-floats)} case)
+  'extreme (=way n 0 eq (0 prim .name "value expected" bad-arg) when
+    0 n 1 sub (1 add =i =most most arg vpush i arg vpush compare 0 way sub eq (i) (most) if) for arg vpush)
+  'math-type (drop 0 arg {'num (drop "integer" new-str) 'float (drop "float" new-str) '_ (NIL)} case vpush)
+  'tointeger (drop n 0 eq (0 "tointeger" "value expected" bad-arg) when
+    0 arg =v v {'num (drop v) 'float (drop v) 'str (text-of str-number (drop NIL) else) '_ (NIL)} case as-key {'num (#num) '_ (NIL)} case vpush)
+  'random (drop next-rnd itof 4294967296.0 div =u
+    {(n 0 eq) (u push-float) (n 2 gt) ("wrong number of arguments" die)
+     (0 lib-int =v n 1 eq (v) (1 lib-int) if =up n 1 eq (1) (v) if =low
+      low up gt (0 "random" "interval is empty" bad-arg) when low 0 lt up 9223372036854775807 low add gt and (0 "random" "interval too large" bad-arg) when
+      u up low sub itof 1.0 add mul ftoi low add push-num)} if)
+  'randomseed (drop 0 lib-float =x x abs 9223372036854775808.0 lt (x ftoi) (0) if 4294967295 band seed)
+  'log (drop 0 lib-float =x 1 given (1 lib-float) (0.0) if =base (=y y 0.0 lt (NO-NUMBER) (y log) if) =ln
+    {(1 given not) (x ln) (base 10.0 eq) (x 0.0 lt (NO-NUMBER minus-of) (x log-10) if) (base 2.0 eq x 0.0 lt not and) (x log-2) (x ln =y base ln =z y z y z div or-nan)} if push-float)
+  'atan (drop 0 lib-float =y 1 given (1 lib-float) (1.0) if =x y x atan2 push-float)
+  'of-float (=which 0 lib-float =x which {
+    'sqrt (drop x 0.0 lt (NO-NUMBER) (x sqrt) if) 'exp (drop x exp) 'sin (drop x 0 sin-turned) 'cos (drop x 1 sin-turned) 'tan (drop x 0 sin-turned =y x 1 sin-turned =w y w div)
+    -- glibc gives these, and log10, a nan without a sign
+    'asin (drop x abs 1.0 gt (NO-NUMBER minus-of) (x 1.0 x sub 1.0 x add mul sqrt atan2) if)
+    'acos (drop x abs 1.0 gt (NO-NUMBER minus-of) (1.0 x sub 1.0 x add mul sqrt x atan2) if)} case push-float)
+  'unsupported (drop IS-TIC ("tic80's '") ("pico8's '") if prim .name bare-name cat "' is not supported" cat die)} case) =builtin
 
 (=want =f =n
  f val-at {
@@ -1523,10 +2028,12 @@ SCREEN-PAL 16 add =TIC-PAL
 [mach int] [mach val] (=c (c lua-peek) 'cells ask) effect =cell-get
 [mach val int] [mach] (=c =v (v c lua-put) 'cells edit) effect =cell-set
 (=p p 'pc set) =jump
-({'num () '_ ("the machine: not a number" fail)} case) =raw-num
+({'num () '_ ("the machine: not a number" fail)} case) =raw-num   ({'float () '_ ("the machine: not a float" fail)} case) =raw-float
 
 -- dies unless it is a table
 [mach val] [mach int] (=v v {'tab () '_ ("attempt to index a " v type-name cat " value" cat die)} case) effect =table-of
+-- the same to read a field, where tic80's Lua also takes a string, whose fields are those of table 0
+[mach val] [mach int] (=v v {'tab () 'str (drop IS-TIC (0) (v table-of) if) '_ (v table-of)} case) effect =read-from
 -- the value that many places below the top
 [mach int] [mach val] (=n (count 1 sub n sub lua-peek) 'vals ask) effect =under
 
@@ -1565,48 +2072,68 @@ SCREEN-PAL 16 add =TIC-PAL
       'takel (slot-at val-at cell-of) 'takeu (outer) '_ ("a closure's list is short" fail)} case =c
       (c push) 'ups edit (1 add) 'pc edit) for
     (count swap fn u 'ups set push) 'fns edit swap =id id 1 add "closures" in-bounds id #fn vpush)
-  'forprep (slot-at =s vpop =by vpop =to vpop =from
+  'forprep (slot-at =s vpop =by vpop =to vpop =from IS-TIC (
+    (=v =what v {'num (drop true) 'float (drop true) 'str (text-of str-number {'ok (drop true) 'no (drop false)} case) '_ (false)} case () ("'for' " what cat " must be a number" cat die) if) =wants
+    "limit" to wants "step" by wants "initial value" from wants
+    from {'num (=start by {'num (=stride
+      stride 0 eq ("'for' step is zero" die) when
+      to float-in =limit
+      -- the limit as an int: a float is cut toward the start, and past 64 bits it is the largest or the smallest int
+      to {'num () '_ ({(9223372036854775808.0 limit le) (9223372036854775807) (limit -9223372036854775808.0 ge) (limit ftoi =n {(stride 0 gt limit n itof lt and) (n 1 sub) (stride 0 lt n itof limit lt and) (n 1 add) (n)} if) (-9223372036854775808)} if)} case =end
+      -- a loop of ints that must not run at all
+      stride 0 gt limit 9223372036854775808.0 lt not and not limit -9223372036854775808.0 lt and stride 0 lt 9223372036854775808.0 limit le and or limit limit eq not or =never
+      never (1) (start) if #num never stride 0 gt and (0) (never (2) (end) if) if #num by true) '_ (NIL NIL NIL false)} case) '_ (NIL NIL NIL false)} case
+    =ints =by1 =to1 =from1
+    ints (from1 s val-set to1 s 1 add val-set by1 s 2 add val-set) (
+      from float-in =x to float-in =y by float-in =z z 0.0 eq ("'for' step is zero" die) when
+      x #float s val-set y #float s 1 add val-set z #float s 2 add val-set) if) (
     from {'num (drop true) '_ (false)} case () ("'for' start must be a number" die) if
     to {'num (drop true) '_ (false)} case () ("'for' limit must be a number" die) if
     by {'num (0 eq) '_ ("'for' step must be a number" die)} case ("'for' step is zero" die) when
-    from s val-set to s 1 add val-set by s 2 add val-set)
-  'forchk (slot-at =s s val-at raw-num =x s 1 add val-at raw-num =to s 2 add val-at raw-num 0 gt (x to le) (x to ge) if push-bool)
-  -- false when the counter would pass 32767 or -32768
-  'forinc (slot-at =s s val-at raw-num =x s 2 add val-at raw-num x add =y y y wrap32 eq (y #num s val-set true) (false) if push-bool)
-  'newt (drop (count swap {'at 0 'cap 0 'n 0 'high 0} push) 'tabs edit swap =t t 1 add "tables" in-bounds t #tab vpush)
-  'gett (drop vpop =k vpop table-of k table-get vpush)
+    from s val-set to s 1 add val-set by s 2 add val-set) if)
+  'forchk (slot-at =s s val-at {
+    'num (=x s 1 add val-at raw-num =to s 2 add val-at raw-num 0 gt (x to le) (x to ge) if)
+    'float (=x s 1 add val-at raw-float =to s 2 add val-at raw-float 0.0 gt (x to le) (x to ge) if) '_ ("the machine: not a number" fail)} case push-bool)
+  -- false when the counter would pass the largest or the smallest number
+  'forinc (slot-at =s s val-at {
+    'num (=x s 2 add val-at raw-num =by x by add =y IS-TIC (by 0 gt y x lt neq) (y y wrap32 eq) if (y #num s val-set true) (false) if)
+    'float (=x s 2 add val-at raw-float x add #float s val-set true) '_ ("the machine: not a number" fail)} case push-bool)
+  'newt (drop new-table #tab vpush)
+  'gett (drop vpop =k vpop read-from k table-get vpush)
   'sett (drop vpop =v vpop =k vpop table-of k v table-set)
   'settk (drop vpop =v vpop =k 0 under table-of k v table-set)
   'settd (=n vpop =v n under =k n 1 add under table-of k v table-set)
   -- below the results lie a key that is not used, then the table
   'setmulti (=i 'more of =n n 1 add under table-of =t (count) 'vals ask n sub =a
-    n (=j a j add val-at =v t i j add 65536 mul wrap32 #num v table-set) for (a 1 sub cut) 'vals edit)
-  'self (=k vpop =obj obj table-of k #str table-get vpush obj vpush)
+    n (=j a j add val-at =v t i j add ONE mul wrap32 #num v table-set) for (a 1 sub cut) 'vals edit)
+  'self (=k vpop =obj obj read-from k #str table-get vpush obj vpush)
   'dup2 (drop 1 under vpush 1 under vpush)
-  'add (drop two-nums add wrap32 push-num)
-  'sub (drop two-nums sub wrap32 push-num)
-  'mul (drop two-nums mul 65536 div wrap32 push-num)
-  'div (drop two-nums fix-div push-num)
-  'idiv (drop two-nums fix-div -65536 band push-num)
-  'mod (drop two-nums =b =a {(b 0 ge) (b) (b -2147483648 eq) (2147483647) (0 b sub)} if =m
-    m 0 eq (0) (a m mod) if push-num)
-  'pow (drop two-nums =b =a a itof 65536.0 div b power 65536.0 mul =r
+  'add (drop IS-TIC ((add push-num) (add) arith) (two-nums add wrap32 push-num) if)
+  'sub (drop IS-TIC ((sub push-num) (sub) arith) (two-nums sub wrap32 push-num) if)
+  'mul (drop IS-TIC ((mul push-num) (mul) arith) (two-nums mul 65536 div wrap32 push-num) if)
+  'div (drop IS-TIC ((=y =x x itof y itof =q =p p q p q div or-nan push-float) (div) arith) (two-nums fix-div push-num) if)
+  'idiv (drop IS-TIC ((floor-div push-num) (div floor) arith) (two-nums fix-div -65536 band push-num) if)
+  'mod (drop IS-TIC ((floor-mod push-num) (float-mod) arith) (two-nums =b =a {(b 0 ge) (b) (b -2147483648 eq) (2147483647) (0 b sub)} if =m
+    m 0 eq (0) (a m mod) if push-num) if)
+  'pow (drop IS-TIC (vpop =w vpop =v v float-in =x w float-in =y x y float-power push-float) (two-nums =b =a a itof 65536.0 div b power 65536.0 mul =r
     r r sub 0.0 eq r 9223372036854775808.0 lt and -9223372036854775808.0 r lt and () ("^ gives no 16.16 number for these operands" die) if
-    r ftoi wrap32 push-num)
+    r ftoi wrap32 push-num) if)
   'concat (drop vpop =b vpop =a
-    (=v v {'str (drop) 'num (drop) '_ ("attempt to concatenate a " v type-name cat " value" cat die)} case) =joins a joins b joins
+    (=v v {'str (drop) 'num (drop) 'float (drop) '_ ("attempt to concatenate a " v type-name cat " value" cat die)} case) =joins a joins b joins
     a str-of =s b str-of =t s t cat new-str vpush)
-  'eq (drop vpop =b vpop b eq push-bool)
-  'ne (drop vpop =b vpop b eq not push-bool)
-  'lt (drop compare 0 lt push-bool) 'le (drop compare 1 lt push-bool) 'gt (drop compare 0 gt push-bool) 'ge (drop compare -1 gt push-bool)
-  'band (drop two-nums band push-num) 'bor (drop two-nums bor push-num) 'bxor (drop two-nums bxor push-num)
-  'shl (drop two-nums 65536 div shift-left push-num) 'shr (drop two-nums 65536 div shift-right push-num)
+  'eq (drop vpop =b vpop =a a b eq (true) (IS-TIC (a b same) (false) if) if push-bool)
+  'ne (drop vpop =b vpop =a a b eq (false) (IS-TIC (a b same not) (true) if) if push-bool)
+  'lt (drop compare 0 lt push-bool) 'le (drop compare 1 lt push-bool) 'gt (drop compare 1 eq push-bool) 'ge (drop compare 1 bor 1 eq push-bool)
+  'band (drop IS-TIC ((band) bitwise) (two-nums band push-num) if) 'bor (drop IS-TIC ((bor) bitwise) (two-nums bor push-num) if) 'bxor (drop IS-TIC ((bxor) bitwise) (two-nums bxor push-num) if)
+  'shl (drop IS-TIC ((shift-by) bitwise) (two-nums 65536 div shift-left push-num) if)
+  'shr (drop IS-TIC ((0 swap sub shift-by) bitwise) (two-nums 65536 div shift-right push-num) if)
   'lshr (drop two-nums 65536 div shift-down push-num)
   'rotl (drop two-nums 65536 div rotate push-num) 'rotr (drop two-nums 65536 div 32 swap sub rotate push-num)
-  'neg (drop vpop number-in 0 swap sub wrap32 push-num) 'not (drop vpop falsy push-bool) 'bnot (drop vpop number-in -1 bxor push-num)
+  'neg (drop vpop =v IS-TIC (v {'num (0 swap sub push-num) '_ (v float-in minus-of push-float)} case) (v number-in 0 swap sub wrap32 push-num) if)
+  'not (drop vpop falsy push-bool) 'bnot (drop vpop IS-TIC (whole-in) (number-in) if -1 bxor push-num)
   'len (drop vpop =v v {
-    'str (text-of len 65536 mul push-num)
-    'tab (table-len 65536 mul push-num)
+    'str (text-of len ONE mul push-num)
+    'tab (table-len ONE mul push-num)
     '_ ("attempt to get the length of a " v type-name cat " value" cat die)} case)
   '_ ("the machine: an instruction the last pass should have changed" fail)} case) effect =step
 

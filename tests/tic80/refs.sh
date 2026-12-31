@@ -10,6 +10,6 @@ for cart in *.lua; do
   [ -n "$n" ] || { echo "$cart: no '-- frames: N' line" >&2; exit 1; }
   scp -q "$cart" "pc:tic80-ref/$cart"
   # shellcheck disable=SC2029 # $cart and $n expand here on purpose; the remote gets plain words.
-  ssh pc "cd ~/tic80-ref && ./dump $cart $n" > "${cart%.lua}.ref"
+  ssh pc "cd ~/tic80-ref && timeout 10 ./dump $cart $n" > "${cart%.lua}.ref"
   [ "$(wc -l < "${cart%.lua}.ref")" -ge 136 ] || { echo "$cart: tic80 gave no screen" >&2; exit 1; }
 done

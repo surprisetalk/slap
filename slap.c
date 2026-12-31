@@ -59,9 +59,11 @@ typedef int64_t I; typedef uint64_t U;
 
 /* ---- symbols and errors ---- */
 static char **syms; static int nsyms, csyms;
-static int sym(const char *s) { for (int i = 0; i < nsyms; i++) if (!strcmp(syms[i], s)) return i;
-    if (nsyms == csyms) syms = realloc(syms, (size_t)(csyms = csyms ? 2*csyms : 256) * sizeof *syms);
-    syms[nsyms] = strdup(s); return nsyms++; }
+static int sym(const char *s) { static int first[4096], *next; /* the symbols of one hash, the last made first, each as its number plus one */
+    unsigned h = 0; for (const char *p = s; *p; p++) h = h*31 + (unsigned char)*p;
+    h %= 4096; for (int i = first[h]; i; i = next[i-1]) if (!strcmp(syms[i-1], s)) return i-1;
+    if (nsyms == csyms) { csyms = csyms ? 2*csyms : 256; syms = realloc(syms, (size_t)csyms * sizeof *syms); next = realloc(next, (size_t)csyms * sizeof *next); }
+    next[nsyms] = first[h]; syms[nsyms] = strdup(s); return first[h] = ++nsyms, nsyms - 1; }
 static int prelude_on = 1, later; /* later: in the second walk of this many loops */
 static int delim(int c) { return !c || strchr(" \t\r\n()[]{}\"", c); }
 /* A place in the user's text is its offset and 1, and 0 is a place in the prelude */
@@ -336,15 +338,15 @@ static int learn(int a, int b) { a = find(a); b = find(b); Ty x = ty[a], y = ty[
 
 /* A word's copy of its general type. A pile the word makes is a new pile at each call. What it built by its end is
    a list, but in the type of a body it takes, which ran before that, a pile: the second pass knows which it was. */
-static int *cfrom, *cto, ncopy, ccopy, infn;
+static struct { int turn, to; } *copied; static int ccopied, turn_, infn; /* what each type became in the copy of this turn. A record of piles is large, so a search would be slow */
 static int copy_(int t) { step(); t = find(t); Ty x = ty[t]; int inner = infn > 1; if (built(t) && !inner) return done; if (own(t)) return x.b ? own_at(t, copy_(x.b)) : t; if ((x.k == T_VAR || x.k == ID_PILE) && x.lvl != GEN) return t;
     if (x.k == T_INT || x.k == T_BOOL || x.k == T_FLT || x.k == T_SYM || x.k == T_BYTE || x.k == T_SOCK || x.k == R_NIL || x.k == S_NIL || x.k == ID_DONE || x.k == T_RIGID || x.k == ID_SIG || x.k == ID_FIX) return t;
-    int key = 2*t + (inner && x.k != T_VAR && x.k != ID_PILE); for (int i = 0; i < ncopy; i++) if (cfrom[i] == key) return cto[i];
+    int key = 2*t + (inner && x.k != T_VAR && x.k != ID_PILE); if (key < ccopied && copied[key].turn == turn_) return copied[key].to;
     int n; if (x.k == T_VAR) n = var_f(x.flags); else if (x.k == ID_PILE) { n = mk(ID_PILE, ++serial, 0); ty[n].sym = x.sym & STACK; }
     else { infn += x.k == T_FN; int a = copy_(x.a), b = x.k == T_REC || x.k == T_TAG ? 0 : copy_(x.b); infn -= x.k == T_FN; n = mk(x.k, a, b); ty[n].sym = x.sym; }
-    if (ncopy == ccopy) { ccopy = ccopy ? 2*ccopy : 256; cfrom = realloc(cfrom, sizeof(int) * (size_t)ccopy); cto = realloc(cto, sizeof(int) * (size_t)ccopy); }
-    cfrom[ncopy] = key; cto[ncopy++] = n; return n; }
-static int inst(int t) { ncopy = 0; return copy_(t); }
+    if (key >= ccopied) { int from = ccopied; ccopied = 2*cty; copied = realloc(copied, (size_t)ccopied * sizeof *copied); if (!copied) err("out of memory for types"); memset(copied + from, 0, (size_t)(ccopied - from) * sizeof *copied); }
+    copied[key].turn = turn_; copied[key].to = n; return n; }
+static int inst(int t) { turn_++; return copy_(t); }
 static void gen(int t) { step(); t = find(t); Ty x = ty[t]; if (own(t)) { if (x.b) gen(x.b); return; } if (x.k == T_VAR || x.k == ID_PILE) { if (x.lvl > lvl && x.lvl != GEN) ty[t].lvl = GEN; return; }
     if (x.k == T_SEQ || x.k == T_REF || x.k == T_FN || x.k == R_EXT || x.k == S_EXT) { gen(x.a); gen(x.b); } else if (x.k == T_REC || x.k == T_TAG) gen(x.a); }
 

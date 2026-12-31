@@ -616,7 +616,7 @@ END
 
 ### two machines
 
-`uxn.slap` runs [uxn](https://100r.co/site/uxn.html) ROMs. `lua.slap` runs Lua in pico8's dialect, pico8 carts, and tic80 carts that are Lua text.
+`uxn.slap` runs [uxn](https://100r.co/site/uxn.html) ROMs. `lua.slap` runs Lua in pico8's dialect, pico8 carts, and tic80 carts that are Lua text. A pico8 number is 16.16 fixed point. A tic80 cart has Lua 5.3's 64-bit ints and floats, `math`, `string` and `table`, but no varargs, `goto`, metatables, `pcall` or coroutines.
 
 ```bash
 ./slap-sdl game.rom < examples/uxn-sdl.slap

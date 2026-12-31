@@ -186,7 +186,18 @@ CARTS = [
     ("frame loop error", "__lua__\n_update = 5\n", "lua: the frame loop's line 2: attempt to call a number value"),
 ]
 TIC_ERRORS = [
-    ("integer division", "x = 7 // 2\nfunction TIC() end", "lua: line 3: tic80's // (integer division) is not supported"),
+    ("pico8's +=", "local x = 1\nx += 1\nfunction TIC() end", "lua: line 4: expected a statement, found 'x'"),
+    ("pico8's !=", "x = 1 != 2\nfunction TIC() end", "lua: line 3: unexpected character 33"),
+    ("pico8's short if", "if (x) x = 1\nfunction TIC() end", "lua: line 3: expected 'then' after the condition, found 'x'"),
+    ("int by zero", "function TIC()\n trace(1 // 0) end", "lua: line 4: attempt to divide by zero"),
+    ("fraction as bits", "function TIC() trace(1.5 | 1) end", "lua: line 3: number has no integer representation"),
+    ("nan as a key", "function TIC() local t = {} t[0/0] = 1 end", "lua: line 3: table index is NaN"),
+    ("int against text", 'function TIC() trace(1 < "2") end', "lua: line 3: attempt to compare number with string"),
+    ("bad argument", "function TIC() string.rep() end", "lua: line 3: bad argument #1 to 'rep' (string expected, got nil)"),
+    ("bad pattern", 'function TIC()\n trace(("a"):gsub("[a", "")) end', "lua: line 4: malformed pattern (missing ']')"),
+    ("error", 'function TIC() error("boom") end', "lua: line 3: boom"),
+    ("metatables", "function TIC() setmetatable({}, {}) end", "lua: line 3: tic80's 'setmetatable' is not supported"),
+    ("pcall", "function TIC() pcall(trace) end", "lua: line 3: tic80's 'pcall' is not supported"),
     ("clip", "function TIC() clip(0, 0, 9, 9) end", "tic80's 'clip' is not supported"),
     ("data row's length", "function TIC() end\n-- <TILES>\n-- 001:0123\n-- </TILES>", "lua: line 5: a row of TILES has 64 digits, not 4"),
     ("data row's number", "function TIC() end\n-- <TILES>\n-- 256:" + "0" * 64 + "\n-- </TILES>", "lua: line 5: TILES has rows 0 to 255, not 256"),
@@ -300,7 +311,7 @@ for (name, text, want), r in zip(TIC_ERRORS, TIC_RUNS):
     check(f"tic80 {name}", r.returncode == 1 and want in err, f"exit {r.returncode}\nwant {want!r}\n{err[-600:]}")
 # The palette lives in RAM at 0x3FC0 and a poke changes it; trace prints one line per call.
 r = TIC_RAM_RUN.result()
-check("tic80 palette in RAM", r.returncode == 0 and r.stdout.split(b"\n")[:9] == [b"0", b"7", b"28", b"0", b"nil", b"7", b"28", b"16.6667", b"nil"], r.stdout[:200] + r.stderr[-600:])
+check("tic80 palette in RAM", r.returncode == 0 and r.stdout.split(b"\n")[:9] == [b"0.0", b"7", b"28", b"0.0", b"nil", b"7", b"28", b"16.666666666667", b"nil"], r.stdout[:200] + r.stderr[-600:])
 r = TIC_TRI_RUN.result()
 check("tic80 triangle edge", r.returncode == 0 and r.stdout.startswith(b"5\n"), r.stdout[:200] + r.stderr[-600:])
 
