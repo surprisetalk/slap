@@ -1,0 +1,22 @@
+-- the self-test of audio-app.slap. It runs after the libraries, and audio-app.slap without its last paragraph
+"a" "b" str-lt assert  "b" "a" str-lt not assert  "a" "ab" str-lt assert  "ab" "a" str-lt not assert  "ab" "ab" str-lt not assert  "" "a" str-lt assert  "a" "" str-lt not assert
+["b.mp3" "notes.txt" "A.FLAC" "a.wav" "mp3" "c.Mp3" "cover.jpg"] list audio-tracks ["A.FLAC" "a.wav" "b.mp3" "c.Mp3"] list eq assert
+"x.tar.gz" track-ext "gz" eq assert  "README" track-ext "" eq assert  "a@Z[z.@AZ[" track-ext "@az[" eq assert
+-- [str] [track]: a track of tests/audio, open
+("tests/audio/" swap cat open-track {'ok () 'no (fail)} case) 'opened let
+-- [track ms] [str {'ok str 'no str} decoder]: its audio from a place, a chunk and the one after it
+('ms let 'track let track 'file at 'file let file track 'dec at track 'rate at ms seek-frame seek-dec file swap next-dec must 'one let file swap next-dec 'two let drop one two) 'chunks let
+"tone.wav" opened 'wav-track let wav-track 'rate at 44100 eq assert wav-track 'total at 4410 eq assert wav-track 0 chunks must "" eq assert 'tone let tone len nip 17640 eq assert
+-- the FLAC and the WAV hold the same tone. 50 ms in is frame 2205, and the rest follows
+"tone.flac" opened 'flac-track let flac-track 'total at 4410 eq assert flac-track 0 chunks must "" eq assert tone eq assert
+wav-track 50 chunks drop tone 8820 drop-n eq assert  flac-track 50 chunks drop tone 8820 drop-n eq assert  wav-track 100 chunks drop "" eq assert
+"tone.mp3" opened 'mp3-track let mp3-track 'total at 0 eq assert mp3-track 0 chunks drop "tests/audio/tone.mp3" read must mp3-decode must 'pcm at eq assert
+"mono48.flac" opened 'mono let mono 'rate at 48000 eq assert mono 'total at 2400 eq assert mono 0 chunks drop "tests/audio/mono48.flac" read must flac-decode must 'pcm at eq assert
+44100 100 seek-frame 4410 eq assert  44100 1 62 shl seek-frame 1000000000000 44100 mul 1000 div eq assert
+-- why a track does not open
+("tests/audio/" swap cat open-track {'ok (drop "it opened") 'no ()} case) 'refusal let
+"nope.wav" refusal "tests/audio/nope.wav: No such file or directory" eq assert
+"bad/rate4k.wav" refusal "tests/audio/bad/rate4k.wav: 4000 Hz; play takes 8000 to 384000" eq assert
+"pizzicato.sf2" refusal "tests/audio/pizzicato.sf2: wav: not a WAV file: it starts RIFF ... sfbk, not RIFF ... WAVE" eq assert
+0 clock "0:00" eq assert  61999 clock "1:01" eq assert  600000 clock "10:00" eq assert
+"audio-selftest-ok" print

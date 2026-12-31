@@ -318,7 +318,7 @@ static Bind *bind_(Bind **e, int s) { Bind *o = lookup(*e, s); const char *w = s
     Bind *b = calloc(1, sizeof *b); b->sym = s; b->line = user_line; b->scheme = -1; b->prelude = prelude_on; b->stamp = ++stamps; b->next = *e; *e = b; return b; }
 
 /* ---- the plan: what the second pass leaves for the code writer ---- */
-enum { IR_CONST, IR_STR, IR_NAME, IR_LET, IR_SWAP, IR_BIN, IR_UN, IR_EQ, IR_IF, IR_WHILE, IR_EACH, IR_DIP, IR_EDIT, IR_AT, IR_REC, IR_TAG, IR_CASE, IR_LIST, IR_PILE, IR_BUILD, IR_PUSH, IR_POP, IR_GET, IR_SET, IR_LEN, IR_SLICE, IR_VIEW, IR_REF, IR_LOAD, IR_STORE, IR_SLOTS, IR_PRINT, IR_WRITE, IR_READ, IR_ARGS, IR_MILLIS, IR_DATETIME, IR_EVENT, IR_FILL, IR_TCP, IR_FAIL, IR_SCOPE, IR_CALL };
+enum { IR_CONST, IR_STR, IR_NAME, IR_LET, IR_SWAP, IR_BIN, IR_UN, IR_EQ, IR_IF, IR_WHILE, IR_EACH, IR_DIP, IR_EDIT, IR_AT, IR_REC, IR_TAG, IR_CASE, IR_LIST, IR_PILE, IR_BUILD, IR_PUSH, IR_POP, IR_GET, IR_SET, IR_LEN, IR_SLICE, IR_VIEW, IR_REF, IR_LOAD, IR_STORE, IR_SLOTS, IR_PRINT, IR_WRITE, IR_READ, IR_ARGS, IR_MILLIS, IR_DATETIME, IR_EVENT, IR_FILL, IR_PLAY, IR_QUEUED, IR_TCP, IR_FAIL, IR_SCOPE, IR_CALL };
 typedef struct IR IR; typedef struct { IR **v; int n, c; } IRs;
 struct IR { int k, s0, s1, a, b, nres, line, t; I i; char *w; Var *var; IRs x, y; Bind *f; IRs *cl; int ncl; int *cs; };
 static IRs *out; static int cur, low, dead; static U used;
@@ -357,11 +357,11 @@ static int finish(int t) { t = find(t); Ty x = ty[t]; if (own(t)) return t;
 static int lane(void) { int l = 0; while (used >> l & 1) l++; if (l > 40) err("more than 40 piles are open at once"); return l; }
 static int opt(int t) { return mk(T_TAG, rext(sym("ok"), t, rext(sym("no"), tunit, rnil)), 0); }
 
-enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PUSH, P_POP, P_LEN, P_GET, P_SET, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_PRINT, P_WRITE, P_READ, P_LS, P_FLTSTR, P_STRFLT, P_UTF8, P_ARGS, P_MILLIS, P_DATETIME, P_CALENDAR, P_EVENT, P_FILL, P_CONNECT, P_TLS, P_LISTEN, P_ACCEPT, P_RECV, P_SEND, P_CLOSE, P_BIN };
+enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PUSH, P_POP, P_LEN, P_GET, P_SET, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_PRINT, P_WRITE, P_READ, P_LS, P_FLTSTR, P_STRFLT, P_UTF8, P_ARGS, P_MILLIS, P_DATETIME, P_CALENDAR, P_EVENT, P_FILL, P_PLAY, P_QUEUED, P_CONNECT, P_TLS, P_LISTEN, P_ACCEPT, P_RECV, P_SEND, P_CLOSE, P_BIN };
 static const char *date_names[] = { "year", "month", "day", "hour", "minute", "second", "weekday", "yearday", "dst" };
 static const char *event_names[] = { "tick", "keydown", "keyup", "text", "mousedown", "mouseup", "mousemove", "resize" };
 static int headless, windows; /* windows: this run may use event and fill-rect */
-static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pop", "len", "get", "set", "each", "slice", "view", "ref", "load", "store", "eq", "print", "write", "read", "ls", "float-str", "str-float", "utf8-check", "args", "millis", "datetime", "calendar", "event", "fill-rect", "tcp-connect", "tls-connect", "tcp-listen", "tcp-accept", "tcp-recv", "tcp-send", "tcp-close",
+static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pop", "len", "get", "set", "each", "slice", "view", "ref", "load", "store", "eq", "print", "write", "read", "ls", "float-str", "str-float", "utf8-check", "args", "millis", "datetime", "calendar", "event", "fill-rect", "play", "queued", "tcp-connect", "tls-connect", "tcp-listen", "tcp-accept", "tcp-recv", "tcp-send", "tcp-close",
     "plus", "sub", "mul", "band", "bor", "bxor", "shl", "shr", "lt", "div", "mod", "fplus", "fsub", "fmul", "fdiv", "fatan2", "flt", "itof", "ftoi", "fsqrt", "fexp", "flog", "itob", "btoi", "float-bits", "bits-float", NULL };
 enum { B_PLUS, B_SUB, B_MUL, B_BAND, B_BOR, B_BXOR, B_SHL, B_SHR, B_LT, B_DIV, B_MOD, B_FPLUS, B_FSUB, B_FMUL, B_FDIV, B_FATAN2, B_FLT, U_ITOF, U_FTOI, U_FSQRT, U_FEXP, U_FLOG, U_ITOB, U_BTOI, U_FBITS, U_BITSF }; /* from U_BTOI on, only the type changes */
 static int *prim_of, cprim;
@@ -419,8 +419,9 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
         if (p == P_CLOSE) { int q = find(pop(w)); if (ty[q].k != T_SOCK && (elab || ty[q].k != T_VAR)) want(q, tsock, w); /* or a listener: the second pass knows */ r = emit(IR_TCP, s0); r->i = p; r->a = lane(); break; }
         if (p == P_CONNECT || p == P_TLS || p == P_LISTEN || p == P_RECV) want(pop(w), tint, p == P_RECV ? "tcp-recv's most bytes" : "the port"); if (p == P_CONNECT || p == P_TLS || p == P_SEND) want(pop(w), tstr(), w);
         if (p >= P_ACCEPT) { want(pop(w), own, w); push(own); } push(mk(T_TAG, rext(sym("ok"), ok, rext(sym("no"), tstr(), rnil)), 0)); r = emit(IR_TCP, s0); r->i = p; r->a = lane(); break; }
-    case P_EVENT: case P_FILL: if (!windows) err("'%s' needs a window, and this is the terminal build. Build it with -DSLAP_SDL, or pass --headless to run without one", w);
+    case P_EVENT: case P_FILL: case P_PLAY: case P_QUEUED: if (!windows) err("'%s' needs a window, and this is the terminal build. Build it with -DSLAP_SDL, or pass --headless to run without one", w);
         if (p == P_FILL) { for (int i = 0; i < 5; i++) want(pop(w), tint, "fill-rect"); emit(IR_FILL, s0); break; }
+        if (p == P_PLAY) { want(pop(w), tstr(), w); want(pop(w), tint, w); emit(IR_PLAY, s0); break; } if (p == P_QUEUED) { push(tint); emit(IR_QUEUED, s0); break; }
         { int xy = mk(T_REC, field_in(sym("x"), tint, field_in(sym("y"), tint, rnil)), 0), wh = mk(T_REC, field_in(sym("w"), tint, field_in(sym("h"), tint, rnil)), 0), row = rnil;
         for (int i = 0; i < 8; i++) row = rext(sym(event_names[i]), i < 3 ? tint : i == 3 ? tstr() : i < 7 ? xy : wh, row);
         push(opt(mk(T_TAG, row, 0))); r = emit(IR_EVENT, s0); r->a = lane(); break; }
@@ -575,7 +576,7 @@ static U touched(IRs *l) { U m = 0; for (int i = 0; i < l->n; i++) { IR *r = l->
     X(PLUSK) X(SUBK) X(MULK) X(BANDK) X(BORK) X(BXORK) X(SHLK) X(SHRK) X(LTK) X(DIVK) X(MODK) X(EQK) \
     X(ITOF) X(FTOI) X(FSQRT) X(FEXP) X(FLOG) X(ITOB) X(EQB) X(EQS) X(EQT) X(JMP) X(JZ) X(JNLT) X(JNLTK) X(JNEQ) X(JNEQK) X(JNZ) X(JNTAG) X(SWITCH) \
     X(EACHI) X(EACHN) X(EACHB) X(PILE) X(TOP) X(PUSH1) X(PUSHN) X(PUSHB) X(PUSHALL) X(POP) X(GET) X(GETB) X(SET) X(SLICE) X(REF) X(LOAD) X(LOADB) X(STORE) X(FPUSH) X(FPOP) X(FGET) X(FSET) X(FEACH) \
-    X(PRINT) X(WRITE) X(READ) X(LS) X(FLTSTR) X(STRFLT) X(UTF8) X(ARGS) X(MILLIS) X(DATETIME) X(EVENT) X(FILL) X(TCP) X(FAIL) X(MARK) X(REWIND) X(CALL) X(RET) X(HALT)
+    X(PRINT) X(WRITE) X(READ) X(LS) X(FLTSTR) X(STRFLT) X(UTF8) X(ARGS) X(MILLIS) X(DATETIME) X(EVENT) X(FILL) X(PLAY) X(QUEUED) X(TCP) X(FAIL) X(MARK) X(REWIND) X(CALL) X(RET) X(HALT)
 enum {
 #define X(n) O_##n,
 OPS(X)
@@ -675,6 +676,8 @@ static void ir(IR *r, IR *nx, int *skip) { user_line = r->line; int o = E(r->s0)
     case IR_EVENT: op(O_EVENT); raw(r->a); sl(o); break;
     case IR_TCP: { int in = (int)r->i == P_CONNECT || (int)r->i == P_TLS || (int)r->i == P_SEND ? 3 : (int)r->i == P_RECV ? 2 : 1; op(O_TCP); raw(r->a); sl(o - in); raw((int)r->i); break; }
     case IR_FILL: op(O_FILL); sl(e); break;
+    case IR_PLAY: op(O_PLAY); sl(e); break;
+    case IR_QUEUED: op(O_QUEUED); sl(o); break;
     case IR_DATETIME: { int day = r->i == P_CALENDAR; op(O_DATETIME); sl(day ? o-3 : o); raw(r->t); raw(day); break; }
     case IR_FAIL: op(O_FAIL); sl(o-2); raw(r->line); break;
     case IR_SCOPE: { U m = holds_top(r->s1, r->nres) < 0 ? spare(&r->x, &r->y) : 0; int k = mark(m); write_(&r->x); rewind_(m, k); break; }
@@ -994,6 +997,30 @@ static Event window_event(void) { if (!window) return open_window(); SDL_Event e
         case SDL_MOUSEMOTION: v.k = 6; v.a = e.motion.x; v.b = e.motion.y; return v; }
     present(); SDL_Delay(16); v.a = frame_++; return v; }
 #endif
+/* NOTE: play puts the audio after what the speakers still have, and an empty text stops them. Alternative: play replaces
+   what sounds. A player that decodes a chunk at a time would then leave gaps. Another rate than the last one drops what
+   is left of it, and SDL turns any rate into the hardware's. Headless, nothing sounds and nothing is ever left. */
+#ifdef SLAP_SDL
+static SDL_AudioDeviceID speakers; static I speakers_rate;
+#endif
+static void play(I rate, const char *pcm, I n) { if (n && (rate < 8000 || rate > 384000)) die(0, "play: expected a rate of 8000 to 384000 Hz, got %lld", (long long)rate);
+    if (n % 4) die(0, "play: expected whole frames of 4 bytes, a 16-bit left and then right sample, got %lld bytes", (long long)n);
+#ifdef SLAP_SDL
+    if (headless) return; if (!n) { if (speakers) SDL_ClearQueuedAudio(speakers); return; }
+    if (speakers && speakers_rate != rate) { SDL_CloseAudioDevice(speakers); speakers = 0; }
+    if (!speakers) { SDL_AudioSpec want = { .freq = (int)rate, .format = AUDIO_S16LSB, .channels = 2, .samples = 2048 }; if (SDL_InitSubSystem(SDL_INIT_AUDIO) < 0 || !(speakers = SDL_OpenAudioDevice(NULL, 0, &want, NULL, 0))) die(0, "play: no audio output at %lld Hz: %s", (long long)rate, SDL_GetError());
+        speakers_rate = rate; SDL_PauseAudioDevice(speakers, 0); }
+    if (SDL_QueueAudio(speakers, pcm, (Uint32)n) < 0) die(0, "play: %lld bytes: %s", (long long)n, SDL_GetError());
+#else
+    (void)pcm;
+#endif
+}
+/* The bytes that the device has not taken yet. Its own buffer of 2048 frames counts as played */
+static I queued(void) {
+#ifdef SLAP_SDL
+    if (speakers) return SDL_GetQueuedAudioSize(speakers);
+#endif
+    return 0; }
 static Event next_event(void) { if (closed) return (Event){ .k = -1 };
 #ifdef SLAP_SDL
     if (!headless) return window_event();
@@ -1008,8 +1035,14 @@ static char open_[LANES], *ends[LANES]; /* whether a pile is open there, and whe
 static int lane_of(I p) { char *a = (char *)p; return a < lanes || a >= lanes + LANES * (LANE_BYTES + (1 << 20)) ? -1 : (int)((size_t)(a - lanes) / (LANE_BYTES + (1 << 20))); }
 static void reads(I p, I bytes) { int l = lane_of(p); if (l >= 0 && bytes && !open_[l] && (char *)p + bytes > top_[l]) die(0, "this reads memory that was given back: a bug in the prototype"); }
 static void writes(I p) { int l = lane_of(p); if (l >= 0 && (char *)p < ends[l]) die(0, "this changes a finished list: a bug in the prototype"); }
-/* headless with SHOTS set, a hash of the canvas after each tick */
-static void shot(void) { if (!frame_ || !getenv("SHOTS")) return; U h = 14695981039346656037u, x = 0; for (size_t i = 0, n = (size_t)canvas_w * (size_t)canvas_h; i < n; i += 8) { memcpy(&x, canvas + i, n - i < 8 ? n - i : 8); h = (h ^ x) * 1099511628211u; h ^= h >> 32; } printf("shot %016llx\n", (unsigned long long)h); }
+/* A test sets SHOTS to a number of ticks and EVENTS to lines like "3 text abc": the events that come before a tick. After each
+   tick comes a hash of the canvas, and after the last one the window closes. Gives 0 when it is the next tick's turn */
+static void shot(void) { U h = 14695981039346656037u, x = 0; for (size_t i = 0, n = (size_t)canvas_w * (size_t)canvas_h; i < n; i += 8) { memcpy(&x, canvas + i, n - i < 8 ? n - i : 8); h = (h ^ x) * 1099511628211u; h ^= h >> 32; } printf("shot %016llx\n", (unsigned long long)h); }
+static int scripted(Event *v) { static const char *s; static int ticked; if (!getenv("SHOTS") || canvas_w < 0) return 0; if (!s) s = getenv("EVENTS"); if (ticked) shot(); ticked = 0;
+    int at, used; char name[16]; if (sscanf(s, "%d %15s%n", &at, name, &used) != 2 || at != frame_) { ticked = frame_ < atoi(getenv("SHOTS")); *v = (Event){ .k = -1 }; closed = !ticked; return closed; }
+    *v = (Event){0}; while (strcmp(event_names[v->k], name)) v->k++; s += used + 1; int n = (int)strcspn(s, "\n"); if (v->k == 3) snprintf(v->text, sizeof v->text, "%.*s", n, s); else sscanf(s, "%lld %lld", (long long *)&v->a, (long long *)&v->b);
+    if (v->k == 7) canvas_size((int)v->a, (int)v->b); s += n + 1; return 1; }
+static void played(I rate, const char *pcm, I n) { U h = 14695981039346656037u; for (I i = 0; i < n; i++) h = (h ^ (unsigned char)pcm[i]) * 1099511628211u; if (getenv("SHOTS")) printf("play %lld %lld %016llx\n", (long long)rate, (long long)n, (unsigned long long)h); }
 #else
 #define TEST(x)
 #endif
@@ -1131,7 +1164,7 @@ OPS(X)
             if (t == (time_t)-1 || !gmtime_r(&t, &d) || d.tm_year < 0 || d.tm_year > 8099) die(0, "calendar: expected a day in the years 1900 to 9999, got year %lld, month %lld (0 is January), day %lld", (long long)y, (long long)m, (long long)day); }
         I w[9] = { (I)d.tm_year + 1900, d.tm_mon, d.tm_mday, d.tm_hour, d.tm_min, d.tm_sec, d.tm_wday, d.tm_yday, d.tm_isdst > 0 };
         Field f[256]; int n = fields(pc[2], f); for (int i = 0; i < n; i++) for (int k = 0; k < 9; k++) if (!strcmp(syms[f[i].s], date_names[k])) v[f[i].o] = w[k]; pc += 4; NEXT; }
-    Z_EVENT: { at_pc = pc; I *d = &F(2); TEST(shot();) Event v = next_event(); if (v.k < 0) d[0] = nos; else { d[0] = oks; d[1] = sym(event_names[v.k]);
+    Z_EVENT: { at_pc = pc; I *d = &F(2); Event v; TEST(if (!scripted(&v))) v = next_event(); if (v.k < 0) d[0] = nos; else { d[0] = oks; d[1] = sym(event_names[v.k]);
         if (v.k == 3) { d[2] = (I)bytes_to(pc[1], L, v.text, strlen(v.text)); d[3] = (I)strlen(v.text); } else if (v.k < 3) d[2] = v.a; else { d[2] = v.k == 7 ? v.b : v.a; d[3] = v.k == 7 ? v.a : v.b; } } /* {'h 'w} and {'x 'y} */ pc += 3; NEXT; }
     /* a word that takes a socket leaves it there, and its answer above it */
     Z_TCP: { at_pc = pc; I *d = &F(2); int p = pc[3]; const char *why = NULL; char *to = L[pc[1]]; size_t n = 0; if (p == P_CLOSE) { if (sock_close((int)*d)) die(0, "tcp-close: socket %lld: %s", (long long)*d, strerror(errno)); pc += 4; NEXT; }
@@ -1139,6 +1172,8 @@ OPS(X)
         if (p == P_RECV) { n = tcp_recv((int)d[0], d[1], to, room_at(to), &why); d++; } else if (p == P_SEND) { why = tcp_send((int)d[0], (char *)d[1], (size_t)d[2]); d++; }
         if (why) { n = strlen(why); memcpy(to, why, n); } d[0] = why ? nos : oks; if (why || p == P_RECV) { d[1] = (I)to; d[2] = (I)n; L[pc[1]] = to + n; } else d[1] = v; pc += 4; NEXT; }
     Z_FILL: at_pc = pc; fill_rect(&F(1)); pc += 2; NEXT;
+    Z_PLAY: { I *d = &F(1); at_pc = pc; TEST(reads(d[1], d[2]); played(d[0], (char *)d[1], d[2]);) play(d[0], (char *)d[1], d[2]); pc += 2; NEXT; }
+    Z_QUEUED: F(1) = queued(); pc += 2; NEXT;
     Z_FAIL: { fflush(stdout); fprintf(stderr, "-- line %d: ", pc[2]); fwrite((void *)F(1), 1, (size_t)fp[pc[1]+1], stderr); fputc('\n', stderr); exit(1); }
     Z_MARK: { I *s = &F(1); for (unsigned m = (unsigned)pc[2]; m; m &= m-1) *s++ = (I)L[__builtin_ctz(m)]; pc += 3; NEXT; }
     Z_REWIND: { I *s = &F(1); for (unsigned m = (unsigned)pc[2]; m; m &= m-1) { char **t = &L[__builtin_ctz(m)], *to = (char *)*s++; if (*t > high_[t - top_]) high_[t - top_] = *t;

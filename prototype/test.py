@@ -1,7 +1,7 @@
 """python3 prototype/test.py [first last]: the programs, the refusals, the Lua port, then random typed programs.
 Each runs on a plain build and on an ASan build that overwrites what it releases, and the random ones
 also on an interpreter below that never frees anything."""
-import ast, atexit, glob, hashlib, os, random, re, shutil, socket, struct, subprocess, sys, tempfile
+import ast, atexit, glob, hashlib, os, random, re, shutil, socket, struct, subprocess, sys, tempfile, wave
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -796,52 +796,51 @@ def shell(c):
 # To keep a run short, a part of a program gives way to another: [(part, other)]
 UP, RIGHT, DOWN, LEFT, PAGE_UP, PAGE_DOWN = 1073741906, 1073741903, 1073741905, 1073741904, 1073741899, 1073741902
 WINDOWS = [
-("gradient", [], [], 3, [(1, "resize", 100, 50), (2, "resize", 0, 0)], "0d93ca54d7b39570"),
-("ant", [], [], 12, [(4, "resize", 0, 0), (8, "resize", 1920, 1080)], "7e891bafef2f0fc8"),
-("life", [], [], 16, [(2, "mousedown", 10, 10), (3, "mousemove", 40, 12), (5, "mouseup", 10, 10), (6, "mousemove", 70, 12), (9, "resize", 0, 0), (11, "resize", 1920, 1080), (12, "mousedown", 639, 479), (13, "mousemove", 640, 481), (14, "mousemove", -1, 5)], "2852cf3ee40f4d8e"),
-("dots", [], [], 60, [(3, "mousemove", 300, 200), (15, "resize", 0, 0), (16, "resize", 200, 300), (17, "mousemove", 170, 260), (24, "mousemove", 20, 30), (30, "mousemove", 185, 285), (36, "mousemove", 100, 150), (40, "mousemove", 5000, 300)], "06a0128a073f5865"),
+("gradient", [], [], 3, [(1, "resize", 100, 50), (2, "resize", 0, 0)], "ba329f9d66b8b7e2"),
+("ant", [], [], 12, [(4, "resize", 0, 0), (8, "resize", 1920, 1080)], "bbbc878431be02b3"),
+("life", [], [], 16, [(2, "mousedown", 10, 10), (3, "mousemove", 40, 12), (5, "mouseup", 10, 10), (6, "mousemove", 70, 12), (9, "resize", 0, 0), (11, "resize", 1920, 1080), (12, "mousedown", 639, 479), (13, "mousemove", 640, 481), (14, "mousemove", -1, 5)], "c9368fa0174dd30f"),
+("dots", [], [], 60, [(3, "mousemove", 300, 200), (15, "resize", 0, 0), (16, "resize", 200, 300), (17, "mousemove", 170, 260), (24, "mousemove", 20, 30), (30, "mousemove", 185, 285), (36, "mousemove", 100, 150), (40, "mousemove", 5000, 300)], "ecc93114be8572b8"),
 # it eats four times, bites itself, and then runs out of the board on each side
 ("snake", [], [], 579, [(1, "resize", 120, 100), (3, "keydown", UP), (9, "keydown", LEFT), (27, "keydown", DOWN), (33, "keydown", RIGHT), (37, "keydown", LEFT), (51, "keydown", UP), (63, "keydown", LEFT), (75, "keydown", DOWN), (93, "keydown", RIGHT),
- (111, "keydown", UP), (117, "keydown", RIGHT), (123, "keydown", DOWN), (129, "keydown", LEFT), (150, "keydown", UP), (225, "keydown", RIGHT), (333, "keydown", UP), (441, "keydown", DOWN), (549, "keydown", UP), (555, "keydown", LEFT)], "8da3d38baee8942d"),
-("fish", [], [], 70, [(i, "mousemove", x, y) for i, (x, y) in enumerate([(320, 240), (100, 100), (550, 90), (500, 400), (200, 380), (330, 60), (60, 300), (420, 200)] * 3)] + [(60, "resize", 0, 0), (64, "resize", 1920, 1080)], "353927ea094d04e2"),
+ (111, "keydown", UP), (117, "keydown", RIGHT), (123, "keydown", DOWN), (129, "keydown", LEFT), (150, "keydown", UP), (225, "keydown", RIGHT), (333, "keydown", UP), (441, "keydown", DOWN), (549, "keydown", UP), (555, "keydown", LEFT)], "8d8258b267448564"),
+("fish", [], [], 70, [(i, "mousemove", x, y) for i, (x, y) in enumerate([(320, 240), (100, 100), (550, 90), (500, 400), (200, 380), (330, 60), (60, 300), (420, 200)] * 3)] + [(60, "resize", 0, 0), (64, "resize", 1920, 1080)], "d29b37ae2a48ee48"),
 # the predator comes at tick 500, and again from another side
-("flock", [], [("'t 0", "'t 495")], 60, [(1, "mousemove", 320, 240), (50, "resize", 0, 0), (54, "resize", 1920, 1080)], "08743c7e087f4e1c"),
+("flock", [], [("'t 0", "'t 495")], 60, [(1, "mousemove", 320, 240), (50, "resize", 0, 0), (54, "resize", 1920, 1080)], "91e9825b7fa0d462"),
 ("flock", [], [("'t 0", "'t 994")], 60, [(8, "mousemove", 300, 430)], "8422e07f3d3230ee"),
-("maze", [], [], 6, [(2, "keydown", 65), (3, "resize", 200, 100), (4, "resize", 0, 0)], "8ee858ff87fe4340"),
+("maze", [], [], 6, [(2, "keydown", 65), (3, "resize", 200, 100), (4, "resize", 0, 0)], "659ad0034690ffc5"),
 ("raycast", [], [], 90, [(1, "keydown", UP), (7, "keyup", UP), (8, "keydown", 100), (14, "keyup", 100), (15, "keydown", LEFT), (22, "keyup", LEFT), (23, "keydown", DOWN), (29, "keyup", DOWN), (30, "keydown", 97), (36, "keyup", 97), (37, "keydown", RIGHT),
- (50, "keyup", RIGHT), (51, "keydown", 115), (57, "keyup", 115), (58, "keydown", 119), (76, "resize", 0, 0), (80, "resize", 1920, 1080)], "aa4fec9a1cbcb278"),
-("zoom", [], [("640 'W let", "64 'W let"), ("120 'DEEP let", "3 'DEEP let")], 32, [(26, "resize", 0, 0), (28, "resize", 300, 100)], "c101f9f857ba445d"),
-("chip8", [], [], 12, [(3, "keydown", 119), (6, "keyup", 119), (7, "keydown", 97), (9, "resize", 0, 0), (10, "resize", 1920, 1080)], "f0ccc762c108551e"),
+ (50, "keyup", RIGHT), (51, "keydown", 115), (57, "keyup", 115), (58, "keydown", 119), (76, "resize", 0, 0), (80, "resize", 1920, 1080)], "3c34adb28e9741e7"),
+("zoom", [], [("640 'W let", "64 'W let"), ("120 'DEEP let", "3 'DEEP let")], 32, [(26, "resize", 0, 0), (28, "resize", 300, 100)], "12f49a0bd0a39ea4"),
+("chip8", [], [], 12, [(3, "keydown", 119), (6, "keyup", 119), (7, "keydown", 97), (9, "resize", 0, 0), (10, "resize", 1920, 1080)], "1314a8ea2634d03c"),
 # it draws a 0 at a random place, and beeps for half a second
-("chip8", ["beep.ch8"], [], 35, [(20, "resize", 300, 100)], "85f1fa37da9203e9"),
-("ui fonts", [], [], 14, [(1, "keydown", UP), (2, "keydown", DOWN), (3, "keydown", DOWN), (4, "text", "a word~\u00e9\t"), (5, "keydown", 8), (6, "keydown", DOWN), (7, "keydown", 127), (8, "keydown", 65), (10, "resize", 0, 0), (11, "resize", 300, 300)] + [(12, "keydown", DOWN)] * 50, "a633f8830c0d4266"),
+("chip8", ["beep.ch8"], [], 35, [(20, "resize", 300, 100)], "4d51eaa493e42215"),
+("ui fonts", [], [], 14, [(1, "keydown", UP), (2, "keydown", DOWN), (3, "keydown", DOWN), (4, "text", "a word~\u00e9\t"), (5, "keydown", 8), (6, "keydown", DOWN), (7, "keydown", 127), (8, "keydown", 65), (10, "resize", 0, 0), (11, "resize", 300, 300)] + [(12, "keydown", DOWN)] * 50, "e5f06c63e71622d3"),
 # each kind of change saves, so each of them comes last once
 ("ui scratch", ["pad1"], [], 40, [(1, "keydown", 13), (2, "text", "A line that is long enough to run past the right edge of the window, so that it wraps. \u00e9 is left out"), (3, "keydown", LEFT), (4, "keydown", 8),
- (5, "mousedown", 100, 50), (6, "keydown", 127), (7, "keydown", 13), (8, "keydown", RIGHT), (9, "text", "x"), (10, "mousedown", 100, 5), (34, "resize", 0, 0), (36, "resize", 200, 100)], "f9f62ab71496de12"),
+ (5, "mousedown", 100, 50), (6, "keydown", 127), (7, "keydown", 13), (8, "keydown", RIGHT), (9, "text", "x"), (10, "mousedown", 100, 5), (34, "resize", 0, 0), (36, "resize", 200, 100)], "4b5bbcedb8ea0ecd"),
 ("ui scratch", ["pad2"], [], 6, [(1, "mousedown", 30, 45), (3, "text", "typed~\t")], "9595d156740edf95"),
 ("ui scratch", ["pad3"], [], 6, [(1, "mousedown", 30, 45), (3, "keydown", 13)], "2e71f5b22fab12bb"),
 ("ui scratch", ["pad4"], [], 6, [(1, "mousedown", 600, 400), (2, "keydown", RIGHT), (3, "keydown", LEFT), (4, "keydown", 8)], "98f42d50e4f03d32"),
 ("ui scratch", ["pad5"], [], 6, [(1, "mousedown", 0, 24), (2, "keydown", LEFT), (3, "keydown", 8), (4, "keydown", 127)], "5bbf8ef26f548145"),
 ("nodes json cbor state ui cal-app", ["cal.cbor"], [], 46, [(1, "resize", 200, 150), (2, "keydown", 13), (3, "text", "Hi\u00e9"), (4, "keydown", 8), (5, "keydown", 13), (6, "keydown", 13), (7, "text", "a line too long for the window"), (9, "keydown", 27), (10, "text", "no"),
  (11, "keydown", 13), (12, "keydown", 13), (13, "keydown", RIGHT), (14, "keydown", 120), (15, "keydown", 108), (16, "keydown", DOWN), (17, "keydown", 106), (18, "keydown", 110), (19, "keydown", UP), (20, "keydown", 107), (21, "keydown", LEFT), (22, "keydown", 104), (23, "keydown", 112), (24, "keydown", 112),
- (25, "resize", 0, 0), (27, "resize", 700, 900), (28, "keydown", 116), (29, "keydown", 120), (29, "keydown", 120), (29, "keydown", 120), (30, "keydown", 13), (31, "keydown", 8), (32, "text", "x")] + [(i, "keydown", 13) for i in range(33, 44)] + [(44, "text", "last"), (45, "keydown", 13)], "6158e3e4bef7db49"),
+ (25, "resize", 0, 0), (27, "resize", 700, 900), (28, "keydown", 116), (29, "keydown", 120), (29, "keydown", 120), (29, "keydown", 120), (30, "keydown", 13), (31, "keydown", 8), (32, "text", "x")] + [(i, "keydown", 13) for i in range(33, 44)] + [(44, "text", "last"), (45, "keydown", 13)], "54eadf4024faa877"),
 ("nodes json cbor state ui book-app", ["book.cbor", "book.txt"], [], 60, [(1, "resize", 300, 200), (3, "keydown", 32), (4, "keydown", 108), (5, "keydown", 106), (6, "keydown", RIGHT), (7, "keydown", DOWN), (8, "keydown", PAGE_DOWN), (9, "keydown", 65), (10, "keydown", 98), (11, "keydown", 104),
- (12, "keydown", 107), (13, "keydown", LEFT), (14, "keydown", UP), (15, "keydown", PAGE_UP), (16, "keydown", 103), (17, "keydown", 98), (18, "resize", 0, 0), (19, "resize", 1920, 1080), (20, "keydown", 32), (21, "resize", 150, 90)] + [(i, "keydown", 32) for i in range(22, 50)] + [(50, "resize", 400, 100), (52, "keydown", 98), (54, "keydown", 98), (56, "keydown", 98)], "594b32378e783992"),
-("ui clock-app", [], [], 12, [(2, "keydown", 32), (4, "keydown", 114), (6, "keydown", 65), (8, "resize", 0, 0), (10, "resize", 200, 90)], "a64f2045e26d0ff5"),
+ (12, "keydown", 107), (13, "keydown", LEFT), (14, "keydown", UP), (15, "keydown", PAGE_UP), (16, "keydown", 103), (17, "keydown", 98), (18, "resize", 0, 0), (19, "resize", 1920, 1080), (20, "keydown", 32), (21, "resize", 150, 90)] + [(i, "keydown", 32) for i in range(22, 50)] + [(50, "resize", 400, 100), (52, "keydown", 98), (54, "keydown", 98), (56, "keydown", 98)], "9d7942707b105f00"),
+("nodes json cbor state ui wav flac mp3 audio-app", ["audio.cbor", "songs"], [], 48, [(1, "keydown", 32), (5, "keydown", DOWN), (6, "keydown", 13), (8, "keydown", 107), (10, "keydown", 32), (12, "keydown", 32), (24, "resize", 1300, 800), (25, "keydown", 106), (26, "keydown", UP), (28, "resize", 300, 108), (29, "keydown", DOWN), (30, "keydown", 106),
+ (31, "keydown", 106), (32, "keydown", 106), (33, "keydown", 65), (34, "keydown", 13), (39, "keydown", 107), (40, "keydown", UP), (41, "resize", 0, 0), (42, "resize", 90, 40)], "56ccd0642ffe226a"),
+("nodes json cbor state ui wav flac mp3 audio-app", ["new.cbor", "songs"], [], 14, [(1, "keydown", 106), (1, "keydown", 106), (2, "keydown", 13)], "22b5803a639012c8"),
+("ui clock-app", [], [], 12, [(2, "keydown", 32), (4, "keydown", 114), (6, "keydown", 65), (8, "resize", 0, 0), (10, "resize", 200, 90)], "6b5b97e6645de7bc"),
 ]
-def scripted(text, parts, frames, script):
-    say = lambda v: '"%s"' % v if isinstance(v, str) else str(v)
-    what = lambda e, a: ("{'x %d 'y %d}" % a if e.startswith("mouse") else "{'w %d 'h %d}" % a if e == "resize" else say(a[0])) + f" '{e} tag"
-    acts = "[" + " ".join(f"{{'at {f} 'what {what(e, tuple(a))}}}" for f, e, *a in script) + "] list ('act let act 'at at test-tick eq (act 'what at react) () if) each " if script else ""
-    for part, other in (*parts, ("(react) events", f"(event must {{'tick ('test-tick let {acts}test-tick 'tick tag react test-tick {frames} lt) 'resize ('resize tag react 1) '_ (1)}} case) () while")):
-        assert text.count(part) == 1, part
-        text = text.replace(part, other)
-    return re.sub(r"\bmillis\b", "7", re.sub(r"\bdatetime\b", "2026 9 23 calendar", text))
 def window(c):
     files, args, parts, frames, script, want = c
     text = "".join(open(f"{HERE}/{n}.slap").read() for n in files.split())
-    r = subprocess.run([BINS[1], "--headless", *args], input=scripted(text, parts, frames, script), cwd=TMP, env=dict(os.environ, SHOTS="1"), capture_output=True, text=True, timeout=60)
-    got = hashlib.sha256(r.stdout.encode() + b"".join(open(f"{TMP}/{a}", "rb").read() for a in args)).hexdigest()[:16]; shots = r.stdout.count("shot ")
+    for part, other in parts:
+        assert text.count(part) == 1, part
+        text = text.replace(part, other)
+    text = re.sub(r"\bmillis\b", "7", re.sub(r"\bdatetime\b", "2026 9 23 calendar", text))
+    r = subprocess.run([BINS[1], "--headless", *args], input=text, cwd=TMP, env=dict(os.environ, SHOTS=str(frames), EVENTS="".join(" ".join(map(str, e)) + "\n" for e in script) + "\n"), capture_output=True, text=True, timeout=60)
+    got = hashlib.sha256(r.stdout.encode() + b"".join(open(f"{TMP}/{a}", "rb").read() for a in args if os.path.isfile(f"{TMP}/{a}"))).hexdigest()[:16]; shots = r.stdout.count("shot ")
     if r.returncode or r.stderr or shots != frames or got != want: return f"{files} {' '.join(args)}: exit {r.returncode}, {shots} of {frames} ticks shown, {len(set(re.findall('shot .*', r.stdout)))} of them different, hash {got}, not {want} {r.stderr[-500:]}"
 # the demo's blob moves in a window of an odd size. The rectangles, painted here, must show the machine's own screen
 def drawn(w, h):
@@ -912,6 +911,10 @@ def books(*places): return {"last": places[-1][0] if places else "", "books": [{
 STATES = [
 ("cal", None, [], "cal: usage: EVENTS.cbor"), ("cal", None, ["no/s.cbor"], "cal: no/s.cbor: No such file or directory"), ("cal", None, ["dir"], "cal: dir: Is a directory"),
 ("cal", {"events": [day(2026, 2, 28, ""), day(2026, 2, 29, "")]}, ["s.cbor"], "cal: s.cbor: $.events[1]: expected a day in the years 1900 to 9999, got 2026-2-29. Fix or delete it."),
+("audio", None, [], "audio: usage: STATE.cbor [DIR]"), ("audio", None, ["s.cbor", "songs", "songs"], "audio: usage: STATE.cbor [DIR]"), ("audio", None, ["s.cbor"], "audio: no directory named, and s.cbor names none played before."), ("audio", None, ["no/s.cbor", "songs"], "audio: no/s.cbor: No such file or directory"),
+("audio", None, ["s.cbor", "gone"], "audio: gone: No such file or directory"), ("audio", None, ["s.cbor", "dir"], "audio: dir holds no .mp3, .flac or .wav file"), ("audio", {"dir": "songs"}, ["s.cbor"], 'audio: s.cbor: $: missing field "track". Fix or delete it.'),
+("audio", {"dir": "songs", "track": "z.wav", "ms": 0}, ["s.cbor"], "audio: s.cbor places z.wav, which songs no longer holds. Delete s.cbor to start from the first track."),
+("audio", {"dir": "songs", "track": "a.flac", "ms": -1}, ["s.cbor", "songs"], "audio: s.cbor places a.flac at -1 ms, but a place counts from 0. Fix or delete the state file."),
 ("book", None, [], "book: usage: STATE.cbor [BOOK.txt]"), ("book", None, ["s.cbor", "book.txt", "book.txt"], "book: usage: STATE.cbor [BOOK.txt]"), ("book", None, ["no/s.cbor", "book.txt"], "book: no/s.cbor: No such file or directory"),
 ("book", books(), ["s.cbor"], "book: no book named, and s.cbor names none read before."), ("book", books(), ["s.cbor", "gone.txt"], "book: gone.txt: No such file or directory"),
 ("book", books(("gone.txt", 0, 0)), ["s.cbor"], "book: s.cbor names gone.txt as read last, relative to the directory it ran in: gone.txt: No such file or directory"),
@@ -921,12 +924,13 @@ STATES = [
 def stated(c):
     app, state, args, want = c
     d = tempfile.mkdtemp(dir=TMP); os.mkdir(d + "/dir")
-    for f in ("fonts", "book.txt"): os.symlink(f"{TMP}/{f}", f"{d}/{f}")
+    for f in ("fonts", "book.txt", "songs"): os.symlink(f"{TMP}/{f}", f"{d}/{f}")
     raw = cbor(state) if state else b""
     if state:
         with open(d + "/s.cbor", "wb") as f: f.write(raw)
-    text = "".join(open(f"{HERE}/{n}.slap").read() for n in f"nodes json cbor state ui {app}-app".split()); assert text.count("(react) events") == 1
-    r = subprocess.run([BINS[0], "--headless", *args], input=text.replace("(react) events", '"it started" fail'), cwd=d, capture_output=True, text=True, timeout=10)
+    loop = "(session 'again of) () while" if app == "audio" else "(react) events"
+    text = "".join(open(f"{HERE}/{n}.slap").read() for n in f"nodes json cbor state ui {'wav flac mp3 ' if app == 'audio' else ''}{app}-app".split()); assert text.count(loop) == 1
+    r = subprocess.run([BINS[0], "--headless", *args], input=text.replace(loop, '"it started" fail'), cwd=d, capture_output=True, text=True, timeout=10)
     if r.returncode != 1 or want not in r.stderr or state and open(d + "/s.cbor", "rb").read() != raw: return f"{app} {args}: wanted {want!r}, got exit {r.returncode} {r.stderr[:400]!r}"
 # no name of one library is a name inside another, so a program can hold them all
 def together(_):
@@ -948,16 +952,21 @@ def main():
     with open(TMP + "/ok.json", "w") as f: f.write(DOC)
     with open(TMP + "/beep.ch8", "wb") as f: f.write(bytes.fromhex("601ef018a050c01fc10fd015120c"))
     with open(TMP + "/bad.ch8", "wb") as f: f.write(b"\x8a\xb9")
-    for name, state in (("cal", {"events": [day(2026, 10, 24, "Tea"), day(2026, 10, 23, "one"), day(2026, 9, 30, "\u00e9"), day(2025, 10, 23, "old")]}), ("book", books(("x", 1, 2), ("book.txt", 3, 2)))):
+    for name, state in (("audio", {"dir": "songs", "track": "a.flac", "ms": 30}), ("cal", {"events": [day(2026, 10, 24, "Tea"), day(2026, 10, 23, "one"), day(2026, 9, 30, "\u00e9"), day(2025, 10, 23, "old")]}), ("book", books(("x", 1, 2), ("book.txt", 3, 2)))):
         with open(f"{TMP}/{name}.cbor", "wb") as f: f.write(cbor(state))
     with open(TMP + "/book.txt", "w", newline="") as f: f.write("A book\tof words\r\n\n\n" + " ".join("word" * (i % 5) + "\u00e9" * (i % 3) + str(i) for i in range(300)) + "\n" + "x" * 90 + " end\n\nlast  words\n" * 3)
+    # one track whose rate play refuses, one of 12 s whose chunks last a second each, and one that is damaged near its end
+    os.mkdir(TMP + "/songs"); flac = open("tests/audio/tone.flac", "rb").read()
+    shutil.copy("tests/audio/tone.flac", TMP + "/songs/a.flac"); shutil.copy("tests/audio/bad/rate4k.wav", TMP + "/songs/b.wav"); shutil.copy("tests/audio/tone.mp3", TMP + "/songs/e.mp3")
+    with wave.open(TMP + "/songs/c.wav", "wb") as f: f.setparams((1, 1, 8192, 0, "NONE", None)); f.writeframes(bytes(i * 7 % 256 for i in range(12 * 8192)))
+    with open(TMP + "/songs/d.flac", "wb") as f: f.write(flac[:-8] + bytes([flac[-8] ^ 255]) + flac[-7:])
     for i in range(1, 6):
         with open(f"{TMP}/pad{i}", "w") as f: f.write("some\ntext\nin a note")
     for name, rom in (("brk", b"\0"), ("long", b" " * 65281)):
         with open(f"{TMP}/{name}.rom", "wb") as f: f.write(rom)
     first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 30)
     progs = [("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("nodes json json-run", [], "json-selftest-ok", 0), ("nodes json cbor cbor-run", [], "cbor-selftest-ok", 0), ("nodes xml xml-run", [], "xml-selftest-ok", 0), ("nodes xml rss rss-run", [], "rss-selftest-ok", 0), ("nodes json json-run", [TMP + "/ok.json"], DOC.replace("-3e2", "-300.0").replace("\\u20ac\\ud83d\\ude00", "€😀") + "\n", 0),
-        ("flac flac-run", [], "flac-selftest-ok", 0), ("mp3 mp3-run", [], "mp3-selftest-ok", 0), ("wav wav-run", [], "wav-selftest-ok", 0), ("http http-run", [], "http-selftest-ok", 0), ("formats formats-run", [], "formats-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("ui ui-run", [], "ui-selftest-ok", 0), ("ui clock-app. clock-app-run", [], "clock-selftest-ok", 0), ("nodes json cbor state ui cal-app. cal-app-run", ["x"], "cal-selftest-ok", 0), ("nodes json cbor state ui book-app. book-app-run", ["no.cbor", "readme.md"], "book-selftest-ok", 0), ("chip8. chip8-run", [], "chip8-selftest-ok", 0), ("chip8", [TMP + "/bad.ch8"], "chip8: unknown opcode 0x8ab9 at address 0x0200", 1), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
+        ("flac flac-run", [], "flac-selftest-ok", 0), ("mp3 mp3-run", [], "mp3-selftest-ok", 0), ("wav wav-run", [], "wav-selftest-ok", 0), ("http http-run", [], "http-selftest-ok", 0), ("formats formats-run", [], "formats-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("ui ui-run", [], "ui-selftest-ok", 0), ("ui clock-app. clock-app-run", [], "clock-selftest-ok", 0), ("nodes json cbor state ui cal-app. cal-app-run", ["x"], "cal-selftest-ok", 0), ("nodes json cbor state ui book-app. book-app-run", ["no.cbor", "readme.md"], "book-selftest-ok", 0), ("nodes json cbor state ui wav flac mp3 audio-app. audio-app-run", ["no.cbor", "tests/audio"], "audio-selftest-ok", 0), ("chip8. chip8-run", [], "chip8-selftest-ok", 0), ("chip8", [TMP + "/bad.ch8"], "chip8: unknown opcode 0x8ab9 at address 0x0200", 1), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
         ("uxn uxn-run", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn uxn-run", [TMP + "/no.rom"], "uxn: cannot read ", 1)]
     luas = lua_cases()
     # the window code compiles where SDL2 is installed. The tests run without a window

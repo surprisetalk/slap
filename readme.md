@@ -1028,10 +1028,12 @@ A window is a stream of events. Build it with `cc -O3 -DSLAP_SDL -o /tmp/pile-sd
 - `event` gives the next event as `'ok`, or `'no` once the window is closed, as `pop` does at the end of a stack. The events are `tick`, `keydown`, `keyup`, `text`, `mousedown`, `mouseup`, `mousemove` (`{'x int 'y int}`) and `resize` (`{'w int 'h int}`), which comes first. `(body) events` runs the body on each. The program's state stays in place below the event.
 - `NOTE:` With no event waiting, `event` shows the canvas, waits for the next frame and gives `tick`. Alternative: `on` and `show`, as in `slap.c`. They take over the loop, and the render body then gets a copy of the state and can't change it.
 - `x y w h colour fill-rect` is the one word that draws. `pixel` and `clear` are words over it.
+- `rate pcm play` puts 16-bit little-endian stereo after what the speakers still have, and an empty text stops them. `queued` gives the bytes that they have not taken yet: `44100 chunk play queued 0 eq`. Headless, nothing sounds and `queued` is 0.
 - A program with a window is one file: its words, then `(... case) 'react let`, then the state and `(react) events`. The larger old ones are two, since the terminal build refuses a drawing word. Here `--headless` runs any of them. `prototype/test.py` runs each without a window, sends it keys, clicks and sizes, and compares a hash of all it drew.
 - `gradient`, `ant`, `life`, `dots`, `snake`, `fish`, `flock`, `maze`, `raycast`, `chip8` and `zoom` run alone: `/tmp/pile-sdl < prototype/snake.slap`. `fonts`, `scratch` and `clock-app` need `prototype/ui.slap` before them, which measures, wraps and draws text in the fonts of `fonts/`.
-- `cal-app` and `book-app` keep a file, through `prototype/state.slap`: `cat prototype/{nodes,json,cbor,state,ui,book-app}.slap | /tmp/pile-sdl state.cbor book.txt`. They write the same bytes as the old ones. An app that can't read its file stops, since the next save would write over it.
+- `cal-app`, `book-app` and `audio-app` keep a file, through `prototype/state.slap`: `cat prototype/{nodes,json,cbor,state,ui,book-app}.slap | /tmp/pile-sdl state.cbor book.txt`. They write the same bytes as the old ones. An app that can't read its file stops, since the next save would write over it.
 - `NOTE:` An app's state holds no list, so its loop releases what each turn makes. The calendar's events lie in a `stack`, each with the place of its text in a `byte pile`. Alternative: each event with its own `str`. The loop would then keep the scratch of every frame.
+- `NOTE:` `audio-app` gives each track a call of `session`, with an event loop of its own, so the track's file goes when the call ends. Alternative: one loop, with the file in its state. It would keep every track that it has played.
 - Each draws the same pixels as the old one, with three exceptions. The raycaster's exact distances move the edge of a wall by a pixel now and then. Zoom's powers come from `fexp` and `flog`, which can move the edge of a shade. And the flock follows a mouse dragged out of the window along the window's edge, no longer out of sight.
 
 A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a container refuses it, and a program that could end with one open is refused too:
@@ -1145,7 +1147,7 @@ A connected socket times out: `tcp-recv` after 30 s with no data (`SO_RCVTIMEO`,
 ## TODO
 
 - TODO: You run every program of this repo on `prototype/pile.c`, and `slap.c` is gone.
-  1. Add `play` and `queued` for `audio-app`. `render-midi` comes over from `slap.c`.
+  1. Bring `render-midi` over from `slap.c` for `midi-app`.
   2. Port the rest of `examples/lib`, then the other examples, each with its tests.
   3. Bring over the shell, `--check`, `--profile` and the wasm build. For wasm, `event` returns from the interpreter loop and the next frame goes on from there.
-  4. Point `tests/run_uxn_refs.py` at the port, move `tests/errors.slap` and `tests/expect.slap`, then delete `slap.c` and rename `prototype/pile.c`.
+  4. Point `tests/run_uxn_refs.py` at the port, move `tests/errors.slap` and `tests/expect.slap`, and the audio app's real-time run in `push()` of `tests/suite.py`. Then delete `slap.c` and rename `prototype/pile.c`.
