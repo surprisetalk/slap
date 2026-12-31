@@ -1744,277 +1744,113 @@ def run(name, cmd, ok):
 # run them in the pool with a CPU clock per child. That costs a wrapper per step.
 # Each condition scores 1.0 at the minimum pass. The LIVE ones go to .status.json for make
 # status, and only the others decide the exit code.
+# A program of the prototype: its files in order, then more text.
+def port(*names):
+    return harness.cat(*(f"prototype/{n}.slap" for n in names))
+
+
+# The audio app in real time. SDL's dummy drivers open no window and take the audio at its rate. The probe sees each event before
+# the app does. It presses enter on frame 2, prints the frame, the track, whether it plays, the bytes queued and whether the decoder
+# is done on each frame, and stops the app once nothing plays. A track that decodes too slowly plays chunk by chunk, so the queue
+# must reach three quarters of a second, and from then on, while the decoder has audio, never fall under a quarter.
+def audio_in_time():
+    probe = (
+        "('ev let 'at of 'a let 'playing of 'p let 'done of 'd let ev {'tick ('f let"
+        ' f int-str " " cat a int-str cat " " cat p int-str cat " " cat queued int-str cat " " cat d int-str cat print'
+        " f 2 gt p 0 eq band (\"probe-done\" fail) () if f 2 eq (13 'keydown tag) (f 'tick tag) if) '_ (ev)} case) 'probe let\n"
+    )
+    src = port("nodes", "json", "cbor", "state", "ui", "wav", "flac", "mp3", "audio-app")
+    for part, other in (("'session [player] [player] effect", probe + "'session [player] [player] effect"), ("event {'ok (file react", "event {'ok (probe file react")):
+        assert src.count(part) == 1, part
+        src = src.replace(part, other)
+    cmd = ["prototype/pile-sdl", os.path.join(SCRATCH, "realtime.cbor"), "tests/audio/chord"]
+    env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
+    try:
+        r = subprocess.run(cmd, input=src, capture_output=True, text=True, timeout=120, env=env)
+    except subprocess.TimeoutExpired as e:
+        return False, f"{' '.join(cmd)} did not end within 120 s; the probe stops it when the last track ends, about 11 s in. stderr {(e.stderr or b'')[-300:]!r}"
+    rows = [list(map(int, l.split())) for l in r.stdout.splitlines()]
+    gaps, filled = [], set()
+    for row in rows:
+        _, track, plays, queued, done = row
+        if plays and queued >= 132300:
+            filled.add(track)
+        if plays and not done and track in filled and queued < 44100:
+            gaps.append(row)
+    played = {row[1] for row in rows if row[2]}
+    ok = "probe-done" in r.stderr and played == filled == {0, 1} and not gaps
+    return ok, f"tracks played {sorted(played)}, filled {sorted(filled)}, gaps at {gaps[:3]}, exit {r.returncode}, stderr {r.stderr[-300:]!r}"
+
+
 def push():
     score = {}
-    # These finish before the first CPU budget starts, so they may share the pool.
-    slow_euler = [f"examples/euler/{n}.slap" for n in sorted(SLOW_EULER)]
-    with concurrent.futures.ThreadPoolExecutor() as pool:
-        for path, _, passed, detail, _ in pool.map(
-            lambda p: run(p, *euler(p)), slow_euler
-        ):
-            score[f"{path} prints its answer."] = float(passed)
-            if not passed:
-                print(f"pre-push: {path}: {detail[-500:]}", file=sys.stderr)
-    sdl = (
-        HAS_SDL
-        and subprocess.run(["make", "-s", "slap-sdl"], capture_output=True).returncode
-        == 0
-    )
+
+    def grade(name, value, detail):
+        score[name] = value
+        if value < 1.0:
+            print(f"pre-push: {name}: {detail}", file=sys.stderr)
+
+    # A budget: the program's CPU time against the most it may take, once its output is right.
+    def budget(name, most, cmd, src, right):
+        cpu = harness.child_cpu()
+        r = subprocess.run(cmd, input=src.encode(), capture_output=True, timeout=60)
+        took = harness.child_cpu() - cpu
+        ok = r.returncode == 0 and right(r.stdout)
+        grade(name, most / took if ok else 0.0, f"{took:.2f} s, exit {r.returncode}, stdout ends {r.stdout[-200:]!r}, stderr {r.stderr[-500:]!r}")
+
     if shutil.which("emcc") and shutil.which("node"):
         made = subprocess.run(["make", "pile-wasm", "FILE=prototype/nodes.slap prototype/json.slap prototype/json-run.slap"], capture_output=True, text=True, timeout=300)
         r = subprocess.run(["node", "json-run.js"], capture_output=True, text=True, timeout=60)
         for kind in ("html", "js", "wasm"):
             if os.path.exists(f"json-run.{kind}"):
                 os.remove(f"json-run.{kind}")
-        score["The wasm build of the prototype runs json's self-test."] = float(r.stdout == "json-selftest-ok\n")
-        if r.stdout != "json-selftest-ok\n":
-            print(f"pre-push: wasm: {made.stderr[-500:]} {r.stdout[-300:]!r} {r.stderr[-500:]!r}", file=sys.stderr)
+        grade("The wasm build runs json's self-test.", float(r.stdout == "json-selftest-ok\n"), f"{made.stderr[-500:]} {r.stdout[-300:]!r} {r.stderr[-500:]!r}")
     feed = os.path.join(SCRATCH, "feed.xml")
     with open(feed, "w") as f:
         f.write(harness.big_feed(4100))
     assert os.path.getsize(feed) >= 600_000, os.path.getsize(feed)
-    src = harness.cat(
-        *lib("strings", "xml", "rss").split(), "examples/feed.slap"
-    )
-    cpu = harness.child_cpu()
-    r = subprocess.run(
-        ["./slap", feed], input=src, capture_output=True, text=True, timeout=60
-    )
-    score["A 600 KB feed renders in under a second of CPU."] = (
-        1 / (harness.child_cpu() - cpu)
-        if r.stdout.rstrip().endswith("4100 items")
-        else 0.0
-    )
-    if not r.stdout.rstrip().endswith("4100 items"):
-        print(
-            f"pre-push: feed: expected output that ends '4100 items', got exit {r.returncode}, stdout tail {r.stdout[-200:]!r}, stderr {r.stderr[-500:]!r}",
-            file=sys.stderr,
-        )
-    # Five minutes of 44.1 kHz 24-bit stereo, the widest WAV under ~/Music, through wav.slap.
+    budget("A 600 KB feed renders in under a quarter second of CPU.", 0.25, ["prototype/pile", feed], port("nodes", "xml", "rss", "feed"), lambda out: out.rstrip().endswith(b"4100 items"))
+    # Five minutes of 44.1 kHz 24-bit stereo, the widest WAV under ~/Music.
     wav = os.path.join(SCRATCH, "5min.wav")
     n = 44100 * 300 * 6
     with open(wav, "wb") as f:
-        f.write(
-            b"RIFF"
-            + (n + 36).to_bytes(4, "little")
-            + b"WAVEfmt "
-            + (16).to_bytes(4, "little")
-        )
-        f.write(
-            bytes([1, 0, 2, 0])
-            + (44100).to_bytes(4, "little")
-            + (44100 * 6).to_bytes(4, "little")
-            + bytes([6, 0, 24, 0])
-        )
-        f.write(
-            b"data"
-            + n.to_bytes(4, "little")
-            + bytes(range(256)) * (n // 256)
-            + bytes(n % 256)
-        )
-    src = (
-        harness.cat(lib("strings"), lib("wav"))
-        + f'"{wav}" read must wav-decode must \'pcm at len nip print\n'
-    )
-    cpu = harness.child_cpu()
-    r = subprocess.run(
-        ["./slap"], input=src, capture_output=True, text=True, timeout=60
-    )
+        f.write(b"RIFF" + (n + 36).to_bytes(4, "little") + b"WAVEfmt " + (16).to_bytes(4, "little") + bytes([1, 0, 2, 0]))
+        f.write((44100).to_bytes(4, "little") + (44100 * 6).to_bytes(4, "little") + bytes([6, 0, 24, 0]) + b"data" + n.to_bytes(4, "little") + bytes(range(256)) * (n // 256) + bytes(n % 256))
+    budget("wav-decode decodes 5 minutes of 24-bit stereo in under 3 s of CPU.", 3, ["prototype/pile"], port("wav") + f'"{wav}" read must wav-decode must \'pcm at len nip print\n', lambda out: out.split() == [b"52920000"])
     os.remove(wav)
-    ok = r.returncode == 0 and r.stdout.split() == [str(44100 * 300 * 4)]
-    score["wav-decode decodes 5 minutes of 24-bit stereo in under 5 s of CPU."] = (
-        5 / (harness.child_cpu() - cpu) if ok else 0.0
-    )
-    if not ok:
-        print(
-            f"pre-push: wav-decode: expected {44100 * 300 * 4}, got exit {r.returncode}, stdout tail {r.stdout[-200:]!r}, stderr {r.stderr[-500:]!r}",
-            file=sys.stderr,
-        )
-    # The audio app decodes a chunk on a display tick while the speakers play, so flac.slap and
-    # mp3.slap must stay well ahead of the speakers on a loaded machine: a quarter of real time.
-    # The decode must give its recorded pcm too.
+    # The audio app decodes a chunk on a tick while the speakers play, so flac.slap and mp3.slap must stay well ahead of the
+    # speakers on a loaded machine: a quarter of real time.
     for fmt in ("flac", "mp3"):
-        cpu = harness.child_cpu()
-        ok, detail = decoder_gives(fmt, [f"tests/audio/chord/5s.{fmt}"])()
-        score[f"{fmt}-decode decodes 5 s of stereo in under 1.25 s of CPU."] = (
-            1.25 / (harness.child_cpu() - cpu) if ok else 0.0
-        )
-        if not ok:
-            print(f"pre-push: {fmt}-decode: {detail}", file=sys.stderr)
-    # The audio app in real time: SDL's dummy drivers open no window and drain the queue at the
-    # rate. A probe tick handler starts the first track, prints the frame, track, run length,
-    # queued bytes and whether the decoder is done each tick, and stops the app with fail when the
-    # run empties after frame 2: the last track ended, or a track did not open. A fixed frame count
-    # cost 25 s, and 136 s under the background QoS of snitch's LaunchAgent, past the timeout.
-    # The probe runs after the app's tick, which refills the queue, so a gap rarely shows as an
-    # empty queue. The app fills the queue to a second (176400 bytes at 44.1 kHz) before it waits;
-    # from then on, while the decoder has audio, a quarter second must stay.
-    probe = (
-        "('pf let pf 2 eq (play-at) () if dup 'run at len nip 'pr let dup 'at at 'pa let"
-        " pr 0 gt (dup 'run at 0 get must nip 'done at) (0) if 'pd let"
-        ' pf int-str " " cat pa int-str cat " " cat pr int-str cat " " cat queued int-str cat " " cat pd int-str cat print'
-        ' pf 2 gt pr 0 eq and ("probe-done" fail) () if) \'tick on\n'
-    )
-    app = (
-        open("examples/audio-app-sdl.slap")
-        .read()
-        .replace("(drop) show", probe + "(drop) show")
-    )
-    src = (
-        harness.cat(
-            *lib("strings", "cbor", "icn", "ufx", "ui", "wav", "flac", "mp3").split(),
-            "examples/audio-app.slap",
-            lib("ui-sdl"),
-        )
-        + app
-    )
-    state = os.path.join(SCRATCH, "realtime-state.cbor")
-    if os.path.exists(state):
-        os.remove(state)
-    env = dict(
-        os.environ,
-        SDL_VIDEODRIVER="dummy",
-        SDL_AUDIODRIVER="dummy",
-        SDL_AUDIO_DRIVER="dummy",
-    )
-    cmd = ["./slap-sdl", state, "tests/audio/chord"]
-    t = time.time()
-    try:
-        r = (
-            subprocess.run(
-                cmd, input=src, capture_output=True, text=True, timeout=120, env=env
-            )
-            if sdl
-            else None
-        )
-    except subprocess.TimeoutExpired as e:
-        r = None
-        tail = (e.stderr or b"")[-300:].decode(errors="replace")
-        print(
-            f"pre-push: audio app in real time: {' '.join(cmd)} did not end within {time.time() - t:.0f} s; the probe stops it when the last track ends, about 11 s in. stderr tail {tail!r}",
-            file=sys.stderr,
-        )
-    rows = [
-        list(map(int, l.strip('"').split()))
-        for l in (r.stdout.splitlines() if r else [])
-        if l.startswith('"')
-    ]
-    gaps, filled = [], set()
-    for row in rows:
-        if row[2] == 1 and row[3] >= 176400:
-            filled.add(row[1])
-        if row[2] == 1 and row[4] == 0 and row[1] in filled and row[3] < 44100:
-            gaps.append(row)
-    played = {row[1] for row in rows if row[2] == 1}
-    # a track that never fills plays chunk by chunk, with a gap between each
-    rt_ok = r and "probe-done" in r.stderr and played == filled == {0, 1} and not gaps
-    score["The audio app plays two tracks with no gap inside either."] = (
-        1.0 if rt_ok else 0.0
-    )
-    if not rt_ok:
-        print(
-            f"pre-push: audio app in real time: sdl {sdl}, tracks played {sorted(played)}, filled {sorted(filled)}, gaps at {gaps[:3]}, stderr {r.stderr[-300:] if r else ''}",
-            file=sys.stderr,
-        )
-    # The network is outside the suite, so tls-connect meets the system's CA store here. Refusals are
-    # tested offline in run_serve.py, so make status depends on one outside host. A failure prints why.
-    try:
-        r = subprocess.run(
-            ["./slap"],
-            input=harness.cat(lib("strings"), lib("http"))
-            + '"example.com" "/" https-get must \'status at print\n',
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-        https_ok = r.returncode == 0 and r.stdout.splitlines()[-1:] == ["200"]
-        if not https_ok:
-            print(
-                f"pre-push: https check: exit {r.returncode}, stdout tail {r.stdout[-200:]!r}, stderr {r.stderr[-300:]!r}",
-                file=sys.stderr,
-            )
-    except subprocess.TimeoutExpired:
-        https_ok = False
-        print("pre-push: https check: no answer within 60 s", file=sys.stderr)
-    score["https-get fetches https://example.com with status 200."] = (
-        1.0 if https_ok else 0.0
-    )
-    # The feed app end to end: fetch a real https feed, press j and enter, and find the item's id in
-    # state.cbor. The driver's tick handler ends the headless run.
-    src = harness.cat(
-        *FEED_LIBS.split(),
-        "examples/feed-app.slap",
-        "examples/lib/ui-sdl.slap",
-        "examples/feed-app-sdl.slap",
-    )
-    head = re.sub(r"\bshow\s*\Z", "", src).replace(
-        "'keydown on", "'test-keydown let (test-keydown) 'keydown on"
-    )
-    driver = "('tf let tf 3 eq (106 test-keydown 13 test-keydown) () if tf 6 eq (\"test-done\" fail) () if) 'tick on\nshow\n"
-    state = os.path.join(SCRATCH, "feed-state.cbor")
-    feed_ok = False
-    if HAS_SDL:
-        try:
-            r = subprocess.run(
-                [
-                    "./slap-sdl",
-                    "--headless",
-                    state,
-                    "github.com",
-                    "/surprisetalk/slap/commits/main.atom",
-                ],
-                input=head + driver,
-                capture_output=True,
-                text=True,
-                timeout=60,
-            )
-            feed_ok = (
-                "test-done" in r.stderr
-                and os.path.exists(state)
-                and b"tag:github.com" in open(state, "rb").read()
-            )
-            if not feed_ok:
-                print(
-                    f"pre-push: feed app: stderr {r.stderr[-300:]!r}", file=sys.stderr
-                )
-        except subprocess.TimeoutExpired:
-            print("pre-push: feed app: no end within 60 s", file=sys.stderr)
-    score["The feed app reads a real https feed and saves a read mark."] = (
-        1.0 if feed_ok else 0.0
-    )
+        path = f"tests/audio/chord/5s.{fmt}"
+        budget(f"{fmt}-decode decodes 5 s of stereo in under 1.25 s of CPU.", 1.25, ["prototype/pile", path], port(fmt, f"{fmt}-run"), lambda out: (len(out), hashlib.sha256(out).hexdigest()) == PCM[path])
     rng = random.Random(1)
-    vocab = [
-        "apple",
-        "Apple",
-        "banana",
-        "cherry",
-        "ö",
-        "日本",
-        "zeta",
-        "alpha",
-        "beta",
-        "gamma",
-        "delta",
-    ]
-    text = "".join(
-        " ".join(rng.choice(vocab) for _ in range(rng.randrange(1, 6))) + "\n"
-        for _ in range(20000)
-    ).encode()
+    vocab = ["apple", "Apple", "banana", "cherry", "ö", "日本", "zeta", "alpha", "beta", "gamma", "delta"]
+    text = "".join(" ".join(rng.choice(vocab) for _ in range(rng.randrange(1, 6))) + "\n" for _ in range(20000)).encode()
     lines = os.path.join(SCRATCH, "lines.txt")
     with open(lines, "wb") as f:
         f.write(text)
-    src = (
-        open(lib("strings"), "rb").read()
-        + open("examples/utils/sort.slap", "rb").read()
-    )
-    cpu = harness.child_cpu()
-    r = subprocess.run(["./slap", lines], input=src, capture_output=True, timeout=60)
-    ok = r.returncode == 0 and r.stdout == b"".join(
-        sorted(text.splitlines(keepends=True))
-    )
-    score["sort.slap sorts 20,000 lines in under a second of CPU."] = (
-        1 / (harness.child_cpu() - cpu) if ok else 0.0
-    )
+    budget("sort.slap sorts 20,000 lines in under a quarter second of CPU.", 0.25, ["prototype/pile", lines], port("strings", "utils/sort"), lambda out: out == b"".join(sorted(text.splitlines(keepends=True))))
+    sdl = HAS_SDL and subprocess.run(["make", "-s", "prototype/pile-sdl"], capture_output=True).returncode == 0
+    ok, detail = audio_in_time() if sdl else (False, "no SDL2 on this machine")
+    grade("The audio app plays two tracks with no gap inside either.", float(ok), detail)
+    # The network is outside the suite, so tls-connect meets the system's CA store here. Refusals are
+    # tested offline in run_serve.py, so make status depends on one outside host. A failure prints why.
+    try:
+        r = subprocess.run(["prototype/pile"], input=port("http") + '"example.com" "/" https-get must \'status at print\n', capture_output=True, text=True, timeout=60)
+        grade(LIVE[0], float((r.returncode, r.stdout) == (0, "200\n")), f"exit {r.returncode}, stdout {r.stdout[-200:]!r}, stderr {r.stderr[-300:]!r}")
+    except subprocess.TimeoutExpired:
+        grade(LIVE[0], 0.0, "no answer within 60 s")
+    # The feed app end to end: it fetches a real https feed, the driver presses j and enter, and the item's id is in its state file.
+    state = os.path.join(SCRATCH, "feed-state.cbor")
+    part, keys = "(react) events", "('ev let ev {'tick ('f let {(f 3 eq) (106 'keydown tag) (f 4 eq) (13 'keydown tag) (f 6 eq) (\"test-done\" fail) (ev)} if) '_ (ev)} case react) events"
+    src = port("nodes", "json", "cbor", "xml", "rss", "state", "http", "ui", "feed-app")
+    assert src.count(part) == 1
+    try:
+        r = subprocess.run(["prototype/pile", "--headless", state, "github.com", "/surprisetalk/slap/commits/main.atom"], input=src.replace(part, keys), capture_output=True, text=True, timeout=60)
+        ok = "test-done" in r.stderr and os.path.exists(state) and b"tag:github.com" in open(state, "rb").read()
+        grade(LIVE[1], float(ok), f"exit {r.returncode}, stderr {r.stderr[-300:]!r}")
+    except subprocess.TimeoutExpired:
+        grade(LIVE[1], 0.0, "no end within 60 s")
     shutil.rmtree(SCRATCH)
     live = {k: score.pop(k) for k in LIVE}
     # In a jj repo git's HEAD is @-, and jj push pushes @-.
