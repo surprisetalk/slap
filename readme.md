@@ -114,7 +114,7 @@ A word is written out at each call with the types of that call, so one definitio
 
 ### choosing
 
-A test gives a `bool`, `true` or `false`, and `if`, `while` and `assert` take nothing else. An int is not one, so compare it: `n 0 neq`.
+A test gives a `bool`, `true` or `false`, and `if`, `while` and `assert` take nothing else. An int is not one, so compare it: `n 0 neq`. `b (1) (0) if` makes an int of a bool.
 
 ```slap
 5 3 lt ("less") ("not less") if print                      --> not less

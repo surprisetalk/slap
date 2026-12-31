@@ -187,7 +187,7 @@ static int rest_of(int s) { for (s = find(s); ty[s].k == S_EXT; ) s = find(ty[s]
 static int lone(int t) { int r = find(ty[find(t)].a); return ty[r].k == R_EXT && ty[find(ty[r].b)].k != R_EXT; }
 static int same_rest(int a, int b) { return rest_of(a) == rest_of(b); }
 static void showstack(char *o, int s) { int hr = hide_rest; hide_rest = 0; int c[256], n = 0; for (s = find(s); ty[s].k == S_EXT && n < 256; s = find(ty[s].a)) c[n++] = ty[s].b; put(o, "["); if (ty[s].k == T_VAR && !hr) { showvar(o, s); if (n) put(o, " "); }
-    while (n--) { show(o, c[n]); if (n) put(o, " "); } put(o, "]"); }
+    while (n--) { show(o, c[n]); if (n) put(o, " "); } put(o, "]"); hide_rest = hr; }
 static int own(int t) { return (ty[t].k == T_REC || ty[t].k == T_TAG) && ty[t].sym; }
 static void showid(char *o, int id) { Ty x = ty[id]; int f = x.flags, st = x.sym & STACK; if (x.k == ID_FIX) { char z[32]; snprintf(z, 32, " %d slots", x.a); put(o, z); return; } if (x.k != T_VAR) { put(o, x.k == ID_DONE ? " list" : st ? " stack" : " pile"); return; } if (!f) { put(o, " container"); return; }
     const char *sep = " "; int can[4] = { !(f & NOLIST), !(f & (NOPILE|NOEACH|NOGROW)), !(f & (NOPILE|NOEACH|NOSTACK)), !(f & NOSLOTS) }; for (int i = 0; i < 4; i++) if (can[i]) { put(o, sep); put(o, (const char *[]){ "list", "pile", "stack", "slots" }[i]); sep = "-or-"; } }
@@ -267,7 +267,7 @@ static int unify(int a, int b) { step();
     if (x.k == R_EXT && (y.k == R_EXT || y.k == R_NIL)) { int tail = a; while (ty[tail].k == R_EXT) tail = find(ty[tail].b);
         int e = rowtake(b, x.sym, tail); if (e < 0) return lacks(x.sym); return (unify(x.a, ty[e].a) || in_field(x.sym, x.a, ty[e].a)) && unify(x.b, ty[e].b); }
     if (x.k == R_NIL && y.k == R_EXT) return lacks(y.sym);
-    if ((x.k == T_INT && y.k == T_BOOL) || (x.k == T_BOOL && y.k == T_INT)) return no("an int is not a bool: compare it, as in n 0 neq. and, or and not take bools, and band and bor take ints");
+    if ((x.k == T_INT && y.k == T_BOOL) || (x.k == T_BOOL && y.k == T_INT)) return no("an int is not a bool: compare it, as in n 0 neq, and b (1) (0) if makes an int of a bool. and, or and not take bools, and band and bor take ints");
     if (x.k != y.k) { if (x.k >= ID_DONE && y.k >= ID_DONE) viol = (x.k == ID_DONE && y.k == ID_FIX) || (x.k == ID_FIX && y.k == ID_DONE) ? "slots are not a list. list makes one of them: [1 2] list" : x.k == ID_DONE || y.k == ID_DONE ? "one is still open and the other is a finished list" : x.k == ID_FIX || y.k == ID_FIX ? "slots lie inside the value; a pile and a stack do not" : "a body must hand back the same pile it was given"; return 0; }
     switch (x.k) { case T_SEQ: return unify(x.b, y.b) && unify(x.a, y.a);
     case S_EXT: case R_EXT: return unify(x.b, y.b) && unify(x.a, y.a);
@@ -327,7 +327,7 @@ static int tparse(Nodes *l, int *i) { /* one type: an atom, then list, pile or e
         if (t < 0) { if (rigid_) { t = mk(T_RIGID, 0, 0); ty[t].sym = n->sym; } else { t = var_f(NOPILE|NOFN); ty[t].lvl = GEN; } if (nnm == 64) err("more than 64 type names"); nm[nnm++] = (Named){ n->sym, t }; } }
     else if (n->k == N_REC) { t = mk(T_REC, trow(&n->x), 0); rec = 1; }
     else if (n->k == N_WORD) { const char *w = syms[n->sym]; t = !strcmp(w, "int") ? tint : !strcmp(w, "bool") ? tbool : !strcmp(w, "float") ? tflt : !strcmp(w, "sym") ? tsym : !strcmp(w, "byte") ? tbyte : !strcmp(w, "str") ? tstr() : !strcmp(w, "socket") ? tsock : !strcmp(w, "listener") ? tlisten : tnamed(n->sym); if (t < 0) err("'%s' is not a type", w); }
-    else err("a type is int, float, sym, byte, str, 'a, {'name type}, or one of these with list, pile, stack, 4 slots, ref or either after it");
+    else err("a type is int, float, byte, bool, sym, str, 'a, {'name type}, or one of these with list, pile, stack, 4 slots, ref or either after it");
     int piled = *i < l->n && l->v[*i].k == N_WORD && !strcmp(syms[l->v[*i].sym], "pile"); if (own(t) && ty[t].b && !piled) t = own_at(t, region(t, -1));
     for (; *i < l->n && (l->v[*i].k == N_WORD || l->v[*i].k == N_SLOTS); ++*i) {
         if (l->v[*i].k == N_SLOTS) { t = seq(t, mk(ID_FIX, (int)l->v[*i].i, 0)); continue; } const char *w = syms[l->v[*i].sym];
@@ -354,7 +354,9 @@ static int has_self(int t) { t = find(t); Ty x = ty[t]; if (own(t)) return x.b; 
 static int says(Nodes *l, int s) { for (int i = 0; i < l->n; i++) if ((l->v[i].k == N_WORD && l->v[i].sym == s) || says(&l->v[i].x, s)) return 1; return 0; }
 static int tnamed(int s) { Bind *b = lookup(tenv, s), *o = tenv; if (!b || !b->type) return -1; if (*b->self) return *b->self; int self = says(b->type, s), i = 0, t; if (self) *b->self = var(); tenv = self ? b : b->next; int was = in_type; if (self) in_type = 1; t = tparse(b->type, &i); in_type = was; if (i != b->type->n) err("'%s stands for more than one type", syms[s]); tenv = o;
     if (self) { t = find(t); if (ty[t].k != T_REC && ty[t].k != T_TAG) err("'%s names itself, so it must be a record or an either", syms[s]); ty[*b->self].to = t; if (endless(t, ty[t].a)) err("'%s lies inside itself, so it would have no end. Put it in a list: %s list", syms[s], syms[s]); ty[t].sym = s; ty[t].def = t; ty[t].b = has_self(ty[t].a) ? self_ : 0; only(ty[t].a, NOPILE|NOFN, syms[s]); *b->self = t; } return t; }
-static Bind *bind_(Bind **e, int s) { Bind *o = lookup(*e, s); const char *w = syms[s]; int form = (strchr(".=#", w[0]) && w[0] && w[1]) || !strcmp(w, "let") || !strcmp(w, "at") || !strcmp(w, "edit") || !strcmp(w, "tag") || !strcmp(w, "case") || !strcmp(w, "slots") ||  !strcmp(w, "effect") || !strcmp(w, "type"); if (o || form || is_prim(s)) err("'%s' is already defined%s. Names are never rebound; pick another", syms[s], !o || o->prelude ? " by the language" : "");
+static Bind *bind_(Bind **e, int s) { Bind *o = lookup(*e, s); const char *w = syms[s];
+    if (!w[0] || w[0] == '\'' || (w[w[0] == '-'] >= '0' && w[w[0] == '-'] <= '9')) err("'%s can't be a name: %s", w, !w[0] ? "it has no letters" : w[0] == '\'' ? "it would read as a symbol" : "it would read as a number");
+    int form = (strchr(".=#", w[0]) && w[0] && w[1]) || !strcmp(w, "let") || !strcmp(w, "at") || !strcmp(w, "edit") || !strcmp(w, "tag") || !strcmp(w, "case") || !strcmp(w, "slots") || !strcmp(w, "of") || !strcmp(w, "effect") || !strcmp(w, "type"); if (o || form || is_prim(s)) err("'%s' is already defined%s. Names are never rebound; pick another", syms[s], !o || o->prelude ? " by the language" : "");
     Bind *b = calloc(1, sizeof *b); b->sym = s; b->at = user_at; b->scheme = -1; b->prelude = prelude_on; b->stamp = ++stamps; b->next = *e; *e = b; return b; }
 
 /* ---- the plan: what the second pass leaves for the code writer ---- */
@@ -501,7 +503,7 @@ static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; i
         if (o && o->sig && !o->body && o->in != brackets) err("'%s has its effect outside of these brackets, so its body goes there too", syms[n->sym]);
         if (o && o->sig && !o->body) { if (!elab) { lvl++; tenv = *env; int sg = tsig(o->sig, 1); int c = cur; cur = ty[sg].a; char q[160]; walk(&n->x, *env); snprintf(q, 160, "'%s", syms[n->sym]); want(cur, ty[sg].b, q); own_piles(cur, s, 0, q); cur = c; lvl--; } o->body = &n->x; o->env = *env; break; }
         int f = -1; if (!elab) { lvl++; f = infer(&n->x, *env, 0); lvl--; gen(f); } b = bind_(env, n->sym); b->body = &n->x; b->env = b->next; b->scheme = f;
-        if (show_ && !elab && !n->prelude) { nshown = 0; hide_rest = same_rest(ty[f].a, ty[f].b); const char *i = str_of(ty[f].a), *o = str_of(ty[f].b); hide_rest = 0; printf("'%s %s %s effect\n", syms[n->sym], i, o); } break; }
+        if (show_ && !elab && !n->prelude) { nshown = 0; hide_rest = same_rest(ty[f].a, ty[f].b); char i[4096] = "", o[4096] = ""; showstack(i, ty[f].a); showstack(o, ty[f].b); hide_rest = 0; printf("'%s %s %s effect\n", syms[n->sym], i, o); } break; }
     case N_TYPE: { static const char *own[] = { "int", "bool", "float", "sym", "byte", "str", "list", "pile", "stack", "slots", "ref", "either", "socket", "listener" }; for (int i = 0; i < 14; i++) if (!strcmp(own[i], syms[n->sym])) err("'%s is already a type", own[i]); Bind *b = bind_(env, n->sym); b->type = &n->x; b->self = &n->learned; /* one type for both passes */ if (!n->x.n) err("'%s stands for no type", syms[n->sym]); break; }
     case N_SIG: { tenv = *env; Bind *b = bind_(env, n->sym); b->sig = n; b->in = brackets; b->scheme = tsig(n, 0); break; }
     case N_AT: { int q = pop("at"), t = var_f(NOPILE), rest = var_f(NOPILE); want(q, mk(T_REC, rext(n->sym, t, rest), 0), "at"); push(t); r = emit(IR_AT, s0); r->a = n->sym; r->t = q; break; }

@@ -112,8 +112,8 @@
      proves. It changes nothing else: only a word that calls itself gets a
      frame. The form without a body stays, for two words that call each other.
   3. In an effect, `(['a] ['b])` is a body, and `{'x int 'r}` a record that
-     may have more fields. Fix `--show`, whose effects are refused when
-     pasted: it prints the rest of the stack on one side only.
+     may have more fields. `--show` prints both, and its effects are refused
+     when pasted until then.
   4. Turn the type comments into effects. Those of `plane` in formats.slap
      and `key-text` in kv-server.slap are wrong. Names that are no types,
      as in `[mach v a]`, become types.

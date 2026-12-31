@@ -31,7 +31,7 @@
 (get nip {'ok (btoi) 'no (drop 0)} case) =flac-byte
 -- [str int int] [int]: so many bytes from there, big-endian
 (=n =i =f 0 0 (dup n lt) (=j 8 shl f i j plus flac-byte bor j inc) while drop) =flac-number
--- [str int (int -- int)] [int]: the first 0xFF from there on whose next byte passes the test, or -1
+-- [str int (int -- bool)] [int]: the first 0xFF from there on whose next byte passes the test, or -1
 (=ok? =p =f f len nip dec =last
  p (=i i last lt (f i flac-byte 255 eq (f i inc flac-byte ok? apply not) (true) if) (false) if i swap) (inc) while
  =i i last lt (i) (-1) if) =sync-from

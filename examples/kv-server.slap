@@ -41,7 +41,7 @@
 (=e (e .at e .at e .key plus copy-out swap) 'text edit swap) =key-text
 (=e (e .at e .key plus e .at e .size plus copy-out swap) 'text edit swap) =value-text
 
--- [dict e str] [dict int]: the entry's key is this text
+-- [dict e str] [dict bool]: the entry's key is this text
 (=key =e
  (e .key key len nip eq (0 (=i i key len nip lt (e .at i plus get must key i nth eq) (false) if i swap) (inc) while key len nip eq) (false) if swap) 'text edit swap) =key-is
 -- [dict str hash] [dict slot]: the key's slot, or the free one where it would go
@@ -132,7 +132,7 @@ args 1 get nip {'ok () 'no (drop "kv.snap")} case =SNAP
       a (dup text swap nth btoi 10 neq) (inc) while =b text a b slice n load-line n inc b inc) while drop drop)} case) =restore
 
 -- ===== protocol =====
--- [dict str] [dict str int]: the reply, and 0 once the server must stop
+-- [dict str] [dict str bool]: the reply, and false once the server must stop
 'answer [dict str] [dict str bool] effect
 (=line line " " find {'ok () 'no (drop line len nip)} case =cut
  line cut take-n upper =cmd line cut inc drop-n =rest

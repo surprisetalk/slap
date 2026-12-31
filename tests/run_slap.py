@@ -25,7 +25,7 @@ WORD={'P':'pile','K':'stack'}
 REFS=[('F','i',1),('F',('L','y'),1),('F',('L','i'),1)]
 def opt(t): return ('T',(('ok',t),('no','u')))
 V6=('T',(('t1','i'),('t2',S),('t3','u'),('t4','y'),('t5',R1),('t6',LI),('t7',('S','i',3))))
-FIN=['i','i','b','y',S,S,LI,'u',R1,R2,R3,R0,('L',S),('L','u'),('L',R1),V6,('L',V6),'f',opt('y'),('S','i',2),('S','y',3),('S',S,1),('S',R1,2),('S','u',2),('S',('S','i',2),2),('L',('S','f',2))]
+FIN=['i','i','b',('L','b'),('S','b',2),opt('b'),('R',(('a','b'),('b','i'))),'y',S,S,LI,'u',R1,R2,R3,R0,('L',S),('L','u'),('L',R1),V6,('L',V6),'f',opt('y'),('S','i',2),('S','y',3),('S',S,1),('S',R1,2),('S','u',2),('S',('S','i',2),2),('L',('S','f',2))]
 def haspile(t):
     if isinstance(t,str): return False
     if t[0] in 'PK': return True
@@ -456,6 +456,9 @@ C=[ # (program, text the refusal must hold)
 # a test is a bool, and an int is not one
 *((t, "an int is not a bool: compare it, as in n 0 neq") for t in ("1 (2) (3) if", "{(1) (2) (3)} if", "3 (dup) (dec) while", "1 assert", "1 2 eq 1 band", "true 1 and", "1 not", "true 1 plus", "true 1 eq", "[true 1]", "true (1) (false) if", "'f [int] [bool] effect () 'f let", "{'a true} (inc) 'a edit")),
 ("1 'true let", "already defined"), ("1 'and let", "already defined"), ("true false lt", "expected int, got bool"),
+*((t, "(1) (0) if makes an int of a bool") for t in ("true int-str", "[true false] sum", "datetime .dst 1 plus")), ("'f [2.5] [int] effect () 'f let", "a type is int, float, byte, bool, sym, str"),
+# a name that no program could read again
+*((f"5 {t}", "can't be a name") for t in ("=5", "=-1", "=1.5", "'5 let", "=12ab", "='x", "''x let", "' let")), ("5 =of", "already defined by the language"), ("('5 [int] type) drop", "can't be a name"),
 # each word of the syntax wants its parts written right before it
 ("1 ) print", "a stray )"), ('"abc', "the text ends inside a string"), ('"a\\qb"', "unknown escape"), ("a" * 128, "longer than 127"), ("12ab print", "'12ab' is not a number"),
     # a literal is what str-float reads: no hex, and nothing past a float's range
@@ -975,6 +978,7 @@ def closed(_):
 def options(_):
     def go(*args, code): r = subprocess.run([BINS[0], *args], input=code, capture_output=True, text=True, timeout=60); return r.returncode, r.stdout, said(r.stderr)
     for o in (["--show", "--headless"], ["--headless", "--show"]):
+        if (got := go(*o, code="(plus) =g (=x x .a not) =h (drop) =k"))[1].split("\n")[:3] != ["'g [int int] [int] effect", "'h [{'a bool | 'a}] [bool] effect", "'k ['a] [] effect"]: return f"{o}: {got}"
         if "\n1\nstack 0 held at most" not in (got := go(*o, "a", code="args len print drop"))[1]: return f"{o}: {got}"
     for args, code, want in ((["--check"], '"ran" print event drop', (0, "", "type check passed\n")), (["--check"], '"a" 1 plus drop', (1, "", "-- line 1: plus: expected int, got str\n")), (["a", "--check"], "args print", (0, '["a" "--check"]\n', "")),
         (["--headless"], "event drop -1 -1 4 pixel", (1, "", "-- line 1: fill-rect: colour 4 is not 0 to 3\n")), (["--headless"], "event drop 0 0 1 1 -1 fill-rect", (1, "", "-- line 1: fill-rect: colour -1 is not 0 to 3\n")),
