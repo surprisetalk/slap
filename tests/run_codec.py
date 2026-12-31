@@ -95,6 +95,13 @@ pile (0 itob push 97 itob push 250 (128 itob push 0 itob push) repeat) build ulz
 """)
 check("formats-limit", r.stdout.splitlines() == ["gly: more than 1000 pixels", "800", "gly: more than 1000 pixels", "ulz: more than 1000 bytes", "997", "ulz: more than 1000 bytes"], r.stdout + r.stderr)
 
+with tempfile.TemporaryDirectory() as d:
+    lines = os.path.join(d, "lines")
+    with open(lines, "wb") as f:
+        f.write(b"\n" * 40_000_000)
+    r = run(FORMATS + "args 0 nth read must gly-decode {'ok (drop \"an image\") 'no ()} case say", lines)
+check("gly-long-text", r.stdout == "gly: more than 16777216 pixels\n", r.stdout + r.stderr[-300:])
+
 # ===== plasma.slap =====
 
 with tempfile.TemporaryDirectory() as d:

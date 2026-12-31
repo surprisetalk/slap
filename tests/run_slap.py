@@ -462,6 +462,7 @@ C=[ # (program, text the refusal must hold)
     (DEEP + "pile (" * 13 + "1 g drop" + ") build drop" * 13, "'g takes 20 stacks and 13 are in use here"), (DEEP + "pile (" * 12 + "1 g drop" + ") build drop" * 12, None),
     ("'ev [int] [int] effect 'od [int] [int] effect ('n let n 0 eq (1) (pile (n 1 sub od push) build 0 nth) if) 'ev let ('n let n 0 eq (0) (n 1 sub ev) if) 'od let 10 ev print", "'od leads back here while a pile is open"),
     ("'down [int] [int] effect ('n let n 0 eq (0) ([1 2] list (drop n dec down) map sum) if) 'down let ('n let pile (n down push) build sum) 'g let 3 g print", "'down calls itself while a pile is open"),
+    ("".join(f"'w{i} [int] [int] effect () 'w{i} let " for i in range(2001)) + "1 " + " ".join(f"w{i}" for i in range(2001)), "'w2000 makes it more than 2000 words with an effect, each counted once for each set of types it runs at"),
     # the call that lies too deep is named, not the word's own call of itself before it
     (DEEP + "'f [int] [int] effect ('n let n 0 eq (0) (n 1 sub f " + "pile (" * 13 + "1 g drop" + ") build drop" * 13 + ") if) 'f let 3 f print", "'g takes 20 stacks and 13 are in use here"),
     # the body goes where its effect is, so a branch that does not run defines no word
@@ -939,6 +940,11 @@ def bad_rom(c):
     r = subprocess.run([BINS[0], "--headless", path], input=harness.source("chip8"), capture_output=True, text=True, timeout=60)
     if r.returncode != 1 or c[1] not in said(r.stderr): return f"chip8 {c[0][:8]}: wanted {c[1]!r}, got exit {r.returncode} {r.stderr[-300:]!r}"
 # a C stack of 1 MB runs a program, and names a value that is nested too deep for it
+# what names the call that lies too deep passes over the words once, whatever their order. It once took a pass for each word
+def deep_words(_):
+    n = 1500; code = DEEP + "'h [int] [int] effect () 'h let 'v0 [int] [int] effect () 'v0 let " + "".join(f"'v{i+1} [int] [int] effect (pile (1 h push) build drop v{i}) 'v{i+1} let " for i in range(n)) + "1 " + " ".join(f"v{i}" for i in range(n + 1)) + " drop " + "pile (" * 13 + "1 g drop" + ") build drop" * 13
+    r = subprocess.run([BINS[0], "--check"], input=code, capture_output=True, text=True, timeout=60, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CPU, (2, 2)))
+    if r.returncode != 1 or "'g takes 20 stacks and 13 are in use here" not in r.stderr: return f"{n} words before a call that lies too deep: exit {r.returncode} {r.stderr[-300:]!r}"
 def small_stack(_):
     nest = "'t [{'leaf int 'node t list} either] type 'wrap [t] [t] effect () 'wrap let 1 'leaf tag 200000 ('v let [v] list 'node tag wrap) repeat print"
     r = subprocess.run(["sh", "-c", 'ulimit -s 1024; echo "$1" | "$0"; echo "$2" | "$0"', BINS[0], "1 print", nest], capture_output=True, text=True, timeout=60)
@@ -1138,7 +1144,7 @@ def main():
     luas = lua_cases()
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         # the slowest cases go first
-        lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, small_stack, options, limits, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(scale, SCALE)]
+        lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, small_stack, deep_words, options, limits, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(scale, SCALE)]
         bad = [b for m in [lines, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(marked, MARKS), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):

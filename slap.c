@@ -588,23 +588,23 @@ static int same(int a, int b) { step(); a = find(a); b = find(b); if (a == b) re
 static int instance(IR *r) { int in[64], ou[64]; if (r->a > 64 || r->b > 64) err("more than 64 values in one effect"); nfrozen = 0; called = r->t; int s = find(r->s0); for (int i = r->a; i--; s = find(ty[s].a)) in[i] = ty[s].b; s = find(r->s1); for (int i = r->b; i--; s = find(ty[s].a)) ou[i] = ty[s].b;
     for (int i = 0; i < r->a; i++) in[i] = freeze(in[i]); for (int i = 0; i < r->b; i++) ou[i] = freeze(ou[i]); r->nres = nfrozen; r->cs = malloc(sizeof frozen_p); memcpy(r->cs, frozen_p, sizeof frozen_p);
     for (int k = 0; k < nfns; k++) if (fns[k]->b == r->f) { int ok = 1; for (int i = 0; ok && i < r->a; i++) ok = same(in[i], fns[k]->in[i]); for (int i = 0; ok && i < r->b; i++) ok = same(ou[i], fns[k]->out[i]); if (ok) return k; }
-    if (nfns > 2000) err("'%s runs at more than 2000 different types", syms[r->f->sym]);
+    if (nfns > 2000) err("'%s makes it more than 2000 words with an effect, each counted once for each set of types it runs at", syms[r->f->sym]);
     Fn *f = calloc(1, sizeof *f); f->b = r->f; f->nin = r->a; f->nout = r->b; memcpy(f->in, in, sizeof in); memcpy(f->out, ou, sizeof ou); fns = realloc(fns, sizeof *fns * (size_t)(nfns + 1)); fns[nfns] = f; return nfns++; }
 /* What a while hands back is the stack after its last test, which can hold a list its turns do not. */
 static int exit_holds(IR *r) { return holds_top(r->b, r->nres + count(r->b) - count(r->t)) >= 0; }
 static void each_ir(IRs *l, void (*f)(IR *, void *), void *p) { for (int i = 0; i < l->n; i++) { IR *r = l->v[i]; f(r, p); each_ir(&r->x, f, p); each_ir(&r->y, f, p); for (int k = 0; k < r->ncl; k++) each_ir(&r->cl[k], f, p); } }
 static void resolve(IR *r, void *p) { (void)p; if (r->k == IR_CALL) { if (!r->f->body) { user_at = r->at; err("'%s has an effect but no body", syms[r->f->sym]); } r->t = instance(r); } }
 static void need(IR *r, void *p) { int *m = p, n = 0; if (r->k == IR_CALL) n = (int)r->i + fns[r->t]->stacks; else if (r->k == IR_PILE || r->k == IR_READ || r->k == IR_WRITE || r->k == IR_ARGS || r->k == IR_EVENT || r->k == IR_TCP) n = r->a + 1; if (n > *m) *m = n; }
-/* The word i needs more stacks than there are: some word leads back to itself with a pile open, or a call lies too deep. leads: the words that lead to one of them */
-static char *leads;
-static void leads_on(IR *r, void *p) { if (r->k == IR_CALL && leads[r->t]) *(int *)p = 1; }
-static void bad_call(IR *r, void *p) { if (r->k != IR_CALL || r->i <= 0 || !leads[r->t]) return; user_at = r->at; err("'%s %s, so each call would need another stack. Pass the pile to it instead", syms[r->f->sym], r->t == *(int *)p ? "calls itself while a pile is open here" : "leads back here while a pile is open"); }
-static void open_call(IR *r, void *p) { if (r->k == IR_CALL && r->i > 0) *(int *)p = 1; }
+/* The word i needs more stacks than there are: some word leads back to itself with a pile open, or a call lies too deep. Words
+   that lead to each other are in one ring, which Tarjan's algorithm finds in one walk over the calls */
+static int *met, *ring, *path, npath, nmet, visit(int f);
+static void visit_call(IR *r, void *p) { int *low_ = p; if (r->k != IR_CALL || ring[r->t]) return; int l = met[r->t] ? met[r->t] : visit(r->t); if (l < *low_) *low_ = l; }
+static int visit(int f) { int l = met[f] = ++nmet, at = npath; path[npath++] = f; each_ir(&fns[f]->ir, visit_call, &l); if (l == met[f]) while (npath > at) ring[path[--npath]] = f + 1; return l; }
+static void bad_call(IR *r, void *p) { int k = *(int *)p; if (r->k != IR_CALL || r->i <= 0 || ring[r->t] != ring[k]) return; user_at = r->at; err("'%s %s, so each call would need another stack. Pass the pile to it instead", syms[r->f->sym], r->t == k ? "calls itself while a pile is open here" : "leads back here while a pile is open"); }
 static void deep_call(IR *r, void *p) { (void)p; if (r->k == IR_CALL && r->i > 0 && r->i + fns[r->t]->stacks > LANES) { user_at = r->at; err("'%s takes %d stacks and %d are in use here, of the %d that there are. Each open pile takes one", syms[r->f->sym], fns[r->t]->stacks, (int)r->i, LANES); } }
-static void too_deep(int i) { leads = malloc((size_t)nfns);
-    for (int k = 0; k < nfns; k++) { int opens_ = 0; each_ir(&fns[k]->ir, open_call, &opens_); if (!opens_) continue; memset(leads, 0, (size_t)nfns); leads[k] = 1;
-        for (int more = 1; more; ) { more = 0; for (int j = nfns; j--; ) /* most words come before those that they call */ if (!leads[j]) { int hit = 0; each_ir(&fns[j]->ir, leads_on, &hit); if (hit) leads[j] = 1, more = 1; } }
-        each_ir(&fns[k]->ir, bad_call, &k); }
+static void too_deep(int i) { met = calloc((size_t)nfns, sizeof *met); ring = calloc((size_t)nfns, sizeof *ring); path = calloc((size_t)nfns, sizeof *path);
+    for (int k = 0; k < nfns; k++) if (!met[k]) visit(k);
+    for (int k = 0; k < nfns; k++) each_ir(&fns[k]->ir, bad_call, &k);
     each_ir(&fns[i]->ir, deep_call, NULL); }
 /* What each word does to each pile: its own code first, then what the words it calls do to the piles they take. It is
    known only after the walk, since a loop's end can tell which pile a ref in it points into.
