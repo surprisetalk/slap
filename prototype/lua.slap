@@ -1,7 +1,7 @@
 -- lua.slap on the prototype: runs a Lua program in pico8's dialect, a pico8 cart, or a tic80 cart that is Lua
 -- text, as examples/lua.slap does.
---   /tmp/pile prog.lua < prototype/lua.slap
---   /tmp/pile cart.p8 60 < prototype/lua.slap     runs 60 frames, then prints the screen, a hex digit a pixel
+--   prototype/pile prog.lua < prototype/lua.slap
+--   prototype/pile cart.p8 60 < prototype/lua.slap     runs 60 frames, then prints the screen, a hex digit a pixel
 -- Each phase is a build: the source becomes a list of tokens, those become a list of instructions, and
 -- the machine runs them. What a phase finished has a name that any later word can read. The state a phase
 -- is still making is one record of piles and stacks.
@@ -10,7 +10,7 @@
 
 ('n let (len n gt) (pop must drop) while) 'cut let                                        -- [stack int] [stack]
 
-args len nip dup 0 gt swap 3 lt band () ("usage: /tmp/pile prog.lua|cart.p8|tic80.lua [frames] < prototype/lua.slap" fail) if
+args len nip dup 0 gt swap 3 lt band () ("usage: prototype/pile prog.lua|cart.p8|tic80.lua [frames] < prototype/lua.slap" fail) if
 args 0 nth read {'ok () 'no ('e let "lua: cannot read " e cat fail)} case 'FILE let
 FILE "pico-8 cartridge" starts-with 'IS-CART let
 -- NOTE: A .lua file is a tic80 cart when a line says `-- script: lua`, tic80's own metadata tag. Alternative: a .tic file. It needs a binary chunk reader here and in the dumper, and the cart could not be read as text.

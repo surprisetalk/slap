@@ -1,5 +1,5 @@
 -- plasma.slap on the prototype: renders a plasma and writes it as a 24-bit TGA.
---   cat prototype/strings.slap prototype/formats.slap prototype/plasma.slap | /tmp/pile [OUT.tga] [SIZE]      as in: plasma.tga 64
+--   cat prototype/strings.slap prototype/formats.slap prototype/plasma.slap | prototype/pile [OUT.tga] [SIZE]      as in: plasma.tga 64
 -- A TGA holds blue, green and red in that order, and its first row is the bottom one.
 args 0 get nip {'ok () 'no (drop "plasma.tga")} case 'OUT let
 args 1 get nip {'ok ('text let text to-int {'ok () 'no (drop "plasma: expected a whole number as the size, got " text cat fail)} case) 'no (drop 64)} case 'N let

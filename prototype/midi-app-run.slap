@@ -1,0 +1,16 @@
+-- the self-test of midi-app.slap. It runs after the libraries, and midi-app.slap without its last paragraph. Its arguments are a state
+-- file, a MIDI file with one note and the pizzicato font
+"a.mid" wav-path "a.wav" eq assert  "a.MID" wav-path "a.wav" eq assert  "d/x.y.mid" wav-path "d/x.y.wav" eq assert  "a.midi" wav-path "a.midi.wav" eq assert  "mid" wav-path "mid.wav" eq assert
+0 clock "0:00" eq assert  61999 clock "1:01" eq assert  600000 clock "10:00" eq assert
+('tick let 'channel let 'status let 'b let 'a let {'tick tick 'status status 'channel channel 'a a 'b b}) 'cue-of let
+-- the first program counts, a note on of velocity 0 is no note, and a tempo belongs to no channel
+[9 0 192 1 0 cue-of 45 0 192 0 0 cue-of 7 0 192 0 1 cue-of 60 1 144 0 0 cue-of 60 0 144 0 5 cue-of 36 90 144 9 0 cue-of 500000 0 81 0 0 cue-of] list channel-lines
+ ["ch 0  program 45  notes 1" "ch 1  program 9  notes 0" "ch 9  program 0  notes 1"] list eq assert
+[500000 0 81 0 0 cue-of] list channel-lines len nip 0 eq assert
+"abcd" wav-bytes [82 73 70 70 40 0 0 0 87 65 86 69 102 109 116 32 16 0 0 0 1 0 2 0 68 172 0 0 16 177 2 0 4 0 16 0 100 97 116 97 4 0 0 0 97 98 99 100] list (itob) map eq assert
+-- the WAV holds what render-midi gives, and the status line says how long it lasts
+MID SF2 bounce MID wav-path " | 0:02" cat eq assert
+MID read must midi-decode must pile (16 (SF2 push) repeat) build render-midi must wav-bytes MID wav-path read must eq assert
+"no.mid" SF2 bounce "no.mid: No such file or directory" eq assert  "tests/audio/tone.wav" SF2 bounce "tests/audio/tone.wav: midi: not a MIDI file: it does not start with MThd" eq assert
+MID "no.sf2" bounce MID ": no.sf2: No such file or directory" cat eq assert  MID "" bounce "midi: no font named. Run once with STATE.cbor FILE.mid FONT.sf2; the font is then kept" eq assert
+"midi-app-selftest-ok" print

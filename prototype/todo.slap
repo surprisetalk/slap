@@ -1,5 +1,5 @@
 -- todo.slap on the prototype: a todo list kept in a JSON file.
---   cat prototype/strings.slap prototype/nodes.slap prototype/json.slap prototype/todo.slap | /tmp/pile FILE [COMMAND [ARGS...]]
+--   cat prototype/strings.slap prototype/nodes.slap prototype/json.slap prototype/todo.slap | prototype/pile FILE [COMMAND [ARGS...]]
 --   list              shows the list, and so does no command at all
 --   add TEXT...       appends an item
 --   done N            marks item N done

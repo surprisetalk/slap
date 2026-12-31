@@ -1,5 +1,5 @@
 -- kv-client.slap on the prototype: sends one command to kv-server.slap and prints the reply.
---   /tmp/pile PORT COMMAND [ARGS...] < prototype/kv-client.slap      as in: 4321 get greeting
+--   prototype/pile PORT COMMAND [ARGS...] < prototype/kv-client.slap      as in: 4321 get greeting
 args len nip 2 lt ("kv-client: expected PORT COMMAND [ARGS...], as in: 4321 get greeting" fail) () if
 args 0 nth 's let
 0 s (btoi 'c let c 48 ge c 57 le band (10 mul c plus 48 sub 70000 min) (drop 70000) if) each 'PORT let

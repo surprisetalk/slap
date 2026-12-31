@@ -8,7 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TMP = tempfile.mkdtemp()
 atexit.register(shutil.rmtree, TMP)
 with socket.create_server(("127.0.0.1", 0)) as s: PORT = s.getsockname()[1]  # a free one
-BINS = (TMP + "/pile", TMP + "/pile-asan")
+BINS = (HERE + "/pile", HERE + "/pile-asan")
 sys.setrecursionlimit(10000)
 import threading
 PCM = open("tests/suite.py").read(); PCM = PCM[PCM.index("\nPCM = {") + 7:]; PCM = ast.literal_eval(PCM[:PCM.index("\n}\n") + 2])  # an import would make its scratch folder
@@ -729,6 +729,19 @@ REFUSED = [
 ("formats", "{'width 2 'height 2 'pixels pile 4 (0 itob push) repeat} () build gly-encode", "gly: gly-encode: the height is not a multiple of 4"),
 ("formats", "{'width 65536 'height 0 'depth 24 'pixels \"\"} tga-encode", "tga: tga-encode: a side is longer than 65535 pixels"),
 ("formats", "{'width 0 'height 65536 'depth 24 'pixels \"\"} tga-encode", "tga: tga-encode: a side is longer than 65535 pixels"),
+*(("midi", "{'format 0 'division 96 'tracks pile (pile (" + " push ".join(f"{{'tick {t} 'status {s} 'type {y} 'data {d}}}" for t, s, y, d in es) + " push) build push) build} midi-encode", "midi-encode: track 0, event " + why) for es, why in (
+    ([(5, 144, 0, '"a"')], "0: 'data holds 1 bytes; status 144 takes 2"), ([(5, 144, 0, "[60 200] list (itob) map")], "0: 'data holds a byte outside 0-127"), ([(5, 192, 0, '"a"'), (3, 192, 0, '"a"')], "1: 'tick 3 is before the previous tick 5"),
+    ([(0, 255, 47, '""'), (0, 192, 0, '"a"')], "1: an event follows the end-of-track event"), ([(1 << 28, 192, 0, '"a"')], "0: 'tick 268435456 is over 268435455 ticks after the previous tick 0"), ([(0, 241, 0, '""')], "0: 'status 241 is not a channel message"),
+    ([(0, 127, 0, '"a"')], "0: 'status 127 is not a channel message"), ([(0, 240, 3, '"a"')], "0: 'type 3 must be 0 unless 'status is 255"), ([(0, 255, 256, '"a"')], "0: 'type 256 is outside 0-255"), ([(0, 255, 81, '"ab"')], "0: a tempo's 'data holds 2 bytes, not 3"),
+    ([(0, 255, 81, "[0 0 0] list (itob) map")], "0: a tempo's 'data is 0"))),
+*(("midi", f"{{'format {f} 'division {d} 'tracks {t}}} midi-encode", "midi-encode: " + why) for f, d, t, why in ((2, 96, "[] list", "'format 2 is not 0 or 1"), (1, 0, "[] list", "'division 0 is outside 1-32767"), (0, 96, "[] list", "'format 0 holds one track, but 'tracks holds 0"))),
+# 2^58 + 1 times 500000 wraps to 500000
+*(("midi", f"{{'format 1 'division 96 'tracks [[{{'tick {t} 'status 255 'type 81 'data {d}}}] list] list}} {ratio} midi-stretch", "midi-stretch: " + why) for t, d, ratio, why in ((0, '"abc"', "288230376151711745 1", "num and den must be 1-1000000"), (0, '"abc"', "1 0", "num and den must be 1-1000000"),
+    (7, '"abc"', "3 1", "track 0, tick 7: tempo 6382179 times 3/1 is 19146537, outside 1-16777215"), (0, '"ab"', "3 1", "track 0, tick 0: a tempo holds 2 bytes, not 3"))),
+("midi", "{'format 1 'division 96 'tracks [] list} 3 1 midi-stretch", "midi-stretch: 'tracks is empty"),
+*(("", f"{{'division {d} 'events [{{'tick {t} 'status {s} 'channel {c} 'a {a} 'b {b}}}] list}} {f} render-midi", "render-midi: " + why) for d, t, s, c, a, b, f, why in (
+    (0, 0, 144, 0, 1, 1, "[] list", "expected a division of 1 to 32767 ticks a quarter note, got 0"), (32768, 0, 144, 0, 1, 1, "[] list", "expected a division of"), (96, 0, 144, 0, 1, 1, "pile (17 (\"\" push) repeat) build", "expected a font for each channel, 16 at most, got 17"),
+    *((96, *cue, "[] list", "event 0 is tick " + str(cue[0])) for cue in ((-1, 144, 0, 1, 1), (1 << 32, 144, 0, 1, 1), (0, 160, 0, 1, 1), (0, 144, 16, 1, 1), (0, 144, -1, 1, 1), (0, 144, 0, 128, 1), (0, 144, 0, 1, 128), (0, 144, 0, -1, 1), (0, 144, 0, 1, -1), (0, 192, 0, 1, 1), (0, 224, 0, 16384, 0), (0, 81, 1, 1, 0), (0, 81, 0, 0, 0), (0, 81, 0, 1 << 24, 0))))),
 ("", "7 0 random", "random: expected at least 1, got 0"),
 ("", "1899 11 31 calendar", "calendar: expected a day in the years 1900 to 9999, got year 1899, month 11 (0 is January), day 31"),
 ("", "9999 11 32 calendar", "calendar: expected a day in the years 1900 to 9999, got year 9999, month 11 (0 is January), day 32"),
@@ -830,6 +843,8 @@ WINDOWS = [
 ("nodes json cbor state ui wav flac mp3 audio-app", ["audio.cbor", "songs"], [], 48, [(1, "keydown", 32), (5, "keydown", DOWN), (6, "keydown", 13), (8, "keydown", 107), (10, "keydown", 32), (12, "keydown", 32), (24, "resize", 1300, 800), (25, "keydown", 106), (26, "keydown", UP), (28, "resize", 300, 108), (29, "keydown", DOWN), (30, "keydown", 106),
  (31, "keydown", 106), (32, "keydown", 106), (33, "keydown", 65), (34, "keydown", 13), (39, "keydown", 107), (40, "keydown", UP), (41, "resize", 0, 0), (42, "resize", 90, 40)], "56ccd0642ffe226a"),
 ("nodes json cbor state ui wav flac mp3 audio-app", ["new.cbor", "songs"], [], 14, [(1, "keydown", 106), (1, "keydown", 106), (2, "keydown", 13)], "22b5803a639012c8"),
+("nodes json cbor state ui midi midi-app", ["song.cbor", "song.mid", "pz.sf2"], [], 8, [(1, "keydown", 97), (2, "keydown", 98), (4, "resize", 1300, 800), (6, "resize", 90, 40)], "e64d570cda05d763"),
+("nodes json cbor state ui midi midi-app", ["kept.cbor"], [], 4, [(2, "keydown", 98)], "d9acb2a9565ff037"),
 ("ui clock-app", [], [], 12, [(2, "keydown", 32), (4, "keydown", 114), (6, "keydown", 65), (8, "resize", 0, 0), (10, "resize", 200, 90)], "6b5b97e6645de7bc"),
 ]
 def window(c):
@@ -911,6 +926,8 @@ def books(*places): return {"last": places[-1][0] if places else "", "books": [{
 STATES = [
 ("cal", None, [], "cal: usage: EVENTS.cbor"), ("cal", None, ["no/s.cbor"], "cal: no/s.cbor: No such file or directory"), ("cal", None, ["dir"], "cal: dir: Is a directory"),
 ("cal", {"events": [day(2026, 2, 28, ""), day(2026, 2, 29, "")]}, ["s.cbor"], "cal: s.cbor: $.events[1]: expected a day in the years 1900 to 9999, got 2026-2-29. Fix or delete it."),
+("midi", None, [], "midi: usage: STATE.cbor [FILE.mid [FONT.sf2]]"), ("midi", None, ["s.cbor", "a.mid", "b.sf2", "c"], "midi: usage: STATE.cbor [FILE.mid [FONT.sf2]]"), ("midi", None, ["s.cbor"], "midi: no file named, and s.cbor names none opened before."),
+("midi", None, ["no/s.cbor", "a.mid"], "midi: no/s.cbor: No such file or directory"), ("midi", {"mid": "a.mid"}, ["s.cbor"], 'midi: s.cbor: $: missing field "font". Fix or delete it.'),
 ("audio", None, [], "audio: usage: STATE.cbor [DIR]"), ("audio", None, ["s.cbor", "songs", "songs"], "audio: usage: STATE.cbor [DIR]"), ("audio", None, ["s.cbor"], "audio: no directory named, and s.cbor names none played before."), ("audio", None, ["no/s.cbor", "songs"], "audio: no/s.cbor: No such file or directory"),
 ("audio", None, ["s.cbor", "gone"], "audio: gone: No such file or directory"), ("audio", None, ["s.cbor", "dir"], "audio: dir holds no .mp3, .flac or .wav file"), ("audio", {"dir": "songs"}, ["s.cbor"], 'audio: s.cbor: $: missing field "track". Fix or delete it.'),
 ("audio", {"dir": "songs", "track": "z.wav", "ms": 0}, ["s.cbor"], "audio: s.cbor places z.wav, which songs no longer holds. Delete s.cbor to start from the first track."),
@@ -929,12 +946,12 @@ def stated(c):
     if state:
         with open(d + "/s.cbor", "wb") as f: f.write(raw)
     loop = "(session 'again of) () while" if app == "audio" else "(react) events"
-    text = "".join(open(f"{HERE}/{n}.slap").read() for n in f"nodes json cbor state ui {'wav flac mp3 ' if app == 'audio' else ''}{app}-app".split()); assert text.count(loop) == 1
+    text = "".join(open(f"{HERE}/{n}.slap").read() for n in f"nodes json cbor state ui { {'audio': 'wav flac mp3 ', 'midi': 'midi '}.get(app, '')}{app}-app".split()); assert text.count(loop) == 1
     r = subprocess.run([BINS[0], "--headless", *args], input=text.replace(loop, '"it started" fail'), cwd=d, capture_output=True, text=True, timeout=10)
     if r.returncode != 1 or want not in r.stderr or state and open(d + "/s.cbor", "rb").read() != raw: return f"{app} {args}: wanted {want!r}, got exit {r.returncode} {r.stderr[:400]!r}"
 # no name of one library is a name inside another, so a program can hold them all
 def together(_):
-    libs = ["\n".join(open(f"{HERE}/{n}.slap").read() for n in g.split()) for g in ("wav", "flac", "mp3", "http", "formats", "ui", "nodes json cbor xml rss state")]
+    libs = ["\n".join(open(f"{HERE}/{n}.slap").read() for n in g.split()) for g in ("wav", "flac", "mp3", "midi", "http", "formats", "ui", "nodes json cbor xml rss state")]
     for order in (libs, libs[::-1]):
         r = subprocess.run([BINS[0], "--headless"], input="\n".join(order) + "\n1 print", capture_output=True, text=True, timeout=60)
         if r.stdout != "1\n": return f"the libraries in one program: {r.stderr[-300:]!r}"
@@ -946,15 +963,20 @@ def plays(_):
         held = [int(n) for n in re.findall(r"held at most (\d+) bytes", r.stdout)]
         if r.returncode or not held or max(held) > most: return f"{turns} chunks of {lib}-next: held {held}, {(r.stdout[-300:] + r.stderr[-300:])!r}"
 def main():
-    tls = subprocess.run(["pkg-config", "--cflags", "--libs", "openssl"], capture_output=True, text=True, check=True).stdout.split()
-    builds = [subprocess.Popen(["cc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", *f, "-o", b, HERE + "/pile.c", "-lm", *tls]) for f, b in ((["-O1"], BINS[0]), (["-gline-tables-only", "-O1", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-DPOISON"], BINS[1]))]
+    if subprocess.run(["make", "-s", "prototype/pile", "prototype/pile-asan"]).returncode: sys.exit("prototype: pile.c does not compile")
+    # the window code compiles where SDL2 is installed. The tests run without a window
+    window_code = subprocess.Popen(["sh", "-c", f"cc -std=gnu99 -Wall -Wextra -Werror -fsyntax-only -DSLAP_SDL $(pkg-config --cflags openssl) $(sdl2-config --cflags) {HERE}/pile.c"]) if shutil.which("sdl2-config") else None
     os.makedirs(TMP + "/dir/a b"); os.symlink(os.path.abspath("fonts"), TMP + "/fonts")
     with open(TMP + "/ok.json", "w") as f: f.write(DOC)
     with open(TMP + "/beep.ch8", "wb") as f: f.write(bytes.fromhex("601ef018a050c01fc10fd015120c"))
     with open(TMP + "/bad.ch8", "wb") as f: f.write(b"\x8a\xb9")
-    for name, state in (("audio", {"dir": "songs", "track": "a.flac", "ms": 30}), ("cal", {"events": [day(2026, 10, 24, "Tea"), day(2026, 10, 23, "one"), day(2026, 9, 30, "\u00e9"), day(2025, 10, 23, "old")]}), ("book", books(("x", 1, 2), ("book.txt", 3, 2)))):
+    for name, state in (("kept", {"mid": "gone.mid", "font": "pz.sf2"}), ("audio", {"dir": "songs", "track": "a.flac", "ms": 30}), ("cal", {"events": [day(2026, 10, 24, "Tea"), day(2026, 10, 23, "one"), day(2026, 9, 30, "\u00e9"), day(2025, 10, 23, "old")]}), ("book", books(("x", 1, 2), ("book.txt", 3, 2)))):
         with open(f"{TMP}/{name}.cbor", "wb") as f: f.write(cbor(state))
     with open(TMP + "/book.txt", "w", newline="") as f: f.write("A book\tof words\r\n\n\n" + " ".join("word" * (i % 5) + "\u00e9" * (i % 3) + str(i) for i in range(300)) + "\n" + "x" * 90 + " end\n\nlast  words\n" * 3)
+    # two channels with a note of 2.5 seconds each, for the pizzicato font, which holds program 45 alone
+    os.symlink(os.path.abspath("tests/audio/pizzicato.sf2"), TMP + "/pz.sf2"); track = bytes([0, 255, 81, 3, 38, 37, 160, 0, 192, 45, 0, 195, 45, 0, 144, 60, 100, 0, 147, 64, 90, 131, 96, 128, 60, 64, 0, 147, 64, 0, 0, 255, 47, 0])
+    for name in ("song", "tune"):
+        with open(f"{TMP}/{name}.mid", "wb") as f: f.write(b"MThd" + bytes([0, 0, 0, 6, 0, 0, 0, 1, 1, 224]) + b"MTrk" + len(track).to_bytes(4, "big") + track)
     # one track whose rate play refuses, one of 12 s whose chunks last a second each, and one that is damaged near its end
     os.mkdir(TMP + "/songs"); flac = open("tests/audio/tone.flac", "rb").read()
     shutil.copy("tests/audio/tone.flac", TMP + "/songs/a.flac"); shutil.copy("tests/audio/bad/rate4k.wav", TMP + "/songs/b.wav"); shutil.copy("tests/audio/tone.mp3", TMP + "/songs/e.mp3")
@@ -966,17 +988,13 @@ def main():
         with open(f"{TMP}/{name}.rom", "wb") as f: f.write(rom)
     first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 30)
     progs = [("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("nodes json json-run", [], "json-selftest-ok", 0), ("nodes json cbor cbor-run", [], "cbor-selftest-ok", 0), ("nodes xml xml-run", [], "xml-selftest-ok", 0), ("nodes xml rss rss-run", [], "rss-selftest-ok", 0), ("nodes json json-run", [TMP + "/ok.json"], DOC.replace("-3e2", "-300.0").replace("\\u20ac\\ud83d\\ude00", "€😀") + "\n", 0),
-        ("flac flac-run", [], "flac-selftest-ok", 0), ("mp3 mp3-run", [], "mp3-selftest-ok", 0), ("wav wav-run", [], "wav-selftest-ok", 0), ("http http-run", [], "http-selftest-ok", 0), ("formats formats-run", [], "formats-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("ui ui-run", [], "ui-selftest-ok", 0), ("ui clock-app. clock-app-run", [], "clock-selftest-ok", 0), ("nodes json cbor state ui cal-app. cal-app-run", ["x"], "cal-selftest-ok", 0), ("nodes json cbor state ui book-app. book-app-run", ["no.cbor", "readme.md"], "book-selftest-ok", 0), ("nodes json cbor state ui wav flac mp3 audio-app. audio-app-run", ["no.cbor", "tests/audio"], "audio-selftest-ok", 0), ("chip8. chip8-run", [], "chip8-selftest-ok", 0), ("chip8", [TMP + "/bad.ch8"], "chip8: unknown opcode 0x8ab9 at address 0x0200", 1), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
+        ("flac flac-run", [], "flac-selftest-ok", 0), ("mp3 mp3-run", [], "mp3-selftest-ok", 0), ("wav wav-run", [], "wav-selftest-ok", 0), ("http http-run", [], "http-selftest-ok", 0), ("formats formats-run", [], "formats-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("ui ui-run", [], "ui-selftest-ok", 0), ("ui clock-app. clock-app-run", [], "clock-selftest-ok", 0), ("nodes json cbor state ui cal-app. cal-app-run", ["x"], "cal-selftest-ok", 0), ("nodes json cbor state ui book-app. book-app-run", ["no.cbor", "readme.md"], "book-selftest-ok", 0), ("midi midi-run", [], "midi-selftest-ok", 0), ("nodes json cbor state ui midi midi-app. midi-app-run", [TMP + "/tune.cbor", TMP + "/tune.mid", "tests/audio/pizzicato.sf2"], "midi-app-selftest-ok", 0), ("nodes json cbor state ui wav flac mp3 audio-app. audio-app-run", ["no.cbor", "tests/audio"], "audio-selftest-ok", 0), ("chip8. chip8-run", [], "chip8-selftest-ok", 0), ("chip8", [TMP + "/bad.ch8"], "chip8: unknown opcode 0x8ab9 at address 0x0200", 1), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
         ("uxn uxn-run", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn uxn-run", [TMP + "/no.rom"], "uxn: cannot read ", 1)]
     luas = lua_cases()
-    # the window code compiles where SDL2 is installed. The tests run without a window
-    if shutil.which("sdl2-config"): builds.append(subprocess.Popen(["cc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "-DSLAP_SDL", *(f for f in tls if f.startswith("-I")), *subprocess.run(["sdl2-config", "--cflags"], capture_output=True, text=True, check=True).stdout.split(), HERE + "/pile.c"]))
-    def build(i):
-        if builds[i].wait(): sys.exit("prototype: pile.c does not compile")
-    with ThreadPoolExecutor(8) as ex:
-        # the plain build is ready first, and the slowest cases need only that one
-        build(0); server = ex.map(served, [("run_kv", 2, "kv-server.slap", "kv-server.slap", "kv-client.slap"), ("run_serve", 1, "serve.slap", "http.slap", "serve.slap", "fetch.slap"), ("run_utils", 1, "utils", "strings.slap", "utils"), ("run_lua", 1, "lua.slap", "lua.slap"), ("run_codec", 1, "plasma.slap", "strings.slap", "formats.slap", "banner.slap", "plasma.slap"), ("run_todo", 1, "todo.slap", "strings.slap", "nodes.slap", "json.slap", "todo.slap"), ("run_feed", 1, "feed.slap", "nodes.slap", "xml.slap", "rss.slap", "feed.slap")]); once = ex.map(lambda f: f(0), [closed, options, limits, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); build(1); build(-1)
-        bad = [b for m in [server, once, plain, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(refused, REFUSED), ex.map(euler, range(1, 53)), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(stated, STATES), ex.map(runs, RUNS)] for b in m if b]
+    with ThreadPoolExecutor(os.cpu_count()) as ex:
+        # the slowest cases go first
+        server = ex.map(served, [("run_kv", 2, "kv-server.slap", "kv-server.slap", "kv-client.slap"), ("run_serve", 1, "serve.slap", "http.slap", "serve.slap", "fetch.slap"), ("run_utils", 1, "utils", "strings.slap", "utils"), ("run_lua", 1, "lua.slap", "lua.slap"), ("run_codec", 1, "plasma.slap", "strings.slap", "formats.slap", "banner.slap", "plasma.slap"), ("run_todo", 1, "todo.slap", "strings.slap", "nodes.slap", "json.slap", "todo.slap"), ("run_feed", 1, "feed.slap", "nodes.slap", "xml.slap", "rss.slap", "feed.slap")]); once = ex.map(lambda f: f(0), [closed, options, limits, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(stated, STATES)]
+        bad = [b for m in [server, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):
             done += r == 'checked'
@@ -984,6 +1002,7 @@ def main():
         for r in ex.map(lambda i: one(i, 1), range(2 * first, 2 * last)):
             loose += r == 'checked'
             if isinstance(r, tuple): bad.append("loose program %d: %s\n%s\n%s\n%s" % (r[1], r[0], r[2], r[3], r[4]))
+    if window_code and window_code.wait(): bad.append("the window code of pile.c does not compile")
     if done < (last - first) * .9: bad.append(f"only {done} of {last - first} random programs were short enough to check")
     if loose < (last - first) * .2: bad.append(f"only {loose} of {2 * (last - first)} loose programs were accepted, so the checker refuses too much")
     for b in bad: print(b)

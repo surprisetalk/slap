@@ -1,5 +1,5 @@
 -- xml-run.slap: tests xml.slap. With a file, prints its root element as XML again, or the reason that there is none.
---   cat prototype/nodes.slap prototype/xml.slap prototype/xml-run.slap | /tmp/pile [FILE]
+--   cat prototype/nodes.slap prototype/xml.slap prototype/xml-run.slap | prototype/pile [FILE]
 ({'ok (drop "") 'no ()} case) 'why let
 ((itob) map) 'bytes let
 ('text let 'n let pile (n (text (push) each) repeat) build) 'times let                             -- [int str] [str]

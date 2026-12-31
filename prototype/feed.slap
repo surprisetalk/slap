@@ -1,5 +1,5 @@
 -- feed.slap on the prototype: prints a digest of a feed.
---   cat prototype/nodes.slap prototype/xml.slap prototype/rss.slap prototype/feed.slap | /tmp/pile [feed.xml]
+--   cat prototype/nodes.slap prototype/xml.slap prototype/rss.slap prototype/feed.slap | prototype/pile [feed.xml]
 args 0 get nip {'ok () 'no (drop "examples/feeds/sample.xml")} case 'SRC let
 64 'SUMMARY-MAX let  512 'TEXT-MAX let
 

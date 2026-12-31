@@ -1,5 +1,5 @@
 -- wc.slap: count the lines, words and bytes of a file.
---   cat prototype/strings.slap prototype/utils/wc.slap | /tmp/pile FILE
+--   cat prototype/strings.slap prototype/utils/wc.slap | prototype/pile FILE
 1 "FILE" arg-count
 0 arg-bytes 'text let
 ('c let c 32 eq c 9 ge c 13 le band bor) 'space? let

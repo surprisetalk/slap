@@ -1,5 +1,5 @@
 -- banner.slap on the prototype: prints a text as ASCII art from a bitmap font.
---   cat prototype/strings.slap prototype/formats.slap prototype/banner.slap | /tmp/pile [TEXT] [FONT]      as in: SLAP fonts/atari8.uf1
+--   cat prototype/strings.slap prototype/formats.slap prototype/banner.slap | prototype/pile [TEXT] [FONT]      as in: SLAP fonts/atari8.uf1
 -- A .uf1 file is 256 widths, then 256 tiles of 8 bytes. .uf2 and .uf3 have 32 and 72 bytes a glyph, and are refused by name.
 args 0 get nip {'ok () 'no (drop "SLAP")} case 'TEXT let
 args 1 get nip {'ok () 'no (drop "fonts/atari8.uf1")} case 'FONT let

@@ -9,6 +9,9 @@ tests/.uxn-refs/
 __pycache__/
 plasma.tga
 slap-asan
+/prototype/pile
+/prototype/pile-asan
+/prototype/*.dSYM/
 slap-asan.dSYM/
 .env
 .env.*

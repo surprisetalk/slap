@@ -1,5 +1,5 @@
 -- formats-run.slap: tests formats.slap.
---   cat prototype/formats.slap prototype/formats-run.slap | /tmp/pile
+--   cat prototype/formats.slap prototype/formats-run.slap | prototype/pile
 ((itob) map) 'bytes let
 ({'ok (drop "") 'no ()} case) 'why let
 [60 66 129 129 129 129 66 60] bytes 'ring let

@@ -394,25 +394,17 @@ def docs_name_files():
     return not missing, f"the docs name files that do not exist: {missing}"
 
 
-# No -flto, unlike make slap: the warnings of a plain -O3 build.
+# clang finds its warnings before it writes any code. gcc finds some only as it optimizes, so it builds, without make slap's -flto.
 def no_warnings():
-    tls = subprocess.run(
-        ["pkg-config", "--cflags", "--libs", "openssl"], capture_output=True, text=True
-    ).stdout.split()
+    out = lambda *cmd: subprocess.run(cmd, capture_output=True, text=True).stdout
+    how = (
+        ["-fsyntax-only"]
+        if "clang" in out("cc", "--version")
+        else ["-O3", "-c", "-o", os.path.join(SCRATCH, "slap-warn.o")]
+    )
     r = subprocess.run(
-        [
-            "cc",
-            "-std=c99",
-            "-Wall",
-            "-Wextra",
-            "-O3",
-            "-D_POSIX_C_SOURCE=200809L",
-            "-o",
-            os.path.join(SCRATCH, "slap-warn"),
-            "slap.c",
-            "-lm",
-        ]
-        + (tls or ["-lssl", "-lcrypto"]),
+        ["cc", "-std=c99", "-Wall", "-Wextra", "-D_POSIX_C_SOURCE=200809L", *how]
+        + ["slap.c", *out("pkg-config", "--cflags", "openssl").split()],
         capture_output=True,
         text=True,
         timeout=TIMEOUT,

@@ -1,6 +1,6 @@
 -- kv-server.slap on the prototype: a persistent key/value store over TCP. examples/kv-server.slap has the protocol:
 --   SET k v...  GET k  DEL k  KEYS  SAVE  PING  SHUTDOWN, one line in and one line back for each connection.
---   /tmp/pile [port] [snapshot] < prototype/kv-server.slap
+--   prototype/pile [port] [snapshot] < prototype/kv-server.slap
 
 4096 'LINE-CAP let
 -- NOTE: The store holds at most a million bytes of snapshot. Alternative: no cap. Any client could then fill the memory,

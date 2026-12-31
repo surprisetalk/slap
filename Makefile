@@ -1,3 +1,4 @@
+MAKEFLAGS += -j4
 CC = cc
 CFLAGS = -std=c99 -Wall -Wextra -O3 -flto -D_POSIX_C_SOURCE=200809L
 TLS := $(shell pkg-config --cflags --libs openssl 2>/dev/null || echo "-lssl -lcrypto")
@@ -35,11 +36,17 @@ slap-wasm: slap.c $(VENDOR) shell.html
 	rm -f .shell_$$NAME.html; \
 	[ $$status -eq 0 ] || { echo "slap-wasm: emcc failed (exit $$status); no output written" >&2; exit $$status; }; \
 	echo "wrote $$NAME.html $$NAME.js $$NAME.wasm"
+# The next design. Its tests run each program on both builds: pile-asan also overwrites what it releases.
+PILE = $(CC) -std=gnu99 -Wall -Wextra -Werror
+prototype/pile: prototype/pile.c $(VENDOR)
+	$(PILE) -O3 -o $@ prototype/pile.c -lm $(TLS)
+prototype/pile-asan: prototype/pile.c $(VENDOR)
+	$(PILE) -O1 -gline-tables-only -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPOISON -o $@ prototype/pile.c -lm $(TLS)
 clean:
-	rm -f slap slap-sdl *.wasm *.js
+	rm -f slap slap-sdl prototype/pile prototype/pile-asan *.wasm *.js
 	@find . -maxdepth 1 -name '*.html' ! -name 'shell.html' -delete
 # slap-sdl only where SDL2 is installed; without it, the suite's step "slap-sdl builds" fails.
-test: slap $(if $(shell command -v sdl2-config),slap-sdl)
+test: slap prototype/pile prototype/pile-asan $(if $(shell command -v sdl2-config),slap-sdl)
 	@python3 tests/suite.py
 # The TCP timeout tests.
 test-slow: slap

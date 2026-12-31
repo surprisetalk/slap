@@ -953,7 +953,7 @@ With a TTY on stdin and no `--check`, `./slap` is a shell (`shell`): each line i
 
 ### The pile prototype
 
-`prototype/pile.c` is a trial of the next design, apart from `slap.c`. Run a program with `cc -O3 -o /tmp/pile prototype/pile.c -lm $(pkg-config --cflags --libs openssl) && /tmp/pile --show < prototype/dict.slap`; `--show` prints each word's type, the loops that keep what each turn makes, and the bytes each stack held.
+`prototype/pile.c` is a trial of the next design, apart from `slap.c`. Run a program with `make prototype/pile && prototype/pile --show < prototype/dict.slap`; `--show` prints each word's type, the loops that keep what each turn makes, and the bytes each stack held.
 
 ```
 pile (0 (dup 5 lt) ('i let i i mul push i 1 plus) while drop) build print      -- [0 1 4 9 16]
@@ -1016,7 +1016,7 @@ The words that find, cut and sort are written in slap, over any list, so a text 
 - `-7 2 quot` is -3, C's division, where `div` gives -4. `x lo hi clamp`, `abs` and `sign` are words of the prelude too.
 - `2026 9 23 calendar` gives a day at midnight as the record that `datetime` gives, with its weekday. Months count from 0. A day past the end of its month is one of the next. The years 1900 to 9999 work.
 - `seed 6 random` gives the next seed and a number from 0 to 5. `NOTE:` The seed is a value that the program keeps, `(6 random swap) 'seed edit`, and starts from `millis`. Alternative: a primitive that hides it. A run could then not be repeated in a test. It is no source of secrets.
-- `prototype/utils` ports `cat`, `wc`, `head`, `grep`, `uniq` and `sort`: `cat prototype/strings.slap prototype/utils/sort.slap | /tmp/pile words.txt`. They pass the same checks, `tests/run_utils.py`.
+- `prototype/utils` ports `cat`, `wc`, `head`, `grep`, `uniq` and `sort`: `cat prototype/strings.slap prototype/utils/sort.slap | prototype/pile words.txt`. They pass the same checks, `tests/run_utils.py`.
 - `NOTE:` A dict is a file of slap over piles, `prototype/dict.slap`, and no word of the language. The key/value server and Lua each hold their own, since one deletes and one keeps an order. Alternative: one dict in the prelude. It would carry both, and every program would compile it.
 
 A window is a stream of events. Build it with `cc -O3 -DSLAP_SDL -o /tmp/pile-sdl prototype/pile.c -lm -lobjc $(pkg-config --cflags --libs openssl) $(sdl2-config --cflags --libs)`, or pass `--headless` to any build to run without one:
@@ -1031,7 +1031,7 @@ A window is a stream of events. Build it with `cc -O3 -DSLAP_SDL -o /tmp/pile-sd
 - `rate pcm play` puts 16-bit little-endian stereo after what the speakers still have, and an empty text stops them. `queued` gives the bytes that they have not taken yet: `44100 chunk play queued 0 eq`. Headless, nothing sounds and `queued` is 0.
 - A program with a window is one file: its words, then `(... case) 'react let`, then the state and `(react) events`. The larger old ones are two, since the terminal build refuses a drawing word. Here `--headless` runs any of them. `prototype/test.py` runs each without a window, sends it keys, clicks and sizes, and compares a hash of all it drew.
 - `gradient`, `ant`, `life`, `dots`, `snake`, `fish`, `flock`, `maze`, `raycast`, `chip8` and `zoom` run alone: `/tmp/pile-sdl < prototype/snake.slap`. `fonts`, `scratch` and `clock-app` need `prototype/ui.slap` before them, which measures, wraps and draws text in the fonts of `fonts/`.
-- `cal-app`, `book-app` and `audio-app` keep a file, through `prototype/state.slap`: `cat prototype/{nodes,json,cbor,state,ui,book-app}.slap | /tmp/pile-sdl state.cbor book.txt`. They write the same bytes as the old ones. An app that can't read its file stops, since the next save would write over it.
+- `cal-app`, `book-app`, `audio-app` and `midi-app` keep a file, through `prototype/state.slap`: `cat prototype/{nodes,json,cbor,state,ui,book-app}.slap | /tmp/pile-sdl state.cbor book.txt`. They write the same bytes as the old ones. An app that can't read its file stops, since the next save would write over it.
 - `NOTE:` An app's state holds no list, so its loop releases what each turn makes. The calendar's events lie in a `stack`, each with the place of its text in a `byte pile`. Alternative: each event with its own `str`. The loop would then keep the scratch of every frame.
 - `NOTE:` `audio-app` gives each track a call of `session`, with an event loop of its own, so the track's file goes when the call ends. Alternative: one loop, with the file in its state. It would keep every track that it has played.
 - Each draws the same pixels as the old one, with three exceptions. The raycaster's exact distances move the edge of a wall by a pixel now and then. Zoom's powers come from `fexp` and `flog`, which can move the edge of a shade. And the flock follows a mouse dragged out of the window along the window's edge, no longer out of sight.
@@ -1046,13 +1046,13 @@ A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a con
 - `tcp-listen` gives a `listener`, and `tcp-connect`, `tls-connect` and `tcp-accept` a `socket`, so `tcp-recv` on a listener does not compile. `tcp-close` ends either. The words that take a socket leave it on the stack, under their answer.
 - `fail` may leave a socket open, since the program ends there.
 
-`prototype/kv-server.slap` and `kv-client.slap` port the key/value server and its client: `/tmp/pile 4321 kv.snap < prototype/kv-server.slap`. They pass the same checks, `tests/run_kv.py`. What they show about the design:
+`prototype/kv-server.slap` and `kv-client.slap` port the key/value server and its client: `prototype/pile 4321 kv.snap < prototype/kv-server.slap`. They pass the same checks, `tests/run_kv.py`. What they show about the design:
 
 - A pile never shrinks, so a program that runs for months keeps what changes in a `stack`. The store's text lies in one `byte stack`, and the store packs it once most of it is dead.
 - Each client's lines and replies are lists of one call of `client`, which ends with an `int`. So the word releases them, and the server's memory stays flat.
 - A record prints and lies with its fields sorted by name, however the program writes them.
 
-`prototype/http.slap` ports the HTTP library, `serve.slap` the file server and `fetch.slap` the client: `cat prototype/http.slap prototype/serve.slap | /tmp/pile 8080 .`, then `cat prototype/http.slap prototype/fetch.slap | /tmp/pile example.com 443 / -s`. They pass the same checks, `tests/run_serve.py`. What they show about the design:
+`prototype/http.slap` ports the HTTP library, `serve.slap` the file server and `fetch.slap` the client: `cat prototype/http.slap prototype/serve.slap | prototype/pile 8080 .`, then `cat prototype/http.slap prototype/fetch.slap | prototype/pile example.com 443 / -s`. They pass the same checks, `tests/run_serve.py`. What they show about the design:
 
 - `tcp-connect` and `tls-connect` have one type, so `"-s" given (tls-connect) (tcp-connect) if` picks one, and the rest of the client does not know which.
 - A slice shares its text. So `parse-http` cuts the status, each header and the body out of the reply without a copy.
@@ -1061,7 +1061,7 @@ A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a con
 - A reply's header and body go out in two sends. One text of both would copy the file, and a large file and its copy do not fit on one stack.
 - `read` gives `'no` for a file of more than 256 MiB, with "File too large", so the server answers 500 and goes on.
 
-`prototype/flac.slap` ports the FLAC decoder. With `flac-run.slap` after it, `/tmp/pile song.flac` writes the audio to stdout, the same bytes as before, and with no file it tests itself. What it shows about the design:
+`prototype/flac.slap` ports the FLAC decoder. With `flac-run.slap` after it, `prototype/pile song.flac` writes the audio to stdout, the same bytes as before, and with no file it tests itself. What it shows about the design:
 
 - A decoder's state is a plain record of numbers, and the file goes beside it: `file decoder flac-next`. With the file in the record, a player's loop would carry a list from turn to turn, so it could release nothing and would keep all the audio that it has played. `--show` names such a loop.
 - `flac-open` pads and copies nothing: a read past the end of the file gives 0.
@@ -1069,7 +1069,7 @@ A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a con
 - `flac-frame` pushes its audio on the chunk's pile, and all that it made on the way is released at its end. So a decoder holds the file, the chunk and one frame.
 - `flac-decode` gives at most 256 MiB, half of what one stack holds. A loop over `flac-next` has no such limit.
 
-`prototype/mp3.slap` ports the MP3 decoder, and `mp3-run.slap` runs it as `flac-run.slap` does the other: `/tmp/pile song.mp3`. A damaged file gives the same bytes or the same refusal as before. What it shows about the design:
+`prototype/mp3.slap` ports the MP3 decoder, and `mp3-run.slap` runs it as `flac-run.slap` does the other: `prototype/pile song.mp3`. A damaged file gives the same bytes or the same refusal as before. What it shows about the design:
 
 - A frame needs numbers from the frame before it: the overlap, the filter's rows and the bit reservoir. They lie in slots inside the decoder's record, `{'over float 288 slots 'rows float 480 slots 'spots int 39 slots}`. So a player's loop carries no list, and its memory stays flat.
 - Each stage of a granule takes a list and builds the next one, and a frame's slots are built anew from the last. Only `antialias` writes over samples, in the pile that it has just made, and `intensity` sets a few numbers in slots.
@@ -1079,7 +1079,17 @@ A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a con
 
 `prototype/wav.slap` ports the WAV decoder, and `wav-run.slap` runs it. A program can hold all three decoders and `http.slap`: `NOTE:` where two libraries used one name, it starts with the library's own, as `flac-byte` does. Alternative: a prefix on each name. It costs every line of a library, for clashes that a test finds. A sample's width and format are known before the first frame, so `each-frame` takes the body that reads one sample, and each of the four kinds gets a loop of its own with no test inside. `wav-decode` gives at most 256 MiB. A loop over `wav-next` has no such limit.
 
-`prototype/formats.slap` holds the seven small formats of `examples/lib` in one file: `icn`, `chr`, `nmt`, `gly`, `ufx`, `tga` and `ulz`. `NOTE:` A pixel is a byte, so an image is a `str`. Alternative: an int each, as in the old libraries. It takes eight times the memory, and saves a `btoi` where a program adds pixels up. `prototype/banner.slap` and `prototype/plasma.slap` run on it and pass the same checks, `tests/run_codec.py`: `cat prototype/strings.slap prototype/formats.slap prototype/banner.slap | /tmp/pile "Hi!"`.
+`prototype/midi.slap` ports the MIDI library, and `render-midi` plays its events through SoundFonts into 44.1 kHz stereo. `cat prototype/midi.slap prototype/midi-run.slap | prototype/pile` tests both. The last argument is the font of each channel from 0 up, and `""` is no font:
+
+```
+"song.mid" read must midi-decode must ["piano.sf2" "bass.sf2"] list render-midi {'ok (out) 'no (say)} case
+```
+
+- It gives the same samples and the same refusals as `slap.c`, but for the length. The audio lies on one stack, so a song may last about 50 minutes, where the old one stopped at 101.
+- An event is a record, `{'tick 'status 'channel 'a 'b}`. The old one packed each into 10 bytes, and `midi-events` made them. `midi-decode` is a pass over what `midi-tracks` gives, so one reader does both.
+- `NOTE:` A meta event may have any type up to 255, as real files do, and `midi-encode` writes each that `midi-tracks` reads. Alternative: refuse a type past 127, as the standard says. A file that any player opens would then not open.
+
+`prototype/formats.slap` holds the seven small formats of `examples/lib` in one file: `icn`, `chr`, `nmt`, `gly`, `ufx`, `tga` and `ulz`. `NOTE:` A pixel is a byte, so an image is a `str`. Alternative: an int each, as in the old libraries. It takes eight times the memory, and saves a `btoi` where a program adds pixels up. `prototype/banner.slap` and `prototype/plasma.slap` run on it and pass the same checks, `tests/run_codec.py`: `cat prototype/strings.slap prototype/formats.slap prototype/banner.slap | prototype/pile "Hi!"`.
 
 `prototype/json.slap` ports the JSON library, and `prototype/todo.slap` runs on it, with the same checks, `tests/run_todo.py`. A decoder is a body, as before:
 
@@ -1094,24 +1104,24 @@ A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a con
 - An int may have all 64 bits, and a number past them is refused. The old library stopped at 18 digits.
 - `je-int`, `je-str`, `je-list`, `je-obj` and the others make JSON values, the same as those that are read, and `json-render` writes one.
 
-`prototype/cbor.slap` reads and writes CBOR as the same kind of value, with `'bytes` as one kind more. All decoders and makers of `json.slap` work on it, so it holds only a reader, a writer and two words for bytes: `cat prototype/nodes.slap prototype/json.slap prototype/cbor.slap prototype/cbor-run.slap | /tmp/pile` runs the RFC's own examples. The old library had a second copy of each decoder.
+`prototype/cbor.slap` reads and writes CBOR as the same kind of value, with `'bytes` as one kind more. All decoders and makers of `json.slap` work on it, so it holds only a reader, a writer and two words for bytes: `cat prototype/nodes.slap prototype/json.slap prototype/cbor.slap prototype/cbor-run.slap | prototype/pile` runs the RFC's own examples. The old library had a second copy of each decoder.
 
 `prototype/nodes.slap` holds what JSON, CBOR and XML share, and each of them needs it before it: the list of nodes, the reader that stops with a reason and a byte offset, the search for a key that comes twice, and the decoders `d-map`, `d-and-then`, `d-or` and `d-succeed`.
 
-`prototype/xml.slap` ports the XML library, and `prototype/rss.slap` the feeds on it. `prototype/feed.slap` prints a feed and passes the same checks, `tests/run_feed.py`: `cat prototype/{nodes,xml,rss,feed}.slap | /tmp/pile examples/feeds/sample.xml`.
+`prototype/xml.slap` ports the XML library, and `prototype/rss.slap` the feeds on it. `prototype/feed.slap` prints a feed and passes the same checks, `tests/run_feed.py`: `cat prototype/{nodes,xml,rss,feed}.slap | prototype/pile examples/feeds/sample.xml`.
 
 - An element's nodes are its attributes, then its texts and elements. `xe-elem` takes a name, a list of `{'name 'value}` attributes and a list of children, and `xml-render` writes them.
 - A child or an attribute that may be missing has a decoder of its own, `xd-maybe-child` and `xd-maybe-attr`. The old library tried any decoder and read its message to see whether something was only missing.
 - A line end or a tab in an attribute's value is read as a blank, as the XML standard says. The old library kept it, and now reads a blank too.
 
-`prototype/uxn.slap` ports the machine of `examples/uxn.slap`. With `uxn-run.slap` after it, `/tmp/pile game.rom 60` prints the same palette and pixels, and with `uxn-sdl.slap` it runs in a window. Its machine is one record, `{'mem byte pile 'px byte pile 'pc int ...}`. What it shows about the design:
+`prototype/uxn.slap` ports the machine of `examples/uxn.slap`. With `uxn-run.slap` after it, `prototype/pile game.rom 60` prints the same palette and pixels, and with `uxn-sdl.slap` it runs in a window. Its machine is one record, `{'mem byte pile 'px byte pile 'pc int ...}`. What it shows about the design:
 
 - An opcode is a number from the ROM, and `case` takes tags. So a list of 32 tags turns the number into one, `OPS op get must nip {'add (...) 'sub (...)} case`, and the 32 bodies become a jump table.
 - A word may take a body and run it inside a pile that it opens: `('ok? let 'rom let rom boot (256 20000 run-at ok? apply) build drop) 'try let` tests one ROM on a machine of its own.
 - A new machine is five block copies from a list of zeros, so each test makes one instead of clearing the last.
 - The window's shell holds the machine in its own record, and draws straight from it. The old shell got a copy to draw from, so it handed the changed part of the screen from one body to the other.
 
-`prototype/lua.slap` ports `examples/lua.slap`, with its pico8 and tic80 screens: `/tmp/pile prog.lua < prototype/lua.slap` runs a program, and `/tmp/pile cart.p8 60 < prototype/lua.slap` runs 60 frames of a cart and prints the screen. It passes the same checks, `tests/run_lua.py`, except those of the SDL window, which it does not have. Its state is one record of piles and stacks, and a Lua table is an index into three of the piles. What it shows about the design:
+`prototype/lua.slap` ports `examples/lua.slap`, with its pico8 and tic80 screens: `prototype/pile prog.lua < prototype/lua.slap` runs a program, and `prototype/pile cart.p8 60 < prototype/lua.slap` runs 60 frames of a cart and prints the screen. It passes the same checks, `tests/run_lua.py`, except those of the SDL window, which it does not have. Its state is one record of piles and stacks, and a Lua table is an index into three of the piles. What it shows about the design:
 
 - Each phase finishes its lists, and every later word reads them by name. Nothing threads the source, the tokens or the code through the stack.
 - A Lua value and an instruction are tagged types, so `case` runs each instruction and the checker sees that a handler fits its operand.
@@ -1147,7 +1157,6 @@ A connected socket times out: `tcp-recv` after 30 s with no data (`SO_RCVTIMEO`,
 ## TODO
 
 - TODO: You run every program of this repo on `prototype/pile.c`, and `slap.c` is gone.
-  1. Bring `render-midi` over from `slap.c` for `midi-app`.
-  2. Port the rest of `examples/lib`, then the other examples, each with its tests.
-  3. Bring over the shell, `--check`, `--profile` and the wasm build. For wasm, `event` returns from the interpreter loop and the next frame goes on from there.
-  4. Point `tests/run_uxn_refs.py` at the port, move `tests/errors.slap` and `tests/expect.slap`, and the audio app's real-time run in `push()` of `tests/suite.py`. Then delete `slap.c` and rename `prototype/pile.c`.
+  1. Port the rest of `examples/lib`, then the other examples, each with its tests.
+  2. Bring over the shell, `--check`, `--profile` and the wasm build. For wasm, `event` returns from the interpreter loop and the next frame goes on from there.
+  3. Point `tests/run_uxn_refs.py` at the port, move `tests/errors.slap` and `tests/expect.slap`, and the audio app's real-time run in `push()` of `tests/suite.py`. Then delete `slap.c` and rename `prototype/pile.c`.

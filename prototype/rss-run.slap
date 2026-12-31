@@ -1,5 +1,5 @@
 -- rss-run.slap: tests rss.slap. With a file, prints its feed as XML again, or the reason that it is none.
---   cat prototype/nodes.slap prototype/xml.slap prototype/rss.slap prototype/rss-run.slap | /tmp/pile [FILE]
+--   cat prototype/nodes.slap prototype/xml.slap prototype/rss.slap prototype/rss-run.slap | prototype/pile [FILE]
 ({'ok (drop "") 'no ()} case) 'why let
 (rss-parse must) 'feed-of let  (feed-of 'items at swap nth) 'item-of let                           -- [str] [feed], [int str] [rss-item]
 ('want let rss-parse why want eq assert) 'refused let

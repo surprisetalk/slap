@@ -1,5 +1,5 @@
 -- cbor-run.slap: tests cbor.slap. The rows are from RFC 8949's Appendix A.
---   cat prototype/nodes.slap prototype/json.slap prototype/cbor.slap prototype/cbor-run.slap | /tmp/pile
+--   cat prototype/nodes.slap prototype/json.slap prototype/cbor.slap prototype/cbor-run.slap | prototype/pile
 ({'ok (drop "") 'no ()} case) 'why let
 ((itob) map) 'bytes let
 ('text let 'n let pile (n (text (push) each) repeat) build) 'times let                             -- [int str] [str]

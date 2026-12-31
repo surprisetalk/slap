@@ -1,5 +1,5 @@
 -- fetch.slap on the prototype: an HTTP/1.0 client, and https with -s. A very small curl.
---   cat prototype/http.slap prototype/fetch.slap | /tmp/pile HOST PORT PATH [-i|-I] [-s]      as in: 127.0.0.1 8080 /index.html -i
+--   cat prototype/http.slap prototype/fetch.slap | prototype/pile HOST PORT PATH [-i|-I] [-s]      as in: 127.0.0.1 8080 /index.html -i
 --   no flag prints the body, -i the status line and headers too, -I those alone, and -s asks over TLS, with the certificate checked
 -- It reads until the peer closes, and reports a redirect without following it.
 1048576 'REPLY-MAX let
