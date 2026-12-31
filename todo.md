@@ -112,6 +112,24 @@
      before any call. Alternative: check such a word only where it is called,
      as `generic` did.
 
+- [ ] You write a slap program with no `must`, and the word is gone. This is
+      for after v2.1, which keeps the word.
+      `grep -ow must -r examples | wc -l` counts the stops that are left.
+  1. Most of them are `i get must`, `i peek must` and `i put must`, where the
+     program made `i` itself. Find loops first that `each-at`, `edit-at`,
+     `find`, `append` or `skip` can say. mp3.slap and lua.slap hold the most.
+  2. A place in a pile that is read and written more than once becomes one
+     `ref`, then `load` and `store`. No index type: it is a special case in
+     the types.
+  3. Input takes its `'no` with `else`, or passes it on through `then`. Each
+     app has one place that prints the message.
+  4. A miss that is a bug still has to stop the program, and never gets a
+     made-up default. `("why" fail) else` does it, but it is longer than
+     `must` and leaves out the place and the length. Find a better way before
+     you convert those sites.
+  5. The tests in the `-run` files use `must` on a whole answer. Compare with
+     `#ok` through `expect` there.
+
 ## Blocked on you
 
 - [ ] You read a post series on slap: 001 why I built it; 002 API,
