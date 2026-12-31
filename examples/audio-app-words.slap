@@ -1,5 +1,6 @@
 -- audio-app-words.slap: audio-app.slap without the line that opens its window, so that audio-app-run.slap can test the words.
 "./lib/json.slap" import
+"./lib/strings.slap" import
 "./lib/state.slap" import
 "./lib/flac.slap" import
 "./lib/mp3.slap" import
@@ -7,10 +8,6 @@
 "./lib/wav.slap" import
 
 -- ===== tracks =====
--- whether a text sorts before another, byte by byte
-[str str] [bool]
-(=b =a a len b len min =n 0 (dup n lt (dup a swap get (fail) else (dup) dip swap b swap get (fail) else eq) (false) if) (inc) while =i
- i n lt (a i get (fail) else btoi b i get (fail) else btoi lt) (a len b len lt) if) effect =str-lt
 -- what follows the last dot, in lower case, or "" for a name without one
 [str] [str]
 ("." split =parts parts len 2 lt ("") (parts parts len dec get (fail) else (btoi =c c 65 ge c 90 le and (c 32 add) (c) if itob) map) if) effect =track-ext

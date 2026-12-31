@@ -30,50 +30,17 @@
   5. Move the blog and all projects into sauce. taylor.town serves its
      pages (indexed) and assets (not indexed) from sauce.
 
-- [ ] You open a MIDI file in midi, a sauce file app, and bounce it to a
-      WAV beside it, each part on the font you chose for that work; audio
-      plays the WAV. midi bounces now and becomes an editor later. Decided:
-      audio stays audio-only; TinySoundFont, settings inside the .mid, fonts
-      outside the repo, a font per part, render a whole movement (BWV 582's
-      12 min take 4.1 s at most); stream in chunks only past 10 s.
-      Far off, synthesize in slap.
-  1. Per part, store settings as the standard events at tick 0 of the
-     part's track, which every player obeys: bank select CC0/CC32 and
-     program change (preset), CC7 (gain), CC10 (pan), CC91 (reverb send,
-     GM2). A font that is not GM (Jeux, Aeolus) numbers its own presets:
-     GM's 19 plays Jeux's Gamba 8, unrefused.
-  2. Per part, store the font as RP-019's Device Name meta event (FF 09)
-     at the start of the track: the font's file name, found in the font
-     directory midi's state.cbor names. A missing font stops the work
-     with its name.
-  3. midi splits a type 0 file into a track per channel (type 1) on its
-     first write, with midi-tracks and midi-encode: type 0 holds one
-     track, so one font.
-  4. A channel that two tracks with different fonts share stops the work
-     with both track names; tsf renders by channel.
-  5. Figure out reverb: tsf has none, and a dry orchestra or organ sounds
-     wrong. Candidates: Freeverb in C (about 200 lines, public domain),
-     driven by each channel's CC91; or convolution with a hall's impulse
-     response. Decide where the room lives: per work, or per font.
-  6. Figure out space and panning: tsf pans each channel by CC10 only, so
-     a quartet sits on one line. Weigh seating presets (orchestra, quartet,
-     organ loft), distance as reverb send plus a low-pass, and whether
-     headphones want HRTF.
-  7. Add a compressor, done correctly: each render now scales to a -1 dBFS
-     peak (`PEAK_DB`), so a piano work with one sharp hit sounds
-     quieter than an organ at the same peak. Weigh a loudness target (EBU
-     R128) with a look-ahead limiter against a compressor inside a work.
-  8. Add humanization: a score typed in note by note (Mutopia, OpenScore)
-     plays every note on the grid at one velocity. Weigh small random
-     shifts of timing and velocity, a seed kept with the work so a bounce
-     repeats, and rubato from phrase shape; piano-midi.de shows the target.
-  9. Decode piano-roll expression: scanned rolls (kunstderfuge's
-     "(nc)smythe", ~/Music/midi/kunstderfuge/piano-rolls) encode dynamics
-     and pedal as notes outside the keyboard; 9 play key 1, which
-     render-midi refuses. Identify each roll's system (Ampico, Duo-Art,
-     Welte) and map its codes to velocity and CC64.
- 10. Then the editor: a parts view (track, font, preset name, gain) with
-     keys to change them, which rewrites the work's events.
+- [ ] You open a scanned piano roll in midi, and it plays with the dynamics
+      and the pedal of its pianist. Rolls lie in kunstderfuge's
+      "(nc)smythe", ~/Music/midi/kunstderfuge/piano-rolls, and encode both as
+      notes outside the keyboard; 9 play key 1, which render-midi refuses.
+  1. Identify each roll's system (Ampico, Duo-Art, Welte) and map its codes
+     to velocity and CC64.
+
+- [ ] You see the name of each part's preset in midi, beside its number.
+  1. A font's names lie at the end of its file, in the phdr chunk, and
+     `read` takes a whole file: 1.2 GB for the Salamander piano. Find a way
+     to read a part of a file first.
 
 - [ ] You play a render and it moves at a tempo a pianist would take.
       Done: 255 piano-midi.de works and the nine flat Mutopia Bach files

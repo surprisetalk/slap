@@ -948,10 +948,42 @@ static const char *read_file(const char *path, I len, char *to, size_t room, siz
 /* After the last cue, it goes on until a block is silent with each voice released, or for this long. tsf counts a voice that
    has faded below hearing as active, so its count can't say when to stop. An attack starts silent, so silence can't either */
 #define TAIL_SECONDS 10
-/* Each render is scaled so its loudest sample lies here, in dB below the largest. The voices of a loud chord sum past it.
-   NOTE: One scale keeps each dynamic that the file writes. Alternative: a compressor. It evens out loud and soft inside a
-   work, and needs a threshold, a ratio, an attack and a release to tune. */
+/* The hall. Each channel sends a part of its sound there by controller 91, and 40 of 127 where a file says nothing, as General MIDI 2 has it.
+   Freeverb (Jezar at Dreampoint, public domain): eight combs in parallel, then four allpasses in series, with the right side's delays 23 longer. The delays are
+   his, for 44.1 kHz. NOTE: One hall for a work. Alternative: one for each font. An orchestra of two fonts would then play in two rooms. Second alternative: the
+   impulse response of a real hall. It is a file to find, license and keep, and costs an FFT. */
+#define SEND 40
+#define ROOM_FEEDBACK 0.938f
+#define ROOM_DAMP 0.2f
+#define ROOM_WET 0.0077f /* a channel at 40 is then about 14 dB louder dry than in the hall */
+static const int combs[8] = { 1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617 }, passes[4] = { 556, 441, 341, 225 };
+static struct { float comb[8][1640], low[8], pass[4][579]; int at[12]; } hall[2];
+static float hall_out(int side, float in) { float out = 0; for (int k = 0; k < 8; k++) { float *q = &hall[side].comb[k][hall[side].at[k]], y = *q, *low = &hall[side].low[k]; *low = y * (1 - ROOM_DAMP) + *low * ROOM_DAMP; *q = in + *low * ROOM_FEEDBACK; if (++hall[side].at[k] == combs[k] + 23 * side) hall[side].at[k] = 0; out += y; }
+    for (int k = 0; k < 4; k++) { float *q = &hall[side].pass[k][hall[side].at[8+k]], y = *q; *q = out + y * 0.5f; if (++hall[side].at[8+k] == passes[k] + 23 * side) hall[side].at[8+k] = 0; out = y - out; } return out; }
+/* The loudness of a render in LUFS, as EBU R 128 and ITU-R BS.1770 measure it: the power behind two filters, over blocks of 400 ms that start each 100 ms, without
+   the blocks under -70 LUFS and then those 10 LU under the mean of the rest. A render under 400 ms is one block. */
+typedef struct { double b[3], a[3], x[2][2], y[2][2]; } Biquad;
+static double filtered(Biquad *q, int side, double in) { double *x = q->x[side], *y = q->y[side], out = q->b[0] * in + q->b[1] * x[0] + q->b[2] * x[1] - q->a[1] * y[0] - q->a[2] * y[1]; x[1] = x[0]; x[0] = in; y[1] = y[0]; y[0] = out; return out; }
+static double loudness(const float *pcm, I n) { double k = tan(M_PI * 1681.974450955533 / RATE), q = 0.7071752369554196, vh = pow(10, 3.999843853973347 / 20), vb = pow(vh, 0.4996667741545416), a0 = 1 + k / q + k * k;
+    Biquad shelf = { { (vh + vb * k / q + k * k) / a0, 2 * (k * k - vh) / a0, (vh - vb * k / q + k * k) / a0 }, { 1, 2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0 }, {{0}}, {{0}} };
+    k = tan(M_PI * 38.13547087602444 / RATE); q = 0.5003270373238773; a0 = 1 + k / q + k * k; Biquad high = { { 1, -2, 1 }, { 1, 2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0 }, {{0}}, {{0}} };
+    I hop = RATE / 10, m = (n + hop - 1) / hop; double *part = calloc((size_t)m + 4, sizeof *part); if (!part) die("render-midi: out of memory to measure the loudness"); for (I i = 0; i < n * 2; i++) { double v = filtered(&high, i & 1, filtered(&shelf, i & 1, pcm[i])); part[i / 2 / hop] += v * v; }
+    I blocks = n / hop < 4 ? 1 : n / hop - 3; double span = n < 4 * hop ? (double)n : 4.0 * hop, floor_ = pow(10, (-70 + 0.691) / 10), mean = 0;
+    for (int pass = 0; pass < 2; pass++) { double sum = 0; I kept = 0; for (I i = 0; i < blocks; i++) { double z = (part[i] + part[i+1] + part[i+2] + part[i+3]) / span; if (z > floor_) { sum += z; kept++; } } if (!kept) { for (I i = 0; i < m; i++) sum += part[i]; mean = sum / (double)n; break; } mean = sum / (double)kept; floor_ = fmax(floor_, mean / 10); }
+    free(part); return -0.691 + 10 * log10(mean); }
+/* Each render is brought to this loudness, and a limiter keeps every sample PEAK_DB under the largest. It sees a peak LOOK frames ahead, turns down over that time and lets go
+   over RELEASE seconds. NOTE: -18 LUFS is ReplayGain's level, and leaves a piano's hits about where they are. Alternative: the loudest sample at one level, as before. A work with one sharp hit
+   was then quieter than an organ. Second alternative: a compressor. It evens out loud and soft inside a work, and has four numbers to tune. */
+#define LOUDNESS (-18)
 #define PEAK_DB (-1)
+#define LOOK 220
+#define RELEASE 0.2f
+static void limited(const float *pcm, I n, float gain, char *to) { static float held[LOOK+1]; static I low[LOOK+1]; I head = 0, tail = 0, seen = 0; float top = powf(10, PEAK_DB / 20.0f), g = 1, back = 1 - expf(-1 / (RELEASE * RATE)); double sum = LOOK + 1; for (int i = 0; i <= LOOK; i++) held[i] = 1;
+#define LOUD(i) (fmaxf(fabsf(pcm[2*(i)]), fabsf(pcm[2*(i)+1])) * gain)
+    /* low[head..tail) are the frames from here to LOOK ahead that no later one there is louder than, loudest first */
+    for (I i = -LOOK; i < n; i++) { for (; seen < n && seen <= i + LOOK; seen++) { while (tail > head && LOUD(low[(tail-1) % (LOOK+1)]) <= LOUD(seen)) tail--; low[tail++ % (LOOK+1)] = seen; } while (head < tail && low[head % (LOOK+1)] < i) head++;
+        float need = head < tail ? fminf(1, top / fmaxf(LOUD(low[head % (LOOK+1)]), 1e-9f)) : 1; g = fminf(need, g + (1 - g) * back); int k = (int)((i + LOOK) % (LOOK+1)); sum += g - held[k]; held[k] = g; if (i < 0) continue;
+        float by = gain * (float)(sum / (LOOK+1)) * 32767; for (int side = 0; side < 2; side++) { uint16_t v = (uint16_t)(int16_t)lrintf(fmaxf(-32767, fminf(32767, pcm[2*i+side] * by))); to[4*i+2*side] = (char)(v & 255); to[4*i+2*side+1] = (char)(v >> 8); } } }
 typedef struct { I tick, frame; int place, status, channel, a, b; } Cue;
 /* At one tick, a later track may hold the program change for an earlier track's note, so all else comes before the notes. The
    notes keep their order, since a track may end a note at the tick where it starts it */
@@ -967,7 +999,7 @@ static int has_key(tsf *f, int preset, int key) { struct tsf_preset *p = &f->pre
 static int is_held(tsf *f) { for (int i = 0; i < f->voiceNum; i++) if (f->voices[i].playingPreset != -1 && f->voices[i].ampenv.segment < TSF_SEGMENT_RELEASE) return 1; return 0; }
 static const char *clock_at(I frame) { static char s[32]; snprintf(s, 32, "%lld:%02lld", (long long)(frame / RATE / 60), (long long)(frame / RATE % 60)); return s; }
 static const char *render_midi(I division, I (*cues)[5], I n, I (*fonts)[2], I nfonts, char *to, size_t room, size_t *bytes) {
-    static char why[PATH_MAX + 512]; const char *no = NULL; tsf *own[16], *of[16] = {0}; int owned = 0, ready[16] = {0}, notes = 0; float *pcm = NULL; Cue *cs = NULL;
+    static char why[PATH_MAX + 512]; const char *no = NULL; tsf *own[16], *of[16] = {0}; int owned = 0, ready[16] = {0}, notes = 0, send[16]; for (int c = 0; c < 16; c++) send[c] = SEND; memset(hall, 0, sizeof hall); float *pcm = NULL; Cue *cs = NULL;
 #define REFUSE(...) do { snprintf(why, sizeof why, __VA_ARGS__); no = why; goto done; } while (0)
 #define FONT (int)fonts[c][1], (char *)fonts[c][0]
     /* the cues come from midi.slap or from the program itself, so a bad one is a bug there */
@@ -1001,12 +1033,13 @@ static const char *render_midi(I division, I (*cues)[5], I n, I (*fonts)[2], I n
             } else if (!f || m->status == 81) continue;
             else if (cue_note(m)) tsf_channel_note_off(f, c, m->a);
             else if (m->status == 192) { int p = preset_at(f, c, m->a), bank = tsf_channel_get_preset_bank(f, c); if (!(ready[c] = p >= 0)) REFUSE("channel %d asks for preset %d in bank %d at %s, which %.*s lacks", c, m->a, c == 9 ? 128 | bank : bank, when, FONT); tsf_channel_set_presetindex(f, c, p); }
-            else if (m->status == 176) tsf_channel_midi_control(f, c, m->a, m->b);
+            else if (m->status == 176) { tsf_channel_midi_control(f, c, m->a, m->b); if (m->a == 91) send[c] = m->b; }
             else tsf_channel_set_pitchwheel(f, c, m->a); }
-        float *block = pcm + at * 2, top = 0; int held = 0; memset(block, 0, 64 * 8); for (int i = 0; i < owned; i++) { tsf_render_float(own[i], block, 64, 1); held |= is_held(own[i]); }
+        float *block = pcm + at * 2, top = 0; int held = 0; memset(block, 0, 64 * 8); float wet[64] = {0}; for (int i = 0; i < owned; i++) { for (int k = 0; k < own[i]->voiceNum; k++) { struct tsf_voice *v = &own[i]->voices[k]; if (v->playingPreset == -1) continue; float dry[128] = {0}; int c = v->playingChannel; tsf_voice_render(own[i], v, dry, 64); for (int q = 0; q < 128; q++) { block[q] += dry[q]; wet[q/2] += dry[q] * (float)send[c] / 127; } } held |= is_held(own[i]); }
+        for (int i = 0; i < 128; i++) block[i] += hall_out(i & 1, wet[i/2] * ROOM_WET);
         for (int i = 0; i < 128; i++) top = fmaxf(top, fabsf(block[i])); if (j == n && top * 32767 < 1 && !held) break; peak = fmaxf(peak, top); } /* silent: no sample reaches one step of 16 bits */
     if (peak * 32767 < 1) REFUSE("renders only silence: no sample reaches one step of 16 bits. A note's velocity may fall outside every region of its preset, or its channel's volume may be 0");
-    float gain = powf(10, PEAK_DB / 20.0f) / peak * 32767; for (I i = 0; i < at * 2; i++) { uint16_t v = (uint16_t)(int16_t)lrintf(pcm[i] * gain); to[2*i] = (char)(v & 255); to[2*i+1] = (char)(v >> 8); }
+    limited(pcm, at, powf(10, (float)(LOUDNESS - loudness(pcm, at)) / 20), to);
     *bytes = (size_t)at * 4;
 done: for (int i = 0; i < owned; i++) tsf_close(own[i]); free(pcm); free(cs); return no; }
 /* The names in a directory, as a list of texts whose bytes lie before it, in the order that the system gives them. */

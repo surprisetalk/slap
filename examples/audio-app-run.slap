@@ -1,5 +1,6 @@
 -- the self-test of audio-app.slap
 "./audio-app-words.slap" import
+"./lib/strings.slap" import
 "./lib/flac.slap" import
 "./lib/mp3.slap" import
 

@@ -72,17 +72,19 @@ kept midi-encode midi-tracks kept ok expect
 (=all {'division 480 'events all list}) =play-of  (play-of on-pz (fail) else) =played
 -- half a second of middle C, then its release until a block is silent, in whole blocks of 64 frames
 45 0 192 0 0 cue-of =program  60 100 144 0 0 cue-of =on  60 64 128 0 480 cue-of =off
-[program on off] played =note note len 94208 expect
+[program on off] played =note note len 592640 expect
 [0 0 224 0 0 cue-of program on off] played note neq assert  [8192 0 224 0 0 cue-of program on off] played note expect       -- a bend, and none
 -- the sound that dies away after the last event needs room too: this one is 5 s before the end of the room
 [16777215 0 81 0 0 cue-of 60 100 144 0 86900 cue-of] play-of on-pz refusal "lasts past 50:" starts-with assert
--- each render peaks 1 dB below full scale, soft or loud: 8 keys at full velocity sum past it
+-- without the hall a note ends sooner
+[91 0 176 0 0 cue-of program on off] played len 94208 expect
+-- no sample passes 1 dB below full scale: 8 keys at full velocity sum past it
 'loudest [str] [int] effect
 (=pcm 0 0 pcm len 2 div range (=i pcm i 2 mul get (fail) else btoi pcm i 2 mul inc get (fail) else btoi 8 shl bor dup 32767 gt (65536 sub) when abs max) each) =loudest
 note loudest 29204 expect
 pile (program push [48 52 55 60 64 67 72 76] (=key key 127 144 0 0 cue-of push key 64 128 0 480 cue-of push) each) build =chord {'division 480 'events chord} on-pz (fail) else loudest 29204 expect
 -- a note off lies before its note on in the list, and a tempo of 1000000 makes the note 1 s. A program change that comes after the note at its tick still leads
-[1000000 0 81 0 0 cue-of program off on] played len 176384 expect  [on off program] played note expect
+[1000000 0 81 0 0 cue-of program off on] played len 592640 expect  [on off program] played note expect
 -- a note that ends at the tick where it starts, and one released later: the first must end too
 [program 62 100 144 0 0 cue-of 62 64 128 0 0 cue-of on off] played len 0 gt assert
 [7 0 176 0 0 cue-of program on off] play-of on-pz refusal "renders only silence: no sample reaches one step of 16 bits. A note's velocity may fall outside every region of its preset, or its channel's volume may be 0" expect
@@ -101,4 +103,42 @@ pile (program push [48 52 55 60 64 67 72 76] (=key key 127 144 0 0 cue-of push k
 pile (5000 (drop 97 itob push) for) build =far-name far-name font-refusal far-name ": File name too long" cat expect
 -- a long file
 pile (200000 (drop [0 144 60 100] (itob push) each) for) build =long pile ([0 0 0 1 0 96] header append "MTrk" long END cat chunk append) build midi-decode (fail) else .events len 200000 expect
+-- ===== parts =====
+(=tick =status =meta =data {'tick tick 'status status 'type meta 'data data}) =ev
+(=k =song song .tracks k get (fail) else) =track-of
+{'format 0 'division 96 'tracks [["Duo" 3 255 0 ev  [7 161 32] list bytes 81 255 0 ev  [40] list bytes 0 192 0 ev  [32] list bytes 0 193 5 ev  "<d" 0 144 10 ev  "0d" 0 145 10 ev  [7 9] list bytes 0 176 20 ev  "" 47 255 40 ev] list] list} =duo
+duo midi-split =split-duo split-duo .format 1 expect  split-duo .tracks len 3 expect  split-duo midi-split split-duo expect
+split-duo 0 track-of ["Duo" 3 255 0 ev  [7 161 32] list bytes 81 255 0 ev  "" 47 255 40 ev] list expect
+split-duo 1 track-of [[40] list bytes 0 192 0 ev  "<d" 0 144 10 ev  [7 9] list bytes 0 176 20 ev] list expect
+-- what each program plays does not change, though the events lie in another order
+(midi-encode midi-decode (fail) else .events (=b =a a .channel b .channel lt a .channel b .channel eq a .tick b .tick lt and or) sort) =by-channel
+duo by-channel split-duo by-channel expect
+{'font "" 'bank 0 'program 0 'gain 127 'pan 64 'reverb 40} =plain-part  split-duo 1 track-of midi-part-of plain-part 40 'program set expect  split-duo 0 track-of midi-part-of plain-part expect
+-- what a part is given comes back, once, and the notes stay. A controller after the first note stays too
+{'font "Jeux14.sf2" 'bank 8 'program 19 'gain 90 'pan 20 'reverb 70} =organ
+split-duo 1 organ midi-set-part 1 organ midi-set-part =set-duo set-duo 1 track-of midi-part-of organ expect  set-duo 1 track-of len 8 expect
+set-duo 1 track-of 6 skip split-duo 1 track-of 1 skip expect  set-duo 2 track-of split-duo 2 track-of expect  set-duo midi-encode =written written midi-tracks (fail) else midi-encode written expect
+-- two tracks on one channel change together
+{'format 1 'division 96 'tracks [["<d" 0 144 0 ev] list ["0d" 0 145 0 ev] list ["Cd" 0 144 0 ev] list] list} 0 organ midi-set-part .tracks (midi-part-of) map [organ plain-part organ] list expect
+-- a bank from controllers 0 and 32 together, and a device name that is no font
+[["Synth 1" 9 255 0 ev  [0 1] list bytes 0 176 1 ev  [32 2] list bytes 0 176 1 ev  "<d" 0 144 9 ev] list midi-part-of] list [plain-part 130 'bank set] list expect
+-- three parts sit left, middle and right, and one alone in the middle
+(=channels {'format 1 'division 96 'tracks channels (=c [{'tick 0 'status 144 c bor 'type 0 'data "<d"}] list) map}) =trio
+[0 1 2] list trio midi-seat .tracks (midi-part-of .pan) map [32 64 96] list expect  [5] list trio midi-seat .tracks (midi-part-of .pan) map [64] list expect
+-- a seed is kept in the file, once, and 0 takes it out
+split-duo midi-seed 0 expect  split-duo 7 midi-set-seed 12 midi-set-seed =seeded seeded midi-seed 12 expect  seeded 0 midi-set-seed split-duo expect
+-- 480 ticks last half a second, so 20 ms are 19 ticks. A key struck again never starts before its last note ends, and no note gets shorter or longer
+{'format 1 'division 480 'tracks [pile (200 (=i "<d" 0 144 i 48 mul ev push  [60 0] list bytes 0 144 i inc 48 mul ev push) for "" 47 255 9600 ev push) build] list} =score
+(=seed score seed midi-human .tracks 0 get (fail) else) =played-by
+-- on and off take turns: each starts up to 19 ticks late, lasts 48, and follows the one before
+1 played-by 400 take =ups
+0 200 range (=i ups i 2 mul get (fail) else =up-on ups i 2 mul inc get (fail) else =up-off up-on .tick i 48 mul sub =late
+ late 0 ge late 19 le and assert  up-off .tick up-on .tick sub 48 expect  up-off .data [60 0] list bytes expect  up-on .data 1 get (fail) else btoi 100 sub abs 6 le assert) each
+1 played-by 1 played-by expect  1 played-by 2 played-by neq assert  score 1 midi-human midi-encode midi-tracks {'ok (drop true) 'no (drop false)} case assert
+-- ===== the font of each channel =====
+(=to pile (16 (=c c 0 eq (to) ("fonts/pz.sf2") if push) for) build ok) =first-font
+set-duo "fonts/pz.sf2" midi-fonts "fonts/Jeux14.sf2" first-font expect  split-duo "pz.sf2" midi-fonts pile (16 (drop "pz.sf2" push) for) build ok expect
+[["Two" 3 255 0 ev  "<d" 0 144 10 ev] list] list =more
+set-duo (more cat) 'tracks edit "fonts/pz.sf2" midi-fonts "midi: track 1 plays on Jeux14.sf2 and track 3 \"Two\" on pz.sf2, but both use channel 0, which has one font" no expect
+split-duo 1 organ "../x.sf2" 'font set midi-set-part "pz.sf2" midi-fonts "midi: a part's font is a file name beside the default font, not a path: ../x.sf2" no expect
 "midi-selftest-ok" print

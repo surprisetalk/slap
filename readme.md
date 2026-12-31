@@ -563,7 +563,7 @@ The first lines of each file say what it does and how to run it. A file that end
 | `json.slap` `cbor.slap` `xml.slap` | readers, decoders in Elm's way, and writers |
 | `rss.slap` | RSS and Atom feeds |
 | `flac.slap` `mp3.slap` `wav.slap` | decoders to 16-bit stereo, a chunk at a time |
-| `midi.slap` | reads and writes MIDI files, and makes the notes that `render-midi` plays |
+| `midi.slap` | reads and writes MIDI files, gives each part a font and a sound, and makes the notes that `render-midi` plays |
 | `formats.slap` | small tile, font, image and compression formats: icn, chr, nmt, gly, ufx, tga and ulz |
 | `png.slap` | reads PNG images of 8-bit RGB or RGBA, and zlib streams |
 | `ui.slap` | measures, wraps and draws text in the fonts of `fonts/` |
@@ -589,7 +589,7 @@ END
 | `cal-app.slap` | a calendar with events |
 | `book-app.slap` | a reader for a text file, which remembers your place |
 | `audio-app.slap` | a player for a directory of mp3, flac and wav |
-| `midi-app.slap` | plays a MIDI file through a SoundFont into a WAV |
+| `midi-app.slap` | gives each part of a MIDI file a SoundFont, a preset, gain, pan and reverb, and plays it into a WAV |
 
 ```bash
 ./slap-sdl state.cbor book.txt < examples/book-app.slap
