@@ -19,7 +19,7 @@
 (=bias =cut =x
  x cut shr bias 2 mul inc band =e x 1 cut shl dec band =m
  x cut shr bias inc 2 mul band 0 neq =below
- {(e bias 2 mul inc eq m 0 neq band) (0)
+ {(e bias 2 mul inc eq m 0 neq and) (0)
   (e bias ge) (below (-32768) (32767) if)
   (cut bias plus 15 sub e sub =by by cut gt (0) (m 1 cut shl bor by shr) if below (neg) () if)} if) =float-sample
 
@@ -29,18 +29,18 @@
  (int-str cat) =&
  end 12 lt ("wav: " end & " bytes; the RIFF header alone holds 12" cat #no) (
  0 id-at =riff 8 id-at =wave
- riff "RIFF" eq wave "WAVE" eq band not ("wav: not a WAV file: it starts " riff cat " ... " cat wave cat ", not RIFF ... WAVE" cat #no) (
+ riff "RIFF" eq wave "WAVE" eq and not ("wav: not a WAV file: it starts " riff cat " ... " cat wave cat ", not RIFF ... WAVE" cat #no) (
  -- The chunks: the next chunk, the last fmt chunk's data and length, and the data chunk's. The data is at -1 until the data
  -- chunk, which ends the walk, and at -2 for a bad fmt chunk, which ends it too. A chunk that claims too much ends it as well
  12 -1 0 -1 0
- (=dl =dp =fl =fp =p p fp fl dp dl dp -1 eq p 8 plus end le band)
+ (=dl =dp =fl =fp =p p fp fl dp dl dp -1 eq p 8 plus end le and)
  (=dl =dp =fl =fp =p
   p id-at =id p 4 plus 4 number =n p 8 plus =q
   q n plus n 1 band plus =after                                      -- a chunk's data is padded to an even length
   {(id "data" eq) (p fp fl q n)
    (id "fmt " eq) (
      -- past 16 bytes, two hold the size of an extension that must fit after them
-     {(n 16 lt q n plus end gt bor) (1) (n 16 eq) (0) (n 18 lt) (1) (q 16 plus 2 number n 18 sub gt)} if
+     {(n 16 lt q n plus end gt or) (true) (n 16 eq) (false) (n 18 lt) (true) (q 16 plus 2 number n 18 sub gt)} if
        (p fp fl -2 p) (after q n dp dl) if)
    (after fp fl dp dl)} if) while
  =data-size =data =fmt-size =fmt drop
@@ -54,17 +54,17 @@
   (fmt 0 lt) ("wav: no fmt chunk before the data chunk" #no)
   (fmt 2 number =kind fmt 2 plus 2 number =channels fmt 4 plus 4 number =rate fmt 14 plus 2 number =bits
    fmt-size 18 lt (0) (fmt 16 plus 2 number) if =extension
-   kind 65534 eq fmt-size 40 lt extension 22 neq bor band
+   kind 65534 eq fmt-size 40 lt extension 22 neq or and
      ("wav: a WAVE_FORMAT_EXTENSIBLE fmt chunk holds 40 bytes, 22 of them its extension, but this one holds " fmt-size &
        fmt-size 18 lt () (", " cat extension & " of them its extension" cat) if #no) (
    -- an extensible format names its own in the first two bytes of its GUID
    kind 65534 eq (fmt 24 plus 2 number) (kind) if =format
    bits 8 div =width channels width mul =step
-   {(rate 0 eq rate 384000 gt bor) ("wav: " rate & " Hz; a WAV holds 1 to 384000" cat #no)
+   {(rate 0 eq rate 384000 gt or) ("wav: " rate & " Hz; a WAV holds 1 to 384000" cat #no)
     (fmt 12 plus 2 number 0 eq) ("wav: block align 0; a frame holds at least one byte" #no)
-    (channels 1 neq channels 2 neq band) ("wav: " channels & " channels; wav-decode reads mono or stereo" cat #no)
-    (format 1 neq format 3 neq band) ("wav: format " format & " is not PCM (1) or float (3)" cat #no)
-    (format 1 eq (bits 8 neq bits 16 neq band bits 24 neq band bits 32 neq band) (bits 32 neq bits 64 neq band) if)
+    (channels 1 neq channels 2 neq and) ("wav: " channels & " channels; wav-decode reads mono or stereo" cat #no)
+    (format 1 neq format 3 neq and) ("wav: format " format & " is not PCM (1) or float (3)" cat #no)
+    (format 1 eq (bits 8 neq bits 16 neq and bits 24 neq and bits 32 neq and) (bits 32 neq bits 64 neq and) if)
       ("wav: " bits & "-bit " cat format 1 eq ("PCM; wav-decode reads 8, 16, 24 or 32 bits") ("float; wav-decode reads 32 or 64 bits") if cat #no)
     (data-size end data sub min step div =frames
      {(frames 0 eq) ("wav: holds no audio" #no)

@@ -16,7 +16,7 @@ FILE {'ok (=name name read {'ok () 'no ("scratch: cannot read " swap cat fail)} 
 ((len 0 swap copy-out swap) 'before edit swap =left (len 0 swap copy-out swap) 'after edit swap =right left right reverse cat) =whole
 (whole =str FILE {'ok (str write {'ok (drop) 'no ("scratch: cannot save " swap cat print)} case) 'no (drop)} case) =save
 -- [int int byte int] [int int]: where the next character goes in a window of this width
-(=w =c =y =x x BODY c char-width plus inc =x1 c btoi 10 eq x1 w SIDE sub gt bor (SIDE y LINE plus) (x1 y) if) =after-char
+(=w =c =y =x x BODY c char-width plus inc =x1 c btoi 10 eq x1 w SIDE sub gt or (SIDE y LINE plus) (x1 y) if) =after-char
 
 -- [state point] [state]: the cursor goes to the start of the nearest character, or to the end
 (=p 'w of =w whole =str
@@ -34,7 +34,7 @@ FILE {'ok (=name name read {'ok () 'no ("scratch: cannot read " swap cat fail)} 
  -- the edge of a torn page, and a rule under each line
  0 (dup w lt) (=x x BAR 4 2 x 8 mod 0 eq (2) (3) if fill-rect x 4 plus) while drop 0 BAR 2 plus w 1 1 fill-rect
  TOP LINE plus 2 sub (dup h lt) (=y 0 y w 1 2 fill-rect y LINE plus) while drop
- (=i =y =x i get must =c c btoi 10 neq y h lt band (BODY c x y 1 0 draw-char) () if x y c w after-char) =show
+ (=i =y =x i get must =c c btoi 10 neq y h lt and (BODY c x y 1 0 draw-char) () if x y c w after-char) =show
  (len =n SIDE TOP 0 (dup n lt) (dup =k show k inc) while drop =y =x x swap y swap) 'before edit swap =y swap =x
  t 30 div 2 mod 1 eq (x y 1 16 0 fill-rect) () if
  (len =n x y n dec (dup 0 ge) (dup =k show k dec) while drop drop drop) 'after edit) =draw
@@ -49,7 +49,7 @@ FILE {'ok (=name name read {'ok () 'no ("scratch: cannot read " swap cat fail)} 
   (key 1073741904 eq) ((pop swap) 'before edit swap {'ok (=c (c push) 'after edit) 'no (drop)} case)
   (key 1073741903 eq) ((pop swap) 'after edit swap {'ok (=c (c push) 'before edit) 'no (drop)} case) ()} if)
  -- typed text has shift and the layout applied, which key codes lack
- 'text (=typed (typed (=c c btoi 32 ge c btoi 126 le band (c push) () if) each) 'before edit save)
+ 'text (=typed (typed (=c c btoi 32 ge c btoi 126 le and (c push) () if) each) 'before edit save)
  'tick (draw) '_ ()} case) =react
 
 {'w 0 'h 0 'before stack START (push) each 'after stack} ((react) events) build drop

@@ -10,8 +10,8 @@ args 1 get nip {'ok () 'no (drop "examples/wiki-pages")} case =DIR
 
 -- ===== names and text =====
 -- 1 to 64 letters, digits, dashes and underscores, so a name leads to no other directory
-(=name name len nip 1 64 clamp name len nip eq name (=c c letter-or-digit? c 45 eq bor c 95 eq bor not) count-bytes 0 eq band) =valid-name
-(=name name valid-name name "index" neq band) =page-name                                   -- /index is the list of the pages
+(=name name len nip 1 64 clamp name len nip eq name (=c c letter-or-digit? c 45 eq or c 95 eq or not) count-bytes 0 eq and) =valid-name
+(=name name valid-name name "index" neq and) =page-name                                   -- /index is the list of the pages
 (=name DIR "/" cat name cat ".txt" cat) =page-path
 ((btoi =c c 43 eq (32) (c) if itob) map url-decode) =form-decode                           -- [str] [str]: a + is a space
 -- [str] [str]: a page's text as HTML. A line end is a <br>, and a valid [PageName] a link
@@ -33,7 +33,7 @@ args 1 get nip {'ok () 'no (drop "examples/wiki-pages")} case =DIR
 (=what =path =why why log 500 "<p>" what cat why path len nip drop-n escape cat ".</p>" cat "Server Error" layout) =broken
 -- [str str] [bool]: whether a page failed to read because there is no such page. With the directory of the pages gone, no page is
 -- missing: the server is broken, and an offer to make the page would fail on save
-(=name =why why name page-path is-missing (DIR ls {'ok (drop 1) 'no (drop 0)} case) (0) if) =no-page
+(=name =why why name page-path is-missing (DIR ls {'ok (drop true) 'no (drop false)} case) (false) if) =no-page
 
 -- [str] [{'ok str 'no str}]
 (page-path =path path read (=text text len nip FILE-MAX gt (path ": File too large" cat #no) (text ok) if) then) =read-page
@@ -52,7 +52,7 @@ args 1 get nip {'ok () 'no (drop "examples/wiki-pages")} case =DIR
       name page-name ("<li><a href='/" name cat "'>" cat name cat "</a></li>" cat (push) each) () if) each "</ul>" (push) each) build "index" layout)
   'no (=why why DIR "Cannot list the pages" broken)} case) =index-page
 -- [str str] [reply]: a page's name and a form
-(=form =name form "content=" starts-with not form "&" has bor (400 "<p>Expected one form field, named 'content'.</p>" "Bad Request" layout) (
+(=form =name form "content=" starts-with not form "&" has or (400 "<p>Expected one form field, named 'content'.</p>" "Bad Request" layout) (
  form 8 drop-n form-decode (btoi 13 neq) filter =text
  text len nip PAGE-MAX gt (413 "<p>Too large: pages are capped at 2000 bytes in this demo.</p>" "Too Large" layout) (
  name page-path text write {
@@ -61,7 +61,7 @@ args 1 get nip {'ok () 'no (drop "examples/wiki-pages")} case =DIR
 
 -- ===== requests =====
 'request [{'method str 'path str 'body str}] type
--- [header list] [int]: whether another site's page sent the form. A browser names the page's site in Origin, which must be the Host asked for
+-- [header list] [bool]: whether another site's page sent the form. A browser names the page's site in Origin, which must be the Host asked for
 -- NOTE: Any Host is taken at its word. Alternative: only localhost and 127.0.0.1. It also stops a name that another site points at this
 -- machine, and it refuses a tunnel or a proxy with a name of its own.
 (=all "http://" all "host" values-of 0 get nip {'ok () 'no (drop "")} case cat =here all "origin" values-of (here neq) filter len nip 0 gt) =foreign
@@ -76,11 +76,11 @@ args 1 get nip {'ok () 'no (drop "examples/wiki-pages")} case =DIR
 (=r r .path =path path "/edit/" starts-with =edits path 6 drop-n =edited path 1 drop-n =name
  {(r .method "GET" eq) (
     {(path "/" eq) ("Home" view-page) (path "/index" eq) (index-page) (edits) (edited page-name (edited edit-page) (bad-name) if)
-     (path "/" starts-with name valid-name band) (name view-page) (bad-name)} if)
-  (r .method "POST" eq edits band) (edited page-name (edited r .body save-page) (bad-name) if)
+     (path "/" starts-with name valid-name and) (name view-page) (bad-name)} if)
+  (r .method "POST" eq edits and) (edited page-name (edited r .body save-page) (bad-name) if)
   (405 "<p>Method not allowed.</p>" "Not Allowed" layout)} if) =route
 'client [socket] [] effect
-("wiki" REQUEST-MAX (request-in {'part (drop 0) '_ (1)} case) recv-until =text (=r "wiki" r 0 respond) =send
+("wiki" REQUEST-MAX (request-in {'part (drop false) '_ (true)} case) recv-until =text (=r "wiki" r false respond) =send
  text request-in {
   'ok (=r r .method " " cat r .path cat print r route send)
   'no (=why 400 "<p>" why cat "</p>" cat "Bad Request" layout send)
@@ -93,12 +93,12 @@ args 1 get nip {'ok () 'no (drop "examples/wiki-pages")} case =DIR
 "a+b%21" form-decode "a b!" eq assert  "a%2Fb%2B" form-decode "a/b+" eq assert  "a%zz%" form-decode "a%zz%" eq assert
 "Home" valid-name assert  "a_b-9" valid-name assert  "" valid-name not assert  "a/b" valid-name not assert  "a.b" valid-name not assert  "a%2E" valid-name not assert
 (=lines =line "POST /edit/X?q HTTP/1.0\r\n" line cat "\r\n\r\n" cat lines cat request-in) =posted
-"Content-Length: 5" "hello, not this" posted {'ok (=r r {'method "POST" 'path "/edit/X" 'body "hello"} eq) '_ (0)} case assert
-"content-length:5 " "he" posted {'part (drop 1) '_ (0)} case assert
+"Content-Length: 5" "hello, not this" posted {'ok (=r r {'method "POST" 'path "/edit/X" 'body "hello"} eq) '_ (false)} case assert
+"content-length:5 " "he" posted {'part (drop true) '_ (false)} case assert
 -- a content-length in the target or in another header's name does not count
-"GET /content-length:9 HTTP/1.0\r\n\r\n" request-in {'ok (drop 1) '_ (0)} case assert  "X-Content-Length: 50" "" posted {'ok (.body "" eq) '_ (0)} case assert
-["Content-Length: 5abc" "Content-Length: 5 6" "Content-Length: -5" "Content-Length:" "Content-Length: 9223372036854775807"] list (=line line "3 cats" posted {'no ("bad Content-Length header" eq) '_ (0)} case assert) each
-"junk" request-in {'part (drop 1) '_ (0)} case assert  "junk\r\n\r\n" request-in {'no (drop 1) '_ (0)} case assert) =self-test
+"GET /content-length:9 HTTP/1.0\r\n\r\n" request-in {'ok (drop true) '_ (false)} case assert  "X-Content-Length: 50" "" posted {'ok (.body "" eq) '_ (false)} case assert
+["Content-Length: 5abc" "Content-Length: 5 6" "Content-Length: -5" "Content-Length:" "Content-Length: 9223372036854775807"] list (=line line "3 cats" posted {'no ("bad Content-Length header" eq) '_ (false)} case assert) each
+"junk" request-in {'part (drop true) '_ (false)} case assert  "junk\r\n\r\n" request-in {'no (drop true) '_ (false)} case assert) =self-test
 self-test
 
 DIR ls {'ok (drop) 'no (fail)} case               -- a missing directory of pages stops the start, not the first save

@@ -47,6 +47,6 @@ UXN_FILES = examples/lib/http.slap examples/lib/png.slap examples/lib/uxn.slap t
 # A program that is empty prints nothing and exits 0, so a ROM passes only with a line of output.
 uxn-ref-%: slap $(UXN_FILES)
 	@mkdir -p tests/.uxn-refs; set -- $(subst -, ,$*); \
-	out=$$(sed "s/^320 'SCR-W let  240 'SCR-H let/$$2 'SCR-W let  $$3 'SCR-H let/" examples/lib/uxn.slap | \
+	out=$$(sed "s/^320 =SCR-W  240 =SCR-H/$$2 =SCR-W  $$3 =SCR-H/" examples/lib/uxn.slap | \
 	cat examples/lib/http.slap examples/lib/png.slap - tests/uxn-refs.slap | ./slap $$1 $$4 $$5); code=$$?; echo "$$out"; [ $$code = 0 ] && [ -n "$$out" ]
 .PHONY: slap-wasm clean test test-slow status test-uxn-refs

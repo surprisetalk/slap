@@ -7,7 +7,7 @@
  (len swap) 'slots edit swap 1 sub =mask
  key hash mask band
  (=i (i get must swap) 'slots edit swap =e
-  e 0 eq (0) ((e 1 sub get must swap) 'keys edit swap key eq not) if
+  e 0 eq (false) ((e 1 sub get must swap) 'keys edit swap key eq not) if
   i swap)
  (1 plus mask band) while) =slot-of
 

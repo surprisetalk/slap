@@ -14,14 +14,14 @@
 (=url =name .items (=item
  item .id {'ok () 'no (drop item .link {'ok () 'no (drop "feed: " url cat ": an item has no id and no link, so it cannot be marked read" cat fail)} case)} case =id
  {'feed name 'title item .title {'ok (plain) 'no (drop "(no title)")} case 'id id 'summary item .summary {'ok (plain SUMMARY-MAX take-n) 'no (drop "")} case}) map) =entries
-(=id 0 swap (id eq bor) each) =has-id                                                      -- [str list str] [bool]
+(=id false swap (id eq or) each) =has-id                                                      -- [str list str] [bool]
 
 -- ===== the state file =====
 -- {"read": [id, ...]}
 (=ids [{'key "read" 'value ids (je-str) map je-list}] list je-obj) =ids-out                -- [str list] [cbor]
 ("read" jd-str jd-list jd-field) =ids-in
 
-args len nip 3 lt args len nip 2 mod 0 eq bor ("feed: usage: STATE.cbor HOST PATH [HOST PATH ...]" fail) () if
+args len nip 3 lt args len nip 2 mod 0 eq or ("feed: usage: STATE.cbor HOST PATH [HOST PATH ...]" fail) () if
 args 0 nth =STATE
 "feed" STATE [] list ids-in load-state =READ
 -- the file is written now too, so a path that can't be written stops the app before the fetch
@@ -31,14 +31,14 @@ pile (0 args len nip dec 2 div range (=i args i 2 mul inc nth =host args i 2 mul
  page .status 200 neq ("feed: " url cat ": status " cat page .status int-str cat fail) () if
  -- a body that nothing vouched for counts only when it parses, since one that was cut lost its last end tag
  page .body rss-parse {'ok () 'no (=why "feed: " url cat ": " cat
-  page .whole 0 eq ("the reply may be cut (no close_notify, no Content-Length), and it does not parse: ") ("") if cat why cat fail)} case =found
+  page .whole not ("the reply may be cut (no close_notify, no Content-Length), and it does not parse: ") ("") if cat why cat fail)} case =found
  found found .title plain url entries (push) each) each) build =ITEMS
 ITEMS len nip =COUNT
 
 -- ===== the list and an item =====
--- The state: 'at is the chosen row and 'top the first one on the screen. 'open is 1 while the item is shown, from its line 'scroll on.
--- 'marks holds a 1 for each item that was read
-((0 COUNT copy-out swap) 'marks edit swap) =marks-of                                           -- [state] [state int list]
+-- The state: 'at is the chosen row and 'top the first one on the screen. 'open is true while the item is shown, from its line 'scroll on.
+-- 'marks holds true for each item that was read
+((0 COUNT copy-out swap) 'marks edit swap) =marks-of                                           -- [state] [state bool list]
 (LINE div 1 max) =rows                                                                         -- [int] [int]: of a window so many pixels high
 ('at of =here 'h of rows =n (=top {(here top lt) (here) (here top n plus ge) (here n sub inc) (top)} if) 'top edit) =in-view   -- [state] [state]
 ('at of =here 'w of =w ITEMS here nth .summary w 16 sub wrap-text) =summary-of          -- [state] [state str list]
@@ -46,31 +46,31 @@ ITEMS len nip =COUNT
 (=by summary-of len nip =n (by plus n dec min 0 max) 'scroll edit) =scroll-by
 -- [state] [state]: the ids of the marked items join what the file holds now, so a second window on it keeps its marks too
 (marks-of =marks "feed" STATE [] list ids-in load-state =old
- pile (old (push) each 0 COUNT range (=i marks i nth 1 eq (ITEMS i nth .id =id view id has-id () (id push) if) () if) each) build =ids
+ pile (old (push) each 0 COUNT range (=i marks i nth (ITEMS i nth .id =id view id has-id () (id push) if) () if) each) build =ids
  "feed" STATE ids ids-out save-state) =save
 -- [state] [state]: every item with the same id is read too
-('at of =here ITEMS here nth .id =id (0 COUNT range (=i ITEMS i nth .id id eq (1 i set drop) () if) each) 'marks edit
- (drop 1) 'open edit (drop 0) 'scroll edit save) =open-item
+('at of =here ITEMS here nth .id =id (0 COUNT range (=i ITEMS i nth .id id eq (true i set drop) () if) each) 'marks edit
+ (drop true) 'open edit (drop 0) 'scroll edit save) =open-item
 
 -- [int str list colour int] [int]: rows of text from a y on, and the y below them
 (=wide =colour =lines lines (=line =y line 8 y colour 1 wide draw-text y LINE plus) each) =draw-lines
 ('w of =w 'h of =h 'at of =here 'top of =top marks-of =marks
  COUNT 0 eq ("no items" 8 4 3 1 w draw-text) (
   0 ITEMS top drop-n h rows take-n (=item =row row top plus =i row LINE mul =y
-   i here eq (0 y w LINE 3 fill-rect 0) (marks i nth 1 eq (1) (3) if) if =colour
+   i here eq (0 y w LINE 3 fill-rect 0) (marks i nth (1) (3) if) if =colour
    item .feed ": " cat item .title cat 8 y inc colour 1 w 8 sub draw-text row inc) each drop) if) =draw-list
 (summary-of =lines 'w of =w 'h of =h 'at of =here 'scroll of =scroll
  4 ITEMS here nth .title w 16 sub wrap-text 3 w 8 sub draw-lines LINE plus =y
  y lines scroll drop-n h y sub LINE quot 0 max take-n 2 w 8 sub draw-lines drop) =draw-item
 
-({'resize (=size (drop size .w) 'w edit (drop size .h) 'h edit (drop 1) 'changed edit in-view 'open of (0 scroll-by) () if)
- 'keydown (=key 'open of =open key 106 eq key 1073741905 eq bor =down key 107 eq key 1073741906 eq bor =up
+({'resize (=size (drop size .w) 'w edit (drop size .h) 'h edit (drop true) 'changed edit in-view 'open of (0 scroll-by) () if)
+ 'keydown (=key 'open of =open key 106 eq key 1073741905 eq or =down key 107 eq key 1073741906 eq or =up
   {(COUNT 0 eq) ()
-   (open key 27 eq band) ((drop 0) 'open edit)
+   (open key 27 eq and) ((drop false) 'open edit)
    (open) ({(down) (1 scroll-by) (up) (-1 scroll-by) ()} if)
-   (key 13 eq key 1073741912 eq bor) (open-item)
-   ({(down) ((inc COUNT dec min) 'at edit) (up) ((dec 0 max) 'at edit) ()} if in-view)} if (drop 1) 'changed edit)
+   (key 13 eq key 1073741912 eq or) (open-item)
+   ({(down) ((inc COUNT dec min) 'at edit) (up) ((dec 0 max) 'at edit) ()} if in-view)} if (drop true) 'changed edit)
  -- the canvas keeps what was drawn
- 'tick (drop 'changed of (0 clear 'open of (draw-item) (draw-list) if (drop 0) 'changed edit) () if) '_ ()} case) =react
+ 'tick (drop 'changed of (0 clear 'open of (draw-item) (draw-list) if (drop false) 'changed edit) () if) '_ ()} case) =react
 
-{'w 0 'h 0 'at 0 'top 0 'open 0 'scroll 0 'changed 1 'marks pile} (ITEMS (.id =id READ id has-id push) each) 'marks edit ((react) events) build drop
+{'w 0 'h 0 'at 0 'top 0 'open false 'scroll 0 'changed true 'marks pile} (ITEMS (.id =id READ id has-id push) each) 'marks edit ((react) events) build drop

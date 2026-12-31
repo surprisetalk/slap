@@ -6,5 +6,5 @@
 -- the endings of the pandigitals, one digit longer each time; the first 3 digits of each divide by the next divisor
 [""] list [1 1 17 13 11 7 5 3 2 1] (=divisor =endings pile (endings (=ending "0123456789" (=digit
   [digit] list =d d ending cat =longer
-  ending d has not (longer 3 take-n value divisor mod 0 eq) (0) if (longer push) () if) each) each) build) each
+  ending d has not (longer 3 take-n value divisor mod 0 eq) (false) if (longer push) () if) each) each) build) each
 0 swap (value plus) each print

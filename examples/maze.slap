@@ -14,8 +14,8 @@ COLS 2 mul inc =W ROWS 2 mul inc =H                 -- the map, with a wall betw
  0 1 (dup CELLS lt) (=seen =cell (4 random) dip swap =side
   -- the cell above, below, right or left
   cell COLS mod [0 0 1 -1] side nth plus =x cell COLS div [-1 1 0 0] side nth plus =y y COLS mul x plus =next
-  x 0 lt x COLS ge bor y 0 lt bor y ROWS ge bor (cell seen) ((next spot get must swap) 'map edit swap =new
-   new ((0 next spot put 0 cell next between put) 'map edit (cell next put) 'from edit) () if next seen new plus) if) while drop drop
+  x 0 lt x COLS ge or y 0 lt or y ROWS ge or (cell seen) ((next spot get must swap) 'map edit swap =new
+   new 1 eq ((0 next spot put 0 cell next between put) 'map edit (cell next put) 'from edit) () if next seen new plus) if) while drop drop
  CELLS dec (dup 0 neq) (=cell (cell get must swap) 'from edit swap =back
   (2 cell spot put 2 cell back between put) 'map edit back) while spot =start (2 start put) 'map edit) =dig
 

@@ -382,7 +382,7 @@ def queue_clears():
     code = '44100 pile (176400 (0 itob push) repeat) build play queued 100000 gt print 44100 "" play queued print'
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
     r = subprocess.run(["./slap-sdl"], input=code, capture_output=True, text=True, timeout=TIMEOUT, env=env)
-    return r.returncode == 0 and r.stdout == "1\n0\n", r.stdout + r.stderr[-2000:]
+    return r.returncode == 0 and r.stdout == "true\n0\n", r.stdout + r.stderr[-2000:]
 
 
 def steps(slow):
@@ -419,8 +419,8 @@ def steps(slow):
 def audio_in_time():
     probe = (
         "('ev let 'at of 'a let 'playing of 'p let 'done of 'd let ev {'tick ('f let"
-        ' f int-str " " cat a int-str cat " " cat p int-str cat " " cat queued int-str cat " " cat d int-str cat print'
-        " f 2 gt p 0 eq band (\"probe-done\" fail) () if f 2 eq (13 'keydown tag) (f 'tick tag) if) '_ (ev)} case) 'probe let\n"
+        ' f int-str " " cat a int-str cat " " cat p ("1") ("0") if cat " " cat queued int-str cat " " cat d ("1") ("0") if cat print'
+        " f 2 gt p not and (\"probe-done\" fail) () if f 2 eq (13 'keydown tag) (f 'tick tag) if) '_ (ev)} case) 'probe let\n"
     )
     src = harness.source("nodes json cbor state ui wav flac mp3 audio-app")
     for part, other in (("'session [player] [player] effect", probe + "'session [player] [player] effect"), ("event {'ok (file react", "event {'ok (probe file react")):

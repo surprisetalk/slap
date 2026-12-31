@@ -11,7 +11,7 @@
 (dup "" eq (drop none) (ok) if) =rss-filled                                                    -- [str] [{'ok str 'no {}}]
 (xd-maybe-child ((rss-filled) then) d-map) =rss-field                                          -- [str decoder] [decoder]
 -- [decoder decoder] [decoder]: the second, when the first finds nothing
-(=or =first (=v v first apply ({'ok (ok ok) 'no (drop v or apply)} case) then)) =rss-either
+(=second =first (=v v first apply ({'ok (ok ok) 'no (drop v second apply)} case) then)) =rss-either
 
 
 -- ===== reading =====
@@ -30,7 +30,7 @@
  e items-in apply (=items
  {'kind {} #rss 'title title 'link link rss-filled 'description description 'items items} ok) then) then) then) then)) =rss-channel-in
 -- an Atom element's link: the first one that has a href, and a rel of "alternate", "" or none. The others are other things
-("link" (=v v "rel" xml-attr {'ok (=r r "" eq r "alternate" eq bor) 'no (drop 1)} case (v "href" xml-attr {'ok (trimmed rss-filled) 'no (drop none)} case) (none) if ok) xd-children
+("link" (=v v "rel" xml-attr {'ok (=r r "" eq r "alternate" eq or) 'no (drop true)} case (v "href" xml-attr {'ok (trimmed rss-filled) 'no (drop none)} case) (none) if ok) xd-children
  (=links none links (=next {'ok (ok) 'no (drop next)} case) each) d-map) =atom-link-in
 ((=e
  e "title" xd-markup rss-field apply (=title
@@ -58,7 +58,7 @@
 -- [{'name str 'markup {'ok str 'no {}}} list] [{'ok xml list 'no str}]: an element for each field that is there. The markup is read
 -- back, so a field that is none is refused, not written
 'rss-kids [{'name str 'markup {'ok str 'no {}} either} list] [{'ok xml list 'no str} either] effect
-((=f f .markup {'ok (drop 1) 'no (drop 0)} case) filter (=f f .name =name f .markup {'ok () 'no (drop "")} case =markup
+((=f f .markup {'ok (drop true) 'no (drop false)} case) filter (=f f .name =name f .markup {'ok () 'no (drop "")} case =markup
  "<" name cat ">" cat markup cat "</" cat name cat ">" cat xml-parse {'ok (ok) 'no (=why "rss-render: <" name cat "> must hold XML markup, as rss-parse gives it; make a text into markup with xe-text xml-render. In <" cat
   name cat ">...</" cat name cat ">, where the markup starts at byte " cat name len nip 2 plus int-str cat ": " cat why cat #no)} case) rss-all) =rss-kids
 ((=item [{'name "title" 'markup item .title} {'name "link" 'markup item .link rss-escaped} {'name "description" 'markup item .summary}

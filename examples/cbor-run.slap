@@ -20,8 +20,8 @@
 "fb8000000000000000" -0.0 je-float writes  "f90000" 0.0 je-float reads  "f93c00" 1.0 je-float reads  "f93e00" 1.5 je-float reads  "f97bff" 65504.0 je-float reads
 "fa47c35000" 100000.0 je-float reads  "fa7f7fffff" 5183643170566569984 bits-float je-float reads  "f90001" 1.0 16777216.0 fdiv je-float reads
 "f90400" 0.00006103515625 je-float reads  "f9c400" -4.0 je-float reads  "fa00000001" 3936146074321813504 bits-float je-float reads  "f97c00" 1.0 0.0 fdiv je-float reads
-"f9fc00" -1.0 0.0 fdiv je-float reads  "fa7f800000" 1.0 0.0 fdiv je-float reads  "faff800000" -1.0 0.0 fdiv je-float reads  "f4" 0 je-bool row
-"f5" 1 je-bool row  "f6" je-null row  "4401020304" [1 2 3 4] bytes ce-bytes row  "60" "" je-str row  "6161" "a" je-str row
+"f9fc00" -1.0 0.0 fdiv je-float reads  "fa7f800000" 1.0 0.0 fdiv je-float reads  "faff800000" -1.0 0.0 fdiv je-float reads  "f4" false je-bool row
+"f5" true je-bool row  "f6" je-null row  "4401020304" [1 2 3 4] bytes ce-bytes row  "60" "" je-str row  "6161" "a" je-str row
 "6449455446" "IETF" je-str row  "62225c" "\"\\" je-str row  "62c3bc" "ü" je-str row  "63e6b0b4" "水" je-str row  "64f0908591" "𐅑" je-str row
 "83010203" [1 je-int 2 je-int 3 je-int] list je-list row  "80" pile () build je-list row  "a0" pile () build je-obj row
 "8301820203820405" [1 je-int [2 je-int 3 je-int] list je-list [4 je-int 5 je-int] list je-list] list je-list row
@@ -61,7 +61,7 @@
 200 "9a00010000" times 70000 "00" times cat "cbor: unexpected end of input; expected a value at byte 71000" refused
 
 "182a" hx jd-int cbor-run 42 ok eq assert  "6568656c6c6f" hx jd-str cbor-run "hello" ok eq assert  "4401020304" hx cd-bytes cbor-run must [1 2 3 4] bytes eq assert
-"f5" hx jd-bool cbor-run 1 ok eq assert  "f6" hx jd-null cbor-run {} ok eq assert  "a26161016162820203" hx "b" jd-int jd-list jd-field cbor-run must [2 3] list eq assert
+"f5" hx jd-bool cbor-run true ok eq assert  "f6" hx jd-null cbor-run {} ok eq assert  "a26161016162820203" hx "b" jd-int jd-list jd-field cbor-run must [2 3] list eq assert
 "a0" hx "a" jd-int jd-maybe cbor-run none ok eq assert  "a161616161" hx "a" jd-int jd-field cbor-run why "$.a: expected int, got string" eq assert
 "4161" hx jd-str cbor-run why "$: expected string, got bytes" eq assert  "6161" hx cd-bytes cbor-run why "$: expected bytes, got string" eq assert
 "8301f402" hx jd-int jd-list cbor-run why "$[1]: expected int, got bool" eq assert  "00" hx cd-bytes jd-int (int-str) d-map d-or cbor-run "0" ok eq assert

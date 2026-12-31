@@ -9,5 +9,5 @@
 -- [str list] []: each on a line of its own, in one write
 (=all pile (all ((push) each 10 itob push) each) build out) =say-all
 -- [str] [{'ok int 'no {}}]: a whole number of up to 18 digits, with a minus or without
-(=text text "-" starts-with =minus text minus drop-n =digits digits len nip =n
- 0 digits (btoi =c c 48 lt c 57 gt bor bor) each n 0 eq n 18 gt bor bor (none) (0 digits (btoi 48 sub swap 10 mul plus) each minus (neg) () if ok) if) =to-int
+(=text text "-" starts-with =minus text minus (1) (0) if drop-n =digits digits len nip =n
+ false digits (btoi =c c 48 lt c 57 gt or or) each n 0 eq n 18 gt or or (none) (0 digits (btoi 48 sub swap 10 mul plus) each minus (neg) () if ok) if) =to-int

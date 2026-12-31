@@ -371,7 +371,7 @@ with tempfile.TemporaryDirectory() as d:
             code = '"\\r\\n" \'CRLF let ' + f"""0 (dup 40 lt) ('i let
               "localhost" {tls_port} tls-connect must "ab\\n" tcp-send must drop 9 tcp-recv must "ba\\n" eq assert tcp-close
               "127.0.0.1" {port} tcp-connect must "GET /a.txt HTTP/1.0" CRLF CRLF cat cat tcp-send must drop 8 tcp-recv must "HTTP/1.0" eq assert tcp-close
-              "127.1" {tls_port} tls-connect {{'ok (tcp-close 0) 'no (drop 1)}} case assert
+              "127.1" {tls_port} tls-connect {{'ok (tcp-close false) 'no (drop true)}} case assert
               i 1 plus) while print"""
             r = subprocess.run(["sh", "-c", 'ulimit -n 16; exec "$0"', os.path.abspath(harness.BIN)], input=code.encode(), capture_output=True, timeout=20, cwd=d,
                                env=dict(os.environ, SSL_CERT_FILE=os.path.join(d, "ca.pem")))
@@ -416,7 +416,7 @@ with tempfile.TemporaryDirectory() as d:
                     c.close()
         threading.Thread(target=tls_server, daemon=True).start()
         paths = ["/len", "/nolen", "/clean", "/r1", "/c0", "/h", "/rel", "/big"]
-        hg = "".join(f"\"localhost\" {hport} \"{p}\" https-fetch {{'ok ('hr let hr 'body at hr 'whole at int-str cat) 'no ()}} case print\n" for p in paths)
+        hg = "".join(f"\"localhost\" {hport} \"{p}\" https-fetch {{'ok ('hr let hr 'body at hr 'whole at (\"1\") (\"0\") if cat) 'no ()}} case print\n" for p in paths)
         r = subprocess.run([harness.BIN], input=(harness.source("http") + hg).encode(),
                            capture_output=True, timeout=30, env=dict(os.environ, SSL_CERT_FILE=os.path.join(d, "ca.pem")))
         lines = r.stdout.decode(errors="replace").splitlines()

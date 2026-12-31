@@ -5,7 +5,7 @@
 --   cbor-run [str decoder] [{'ok value 'no str}]
 -- It refuses tags, lengths left open, simple values but false, true and null, a map key that is no text, a repeated key, an int
 -- past 64 bits with a sign, a text that is not UTF-8, and bytes after the value.
-'cbor-node [{'is {'null {} 'bool int 'int int 'float float 'str str 'arr {} 'obj {} 'key str 'bytes str} either 'size int}] type
+'cbor-node [{'is {'null {} 'bool bool 'int int 'float float 'str str 'arr {} 'obj {} 'key str 'bytes str} either 'size int}] type
 'cbor [cbor-node list] type
 'cbor-reader [{'src str 'pos int 'nodes cbor-node pile 'keys node-key pile 'why str}] type
 (=i =text 'src of i rd-byte =c text " at byte " cat i int-str cat c 0 lt ("") (", found byte " c int-str cat) if cat rd-fail) =cbor-bad    -- [reader str int] [reader]
@@ -21,7 +21,7 @@
   (to src len nip gt) ("cbor: truncated head" i cbor-bad 8 0)
   ((drop to) 'pos edit b 5 shr low 24 lt (low) (0 src i inc to slice (btoi swap 8 shl bor) each) if)} if) =cbor-head
 -- [reader int int] [reader str]: so many bytes from here, for the head at an index
-(=i =n 'src of =src 'pos of =from n 0 lt n src len nip from sub gt bor ("cbor: length past the end of the input" i cbor-bad "")
+(=i =n 'src of =src 'pos of =from n 0 lt n src len nip from sub gt or ("cbor: length past the end of the input" i cbor-bad "")
  ((n plus) 'pos edit src from from n plus slice) if) =cbor-bytes-at
 (=i =n 'pos of =from n i cbor-bytes-at =text text utf8-check {'ok (drop) 'no (from plus =bad "cbor: text string is not UTF-8" bad cbor-bad)} case text) =cbor-text-at
 
@@ -32,13 +32,13 @@
   (major 2 eq) (arg i cbor-bytes-at #bytes rd-leaf) (major 3 eq) (arg i cbor-text-at #str rd-leaf)
   (major 6 eq) ("cbor: tags are not supported" i cbor-bad)
   (major 7 eq) (src i rd-byte 31 band =low
-    {(low 20 eq) (0 #bool rd-leaf) (low 21 eq) (1 #bool rd-leaf) (low 22 eq) ({} #null rd-leaf)
+    {(low 20 eq) (false #bool rd-leaf) (low 21 eq) (true #bool rd-leaf) (low 22 eq) ({} #null rd-leaf)
      (low 25 eq) (arg 5 10 15 cbor-float #float rd-leaf) (low 26 eq) (arg 8 23 127 cbor-float #float rd-leaf) (low 27 eq) (arg bits-float #float rd-leaf)
      ("cbor: only false, true and null are supported as simple values" i cbor-bad)} if)
   (d 255 gt) ("cbor: nested deeper than 256" i rd-stop)
-  (arg 0 lt arg src len nip from sub gt bor) ("cbor: length past the end of the input" i cbor-bad)
+  (arg 0 lt arg src len nip from sub gt or) ("cbor: length past the end of the input" i cbor-bad)
   (major 4 eq ({} #arr) ({} #obj) if rd-open =n
-   arg (=left 'why of "" eq left 0 gt band left swap) (=left
+   arg (=left 'why of "" eq left 0 gt and left swap) (=left
     major 4 eq (d inc cbor-value) ('pos of =at-key src at-key rd-byte =b
      {(b 0 lt) ("cbor: unexpected end of input; expected a value" at-key rd-stop) (b 5 shr 3 neq) ("cbor: map key is not a text string" at-key cbor-bad)
       (cbor-head =len-key drop len-key at-key cbor-text-at =key ({'in n 'pos at-key 'key key} push) 'keys edit

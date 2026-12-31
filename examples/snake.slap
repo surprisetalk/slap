@@ -17,7 +17,7 @@
 -- one step on
 (snake-of =snake 'w of =w 'h of =h 'dir of =dir (drop dir) 'moved edit snake len dec nth =head
  head w mod [0 1 0 -1] dir nth plus =x head w div [-1 0 1 0] dir nth plus =y y w mul x plus =next
- x 0 lt x w ge bor y 0 lt bor y h ge bor 0 snake (next eq bor) each bor (
+ x 0 lt x w ge or y 0 lt or y h ge or false snake (next eq or) each or (
   't of =t (drop t) 'died edit (drop 2) 'mode edit) (
   (next push) 'body edit 'food of next eq (feed) ((inc) 'tail edit) if) if) =step
 
@@ -25,18 +25,18 @@
  (=size =c =n S size sub 2 div =gap n w mod S mul gap plus n w div S mul gap plus size size c fill-rect) =cell   -- [cell colour size] []
  mode 2 eq (snake (t died sub 4 div 2 mod 1 eq (3) (1) if 20 cell) each) (
   snake (2 16 cell) each snake len dec nth 3 16 cell
-  mode 0 eq t 20 div 2 mod 0 eq band (food 3 20 cell) (food 1 16 cell) if) if
+  mode 0 eq t 20 div 2 mod 0 eq and (food 3 20 cell) (food 1 16 cell) if) if
  -- the score: a mark for each cell that it grew
- 0 (dup snake len nip 3 sub lt over S mul w S mul lt band) (dup S mul 0 S 2 3 fill-rect inc) while drop) =draw
+ 0 (dup snake len nip 3 sub lt over S mul w S mul lt and) (dup S mul 0 S 2 3 fill-rect inc) while drop) =draw
 
 [1073741906 1073741903 1073741905 1073741904] =ARROWS                                          -- up, right, down, left
 ({
  'resize (=size (drop size .w S div 1 max) 'w edit (drop size .h S div 1 max) 'h edit reset)
  -- an arrow back along the last step does nothing
  'keydown (=key 'moved of =moved 'mode of =mode 0 4 range (=d
-   ARROWS d nth key eq moved d sub abs 2 neq band mode 2 lt band ((drop d) 'dir edit (drop 1) 'mode edit) () if) each)
+   ARROWS d nth key eq moved d sub abs 2 neq and mode 2 lt and ((drop d) 'dir edit (drop 1) 'mode edit) () if) each)
  'tick (drop (inc) 't edit 't of =t 'mode of =mode 'died of =died
-  {(mode 1 eq t 6 mod 0 eq band) (step) (mode 2 eq t died sub 90 gt band) (reset) ()} if draw)
+  {(mode 1 eq t 6 mod 0 eq and) (step) (mode 2 eq t died sub 90 gt and) (reset) ()} if draw)
  '_ ()} case) =react
 
 millis {'w 32 'h 24 't 0 'mode 0 'died 0 'dir 1 'moved 1 'food 0 'body pile 'tail 0} ((react) events) build drop drop

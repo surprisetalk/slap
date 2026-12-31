@@ -147,7 +147,7 @@ static Nodes parse(int close) {
    identity it got when made. So len and get take them all, and a body cannot hand back some other pile.
    A T_REF's b is the identity of what it points into. A type that names itself has as its b the identity that
    the refs in it point into, and 0 when it has none. build marks the identity BUILT, which then is ID_DONE. */
-enum { T_VAR, T_INT, T_FLT, T_SYM, T_BYTE, T_SOCK, T_SEQ, T_REC, T_TAG, T_FN, T_REF, T_RIGID, R_EXT, R_NIL, S_EXT, S_NIL, ID_DONE, ID_PILE, ID_SIG, ID_FIX };
+enum { T_VAR, T_INT, T_BOOL, T_FLT, T_SYM, T_BYTE, T_SOCK, T_SEQ, T_REC, T_TAG, T_FN, T_REF, T_RIGID, R_EXT, R_NIL, S_EXT, S_NIL, ID_DONE, ID_PILE, ID_SIG, ID_FIX };
 enum { NOPILE = 1, NOFN = 2, NOLIST = 4, NOGROW = 8, NOSTACK = 16, NOSLOTS = 32, NOEACH = 64, STORES = 128 }; /* what a type may not become; all but the first two are for a container's b. STORES: a store goes through it */
 enum { VIEWED = 1, CHANGED = 2, STACK = 4, BUILT = 8, MIXED = 16, STORED = 32 }; /* what is known of an ID_PILE or ID_SIG, in sym */
 #define GEN 1000000
@@ -171,7 +171,7 @@ static int var(void) { serial++; return mk(T_VAR, serial, serial); }
 static int var_f(int f) { int v = var(); ty[v].flags = (uint8_t)f; return v; }
 /* Shortens the chain of links on its way, since each row of a list can add one. */
 static int find(int t) { for (int u; (u = ty[t].to) >= 0; t = u) if (ty[u].to >= 0) ty[t].to = u = ty[u].to; return t; }
-static int tint, tflt, tsym, tbyte, tsock, tlisten, snil, rnil, done, tunit;
+static int tint, tbool, tflt, tsym, tbyte, tsock, tlisten, snil, rnil, done, tunit;
 static int seq(int e, int id) { return mk(T_SEQ, e, id); }
 static int tstr(void) { return seq(tbyte, done); }
 static int rext(int s, int t, int r) { int x = mk(R_EXT, t, r); ty[x].sym = s; return x; }
@@ -192,7 +192,7 @@ static int own(int t) { return (ty[t].k == T_REC || ty[t].k == T_TAG) && ty[t].s
 static void showid(char *o, int id) { Ty x = ty[id]; int f = x.flags, st = x.sym & STACK; if (x.k == ID_FIX) { char z[32]; snprintf(z, 32, " %d slots", x.a); put(o, z); return; } if (x.k != T_VAR) { put(o, x.k == ID_DONE ? " list" : st ? " stack" : " pile"); return; } if (!f) { put(o, " container"); return; }
     const char *sep = " "; int can[4] = { !(f & NOLIST), !(f & (NOPILE|NOEACH|NOGROW)), !(f & (NOPILE|NOEACH|NOSTACK)), !(f & NOSLOTS) }; for (int i = 0; i < 4; i++) if (can[i]) { put(o, sep); put(o, (const char *[]){ "list", "pile", "stack", "slots" }[i]); sep = "-or-"; } }
 static void show(char *o, int t) { if (strlen(o) > 4000) { put(o, "..."); return; } t = find(t); Ty x = ty[t]; if (own(t)) { put(o, syms[x.sym]); return; }
-    switch (x.k) { case T_INT: put(o, "int"); break; case T_FLT: put(o, "float"); break; case T_SYM: put(o, "sym"); break; case T_BYTE: put(o, "byte"); break; case T_SOCK: put(o, x.a ? "listener" : "socket"); break;
+    switch (x.k) { case T_INT: put(o, "int"); break; case T_BOOL: put(o, "bool"); break; case T_FLT: put(o, "float"); break; case T_SYM: put(o, "sym"); break; case T_BYTE: put(o, "byte"); break; case T_SOCK: put(o, x.a ? "listener" : "socket"); break;
     case T_SEQ: { int id = ty[find(x.b)].k; int e = find(x.a); if (ty[e].k == T_BYTE && id == ID_DONE) { put(o, "str"); break; } show(o, e); showid(o, find(x.b)); break; }
     case T_REC: showrow(o, x.a); break; case T_TAG: showrow(o, x.a); put(o, " either"); break;
     case T_FN: if (elab) put(o, "a body"); else { showstack(o, x.a); put(o, " "); showstack(o, x.b); put(o, " fn"); } break;
@@ -267,6 +267,7 @@ static int unify(int a, int b) { step();
     if (x.k == R_EXT && (y.k == R_EXT || y.k == R_NIL)) { int tail = a; while (ty[tail].k == R_EXT) tail = find(ty[tail].b);
         int e = rowtake(b, x.sym, tail); if (e < 0) return lacks(x.sym); return (unify(x.a, ty[e].a) || in_field(x.sym, x.a, ty[e].a)) && unify(x.b, ty[e].b); }
     if (x.k == R_NIL && y.k == R_EXT) return lacks(y.sym);
+    if ((x.k == T_INT && y.k == T_BOOL) || (x.k == T_BOOL && y.k == T_INT)) return no("an int is not a bool: compare it, as in n 0 neq. and, or and not take bools, and band and bor take ints");
     if (x.k != y.k) { if (x.k >= ID_DONE && y.k >= ID_DONE) viol = (x.k == ID_DONE && y.k == ID_FIX) || (x.k == ID_FIX && y.k == ID_DONE) ? "slots are not a list. list makes one of them: [1 2] list" : x.k == ID_DONE || y.k == ID_DONE ? "one is still open and the other is a finished list" : x.k == ID_FIX || y.k == ID_FIX ? "slots lie inside the value; a pile and a stack do not" : "a body must hand back the same pile it was given"; return 0; }
     switch (x.k) { case T_SEQ: return unify(x.b, y.b) && unify(x.a, y.a);
     case S_EXT: case R_EXT: return unify(x.b, y.b) && unify(x.a, y.a);
@@ -295,7 +296,7 @@ static int learn(int a, int b) { a = find(a); b = find(b); Ty x = ty[a], y = ty[
    a list, but in the type of a body it takes, which ran before that, a pile: the second pass knows which it was. */
 static int *cfrom, *cto, ncopy, ccopy, infn;
 static int copy_(int t) { step(); t = find(t); Ty x = ty[t]; int inner = infn > 1; if (built(t) && !inner) return done; if (own(t)) return x.b ? own_at(t, copy_(x.b)) : t; if ((x.k == T_VAR || x.k == ID_PILE) && x.lvl != GEN) return t;
-    if (x.k == T_INT || x.k == T_FLT || x.k == T_SYM || x.k == T_BYTE || x.k == T_SOCK || x.k == R_NIL || x.k == S_NIL || x.k == ID_DONE || x.k == T_RIGID || x.k == ID_SIG || x.k == ID_FIX) return t;
+    if (x.k == T_INT || x.k == T_BOOL || x.k == T_FLT || x.k == T_SYM || x.k == T_BYTE || x.k == T_SOCK || x.k == R_NIL || x.k == S_NIL || x.k == ID_DONE || x.k == T_RIGID || x.k == ID_SIG || x.k == ID_FIX) return t;
     int key = 2*t + (inner && x.k != T_VAR && x.k != ID_PILE); for (int i = 0; i < ncopy; i++) if (cfrom[i] == key) return cto[i];
     int n; if (x.k == T_VAR) n = var_f(x.flags); else if (x.k == ID_PILE) { n = mk(ID_PILE, ++serial, 0); ty[n].sym = x.sym & STACK; }
     else { infn += x.k == T_FN; int a = copy_(x.a), b = x.k == T_REC || x.k == T_TAG ? 0 : copy_(x.b); infn -= x.k == T_FN; n = mk(x.k, a, b); ty[n].sym = x.sym; }
@@ -325,7 +326,7 @@ static int tparse(Nodes *l, int *i) { /* one type: an atom, then list, pile or e
     if (n->k == N_SYM) { for (int k = 0; k < nnm; k++) if (nm[k].name == n->sym) t = nm[k].t;
         if (t < 0) { if (rigid_) { t = mk(T_RIGID, 0, 0); ty[t].sym = n->sym; } else { t = var_f(NOPILE|NOFN); ty[t].lvl = GEN; } if (nnm == 64) err("more than 64 type names"); nm[nnm++] = (Named){ n->sym, t }; } }
     else if (n->k == N_REC) { t = mk(T_REC, trow(&n->x), 0); rec = 1; }
-    else if (n->k == N_WORD) { const char *w = syms[n->sym]; t = !strcmp(w, "int") ? tint : !strcmp(w, "float") ? tflt : !strcmp(w, "sym") ? tsym : !strcmp(w, "byte") ? tbyte : !strcmp(w, "str") ? tstr() : !strcmp(w, "socket") ? tsock : !strcmp(w, "listener") ? tlisten : tnamed(n->sym); if (t < 0) err("'%s' is not a type", w); }
+    else if (n->k == N_WORD) { const char *w = syms[n->sym]; t = !strcmp(w, "int") ? tint : !strcmp(w, "bool") ? tbool : !strcmp(w, "float") ? tflt : !strcmp(w, "sym") ? tsym : !strcmp(w, "byte") ? tbyte : !strcmp(w, "str") ? tstr() : !strcmp(w, "socket") ? tsock : !strcmp(w, "listener") ? tlisten : tnamed(n->sym); if (t < 0) err("'%s' is not a type", w); }
     else err("a type is int, float, sym, byte, str, 'a, {'name type}, or one of these with list, pile, stack, 4 slots, ref or either after it");
     int piled = *i < l->n && l->v[*i].k == N_WORD && !strcmp(syms[l->v[*i].sym], "pile"); if (own(t) && ty[t].b && !piled) t = own_at(t, region(t, -1));
     for (; *i < l->n && (l->v[*i].k == N_WORD || l->v[*i].k == N_SLOTS); ++*i) {
@@ -397,12 +398,12 @@ enum { LANES = 32 };
 static int lane(void) { int l = 0; while (used >> l & 1) l++; if (l == LANES) err("more than %d piles are open at once", LANES); return l; }
 static int opt(int t) { return mk(T_TAG, rext(sym("ok"), t, rext(sym("no"), tunit, rnil)), 0); }
 
-enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PUSH, P_POP, P_LEN, P_GET, P_SET, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_PRINT, P_WRITE, P_READ, P_LS, P_FLTSTR, P_STRFLT, P_UTF8, P_RENDER, P_ARGS, P_MILLIS, P_DATETIME, P_CALENDAR, P_EVENT, P_FILL, P_PLAY, P_QUEUED, P_CONNECT, P_TLS, P_LISTEN, P_ACCEPT, P_RECV, P_SEND, P_CLOSE, P_BIN };
+enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PUSH, P_POP, P_LEN, P_GET, P_SET, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_TRUE, P_FALSE, P_AND, P_OR, P_PRINT, P_WRITE, P_READ, P_LS, P_FLTSTR, P_STRFLT, P_UTF8, P_RENDER, P_ARGS, P_MILLIS, P_DATETIME, P_CALENDAR, P_EVENT, P_FILL, P_PLAY, P_QUEUED, P_CONNECT, P_TLS, P_LISTEN, P_ACCEPT, P_RECV, P_SEND, P_CLOSE, P_BIN };
 static const char *date_names[] = { "year", "month", "day", "hour", "minute", "second", "weekday", "yearday", "dst" };
 static const char *cue_names[] = { "a", "b", "channel", "status", "tick" }; /* in the order that a record lies in */
 static const char *event_names[] = { "tick", "keydown", "keyup", "text", "mousedown", "mouseup", "mousemove", "resize" };
 static int headless, windows; /* windows: this run may use event and fill-rect */
-static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pop", "len", "get", "set", "each", "slice", "view", "ref", "load", "store", "eq", "print", "write", "read", "ls", "float-str", "str-float", "utf8-check", "render-midi", "args", "millis", "datetime", "calendar", "event", "fill-rect", "play", "queued", "tcp-connect", "tls-connect", "tcp-listen", "tcp-accept", "tcp-recv", "tcp-send", "tcp-close",
+static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pop", "len", "get", "set", "each", "slice", "view", "ref", "load", "store", "eq", "true", "false", "and", "or", "print", "write", "read", "ls", "float-str", "str-float", "utf8-check", "render-midi", "args", "millis", "datetime", "calendar", "event", "fill-rect", "play", "queued", "tcp-connect", "tls-connect", "tcp-listen", "tcp-accept", "tcp-recv", "tcp-send", "tcp-close",
     "plus", "sub", "mul", "band", "bor", "bxor", "shl", "shr", "lt", "div", "mod", "fplus", "fsub", "fmul", "fdiv", "fatan2", "flt", "itof", "ftoi", "fsqrt", "fexp", "flog", "itob", "btoi", "float-bits", "bits-float", NULL };
 enum { B_PLUS, B_SUB, B_MUL, B_BAND, B_BOR, B_BXOR, B_SHL, B_SHR, B_LT, B_DIV, B_MOD, B_FPLUS, B_FSUB, B_FMUL, B_FDIV, B_FATAN2, B_FLT, U_ITOF, U_FTOI, U_FSQRT, U_FEXP, U_FLOG, U_ITOB, U_BTOI, U_FBITS, U_BITSF }; /* from U_BTOI on, only the type changes */
 static int *prim_of, cprim;
@@ -414,7 +415,7 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
     case P_SWAP: { int b = pop(w), a = pop(w); push(b); push(a); emit(IR_SWAP, s0); break; }
     case P_APPLY: { int f = pop(w); IRs x = {0}; run(f, elab ? out : &x, w); break; }
     case P_DIP: { int f = pop(w), a = pop(w); r = emit(IR_DIP, s0); r->a = a; run(f, &r->x, w); r->b = cur; push(a); r->s1 = cur; break; }
-    case P_IF: { int e = pop(w), t = pop(w); want(pop(w), tint, "if's test"); int c = cur, d0 = dead; U u0 = used; r = emit(IR_IF, s0); r->a = c; run(t, &r->x, w); int c1 = cur, d1 = dead; U u1 = used; cur = c; dead = d0; used = u0; run(e, &r->y, w); 
+    case P_IF: { int e = pop(w), t = pop(w); want(pop(w), tbool, "if's test"); int c = cur, d0 = dead; U u0 = used; r = emit(IR_IF, s0); r->a = c; run(t, &r->x, w); int c1 = cur, d1 = dead; U u1 = used; cur = c; dead = d0; used = u0; run(e, &r->y, w); 
         nshown = 0; viol = NULL; if (!unify(c1, cur)) { const char *v = viol; err("if: one branch leaves %s and the other %s%s%s", str_of(c1), str_of(cur), v ? ".\n   " : "", v ? v : ""); }
         dead = dead && d1; if (!dead) used = d1 ? used : u1; cur = find(cur); r->s1 = cur; break; }
     /* NOTE: The second pass walks a loop's body twice, each time with piles and names of its own, and plans it from
@@ -425,7 +426,7 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
     case P_WHILE: case P_EACH: { int each = p == P_EACH, f = pop(w), q = pop(w), c = cur, e = var_f(NOPILE|NOFN), l0 = low, d0 = dead, twice = elab && !first, after = c; U u0 = used;
         if (each) want(q, seq(e, var_f(NOEACH)), w); r = emit(each ? IR_EACH : IR_WHILE, s0); r->a = c; r->i = q; r->t = e;
         for (int k = !twice; k < 2; k++) { first += twice && !k; later += twice && k; r->x = r->y = (IRs){0}; cur = c; dead = d0; used = u0; low = count(c);
-            if (each) { push(e); r->b = cur; run(f, &r->x, w); } else { run(q, &r->x, "while's test"); want(pop(w), tint, "while's test"); r->b = after = cur; run(f, &r->y, "while's body"); }
+            if (each) { push(e); r->b = cur; run(f, &r->x, w); } else { run(q, &r->x, "while's test"); want(pop(w), tbool, "while's test"); r->b = after = cur; run(f, &r->y, "while's body"); }
             nshown = 0; viol = NULL; if (!unify(cur, c)) { const char *v = viol; err("%s: a turn starts with %s but ends with %s%s%s", w, str_of(c), str_of(cur), v ? ".\n   " : "", v ? v : ""); }
             first -= twice && !k; later -= twice && k; }
         r->nres = count(c) - low; if (!each) r->t = cur; if (low > l0) low = l0; dead = d0; cur = find(after); r->s1 = cur; break; }
@@ -446,7 +447,9 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
     /* NOTE: A ref's type holds the pile it points into, so storing through a ref into some other pile, or into a
        finished list, is refused before the program runs. Alternative: store takes the pile and compares addresses. */
     case P_STORE: { int q = pop(w), v = pop(w), e = var_f(NOPILE|NOFN), id = var_f(NOLIST|NOSTACK|NOSLOTS|STORES); want(q, mk(T_REF, e, id), w); want(v, e, "store's value"); r = emit(IR_STORE, s0); r->t = e; r->b = id; break; }
-    case P_EQ: { int b = pop(w), a = pop(w); comparing = 1; want(b, a, w); comparing = 0; only(a, NOPILE|NOFN, w); push(tint); r = emit(IR_EQ, s0); r->t = a; break; }
+    case P_EQ: { int b = pop(w), a = pop(w); comparing = 1; want(b, a, w); comparing = 0; only(a, NOPILE|NOFN, w); push(tbool); r = emit(IR_EQ, s0); r->t = a; break; }
+    case P_TRUE: case P_FALSE: push(tbool); r = emit(IR_CONST, s0); r->i = p == P_TRUE; break;
+    case P_AND: case P_OR: want(pop(w), tbool, w); want(pop(w), tbool, w); push(tbool); r = emit(IR_BIN, s0); r->a = p == P_AND ? B_BAND : B_BOR; break;
     case P_PRINT: { int a = pop(w); only(a, NOPILE|NOFN, w); r = emit(IR_PRINT, s0); r->t = a; break; }
     case P_WRITE: want(pop(w), tstr(), "write's text"); want(pop(w), tstr(), "write's path"); push(mk(T_TAG, rext(sym("ok"), tunit, rext(sym("no"), tstr(), rnil)), 0)); r = emit(IR_WRITE, s0); r->a = lane(); break;
     case P_RENDER: { int row = rnil; for (int i = 0; i < 5; i++) row = field_in(sym(cue_names[i]), tint, row); want(pop(w), seq(tstr(), done), w);
@@ -457,7 +460,7 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
     case P_UTF8: want(pop(w), tstr(), w); push(mk(T_TAG, rext(sym("ok"), tunit, rext(sym("no"), tint, rnil)), 0)); r = emit(IR_READ, s0); r->i = p; r->a = lane(); break;
     case P_ARGS: push(seq(tstr(), done)); r = emit(IR_ARGS, s0); r->a = lane(); break;
     case P_MILLIS: push(tint); emit(IR_MILLIS, s0); break;
-    case P_DATETIME: case P_CALENDAR: { if (p == P_CALENDAR) for (int i = 0; i < 3; i++) want(pop(w), tint, w); int row = rnil; for (int i = 0; i < 9; i++) row = field_in(sym(date_names[i]), tint, row); push(mk(T_REC, row, 0)); r = emit(IR_DATETIME, s0); r->t = row; r->i = p; break; }
+    case P_DATETIME: case P_CALENDAR: { if (p == P_CALENDAR) for (int i = 0; i < 3; i++) want(pop(w), tint, w); int row = rnil; for (int i = 0; i < 9; i++) row = field_in(sym(date_names[i]), i == 8 ? tbool : tint, row); push(mk(T_REC, row, 0)); r = emit(IR_DATETIME, s0); r->t = row; r->i = p; break; }
     case P_CONNECT: case P_TLS: case P_LISTEN: case P_ACCEPT: case P_RECV: case P_SEND: case P_CLOSE: {
 #ifdef __EMSCRIPTEN__
         err("'%s' is not in the wasm build: a browser has no TCP sockets", w);
@@ -473,7 +476,7 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
         for (int i = 0; i < 8; i++) row = rext(sym(event_names[i]), i < 3 ? tint : i == 3 ? tstr() : i < 7 ? xy : wh, row);
         push(opt(mk(T_TAG, row, 0))); r = emit(IR_EVENT, s0); r->a = lane(); break; }
     default: { int b = p - P_BIN; if (b >= U_ITOF) { want(pop(w), b == U_ITOF || b == U_ITOB || b == U_BITSF ? tint : b == U_BTOI ? tbyte : tflt, w); push(b == U_FTOI || b == U_BTOI || b == U_FBITS ? tint : b == U_ITOB ? tbyte : tflt); r = emit(IR_UN, s0); r->a = b; break; }
-        int t = b >= B_FPLUS ? tflt : tint; want(pop(w), t, w); want(pop(w), t, w); push(b == B_FLT ? tint : t); r = emit(IR_BIN, s0); r->a = b; } } }
+        int t = b >= B_FPLUS ? tflt : tint; want(pop(w), t, w); want(pop(w), t, w); push(b == B_LT || b == B_FLT ? tbool : t); r = emit(IR_BIN, s0); r->a = b; } } }
 
 static int walked; /* words, in this pass */
 static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; int s0 = cur; IR *r;
@@ -499,7 +502,7 @@ static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; i
         if (o && o->sig && !o->body) { if (!elab) { lvl++; tenv = *env; int sg = tsig(o->sig, 1); int c = cur; cur = ty[sg].a; char q[160]; walk(&n->x, *env); snprintf(q, 160, "'%s", syms[n->sym]); want(cur, ty[sg].b, q); own_piles(cur, s, 0, q); cur = c; lvl--; } o->body = &n->x; o->env = *env; break; }
         int f = -1; if (!elab) { lvl++; f = infer(&n->x, *env, 0); lvl--; gen(f); } b = bind_(env, n->sym); b->body = &n->x; b->env = b->next; b->scheme = f;
         if (show_ && !elab && !n->prelude) { nshown = 0; hide_rest = same_rest(ty[f].a, ty[f].b); const char *i = str_of(ty[f].a), *o = str_of(ty[f].b); hide_rest = 0; printf("'%s %s %s effect\n", syms[n->sym], i, o); } break; }
-    case N_TYPE: { static const char *own[] = { "int", "float", "sym", "byte", "str", "list", "pile", "stack", "slots", "ref", "either", "socket", "listener" }; for (int i = 0; i < 13; i++) if (!strcmp(own[i], syms[n->sym])) err("'%s is already a type", own[i]); Bind *b = bind_(env, n->sym); b->type = &n->x; b->self = &n->learned; /* one type for both passes */ if (!n->x.n) err("'%s stands for no type", syms[n->sym]); break; }
+    case N_TYPE: { static const char *own[] = { "int", "bool", "float", "sym", "byte", "str", "list", "pile", "stack", "slots", "ref", "either", "socket", "listener" }; for (int i = 0; i < 14; i++) if (!strcmp(own[i], syms[n->sym])) err("'%s is already a type", own[i]); Bind *b = bind_(env, n->sym); b->type = &n->x; b->self = &n->learned; /* one type for both passes */ if (!n->x.n) err("'%s stands for no type", syms[n->sym]); break; }
     case N_SIG: { tenv = *env; Bind *b = bind_(env, n->sym); b->sig = n; b->in = brackets; b->scheme = tsig(n, 0); break; }
     case N_AT: { int q = pop("at"), t = var_f(NOPILE), rest = var_f(NOPILE); want(q, mk(T_REC, rext(n->sym, t, rest), 0), "at"); push(t); r = emit(IR_AT, s0); r->a = n->sym; r->t = q; break; }
     case N_EDIT: { int f = pop("edit"), q = pop("edit"), t = var(), rest = var(); want(q, mk(T_REC, rext(n->sym, t, rest), 0), "edit"); r = emit(IR_EDIT, s0); r->i = n->sym; r->t = q; int below = count(cur), l0 = low; push(t); r->a = cur; low = below + 1; run(f, &r->x, "edit"); r->nres = low < below; if (low > l0) low = l0; r->b = cur; int g = pop("edit"); push(mk(T_REC, rext(n->sym, g, rest), 0)); r->s1 = cur; break; }
@@ -541,7 +544,7 @@ static int fields(int row, Field *f) { int n = 0; for (int r = find(row); ty[r].
 #define LOC (1 << 24) /* a place from here on is a name's, not the stack's */
 static int fits(int64_t z) { if (z > 1 << 20) err("a value here takes %lld words, and the most is 1048576. Slots lie inside the value: use a pile, or list", (long long)z); return (int)z; }
 static int size(int t) { t = find(t); if (ty[t].sz >= 0) return ty[t].sz; Ty x = ty[t]; int64_t z = 0;
-    switch (x.k) { case T_INT: case T_FLT: case T_SYM: case T_BYTE: case T_SOCK: case T_REF: z = 1; break; case T_SEQ: z = ty[find(x.b)].k == ID_FIX ? 1 + (int64_t)ty[find(x.b)].a * size(x.a) : 2; break;
+    switch (x.k) { case T_INT: case T_BOOL: case T_FLT: case T_SYM: case T_BYTE: case T_SOCK: case T_REF: z = 1; break; case T_SEQ: z = ty[find(x.b)].k == ID_FIX ? 1 + (int64_t)ty[find(x.b)].a * size(x.a) : 2; break;
     case T_REC: case T_TAG: { for (int r = find(x.a); ty[r].k == R_EXT; r = find(ty[r].b)) { int q = size(ty[r].a); if (x.k == T_REC) z = fits(z + q); else if (q > z) z = q; } if (x.k == T_TAG && !lone(t)) z++; break; }
     default: break; } return ty[t].sz = fits(z); }
 static int end(int s) { s = find(s); if (ty[s].k != S_EXT) return 0; if (ty[s].sz < 0) { int e = end(ty[s].a) + size(ty[s].b); if (e >= LOC) err("the stack here is deeper than %d words", LOC); ty[s].sz = e; } return ty[s].sz; }
@@ -672,7 +675,7 @@ static void ir(IR *r, IR *nx, int *skip) { user_at = r->at; int o = E(r->s0), e 
     case IR_SWAP: { int s = find(r->s0), b = size(ty[s].b), a = size(ty[find(ty[s].a)].b), q = o - a - b; if (!a || !b) break; if (a == 1 && b == 1) { op(O_SWAP1); sl(q); sl(q+1); } else { op(O_SWAPN); sl(q); raw(a); raw(b); } break; }
     case IR_BIN: binary(O_PLUS + r->a, e - 1); break;
     case IR_UN: { if (r->a >= U_BTOI) break; int a = from(e-1); op(O_ITOF + (r->a - U_ITOF)); sl(e-1); sl(a); break; }
-    case IR_EQ: { int t = find(r->t), n = size(t); if (ty[t].k == T_INT || ty[t].k == T_SYM || ty[t].k == T_BYTE) binary(O_EQ, e-1); else if (!n) movi(e-1, 1); else { op(fixed_(t) ? O_EQT : ty[t].k == T_SEQ && size(ty[t].a) == 1 && (ty[find(ty[t].a)].k == T_INT || ty[find(ty[t].a)].k == T_SYM) ? O_EQS : ty[t].k == T_SEQ && elems(ty[t].a) < 0 ? O_EQB : O_EQT); sl(e-1); sl(e-1); sl(e-1+n); raw(t); } break; }
+    case IR_EQ: { int t = find(r->t), n = size(t); if (ty[t].k == T_INT || ty[t].k == T_BOOL || ty[t].k == T_SYM || ty[t].k == T_BYTE) binary(O_EQ, e-1); else if (!n) movi(e-1, 1); else { op(fixed_(t) ? O_EQT : ty[t].k == T_SEQ && size(ty[t].a) == 1 && (ty[find(ty[t].a)].k == T_INT || ty[find(ty[t].a)].k == T_BOOL || ty[find(ty[t].a)].k == T_SYM) ? O_EQS : ty[t].k == T_SEQ && elems(ty[t].a) < 0 ? O_EQB : O_EQT); sl(e-1); sl(e-1); sl(e-1+n); raw(t); } break; }
     case IR_IF: { int c = E(r->a), p = jz(c); barrier(); write_(&r->x); if (!r->y.n) { here(p); break; } op(O_JMP); raw(0); int q = ncode-1; here(p); write_(&r->y); here(q); break; }
     case IR_WHILE: { U m = 0; if (holds_top(r->t, r->nres) < 0) m = spare(&r->x, &r->y); int k = mark(m); op(O_JMP); raw(0); int q = ncode-1; barrier(); int top = ncode; write_(&r->y); rewind_(m, k); here(q); barrier(); write_(&r->x); int p = jz(E(r->b));
         /* the test sits below the body, so a turn costs one jump */ op(O_JMP); raw(top); here(p); if (!exit_holds(r)) rewind_(m, k); barrier(); break; }
@@ -1206,12 +1209,12 @@ static I utf8_bad(const char *s, I n) { static locale_t loc; const char *names[]
     locale_t old = uselocale(loc); mbstate_t st; memset(&st, 0, sizeof st); I at = 0;
     while (at < n) { wchar_t c; size_t r = mbrtowc(&c, s + at, (size_t)(n - at), &st); if (r == (size_t)-1 || r == (size_t)-2 || (c >= 0xD800 && c <= 0xDFFF) || (unsigned long)c > 0x10FFFF) break; at += r ? (I)r : 1; }
     uselocale(old); return at < n ? at : -1; }
-static void prt(int t, const I *v, int in) { t = find(t); Ty x = ty[t]; switch (x.k) { case T_INT: case T_BYTE: printf("%lld", (long long)*v); break; case T_FLT: { double d; memcpy(&d, v, 8); fputs(float_text(d), stdout); break; } case T_SYM: printf("'%s", syms[*v]); break;
+static void prt(int t, const I *v, int in) { t = find(t); Ty x = ty[t]; switch (x.k) { case T_INT: case T_BYTE: printf("%lld", (long long)*v); break; case T_BOOL: fputs(*v ? "true" : "false", stdout); break; case T_FLT: { double d; memcpy(&d, v, 8); fputs(float_text(d), stdout); break; } case T_SYM: printf("'%s", syms[*v]); break;
     case T_SEQ: { const I *p = (const I *)v[0]; if (ty[find(x.b)].k == ID_FIX) { int z = size(x.a); putchar('['); for (I i = 0; i < v[0]; i++) { if (i) putchar(' '); prt(x.a, v + 1 + i*z, 1); } putchar(']'); break; } if (elems(x.a) < 0 && plain((const char *)p, v[1])) { TEST(reads(v[0], v[1]);) if (in) putchar('"'); fwrite(p, 1, (size_t)v[1], stdout); if (in) putchar('"'); break; } int z = size(x.a); TEST(reads(v[0], elems(x.a) < 0 ? v[1] : 8 * z * v[1]);) putchar('['); for (I i = 0; i < v[1]; i++) { if (i) putchar(' '); if (elems(x.a) < 0) printf("%d", ((const unsigned char *)p)[i]); else prt(x.a, p + i*z, 1); } putchar(']'); break; }
     case T_REF: fputs("ref", stdout); break;
     case T_REC: { Field f[256]; int n = fields(x.a, f); putchar('{'); for (int i = 0; i < n; i++) { printf("%s'%s ", i ? " " : "", syms[f[i].s]); prt(f[i].t, v + f[i].o, 1); } putchar('}'); break; }
     case T_TAG: { Field f[256]; int n = fields(x.a, f); if (lone(t)) { prt(f[0].t, v, 1); printf(" '%s", syms[f[0].s]); break; } for (int i = 0; i < n; i++) if (f[i].s == *v) { prt(f[i].t, v + 1, 1); printf(" '%s", syms[*v]); } break; } default: printf("{}"); } }
-static int eqv(int t, const I *a, const I *b) { t = find(t); Ty x = ty[t]; switch (x.k) { case T_INT: case T_SYM: case T_BYTE: case T_REF: return *a == *b; case T_FLT: { double p, q; memcpy(&p, a, 8); memcpy(&q, b, 8); return p == q; }
+static int eqv(int t, const I *a, const I *b) { t = find(t); Ty x = ty[t]; switch (x.k) { case T_INT: case T_BOOL: case T_SYM: case T_BYTE: case T_REF: return *a == *b; case T_FLT: { double p, q; memcpy(&p, a, 8); memcpy(&q, b, 8); return p == q; }
     case T_SEQ: { if (ty[find(x.b)].k == ID_FIX) { int z = size(x.a); if (a[0] != b[0]) return 0; for (I i = 0; i < a[0]; i++) if (!eqv(x.a, a + 1 + i*z, b + 1 + i*z)) return 0; return 1; } if (a[1] != b[1]) return 0; if (elems(x.a) < 0) return !memcmp((void *)a[0], (void *)b[0], (size_t)a[1]); int z = size(x.a); for (I i = 0; i < a[1]; i++) if (!eqv(x.a, (I *)a[0] + i*z, (I *)b[0] + i*z)) return 0; return 1; }
     case T_REC: { Field f[256]; int n = fields(x.a, f); for (int i = 0; i < n; i++) if (!eqv(f[i].t, a + f[i].o, b + f[i].o)) return 0; return 1; }
     case T_TAG: { Field f[256]; int n = fields(x.a, f); if (lone(t)) return eqv(f[0].t, a, b); if (*a != *b) return 0; for (int i = 0; i < n; i++) if (f[i].s == *a) return eqv(f[i].t, a+1, b+1); return 1; } default: return 1; } }
@@ -1354,10 +1357,10 @@ static int vm(void) {
 /* read only when the program may open a window */
 static const char *PRELUDE_WINDOW =
     "('c let 'y let 'x let x y 1 1 c fill-rect) 'pixel let  ('c let 0 0 1000000 1000000 c fill-rect) 'clear let\n"
-    "('f let (event {'ok (f apply 1) 'no (drop 0)} case) () while) 'events let\n";
+    "('f let (event {'ok (f apply true) 'no (drop false)} case) () while) 'events let\n";
 static const char *PRELUDE =
     "('x let) 'drop let  ('x let x x) 'dup let  ((dup) dip swap) 'over let  (swap drop) 'nip let  ((swap) dip swap) 'rot let\n"
-    "(0 eq) 'not let  (swap lt) 'gt let  (lt not) 'ge let  (gt not) 'le let  (eq not) 'neq let\n"
+    "(false eq) 'not let  (swap lt) 'gt let  (lt not) 'ge let  (gt not) 'le let  (eq not) 'neq let\n"
     /* C's floor and round, down to the sign of a 0. 2^104 is the square of 2^52: a float past that has no fraction */
     "('x let x x fmul 20282409603651670423947251286016.0 flt (x ftoi itof 'whole let {(x whole flt) (whole 1.0 fsub) (whole x flt) (whole) (x)} if) (x) if) 'ffloor let\n"
     "('x let x x fmul 20282409603651670423947251286016.0 flt (x ftoi itof 'whole let x whole fsub 'rest let\n"
@@ -1371,7 +1374,7 @@ static const char *PRELUDE =
     "('b let 'a let pile (a (push) each b (push) each) build) 'cat let\n"
     "('xs let pile (xs len nip (dup 0 gt) (dec 'i let xs i get must nip push i) while drop) build) 'reverse let\n"
     "('n let n 0 eq (\"0\") (pile (n 0 gt (0 n sub) (n) if (dup 0 lt) ('a let 10 a 10 mod sub 10 mod 'd let d 48 plus itob push a d plus 10 div) while drop n 0 lt (45 itob push) () if) build reverse) if) 'int-str let\n"
-    "(() (\"assertion failed: expected a nonzero int, got 0\" fail) if) 'assert let\n"
+    "(() (\"assertion failed: expected true, got false\" fail) if) 'assert let\n"
     /* the element at a place, for a place that the program knows is there: get and set are for the others */
     "'no-place [int int] [] effect ('n let 'i let \"there is no element \" i int-str cat \" in a list of \" cat n int-str cat fail) 'no-place let\n"
     "('i let i get {'ok () 'no (drop len i swap no-place \"\" fail)} case nip) 'nth let  ('i let i set {'ok (drop) 'no (drop len i swap no-place \"\" fail)} case) 'put let\n"
@@ -1380,30 +1383,30 @@ static const char *PRELUDE =
     "('p let p len nip take-n p eq) 'starts-with let  ('p let len p len nip sub 0 max drop-n p eq) 'ends-with let\n"
     /* where the second list first starts in the first */
     "('what let 'in let what len nip 'n let in len nip n sub 'last let\n"
-    " 0 (dup last le (dup in swap dup n plus slice what neq) (0) if) (inc) while dup last gt (drop none) (ok) if) 'find let\n"
-    "(find {'ok (drop 1) 'no (drop 0)} case) 'has let\n"
+    " 0 (dup last le (dup in swap dup n plus slice what neq) (false) if) (inc) while dup last gt (drop none) (ok) if) 'find let\n"
+    "(find {'ok (drop true) 'no (drop false)} case) 'has let\n"
     /* [str str] [bool]: whether a read, a write or an ls failed, for this reason, because the path names no file */
-    "('path let 'why let 0 [\"No such file or directory\" \"Not a directory\" \"File name too long\"] ('part let why path \": \" cat part cat eq bor) each) 'is-missing let\n"
+    "('path let 'why let false [\"No such file or directory\" \"Not a directory\" \"File name too long\"] ('part let why path \": \" cat part cat eq or) each) 'is-missing let\n"
     /* the parts between the places where the second list lies in the first: n + 1 parts for n places */
     "('sep let 'xs let sep len nip 0 eq (\"split: expected a separator of at least 1 element, got none\" fail) () if\n"
-    " pile (0 1 (dup) (drop 'from let xs from drop-n 'rest let rest sep find {'ok ('n let rest n take-n push from n plus sep len nip plus 1) 'no (drop rest push 0 0)} case) while drop drop) build) 'split let\n"
+    " pile (0 true (dup) (drop 'from let xs from drop-n 'rest let rest sep find {'ok ('n let rest n take-n push from n plus sep len nip plus true) 'no (drop rest push 0 false)} case) while drop drop) build) 'split let\n"
     /* NOTE: A merge sort in slap, whose body says whether one element goes before another. Alternative: qsort in C. It is some
        20 times as fast on ints, and knows no other order. Two halves of one pile take turns as source and target, from runs of
        1, 2, 4 ... elements. The right one goes first only when it must, so equal elements keep their order. */
     "('before let 'xs let xs len nip 'n let pile (xs (push) each xs (push) each 0 1 (dup n lt) ('w let 'from let n from sub 'to let\n"
     "  0 (dup n lt) ('lo let lo w plus n min 'mid let mid w plus n min 'hi let lo mid lo (dup hi lt) ('k let 'j let 'i let\n"
-    "    {(i mid ge) (0) (j hi ge) (1) (from i plus get must 'a let from j plus get must 'b let b a before apply not)} if 'left let\n"
+    "    {(i mid ge) (false) (j hi ge) (true) (from i plus get must 'a let from j plus get must 'b let b a before apply not)} if 'left let\n"
     "    from left (i) (j) if plus get must 'v let v to k plus put left (i inc j) (i j inc) if k inc) while drop drop drop hi) while drop\n"
     "  to w 2 mul) while drop swap) build 'both let 'from let both from dup n plus slice) 'sort let\n"
     "('b let 'a let pile (a (dup b lt) ('i let i push i inc) while drop) build) 'range let\n"
     "('f let (dup 0 gt) (dec (f apply) dip) while drop) 'repeat let\n"
     "(swap flt) 'fgt let  (dup 0.0 flt (0.0 swap fsub) (0.0 fplus) if) 'fabs let\n"
-    "(dup 0 lt (neg) () if) 'abs let  ('x let 0 x lt x 0 lt sub) 'sign let  ('hi let 'lo let lo max hi min) 'clamp let\n"
+    "(dup 0 lt (neg) () if) 'abs let  ('x let {(x 0 lt) (-1) (0 x lt) (1) (0)} if) 'sign let  ('hi let 'lo let lo max hi min) 'clamp let\n"
     "(len (pop must drop) repeat) 'empty let\n"
     /* the elements from one place to another of a pile or a stack that goes on changing: a new list */
     "('b let 'a let pile (a (dup b lt) ('i let swap i get must 'x let swap x push i inc) while drop) build) 'copy-out let\n"
     /* C's division, which rounds toward 0. div leaves a rest that is never negative */
-    "('b let 'a let a b div a 0 lt a b mod 0 neq band (b sign plus) () if) 'quot let\n"
+    "('b let 'a let a b div a 0 lt a b mod 0 neq and (b sign plus) () if) 'quot let\n"
     /* each element of a pile, a stack or slots, changed in place */
     "('f let len 'n let 0 (dup n lt) ('i let i get must f apply i put i inc) while drop) 'update let\n"
     /* splitmix64 (Steele, Lea & Flood 2014): a seed and n give the next seed and a number from 0 to n - 1. Not for secrets.
@@ -1490,7 +1493,7 @@ int main(int argc, char **argv) {
     int a = 1, check = 0; for (; a < argc && !strncmp(argv[a], "--", 2); a++) { if (!strcmp(argv[a], "--show")) show_ = 1; else if (!strcmp(argv[a], "--headless")) headless = windows = 1; else if (!strcmp(argv[a], "--check")) check = windows = 1; else if (!strcmp(argv[a], "--profile")) profile = 1;
         else { fprintf(stderr, "unknown flag: %s\nusage: slap [--check] [--headless] [--profile] [--show] [args...] < file.slap\n", argv[a]); return 1; } } gargc = argc - a; gargv = argv + a;
     sym(""); int np = 0; for (int i = 1; prim_names[i]; i++) { int s = sym(prim_names[i]); if (s >= np) np = s + 1; } prim_of = calloc((size_t)np, sizeof(int)); cprim = np; for (int i = 1; prim_names[i]; i++) prim_of[sym(prim_names[i])] = i;
-    tint = mk(T_INT, 0, 0); tflt = mk(T_FLT, 0, 0); tsym = mk(T_SYM, 0, 0); tbyte = mk(T_BYTE, 0, 0); tsock = mk(T_SOCK, 0, 0); tlisten = mk(T_SOCK, 1, 0); snil = mk(S_NIL, 0, 0); rnil = mk(R_NIL, 0, 0); done = mk(ID_DONE, 0, 0); far = mk(ID_DONE, 0, 0); self_ = mk(T_RIGID, 0, 0); tunit = mk(T_REC, rnil, 0);
+    tint = mk(T_INT, 0, 0); tbool = mk(T_BOOL, 0, 0); tflt = mk(T_FLT, 0, 0); tsym = mk(T_SYM, 0, 0); tbyte = mk(T_BYTE, 0, 0); tsock = mk(T_SOCK, 0, 0); tlisten = mk(T_SOCK, 1, 0); snil = mk(S_NIL, 0, 0); rnil = mk(R_NIL, 0, 0); done = mk(ID_DONE, 0, 0); far = mk(ID_DONE, 0, 0); self_ = mk(T_RIGID, 0, 0); tunit = mk(T_REC, rnil, 0);
 #ifndef __EMSCRIPTEN__
     int by_line = isatty(0) && !check; if (by_line && profile) { fputs("--profile expects a program on stdin, and this is a terminal. Run slap --profile < file.slap\n", stderr); return 1; } if (by_line && !headless) windows = 0;
 #endif

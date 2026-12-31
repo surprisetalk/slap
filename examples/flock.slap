@@ -25,9 +25,9 @@
    (=b b .x =x b .y =y b .vx =vx b .vy =vy
     -- away from each boid near this one. It is 0 away from itself
     {'x 0 'y 0} swap 0 (dup N lt) (=j j get must =o x o .x1 sub =ox y o .y1 sub =oy ox abs oy abs plus =gap
-     gap 25 lt gap 0 gt band (((ox plus) 'x edit (oy plus) 'y edit) dip) () if j inc) while drop swap =away
+     gap 25 lt gap 0 gt and (((ox plus) 'x edit (oy plus) 'y edit) dip) () if j inc) while drop swap =away
     mx x sub =dx my y sub =dy x px sub =fx y py sub =fy fx abs fy abs plus =far
-    hunted far 140 lt band far 0 gt band =flees
+    hunted far 140 lt and far 0 gt and =flees
     -- toward the middle of the flock, its speed and the mouse, and around the mouse
     away .x cx x sub 6 quot plus cvx vx sub 3 quot plus dx 16 quot plus dy neg 12 quot plus flees (fx sign 50 mul plus) () if =ax
     away .y cy y sub 6 quot plus cvy vy sub 3 quot plus dy 16 quot plus dx 12 quot plus flees (fy sign 50 mul plus) () if =ay
@@ -56,11 +56,11 @@
   ((=b w dice =x h dice =y w dice =x1 h dice =y1 w dice =x2 h dice =y2 w dice =x3 h dice =y3
     b (drop x) 'x edit (drop y) 'y edit (drop x1) 'x1 edit (drop y1) 'y1 edit (drop x2) 'x2 edit (drop y2) 'y2 edit (drop x3) 'x3 edit (drop y3) 'y3 edit) update) 'boids edit
   (drop -100) 'px edit (drop -100) 'py edit (drop 0) 'time edit)
- 'mousemove (=p (drop p .x) 'mx edit (drop p .y) 'my edit (drop 1) 'moved edit)
+ 'mousemove (=p (drop p .x) 'mx edit (drop p .y) 'my edit (drop true) 'moved edit)
  'tick (drop (inc) 't edit hunt fly draw)
  '_ ()} case) =react
 
-millis {'w 1 'h 1 't 0 'boids pile 'px 0 'py 0 'px1 0 'py1 0 'time 0 'mx 0 'my 0 'moved 0} (
+millis {'w 1 'h 1 't 0 'boids pile 'px 0 'py 0 'px1 0 'py1 0 'time 0 'mx 0 'my 0 'moved false} (
  (N ((3 random) dip swap inc =size 25 dice 12 sub =vx 25 dice 12 sub =vy
   {'size size 'vx vx 'vy vy 'x 0 'y 0 'x1 0 'y1 0 'x2 0 'y2 0 'x3 0 'y3 0} push) repeat) 'boids edit
  (react) events) build drop drop

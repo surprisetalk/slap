@@ -2,51 +2,51 @@
 -- [(machine -- machine) str int (machine -- machine int)] []: a machine that is prepared, runs a code so many steps, and must then answer 1
 (=answer =steps =code =prepare blank (prepare apply code 512 load-at steps (cycle) repeat answer apply assert) build drop) =check
 (list (itob) map) =code
-(=n =want 'v of n nth want eq) =holds                                                  -- [machine int int] [machine int]: whether a register holds that
-(=want 'pc of want eq) =at-pc                                                              -- [machine int] [machine int]
-(=n 'v of 15 nth n eq) =flag                                                               -- [machine int] [machine int]
-(=want =n (n get must swap) 'pixels edit swap want eq) =pixel-is                       -- [machine int int] [machine int]
+(=n =want 'v of n nth want eq) =holds                                                  -- [machine int int] [machine bool]: whether a register holds that
+(=want 'pc of want eq) =at-pc                                                              -- [machine int] [machine bool]
+(=n 'v of 15 nth n eq) =flag                                                               -- [machine int] [machine bool]
+(=want =n (n get must swap) 'pixels edit swap want eq) =pixel-is                       -- [machine int int] [machine bool]
 (=k (1 k put) 'keys edit) =down
 (=want =at0 at0 peek want eq) =byte-is
 
 () [98 42] code 1 (42 2 holds) check
 (10 3 to-v) [115 5] code 1 (15 3 holds) check  (250 3 to-v) [115 10] code 1 (4 3 holds) check
 -- 8XYN: V0 is 12 and V1 is 10. The logical ones clear VF
-(=n =want =vf (12 0 to-v 10 1 to-v 1 15 to-v) [128 16 n plus] code 1 (want 0 holds =one vf flag one band) check) =math
+(=n =want =vf (12 0 to-v 10 1 to-v 1 15 to-v) [128 16 n plus] code 1 (want 0 holds =one vf flag one and) check) =math
 1 10 0 math 0 14 1 math 0 8 2 math 0 6 3 math 0 22 4 math 1 2 5 math 0 5 6 math 0 254 7 math 0 20 14 math
-(155 0 to-v 100 1 to-v) [128 20] code 1 (255 0 holds =one 0 flag one band) check  (156 0 to-v 100 1 to-v) [128 20] code 1 (0 0 holds =one 1 flag one band) check
-(7 0 to-v 7 1 to-v) [128 21] code 1 (0 0 holds =one 1 flag one band) check  (7 0 to-v 7 1 to-v) [128 23] code 1 (0 0 holds =one 1 flag one band) check
-(200 0 to-v 100 1 to-v) [128 20] code 1 (44 0 holds =one 1 flag one band) check
-(20 0 to-v 50 1 to-v) [128 21] code 1 (226 0 holds =one 0 flag one band) check  (20 0 to-v 50 1 to-v) [128 23] code 1 (30 0 holds =one 1 flag one band) check
-(5 1 to-v) [128 22] code 1 (2 0 holds =one 1 flag one band) check  (129 1 to-v) [128 30] code 1 (2 0 holds =one 1 flag one band) check
+(155 0 to-v 100 1 to-v) [128 20] code 1 (255 0 holds =one 0 flag one and) check  (156 0 to-v 100 1 to-v) [128 20] code 1 (0 0 holds =one 1 flag one and) check
+(7 0 to-v 7 1 to-v) [128 21] code 1 (0 0 holds =one 1 flag one and) check  (7 0 to-v 7 1 to-v) [128 23] code 1 (0 0 holds =one 1 flag one and) check
+(200 0 to-v 100 1 to-v) [128 20] code 1 (44 0 holds =one 1 flag one and) check
+(20 0 to-v 50 1 to-v) [128 21] code 1 (226 0 holds =one 0 flag one and) check  (20 0 to-v 50 1 to-v) [128 23] code 1 (30 0 holds =one 1 flag one and) check
+(5 1 to-v) [128 22] code 1 (2 0 holds =one 1 flag one and) check  (129 1 to-v) [128 30] code 1 (2 0 holds =one 1 flag one and) check
 -- the skips
 (=want =code1 (5 0 to-v 5 1 to-v 6 2 to-v) code1 1 (want at-pc) check) =skips
 [48 5] code 516 skips [48 6] code 514 skips [64 6] code 516 skips [64 5] code 514 skips [80 16] code 516 skips [80 32] code 514 skips [144 32] code 516 skips [144 16] code 514 skips
 -- jumps, a call and its return
 () [18 52] code 1 (564 at-pc) check  (2 0 to-v) [179 0] code 1 (770 at-pc) check
-() [36 0] code 1 (1024 at-pc =one (0 get must swap) 'calls edit swap 514 eq one band) check  (238 1025 poke) [36 0] code 2 (514 at-pc =one (len swap) 'calls edit swap 0 eq one band) check
+() [36 0] code 1 (1024 at-pc =one (0 get must swap) 'calls edit swap 514 eq one and) check  (238 1025 poke) [36 0] code 2 (514 at-pc =one (len swap) 'calls edit swap 0 eq one and) check
 (55 0 to-v) [192 0] code 1 (0 0 holds) check  () [192 15 193 15 194 15 195 15] code 4 ('v of list 0 4 slice (16 lt) filter len nip 4 eq) check
 () [161 35] code 1 ('i of 291 eq) check
 ((drop 9) 'dt edit) [240 7] code 1 (9 0 holds) check  (20 0 to-v) [240 21] code 1 ('dt of 20 eq) check  (30 0 to-v) [240 24] code 1 ('st of 30 eq) check
 (50 0 to-v (drop 100) 'i edit) [240 30] code 1 ('i of 150 eq) check  (2 0 to-v) [240 41] code 1 ('i of 90 eq) check
-(234 0 to-v (drop 1000) 'i edit) [240 51] code 1 (1000 2 byte-is =one 1001 3 byte-is =two 1002 4 byte-is one band two band) check
-(10 0 to-v 20 1 to-v 30 2 to-v (drop 1500) 'i edit) [242 85] code 1 (1500 10 byte-is =one 1502 30 byte-is =two 1503 0 byte-is one band two band =three 'i of 1503 eq three band) check
-(7 1600 poke 8 1601 poke 9 1602 poke (drop 1600) 'i edit) [241 101] code 1 (7 0 holds =one 8 1 holds =two 0 2 holds one band two band =three 'i of 1602 eq three band) check
+(234 0 to-v (drop 1000) 'i edit) [240 51] code 1 (1000 2 byte-is =one 1001 3 byte-is =two 1002 4 byte-is one and two and) check
+(10 0 to-v 20 1 to-v 30 2 to-v (drop 1500) 'i edit) [242 85] code 1 (1500 10 byte-is =one 1502 30 byte-is =two 1503 0 byte-is one and two and =three 'i of 1503 eq three and) check
+(7 1600 poke 8 1601 poke 9 1602 poke (drop 1600) 'i edit) [241 101] code 1 (7 0 holds =one 8 1 holds =two 0 2 holds one and two and =three 'i of 1602 eq three and) check
 -- the keys. FX0A waits until one is down
 (5 0 to-v 5 down) [224 158] code 1 (516 at-pc) check  (5 0 to-v) [224 158] code 1 (514 at-pc) check  (5 0 to-v) [224 161] code 1 (516 at-pc) check  (5 0 to-v 5 down) [224 161] code 1 (514 at-pc) check
-() [240 10] code 3 (512 at-pc) check  (7 down) [240 10] code 1 (7 0 holds =one 514 at-pc one band) check
+() [240 10] code 3 (512 at-pc) check  (7 down) [240 10] code 1 (7 0 holds =one 514 at-pc one and) check
 () [0] code 0 (52 1 press 'keys of 12 nth 1 eq) check  () [0] code 0 (999 1 press 'keys of sum 0 eq) check
 "1234qwerasdfzxcv" [1 2 3 12 4 5 6 13 7 8 9 14 10 0 11 15] (=pad =typed 0 16 range (=k () [0] code 0 (typed k nth btoi 1 press 'keys of pad k nth nth 1 eq) check) each) apply
 -- drawing: a row, the same one again, which erases it and sets VF, and one that the right edge cuts
 ((1 100 put) 'pixels edit) [0 224] code 1 (100 0 pixel-is) check
-(255 1700 poke (drop 1700) 'i edit) [208 17] code 1 (0 1 pixel-is =one 7 1 pixel-is =two 8 0 pixel-is one band two band =three 0 flag three band) check
-(255 1700 poke (drop 1700) 'i edit) [208 17 208 17] code 2 (0 0 pixel-is =one 1 flag one band) check
+(255 1700 poke (drop 1700) 'i edit) [208 17] code 1 (0 1 pixel-is =one 7 1 pixel-is =two 8 0 pixel-is one and two and =three 0 flag three and) check
+(255 1700 poke (drop 1700) 'i edit) [208 17 208 17] code 2 (0 0 pixel-is =one 1 flag one and) check
 -- two rows, from a place past both edges, which counts on from 0
-(128 1700 poke 64 1701 poke (drop 1700) 'i edit 66 0 to-v 33 1 to-v) [208 18] code 1 (66 1 pixel-is =one 131 1 pixel-is =two (0 0 (dup 2048 lt) (=i =n i get must n plus i inc) while drop swap) 'pixels edit swap 2 eq one band two band) check
-(255 1700 poke (drop 1700) 'i edit 60 0 to-v 31 1 to-v) [208 18] code 1 (31 64 mul 63 plus 1 pixel-is =one 31 64 mul 0 pixel-is =two 0 0 pixel-is one band two band) check
+(128 1700 poke 64 1701 poke (drop 1700) 'i edit 66 0 to-v 33 1 to-v) [208 18] code 1 (66 1 pixel-is =one 131 1 pixel-is =two (0 0 (dup 2048 lt) (=i =n i get must n plus i inc) while drop swap) 'pixels edit swap 2 eq one and two and) check
+(255 1700 poke (drop 1700) 'i edit 60 0 to-v 31 1 to-v) [208 18] code 1 (31 64 mul 63 plus 1 pixel-is =one 31 64 mul 0 pixel-is =two 0 0 pixel-is one and two and) check
 -- V0 counts to 5 in a loop. Then the demo, with key 5 held: the 5 is at 28, 14
 0 FONT (btoi swap 31 mul plus 1000000007 mod) each 227112236 eq assert                             -- the glyphs
-() [96 0 112 1 48 5 18 2 18 8] code 40 (520 at-pc =one 5 0 holds one band) check
-(FONT 80 load-at 5 down) DEMO 6 (14 64 mul 28 plus 1 pixel-is =one 14 64 mul 32 plus 0 pixel-is one band) check
+() [96 0 112 1 48 5 18 2 18 8] code 40 (520 at-pc =one 5 0 holds one and) check
+(FONT 80 load-at 5 down) DEMO 6 (14 64 mul 28 plus 1 pixel-is =one 14 64 mul 32 plus 0 pixel-is one and) check
 ((drop 2) 'dt edit (drop 1) 'st edit) [0] code 0 (count-down count-down 'dt of =one 'st of one plus 0 eq) check
 "chip8-selftest-ok" print

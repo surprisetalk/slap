@@ -17,7 +17,7 @@
 -- [state int] [state], where the state has the stopwatch as 'watch
 (=now (=watch watch now counted =ms watch {'stopped (drop {'since now 'before ms} #running) 'running (drop ms #stopped)} case) 'watch edit) =start-stop
 -- [stopwatch date int] [lines]: the stopwatch has one while it runs or has counted
-(=now =date =watch watch {'stopped (0 gt) 'running (drop 1)} case =shows
+(=now =date =watch watch {'stopped (0 gt) 'running (drop true)} case =shows
  pile (date clock-time push date clock-date push shows (watch now counted watch-text push) () if) build) =clock-lines
 
 -- [int int lines] []: the first line takes 9/10 of the width or half of the height. The others are a third as large, or less if

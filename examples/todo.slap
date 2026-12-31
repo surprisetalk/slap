@@ -23,14 +23,14 @@ texts-in decoded =TEXTS  dones-in decoded =DONES  "items" (ok) jd-list jd-field 
 -- [] [int]: the place of the item that the argument numbers from 1
 (REST len nip 1 neq ("todo: " CMD cat " needs exactly one item number -- try: " cat CMD cat " 1" cat fail) () if
  REST 0 nth =text text "-" starts-with (none) (text to-int) if {'ok () 'no (drop "todo: " CMD cat ": \"" cat text cat "\" is not an item number" cat fail)} case =n
- TEXTS len nip =all n 1 lt n all gt bor ("todo: no item " n int-str cat "; the list holds " cat all int-str cat all 1 eq (" item") (" items") if cat fail) () if
+ TEXTS len nip =all n 1 lt n all gt or ("todo: no item " n int-str cat "; the list holds " cat all int-str cat all 1 eq (" item") (" items") if cat fail) () if
  n dec) =item-named
 (=flag item-named =n ITEMS n take-n [ITEMS n nth "done" flag je-bool with-value] list cat ITEMS n inc drop-n cat) =marked
 {(CMD "list" eq) (REST len nip 0 neq ("todo: list takes no argument" fail) () if ITEMS)
  (CMD "add" eq) (REST len nip 0 eq ("todo: add needs some text -- try: add buy milk" fail) () if
    pile (REST 0 nth (push) each REST 1 drop-n (=word " " (push) each word (push) each) each) build =text
-   ITEMS [[{'key "text" 'value text je-str} {'key "done" 'value 0 je-bool}] list je-obj] list cat)
- (CMD "done" eq) (1 marked) (CMD "undone" eq) (0 marked)
+   ITEMS [[{'key "text" 'value text je-str} {'key "done" 'value false je-bool}] list je-obj] list cat)
+ (CMD "done" eq) (true marked) (CMD "undone" eq) (false marked)
  (CMD "rm" eq) (item-named =n ITEMS n take-n ITEMS n inc drop-n cat)
  ("todo: unknown command " CMD cat "; try list, add, done, undone, rm" cat fail)} if =NEW
 

@@ -2,8 +2,8 @@
 -- the days that a file may hold, and those that it may not
 (=d =m =y [{'y y 'm m 'd d 'text "x"}] list events-out events-in apply) =reads
 (=p p 0 nth p 1 nth p 2 nth) =three
-[[1900 0 1] [9999 11 31] [2024 1 29] [2026 1 28] [2026 0 31]] (three reads {'ok (0 nth .y 1899 gt) 'no (drop 0)} case assert) each
-[[1899 11 31] [10000 0 1] [2026 1 29] [2026 -1 1] [2026 12 1] [2026 0 0] [2026 0 32] [2026 0 -1]] (three reads {'ok (drop 1) 'no (drop 0)} case not assert) each
+[[1900 0 1] [9999 11 31] [2024 1 29] [2026 1 28] [2026 0 31]] (three reads {'ok (0 nth .y 1899 gt) 'no (drop false)} case assert) each
+[[1899 11 31] [10000 0 1] [2026 1 29] [2026 -1 1] [2026 12 1] [2026 0 0] [2026 0 32] [2026 0 -1]] (three reads {'ok (drop true) 'no (drop false)} case not assert) each
 -- [int int int ({'y 'm 'd} -- {'y 'm 'd})] [int 3 slots]
 (=move =d =m =y {'y y 'm m 'd d} move apply =to [to .y to .m to .d]) =moved
 2026 9 31 (1 by-days) moved [2026 10 1] eq assert  2026 10 1 (-1 by-days) moved [2026 9 31] eq assert  2026 11 28 (7 by-days) moved [2027 0 4] eq assert

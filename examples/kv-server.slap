@@ -14,8 +14,8 @@
 
 -- ===== text =====
 (=s 0 s (btoi 32 lt (inc) () if) each 0 gt) =has-control
-(=s s len nip 1 ge s len nip 64 le band 0 s (btoi =c c 33 ge c 126 le band () (inc) if) each 0 eq band) =valid-key
-((btoi =c c 97 ge c 122 le band (c 32 sub) (c) if itob) map) =upper
+(=s s len nip 1 ge s len nip 64 le and 0 s (btoi =c c 33 ge c 126 le and () (inc) if) each 0 eq and) =valid-key
+((btoi =c c 97 ge c 122 le and (c 32 sub) (c) if itob) map) =upper
 (=b =a pile (a (push) each b (push) each "\n" (push) each) build "/dev/stderr" swap write must drop) =log2
 ("kv-server: " swap log2) =log
 
@@ -43,10 +43,10 @@
 
 -- [dict e str] [dict int]: the entry's key is this text
 (=key =e
- (e .key key len nip eq (0 (=i i key len nip lt (e .at i plus get must key i nth eq) (0) if i swap) (inc) while key len nip eq) (0) if swap) 'text edit swap) =key-is
+ (e .key key len nip eq (0 (=i i key len nip lt (e .at i plus get must key i nth eq) (false) if i swap) (inc) while key len nip eq) (false) if swap) 'text edit swap) =key-is
 -- [dict str hash] [dict slot]: the key's slot, or the free one where it would go
 (=h =key (len swap) 'slots edit swap dec =mask h mask band
- (=i i slot-at =v v 0 eq (0) (v dec entry-at =e e .hash h eq (e key key-is not) (1) if) if i swap) (inc mask band) while) =slot-of
+ (=i i slot-at =v v 0 eq (false) (v dec entry-at =e e .hash h eq (e key key-is not) (true) if) if i swap) (inc mask band) while) =slot-of
 -- [dict v hash] [dict slot]: the slot that holds v
 (=h =v (len swap) 'slots edit swap dec =mask h mask band (=i i slot-at v neq i swap) (inc mask band) while) =slot-with
 
@@ -95,8 +95,8 @@
 
 -- ===== snapshot: one line for each pair, key TAB value LF =====
 args 0 get nip {'no (drop 4321) 'ok (=s
-  0 s (btoi =c c 48 ge c 57 le band (10 mul c plus 48 sub 70000 min) (drop 70000) if) each =p
-  p 0 gt p 65536 lt band (p) ("expected a port from 1 to 65535, got " s cat fail) if)} case =PORT
+  0 s (btoi =c c 48 ge c 57 le and (10 mul c plus 48 sub 70000 min) (drop 70000) if) each =p
+  p 0 gt p 65536 lt and (p) ("expected a port from 1 to 65535, got " s cat fail) if)} case =PORT
 args 1 get nip {'ok () 'no (drop "kv.snap")} case =SNAP
 
 'save [dict] [dict {'ok {} 'no str} either] effect
@@ -127,47 +127,47 @@ args 1 get nip {'ok () 'no (drop "kv.snap")} case =SNAP
 (SNAP read {
   'no (=why why SNAP ": No such file or directory" cat eq () ("cannot read snapshot " why cat fail) if)
   'ok (=text text len nip =end
-    end 0 gt (text end dec nth btoi 10 neq) (0) if ("refusing to load corrupt snapshot " SNAP cat " -- the last line has no newline" cat fail) () if
+    end 0 gt (text end dec nth btoi 10 neq) (false) if ("refusing to load corrupt snapshot " SNAP cat " -- the last line has no newline" cat fail) () if
     1 0 (dup end lt) (=a =n
       a (dup text swap nth btoi 10 neq) (inc) while =b text a b slice n load-line n inc b inc) while drop drop)} case) =restore
 
 -- ===== protocol =====
 -- [dict str] [dict str int]: the reply, and 0 once the server must stop
-'answer [dict str] [dict str int] effect
+'answer [dict str] [dict str bool] effect
 (=line line " " find {'ok () 'no (drop line len nip)} case =cut
  line cut take-n upper =cmd line cut inc drop-n =rest
- cmd "PING" eq cmd "KEYS" eq bor cmd "SAVE" eq bor cmd "SHUTDOWN" eq bor rest len nip 0 gt band =extra
- {(extra) ("ERR " cmd cat " takes no argument" cat 1)
-  (cmd "PING" eq) ("PONG" 1)
-  (cmd "GET" eq) (rest valid-key (rest dict-get {'ok ("VALUE " swap cat) 'no (drop "NIL")} case) (BAD-KEY) if 1)
+ cmd "PING" eq cmd "KEYS" eq or cmd "SAVE" eq or cmd "SHUTDOWN" eq or rest len nip 0 gt and =extra
+ {(extra) ("ERR " cmd cat " takes no argument" cat true)
+  (cmd "PING" eq) ("PONG" true)
+  (cmd "GET" eq) (rest valid-key (rest dict-get {'ok ("VALUE " swap cat) 'no (drop "NIL")} case) (BAD-KEY) if true)
   (cmd "SET" eq) (
     rest " " find {'ok () 'no (drop rest len nip)} case =gap rest gap take-n =key rest gap inc drop-n =val
     {(key valid-key not) (BAD-KEY)
      (val has-control) ("ERR value must not contain control bytes (TAB, CR, etc.)")
      (key pair-size =old dict-size old sub key len nip plus val len nip plus 2 plus =size
-      size STORE-CAP gt ("ERR store full: " size full-text cat) (key val dict-set "OK") if)} if 1)
-  (cmd "DEL" eq) (rest valid-key (rest dict-del "OK") (BAD-KEY) if 1)
-  (cmd "KEYS" eq) (count =n pile ("KEYS" (push) each 0 (dup n lt) (=i swap i entry-at key-text =k swap 32 itob push k (push) each i inc) while drop) build 1)
-  (cmd "SAVE" eq) (save {'ok (drop "OK") 'no ("ERR save failed: " swap cat)} case 1)
-  (cmd "SHUTDOWN" eq) (save {'ok (drop "BYE" 0) 'no ("ERR save failed: " swap cat "; still running" cat 1)} case)
-  (cmd len nip 0 eq) ("ERR empty command; try PING" 1)
-  ("ERR unknown command: " cmd cat "; try SET GET DEL KEYS SAVE PING SHUTDOWN" cat 1)} if) =answer
+      size STORE-CAP gt ("ERR store full: " size full-text cat) (key val dict-set "OK") if)} if true)
+  (cmd "DEL" eq) (rest valid-key (rest dict-del "OK") (BAD-KEY) if true)
+  (cmd "KEYS" eq) (count =n pile ("KEYS" (push) each 0 (dup n lt) (=i swap i entry-at key-text =k swap 32 itob push k (push) each i inc) while drop) build true)
+  (cmd "SAVE" eq) (save {'ok (drop "OK") 'no ("ERR save failed: " swap cat)} case true)
+  (cmd "SHUTDOWN" eq) (save {'ok (drop "BYE" false) 'no ("ERR save failed: " swap cat "; still running" cat true)} case)
+  (cmd len nip 0 eq) ("ERR empty command; try PING" true)
+  ("ERR unknown command: " cmd cat "; try SET GET DEL KEYS SAVE PING SHUTDOWN" cat true)} if) =answer
 
 -- ===== connections =====
 -- [socket] [socket str]: up to the first newline, a hang-up, one byte more than a line may have, or 30 s. A client that
 -- sends a byte now and then would hold the others up for hours otherwise. The last read may take 30 s more
 'recv-line [socket] [socket str] effect
 (millis =start pile ((swap 4096 tcp-recv {'ok () 'no (=why "recv failed: " why cat log "")} case =got swap got (push) each
-   got "\n" has not got len nip 0 gt band =more len LINE-CAP le more band
-   (millis start sub 30000 lt (1) ("recv failed: no whole line within 30 s" log 0) if) (0) if) () while) build) =recv-line
+   got "\n" has not got len nip 0 gt and =more len LINE-CAP le more and
+   (millis start sub 30000 lt (true) ("recv failed: no whole line within 30 s" log false) if) (false) if) () while) build) =recv-line
 (=text pile (text (push) each 10 itob push) build tcp-send {'ok (drop) 'no (=why "send failed: " why cat log)} case tcp-close) =reply
 
--- [dict socket] [dict int]: one client, and 0 once the server must stop
-'client [dict socket] [dict int] effect
-(recv-line =got got "\n" find {'ok (1) 'no (drop got len nip 0)} case =ended =end
- got end take-n "\r" ends-with ended band (end dec) (end) if =n                -- a client may end its line with CR LF
- {(n LINE-CAP ge) ("ERR line too long: a command holds at most 4095 bytes before its newline" reply 1)
-  (ended not) (tcp-close 1)
+-- [dict socket] [dict bool]: one client, and false once the server must stop
+'client [dict socket] [dict bool] effect
+(recv-line =got got "\n" find {'ok (true) 'no (drop got len nip false)} case =ended =end
+ got end take-n "\r" ends-with ended and (end dec) (end) if =n                -- a client may end its line with CR LF
+ {(n LINE-CAP ge) ("ERR line too long: a command holds at most 4095 bytes before its newline" reply true)
+  (ended not) (tcp-close true)
   (swap got n take-n dup print answer =go =text swap text reply go)} if) =client
 
 dict-new (
@@ -178,5 +178,5 @@ dict-new (
   -- 100 in a row stop the server.
   0 (=fails tcp-accept {
     'ok (swap (client) dip swap =go 0 go)
-    'no (=why fails 99 ge ("kv-server: accept failed 100 times in a row; the last: " why cat fail) ("accept failed: " why cat log) if fails inc 1)} case) () while
+    'no (=why fails 99 ge ("kv-server: accept failed 100 times in a row; the last: " why cat fail) ("accept failed: " why cat log) if fails inc true)} case) () while
   drop tcp-close) build drop

@@ -79,7 +79,7 @@ ft-s5 pcm-of len nip 32 eq assert
 [102 76 97 67 128 0 0 34 14 32 16 0 0 0 0 0 0 0 10 196 66 240 0 0 78 32 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 255 249 201 24 0 212 20 216 240 216 241 3 192 41 21 161 21 166 7 128 142 151 255 249 201 24 225 128 128 116 20 232 240 232 241 3 192 41 117 161 117 166 7 128 79 144 255 249 201 24 226 128 128 201 20 248 240 248 241 3 192 41 213 161 213 166 7 128 97 175 255 249 201 24 227 128 128 162 20 8 240 8 241 3 192 40 53 160 53 166 7 128 186 177 255 249 121 24 228 128 128 14 31 104 20 24 240 24 241 3 192 40 149 160 149 166 7 128 86 186] bytes =ft-r2
 pile (0 20000 range (=rn rn 10000 sub =rl rn 3 mul 30000 sub =rr rl 255 band itob push rl 8 shr 255 band itob push rr 255 band itob push rr 8 shr 255 band itob push) each) build =ft-x
 -- ft-from: [str int] [int].  The chunk after a seek to k is the pcm from k, as far as it goes, and holds audio.
-(=fs-k opened fs-k seek-to next-chunk must =fs-c drop drop fs-c len nip 0 gt fs-c ft-x fs-k 4 mul drop-n fs-c len nip take-n eq band) =ft-from
+(=fs-k opened fs-k seek-to next-chunk must =fs-c drop drop fs-c len nip 0 gt fs-c ft-x fs-k 4 mul drop-n fs-c len nip take-n eq and) =ft-from
 ft-r1 pcm-of ft-x eq assert
 -- chunks of two blocks, then the rest, then "" for good
 ft-r1 opened next-chunk must len nip 32768 eq assert next-chunk must len nip 32768 eq assert

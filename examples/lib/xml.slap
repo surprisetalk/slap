@@ -9,31 +9,31 @@
 'xml-node [{'is {'elem str 'attr {'name str 'value str} 'text str} either 'size int}] type
 'xml [xml-node list] type
 'xml-reader [{'src str 'pos int 'nodes xml-node pile 'keys node-key pile 'why str}] type
-(=c c 65 ge c 90 le band c 97 ge c 122 le band bor c 95 eq bor c 58 eq bor) =name-start?
-(=c c name-start? c 45 ge c 57 le band c 47 neq band bor) =name-more?                       -- the bytes from - to 9 are - . / and the digits
+(=c c 65 ge c 90 le and c 97 ge c 122 le and or c 95 eq or c 58 eq or) =name-start?
+(=c c name-start? c 45 ge c 57 le and c 47 neq and or) =name-more?                       -- the bytes from - to 9 are - . / and the digits
 
 -- ===== entities =====
 -- [byte pile int int] [byte pile str]: the character of a number written in a base, or the reason that it is none
 (=base =figures figures len nip =n 0 figures (btoi =c =value
-  {(c 48 ge c 57 le band) (c 48 sub) (base 16 eq c 97 ge c 102 le band band) (c 87 sub) (base 16 eq c 65 ge c 70 le band band) (c 55 sub) (-1)} if =digit
-  value 0 lt digit 0 lt bor n 8 gt bor (-1) (value base mul digit plus) if) each =value
+  {(c 48 ge c 57 le and) (c 48 sub) (base 16 eq c 97 ge c 102 le and and) (c 87 sub) (base 16 eq c 65 ge c 70 le and and) (c 55 sub) (-1)} if =digit
+  value 0 lt digit 0 lt or n 8 gt or (-1) (value base mul digit plus) if) each =value
  {(n 0 eq) ("xml: empty numeric entity") (n 8 gt) ("xml: numeric entity longer than 8 digits") (value 0 lt) ("xml: bad digit in a numeric entity")
-  (value 0 eq value 1114111 gt bor value 55296 ge value 57343 le band bor) ("xml: numeric entity is not a character") (value utf8-push "")} if) =xml-number
+  (value 0 eq value 1114111 gt or value 55296 ge value 57343 le and or) ("xml: numeric entity is not a character") (value utf8-push "")} if) =xml-number
 -- [str] [{'ok str 'no {'why str 'at int}}]: a text with each entity as its character. One without any is given back as it is
 'xml-expand [str] [{'ok str 'no {'why str 'at int}} either] effect
 (=text text "&" has not (text #ok) (
- pile (0 "" (=why =i i why  why "" eq i text len nip lt band) (drop =i i text i rd-byte =c drop
+ pile (0 "" (=why =i i why  why "" eq i text len nip lt and) (drop =i i text i rd-byte =c drop
    c 38 neq (c itob push i inc "") (text i inc drop-n 33 take-n =rest
     rest ";" find {'no (drop i "xml: unterminated entity") 'ok (=n rest n take-n =name
      {(name "" eq) ("xml: empty entity &;") (name "amp" eq) ("&" append "") (name "lt" eq) ("<" append "") (name "gt" eq) (">" append "") (name "quot" eq) ("\"" append "") (name "apos" eq) ("'" append "")
-      (name "#x" starts-with name "#X" starts-with bor) (name 2 drop-n 16 xml-number) (name "#" starts-with) (name 1 drop-n 10 xml-number)
+      (name "#x" starts-with name "#X" starts-with or) (name 2 drop-n 16 xml-number) (name "#" starts-with) (name 1 drop-n 10 xml-number)
       ("xml: unknown entity &" name cat ";" cat)} if =why
      why "" eq (i n plus 2 plus) (i) if why)} case) if) while rot) build =made =why =i
  why "" eq (made #ok) ({'why why 'at i} #no) if) if) =xml-expand
 (xml-expand {'ok (ok) 'no (.why #no)} case) =xml-unescape
 
 -- ===== the reader =====
-(=lit 'src of =src 'pos of =i i lit len nip plus =to to src len nip gt (0) (src i to slice lit eq) if) =rd-at?   -- [reader str] [reader bool]
+(=lit 'src of =src 'pos of =i i lit len nip plus =to to src len nip gt (false) (src i to slice lit eq) if) =rd-at?   -- [reader str] [reader bool]
 (=n (n plus) 'pos edit) =rd-ahead
 -- [reader int str] [reader int]: past so many bytes and the next of a text. Gives where that text starts
 (=lit =skip skip rd-ahead 'src of =src 'pos of =from
@@ -43,54 +43,54 @@
 -- [reader int int (str -- str)] [reader str]: the text between two places, after a first change, with its entities as characters
 (=change =to =from 'src of from to slice change apply xml-expand {'ok () 'no (=bad bad .why bad .at from plus rd-stop "")} case) =xml-text-in
 -- [reader str] [reader str]: a value in quotes. A line end or a tab in it is a blank, unless an entity stands for it
-(=of-what 'pos of =i rd-here =quote quote 34 neq quote 39 neq band ("xml: " of-what cat " value must be quoted" cat i rd-found "") (
+(=of-what 'pos of =i rd-here =quote quote 34 neq quote 39 neq and ("xml: " of-what cat " value must be quoted" cat i rd-found "") (
  rd-next (quote neq) rd-skip 'pos of =to rd-here 0 lt ("xml: unterminated attribute value" to rd-stop "") (rd-next i inc to ((dup btoi blank? (drop 32 itob) () if) map) xml-text-in) if) if) =xml-quoted
 -- [reader str] [reader]: the = after a name, and blanks around it
 (=name rd-spaces rd-here 61 eq (rd-next) ('pos of =i name i rd-found) if rd-spaces) =xml-equals
 -- [reader int] [reader]: the attributes of the element at a node, up to / or >
-(=n 1 () (rd-spaces 'pos of =i rd-here =c
- {(c 47 eq c 62 eq bor) (0) (c 0 lt) ("xml: unexpected end of input in a tag" i rd-stop 0)
-  (xml-name =name "xml: expected = after attribute " name cat xml-equals "attribute" xml-quoted =value {'name name 'value value} #attr rd-leaf ({'in n 'pos i 'key name} push) 'keys edit 1)} if) while) =xml-attrs
+(=n true () (rd-spaces 'pos of =i rd-here =c
+ {(c 47 eq c 62 eq or) (false) (c 0 lt) ("xml: unexpected end of input in a tag" i rd-stop false)
+  (xml-name =name "xml: expected = after attribute " name cat xml-equals "attribute" xml-quoted =value {'name name 'value value} #attr rd-leaf ({'in n 'pos i 'key name} push) 'keys edit true)} if) while) =xml-attrs
 
 'xml-value [xml-reader int] [xml-reader] effect
 (=d 'pos of =i {(d 255 gt) ("xml: elements nested deeper than 256" i rd-stop) (rd-here 60 neq) ("xml: expected <" i rd-found) (
  rd-next xml-name =name name #elem rd-open =n n xml-attrs
- "/>" rd-at? (2 rd-ahead) (rd-here 62 neq ('pos of =j "xml: expected > or /> after <" name cat j rd-found) (rd-next 1 () ('pos of =j rd-here =c
-  {(c 0 lt) ("xml: unexpected end of input inside <" name cat ">" cat j rd-stop 0)
-   (c 60 neq) ((60 neq) rd-skip 'pos of =to j to () xml-text-in #text rd-leaf 1)
+ "/>" rd-at? (2 rd-ahead) (rd-here 62 neq ('pos of =j "xml: expected > or /> after <" name cat j rd-found) (rd-next true () ('pos of =j rd-here =c
+  {(c 0 lt) ("xml: unexpected end of input inside <" name cat ">" cat j rd-stop false)
+   (c 60 neq) ((60 neq) rd-skip 'pos of =to j to () xml-text-in #text rd-leaf true)
    ("</" rd-at?) (2 rd-ahead xml-name =end-name rd-spaces 'pos of =k
-     {(end-name name neq) ("xml: expected </" name cat "> but found </" cat end-name cat ">" cat j rd-stop) (rd-here 62 eq) (rd-next) ("xml: expected > to close </" name cat ">" cat k rd-found)} if 0)
-   ("<!--" rd-at?) (4 "-->" xml-past drop 1) ("<?" rd-at?) (2 "?>" xml-past drop 1)
-   ("<![CDATA[" rd-at?) (9 "]]>" xml-past =to 'src of j 9 plus to slice #text rd-leaf 1)
-   (d inc xml-value 1)} if) while) if) if n rd-close)} if) =xml-value
+     {(end-name name neq) ("xml: expected </" name cat "> but found </" cat end-name cat ">" cat j rd-stop) (rd-here 62 eq) (rd-next) ("xml: expected > to close </" name cat ">" cat k rd-found)} if false)
+   ("<!--" rd-at?) (4 "-->" xml-past drop true) ("<?" rd-at?) (2 "?>" xml-past drop true)
+   ("<![CDATA[" rd-at?) (9 "]]>" xml-past =to 'src of j 9 plus to slice #text rd-leaf true)
+   (d inc xml-value true)} if) while) if) if n rd-close)} if) =xml-value
 
 -- ===== the document =====
 -- [reader str] [reader bool]: a name and then a blank, as only the declaration starts
-('src of =src 'pos of =i "<?xml" rd-at? (src i 5 plus rd-byte blank?) (0) if) =xml-declared?
-(btoi =c c 65 ge c 90 le band (c 32 plus) (c) if itob) =low-case                            -- [byte] [byte]
+('src of =src 'pos of =i "<?xml" rd-at? (src i 5 plus rd-byte blank?) (false) if) =xml-declared?
+(btoi =c c 65 ge c 90 le and (c 32 plus) (c) if itob) =low-case                            -- [byte] [byte]
 -- NOTE: ISO-8859-1 and latin1 read as windows-1252, as the WHATWG Encoding Standard says, so quotes and dashes from 0x80 to 0x9F
 -- survive. Alternative: refuse those bytes. It keeps Latin-1 exact, but refuses the many feeds that hold windows-1252 text.
 ["iso-8859-1" "latin1" "windows-1252"] list =ONE-BYTE
 [8364 129 8218 402 8222 8230 8224 8225 710 8240 352 8249 338 141 381 143 144 8216 8217 8220 8221 8226 8211 8212 732 8482 353 8250 339 157 382 376] list =CP1252
 [239 187 191] list (itob) map =BYTE-ORDER
 (=text text BYTE-ORDER starts-with (3) (0) if (dup text swap rd-byte blank?) (inc) while =from text from drop-n =rest
- rest "<?xml" starts-with rest 5 rd-byte blank? band (rest "?>" find {'ok (rest swap take-n (low-case) map) 'no (drop "")} case) ("") if =head
- 0 ONE-BYTE (head swap has bor) each (
+ rest "<?xml" starts-with rest 5 rd-byte blank? and (rest "?>" find {'ok (rest swap take-n (low-case) map) 'no (drop "")} case) ("") if =head
+ false ONE-BYTE (head swap has or) each (
   pile (text from take-n append rest (btoi =c c 128 lt (c itob push) (c 160 lt (CP1252 c 128 sub nth) (c) if utf8-push) if) each) build) (text) if) =xml-recode
 
 -- [reader] [reader]: version, encoding and standalone, each once, up to ?>
-(5 rd-ahead 0 1 () (=seen rd-spaces 'pos of =i
- {("?>" rd-at?) (2 rd-ahead seen 0) (rd-here name-start? not) ("xml: expected version, encoding, standalone or ?> in the declaration" i rd-found seen 0)
+(5 rd-ahead 0 true () (=seen rd-spaces 'pos of =i
+ {("?>" rd-at?) (2 rd-ahead seen false) (rd-here name-start? not) ("xml: expected version, encoding, standalone or ?> in the declaration" i rd-found seen false)
   (xml-name =name {(name "version" eq) (1) (name "encoding" eq) (2) (name "standalone" eq) (4) (0)} if =bit
    {(bit 0 eq) ("xml: unknown attribute \"" name cat "\" in the declaration; expected version, encoding or standalone" cat i rd-stop)
     (seen bit band 0 neq) ("xml: duplicate " name cat " in the declaration" cat i rd-stop)
     ("xml: expected = after " name cat xml-equals 'pos of inc =at-value name xml-quoted =value value (low-case) map =low
-     bit 2 eq low "utf-8" eq low "us-ascii" eq bor ONE-BYTE (low eq bor) each not band (
+     bit 2 eq low "utf-8" eq low "us-ascii" eq or ONE-BYTE (low eq or) each not and (
       "xml: unsupported encoding \"" value cat "\"; expected UTF-8, US-ASCII, ISO-8859-1, latin1 or windows-1252" cat at-value rd-stop) () if)} if
-   seen bit bor 1)} if) while drop) =xml-declaration
+   seen bit bor true)} if) while drop) =xml-declaration
 -- [reader] [reader]: blanks, comments and processing instructions
-(1 () (rd-spaces 'pos of =i
- {("<!--" rd-at?) (4 "-->" xml-past drop 1) (xml-declared?) ("xml: the <?xml declaration must come first" i rd-stop 0) ("<?" rd-at?) (2 "?>" xml-past drop 1) (0)} if) while) =xml-misc
+(true () (rd-spaces 'pos of =i
+ {("<!--" rd-at?) (4 "-->" xml-past drop true) (xml-declared?) ("xml: the <?xml declaration must come first" i rd-stop false) ("<?" rd-at?) (2 "?>" xml-past drop true) (false)} if) while) =xml-misc
 'xml-parse [str] [{'ok xml 'no str} either] effect
 (xml-recode "xml: duplicate attribute" (
  BYTE-ORDER rd-at? (3 rd-ahead) () if rd-spaces xml-declared? (xml-declaration) () if xml-misc
@@ -98,18 +98,18 @@
  0 xml-value xml-misc rd-here 0 lt () ('pos of =i "xml: trailing input after the root element" i rd-found) if) rd-whole) =xml-parse
 
 -- ===== the writer =====
--- [byte pile str int] [byte pile]: a text, or a value in quotes. A reader turns a tab or line end in a value into a blank, so
+-- [byte pile str bool] [byte pile]: a text, or a value in quotes. A reader turns a tab or line end in a value into a blank, so
 -- those are written as numbers
 (=quoted (btoi =c {(c 38 eq) ("&amp;" append) (c 60 eq) ("&lt;" append) (c 62 eq) ("&gt;" append) (quoted not) (c itob push)
  (c 34 eq) ("&quot;" append) (c 9 eq) ("&#9;" append) (c 10 eq) ("&#10;" append) (c 13 eq) ("&#13;" append) (c itob push)} if) each) =xml-escaped
 'xml-write [byte pile xml] [byte pile] effect
-(=v v node-is {'text (0 xml-escaped) 'attr (=a " " append a .name append "=\"" append a .value 1 xml-escaped "\"" append)
+(=v v node-is {'text (false xml-escaped) 'attr (=a " " append a .name append "=\"" append a .value true xml-escaped "\"" append)
  'elem (=name "<" append name append
-  0 v (=part =inside part node-is {'attr (drop 0) '_ (1)} case =child child inside gt (">" append) () if part xml-write child) each-part
+  false v (=part =inside part node-is {'attr (drop false) '_ (true)} case =child child inside not and (">" append) () if part xml-write child) each-part
   ("</" append name append ">" append) ("/>" append) if)} case) =xml-write
 'xml-render [xml] [str] effect
 (=v pile (v xml-write) build) =xml-render
-(=s s len nip 0 gt s 0 rd-byte name-start? band s (btoi name-more? band) each) =xml-name?   -- [str] [bool]
+(=s s len nip 0 gt s 0 rd-byte name-start? and s (btoi name-more? and) each) =xml-name?   -- [str] [bool]
 (#text node-one) =xe-text                                                                  -- [str] [xml]
 -- [str {'name str 'value str} list, xml list] [xml]: a name, attributes and children
 'xe-elem [str {'name str 'value str} list xml list] [xml] effect
@@ -120,7 +120,7 @@
  attrs (#attr node-one) map kids cat name #elem node-over) =xe-elem
 
 -- ===== decoders =====
-(=text 0 (dup text swap rd-byte blank?) (inc) while =from text len nip (dup from gt (dup dec text swap rd-byte blank?) (0) if) (dec) while =to
+(=text 0 (dup text swap rd-byte blank?) (inc) while =from text len nip (dup from gt (dup dec text swap rd-byte blank?) (false) if) (dec) while =to
  text from to slice) =trimmed                                                                  -- [str] [str]: without the blanks at both ends
 (node-is {'elem () '_ ("")} case) =xml-tag                                                     -- [xml] [str]
 -- [xml str] [{'ok ... 'no {}}]: the first child element with a name, and the value of an attribute
@@ -128,7 +128,7 @@
 (=name =v none v (=part {'ok (ok) 'no (drop part node-is {'attr (=a a .name name eq (a .value ok) (none) if) '_ (none)} case)} case) each-part) =xml-attr
 ((xml-tag ok)) =xd-tag
 -- the texts under an element, joined
-((=v pile (0 v (=part =other part node-is {'text (append other) 'attr (drop other) 'elem (drop 1)} case) each-part swap) build =text
+((=v pile (false v (=part =other part node-is {'text (append other) 'attr (drop other) 'elem (drop true)} case) each-part swap) build =text
  ("/text(): element has non-text children" d-no) (text trimmed ok) if)) =xd-text
 -- the children as XML: a text stays escaped, and an element stays markup, so <t>A <b>AT&amp;T</b></t> gives "A <b>AT&amp;T</b>"
 ((=v pile (v (=part part node-is {'attr (drop) '_ (part xml-write)} case) each-part) build trimmed ok)) =xd-markup
@@ -139,7 +139,7 @@
 (=d =name (name xml-child {'ok (d apply {'ok (ok ok) 'no ("/" name cat d-under)} case) 'no (drop none ok)} case)) =xd-maybe-child
 -- [str decoder] [decoder]: each child element with a name, up to the first that fails
 (=d =name (=v
- pile (0 none v (=part =why =n part node-is name #elem eq why {'ok (drop 0) 'no (drop 1)} case band (
+ pile (0 none v (=part =why =n part node-is name #elem eq why {'ok (drop false) 'no (drop true)} case and (
    part d apply {'ok (push n inc none) 'no (=reasons n reasons ("/" name cat "[" cat n int-str cat "]" cat swap cat) map ok)} case) (n why) if) each-part nip swap) build =items
  {'ok (#no) 'no (drop items #ok)} case)) =xd-children
 (=d xml-parse {'ok (=v v d apply {'ok (ok) 'no ("/" v xml-tag cat d-top)} case) 'no (#no)} case) =xd-run

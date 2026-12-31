@@ -22,10 +22,10 @@
 (int-str " at byte " swap cat cat rd-fail) =rd-stop                                            -- [reader str int] [reader]
 -- [reader str int] [reader]: the reason names the byte found there too
 (=i =text 'src of =src src i rd-byte =c text " at byte " cat i int-str cat
- {(c 0 lt) ("") (c 32 gt c 127 lt band) (", found '" src i i inc slice cat "'" cat) (", found byte " c int-str cat)} if cat rd-fail) =rd-found
+ {(c 0 lt) ("") (c 32 gt c 127 lt and) (", found '" src i i inc slice cat "'" cat) (", found byte " c int-str cat)} if cat rd-fail) =rd-found
 -- [reader (int -- bool)] [reader]: goes past the bytes that pass
-(=ok? 'src of =src ((dup src len nip lt (dup src swap nth btoi ok? apply) (0) if) (inc) while) 'pos edit) =rd-skip
-(dup 32 eq over 10 eq bor over 13 eq bor swap 9 eq bor) =blank?                                 -- [int] [bool]
+(=ok? 'src of =src ((dup src len nip lt (dup src swap nth btoi ok? apply) (false) if) (inc) while) 'pos edit) =rd-skip
+(dup 32 eq over 10 eq or over 13 eq or swap 9 eq or) =blank?                                 -- [int] [bool]
 ((blank?) rd-skip) =rd-spaces
 (=v ({'is v 'size 1} push) 'nodes edit) =rd-leaf
 (=v (len swap {'is v 'size 0} push) 'nodes edit swap) =rd-open                             -- [reader is] [reader int]
@@ -36,13 +36,13 @@
 
 -- [str str] [bool]: an order of texts for a sort, not the one of a dictionary: a shorter text goes first
 (=b =a a len nip =n b len nip =m n m neq (n m lt) (
- 0 (dup n lt (dup a swap nth over b swap nth eq) (0) if) (inc) while =i i n lt (a i nth btoi b i nth btoi lt) (0) if) if) =text-before
+ 0 (dup n lt (dup a swap nth over b swap nth eq) (false) if) (inc) while =i i n lt (a i nth btoi b i nth btoi lt) (false) if) if) =text-before
 -- [node-key list] [{'ok node-key 'no {}}]: the first name that lies under its node already
 -- NOTE: Sort the names once, after the reading, so that equal ones lie side by side. Alternative: a hash table. It is faster on a
 -- large object, but whoever writes the text can pick names that share a slot, and each then walks past all the others.
 ((=b =a a .in b .in neq (a .in b .in lt) (a .key b .key text-before) if) sort =all
  none 1 all len nip 1 max range (=i =found all i dec nth =a all i nth =b
-  a .in b .in eq (a .key b .key eq) (0) if (found {'ok (=f f .pos b .pos lt (f) (b) if) 'no (drop b)} case ok) (found) if) each) =node-twice
+  a .in b .in eq (a .key b .key eq) (false) if (found {'ok (=f f .pos b .pos lt (f) (b) if) 'no (drop b)} case ok) (found) if) each) =node-twice
 -- [str str (reader -- reader)] [{'ok nodes 'no str}]: what the body reads, from the first byte to the last. The second text says
 -- what a name found twice is
 (=reader =twice =text {'src text 'pos 0 'nodes pile 'keys pile 'why ""} (reader apply) build =r

@@ -101,41 +101,38 @@
   4. Show tic80 carts in lua-sdl.slap.
   5. Then duskos and decker.
 
-- [ ] You write slap in its second vocabulary: a real `bool`, an effect on any
-      word, and files that import files.
+- [ ] You write slap in its second vocabulary: an effect on any word, numbers
+      of either kind under one name, and files that import files.
       Decided: every symbol but the brackets and the quotes is optional, and
       short for a word on a symbol, as `.x` is for `'x at`.
-  1. `bool`: `lt`, `eq` and the like give one, and `if`, `while` and `assert`
-     take only that. `and`, `or`, `not`, `true` and `false` are for it, and
-     `band` and `bor` for ints. Today `4 2 band` is false.
-  2. `str` gives the text of any value, from the code of `print`, which
+  1. `str` gives the text of any value, from the code of `print`, which
      becomes `str say`. `must` prints the reason that it drops today, and
      `a b expect` prints both sides.
-  3. `[int int] [int] (mul) effect 'area let` is a claim that the checker
+  2. `[int int] [int] (mul) effect 'area let` is a claim that the checker
      proves. It changes nothing else: only a word that calls itself gets a
      frame. The form without a body stays, for two words that call each other.
-  4. In an effect, `(['a] ['b])` is a body, and `{'x int 'r}` a record that
+  3. In an effect, `(['a] ['b])` is a body, and `{'x int 'r}` a record that
      may have more fields. Fix `--show`, whose effects are refused when
      pasted: it prints the rest of the stack on one side only.
-  5. Turn the type comments into effects. Those of `plane` in formats.slap
+  4. Turn the type comments into effects. Those of `plane` in formats.slap
      and `key-text` in kv-server.slap are wrong. Names that are no types,
      as in `[mach v a]`, become types.
-  6. `"./nodes.slap" import`: relative to the file that says it, loaded once,
+  5. `"./nodes.slap" import`: relative to the file that says it, loaded once,
      no cycles. All top-level names come along. A file sees only what it
      imports itself, and an error names its file.
-  7. A program on stdin imports relative to its own file, from F_GETPATH or
+  6. A program on stdin imports relative to its own file, from F_GETPATH or
      /proc/self/fd/0, and one from a pipe relative to the working directory.
-  8. An imported file only defines, so each app with a `-run` test splits
+  7. An imported file only defines, so each app with a `-run` test splits
      into its words and its `events` line.
-  9. `add`, `sub`, `mul`, `div` and `lt` take ints or floats, through one
+  8. `add`, `sub`, `mul`, `div` and `lt` take ints or floats, through one
      more limit on a type variable, and `fplus` and the like go. `ge` on
      floats needs its own op, since `lt not` is true for NaN.
- 10. Add `'k set`, `'k ask`, `when`, `for`, `else`, `no`, `append` and `join`.
+  9. Add `'k set`, `'k ask`, `when`, `for`, `else`, `no`, `append` and `join`.
      `len` and `get` take a finished list. `count` and `peek` leave an open one.
- 11. Delete `over`, `rot`, `nip`, `repeat`, `copy`, `pixel`, today's `add`,
+ 10. Delete `over`, `rot`, `nip`, `repeat`, `copy`, `pixel`, today's `add`,
      and `is-missing`, for which `read` gives a tag of its own. Drop `tcp-`,
      which TLS sockets share.
- 12. The brackets reduce to words too. A prototype ran `record 1 'a with` for
+ 11. The brackets reduce to words too. A prototype ran `record 1 'a with` for
      `{'a 1}`, `1 slots 65 push text` for `"A"`, and `symbol` on that for `'A`.
      `with` is worth having: it adds a field to any record. `symbol` interns
      while the program runs, so it can't name what `at` or `let` needs: that

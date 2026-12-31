@@ -5,12 +5,12 @@
 
 -- ===== channels and the WAV =====
 -- [cue list] [str list]: a line for each channel that has a cue. Its program is the first that it asks for, or 0, where a channel starts
-(=cues pile (0 16 range (=c cues (=e e .channel c eq e .status 81 neq band) filter =own own len nip 0 gt (
+(=cues pile (0 16 range (=c cues (=e e .channel c eq e .status 81 neq and) filter =own own len nip 0 gt (
   own (.status 192 eq) filter 0 get nip {'ok (.a) 'no (drop 0)} case =program
-  own (=e e .status 144 eq e .b 0 gt band) filter len nip =notes
+  own (=e e .status 144 eq e .b 0 gt and) filter len nip =notes
   "ch " c int-str cat "  program " cat program int-str cat "  notes " cat notes int-str cat push) () if) each) build) =channel-lines
 -- [str] [str]: song.mid becomes song.wav, and any other name gets .wav after it
-(=path path ".mid" ends-with path ".MID" ends-with bor (path path len nip 4 sub take-n) (path) if ".wav" cat) =wav-path
+(=path path ".mid" ends-with path ".MID" ends-with or (path path len nip 4 sub take-n) (path) if ".wav" cat) =wav-path
 -- [str] [str]: 44.1 kHz 16-bit stereo, as render-midi gives it, in a WAV file
 (=pcm pcm len nip =size (=k =n 0 k range (8 mul n swap shr 255 band itob push) each) =add-little
  pile ("RIFF" append size 36 plus 4 add-little "WAVEfmt " append 16 4 add-little 1 2 add-little 2 2 add-little 44100 4 add-little
@@ -28,7 +28,7 @@
 (=s [{'key "mid" 'value s .mid je-str} {'key "font" 'value s .font je-str}] list je-obj) =state-out
 ((=v v "mid" jd-str jd-field apply (=mid v "font" jd-str jd-field apply (=font {'mid mid 'font font} ok) then) then)) =state-in
 
-args len nip 1 lt args len nip 3 gt bor ("midi: usage: STATE.cbor [FILE.mid [FONT.sf2]]" fail) () if
+args len nip 1 lt args len nip 3 gt or ("midi: usage: STATE.cbor [FILE.mid [FONT.sf2]]" fail) () if
 args 0 nth =STATE
 "midi" STATE {'mid "" 'font ""} state-in load-state =STATE0
 args 1 get nip {'ok () 'no (drop STATE0 .mid)} case =MID
@@ -39,14 +39,14 @@ MID "" eq ("midi: no file named, and " STATE cat " names none opened before. Usa
 MID read {'ok (midi-decode {'ok (.events channel-lines "b writes a WAV") 'no (=why [] list MID ": " cat why cat)} case) 'no (=why [] list why)} case =STATUS =LINES
 
 -- ===== the window =====
-(=text (empty text (push) each) 'status edit (drop 1) 'changed edit) =tell                                              -- [state str] [state]
-((drop 0) 'changed edit 'w of =w 'h of =h (len 0 swap copy-out swap) 'status edit swap =status
+(=text (empty text (push) each) 'status edit (drop true) 'changed edit) =tell                                              -- [state str] [state]
+((drop false) 'changed edit 'w of =w 'h of =h (len 0 swap copy-out swap) 'status edit swap =status
  w h text-scale =scale 18 scale mul =line w line sub =end 0 clear
  line pile (MID push LINES append) build (=text =y text line y scale plus 3 scale end draw-text y line plus) each drop
  status line h line 2 mul sub 2 scale end draw-text) =draw                                                                  -- [state] [state]
 
-({'resize (=size (drop size .w) 'w edit (drop size .h) 'h edit (drop 1) 'changed edit)
+({'resize (=size (drop size .w) 'w edit (drop size .h) 'h edit (drop true) 'changed edit)
  'keydown (98 eq (MID SF2 bounce tell) () if)
  'tick (drop 'changed of (draw) () if) '_ ()} case) =react
 
-{'w 0 'h 0 'changed 1 'status stack} (STATUS tell (react) events) build drop
+{'w 0 'h 0 'changed true 'status stack} (STATUS tell (react) events) build drop

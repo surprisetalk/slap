@@ -11,12 +11,12 @@
  0 side range (=row row 8 div 8 mul row 8 mod plus from plus =at0
   -- the row's pixels, and a dark one after them that ends the last run
   0 0 n range (=col 8 shl face .raw at0 col n mul 8 mul plus nth btoi bor) each 1 shl =bits
-  -1 0 (dup side le) (=i =start bits side i sub shr 1 band (start 0 lt (i) (start) if) (
+  -1 0 (dup side le) (=i =start bits side i sub shr 1 band 0 neq (start 0 lt (i) (start) if) (
    start 0 lt () (start scale mul x plus row scale mul y plus i start sub scale mul scale colour fill-rect) if -1) if i inc) while drop drop) each) =draw-char
 
 -- NOTE: The fonts have a glyph for each byte, so a text shows its UTF-8 as one ? for a character past ASCII, and a control byte
 -- as a space. Alternative: fonts with more glyphs. Nobody has drawn them
-(=str str (btoi =b b 128 lt b 192 ge bor) filter (btoi =b {(b 192 ge) (63) (b 32 lt) (32) (b)} if itob) map) =ascii         -- [str] [str]
+(=str str (btoi =b b 128 lt b 192 ge or) filter (btoi =b {(b 192 ge) (63) (b 32 lt) (32) (b)} if itob) map) =ascii         -- [str] [str]
 -- text of the apps, in FONT
 (ascii 0 swap (FONT swap char-width plus) each) =text-width                                    -- [str] [int]
 -- [str x y colour scale end] []: each pixel is scale by scale, and characters past end are left out
@@ -28,7 +28,7 @@
 -- [str int] [lines]: a word joins the line while it fits, and a word wider than the line has a line of its own
 (=most ascii " " split (len nip 0 gt) filter =words
  pile ("" words (=word =line line len nip 0 eq (word) (line " " cat word cat) if =more
-  more text-width most le line len nip 0 eq bor (more) (line push word) if) each =line line len nip 0 gt (line push) () if) build) =wrap-text
+  more text-width most le line len nip 0 eq or (more) (line push word) if) each =line line len nip 0 gt (line push) () if) build) =wrap-text
 -- [font str x y colour] []: a text in any font, with a pixel between two characters. A character without a width is not there
 (=colour =y =x =str =face x str (=c =x1 face c char-width =wide
  wide 0 gt (face c x1 y 1 colour draw-char x1 wide plus inc) (x1) if) each drop) =label

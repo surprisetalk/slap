@@ -114,10 +114,11 @@ A word is written out at each call with the types of that call, so one definitio
 
 ### choosing
 
-0 is false, and every other int is true.
+A test gives a `bool`, `true` or `false`, and `if`, `while` and `assert` take nothing else. An int is not one, so compare it: `n 0 neq`.
 
 ```slap
 5 3 lt ("less") ("not less") if print                      --> not less
+5 3 lt print                                               --> false
 7 'n let
 {(n 0 lt) ("negative") (n 0 eq) ("zero") ("positive")} if print      --> positive
 ```
@@ -206,7 +207,7 @@ stack (1 push 2 push pop must print) build print                     --> 2
 
 ```slap
 {'odd pile 'even pile}
-([1 2 3 4] ('x let x 2 mod ((x push) 'odd edit) ((x push) 'even edit) if) each) build print
+([1 2 3 4] ('x let x 2 mod 1 eq ((x push) 'odd edit) ((x push) 'even edit) if) each) build print
 --> {'even [2 4] 'odd [1 3]}
 [1 2] list 3 4 range cat print             --> [1 2 3]
 ```
@@ -251,7 +252,7 @@ A word that calls itself says first what it takes and gives, in the same bracket
 20 fact print                              --> 2432902008176640000
 ```
 
-The types in an effect are `int`, `float`, `byte`, `sym`, `str`, `{}`, records `{'x int 'y int}`, tags `{'ok int 'no str} either`, `T list`, `T pile`, `T stack`, `T 4 slots`, `T ref`, `socket`, `listener`, a type variable `'a`, and the names that `type` makes.
+The types in an effect are `int`, `float`, `byte`, `bool`, `sym`, `str`, `{}`, records `{'x int 'y int}`, tags `{'ok int 'no str} either`, `T list`, `T pile`, `T stack`, `T 4 slots`, `T ref`, `socket`, `listener`, a type variable `'a`, and the names that `type` makes.
 
 ## errors
 
@@ -285,7 +286,7 @@ Everything in this list is refused before the program runs:
 
 These stop a running program, with a message. Ints wrap at 64 bits.
 
-- `must` on a `'no`, `assert` on a 0, and `fail`
+- `must` on a `'no`, `assert` on a `false`, and `fail`
 - `nth`, `put` and `slice` outside of what is there, and a push past the last slot
 - division by zero, and a shift outside of 0 to 63
 - `itob` outside of 0 to 255, and `ftoi` of a float that no int holds
@@ -321,10 +322,12 @@ These stop a running program, with a message. Ints wrap at 64 bits.
 | `inc` `dec` `neg` `abs` `sign` | `[int] [int]` | |
 | `min` `max` | `[int int] [int]` | |
 | `clamp` | `[int int int] [int]` | `x lo hi clamp` |
-| `lt` `gt` `le` `ge` | `[int int] [int]` | |
-| `eq` `neq` | `['a 'a] [int]` | any two values of one type, but no bodies |
-| `not` | `[int] [int]` | |
-| `band` `bor` `bxor` | `[int int] [int]` | bitwise, and good for tests, which are 0 or 1 |
+| `lt` `gt` `le` `ge` | `[int int] [bool]` | |
+| `eq` `neq` | `['a 'a] [bool]` | any two values of one type, but no bodies |
+| `true` `false` | `[] [bool]` | |
+| `and` `or` | `[bool bool] [bool]` | both sides have run by then. `x (y) (false) if` runs y only when x holds |
+| `not` | `[bool] [bool]` | |
+| `band` `bor` `bxor` | `[int int] [int]` | bitwise |
 | `shl` `shr` | `[int int] [int]` | `shr` brings in zeros. A shift by 64 or more stops the program |
 | `random` | `[int int] [int int]` | `seed n random` gives the next seed and a number from 0 to n - 1. No source of secrets |
 | `int-str` | `[int] [str]` | |
@@ -332,7 +335,7 @@ These stop a running program, with a message. Ints wrap at 64 bits.
 | Word | Type | |
 |---|---|---|
 | `fplus` `fsub` `fmul` `fdiv` | `[float float] [float]` | |
-| `flt` `fgt` | `[float float] [int]` | |
+| `flt` `fgt` | `[float float] [bool]` | |
 | `ffloor` `fround` `fabs` `fsqrt` `fexp` `flog` | `[float] [float]` | |
 | `fatan2` | `[float float] [float]` | `y x fatan2` |
 | `itof` | `[int] [float]` | |
@@ -353,7 +356,7 @@ These stop a running program, with a message. Ints wrap at 64 bits.
 | `ok` `none` | `x ok` is `x 'ok tag`, and `none` is `{} 'no tag` |
 | `then` | `opt (body) then` runs a body that gives an optional on what an `'ok` holds |
 | `must` | takes what an `'ok` holds out, or stops the program |
-| `assert` | stops the program on a 0 |
+| `assert` | stops the program on a `false` |
 | `fail` | `text fail` stops the program with a message. Any stack may follow it |
 
 ### containers
@@ -390,7 +393,7 @@ These take a list, so they work on a text too. The first three of them share it,
 | `reverse` | |
 | `sort` | `xs (before) sort`. The body says whether one element goes before another. Equal ones keep their order |
 | `find` | `xs ys find` gives where ys first starts in xs, as an optional |
-| `has` `starts-with` `ends-with` | `xs ys has` gives 1 or 0 |
+| `has` `starts-with` `ends-with` | `xs ys has` gives a `bool` |
 | `sum` | of ints |
 | `range` | `2 5 range` is `[2 3 4]` |
 
@@ -431,9 +434,9 @@ These take a list, so they work on a text too. The first three of them share it,
 | `read` | `[str] [{'ok str 'no str} either]` | a file of 256 MiB at most |
 | `write` | `[str str] [{'ok {} 'no str} either]` | `path text write` replaces the file whole, so a crash leaves the old one |
 | `ls` | `[str] [{'ok str list 'no str} either]` | the names in a directory, in the order that the system gives them |
-| `is-missing` | `[str str] [int]` | `why path is-missing`: whether `'no` came because the path names no file |
+| `is-missing` | `[str str] [bool]` | `why path is-missing`: whether `'no` came because the path names no file |
 | `millis` | `[] [int]` | a clock that never goes back |
-| `datetime` | | the local time as `{'year 'month 'day 'hour 'minute 'second 'weekday 'yearday 'dst}`. Months and weekdays count from 0, and Sunday is 0 |
+| `datetime` | | the local time as `{'year 'month 'day 'hour 'minute 'second 'weekday 'yearday 'dst}`. Months and weekdays count from 0, and Sunday is 0. `'dst` is a `bool` |
 | `calendar` | | `2026 9 23 calendar` gives that day at midnight as such a record. A day past the end of its month is one of the next. The years 1900 to 9999 work |
 
 ### windows and sound
@@ -621,6 +624,7 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - A decoder that is built and then named works in one place only, since its types are settled there: write `("a" jd-int jd-field) 'a-of let`, a body that builds it at each use.
 - Each open pile or stack takes one of 32 stacks, and a call takes those of the word that it calls.
 - `NOTE:` `=x`, `.x` and `#x` are read as `'x let`, `'x at` and `'x tag`, so nothing past the parser knows of them. Alternative: only the long forms. It costs a token in fourteen of the programs here.
+- `NOTE:` A `bool` is a type of its own, one word that is 0 or 1 inside. Alternative: 0 is false and every other int is true. It saves a `0 neq` at each test of a bit, but `n 2 band 1 eq m lt` then means something, and a record's `'open` says nothing of what it holds.
 - `NOTE:` No word runs different code for a pile and for a container of your own. Alternative: clauses by the kind of a value, as `generic` had. A word that used one was checked only where it was called, and no program wanted it. Pass the word that differs as a body.
 
 ### words of the prelude

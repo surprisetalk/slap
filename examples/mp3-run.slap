@@ -144,7 +144,7 @@ D4 opened 99999 seek-to next-chunk must "" eq assert drop drop
 0.4 to-pcm 0 eq assert -0.3 to-pcm 0 eq assert -0.7 to-pcm -1 eq assert -1.5 to-pcm -2 eq assert 40000.0 to-pcm 32767 eq assert -40000.0 to-pcm -32768 eq assert
 -0.7 to-pcm-alone 0 eq assert -1.7 to-pcm-alone -2 eq assert 32767.0 to-pcm-alone 32767 eq assert -40000.0 to-pcm-alone -32768 eq assert
 -- the tables: x^(4/3), by interpolation past 128, and a power of two by quarter steps
-(=far =b =a a b fsub =d d far flt far fneg d flt band assert) =near
+(=far =b =a a b fsub =d d far flt far fneg d flt and assert) =near
 8 pow43 16.0 0.000001 near 1000 pow43 10000.0 0.02 near 8206 pow43 165516.775 1.0 near 4096 pow43 65536.0 0.01 near
 GAIN 4 nth 0.5 0.0000001 near GAIN 1021 nth GAIN 1017 nth 0.5 fmul 0.0 fsub fdiv 1.0 0.0000001 near
 "mp3-selftest-ok" print) =self-test

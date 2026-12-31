@@ -9,13 +9,13 @@ args 1 get nip {'ok () 'no (drop ".")} case =ROOT
 -- ===== paths =====
 -- The whole rule for a safe path. It runs after percent-decoding, so %2e%2e and .. are the same text by then. It names the
 -- bytes that are allowed, not those that are not, so a NUL, a backslash or a newline is out from the start
-(=c c 65 ge c 90 le band c 97 ge c 122 le band bor c 45 ge c 57 le band bor c 95 eq bor) =path-byte?                -- 45 to 57 is - . / and the digits
-(=p p len nip 512 le p "/" starts-with band p (path-byte? not) count-bytes 0 eq band p ".." has not band) =safe-path
+(=c c 65 ge c 90 le and c 97 ge c 122 le and or c 45 ge c 57 le and or c 95 eq or) =path-byte?                -- 45 to 57 is - . / and the digits
+(=p p len nip 512 le p "/" starts-with and p (path-byte? not) count-bytes 0 eq and p ".." has not and) =safe-path
 (=name name lower =low
  (low swap ends-with) =is
- {(".html" is ".htm" is bor) ("text/html; charset=utf-8") (".css" is) ("text/css; charset=utf-8") (".js" is) ("text/javascript; charset=utf-8")
+ {(".html" is ".htm" is or) ("text/html; charset=utf-8") (".css" is) ("text/css; charset=utf-8") (".js" is) ("text/javascript; charset=utf-8")
   (".json" is) ("application/json") (".xml" is) ("application/xml") (".svg" is) ("image/svg+xml") (".png" is) ("image/png") (".gif" is) ("image/gif")
-  (".jpg" is) ("image/jpeg") (".tga" is) ("image/x-targa") (".txt" is ".md" is ".slap" is bor bor) ("text/plain; charset=utf-8")
+  (".jpg" is) ("image/jpeg") (".tga" is) ("image/x-targa") (".txt" is ".md" is ".slap" is or or) ("text/plain; charset=utf-8")
   ("application/octet-stream")} if) =type-of
 
 -- ===== pages =====
@@ -56,10 +56,10 @@ args 1 get nip {'ok () 'no (drop ".")} case =ROOT
 'client [socket] [] effect
 ("serve" REQUEST-MAX (whole-request) recv-until =text (=bare =r "serve" r bare respond) =send
  {(text whole-request) (text parse-request {
-    'no (=why 400 "<p>" why cat "</p>" cat "400" page 0 send)
+    'no (=why 400 "<p>" why cat "</p>" cat "400" page false send)
     'ok (=r r .method " " cat r .path cat print r .method "HEAD" eq =bare
-      r .method "GET" eq bare bor (r .path serve-path bare send) (405 "<p>Only GET and HEAD are served.</p>" "405" page 0 send) if)} case)
-  (text len nip REQUEST-MAX ge) (413 "<p>Request too large: 8192 byte cap.</p>" "413" page 0 send)
+      r .method "GET" eq bare or (r .path serve-path bare send) (405 "<p>Only GET and HEAD are served.</p>" "405" page false send) if)} case)
+  (text len nip REQUEST-MAX ge) (413 "<p>Request too large: 8192 byte cap.</p>" "413" page false send)
   ()} if tcp-close) =client
 
 'self-test [] [] effect
@@ -76,7 +76,7 @@ pile (47 itob push 512 (97 itob push) repeat) build =long long safe-path not ass
 "a<b" escape "a&lt;b" eq assert
 "GET /a?q=1 HTTP/1.1\r\n\r\n" parse-request must =one one .method "GET" eq assert one .path "/a" eq assert       -- the query goes
 "HEAD /x HTTP/1.0\r\n\r\n" parse-request must =two two .method "HEAD" eq assert two .path "/x" eq assert
-"junk\r\n\r\n" parse-request {'ok (drop 0) 'no (drop 1)} case assert  "nolinebreak" parse-request {'ok (drop 0) 'no (drop 1)} case assert
+"junk\r\n\r\n" parse-request {'ok (drop false) 'no (drop true)} case assert  "nolinebreak" parse-request {'ok (drop false) 'no (drop true)} case assert
 "GET / HTTP/1.0\r\n\r\n" whole-request assert  "GET / HTTP/1.0\r\n" whole-request not assert) =self-test
 self-test
 

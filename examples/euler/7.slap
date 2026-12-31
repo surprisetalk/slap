@@ -4,5 +4,5 @@
 
 -- each number is tested against the primes before it, up to its root
 pile (2 push 3 (=n len 10001 lt n swap) (=n
-  0 (=i i get must =p p p mul n le (n p mod) (0) if i swap) (inc) while
+  0 (=i i get must =p p p mul n le (n p mod 0 neq) (false) if i swap) (inc) while
   get must dup mul n gt (n push) () if n 2 plus) while drop) build 10000 nth print

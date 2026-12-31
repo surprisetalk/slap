@@ -25,24 +25,24 @@
   (kind 2 eq) ((len 16 lt () ("chip8: 2NNN with a full call stack, 16 calls deep" fail) if pc 2 plus push) 'calls edit (drop nnn) 'pc edit)
   (kind 3 eq) (vx nn eq (skip) () if)
   (kind 4 eq) (vx nn neq (skip) () if)
-  (kind 5 eq n 0 eq band) (vx vy eq (skip) () if)
+  (kind 5 eq n 0 eq and) (vx vy eq (skip) () if)
   (kind 6 eq) (nn x to-v)
   (kind 7 eq) (vx nn plus 255 band x to-v)
   -- the result, then what VF says of it
   (kind 8 eq) ({(n 0 eq) (vy v 15 nth x 15 eq (drop vy) () if) (n 1 eq) (vx vy bor 0) (n 2 eq) (vx vy band 0) (n 3 eq) (vx vy bxor 0)
-    (n 4 eq) (vx vy plus 255 band vx vy plus 255 gt) (n 5 eq) (vx vy sub 255 band vx vy ge) (n 6 eq) (vy 1 shr vy 1 band)
-    (n 7 eq) (vy vx sub 255 band vy vx ge) (n 14 eq) (vy 1 shl 255 band vy 7 shr) (unknown)} if =flag x to-v flag 15 to-v)
-  (kind 9 eq n 0 eq band) (vx vy neq (skip) () if)
+    (n 4 eq) (vx vy plus 255 band vx vy plus 8 shr) (n 5 eq) (vx vy sub 255 band vx vy lt (0) (1) if) (n 6 eq) (vy 1 shr vy 1 band)
+    (n 7 eq) (vy vx sub 255 band vy vx lt (0) (1) if) (n 14 eq) (vy 1 shl 255 band vy 7 shr) (unknown)} if =flag x to-v flag 15 to-v)
+  (kind 9 eq n 0 eq and) (vx vy neq (skip) () if)
   (kind 10 eq) ((drop nnn) 'i edit)
   (kind 11 eq) ((drop v 0 nth nnn plus) 'pc edit)
   (kind 12 eq) ('seed of 256 random =r =seed1 (drop seed1) 'seed edit r nn band x to-v)
   -- n rows of 8 pixels from 'i on. Each lit one flips a pixel, and VF says that one went out
   (kind 13 eq) (vx 64 mod =left vy 32 mod =top 0 15 to-v
     0 (dup n lt) (=row i row plus peek =bits 0 (dup 8 lt) (=bit left bit plus =px top row plus =py
-      bits 7 bit sub shr 1 band px 64 lt band py 32 lt band (py 64 mul px plus =k
-        (k get must =was 1 was sub k put was swap) 'pixels edit swap (1 15 to-v) () if) () if bit inc) while drop row inc) while drop)
-  (kind 14 eq nn 158 eq band) ('keys of vx 15 band nth 1 eq (skip) () if)
-  (kind 14 eq nn 161 eq band) ('keys of vx 15 band nth 1 eq () (skip) if)
+      bits 7 bit sub shr 1 band 0 neq px 64 lt and py 32 lt and (py 64 mul px plus =k
+        (k get must =was 1 was sub k put was swap) 'pixels edit swap 1 eq (1 15 to-v) () if) () if bit inc) while drop row inc) while drop)
+  (kind 14 eq nn 158 eq and) ('keys of vx 15 band nth 1 eq (skip) () if)
+  (kind 14 eq nn 161 eq and) ('keys of vx 15 band nth 1 eq () (skip) if)
   (kind 15 eq) ({
     (nn 7 eq) ('dt of x to-v)
     -- without a key it runs again
@@ -68,7 +68,7 @@
 
 -- [state] [state]: the largest centred fit of the pixels in the window
 ('w of =w 'h of =h w 32 mul h 64 mul le (w w 2 div) (h 2 mul h) if =high =wide w wide sub 2 div =left h high sub 2 div =top 0 clear
- ((0 (dup 2048 lt) (=k k get must (k 64 mod =x k 64 div =y (=n left n wide mul 64 div plus) =across (=n top n high mul 32 div plus) =down
+ ((0 (dup 2048 lt) (=k k get must 1 eq (k 64 mod =x k 64 div =y (=n left n wide mul 64 div plus) =across (=n top n high mul 32 div plus) =down
    x across y down x inc across x across sub y inc down y down sub 3 fill-rect) () if k inc) while drop) 'pixels edit
   'st of 0 gt (high 79 plus 80 div =bar left top wide bar 2 fill-rect left top high plus bar sub wide bar 2 fill-rect) () if) 'chip edit) =draw
 ({'resize (=size (drop size .w) 'w edit (drop size .h) 'h edit)

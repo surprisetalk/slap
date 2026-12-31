@@ -5,7 +5,7 @@
 (=text =n pile (n (text (push) each) repeat) build) =times                             -- [int str] [str]
 
 "42" jd-int jd-run 42 ok eq assert  "-7" jd-int jd-run -7 ok eq assert  "0" jd-int jd-run 0 ok eq assert  "-0" jd-int jd-run 0 ok eq assert  "  42 \t\r\n" jd-int jd-run 42 ok eq assert
-"true" jd-bool jd-run 1 ok eq assert  "false" jd-bool jd-run 0 ok eq assert  "null" jd-null jd-run {} ok eq assert
+"true" jd-bool jd-run true ok eq assert  "false" jd-bool jd-run false ok eq assert  "null" jd-null jd-run {} ok eq assert
 "\"hello\"" jd-str jd-run "hello" ok eq assert  "\"\"" jd-str jd-run "" ok eq assert
 "123456789012345678" jd-int jd-run 123456789012345678 ok eq assert
 
@@ -78,7 +78,7 @@ people "data" "name" jd-str jd-field jd-list jd-field jd-run must ["alice" "bob"
 [7] bytes je-str json-render "\"\\u0007\"" eq assert  [31] bytes je-str json-render "\"\\u001f\"" eq assert  "a\"b\n" je-str json-render "\"a\\\"b\\n\"" eq assert
 
 -- ===== the writer =====
-42 je-int json-render "42" eq assert  -7 je-int json-render "-7" eq assert  1 je-bool json-render "true" eq assert  0 je-bool json-render "false" eq assert  je-null json-render "null" eq assert
+42 je-int json-render "42" eq assert  -7 je-int json-render "-7" eq assert  true je-bool json-render "true" eq assert  false je-bool json-render "false" eq assert  je-null json-render "null" eq assert
 0.1 je-float json-render "0.1" eq assert  2.0 je-float json-render "2.0" eq assert
 [1 je-int [2 je-int] list je-list "x" je-str] list je-list json-render "[1,[2],\"x\"]" eq assert  pile () build je-list json-render "[]" eq assert  pile () build je-obj json-render "{}" eq assert
 [{'key "a" 'value 1 je-int} {'key "b\"" 'value [{'key "a" 'value je-null}] list je-obj}] list je-obj json-render "{\"a\":1,\"b\\\"\":{\"a\":null}}" eq assert

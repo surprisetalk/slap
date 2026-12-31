@@ -7,7 +7,7 @@ args len nip 'given let
 given 3 eq () ("uxn-refs: expected a name, a number of pixels and still or moves as arguments, got " given int-str cat " of them. Run make test-uxn-refs" cat fail) if
 args 0 nth 'name let ('why let "uxn-refs: " name cat ": " cat why cat fail) 'stop-with let
 args 1 nth digits 'allowed let allowed 0 lt ("expected a number of pixels as argument 2" stop-with) () if
-args 2 nth 'motion let motion "still" eq motion "moves" eq bor () ("expected still or moves as argument 3" stop-with) if
+args 2 nth 'motion let motion "still" eq motion "moves" eq or () ("expected still or moves as argument 3" stop-with) if
 
 -- NOTE: A fixed commit of raven. Alternative: its newest one. A change there would then fail here.
 -- The name of each cached file starts with the commit, so another commit is never checked against old files.
@@ -17,11 +17,11 @@ args 2 nth 'motion let motion "still" eq motion "moves" eq bor () ("expected sti
 ('file let 'there let file cached 'path let path read {'ok () 'no ('why let
   why path is-missing () ("cannot read " why cat stop-with) if
   "raw.githubusercontent.com" "/mkeeter/raven/" RAVEN cat "/" cat there cat file cat https-get {'ok () 'no ("cannot download " file cat ": " cat swap cat stop-with)} case 'got let
-  got 'status at 200 eq got 'whole at band got 'body at len nip 0 gt band () ("the download of " file cat " has status " cat got 'status at int-str cat ", or it was cut or empty" cat stop-with) if
+  got 'status at 200 eq got 'whole at and got 'body at len nip 0 gt and () ("the download of " file cat " has status " cat got 'status at int-str cat ", or it was cut or empty" cat stop-with) if
   path got 'body at write {'ok (drop) 'no ('reason let "cannot write " reason cat stop-with)} case got 'body at)} case) 'raven-file let
 "roms/" name ".rom" cat raven-file 'rom let
 "raven-varvara/tests/" name ".png" cat raven-file png-decode {'ok () 'no (" in " name ".png" cat cached cat ". Delete that file to download it again" cat cat stop-with)} case 'want let
-want 'width at SCR-W eq want 'height at SCR-H eq band () (
+want 'width at SCR-W eq want 'height at SCR-H eq and () (
   "the canvas is " SCR-W int-str cat " by " cat SCR-H int-str cat ", and the picture " cat want 'width at int-str cat " by " cat want 'height at int-str cat ". Fix the size in the Makefile, or the line of uxn.slap that its sed rewrites" cat stop-with) if
 
 ("" swap (btoi int-str " " swap cat cat) each) 'in-numbers let
@@ -36,7 +36,7 @@ rom boot (raven-start millis 'start let
   0 4 range ('i let [r g b] (12 i 4 mul sub shr 15 band 17 mul itob) map) map 'colours let
   want 'pixels at 'pixels let ('k let pixels k 4 mul dup 3 plus slice) 'wanted let ('k let colours at-60 k nth btoi nth) 'drawn let
   0 SCR-N range ('k let k wanted k drawn neq) filter 'wrong let wrong len nip 'n-wrong let
-  at-60 at-1 eq at-60 at-120 eq band ("still") ("moves") if 'seen let
+  at-60 at-1 eq at-60 at-120 eq and ("still") ("moves") if 'seen let
   name " " cat SCR-W int-str cat "x" cat SCR-H int-str cat ": " cat n-wrong int-str cat " pixels differ (" cat allowed int-str cat " may), " cat
   seen cat ", " cat steps int-str cat " steps in 120 frames" cat
   -- a shorter time says more about the clock than about the ROM

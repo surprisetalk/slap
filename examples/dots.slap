@@ -14,16 +14,16 @@
 ('t of =t 'w of =w 'h of =h 'mx of =mx 'my of =my
  -- [dot] [dot]
  (=d d .x =x d .y =y d .hx =hx d .hy =hy x mx sub =dx y my sub =dy
-  mx -1 neq dx dx mul dy dy mul plus 10000 lt band =scared
+  mx -1 neq dx dx mul dy dy mul plus 10000 lt and =scared
   -- the speed, with a push away from the mouse and a quarter less each time
   d .vx scared (dx sign 6 mul plus) () if 3 mul 4 quot =vx
   d .vy scared (dy sign 6 mul plus) () if 3 mul 4 quot =vy
   x vx plus 0 w dec 0 max clamp =x1 y vy plus 0 h dec 0 max clamp =y1
   -- one that nearly stopped takes a step home on every third tick, each at its own
-  vx abs vy abs plus 2 lt t d .i 7 mul plus 3 mod 0 eq band =sneaks
+  vx abs vy abs plus 2 lt t d .i 7 mul plus 3 mod 0 eq and =sneaks
   d (drop x1 sneaks (hx x1 sub sign plus) () if) 'x edit (drop y1 sneaks (hy y1 sub sign plus) () if) 'y edit (drop vx) 'vx edit (drop vy) 'vy edit) =move
  (=d d .x =x d .y =y x mx sub =dx y my sub =dy
-  {(mx -1 neq dx dx mul dy dy mul plus 6400 lt band) (x y 3 1 square)
+  {(mx -1 neq dx dx mul dy dy mul plus 6400 lt and) (x y 3 1 square)
    (x d .hx sub abs y d .hy sub abs plus 5 gt) (x y 5 2 square)
    (x y t d .i 3 mul plus 10 div 3 mod dec plus 7 3 square)} if) =draw-dot
  0 clear ((move dup draw-dot) update) 'dots edit) =frame

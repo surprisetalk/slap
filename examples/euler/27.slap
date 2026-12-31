@@ -2,11 +2,11 @@
 -- n^2 + an + b producing most consecutive primes, find a*b
 -- Answer: -59231
 
--- [int] [int list]: 1 at each prime below n, 0 at the rest
-(=n pile (0 push 0 push n 2 sub (1 push) repeat
-  2 (dup dup mul n lt) (=p p get must (p p mul (dup n lt) (=k 0 k put k p plus) while drop) () if p inc) while drop) build) =sieve
+-- [int] [bool list]: true at each prime below n
+(=n pile (false push false push n 2 sub (true push) repeat
+  2 (dup dup mul n lt) (=p p get must (p p mul (dup n lt) (=k false k put k p plus) while drop) () if p inc) while drop) build) =sieve
 100000 sieve =marks                                                 -- a run that got past it would stop the program at nth
-(=n n 0 lt (0) (marks n nth) if) =prime?
+(=n n 0 lt (false) (marks n nth) if) =prime?
 -- b is the value at n = 0, so it is a prime. b = 2 gives an even value at n = 2, a short run. For an odd b the value at n = 1
 -- is odd only when a is, so a steps by 2. A longer run needs a prime at n = most, so nearly every pair ends at one test
 0 0 3 1001 range (prime?) filter (=b -999 (dup 1000 lt) (=a =best =most

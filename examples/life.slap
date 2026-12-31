@@ -9,35 +9,35 @@
    (=dy =dx y dy plus h mod w mul x dx plus w mod plus now plus get must swap) =cell
    -1 -1 cell 0 -1 cell 1 -1 cell -1 0 cell 1 0 cell -1 1 cell 0 1 cell 1 1 cell (plus plus plus plus plus plus plus) dip
    0 0 cell swap =live swap =around
-   around 3 eq around 2 eq live band bor y w mul x plus next plus put x inc) while drop y inc) while drop) 'cells edit
- (drop next) 'now edit (drop 1) 'changed edit) =step
+   around 3 eq around 2 eq live 1 eq and or (1) (0) if y w mul x plus next plus put x inc) while drop y inc) while drop) 'cells edit
+ (drop next) 'now edit (drop true) 'changed edit) =step
 
 -- [state] [state]
 (0 clear 'now of =now 'w of =w 'h of =h 'side of =s
- (0 (dup w h mul lt) (=i now i plus get must (i w mod s mul i w div s mul s s 3 fill-rect) () if i inc) while drop) 'cells edit
- 'drawing of =drawing 'mx of =x 'my of =y drawing x 0 ge band (x s mul y s mul s s 2 fill-rect) () if
- (drop 0) 'changed edit) =draw
+ (0 (dup w h mul lt) (=i now i plus get must 1 eq (i w mod s mul i w div s mul s s 3 fill-rect) () if i inc) while drop) 'cells edit
+ 'drawing of =drawing 'mx of =x 'my of =y drawing x 0 ge and (x s mul y s mul s s 2 fill-rect) () if
+ (drop false) 'changed edit) =draw
 
 -- [state w h] [state]: a random grid for a canvas of that size
 -- NOTE: The smallest side from 4 that keeps the grid at 30000 cells or fewer. Alternative: always 4 pixels. A generation of a
 -- full screen then takes longer than three ticks.
 (=high =wide 4 (dup =s wide s div 1 max high s div 1 max mul 30000 gt) (inc) while =s
  wide s div 1 max =w high s div 1 max =h
- (drop w) 'w edit (drop h) 'h edit (drop s) 'side edit (drop 0) 'drawing edit (drop -1) 'mx edit (drop -1) 'my edit (drop 0) 'now edit (drop 1) 'changed edit
+ (drop w) 'w edit (drop h) 'h edit (drop s) 'side edit (drop false) 'drawing edit (drop -1) 'mx edit (drop -1) 'my edit (drop 0) 'now edit (drop true) 'changed edit
  (empty) 'cells edit
  w h mul ((2 random swap) 'seed edit swap =cell (cell push) 'cells edit) repeat (w h mul (0 push) repeat) 'cells edit) =fresh
 
--- [state point] [state int]: whether the point is on the grid, which then holds it as the mouse's cell
+-- [state point] [state bool]: whether the point is on the grid, which then holds it as the mouse's cell
 (=p 'side of =s 'w of =w 'h of =h p .x s div =x p .y s div =y
- x 0 ge x w lt band y 0 ge band y h lt band =inside inside ((drop x) 'mx edit (drop y) 'my edit) () if inside) =on-grid
-('w of =w 'mx of =x 'my of =y 'now of =now (1 now y w mul plus x plus put) 'cells edit (drop 1) 'changed edit) =born
+ x 0 ge x w lt and y 0 ge and y h lt and =inside inside ((drop x) 'mx edit (drop y) 'my edit) () if inside) =on-grid
+('w of =w 'mx of =x 'my of =y 'now of =now (1 now y w mul plus x plus put) 'cells edit (drop true) 'changed edit) =born
 
 ({
  'resize (=size size .w size .h fresh)
- 'mousedown (on-grid ((drop 1) 'drawing edit born) () if)
- 'mouseup (drop (drop 0) 'drawing edit (drop 1) 'changed edit)
+ 'mousedown (on-grid ((drop true) 'drawing edit born) () if)
+ 'mouseup (drop (drop false) 'drawing edit (drop true) 'changed edit)
  'mousemove (on-grid ('drawing of (born) () if) () if)
- 'tick (=t 'drawing of not t EVERY mod 0 eq band (step) () if 'changed of (draw) () if)
+ 'tick (=t 'drawing of not t EVERY mod 0 eq and (step) () if 'changed of (draw) () if)
  '_ ()} case) =react
 
-{'w 1 'h 1 'side 4 'cells stack 'now 0 'drawing 0 'mx -1 'my -1 'changed 1 'seed millis} ((react) events) build drop
+{'w 1 'h 1 'side 4 'cells stack 'now 0 'drawing false 'mx -1 'my -1 'changed true 'seed millis} ((react) events) build drop

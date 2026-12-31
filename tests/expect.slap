@@ -13,7 +13,7 @@ HIGH 1 plus LOW eq assert  LOW 1 sub HIGH eq assert  HIGH 2 mul -2 eq assert  LO
 -- shr brings in zeros
 12 10 band 8 eq assert  12 10 bor 14 eq assert  12 10 bxor 6 eq assert  -1 1 band 1 eq assert  1 63 shl LOW eq assert  1 0 shl 1 eq assert  -8 1 shr 9223372036854775804 eq assert  -1 63 shr 1 eq assert  HIGH 62 shr 1 eq assert
 3 5 min 3 eq assert  3 5 max 5 eq assert  -3 abs 3 eq assert  -9 sign -1 eq assert  0 sign 0 eq assert  1 sign 1 eq assert  7 0 5 clamp 5 eq assert  -7 0 5 clamp 0 eq assert  3 0 5 clamp 3 eq assert
-3 5 lt assert  5 3 gt assert  3 3 le assert  3 3 ge assert  5 3 le not assert  3 5 ge not assert  3 4 neq assert  LOW HIGH lt assert  0 not assert  7 not not assert
+3 5 lt assert  5 3 gt assert  3 3 le assert  3 3 ge assert  5 3 le not assert  3 5 ge not assert  3 4 neq assert  LOW HIGH lt assert  false not assert  true not not assert
 LOW int-str "-9223372036854775808" eq assert  HIGH int-str "9223372036854775807" eq assert  0 int-str "0" eq assert  1 int-str "1" eq assert  -10 int-str "-10" eq assert
 
 -- ===== floats =====
@@ -45,7 +45,7 @@ LOW int-str "-9223372036854775808" eq assert  HIGH int-str "9223372036854775807"
 ('v let v {'ok () 'no (drop -1)} case) 'or-less let 3 ok or-less 3 eq assert  none or-less -1 eq assert
 2 'b tag {'a (drop 1) '_ (9)} case 9 eq assert
 'fact [int] [int] effect (dup 1 le (drop 1) (dup dec fact mul) if) 'fact let 5 fact 120 eq assert  0 fact 1 eq assert
-'odd? [int] [int] effect 'even? [int] [int] effect (dup 0 eq (drop 0) (dec even?) if) 'odd? let (dup 0 eq (drop 1) (dec odd?) if) 'even? let 101 odd? assert  100 odd? not assert
+'odd? [int] [bool] effect 'even? [int] [bool] effect (dup 0 eq (drop false) (dec even?) if) 'odd? let (dup 0 eq (drop true) (dec odd?) if) 'even? let 101 odd? assert  100 odd? not assert
 
 -- ===== records =====
 {'x 1 'y 2} 'y at 2 eq assert  {'x 1 'y 2} (5 plus) 'x edit {'x 6 'y 2} eq assert  {'x 1} 'x of 1 eq assert {'x 1} eq assert
@@ -59,7 +59,7 @@ pile (7 push len 1 eq assert 0 get must 7 eq assert) build [7] list eq assert  s
 2 slots 5 push 6 push [5 6] eq assert  [1 2 3] pop must 3 eq assert len 2 eq assert drop  [1 2] 9 5 set none eq assert [1 2] eq assert  [0 0 0] 7 1 set must drop [0 7 0] eq assert
 -- a name copies slots, and a change to the copy is not seen by the other
 [1 2] 'pair let pair 9 0 put [9 2] eq assert pair [1 2] eq assert  pair list (9 0 put) drop [1 2] list eq assert
-pile (5 add 'r let r load 5 eq assert 8 r store 0 get must 8 eq assert) build [8] list eq assert  [4 5] list 1 ref must load 5 eq assert drop  [4 5] list 2 ref {'ok (drop 0) 'no (drop 1)} case assert drop
+pile (5 add 'r let r load 5 eq assert 8 r store 0 get must 8 eq assert) build [8] list eq assert  [4 5] list 1 ref must load 5 eq assert drop  [4 5] list 2 ref {'ok (drop false) 'no (drop true)} case assert drop
 -- each leaves what its body leaves, so a fold needs no word of its own
 0 [1 2 3] (plus) each 6 eq assert  [1 2 3] sum 6 eq assert  [] list sum 0 eq assert  [1 2 3] (2 mul) map [2 4 6] list eq assert  [] list (inc) map [] list eq assert  [1 2 3 4 5] (2 mod 1 eq) filter [1 3 5] list eq assert
 [1 2] [3 4] cat [1 2 3 4] list eq assert  "ab" "" cat "ab" eq assert  [1 2 3] reverse [3 2 1] list eq assert  [] list reverse [] list eq assert  0 5 range [0 1 2 3 4] list eq assert  5 5 range [] list eq assert  6 5 range [] list eq assert
@@ -82,7 +82,7 @@ pile (5 add 'r let r load 5 eq assert 8 r store 0 get must 8 eq assert) build [8
 -- ===== files =====
 args [] list neq assert  args 0 nth "hello" eq assert  args 1 nth "world" eq assert  args 2 nth 'file let
 0 256 range (itob) map 'every let file every write must drop  file read must every eq assert  file "" write must drop  file read must "" eq assert
-file "/x" cat read {'ok (drop 0) 'no (file "/x" cat is-missing)} case assert  "/" read {'ok (drop 0) 'no ("/" is-missing not)} case assert  "/" ls must ["etc"] list has assert  "/no-such" ls {'ok (drop 0) 'no ("/no-such" is-missing)} case assert
+file "/x" cat read {'ok (drop false) 'no (file "/x" cat is-missing)} case assert  "/" read {'ok (drop false) 'no ("/" is-missing not)} case assert  "/" ls must ["etc"] list has assert  "/no-such" ls {'ok (drop false) 'no ("/no-such" is-missing)} case assert
 
 -- ===== time =====
 -- a day past its month is in a later one, and a month past December in a later year

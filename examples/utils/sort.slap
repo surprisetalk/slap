@@ -1,8 +1,8 @@
 -- sort.slap: print the lines of a file in byte order, like LC_ALL=C sort.
 --   cat examples/lib/strings.slap examples/utils/sort.slap | ./slap FILE
 1 "FILE" arg-count
--- [str str] [int]: the first differing byte decides, and a text that ends there comes first
+-- [str str] [bool]: the first differing byte decides, and a text that ends there comes first
 (=b =a a len nip b len nip min =n
- 0 (dup n lt (=i i a i nth b i nth eq) (0) if) (inc) while =i
+ 0 (dup n lt (=i i a i nth b i nth eq) (false) if) (inc) while =i
  i n lt (a i nth btoi b i nth btoi lt) (a len nip b len nip lt) if) =goes-before
 0 arg-bytes lines (goes-before) sort say-all

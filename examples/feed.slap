@@ -6,10 +6,10 @@ args 0 get nip {'ok () 'no (drop "examples/feeds/sample.xml")} case =SRC
 -- [str int] [str]: at most n bytes. A cut inside a UTF-8 character moves back to its first byte, at most 3 back. A later byte of
 -- a character (10xxxxxx) with no first byte that close is part of none, and the cut stays
 (=n =u u len nip n gt (
-  n (dup n 3 sub gt over 0 gt band (dup u swap rd-byte 192 band 128 eq) (0) if) (dec) while =k u k rd-byte =b
+  n (dup n 3 sub gt over 0 gt and (dup u swap rd-byte 192 band 128 eq) (false) if) (dec) while =k u k rd-byte =b
   u {(b 128 lt) (1) (b 224 band 192 eq) (2) (b 240 band 224 eq) (3) (b 248 band 240 eq) (4) (0)} if k plus n gt (k) (n) if take-n) (u) if) =cut
 -- [str] [str]: each run of blanks and control characters as one blank, and none at either end
-(=u pile (0 u (btoi =c =gap c 33 lt (len 0 gt) (gap (32 itob push) () if c itob push 0) if) each drop) build) =squeezed
+(=u pile (false u (btoi =c =gap c 33 lt (len 0 gt) (gap (32 itob push) () if c itob push false) if) each drop) build) =squeezed
 (TEXT-MAX cut squeezed) =short                                                                 -- [str] [str]
 (xml-unescape must) =plain                                                                     -- [str] [str]: markup as a text. What xml-render wrote has only entities it knows
 -- [byte pile {'ok str 'no {}} (str -- str)] [byte pile]: a line, unless nothing is left of the field

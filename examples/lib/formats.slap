@@ -42,7 +42,7 @@
 ("gly: more than " FORMATS-MAX int-str cat " pixels" cat #no) =gly-too-large
 'gly-decode [str] [{'ok image 'no str} either] effect
 (=text text len nip FORMATS-MAX gt (gly-too-large) (
- 0 text (btoi =c c 10 eq c 32 eq bor c 63 ge c 78 le band bor not bor) each ("gly: a byte outside ? to N, space and newline" #no) (
+ false text (btoi =c c 10 eq c 32 eq or c 63 ge c 78 le and or not or) each ("gly: a byte outside ? to N, space and newline" #no) (
  text "\n" split =all all all len nip dec nth "" eq (all all len nip dec take-n) (all) if =rows                      -- the last newline ends a row
  0 rows (len nip max) each =width rows len nip 4 mul =height
  width 1 max height mul FORMATS-MAX gt (gly-too-large) (
@@ -69,9 +69,9 @@
 'tga-decode [str] [{'ok tga 'no str} either] effect
 (=bytes bytes len nip 18 lt ("tga: shorter than the 18-byte header" #no) (
  12 bytes fmt-short =width 14 bytes fmt-short =height 16 bytes fmt-byte =depth 18 0 bytes fmt-byte plus =from from width height mul depth 8 div mul plus =to
- {(1 bytes fmt-byte 0 neq 2 bytes fmt-byte 2 neq bor) ("tga: only uncompressed true-colour (type 2) is supported" #no)
+ {(1 bytes fmt-byte 0 neq 2 bytes fmt-byte 2 neq or) ("tga: only uncompressed true-colour (type 2) is supported" #no)
   (17 bytes fmt-byte 48 band 0 neq) ("tga: byte 17 puts the first pixel at a corner other than the bottom left" #no)
-  (depth 24 neq depth 32 neq band) ("tga: pixel depth must be 24 or 32" #no)
+  (depth 24 neq depth 32 neq and) ("tga: pixel depth must be 24 or 32" #no)
   (to bytes len nip gt) ("tga: pixel data is shorter than width x height x depth" #no)
   ({'width width 'height height 'depth depth 'pixels bytes from to slice} #ok)} if) if) =tga-decode
 'tga-encode [tga] [str] effect
@@ -84,7 +84,7 @@
 -- bytes if bit 6 is clear, else ((op & 63) << 8 | next byte) + 4, from the next byte + 1 places back.
 'ulz-decode [str] [{'ok str 'no str} either] effect
 (=in in len nip =end
- pile (0 0 (=fault =o o fault fault 0 eq o end lt band) (drop =o o in fmt-byte =op o 1 plus =next
+ pile (0 0 (=fault =o o fault fault 0 eq o end lt and) (drop =o o in fmt-byte =op o 1 plus =next
    op 128 lt (next op plus 1 plus =to to end gt (o 1) (in next to slice (push) each to 0) if) (
      {(op 64 band 0 eq) (op 63 band 4 plus next) (next end lt) (op 63 band 8 shl next in fmt-byte bor 4 plus next 1 plus) (0 end)} if =where =size
      where end ge (o 2) (len size plus FORMATS-MAX gt (o 4) (where in fmt-byte 1 plus =back len back lt (o 3) (size (len back sub get must push) repeat where 1 plus 0) if) if) if) if) while nip swap) build =made =fault

@@ -14,11 +14,11 @@
 
 (=n (len n gt) (pop must drop) while) =cut                                        -- [stack int] [stack]
 
-args len nip dup 0 gt swap 3 lt band () ("lua: usage: prog.lua|cart.p8|tic80.lua [frames]" fail) if
+args len nip dup 0 gt swap 3 lt and () ("lua: usage: prog.lua|cart.p8|tic80.lua [frames]" fail) if
 args 0 nth read {'ok () 'no (=e "lua: cannot read " e cat fail)} case =FILE
 FILE "pico-8 cartridge" starts-with =IS-CART
 -- NOTE: A .lua file is a tic80 cart when a line says `-- script: lua`, tic80's own metadata tag. Alternative: a .tic file. It needs a binary chunk reader here and in the dumper, and the cart could not be read as text.
-IS-CART (0) ("\n" FILE cat "\n-- script: lua" has) if =IS-TIC
+IS-CART (false) ("\n" FILE cat "\n-- script: lua" has) if =IS-TIC
 
 -- ===== strings: each text is kept once, and a string is its number =====
 -- 'new is the string that the lexer or `chr` is making, byte by byte.
@@ -35,8 +35,8 @@ IS-CART (0) ("\n" FILE cat "\n-- script: lua" has) if =IS-TIC
  (len swap) 'slots edit swap 1 sub =mask
  h mask band
  (=i (i get must swap) 'slots edit swap =e
-  e 0 eq (0) ((e 1 sub get must swap) 'ends edit swap =m
-    m .hash h eq (e 1 sub str-text s eq not) (1) if) if
+  e 0 eq (false) ((e 1 sub get must swap) 'ends edit swap =m
+    m .hash h eq (e 1 sub str-text s eq not) (true) if) if
   i swap)
  (1 plus mask band) while) =str-slot
 
@@ -72,16 +72,16 @@ IS-CART (0) ("\n" FILE cat "\n-- script: lua" has) if =IS-TIC
  "|=" "|" "&=" "&" "::" ":" "#" "(" ")" "{" "}" "[" "]" ";" "," "?"] list =SY
 -- [str list str] [int]: where a word is in a list, or the list's length
 'index-of [str list str] [int] effect
-(=w =l 0 (=i i i l len nip lt (l i nth w eq not) (0) if) (1 plus) while) =index-of
+(=w =l 0 (=i i i l len nip lt (l i nth w eq not) (false) if) (1 plus) while) =index-of
 (KW swap index-of 10 plus) =kw   (SY swap index-of 40 plus) =sy
 1 =T-NAME  2 =T-NUM  3 =T-STR  4 =T-EOF
-0 128 range (=c 0 (=i i i SY len nip lt (SY i nth 0 nth btoi c eq not) (0) if) (1 plus) while) map =SYS
+0 128 range (=c 0 (=i i i SY len nip lt (SY i nth 0 nth btoi c eq not) (false) if) (1 plus) while) map =SYS
 SY len nip =SY-LEN
 
-(=c {(c 48 ge c 57 le band) (c 48 sub) (c 97 ge c 102 le band) (c 87 sub) (c 65 ge c 70 le band) (c 55 sub) (-1)} if) =hex-digit
+(=c {(c 48 ge c 57 le and) (c 48 sub) (c 97 ge c 102 le and) (c 87 sub) (c 65 ge c 70 le and) (c 55 sub) (-1)} if) =hex-digit
 (=b hex-digit =d d b lt (d) (-1) if) =digit-in                                  -- [c base] [int]: or -1
-(=c c 97 ge c 122 le band c 65 ge c 90 le band bor c 95 eq bor) =alpha
-(=c c 48 ge c 57 le band) =digit
+(=c c 97 ge c 122 le and c 65 ge c 90 le and or c 95 eq or) =alpha
+(=c c 48 ge c 57 le and) =digit
 (=n n 2147483648 plus 4294967295 band 2147483648 sub) =wrap32
 
 -- Lines past these are pico8's prelude and the frame loop, which are put around a program.
@@ -97,16 +97,16 @@ SY len nip =SY-LEN
 -- 128 rows of 128 hex digits, a pixel each; __gff__ up to 2 rows of 256, two digits a sprite's flags; __map__ up
 -- to 32 rows of 256, two digits a tile. Missing rows are zero, as pico8's memory is.
 (=n pile (n (0 itob push) repeat) build) =zeros
-(=h h len nip 4 ge (h "__" starts-with h "__" ends-with band) (0) if) =header
+(=h h len nip 4 ge (h "__" starts-with h "__" ends-with and) (false) if) =header
 FILE "\n" split (=l l "\r" ends-with (l 0 l len nip 1 sub slice) (l) if) map =LINES
 -- [str] [int str list]: the lines of the section with that header and the number of the first, or 0 and none
 (=name LINES name index-of =i i LINES len nip eq (0 i) (i 2 plus i 1 plus) if =a
- a (=j j j LINES len nip lt (LINES j nth header not) (0) if) (1 plus) while =b LINES a b slice) =section
+ a (=j j j LINES len nip lt (LINES j nth header not) (false) if) (1 plus) while =b LINES a b slice) =section
 -- [name rows width digits] [bytes]: rows of hex, that many digits a value. Empty rows at the end do not count.
 'hex-rows [str int int int] [str] effect
 (=digits =width =rows =name name section =found =line0
  (=r =m "lua: cart line " line0 r plus int-str cat ": " cat m cat fail) =bad
- found len nip (=n n 0 gt (found n 1 sub nth len nip 0 eq) (0) if n swap) (1 sub) while =n
+ found len nip (=n n 0 gt (found n 1 sub nth len nip 0 eq) (false) if n swap) (1 sub) while =n
  n rows gt (name " has more than " cat rows int-str cat " rows" cat rows bad) () if
  pile (0 (dup n lt) (=r found r nth =row
    row len nip =got got width eq () ("a " name cat " row has " cat got int-str cat " digits, not " cat width int-str cat r bad) if
@@ -122,10 +122,10 @@ IS-CART
   "__gfx__" 128 128 1 hex-rows "__gff__" 2 256 2 hex-rows =flags "__map__" 32 256 2 hex-rows cat flags cat =mem
   {'lua text 0 text len nip 1 sub 0 max slice 'line l 'mem mem})
  ({'lua FILE 'line 1 'mem 20736 zeros}) if =CART
-args len nip 2 eq IS-CART not band IS-TIC not band ("lua: a frame count needs a .p8 cart or a tic80 cart (a .lua file with a line `-- script: lua`)" fail) () if
+args len nip 2 eq IS-CART not and IS-TIC not and ("lua: a frame count needs a .p8 cart or a tic80 cart (a .lua file with a line `-- script: lua`)" fail) () if
 args 1 get nip {'ok () 'no (drop "0")} case =COUNT
-0 COUNT len nip dup 0 gt swap 6 lt band COUNT (btoi =c c digit band swap 10 mul c 48 sub plus swap) each
- (dup 32768 lt) (0) if () ("lua: the frame count must be 1 to 5 digits up to 32767, got \"" COUNT cat "\"" cat fail) if =FRAMES
+0 COUNT len nip dup 0 gt swap 6 lt and COUNT (btoi =c c digit and swap 10 mul c 48 sub plus swap) each
+ (dup 32768 lt) (false) if () ("lua: the frame count must be 1 to 5 digits up to 32767, got \"" COUNT cat "\"" cat fail) if =FRAMES
 
 'lexer [{'strs strs 'toks token pile}] type
 (=b ((b itob push) 'new edit) 'strs edit) =add-byte                                -- [lexer int] [lexer]
@@ -137,85 +137,85 @@ args 1 get nip {'ok () 'no (drop "0")} case =COUNT
 (=line0 =src src len nip =end
  (=i i end lt (src i nth btoi) (-1) if) =byte                              -- -1 past the end
  (at-line fail) =refuse
- ((=i i byte =c i c 10 eq not c 13 eq not band c 0 ge band) (1 plus) while) =to-eol
+ ((=i i byte =c i c 10 eq not c 13 eq not and c 0 ge and) (1 plus) while) =to-eol
  -- past a newline: LF, CR, CR LF or LF CR
- (=i i byte =a i 1 plus byte =b a b plus 23 eq a b eq not band (i 2 plus) (i 1 plus) if) =newline
+ (=i i byte =a i 1 plus byte =b a b plus 23 eq a b eq not and (i 2 plus) (i 1 plus) if) =newline
  -- past the ='s after i
  (1 plus (=i i i byte 61 eq) (1 plus) while) =equals
  -- at a [: how many ='s before the next [, or -1
  (=i i equals =j j byte 91 eq (j i sub 1 sub) (-1) if) =long-level
  -- [lexer i line level] [lexer i line]: adds the bytes up to the closing bracket of that level
  (=v =l0 =i0
-  i0 byte =c0 c0 10 eq c0 13 eq bor (i0 newline l0 1 plus) (i0 l0) if 0
+  i0 byte =c0 c0 10 eq c0 13 eq or (i0 newline l0 1 plus) (i0 l0) if 0
   (dup 0 eq)
   (drop =l =i i byte =c
-   c 93 eq (i equals =j j i sub 1 sub v eq (j byte 93 eq) (0) if) (0) if =shut
+   c 93 eq (i equals =j j i sub 1 sub v eq (j byte 93 eq) (false) if) (false) if =shut
    {(c 0 lt) ("unfinished long string or comment" l0 refuse)
     (shut) (i v plus 2 plus l 1)
-    (c 10 eq c 13 eq bor) (10 add-byte i newline l 1 plus 0)
+    (c 10 eq c 13 eq or) (10 add-byte i newline l 1 plus 0)
     (c add-byte i 1 plus l 0)} if) while drop) =long
  -- [n i base max] [n i count]: at most max digits
  (=m =b 0
-  (=k =i =n n i k i byte b digit-in 0 ge k m lt band)
+  (=k =i =n n i k i byte b digit-in 0 ge k m lt and)
   (=k =i =n n 1099511627776 lt (n b mul i byte b digit-in plus) (n) if i 1 plus k 1 plus) while) =digits
  -- [i line] [i raw]: 16.16 fixed point. As in zepto8, a decimal fraction is cut to 1/65536, and a hex or binary one
  -- keeps its first 16 bits and reads past the rest.
  (=l =i i byte =c i 1 plus byte =c2
-  {(c 48 eq c2 32 bor 120 eq band) (16 i 2 plus) (c 48 eq c2 32 bor 98 eq band) (2 i 2 plus) (10 i)} if =from =b
+  {(c 48 eq c2 32 bor 120 eq and) (16 i 2 plus) (c 48 eq c2 32 bor 98 eq and) (2 i 2 plus) (10 i)} if =from =b
   0 from b 99 digits =n1 =i1 =whole
-  i1 byte 46 eq i1 1 plus byte 46 eq not band
+  i1 byte 46 eq i1 1 plus byte 46 eq not and
   (0 i1 1 plus b {(b 10 eq) (99) (b 16 eq) (4) (16)} if digits =n
-   (=j j b 10 eq (0) (j byte hex-digit 0 ge) if) (1 plus) while =i2 =f
-   n 9 gt b 10 eq band ("a decimal fraction has more than 9 digits" l refuse) () if
+   (=j j b 10 eq (false) (j byte hex-digit 0 ge) if) (1 plus) while =i2 =f
+   n 9 gt b 10 eq and ("a decimal fraction has more than 9 digits" l refuse) () if
    b 10 eq (1 n (10 mul) repeat =ten f 65536 mul ten div) (f 16 b 16 eq (4) (1) if n mul sub shl) if i2)
   (0 i1) if =i3 =frac
-  n1 0 eq i3 i1 1 plus gt not band ("expected a digit" l refuse) () if
+  n1 0 eq i3 i1 1 plus gt not and ("expected a digit" l refuse) () if
   whole 1099511627776 lt () ("number is too large" l refuse) if
-  i3 byte =z z alpha z digit bor z 46 eq bor ("malformed number" l refuse) () if
+  i3 byte =z z alpha z digit or z 46 eq or ("malformed number" l refuse) () if
   i3 whole 65536 mul frac plus wrap32) =number
  -- a .p8 file holds pico8's glyphs as UTF-8, which reads as several wrong characters
- (=l 127 gt IS-CART band ("a cart string holds a non-ASCII character; pico8's glyphs are not supported, write chr(n)" l refuse) () if) =ascii
+ (=l 127 gt IS-CART and ("a cart string holds a non-ASCII character; pico8's glyphs are not supported, write chr(n)" l refuse) () if) =ascii
  -- [lexer i line] [lexer i line]: i is at the quote
  (=l0 =i0 i0 byte =q i0 1 plus l0 0
   (dup 0 eq)
   (drop =l =i i byte =c
-   {(c 0 lt c 10 eq bor c 13 eq bor) ("unfinished string" l0 refuse)
+   {(c 0 lt c 10 eq or c 13 eq or) ("unfinished string" l0 refuse)
     (c q eq) (i 1 plus l 1)
     (c 92 eq) (i 1 plus byte =e
       {(e 0 lt) ("unfinished string" l0 refuse)
-       (e 10 eq e 13 eq bor) (10 add-byte i 1 plus newline l 1 plus)
+       (e 10 eq e 13 eq or) (10 add-byte i 1 plus newline l 1 plus)
        (e 122 eq) (i 2 plus l
-         (=m =j j byte =z j m z 32 eq z 9 ge z 13 le band bor)
-         (=m =j j byte =z z 10 eq z 13 eq bor (j newline m 1 plus) (j 1 plus m) if) while)
+         (=m =j j byte =z j m z 32 eq z 9 ge z 13 le and or)
+         (=m =j j byte =z z 10 eq z 13 eq or (j newline m 1 plus) (j 1 plus m) if) while)
        (e 120 eq) (0 i 2 plus 16 2 digits =n =j =v n 2 eq (v add-byte) ("\\x needs two hex digits" l0 refuse) if j l)
        (e digit) (0 i 1 plus 10 3 digits drop =j =v v 255 gt ("escape \\" v int-str cat " is past 255" cat l0 refuse) (v add-byte) if j l)
        ({(e 110 eq) (10) (e 116 eq) (9) (e 114 eq) (13) (e 97 eq) (7) (e 98 eq) (8) (e 102 eq) (12) (e 118 eq) (11)
-         (e 92 eq e 34 eq bor e 39 eq bor) (e) ("unknown escape \\" pile (e itob push) build cat l0 refuse)} if add-byte i 2 plus l)} if 0)
+         (e 92 eq e 34 eq or e 39 eq or) (e) ("unknown escape \\" pile (e itob push) build cat l0 refuse)} if add-byte i 2 plus l)} if 0)
     (c l ascii c add-byte i 1 plus l 0)} if) while drop) =quoted
  -- [i line] [i kind]
  (=l =i i byte =c
-  c 0 ge c 128 lt band (SYS c nth) (SY-LEN) if
+  c 0 ge c 128 lt and (SYS c nth) (SY-LEN) if
   (=k k k SY-LEN lt (SY k nth =s s 0 nth btoi c eq
-     (0 (=j j j s len nip lt (s j nth btoi i j plus byte eq) (0) if) (1 plus) while s len nip eq not) (0) if) (0) if) (1 plus) while =k
-  k SY-LEN lt (SY k nth 0 nth btoi c eq) (0) if (i SY k nth len nip plus k 40 plus)
+     (0 (=j j j s len nip lt (s j nth btoi i j plus byte eq) (false) if) (1 plus) while s len nip eq not) (false) if) (false) if) (1 plus) while =k
+  k SY-LEN lt (SY k nth 0 nth btoi c eq) (false) if (i SY k nth len nip plus k 40 plus)
     ("unexpected character " c int-str cat l refuse) if) =symbol
 
  0 line0
  (over end lt)
  (=l =i i byte =c i 1 plus byte =c2
-  {(c 10 eq c 13 eq bor) (i newline l 1 plus)
-   (c 32 eq c 9 eq bor c 11 eq bor c 12 eq bor) (i 1 plus l)
-   (c 45 eq c2 45 eq band) (i 2 plus byte 91 eq (i 2 plus long-level) (-1) if =v
+  {(c 10 eq c 13 eq or) (i newline l 1 plus)
+   (c 32 eq c 9 eq or c 11 eq or c 12 eq or) (i 1 plus l)
+   (c 45 eq c2 45 eq and) (i 2 plus byte 91 eq (i 2 plus long-level) (-1) if =v
      v 0 ge (i v plus 4 plus l v long =l2 =i2 (unsay) 'strs edit i2 l2) (i to-eol l) if)
-   (c 47 eq c2 47 eq band) (IS-TIC ("tic80's // (integer division) is not supported" l refuse) (i to-eol l) if)
-   (c alpha) (i (=j j j byte =d d alpha d digit bor) (1 plus) while =j
+   (c 47 eq c2 47 eq and) (IS-TIC ("tic80's // (integer division) is not supported" l refuse) (i to-eol l) if)
+   (c alpha) (i (=j j j byte =d d alpha d digit or) (1 plus) while =j
      (src i j slice intern swap) 'strs edit swap =n n 22 lt (n 10 plus) (T-NAME) if l n add-tok j l)
-   (c digit c 46 eq c2 digit band bor) (i l number =n =j T-NUM l n add-tok j l)
-   (c 34 eq c 39 eq bor) (i l quoted =l2 =i2 seal-lex =n T-STR l n add-tok i2 l2)
-   (c 91 eq (i long-level 0 ge) (0) if) (i long-level =v i v plus 2 plus l v long =l2 =i2
-     i l (over i2 lt) (=l3 =j j byte =d d l3 ascii d 10 eq d 13 eq bor (j newline l3 1 plus) (j 1 plus l3) if) while drop drop
+   (c digit c 46 eq c2 digit and or) (i l number =n =j T-NUM l n add-tok j l)
+   (c 34 eq c 39 eq or) (i l quoted =l2 =i2 seal-lex =n T-STR l n add-tok i2 l2)
+   (c 91 eq (i long-level 0 ge) (false) if) (i long-level =v i v plus 2 plus l v long =l2 =i2
+     i l (over i2 lt) (=l3 =j j byte =d d l3 ascii d 10 eq d 13 eq or (j newline l3 1 plus) (j 1 plus l3) if) while drop drop
      seal-lex =n T-STR l n add-tok i2 l2)
-   (c 91 eq c2 61 eq band) ("expected [ after [= to start a long string" l refuse)
+   (c 91 eq c2 61 eq and) ("expected [ after [= to start a long string" l refuse)
    (i l symbol =k =j k l 0 add-tok j l)} if) while nip) =lex
 
 -- pico8's API, where plain Lua can say it. __num reads an argument as z8lua's lua_tonumber does.
@@ -302,12 +302,12 @@ KW len nip =PRIM-0   PRIM-0 PRIMS len nip plus =SELF   SELF 1 plus =FRAME   SELF
 (TOKS swap nth) =tok
 
 -- ===== instructions =====
-'val [{'nil {} 'bool int 'num int 'str int 'tab int 'fn int 'prim int 'cell int} either] type
+'val [{'nil {} 'bool bool 'num int 'str int 'tab int 'fn int 'prim int 'cell int} either] type
 -- A jump holds the place it goes to. Until the program is whole, an instruction that names a local holds
 -- the local's number in 'vars, not its slot: only then is it known whether a closure takes the local.
 'op [{'nop {} 'pop int 'nils int 'pushk val 'getg int 'setg int 'getl int 'setl int 'getu int 'setu int
       'decl int 'param int 'getc int 'setc int 'newc int 'box int
-      'jmp int 'jf int 'jfk int 'jtk int 'jnil int 'call {'n int 'dyn int 'want int} 'ret {}
+      'jmp int 'jf int 'jfk int 'jtk int 'jnil int 'call {'n int 'dyn bool 'want int} 'ret {}
       'fn {'at int 'params int 'slots int 'ups int} 'takel int 'takeu int
       'forprep int 'forchk int 'forinc int
       'newt {} 'gett {} 'sett {} 'settk {} 'settd int 'setmulti int 'self int 'dup2 {}
@@ -327,26 +327,26 @@ PRIM-0 =PRINT
 (=w {
  (w "or" eq) (0 #jtk 1 1 bin)  (w "and" eq) (0 #jfk 2 2 bin)
  (w "<" eq) ({} #lt 3 3 bin)  (w ">" eq) ({} #gt 3 3 bin)  (w "<=" eq) ({} #le 3 3 bin)  (w ">=" eq) ({} #ge 3 3 bin)
- (w "~=" eq w "!=" eq bor) ({} #ne 3 3 bin)  (w "==" eq) ({} #eq 3 3 bin)
- (w "|" eq) ({} #bor 4 4 bin)  (w "~" eq w "^^" eq bor) ({} #bxor 5 5 bin)  (w "&" eq) ({} #band 6 6 bin)
+ (w "~=" eq w "!=" eq or) ({} #ne 3 3 bin)  (w "==" eq) ({} #eq 3 3 bin)
+ (w "|" eq) ({} #bor 4 4 bin)  (w "~" eq w "^^" eq or) ({} #bxor 5 5 bin)  (w "&" eq) ({} #band 6 6 bin)
  (w "<<" eq) ({} #shl 7 7 bin)  (w ">>" eq) ({} #shr 7 7 bin)  (w ">>>" eq) ({} #lshr 7 7 bin)
  (w "<<>" eq) ({} #rotl 7 7 bin)  (w ">><" eq) ({} #rotr 7 7 bin)
  (w ".." eq) ({} #concat 9 8 bin)  (w "+" eq) ({} #add 10 10 bin)  (w "-" eq) ({} #sub 10 10 bin)
  (w "*" eq) ({} #mul 11 11 bin)  (w "/" eq) ({} #div 11 11 bin)  (w "%" eq) ({} #mod 11 11 bin)  (w "\\" eq) ({} #idiv 11 11 bin)
  (w "^" eq) ({} #pow 14 13 bin)  (none)} if) =bin-of
 -- the word of a kind, or "" for a name, a number, a string and the end
-(=k k 40 ge (SY k 40 sub nth) (k 10 ge (k 32 lt) (0) if (KW k 10 sub nth) ("") if) if) =word-of
+(=k k 40 ge (SY k 40 sub nth) (k 10 ge (k 32 lt) (false) if (KW k 10 sub nth) ("") if) if) =word-of
 0 95 range (word-of bin-of) map =BINS
 -- a compound assignment's operator is the word less its =
-0 95 range (word-of =w w len nip =n n 2 ge (w n 1 sub nth btoi 61 eq w "<=" eq not band w ">=" eq not band w "~=" eq not band w "!=" eq not band w "==" eq not band) (0) if
+0 95 range (word-of =w w len nip =n n 2 ge (w n 1 sub nth btoi 61 eq w "<=" eq not and w ">=" eq not and w "~=" eq not and w "!=" eq not and w "==" eq not and) (false) if
   (w 0 n 1 sub slice bin-of) (none) if) map =CMPDS
 12 =UNARY
 
 -- ===== compiler =====
 -- 'scope holds the names in scope, innermost last; 'vars every local of the program; 'ups the outer locals
 -- that the functions being compiled use, each with its function's level.
-'comp [{'code instr stack 'scope {'name int 'var int} stack 'vars {'slot int 'level int 'cell int} pile 'ups {'level int 'var int} stack
-        'breaks int stack 'targets op stack 't int 'level int 'active int 'slots int 'loop int 'one int}] type
+'comp [{'code instr stack 'scope {'name int 'var int} stack 'vars {'slot int 'level int 'cell bool} pile 'ups {'level int 'var int} stack
+        'breaks int stack 'targets op stack 't int 'level int 'active int 'slots int 'loop bool 'one int}] type
 ('t of) =at-tok
 (at-tok tok .kind) =kind   (at-tok tok .line) =line   (at-tok tok .n) =num
 (at-tok 1 plus =i TOKS len nip i gt (i tok .kind) (T-EOF) if) =kind2
@@ -369,7 +369,7 @@ PRIM-0 =PRINT
 (=w =k kind k eq (next) (w expected) if) =skip                                 -- [comp kind what] [comp]
 
 ((len 1 sub get must swap) 'code edit swap .op) =last-op
-(last-op {'call (drop 1) '_ (0)} case) =ends-call
+(last-op {'call (drop true) '_ (false)} case) =ends-call
 -- a call that ends the code leaves w results, or all of them for -1
 (=w
  (pop must =x w 254 gt ("a call expects more than 254 results" x .line at-line fail) () if
@@ -381,55 +381,55 @@ PRIM-0 =PRINT
 -- [comp level var] [comp int]: which of the level's outer locals this is, a new one if it has to be
 'up-of [comp int int] [comp int] effect
 (=v =l
- (0 0 (=n =i i get {'ok (=u u .level l eq u .var v eq band not) 'no (drop 0)} case =more i n more)
+ (0 0 (=n =i i get {'ok (=u u .level l eq u .var v eq and not) 'no (drop false)} case =more i n more)
       (=n =i i get must .level l eq (n 1 plus) (n) if =n2 i 1 plus n2) while =n =i
   len i eq ({'level l 'var v} push) () if n swap) 'ups edit swap) =up-of
 -- [comp name] [comp op]: reads a name, a local of this function or of one around it, or a global
 'get-var [comp int] [comp op] effect
 (=nm
- (len (=i i 0 gt (i 1 sub get must .name nm eq not) (0) if i swap) (1 sub) while =i
+ (len (=i i 0 gt (i 1 sub get must .name nm eq not) (false) if i swap) (1 sub) while =i
   i 0 eq (-1) (i 1 sub get must .var) if swap) 'scope edit swap =v
  v 0 lt (nm #getg) (
   (v get must swap) 'vars edit swap .level =lv 'level of =me
   lv me eq (v #getl) (
-   (v get must (drop 1) 'cell edit v put) 'vars edit
+   (v get must (drop true) 'cell edit v put) 'vars edit
    lv 1 plus (dup me lt) (=k k v up-of drop k 1 plus) while drop me v up-of #getu) if) if) =get-var
 -- [comp name] [comp int]: a new local
 (=nm 'active of =a 'level of =lv (len swap) 'vars edit swap =v
- ({'slot a 'level lv 'cell 0} push) 'vars edit ({'name nm 'var v} push) 'scope edit
+ ({'slot a 'level lv 'cell false} push) 'vars edit ({'name nm 'var v} push) 'scope edit
  (1 plus) 'active edit (a 1 plus max) 'slots edit v) =declare
 ((len swap) 'scope edit swap =s 'active of =a s a) =scope-in                      -- [comp] [comp int int]
 (=a =s (s cut) 'scope edit (drop a) 'active edit) =scope-out                   -- [comp int int] [comp]
-((len swap) 'breaks edit swap =b 'loop of =l (drop 1) 'loop edit b l) =loop-in
+((len swap) 'breaks edit swap =b 'loop of =l (drop true) 'loop edit b l) =loop-in
 (=l =b (drop l) 'loop edit
  ((len b gt swap) 'breaks edit swap) ((pop must swap) 'breaks edit swap patch) while) =loop-out
 
 'exp [comp int int] [comp] effect           -- the precedence above which it takes operators, and how deep it is
 'table [comp int] [comp] effect
-'function [comp int] [comp] effect          -- 1 if it takes a hidden self
+'function [comp bool] [comp] effect         -- true if it takes a hidden self
 
 -- [comp want depth] [comp n dyn]: expressions between commas, made into want values as Lua does. With want
--- -1 a call at the end leaves all its results: then dyn is 1 and n counts the values before it.
-'explist [comp int int] [comp int int] effect
+-- -1 a call at the end leaves all its results: then dyn is true and n counts the values before it.
+'explist [comp int int] [comp int bool] effect
 (=d =w line =l
  0 d exp 1 (=n kind S-COMMA eq n swap) (=n next 0 d exp n 1 plus) while =n
  ends-call =c
- c w 0 lt band (-1 set-want n 1 sub 1) (
- w 0 lt (n 0) (
+ c w 0 lt and (-1 set-want n 1 sub true) (
+ w 0 lt (n false) (
   c (w n 1 sub sub 0 max =e e set-want n 1 sub e plus) (w n sub 0 max =e e 0 gt (e #nils l emit) () if n e plus) if =have
-  have w gt (have w sub #pop l emit) () if w 0) if) if) =explist
+  have w gt (have w sub #pop l emit) () if w false) if) if) =explist
 
 -- [comp depth] [comp n dyn]: a call's arguments: in parentheses, or one string, or one table
-'arguments [comp int] [comp int int] effect
+'arguments [comp int] [comp int bool] effect
 (=d kind =k line =l
- {(k S-LPAR eq) (next kind S-RPAR eq (next 0 0) (-1 d 1 plus explist =dyn =n S-RPAR "')' to close the arguments" skip n dyn) if)
-  (k T-STR eq) (num #str #pushk l emit next 1 0)
-  (k S-LCUR eq) (d table 1 0) ("arguments" expected)} if) =arguments
+ {(k S-LPAR eq) (next kind S-RPAR eq (next 0 false) (-1 d 1 plus explist =dyn =n S-RPAR "')' to close the arguments" skip n dyn) if)
+  (k T-STR eq) (num #str #pushk l emit next 1 false)
+  (k S-LCUR eq) (d table 1 false) ("arguments" expected)} if) =arguments
 
 -- [comp depth] [comp]: the field reads and calls after an expression. A call leaves one result unless it is told otherwise.
 'suffixes [comp int] [comp] effect
 (=d
- (kind =k k S-LPAR eq k T-STR eq bor k S-LCUR eq bor k S-DOT eq bor k S-LSQ eq bor k S-COLON eq bor)
+ (kind =k k S-LPAR eq k T-STR eq or k S-LCUR eq or k S-DOT eq or k S-LSQ eq or k S-COLON eq or)
  (kind =k line =l
   {(k S-DOT eq) (next kind T-NAME eq (num #str #pushk l emit {} #gett l emit next) ("a name after '.'" expected) if)
    (k S-LSQ eq) (next 0 d 1 plus exp S-RSQ "']' to close the index" skip {} #gett l emit)
@@ -442,14 +442,14 @@ PRIM-0 =PRINT
  {(k T-NUM eq) (num #num #pushk l emit next)
   (k T-STR eq) (num #str #pushk l emit next)
   (k K-NIL eq) ({} #nil #pushk l emit next)
-  (k K-FALSE eq) (0 #bool #pushk l emit next)
-  (k K-TRUE eq) (1 #bool #pushk l emit next)
+  (k K-FALSE eq) (false #bool #pushk l emit next)
+  (k K-TRUE eq) (true #bool #pushk l emit next)
   (k T-NAME eq) (num get-var l emit next d suffixes)
   (k S-LPAR eq) (next 0 d 1 plus exp S-RPAR "')' to close the parenthesis" skip
    -- the nop keeps a call from giving more than one value, and a name from being assigned to
-   last-op {'call (drop 1) 'getg (drop 1) 'getl (drop 1) 'getu (drop 1) 'gett (drop 1) '_ (0)} case ({} #nop l emit) () if d suffixes)
+   last-op {'call (drop true) 'getg (drop true) 'getl (drop true) 'getu (drop true) 'gett (drop true) '_ (false)} case ({} #nop l emit) () if d suffixes)
   (k S-DOTS eq) ("varargs (...) are not supported" refuse)
-  (k K-FUNCTION eq) (next 0 function)
+  (k K-FUNCTION eq) (next false function)
   (k S-LCUR eq) (d table d suffixes)
   ("an expression" expected)} if) =primary
 
@@ -458,7 +458,7 @@ PRIM-0 =PRINT
  kind =k line =l
  {(k K-NOT eq) ({} #not ok) (k S-MINUS eq) ({} #neg ok) (k S-HASH eq) ({} #len ok) (k S-TILDE eq) ({} #bnot ok) (none)} if
  {'ok (=o next UNARY d 1 plus exp o l emit) 'no (drop d primary)} case
- (kind =k2 BINS k2 nth {'ok (.l low gt) 'no (drop 0)} case)
+ (kind =k2 BINS k2 nth {'ok (.l low gt) 'no (drop false)} case)
  (kind =k2 line =l2 BINS k2 nth must =b next
   b .l 3 lt
   (here =j b .op l2 emit b .r d 1 plus exp l2 one-value j patch)
@@ -469,23 +469,23 @@ PRIM-0 =PRINT
  1 (=i kind S-RCUR eq not i swap)
  (=i kind =k kind2 =after line =l
   {(k S-LSQ eq) (next 0 d 1 plus exp S-RSQ "']' to close the key" skip S-EQ "'=' after the key" skip 0 d 1 plus exp {} #settk l emit i)
-   (k T-NAME eq after S-EQ eq band) (num #str #pushk l emit next next 0 d 1 plus exp {} #settk l emit i)
+   (k T-NAME eq after S-EQ eq and) (num #str #pushk l emit next next 0 d 1 plus exp {} #settk l emit i)
    -- setmulti drops this key: it is written before the value shows that it is the last
    (i 65536 mul #num #pushk l emit 0 d 1 plus exp
-    kind =k2 kind2 =k3 k2 S-RCUR eq k2 S-COMMA eq k2 S-SEMI eq bor k3 S-RCUR eq band bor =last
-    last (ends-call) (0) if (-1 set-want i #setmulti l emit i) ({} #settk l emit i 1 plus) if)} if =i2
-  kind =k2 {(k2 S-COMMA eq k2 S-SEMI eq bor) (next) (k2 S-RCUR eq) () ("',' or '}' in the table" expected)} if i2) while drop next) =table
+    kind =k2 kind2 =k3 k2 S-RCUR eq k2 S-COMMA eq k2 S-SEMI eq or k3 S-RCUR eq and or =last
+    last (ends-call) (false) if (-1 set-want i #setmulti l emit i) ({} #settk l emit i 1 plus) if)} if =i2
+  kind =k2 {(k2 S-COMMA eq k2 S-SEMI eq or) (next) (k2 S-RCUR eq) () ("',' or '}' in the table" expected)} if i2) while drop next) =table
 
 -- ===== statements =====
 'stat [comp] [comp] effect
-(=k k K-END eq k K-ELSE eq bor k K-ELSEIF eq bor k K-UNTIL eq bor k T-EOF eq bor) =ends-block
+(=k k K-END eq k K-ELSE eq or k K-ELSEIF eq or k K-UNTIL eq or k T-EOF eq or) =ends-block
 ((kind ends-block not) (stat) while) =stats
 'block [comp] [comp] effect
 (scope-in =a =s stats s a scope-out) =block
 -- pico8's one-line bodies: the statements that start on that line
 'line-block [comp int] [comp] effect
 (=l 'one of =o (drop l) 'one edit scope-in =a =s
- (kind =k line l eq k ends-block not band) (stat) while s a scope-out (drop o) 'one edit) =line-block
+ (kind =k line l eq k ends-block not and) (stat) while s a scope-out (drop o) 'one edit) =line-block
 
 -- The function's own locals and its counts start afresh. Its body is jumped over; then `fn` makes the closure,
 -- and a take for each outer local it uses says where to find its cell.
@@ -493,7 +493,7 @@ PRIM-0 =PRINT
  here =j 0 #jmp l emit here =start
  'slots of =slots0 'loop of =loop0 'one of =one0
  scope-in =a =s
- (drop 0) 'slots edit (drop 0) 'loop edit (drop 0) 'one edit (drop 0) 'active edit (1 plus) 'level edit
+ (drop 0) 'slots edit (drop false) 'loop edit (drop 0) 'one edit (drop 0) 'active edit (1 plus) 'level edit
  'level of =me
  (len swap) 'vars edit swap =v0
  self (SELF declare drop) () if
@@ -506,17 +506,17 @@ PRIM-0 =PRINT
  stats line =l2 K-END "'end' to close the function" skip {} #ret l2 emit
  'slots of =slots1
  j patch
- (0 0 (=n =i i get {'ok (drop 1) 'no (drop 0)} case i swap n swap) (=n =i i get must .level me eq (n 1 plus) (n) if =n2 i 1 plus n2) while nip swap) 'ups edit swap =nups
+ (0 0 (=n =i i get {'ok (drop true) 'no (drop false)} case i swap n swap) (=n =i i get must .level me eq (n 1 plus) (n) if =n2 i 1 plus n2) while nip swap) 'ups edit swap =nups
  {'at start 'params v1 v0 sub 'slots slots1 'ups nups} #fn l emit
  (1 sub) 'level edit
- 0 (=i (i get swap) 'ups edit swap {'ok (drop 1) 'no (drop 0)} case i swap)
+ 0 (=i (i get swap) 'ups edit swap {'ok (drop true) 'no (drop false)} case i swap)
  (=i (i get must swap) 'ups edit swap =u u .level me eq (u .var =v
    (v get must swap) 'vars edit swap .level me 1 sub eq (v #takel l emit) (me 1 sub v up-of #takeu l emit) if) () if i 1 plus) while drop
  (len =n 0 0 (dup n lt) (=i =w i get must =u u .level me eq (w) (u w put w 1 plus) if i 1 plus) while drop =w w cut) 'ups edit
  s a scope-out (drop slots0) 'slots edit (drop loop0) 'loop edit (drop one0) 'one edit) =function
 
 -- ['targets]: takes the read that ends the code away, so it can become a write. t0 is where the expression began.
-(=t0 last-op {'getg (drop 1) 'getl (drop 1) 'getu (drop 1) 'gett (drop 1) '_ (0)} case
+(=t0 last-op {'getg (drop true) 'getl (drop true) 'getu (drop true) 'gett (drop true) '_ (false)} case
  ((pop must swap) 'code edit swap .op) ((drop t0) 't edit "a name or a field to assign to" expected) if) =take-target
 (=o o {'getg (#setg) 'getl (#setl) 'getu (#setu) 'gett (#sett) '_ ("to-set: not a read" fail)} case) =to-set
 -- [comp n line] [comp]: stores n values into the last n targets. The objects and keys of the fields lie
@@ -525,11 +525,11 @@ PRIM-0 =PRINT
  n 1 eq ((pop must swap) 'targets edit swap to-set l emit) (
   0 n 1 sub (=j =below below j j 0 ge)
   (=j =below (pop must swap) 'targets edit swap =o
-   o {'gett (drop 1) '_ (0)} case (j below plus #settd l emit below 2 plus) (o to-set l emit below) if j 1 sub) while drop =below
+   o {'gett (drop true) '_ (false)} case (j below plus #settd l emit below 2 plus) (o to-set l emit below) if j 1 sub) while drop =below
   below 0 gt (below #pop l emit) () if) if) =store-all
 
-(kind =k line =l 'one of =o k ends-block o 0 gt l o eq not band bor) =ends-return
-(line =l next kind =k ends-return k S-SEMI eq bor () (-1 0 explist drop drop) if
+(kind =k line =l 'one of =o k ends-block o 0 gt l o eq not and or) =ends-return
+(line =l next kind =k ends-return k S-SEMI eq or () (-1 0 explist drop drop) if
  kind S-SEMI eq (next) () if ends-return () ("the end of the block after 'return'" expected) if {} #ret l emit) =return
 
 -- [comp v0 n line] [comp]: the n values on top go into the locals from v0 on
@@ -541,7 +541,7 @@ PRIM-0 =PRINT
 
 (next kind K-FUNCTION eq
  (next kind T-NAME eq () ("a name after 'local function'" expected) if num declare =v line =l
-  {} #nil #pushk l emit v #decl l emit next 0 function v #setl l emit)
+  {} #nil #pushk l emit v #decl l emit next false function v #setl l emit)
  (kind T-NAME eq () ("a name after 'local'" expected) if line =l "a name after ','" names =n =t0
   kind "<" sy eq ("local attributes (<const>, <close>) are not supported" refuse) () if
   kind S-EQ eq (next n 0 explist drop drop) (line =l2 n #nils l2 emit) if
@@ -550,7 +550,7 @@ PRIM-0 =PRINT
 -- function a.b.c:m(...): with the colon it takes a hidden self
 (line =l next at-tok =t0 kind T-NAME eq (num get-var l emit next) ("a name after 'function'" expected) if
  (kind S-DOT eq) (line =l1 next kind T-NAME eq (num #str #pushk l1 emit {} #gett l1 emit next) ("a name after '.'" expected) if) while
- kind S-COLON eq (line =l1 next kind T-NAME eq (num #str #pushk l1 emit {} #gett l1 emit next) ("a name after ':'" expected) if 1) (0) if =self
+ kind S-COLON eq (line =l1 next kind T-NAME eq (num #str #pushk l1 emit {} #gett l1 emit next) ("a name after ':'" expected) if true) (false) if =self
  t0 take-target =o self function o to-set l emit) =function-stat
 
 -- a one-line body may follow a condition in parentheses
@@ -568,7 +568,7 @@ PRIM-0 =PRINT
  (next block kind =k
   {(k K-ELSEIF eq) ((if-stat) else-with) (k K-ELSE eq) ((next block K-END "'end' to close 'if'" skip) else-with) (K-END "'end' to close 'if'" skip j patch)} if)
  (t0 tok .kind S-LPAR eq () ("'then' after the condition" expected) if
-  l line-block kind =k line l eq k K-ELSE eq band ((next l line-block) else-with) (j patch) if) if) =if-stat
+  l line-block kind =k line l eq k K-ELSE eq and ((next l line-block) else-with) (j patch) if) if) =if-stat
 
 -- for v = a, b, c: three hidden locals hold the counter, the limit and the step
 -- for a, b in f, s, v: they hold the function, the state and the control value
@@ -587,17 +587,17 @@ PRIM-0 =PRINT
   kind K-DO eq (next) ("'do' after the for's expressions" expected) if
   loop-in =lp =b scope-in =a =s
   HIDDEN declare =h HIDDEN declare drop HIDDEN declare drop h 3 l fill t0 n declare-names =v0
-  here =top h #getl l emit h 1 plus #getl l emit h 2 plus #getl l emit {'n 2 'dyn 0 'want n} #call l emit
+  here =top h #getl l emit h 1 plus #getl l emit h 2 plus #getl l emit {'n 2 'dyn false 'want n} #call l emit
   v0 n l fill v0 #getl l emit h 2 plus #setl l emit v0 #getl l emit here =j 0 #jnil l emit
   block K-END "'end' to close 'for'" skip top #jmp l emit j patch s a scope-out b lp loop-out) if) =for-stat
 
 -- a call, an assignment, or pico8's a += b
 (at-tok =t0 0 primary kind =k line =l CMPDS k nth {'ok (.op) 'no (drop {} #nop)} case =co
- {(k S-EQ eq k S-COMMA eq bor) (
+ {(k S-EQ eq k S-COMMA eq or) (
    (=t1 t1 take-target =o (o push) 'targets edit) =target t0 target
    1 (=n kind S-COMMA eq n swap) (=n next at-tok =t1 0 primary t1 target n 1 plus) while =n
    S-EQ "'=' in the assignment" skip n 0 explist drop drop n l store-all)
-  (co {'nop (drop 0) '_ (1)} case) (
+  (co {'nop (drop false) '_ (true)} case) (
    t0 take-target =o o {'gett (drop {} #dup2 l emit) '_ ()} case o l emit
    next 0 0 exp co l emit o to-set l emit)
   (ends-call) (0 set-want) ((drop t0) 't edit "a statement" expected)} if) =exp-stat
@@ -606,7 +606,7 @@ PRIM-0 =PRINT
  {(k S-SEMI eq) (next) (k "local" kw eq) (local) (k K-FUNCTION eq) (function-stat) (k "return" kw eq) (return)
   (k "break" kw eq) ('loop of (here =at-b (at-b push) 'breaks edit 0 #jmp l emit next) ("break outside a loop" refuse) if)
   (k K-DO eq) (next block K-END "'end' to close 'do'" skip) (k "while" kw eq) (while-stat) (k "repeat" kw eq) (repeat-stat)
-  (k "if" kw eq) (if-stat) (k "for" kw eq) (for-stat) (k "goto" kw eq k "::" sy eq bor) ("goto and labels are not supported" refuse)
+  (k "if" kw eq) (if-stat) (k "for" kw eq) (for-stat) (k "goto" kw eq k "::" sy eq or) ("goto and labels are not supported" refuse)
   -- pico8's ?a, b is print(a, b)
   (k S-ASK eq) (next PRINT #getg l emit -1 0 explist =dyn =n {'n n 'dyn dyn 'want 0} #call l emit)
   (exp-stat)} if) =stat
@@ -614,7 +614,7 @@ PRIM-0 =PRINT
 -- The frame loop is a chunk of its own after the program's, so the program's locals never reach it, and a return in the
 -- program does not skip it. It starts at LOOP-AT.
 (stats kind T-EOF eq () ("the end of the input" expected) if) =chunk
-{'code stack 'scope stack 'vars pile 'ups stack 'breaks stack 'targets stack 't 0 'level 0 'active 0 'slots 0 'loop 0 'one 0}
+{'code stack 'scope stack 'vars pile 'ups stack 'breaks stack 'targets stack 't 0 'level 0 'active 0 'slots 0 'loop false 'one 0}
  (chunk line =l {} #ret l emit here swap next (0 cut) 'scope edit (drop 0) 'active edit chunk {} #ret l emit) build =PROGRAM =LOOP-AT
 PROGRAM .vars =VARS
 -- every local's cell is known now, so each instruction gets a slot in place of its local's number
@@ -654,7 +654,7 @@ PROGRAM .code (=x
 (=i =v (v i put) 'vals edit) =val-set                                 -- [mach val int] [mach]
 (=i 'base of i plus) =slot-at                                                   -- [mach int] [mach int]
 (=v v {'nil (drop "nil") 'bool (drop "boolean") 'num (drop "number") 'str (drop "string") 'tab (drop "table") 'cell (drop "cell") '_ ("function")} case) =type-name
-(=v v {'nil (drop 1) 'bool (0 eq) '_ (0)} case) =falsy
+(=v v {'nil (drop true) 'bool (not) '_ (false)} case) =falsy
 
 -- strings
 (=i (i str-text swap) 'strs edit swap) =text-of                                     -- [mach int] [mach str]
@@ -662,7 +662,7 @@ PROGRAM .code (=x
 'num-str [int] [str] effect
 (=r r 0 lt (0 r sub) (r) if =a
  a 65535 band 10000 mul =m m 65536 div =q m 65536 mod =rest
- rest 32768 gt rest 32768 eq q 2 mod 1 eq band bor (q 1 plus) (q) if =f
+ rest 32768 gt rest 32768 eq q 2 mod 1 eq and or (q 1 plus) (q) if =f
  a 65536 div f 10000 eq (1 plus 0) (f) if =frac =whole
  r 0 lt ("-") ("") if whole int-str cat
  frac 0 eq () (frac 10000 plus int-str =d 5 (=n d n 1 sub nth btoi 48 eq n swap) (1 sub) while =n "." cat d 1 n slice cat) if) =num-str
@@ -680,17 +680,17 @@ PROGRAM .code (=x
 -- [str] [int or nothing]: reads a number: a minus, digits or 0x and hex digits, a point and a fraction
 'to-num [str] [{'ok int 'no {}} either] effect
 (=s (=i i s len nip lt (s i nth btoi) (-1) if) =at-c
- 0 at-c 45 eq =minus
- minus at-c 48 eq minus 1 plus at-c 32 bor 120 eq band (16 minus 2 plus) (10 minus) if =p1 =b
+ 0 at-c 45 eq =minus minus (1) (0) if =p0
+ p0 at-c 48 eq p0 1 plus at-c 32 bor 120 eq and (16 p0 2 plus) (10 p0) if =p1 =b
  0 p1 (=i i i at-c b digit-in 0 ge) (=i =n n 1099511627776 lt (n b mul i at-c b digit-in plus) (n) if i 1 plus) while =p2 =whole
  p2 at-c 46 eq
  (0 1 p2 1 plus (=i i i at-c b digit-in 0 ge) (=i =ten =f ten 1000000000 lt (f b mul i at-c b digit-in plus ten b mul) (f ten) if i 1 plus) while
   =p3 =ten =f f 65536 mul ten div p3) (0 p2) if =p4 =frac
- p4 s len nip eq p2 p1 gt p4 p2 1 plus gt bor band whole 1099511627776 lt band
+ p4 s len nip eq p2 p1 gt p4 p2 1 plus gt or and whole 1099511627776 lt and
  (whole 65536 mul frac plus minus (0 swap sub) () if wrap32 ok) (none) if) =to-num
 
 -- tables
-({'nil (drop 0) 'bool (3 plus) 'num (=n n 16 shr n bxor) 'str (5 mul 1 plus) 'tab (7 mul 2 plus) 'fn (11 mul) 'prim (13 mul) 'cell ()} case) =hash-of
+({'nil (drop 0) 'bool ((4) (3) if) 'num (=n n 16 shr n bxor) 'str (5 mul 1 plus) 'tab (7 mul 2 plus) 'fn (11 mul) 'prim (13 mul) 'cell ()} case) =hash-of
 -- [mach table key] [mach entry]: or -1
 'entry-of [mach int val] [mach int] effect
 (=k =t (t get must swap) 'tabs edit swap =r r .cap =cap
@@ -698,7 +698,7 @@ PROGRAM .code (=x
   cap 2 mul 1 sub =mask r .at =a
   k hash-of mask band
   (=i (a 2 mul i plus get must swap) 'idx edit swap =e
-   e 0 eq (0) ((a e plus 1 sub get must swap) 'ents edit swap .k k eq not) if i swap)
+   e 0 eq (false) ((a e plus 1 sub get must swap) 'ents edit swap .k k eq not) if i swap)
   (1 plus mask band) while =i
   (a 2 mul i plus get must swap) 'idx edit swap =e e 0 eq (-1) (a e plus 1 sub) if) if) =entry-of
 'table-get [mach int val] [mach val] effect
@@ -733,12 +733,12 @@ PROGRAM .code (=x
 'table-next [mach int val] [mach val val] effect
 (=k =t (t get must swap) 'tabs edit swap =r r .at r .n plus =end
  k NIL eq (r .at) (t k entry-of =e e 0 lt ("invalid key to 'next'" die) () if e 1 plus) if
- (=i i end lt ((i get must swap) 'ents edit swap .v NIL eq) (0) if i swap) (1 plus) while =i
+ (=i i end lt ((i get must swap) 'ents edit swap .v NIL eq) (false) if i swap) (1 plus) while =i
  i end lt ((i get must swap) 'ents edit swap =e e .k e .v) (NIL NIL) if) =table-next
 -- [mach table] [mach int]: where t[n] is not nil and t[n+1] is, walking down from the highest whole key ever set
 'table-len [mach int] [mach int] effect
 (=t (t get must swap) 'tabs edit swap .high
- (=n n 0 gt (t n 65536 mul #num table-get NIL eq) (0) if n swap) (1 sub) while =n
+ (=n n 0 gt (t n 65536 mul #num table-get NIL eq) (false) if n swap) (1 sub) while =n
  (t get must (drop n) 'high edit t put) 'tabs edit n) =table-len
 
 -- arithmetic
@@ -749,7 +749,7 @@ PROGRAM .code (=x
 (vpop =b vpop =a a number-in =x b number-in =y x y) =two-nums
 -- the quotient is cut toward zero, as in C
 (=b =a a b bxor 0 lt (-2147483647) (2147483647) if =most
- {(b 65536 eq) (a) (b 0 eq) (most) (a abs 65536 mul b abs div =u a b bxor 0 lt (0 u sub) (u) if =q q 2147483648 lt q -2147483648 gt band (q) (most) if)} if) =fix-div
+ {(b 65536 eq) (a) (b 0 eq) (most) (a abs 65536 mul b abs div =u a b bxor 0 lt (0 u sub) (u) if =q q 2147483648 lt q -2147483648 gt and (q) (most) if)} if) =fix-div
 'shift-left [int int] [int] effect
 'shift-down [int int] [int] effect
 (=n =a n 0 lt (a 0 n sub shift-down) (n 31 gt (0) (a n shl wrap32) if) if) =shift-left
@@ -759,17 +759,17 @@ PROGRAM .code (=x
 -- x to the power of a 16.16 number: squares for its whole part, square roots for its fraction
 'power [float int] [float] effect
 (=n =x n 0 lt (0 n sub) (n) if =m
- 1.0 x m 65536 div (dup 0 gt) (=w =p =r w 1 band (r p fmul) (r) if p p fmul w 1 shr) while drop drop
- x 32768 (dup 0 gt) (=bit =p =r p fsqrt =q m bit band (r q fmul) (r) if q bit 1 shr) while drop drop
+ 1.0 x m 65536 div (dup 0 gt) (=w =p =r w 1 band 0 neq (r p fmul) (r) if p p fmul w 1 shr) while drop drop
+ x 32768 (dup 0 gt) (=bit =p =r p fsqrt =q m bit band 0 neq (r q fmul) (r) if q bit 1 shr) while drop drop
  =r n 0 lt (1.0 r fdiv) (r) if) =power
 -- [mach] [mach int]: pops b, then a: -1, 0 or 1
 'compare [mach] [mach int] effect
 (vpop =b vpop =a ("attempt to compare " a type-name cat " with " cat b type-name cat die) =cannot
- a {'num (=x b {'num (=y x y lt (-1) (y x lt) if) '_ (cannot)} case)
+ a {'num (=x b {'num (=y {(x y lt) (-1) (y x lt) (1) (0)} if) '_ (cannot)} case)
     'str (=x b {'str (=y x text-of =p y text-of =q
       p len nip =m q len nip =n
-      0 (=i i i m n min lt (p i nth q i nth eq) (0) if) (1 plus) while =i
-      i m n min lt (p i nth btoi q i nth btoi lt (-1) (1) if) (m n lt (-1) (n m lt) if) if) '_ (cannot)} case)
+      0 (=i i i m n min lt (p i nth q i nth eq) (false) if) (1 plus) while =i
+      i m n min lt (p i nth btoi q i nth btoi lt (-1) (1) if) ({(m n lt) (-1) (n m lt) (1) (0)} if) if) '_ (cannot)} case)
     '_ (cannot)} case) =compare
 
 -- calls
@@ -1025,7 +1025,7 @@ SCREEN-PAL 16 plus =TIC-PAL
 (=a =v (v itob a put) 'mem edit) =mem!                                -- [mach v a] [mach]
 
 -- NOTE: tic80's words draw with pico8's pixels, rows and columns, under a clip that stays the whole screen. Alternative: words of their own. They would say the same twice. The circle, line and rectangle of the two differ, so each has its own.
-(=y =x 'clip of =q x q .x0 ge x q .x1 lt band y q .y0 ge band y q .y1 lt band) =in-clip   -- [mach x y] [mach int]
+(=y =x 'clip of =q x q .x0 ge x q .x1 lt and y q .y0 ge and y q .y1 lt and) =in-clip   -- [mach x y] [mach bool]
 -- [mach x y c] [mach]: a pixel, if the clip holds it
 (=c =y =x x y in-clip ((c itob y SCR-W mul x plus put) 'px edit) () if) =dot
 (=y =x x y in-clip ((y SCR-W mul x plus get must swap) 'px edit swap btoi) (0) if) =dot-at   -- [mach x y] [mach c]: 0 outside
@@ -1033,10 +1033,10 @@ SCREEN-PAL 16 plus =TIC-PAL
 (=b =step =end (dup end lt) (=i b i put i step plus) while) =stripe
 -- [mach x0 x1 y c] [mach] and [mach x y0 y1 c] [mach]: the pixels from the first to the last, clipped
 (=c =y =x1 =x0 'clip of =q
- y q .y0 ge y q .y1 lt band
+ y q .y0 ge y q .y1 lt and
  ((x0 q .x0 max y SCR-W mul plus x1 1 plus q .x1 min y SCR-W mul plus 1 c itob stripe drop) 'px edit) () if) =row
 (=c =y1 =y0 =x 'clip of =q
- x q .x0 ge x q .x1 lt band
+ x q .x0 ge x q .x1 lt and
  ((y0 q .y0 max SCR-W mul x plus y1 1 plus q .y1 min SCR-W mul SCR-W c itob stripe drop) 'px edit) () if) =column
 (=c (0 SCR-N 1 c itob stripe drop) 'px edit) =wipe                                  -- [mach c] [mach]
 
@@ -1065,15 +1065,15 @@ SCREEN-PAL 16 plus =TIC-PAL
  (8192 y 32 sub 256 mul plus x 2 mul plus =a a mem-at =lo a 1 plus mem-at 16 mul lo plus) if) =tile-at   -- [mach x y] [mach tile]
 (=v =y =x y 32 lt (v MAP y 128 mul plus x plus mem!)
  (8192 y 32 sub 256 mul plus x 2 mul plus =a v 15 band a mem! v 4 shr a 1 plus mem!) if) =tile!   -- [mach x y tile] [mach]
-(=y =x x 0 ge x 128 lt band y 0 ge band y 64 lt band) =on-map   (=y =x x 0 ge x 128 lt band y 0 ge band y 128 lt band) =on-sheet   -- [x y] [int]
+(=y =x x 0 ge x 128 lt and y 0 ge and y 64 lt and) =on-map   (=y =x x 0 ge x 128 lt and y 0 ge and y 128 lt and) =on-sheet   -- [x y] [bool]
 (=y =x x y on-sheet (y 128 mul x plus mem-at) (0) if) =sheet-at   -- [mach x y] [mach c]: 0 off the sheet
 -- [mach x y c] [mach]: a sprite's pixel, through the draw palette, unless it is transparent
 (=c =y =x DRAW-PAL c plus mem-at =p p 16 lt (x y p dot) () if) =sprite-dot
 
 -- [mach x y r c solid] [mach]: the midpoint circle that both circ and circfill draw
-'circle [mach int int int int int] [mach] effect
+'circle [mach int int int int bool] [mach] effect
 (=solid =c =r to-screen =y =x
- x r plus 0 lt x r sub 127 gt bor y r plus 0 lt bor y r sub 127 gt bor () (
+ x r plus 0 lt x r sub 127 gt or y r plus 0 lt or y r sub 127 gt or () (
   r 0 0
   (=e =dy =dx dx dy e dx dy lt not)
   (=e =dy =dx
@@ -1091,21 +1091,21 @@ SCREEN-PAL 16 plus =TIC-PAL
  (-1 max 128 min) =near x1 near =x-end y1 near =y-end
  -- round(mix(a, b, n / d)) in doubles, as zepto8 does
  (=d =n =b =a a itof b itof a itof fsub n itof d itof fdiv fmul fplus round) =mix
- x0 near y0 near 1
- (dup)
- (drop =y =x x y c dot
-  flat (x x-end eq (x y 0) (x dx plus =nx nx y0 y1 nx x0 sub x1 x0 sub mix 1) if)
-       (y y-end eq (x y 0) (y dy plus =ny x0 x1 ny y0 sub y1 y0 sub mix ny 1) if) if) while
- drop drop drop) =segment
+ x0 near y0 near true
+ ()
+ (=y =x x y c dot
+  flat (x x-end eq (x y false) (x dx plus =nx nx y0 y1 nx x0 sub x1 x0 sub mix true) if)
+       (y y-end eq (x y false) (y dy plus =ny x0 x1 ny y0 sub y1 y0 sub mix ny true) if) if) while
+ drop drop) =segment
 -- [mach x0 y0 x1 y1 c solid] [mach]
-'box [mach int int int int int int] [mach] effect
+'box [mach int int int int int bool] [mach] effect
 (=solid =c =yc =xc to-screen =ya =xa xc yc to-screen =yb =xb
  xa xb min =x0 xa xb max =x1 ya yb min =y0 ya yb max =y1
  solid (y0 0 max (dup y1 127 min gt not) (=y x0 x1 y c row y 1 plus) while drop)
       (x0 x1 y0 c row x0 x1 y1 c row x0 y0 y1 c column x1 y0 y1 c column) if) =box
 
 -- [mach part] [mach]: a part of the sheet onto the screen, 'sw by 'sh pixels stretched to 'w by 'h. It walks only the rows and columns on the screen.
-'stretch [mach {'sx int 'sy int 'sw int 'sh int 'x int 'y int 'w int 'h int 'fx int 'fy int}] [mach] effect
+'stretch [mach {'sx int 'sy int 'sw int 'sh int 'x int 'y int 'w int 'h int 'fx bool 'fy bool}] [mach] effect
 (=s s .x =x s .y =y s .w =w s .h =h
  0 y sub 0 max (dup h 128 y sub min lt) (=j
   s .fy (h 1 sub j sub) (j) if s .sh mul h quot s .sy plus =v
@@ -1124,10 +1124,10 @@ SCREEN-PAL 16 plus =TIC-PAL
  u0 w mx sub w x plus 128 sub 0 max sub plus 1024 min =u1   v0 h my sub h y plus 128 sub 0 max sub plus 512 min =v1
  x cx 8 mul sub =ox y cy 8 mul sub =oy
  u0 0 max =left v0 0 max =upper
- left u1 lt upper v1 lt band (
+ left u1 lt upper v1 lt and (
   upper 8 div (dup 8 mul v1 lt) (=ty
    left 8 div (dup 8 mul u1 lt) (=tx
-    tx ty tile-at =n FLAGS n plus mem-at layer band 0 gt layer 0 eq bor n 0 gt band (
+    tx ty tile-at =n FLAGS n plus mem-at layer band 0 gt layer 0 eq or n 0 gt and (
      ty 8 mul upper max (dup ty 8 mul 8 plus v1 min lt) (=v
       tx 8 mul left max (dup tx 8 mul 8 plus u1 min lt) (=u
        n 16 mod 8 mul u 8 mod plus n 16 div 8 mul v 8 mod plus sheet-at =c ox u plus oy v plus c sprite-dot u 1 plus) while drop
@@ -1141,21 +1141,21 @@ SCREEN-PAL 16 plus =TIC-PAL
 'glyph [mach int int int int] [mach] effect
 (=c =y =x =cell
  0 (dup 5 lt) (=j FONT cell 32 div 6 mul j plus 32 mul cell 32 mod plus nth btoi hex-digit =bits
-  0 (dup 4 lt) (=i bits 3 i sub shr 1 band (x i plus y j plus c dot) () if i 1 plus) while drop j 1 plus) while drop) =glyph
+  0 (dup 4 lt) (=i bits 3 i sub shr 1 band 0 neq (x i plus y j plus c dot) () if i 1 plus) while drop j 1 plus) while drop) =glyph
 -- [mach str x y c at?] [mach end-x]: a newline starts a line at x. Without a place of its own the text goes to the
 -- cursor and moves it down a line, scrolling at the bottom. A character below 128 is 4 wide, one from 128 on 8.
-'write-text [mach str int int int int] [mach int] effect
+'write-text [mach str int int int bool] [mach int] effect
 (=at? =c =y0 =x0 =s
  x0 y0 0 0
  (dup s len nip lt)
  (=i =h =y =x s i nth btoi =ch
   {(ch 10 eq) (x0 y 6 plus 6) (ch 13 eq) (x0 y h) (ch 9 eq) (x 16 plus x 16 crem sub y h)
    (ch 16 lt) ("print's control code " ch int-str cat " is not supported" cat die)
-   (y 122 sub =over-by at? over-by 0 gt not bor (y) (over-by scroll y over-by sub) if =y1
+   (y 122 sub =over-by at? over-by 0 gt not or (y) (over-by scroll y over-by sub) if =y1
     x y1 to-screen =gy =gx
     ch 128 lt (ch gx gy c glyph 4) (2 ch mul 128 sub =k k gx gy c glyph k 1 plus gx 4 plus gy c glyph 8) if =wide x wide plus y1 6)} if i 1 plus) while drop
  =h =y =x
- at? y h plus 122 sub 0 gt not bor (y) (6 scroll y 6 sub) if =y1
+ at? y h plus 122 sub 0 gt not or (y) (6 scroll y 6 sub) if =y1
  (drop x0 255 band) 'cur-x edit (drop y1 6 plus 255 band) 'cur-y edit x) =write-text
 
 -- sin: the angle is reduced to a quarter turn
@@ -1167,16 +1167,16 @@ SCREEN-PAL 16 plus =TIC-PAL
   q 65536 gt (16384 ATAN 4294967296 q div 32 div 4 hex-at sub) (ATAN q 32 div 4 hex-at) if) if =a
  x 0 lt (32768 a sub) (a) if =a2
  y 0 gt (0 a2 sub 65535 band) (a2) if =a3
- x 0 eq not y -2147483648 eq band (0 a3 sub 65535 band) (a3) if) =atan2
+ x 0 eq not y -2147483648 eq and (0 a3 sub 65535 band) (a3) if) =atan2
 -- btnp of a button held for h updates: the first, then after half a second 7.5 a second
-(=h 'dt of =dt 3 dt sub =m h 1 eq h 15 m mul gt h 15 m mul sub 1 sub 4 m mul mod 0 eq band bor) =repeats   -- [mach h] [mach int]
+(=h 'dt of =dt 3 dt sub =m h 1 eq h 15 m mul gt h 15 m mul sub 1 sub 4 m mul mod 0 eq and or) =repeats   -- [mach h] [mach bool]
 
 -- ===== tic80's API =====
 -- The draw calls follow TIC-80's core (src/core/draw.c), so a cart's screen matches it pixel for pixel. A coordinate
 -- is the 16.16 number cut toward zero, as C's (s32) of a double. line and tri take floats, which are float32 in line.
 -- [mach x y r c solid] [mach]: drawEllipse, Zingl's midpoint ellipse, for a circle. With equal radii its error terms all have the factor 4 * (2r)^2, which is left out here.
 -- NOTE: A filled one draws two rows for each step, and the first at each height is the widest. Alternative: note the ends of each row and fill at the end, as the core does. The pixels are the same, and it needs a list of ends.
-'zingl-circle [mach int int int int int] [mach] effect
+'zingl-circle [mach int int int int bool] [mach] effect
 (=solid =c =r =y =x
  -- i columns and j rows from the middle, the error, and its steps along x and y
  r 0 2 2 r mul sub 1 2 r mul sub 1
@@ -1186,17 +1186,17 @@ SCREEN-PAL 16 plus =TIC-PAL
         (x i plus y j plus c dot x i sub y j plus c dot x i sub y j sub c dot x i plus y j sub c dot) if
   err 2 mul =e2 e2 dy gt not =down
   down (dy 2 plus) (dy) if =dy1 down (err dy1 plus) (err) if =err1
-  e2 dx lt not err1 2 mul dy1 gt bor =in in (dx 2 plus) (dx) if =dx1
-  i in sub j down plus err1 in (dx1) (0) if plus dx1 dy1) while
+  e2 dx lt not err1 2 mul dy1 gt or =in in (dx 2 plus) (dx) if =dx1
+  in (i 1 sub) (i) if down (j 1 plus) (j) if err1 in (dx1) (0) if plus dx1 dy1) while
  drop drop drop drop drop) =zingl-circle
 -- C's `float` rounds each operation to 24 bits: this rounds a double to the nearest float32, ties to even
 (=x x float-bits =b b 536870911 band =low b low sub =down
- low 268435456 gt low 268435456 eq b 536870912 band 0 gt band bor (down 536870912 plus) (down) if bits-float) =f32
+ low 268435456 gt low 268435456 eq b 536870912 band 0 gt and or (down 536870912 plus) (down) if bits-float) =f32
 -- C's (s32) of a float: cut toward zero; x86 gives -2^31 for nan and for a value out of range
-(=x x x fsub 0.0 eq x fabs 2147483648.0 flt band (x ftoi) (-2147483648) if) =s32
+(=x x x fsub 0.0 eq x fabs 2147483648.0 flt and (x ftoi) (-2147483648) if) =s32
 -- [mach n0 n1 m0 m1 across c] [mach]: drawLine for floats. m is the axis it steps along, x if across and else y,
 -- and n the other. initLine swaps the ends to run m upward and cuts m to 0..240: its bound is TIC80_WIDTH on both axes.
-'long-line [mach float float float float int int] [mach] effect
+'long-line [mach float float float float bool int] [mach] effect
 (=c =across =m1 =m0 =n1 =n0
  m1 m0 flt (n1 n0 m1 m0) (n0 n1 m0 m1) if =mb =ma =nb =na
  nb na fsub f32 mb ma fsub f32 fdiv f32 =slope
@@ -1215,7 +1215,7 @@ SCREEN-PAL 16 plus =TIC-PAL
  p1 .x p2 .x fmin p3 .x fmin floor 0 max =x0  p1 .y p2 .y fmin p3 .y fmin floor 0 max =y0
  0 0.0 p1 .x p2 .x fmax p3 .x fmax fsub floor sub 240 min =x1  0 0.0 p1 .y p2 .y fmax p3 .y fmax fsub floor sub 136 min =y1
  p1 p2 p3 edge =signed
- x0 x1 lt y0 y1 lt band signed floor 0 eq not band (
+ x0 x1 lt y0 y1 lt and signed floor 0 eq not and (
   signed fabs =area  signed 0.0 flt (p3 p2) (p2 p3) if =q3 =q2
   0.5 1.0 8388608.0 fdiv fsub =half {'x x0 itof half fplus 'y y0 itof half fplus} =p
   -- one weight: its step along x and along y, and its value at p
@@ -1227,7 +1227,7 @@ SCREEN-PAL 16 plus =TIC-PAL
    x0 s0 s1 s2
    (=t2 =t1 =t0 =x x t0 t1 t2 x x1 lt)
    (=t2 =t1 =t0 =x
-    NEAR-0 t0 flt NEAR-0 t1 flt band NEAR-0 t2 flt band (x y c dot) () if
+    NEAR-0 t0 flt NEAR-0 t1 flt and NEAR-0 t2 flt and (x y c dot) () if
     x 1 plus t0 w0 .dx fplus t1 w1 .dx fplus t2 w2 .dx fplus) while drop drop drop drop
    y 1 plus s0 w0 .dy fplus s1 w1 .dy fplus s2 w2 .dy fplus) while drop drop drop drop) () if) =triangle
 
@@ -1245,8 +1245,8 @@ SCREEN-PAL 16 plus =TIC-PAL
  (0 two-args =y =x 2 int-arg =r 3 arg pen =c x y r c) =circle-args
  -- btn and btnp: whether the button that the arguments name passes the test, or a bit for each that does
  (=test (=i (i get must swap) 'held edit swap test apply) =pressed
-  0 given (0 two-args =player =b b 0 ge b 8 lt band player 0 eq band (b pressed) (0) if push-bool)
-   (0 0 (dup 8 lt) (=i =mask i pressed i shl mask bor i 1 plus) while drop push-int) if) =button
+  0 given (0 two-args =player =b b 0 ge b 8 lt and player 0 eq and (b pressed) (false) if push-bool)
+   (0 0 (dup 8 lt) (=i =mask i pressed (1 i shl mask bor) (mask) if i 1 plus) while drop push-int) if) =button
  -- tic80's: a wrong count of arguments dies as TIC-80's does, and an argument is a number or a text that reads as one
  (=usage () ("invalid parameters, " usage cat die) if) =takes
  (=i i arg =v ("tic80: argument " i 1 plus int-str cat " must be a number, got " cat v type-name cat die) =refuse-it
@@ -1257,7 +1257,7 @@ SCREEN-PAL 16 plus =TIC-PAL
  (=i i tic-float =x i 1 plus tic-float =y {'x x 'y y}) =tic-point
  (=does =i n i gt (i tic-int =bits bits 8 eq () ("tic80's " does cat " only 8 bits, not " cat bits int-str cat die) if) () if) =whole-byte
  -- tic80's RAM holds only the palette here
- (=does =a a 16320 ge a 16368 lt band () ("tic80's " does cat " only the palette, 16320 to 16367 (0x3FC0 to 0x3FEF), not " cat a int-str cat die) if
+ (=does =a a 16320 ge a 16368 lt and () ("tic80's " does cat " only the palette, 16320 to 16367 (0x3FC0 to 0x3FEF), not " cat a int-str cat die) if
   a 16320 sub TIC-PAL plus) =palette-at
  prim .do {
   'print (drop 0 (dup n lt) (=i i 0 gt ("\t" out) () if i arg str-of out i 1 plus) while drop "\n" out)
@@ -1267,35 +1267,35 @@ SCREEN-PAL 16 plus =TIC-PAL
   'inext (drop "ipairs" table-arg =t 1 arg as-num 65536 plus #num =k t k table-get =v v NIL eq (NIL vpush) (k vpush v vpush) if)
   'type (drop 0 arg type-name new-str vpush)
   'tostring (drop 0 arg str-of new-str vpush)
-  'rnd (drop 0 given =h 0 arg as-num =r h r 0 eq band (0) (next-rnd =a h (r 4294967295 band) (65536) if =m m 0 gt (a m mod) (0) if) if wrap32 push-num)
+  'rnd (drop 0 given =h 0 arg as-num =r h r 0 eq and (0) (next-rnd =a h (r 4294967295 band) (65536) if =m m 0 gt (a m mod) (0) if) if wrap32 push-num)
   'srand (drop 0 arg as-num 2147483647 band =s s 0 eq (57005 16 shl 48879 bor) (s) if seed)
   'time (drop 'tick of 65536 mul 60 div wrap32 push-num)
   'tostr (drop n 0 eq ("") (
-    0 arg =v 1 arg =x 1 int-arg =x1 x {'nil (drop 0) 'bool () '_ (x1)} case =flags
-    v {'num (drop flags 0 gt) '_ (0)} case
+    0 arg =v 1 arg =x 1 int-arg =x1 x {'nil (drop 0) 'bool ((1) (0) if) '_ (x1)} case =flags
+    v {'num (drop flags 0 gt) '_ (false)} case
     (0 arg as-num 4294967295 band =b
      {(flags 3 band 3 eq) ("0x" b 16 shr hex4 cat b 65535 band hex4 cat)
       (flags 2 band 2 eq) (b wrap32 int-str)
       ("0x" b 16 shr hex4 cat "." cat b 65535 band hex4 cat)} if)
     (v str-p8) if) if new-str vpush)
   'tonum (drop 0 arg =v 1 int-arg =flags v {
-    'num (drop v vpush) 'bool (=b b push-int)
+    'num (drop v vpush) 'bool ((1) (0) if push-int)
     'str (text-of =s flags 3 band 0 eq (s to-num {'ok (push-num) 'no (drop)} case) (
       flags 1 band 0 eq
-      (0 s len nip 0 gt (s 0 nth btoi 45 eq) (0) if =minus minus (dup =i i s len nip lt (s i nth btoi digit) (0) if)
+      (0 s len nip 0 gt (s 0 nth btoi 45 eq) (false) if =minus minus (1) (0) if (dup =i i s len nip lt (s i nth btoi digit) (false) if)
         (=i =r r 1099511627776 lt (r 10 mul s i nth btoi 48 sub plus) (r) if i 1 plus) while drop =r minus (0 r sub) (r) if)
       (0 0 (dup s len nip 8 min lt) (=i =r r 16 mul s i nth btoi hex-digit 0 max plus i 1 plus) while drop) if
       4294967295 band =r flags 2 band 0 eq (r) (r 16 shr) if 65536 mul wrap32 push-num) if)
     '_ ()} case)
-  'sub (drop 0 arg =v v {'str (drop 1) 'num (drop 1) '_ (0)} case () ("bad argument #1 to 'sub' (string expected, got " v type-name cat ")" cat die) if
+  'sub (drop 0 arg =v v {'str (drop true) 'num (drop true) '_ (false)} case () ("bad argument #1 to 'sub' (string expected, got " v type-name cat ")" cat die) if
     1 given =h1 1 int-arg =x1 2 given =h2 2 int-arg =x2 text-arg =s s len nip =l
     h1 (x1) (1) if =i0 h2 (x2) (-1) if =j0
     {(i0 0 lt) (l i0 plus 1 plus 1 max) (i0 0 eq) (1) (i0)} if =i j0 0 lt (l j0 plus 1 plus) (j0 l min) if =j
     i j gt ("") (s i 1 sub j slice) if new-str vpush)
   'chr (drop 0 (dup n lt) (=i i int-arg 255 band itob =c ((c push) 'new edit) 'strs edit i 1 plus) while drop (take-new swap) 'strs edit swap new-str vpush)
-  'ord (drop 0 arg {'str (drop 1) '_ (0)} case (text-arg) ("") if =s
+  'ord (drop 0 arg {'str (drop true) '_ (false)} case (text-arg) ("") if =s
     1 given =h1 1 int-arg =x1 2 given =h2 2 int-arg =x2 h1 (x1) (1) if =i h2 (x2) (1) if =m
-    0 (dup m lt) (=k i k plus =p p 1 ge p s len nip le band (s p 1 sub nth btoi push-int) () if k 1 plus) while drop)
+    0 (dup m lt) (=k i k plus =p p 1 ge p s len nip le and (s p 1 sub nth btoi push-int) () if k 1 plus) while drop)
   'printh (drop text-arg say)
   'num (drop 0 arg as-num push-num)
   'silent (drop)                                                                             -- there is no audio
@@ -1303,8 +1303,8 @@ SCREEN-PAL 16 plus =TIC-PAL
   'cls (drop 0 int-arg 15 band wipe (drop 0) 'cur-x edit (drop 0) 'cur-y edit (drop WHOLE) 'clip edit)
   'pset (drop 0 two-args =y =x 2 arg pen =c x y to-screen c dot)
   'pget (drop 0 two-args to-screen dot-at push-int)
-  'rectfill (drop box-args 1 box)   'rect (drop box-args 0 box)
-  'circfill (drop circle-args 1 circle)   'circ (drop circle-args 0 circle)
+  'rectfill (drop box-args true box)   'rect (drop box-args false box)
+  'circfill (drop circle-args true circle)   'circ (drop circle-args false circle)
   'line (drop 3 given () ("line with fewer than 4 coordinates (polyline) is not supported" die) if box-args segment)
   'spr (drop 0 int-arg =k 1 two-args to-screen =y =x
     (=i i given (i arg as-num 8 mul 65536 div wrap16) (8) if) =size-arg 3 size-arg =w 4 size-arg =h 5 truthy =fx 6 truthy =fy
@@ -1312,26 +1312,26 @@ SCREEN-PAL 16 plus =TIC-PAL
   -- a negative width or height flips the sprite and draws it to the left of x or above y
   'sspr (drop 0 two-args =v =u 2 two-args =sh =sw 4 two-args to-screen =y =x
     6 given (6 int-arg) (sw) if =w 7 given (7 int-arg) (sh) if =h 8 truthy =fx 9 truthy =fy
-    {'sx u 'sy v 'sw sw 'sh sh 'x w 0 lt (x w plus 1 plus) (x) if 'y h 0 lt (y h plus 1 plus) (y) if 'w w abs 'h h abs 'fx fx w 0 lt bxor 'fy fy h 0 lt bxor} stretch)
+    {'sx u 'sy v 'sw sw 'sh sh 'x w 0 lt (x w plus 1 plus) (x) if 'y h 0 lt (y h plus 1 plus) (y) if 'w w abs 'h h abs 'fx fx w 0 lt neq 'fy fy h 0 lt neq} stretch)
   'map (drop 0 two-args =cy =cx 2 two-args =y =x 4 given =h4 5 given =h5 4 two-args =ch =cw 6 int-arg =layer
-    cx cy x y h4 h5 bor (cw ch) (-1 -1) if layer tiles)
+    cx cy x y h4 h5 or (cw ch) (-1 -1) if layer tiles)
   'mget (drop 0 two-args =y =x x y on-map (x y tile-at) (0) if push-int)
   'mset (drop 0 two-args =y =x 2 int-arg 255 band =v x y on-map (x y v tile!) () if)
-  'fget (drop 0 given (0 int-arg =k k 0 ge k 256 lt band (FLAGS k plus mem-at) (0) if =bits
-     1 given (1 int-arg =b b 0 ge b 8 lt band (bits b shr 1 band) (0) if push-bool) (bits push-int) if) () if)
+  'fget (drop 0 given (0 int-arg =k k 0 ge k 256 lt and (FLAGS k plus mem-at) (0) if =bits
+     1 given (1 int-arg =b b 0 ge b 8 lt and (bits b shr 1 band 0 neq) (false) if push-bool) (bits push-int) if) () if)
   'fset (drop 0 two-args =b =k 0 given =h0 1 given =h1
-    h0 h1 band k 0 ge band k 256 lt band (2 arg =v FLAGS k plus mem-at =old 1 b 15 band shl =bit
+    h0 h1 and k 0 ge and k 256 lt and (2 arg =v FLAGS k plus mem-at =old 1 b 15 band shl =bit
      {(v NIL eq) (b) (v falsy) (old bit -1 bxor band) (old bit bor)} if 255 band FLAGS k plus mem!) () if)
   'pal (drop 0 given =h0 1 given =h1 0 int-arg =a
-    {(h0 h1 band) (1 two-args =p =b
+    {(h0 h1 and) (1 two-args =p =b
       p 2 eq ("pal's raster palette (p = 2) is not supported" die) () if
       p 1 eq (SCREEN-PAL) (DRAW-PAL) if a 15 band plus =to to mem-at =old
       p 1 eq (b 255 band) (old 16 band b 15 band bor) if to mem! old 15 band push-int)
-     (h0 a 0 eq not band) () (new-palettes)} if)
+     (h0 a 0 eq not and) () (new-palettes)} if)
   'palt (drop 1 given
-    (0 int-arg 15 band DRAW-PAL plus =to to mem-at =old 1 truthy 16 mul old 15 band bor to mem! old 4 shr push-bool)
+    (0 int-arg 15 band DRAW-PAL plus =to to mem-at =old 1 truthy (16) (0) if old 15 band bor to mem! old 4 shr 0 neq push-bool)
     (0 given =h 0 int-arg =bits 0 0 (dup 16 lt) (=i =mask DRAW-PAL i plus =to to mem-at =old 15 i sub =bit
-      h (bits bit shr 1 band) (i 0 eq) if 16 mul old 15 band bor to mem! old 4 shr bit shl mask bor i 1 plus) while drop push-int) if)
+      h (bits bit shr 1 band 0 neq) (i 0 eq) if (16) (0) if old 15 band bor to mem! old 4 shr bit shl mask bor i 1 plus) while drop push-int) if)
   'color (drop 'color of =old 0 given (0 int-arg) (6) if 255 band =c (drop c) 'color edit old push-int)
   'camera (drop 'cam-x of =old-x 'cam-y of =old-y 0 two-args =y =x (drop x) 'cam-x edit (drop y) 'cam-y edit old-x push-int old-y push-int)
   'clip (drop 'clip of =p 4 truthy (p) (WHOLE) if =r
@@ -1345,8 +1345,8 @@ SCREEN-PAL 16 plus =TIC-PAL
     (drop x 255 band) 'cur-x edit (drop y 255 band) 'cur-y edit 2 given (2 int-arg 255 band =c (drop c) 'color edit) () if
     old-x push-int old-y push-int old-c push-int)
   'draw-text (drop n 0 eq () (text-arg =s 2 given
-    (1 two-args =y =x 3 arg pen =c s x y c 1 write-text)
-    ('cur-x of =x 'cur-y of =y 1 arg pen =c s x y c 0 write-text) if push-int) if)
+    (1 two-args =y =x 3 arg pen =c s x y c true write-text)
+    ('cur-x of =x 'cur-y of =y 1 arg pen =c s x y c false write-text) if push-int) if)
   'sget (drop 0 two-args sheet-at push-int)
   'sset (drop 0 two-args =y =x 2 given (2 int-arg) ('color of) if 15 band DRAW-PAL plus mem-at 15 band =c
     x y on-sheet (c y 128 mul x plus mem!) () if)
@@ -1362,16 +1362,16 @@ SCREEN-PAL 16 plus =TIC-PAL
     y 0 max (dup y h plus SCR-H min lt) (=j x x w plus 1 sub j c row j 1 plus) while drop)
   'rectb (drop n 5 eq "rectb(x,y,w,h,color)" takes tic-box-args =c =h =w =y =x x w plus 1 sub =x1 y h plus 1 sub =y1
     x x1 y c row x x1 y1 c row x y y1 c column x1 y y1 c column)
-  'tic-circ (drop n 4 eq "circ(x y radius color)" takes 1 tic-circle)
-  'circb (drop n 4 eq "circb(x y radius color)" takes 0 tic-circle)
+  'tic-circ (drop n 4 eq "circ(x y radius color)" takes true tic-circle)
+  'circb (drop n 4 eq "circb(x y radius color)" takes false tic-circle)
   'tic-line (drop n 5 eq "line(x0,y0,x1,y1,color)" takes 0 tic-point =p 2 tic-point =q 4 tic-color =c
     p .x q .x fsub f32 fabs p .y q .y fsub f32 fabs flt
-    (p .x q .x p .y q .y 0 c long-line) (p .y q .y p .x q .x 1 c long-line) if)
+    (p .x q .x p .y q .y false c long-line) (p .y q .y p .x q .x true c long-line) if)
   'tri (drop n 7 eq "tri(x1,y1,x2,y2,x3,y3,color)" takes 0 tic-point =p1 2 tic-point =p2 4 tic-point =p3 6 tic-color =c p1 p2 p3 c triangle)
   -- in milliseconds, 1000/60 a frame, from the first frame, and 0 before it. The 16.16 number wraps at 32768 ms.
   'tic-time (drop 'tick of 1 sub 0 max 65536000 mul 60 div wrap32 push-num)
   'trace (drop 0 arg str-of say)
-  'tic-btn (drop n 0 eq (0 push-int) (0 push-bool) if)                                      -- no input reaches a tic80 cart
+  'tic-btn (drop n 0 eq (0 push-int) (false push-bool) if)                                      -- no input reaches a tic80 cart
   'peek (drop n 0 gt "peek(addr [bits])" takes 1 "peek reads" whole-byte 0 tic-int =a a "peek reads" palette-at =at-a at-a mem-at push-int)
   'poke (drop n 1 gt "poke(addr value [bits])" takes 2 "poke writes" whole-byte 0 tic-int =a 1 tic-int 255 band =v a "poke writes" palette-at =at-a v at-a mem!)
   'unsupported (drop IS-TIC ("tic80's '") ("pico8's '") if prim .name cat "' is not supported" cat die)} case) =builtin
@@ -1436,13 +1436,13 @@ SCREEN-PAL 16 plus =TIC-PAL
       (c push) 'ups edit (1 plus) 'pc edit i 1 plus) while drop
     (len swap fn (drop u) 'ups edit push) 'fns edit swap =id id 1 plus "closures" in-bounds id #fn vpush)
   'forprep (slot-at =s vpop =step vpop =to vpop =from
-    from {'num (drop 1) '_ (0)} case () ("'for' start must be a number" die) if
-    to {'num (drop 1) '_ (0)} case () ("'for' limit must be a number" die) if
+    from {'num (drop true) '_ (false)} case () ("'for' start must be a number" die) if
+    to {'num (drop true) '_ (false)} case () ("'for' limit must be a number" die) if
     step {'num (0 eq) '_ ("'for' step must be a number" die)} case ("'for' step is zero" die) () if
     from s val-set to s 1 plus val-set step s 2 plus val-set)
   'forchk (slot-at =s s val-at raw-num =x s 1 plus val-at raw-num =to s 2 plus val-at raw-num 0 gt (x to le) (x to ge) if push-bool)
   -- false when the counter would pass 32767 or -32768
-  'forinc (slot-at =s s val-at raw-num =x s 2 plus val-at raw-num x plus =y y y wrap32 eq (y #num s val-set 1) (0) if push-bool)
+  'forinc (slot-at =s s val-at raw-num =x s 2 plus val-at raw-num x plus =y y y wrap32 eq (y #num s val-set true) (false) if push-bool)
   'newt (drop (len swap {'at 0 'cap 0 'n 0 'high 0} push) 'tabs edit swap =t t 1 plus "tables" in-bounds t #tab vpush)
   'gett (drop vpop =k vpop table-of k table-get vpush)
   'sett (drop vpop =v vpop =k vpop table-of k v table-set)
@@ -1461,7 +1461,7 @@ SCREEN-PAL 16 plus =TIC-PAL
   'mod (drop two-nums =b =a {(b 0 ge) (b) (b -2147483648 eq) (2147483647) (0 b sub)} if =m
     m 0 eq (0) (a m mod) if push-num)
   'pow (drop two-nums =b =a a itof 65536.0 fdiv b power 65536.0 fmul =r
-    r r fsub 0.0 eq r 9223372036854775808.0 flt band -9223372036854775808.0 r flt band () ("^ gives no 16.16 number for these operands" die) if
+    r r fsub 0.0 eq r 9223372036854775808.0 flt and -9223372036854775808.0 r flt and () ("^ gives no 16.16 number for these operands" die) if
     r ftoi wrap32 push-num)
   'concat (drop vpop =b vpop =a
     (=v v {'str (drop) 'num (drop) '_ ("attempt to concatenate a " v type-name cat " value" cat die)} case) =joins a joins b joins

@@ -16,7 +16,7 @@ W H plus =P P W H mul plus =SIZE                    -- a keyframe's columns' and
 'escape [float float int] [float] effect
 (=lim =cy =cx cx 0.25 fsub =xm cy cy fmul =cy2 xm xm fmul cy2 fplus =q cx 1.0 fplus =x1
  -- the main heart and the circle left of it never escape
- q q xm fplus fmul cy2 0.25 fmul flt x1 x1 fmul cy2 fplus 0.0625 flt bor (-1.0) (
+ q q xm fplus fmul cy2 0.25 fmul flt x1 x1 fmul cy2 fplus 0.0625 flt or (-1.0) (
   0.0 0.0 0 (dup lim lt) (=i =zy =zx zx zx fmul zy zy fmul fsub cx fplus =x zx zy fmul dup fplus cy fplus =y x x fmul =xx y y fmul =yy
    xx yy fplus 256.0 fgt (xx yy fplus 0.0 i inc ESC plus) (xx yy fsub cx fplus x y fmul dup fplus cy fplus i 2 plus) if) while =i drop =far
   i ESC lt (-1.0) (i ESC sub itof 1.0 fplus far flog 0.5 fmul flog LOG-2 fdiv fsub) if) if) =escape
@@ -30,14 +30,14 @@ W H plus =P P W H mul plus =SIZE                    -- a keyframe's columns' and
 'lines [float list float float] [int list float list] effect
 (=s =t =old old len nip =n n dec itof 0.5 fmul =mid
  pile (n (-1 push) repeat 0 -1 (over n lt) (=taken =k old k nth t fsub s fdiv mid fplus =p p fround ftoi taken inc max =place
-   place n lt p place itof fsub fabs 1.0 flt band (k place put place) (taken) if k inc swap) while drop drop) build =kept
+   place n lt p place itof fsub fabs 1.0 flt and (k place put place) (taken) if k inc swap) while drop drop) build =kept
  kept pile (0 kept (=k =i k 0 lt (i itof mid fsub s fmul t fplus) (old k nth) if push i inc) each drop) build) =lines
 
 -- [level level x y keyframe] [bool]: whether a new pixel takes the mean of two neighbours. Both were computed and lie within half
 -- a level. One pixel in 8 is computed anyway, so that a detail that both neighbours missed comes up. A guess from guesses would
 -- drift into streaks. 2654435761 is Knuth's multiplicative hash, and bits 29 to 31 of the product pick the pixels
-(=n =y =x =b =a a GUESS flt b GUESS flt band a b fsub fabs 0.5 flt band
- n H mul y plus W mul x plus 2654435761 mul 29 shr 7 band 0 neq band) =agree
+(=n =y =x =b =a a GUESS flt b GUESS flt and a b fsub fabs 0.5 flt and
+ n H mul y plus W mul x plus 2654435761 mul 29 shr 7 band 0 neq and) =agree
 
 -- [tick] [int]: how deep the view is, in keyframes times STEPS: up to DEEP and back
 (=t DEEP STEPS mul =top t top 2 mul mod =u u top gt (top 2 mul u sub) (u) if) =depth
@@ -50,13 +50,13 @@ W H plus =P P W H mul plus =SIZE                    -- a keyframe's columns' and
 (=t t STEPS mod =part t STEPS div inc need =n n pixel-size =s 100 8 n mul plus =lim 'at of =old SIZE old sub =new
  (old dup W plus copy-out TX s lines =xs =cols old W plus old P plus copy-out TY s lines =ys =rows
   part H mul STEPS div (dup part inc H mul STEPS div lt) (=y rows y nth =r ys y nth =cy r 0 ge =kept
-   y 0 gt (rows y dec nth) (-1) if =up y H dec lt (rows y inc nth) (-1) if =down up 0 ge down 0 ge band =between
+   y 0 gt (rows y dec nth) (-1) if =up y H dec lt (rows y inc nth) (-1) if =down up 0 ge down 0 ge and =between
    (=line old P plus line W mul plus) =row-at r row-at =here up row-at =above down row-at =below new P plus y W mul plus =to
    0 (dup W lt) (=x cols x nth =c
-    c 0 ge kept band (here c plus get must) (
+    c 0 ge kept and (here c plus get must) (
      x 0 gt (cols x dec nth) (-1) if =left x W dec lt (cols x inc nth) (-1) if =right
-     {(kept left 0 ge band right 0 ge band) (here left plus get must =a here right plus get must a swap)
-      (kept not between band c 0 ge band) (above c plus get must =a below c plus get must a swap) (GUESS GUESS)} if =b =a
+     {(kept left 0 ge and right 0 ge and) (here left plus get must =a here right plus get must a swap)
+      (kept not between and c 0 ge and) (above c plus get must =a below c plus get must a swap) (GUESS GUESS)} if =b =a
      a b x y n agree (a b fplus 0.5 fmul GUESS fplus) (xs x nth cy lim escape shade) if) if =level
     level to x plus put x inc) while drop y inc) while drop
   part STEPS dec eq (new [xs ys] ((=v =k v k put k inc) each) each drop) () if) 'levels edit

@@ -4,8 +4,8 @@
 -- The shell is one record: 'm is the machine, 'w and 'h the window's size, 'btn, 'x, 'y and 'ms the buttons and the
 -- mouse now. 'queue holds the events that came, and 'head says which one is next.
 
-(((dup) 'run edit) 'm edit swap 0 eq) =idle                                          -- [shell] [shell int]: no vector is unfinished
-((dup) 'head edit swap =i (len swap) 'queue edit swap i gt) =waits                -- [shell] [shell int]: an event waits
+(((dup) 'run edit) 'm edit swap not) =idle                                           -- [shell] [shell bool]: no vector is unfinished
+((dup) 'head edit swap =i (len swap) 'queue edit swap i gt) =waits                -- [shell] [shell bool]: an event waits
 
 -- [shell ox oy dw dh]: the largest centred fit of the screen in the window
 ((dup) 'w edit swap =w (dup) 'h edit swap =h
@@ -18,7 +18,7 @@
 -- NOTE: An event that comes while a vector is unfinished waits in a queue, since a Varvara vector runs to its end.
 -- Alternative: keep only the newest state. It needs no queue, but a click inside one slow vector vanishes.
 -- Moves and button repeats never pile up; typed keys do.
-((idle =free waits free band) (
+((idle =free waits free and) (
    (dup) 'head edit swap =i (inc) 'head edit (i get must swap) 'queue edit swap =e
    (130 e .btn dev! 131 e .key dev! 146 e .x dev2! 148 e .y dev2! 150 e .ms dev!
     e .port dev-at2 60000 run-at) 'm edit
@@ -29,7 +29,7 @@
 (=move =key =port
  (dup) 'btn edit swap =b (dup) 'x edit swap =x (dup) 'y edit swap =y (dup) 'ms edit swap =s
  ({'port port 'btn b 'key key 'x x 'y y 'ms s 'move move} push) 'queue edit deliver) =input
-(128 swap 0 input) =type-key
+(128 swap false input) =type-key
 
 [{'key 1073741906 'bit 16} {'key 1073741905 'bit 32} {'key 1073741904 'bit 64} {'key 1073741903 'bit 128}
  {'key 122 'bit 1} {'key 120 'bit 2} {'key 1073742049 'bit 4} {'key 13 'bit 8}] list =BUTTONS
@@ -39,15 +39,15 @@
 -- applied. Alternative: also type letters held with ctrl, which send no 'text; it needs a field that tracks ctrl.
 -- A held button repeats, and its vector runs each time; a repeat that finds an event waiting is dropped.
 (=k k bit-of =bit
- bit 0 eq () ((dup) 'btn edit swap bit band 0 neq =held waits held band () ((bit bor) 'btn edit 128 0 0 input) if) if
- k 13 eq k 127 eq bor bit 0 eq k 0 gt k 32 lt band band bor (k type-key) () if) =key-down
-(=k k bit-of =bit bit 0 eq () ((-1 bit bxor band) 'btn edit 128 0 0 input) if) =key-up
-(=s (drop s) 'ms edit 144 0 0 input) =click
+ bit 0 eq () ((dup) 'btn edit swap bit band 0 neq =held waits held and () ((bit bor) 'btn edit 128 0 false input) if) if
+ k 13 eq k 127 eq or bit 0 eq k 0 gt k 32 lt and and or (k type-key) () if) =key-down
+(=k k bit-of =bit bit 0 eq () ((-1 bit bxor band) 'btn edit 128 0 false input) if) =key-up
+(=s (drop s) 'ms edit 144 0 false input) =click
 -- a move that follows a waiting move takes its place
 (=p fit =dh =dw =oy =ox
  p .x ox dw SCR-W unmap =x p .y oy dh SCR-H unmap =y (drop x) 'x edit (drop y) 'y edit
- waits ((len 1 sub get must swap) 'queue edit swap .move) (0) if
- ((len 1 sub =i i get must (drop x) 'x edit (drop y) 'y edit i put) 'queue edit) (144 0 1 input) if) =move-to
+ waits ((len 1 sub get must swap) 'queue edit swap .move) (false) if
+ ((len 1 sub =i i get must (drop x) 'x edit (drop y) 'y edit i put) 'queue edit) (144 0 true input) if) =move-to
 
 -- ===== drawing =====
 -- [shell x y] [shell int]: a pixel's place in the palette
@@ -63,7 +63,7 @@
  y0 (dup y1 le) (=y
    x0 (dup x1 le) (=x
      x y pixel-of =c
-     x 1 plus (=e e x1 le (e y pixel-of c eq) (0) if e swap) (inc) while =e
+     x 1 plus (=e e x1 le (e y pixel-of c eq) (false) if e swap) (inc) while =e
      x left y top e left x left sub y 1 plus top y top sub greys c nth fill-rect
      e) while drop
    y 1 plus) while drop
