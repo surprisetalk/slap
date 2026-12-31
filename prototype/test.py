@@ -1,7 +1,7 @@
 """python3 prototype/test.py [first last]: the programs, the refusals, the Lua port, then random typed programs.
 Each runs on a plain build and on an ASan build that overwrites what it releases, and the random ones
 also on an interpreter below that never frees anything."""
-import ast, atexit, glob, hashlib, os, random, re, shutil, socket, struct, subprocess, sys, tempfile, wave
+import ast, atexit, glob, hashlib, os, pty, random, re, shutil, signal, socket, struct, subprocess, sys, tempfile, time, wave
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -905,9 +905,47 @@ def closed(_):
         r = subprocess.run(["sh", "-c", '"$0" >&-', BINS[0]], input=code, capture_output=True, text=True, timeout=60)
         if r.returncode != 1 or r.stderr != want + "cannot write to stdout: Bad file descriptor\n" and not (want[:2] == "--" and r.stderr.startswith(want)): return f"{code} with stdout closed: exit {r.returncode}, {r.stderr!r}"
 def options(_):
+    def go(*args, code): r = subprocess.run([BINS[0], *args], input=code, capture_output=True, text=True, timeout=60); return r.returncode, r.stdout, r.stderr
     for o in (["--show", "--headless"], ["--headless", "--show"]):
-        r = subprocess.run([BINS[0], *o, "a"], input="args len print drop", capture_output=True, text=True, timeout=60)
-        if "\n1\nstack 0 held at most" not in r.stdout: return f"{o}: {r.stdout!r} {r.stderr!r}"
+        if "\n1\nstack 0 held at most" not in (got := go(*o, "a", code="args len print drop"))[1]: return f"{o}: {got}"
+    for args, code, want in ((["--check"], '"ran" print event drop', (0, "", "type check passed\n")), (["--check"], '"a" 1 plus drop', (1, "", "-- line 1: plus: expected int, got str\n")), (["a", "--check"], "args print", (0, '["a" "--check"]\n', "")),
+        (["--chekc"], "1 print", (1, "", "unknown flag: --chekc\nusage: pile [--check] [--headless] [--profile] [--show] [args...] < file.slap\n"))):
+        if (got := go(*args, code=code)) != want: return f"{args} {code}: wanted {want}, got {got}"
+    # call paths: a word called by its own frame and one written out in place, a recursion that folds, a chain of ifs as one, and a name that copies
+    code, _, err = go("--profile", code="'fib [int] [int] effect ('n let {(n 0 eq) (0) (n 1 eq) (1) (n 1 sub fib n 2 sub fib plus)} if) 'fib let (32 fib drop) 'f let [1 2 3 4 5 6 7 8] 'v let [v v v v v v v v] 'w let 0 (dup 3000000 lt) (w drop 1 plus) while drop f 1 0 div")
+    lines = [l for l in err.splitlines() if l != "-- line 1: div: 1 by 0"]; paths = {l.rsplit(" ", 1)[0] for l in lines}
+    if code != 1 or len(lines) == len(err.splitlines()) or not {"f;fib", "f;fib;if;plus", "while;w"} <= paths or any(bad in p for p in paths for bad in ("fib;fib", "if;if", "w;")) or not all(re.fullmatch(r"\S+ [1-9]\d*", l) for l in lines): return f"--profile: exit {code} {err}"
+# The shell, a line at a time from a terminal: what it shows after each, as a text or, when it fails, a pattern. A failed line leaves everything as it was
+BY_LINE = [("1 2 plus", "3"), ("dup", "3 3"), ("plus 'x let", "(empty)"), ("x 1 plus", "7"), ('"a" plus', "-- line 5: plus: expected int, got str\n7"), ("5 'y let 0 div", "-- line 6: div: 7 by 0\n7"), ("y", "-- line 7: 'y' is not defined.*\n7"),
+    ("(1 plus) 'more let more", "8"), ("more (0 div) 'bad let bad", "-- line 9: div: 9 by 0\n8"), ("bad", "-- line 10: 'bad' is not defined.*\n8"), ("drop 0 tcp-listen must", "socket"), ("tcp-close 1 0 div", "-- line 12: div: 1 by 0\nsocket"), ("tcp-close", "(empty)"),
+    # a list, a name and an open pile go on to later lines, and a word with a frame of its own runs from any
+    ("[1 2 3] list 'xs let pile 4 push", "[4]"), ("xs (push) each () build", "[4 1 2 3]"), ("'sq [int] [int] effect (dup mul) 'sq let (sq) map", "[16 1 4 9]"), ("drop xs (sq) map 'ys let xs ys", "[1 2 3] [1 4 9]"), ("drop drop 7 (1 plus)", "7 (...)"), ("apply 'k let 'g [int] [int] effect (k plus) 'g let 2 g", "10"),
+    # what a line leaves is settled there: this tag has no other alternative
+    ("drop none", "{} 'no"), ("1 'ok tag", "{} 'no 1 'ok"), ("must", "-- line 22: must: it takes .*\n   only one of them has 'no\n{} 'no 1 'ok"), ("drop drop event", "-- line 23: 'event' needs a window, and the shell has none.*\n{} 'no 1 'ok"), ("(1 2", "-- line 24: the text ends before a closing \\)\n{} 'no 1 'ok"),
+    ('drop drop 1 print "a" 2', '1\n"a" 2'), ("'t [{'leaf int 'node t list} either] type 'id2 [t] [t] effect () 'id2 let drop drop 1 'leaf tag id2", "1 'leaf"), ("200000 ('v let [v] list 'node tag id2) repeat", "\\[+-- line 27: this is nested too deep.*\n1 'leaf"), ("drop", "(empty)")]
+# each step waits for a text and sends another, or None for ^C, which reaches every process of the shell
+def talk(b, steps, *args):
+    up, down = pty.openpty(); p = subprocess.Popen(["sh", "-c", 'ulimit -n 32; exec "$0" "$@"', b, *args], stdin=down, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True); os.close(down)
+    got, timer = b"", threading.Timer(60, os.killpg, (p.pid, signal.SIGKILL)); timer.start()
+    for wait, send in steps:
+        while not got.endswith(wait) and (c := os.read(p.stdout.fileno(), 65536)): got += c
+        if send is None: time.sleep(.05); os.killpg(p.pid, signal.SIGINT)
+        else: os.write(up, send)
+        got += b"~"
+    got += p.stdout.read(); code = p.wait(); timer.cancel(); os.close(up); return code, got.decode()
+def by_line(b):
+    code, got = talk(b, [(b"> ", (l + "\n").encode()) for l, _ in BY_LINE] + [(b"> ", b"\4")]); shown = [x.removesuffix("\n") for x in "".join(got).replace("> ~\n", "> ~").split("> ~")[1:]]
+    for (line, want), s in zip(BY_LINE, shown):
+        if not (re.fullmatch(want, s) if "-- " in want else want == s): return f"shell: {line}\n  wanted {want!r}, got {s[-300:]!r}"
+    if (code, len(shown)) != (0, len(BY_LINE) + 1): return f"shell: exit {code} after {len(shown)} prompts: {got[-300:]!r}"
+    # more failed lines than there are descriptors, and the exit code is the last line's
+    code, got = talk(b, [(b"> ", l) for l in [b"0\n"] + [b"1 plus\n", b"0 div\n"] * 20 + [b"\4"]])
+    if code != 1 or not got.endswith("div: 20 by 0\n20\n> ~\n"): return f"shell: exit {code}, {got[-200:]!r}"
+    # ^C ends the line that runs, and not the shell
+    code, got = talk(b, [(b"> ", b"7\n"), (b"7\n> ", b'"in it\\n" out 7 (1) () while\n'), (b"in it\n", None), (b"-- stopped\n7\n> ", b"1 plus\n"), (b"8\n> ", None), (b"\n> ", b"1 plus\n"), (b"9\n> ", b"\4")])
+    if code != 0: return f"shell: ^C: exit {code}, {got!r}"
+    code, got = talk(b, [], "--profile")
+    if code != 1 or "--profile expects a program on stdin" not in got: return f"shell --profile: exit {code}, {got!r}"
 # the decoders against the pcm that tests/suite.py holds for the old ones
 def decodes(_):
     for f, want in PCM.items():
@@ -1006,8 +1044,8 @@ def main():
     luas = lua_cases()
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         # the slowest cases go first
-        server = ex.map(served, [("run_kv", 2, "kv-server.slap", "kv-server.slap", "kv-client.slap"), ("run_serve", 1, "serve.slap", "http.slap", "serve.slap", "fetch.slap"), ("run_wiki", 1, "wiki.slap", "http.slap", "wiki.slap"), ("run_utils", 1, "utils", "strings.slap", "utils"), ("run_lua", 1, "lua-run.slap", "lua.slap", "lua-run.slap"), ("run_codec", 1, "plasma.slap", "strings.slap", "formats.slap", "banner.slap", "plasma.slap"), ("run_todo", 1, "todo.slap", "strings.slap", "nodes.slap", "json.slap", "todo.slap"), ("run_feed", 1, "feed.slap", "nodes.slap", "xml.slap", "rss.slap", "feed.slap")]); once = ex.map(lambda f: f(0), [closed, options, limits, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(stated, STATES)]
-        bad = [b for m in [server, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
+        server = ex.map(served, [("run_kv", 2, "kv-server.slap", "kv-server.slap", "kv-client.slap"), ("run_serve", 1, "serve.slap", "http.slap", "serve.slap", "fetch.slap"), ("run_wiki", 1, "wiki.slap", "http.slap", "wiki.slap"), ("run_utils", 1, "utils", "strings.slap", "utils"), ("run_lua", 1, "lua-run.slap", "lua.slap", "lua-run.slap"), ("run_codec", 1, "plasma.slap", "strings.slap", "formats.slap", "banner.slap", "plasma.slap"), ("run_todo", 1, "todo.slap", "strings.slap", "nodes.slap", "json.slap", "todo.slap"), ("run_feed", 1, "feed.slap", "nodes.slap", "xml.slap", "rss.slap", "feed.slap")]); lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, options, limits, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(stated, STATES)]
+        bad = [b for m in [server, lines, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):
             done += r == 'checked'

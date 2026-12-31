@@ -953,7 +953,13 @@ With a TTY on stdin and no `--check`, `./slap` is a shell (`shell`): each line i
 
 ### The pile prototype
 
-`prototype/pile.c` is a trial of the next design, apart from `slap.c`. Run a program with `make prototype/pile && prototype/pile --show < prototype/dict.slap`; `--show` prints each word's type, the loops that keep what each turn makes, and the bytes each stack held.
+`prototype/pile.c` is a trial of the next design, apart from `slap.c`. Run a program with `make prototype/pile && prototype/pile < prototype/dict.slap`.
+
+- `--check` checks the types and runs nothing. It takes a window's words on any build.
+- `--show` prints the loops that keep what each turn makes, and the bytes each stack held.
+- `--profile` prints one `word;word;word nanoseconds` line for each call path at exit, for [FlameGraph](https://github.com/brendangregg/FlameGraph). It counts processor time, not waiting. A primitive is a place on the path, and so is a name that copies more than two words. Recursion folds into one place.
+- With a terminal on stdin it is a shell: it prints the stack after each line, and a line that fails leaves everything as it was. `^C` stops the line that runs. What a line leaves has the type it has at the end of that line, so `none` on its own line is a tag with no other alternative.
+- `make pile-wasm FILE="prototype/snake.slap"` writes a program as a web page. There a stack takes 64 MB instead of 512, and the socket words are refused.
 
 ```
 pile (0 (dup 5 lt) ('i let i i mul push i 1 plus) while drop) build print      -- [0 1 4 9 16]
@@ -1019,7 +1025,7 @@ The words that find, cut and sort are written in slap, over any list, so a text 
 - `prototype/utils` ports `cat`, `wc`, `head`, `grep`, `uniq` and `sort`: `cat prototype/strings.slap prototype/utils/sort.slap | prototype/pile words.txt`. They pass the same checks, `tests/run_utils.py`.
 - `NOTE:` A dict is a file of slap over piles, `prototype/dict.slap`, and no word of the language. The key/value server and Lua each hold their own, since one deletes and one keeps an order. Alternative: one dict in the prelude. It would carry both, and every program would compile it.
 
-A window is a stream of events. Build it with `cc -O3 -DSLAP_SDL -o /tmp/pile-sdl prototype/pile.c -lm -lobjc $(pkg-config --cflags --libs openssl) $(sdl2-config --cflags --libs)`, or pass `--headless` to any build to run without one:
+A window is a stream of events. Build it with `make prototype/pile-sdl`, or pass `--headless` to any build to run without one:
 
 ```
 {'x 0} ({'keydown (drop (1 plus) 'x edit) 'tick (drop 0 clear (dup) 'x edit swap 50 3 pixel) '_ ()} case) events
@@ -1030,8 +1036,8 @@ A window is a stream of events. Build it with `cc -O3 -DSLAP_SDL -o /tmp/pile-sd
 - `x y w h colour fill-rect` is the one word that draws. `pixel` and `clear` are words over it.
 - `rate pcm play` puts 16-bit little-endian stereo after what the speakers still have, and an empty text stops them. `queued` gives the bytes that they have not taken yet: `44100 chunk play queued 0 eq`. Headless, nothing sounds and `queued` is 0.
 - A program with a window is one file: its words, then `(... case) 'react let`, then the state and `(react) events`. The larger old ones are two, since the terminal build refuses a drawing word. Here `--headless` runs any of them. `prototype/test.py` runs each without a window, sends it keys, clicks and sizes, and compares a hash of all it drew.
-- `gradient`, `ant`, `life`, `dots`, `snake`, `fish`, `flock`, `maze`, `raycast`, `chip8` and `zoom` run alone: `/tmp/pile-sdl < prototype/snake.slap`. `fonts`, `scratch` and `clock-app` need `prototype/ui.slap` before them, which measures, wraps and draws text in the fonts of `fonts/`.
-- `cal-app`, `book-app`, `audio-app`, `midi-app` and `feed-app` keep a file, through `prototype/state.slap`: `cat prototype/{nodes,json,cbor,state,ui,book-app}.slap | /tmp/pile-sdl state.cbor book.txt`. They write the same bytes as the old ones. An app that can't read its file stops, since the next save would write over it.
+- `gradient`, `ant`, `life`, `dots`, `snake`, `fish`, `flock`, `maze`, `raycast`, `chip8` and `zoom` run alone: `prototype/pile-sdl < prototype/snake.slap`. `fonts`, `scratch` and `clock-app` need `prototype/ui.slap` before them, which measures, wraps and draws text in the fonts of `fonts/`.
+- `cal-app`, `book-app`, `audio-app`, `midi-app` and `feed-app` keep a file, through `prototype/state.slap`: `cat prototype/{nodes,json,cbor,state,ui,book-app}.slap | prototype/pile-sdl state.cbor book.txt`. They write the same bytes as the old ones. An app that can't read its file stops, since the next save would write over it.
 - `NOTE:` An app's state holds no list, so its loop releases what each turn makes. The calendar's events lie in a `stack`, each with the place of its text in a `byte pile`. Alternative: each event with its own `str`. The loop would then keep the scratch of every frame.
 - `NOTE:` `feed-app` wraps the open item's text again at each key and each redraw, since its state holds no list. Alternative: keep the lines in slots or a pile, as numbers into the text. It saves a wrap of 4 KiB, and costs a second layout to keep right when the window changes.
 - `NOTE:` `audio-app` gives each track a call of `session`, with an event loop of its own, so the track's file goes when the call ends. Alternative: one loop, with the file in its state. It would keep every track that it has played.
@@ -1058,7 +1064,7 @@ A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a con
 - `tcp-connect` and `tls-connect` have one type, so `"-s" given (tls-connect) (tcp-connect) if` picks one, and the rest of the client does not know which.
 - A slice shares its text. So `parse-http` cuts the status, each header and the body out of the reply without a copy.
 - `https-get` puts the reason for a failed read behind the bytes of the reply, and an int says where it starts. A text in the loop's state would be a list in it, and the loop would then keep every chunk twice.
-- `recv-request` starts no new read once a client has had 30 s. The last read may take 30 s more, so a slow client holds the server for a minute at most. The old server waited as long as a byte came now and then.
+- `recv-until` starts no new read once a client has had 30 s. The last read may take 30 s more, so a slow client holds the server for a minute at most. The old server waited as long as a byte came now and then.
 - A reply's header and body go out in two sends. One text of both would copy the file, and a large file and its copy do not fit on one stack.
 - `read` gives `'no` for a file of more than 256 MiB, with "File too large", so the server answers 500 and goes on.
 - `http.slap` also holds what its two servers share: `recv-until`, `parse-request`, `respond`, `accept-loop`, `url-decode` and `escape`. `accept-loop` and `recv-until` take a body, so each server has its own client and its own rule for a whole request.
@@ -1126,7 +1132,7 @@ A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a con
 - A new machine is five block copies from a list of zeros, so each test makes one instead of clearing the last.
 - The window's shell holds the machine in its own record, and draws straight from it. The old shell got a copy to draw from, so it handed the changed part of the screen from one body to the other.
 
-`prototype/lua.slap` ports `examples/lua.slap`, with its pico8 and tic80 screens. `cat prototype/lua.slap prototype/lua-run.slap | prototype/pile prog.lua` runs a program, and with `cart.p8 60` it runs 60 frames of a cart and prints the screen. `cat prototype/lua.slap prototype/lua-sdl.slap | /tmp/pile-sdl cart.p8` plays a pico8 cart in a window. It passes the same checks, `tests/run_lua.py`. Its state is one record of piles and stacks, and a Lua table is an index into three of the piles. What it shows about the design:
+`prototype/lua.slap` ports `examples/lua.slap`, with its pico8 and tic80 screens. `cat prototype/lua.slap prototype/lua-run.slap | prototype/pile prog.lua` runs a program, and with `cart.p8 60` it runs 60 frames of a cart and prints the screen. `cat prototype/lua.slap prototype/lua-sdl.slap | prototype/pile-sdl cart.p8` plays a pico8 cart in a window. It passes the same checks, `tests/run_lua.py`. Its state is one record of piles and stacks, and a Lua table is an index into three of the piles. What it shows about the design:
 
 - Each phase finishes its lists, and every later word reads them by name. Nothing threads the source, the tokens or the code through the stack.
 - A Lua value and an instruction are tagged types, so `case` runs each instruction and the checker sees that a handler fits its operand.
@@ -1162,5 +1168,4 @@ A connected socket times out: `tcp-recv` after 30 s with no data (`SO_RCVTIMEO`,
 ## TODO
 
 - TODO: You run every program of this repo on `prototype/pile.c`, and `slap.c` is gone.
-  1. Bring over the shell, `--check`, `--profile` and the wasm build. For wasm, `event` returns from the interpreter loop and the next frame goes on from there.
-  2. Point `tests/run_uxn_refs.py` at the port, move `tests/errors.slap` and `tests/expect.slap`, and the audio app's real-time run in `push()` of `tests/suite.py`. Then delete `slap.c` and rename `prototype/pile.c`.
+  1. Point `tests/run_uxn_refs.py` at the port, move `tests/errors.slap` and `tests/expect.slap`, and the audio app's real-time run in `push()` of `tests/suite.py`. Then delete `slap.c` and rename `prototype/pile.c`.

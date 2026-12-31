@@ -982,16 +982,9 @@ def send_trickle_peer():
     )
 
 
-def build_pile(name):
-    pile = os.path.join(SCRATCH, name)
-    tls = subprocess.run(["pkg-config", "--cflags", "--libs", "openssl"], capture_output=True, text=True, check=True).stdout.split()
-    subprocess.run(["cc", "-O2", "-std=gnu99", "-o", pile, "prototype/pile.c", "-lm", *tls], check=True)
-    return pile
-
-
 def tls_drip():
     # A peer that sends one byte of a TLS record every 2 s holds one tcp-recv for 30 s, not until the record ends.
-    pile, d = build_pile("pile-drip"), os.path.join(SCRATCH, "drip")
+    pile, d = "prototype/pile", os.path.join(SCRATCH, "drip")
     os.mkdir(d)
     cert, key = os.path.join(d, "s.pem"), os.path.join(d, "s.key")
     subprocess.run(
@@ -1047,7 +1040,7 @@ def tls_drip():
 
 def kv_slow_client():
     # A client that sends a byte every 2 s and no newline holds the prototype's kv server for 30 s, not for hours.
-    pile, port = build_pile("pile"), random.randint(41000, 49000)
+    pile, port = "prototype/pile", random.randint(41000, 49000)
     with open("prototype/kv-server.slap") as f:
         server = subprocess.Popen(
             [pile, str(port), os.path.join(SCRATCH, "slow.snap")],
@@ -1753,6 +1746,15 @@ def push():
         and subprocess.run(["make", "-s", "slap-sdl"], capture_output=True).returncode
         == 0
     )
+    if shutil.which("emcc") and shutil.which("node"):
+        made = subprocess.run(["make", "pile-wasm", "FILE=prototype/nodes.slap prototype/json.slap prototype/json-run.slap"], capture_output=True, text=True, timeout=300)
+        r = subprocess.run(["node", "json-run.js"], capture_output=True, text=True, timeout=60)
+        for kind in ("html", "js", "wasm"):
+            if os.path.exists(f"json-run.{kind}"):
+                os.remove(f"json-run.{kind}")
+        score["The wasm build of the prototype runs json's self-test."] = float(r.stdout == "json-selftest-ok\n")
+        if r.stdout != "json-selftest-ok\n":
+            print(f"pre-push: wasm: {made.stderr[-500:]} {r.stdout[-300:]!r} {r.stderr[-500:]!r}", file=sys.stderr)
     feed = os.path.join(SCRATCH, "feed.xml")
     with open(feed, "w") as f:
         f.write(harness.big_feed(4100))
