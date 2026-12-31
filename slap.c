@@ -360,7 +360,7 @@ static Bind *bind_(Bind **e, int s) { Bind *o = lookup(*e, s); const char *w = s
     Bind *b = calloc(1, sizeof *b); b->sym = s; b->at = user_at; b->scheme = -1; b->prelude = prelude_on; b->stamp = ++stamps; b->next = *e; *e = b; return b; }
 
 /* ---- the plan: what the second pass leaves for the code writer ---- */
-enum { IR_CONST, IR_STR, IR_NAME, IR_LET, IR_SWAP, IR_BIN, IR_UN, IR_EQ, IR_IF, IR_WHILE, IR_EACH, IR_DIP, IR_EDIT, IR_AT, IR_REC, IR_TAG, IR_CASE, IR_LIST, IR_PILE, IR_BUILD, IR_PUSH, IR_POP, IR_GET, IR_SET, IR_LEN, IR_SLICE, IR_VIEW, IR_REF, IR_LOAD, IR_STORE, IR_SLOTS, IR_PRINT, IR_WRITE, IR_READ, IR_ARGS, IR_MILLIS, IR_DATETIME, IR_EVENT, IR_FILL, IR_PLAY, IR_QUEUED, IR_TCP, IR_FAIL, IR_SCOPE, IR_CALL };
+enum { IR_CONST, IR_STR, IR_NAME, IR_LET, IR_SWAP, IR_BIN, IR_UN, IR_EQ, IR_IF, IR_WHILE, IR_EACH, IR_DIP, IR_EDIT, IR_AT, IR_REC, IR_TAG, IR_CASE, IR_LIST, IR_PILE, IR_BUILD, IR_PUSH, IR_POP, IR_GET, IR_SET, IR_LEN, IR_SLICE, IR_VIEW, IR_REF, IR_LOAD, IR_STORE, IR_SLOTS, IR_WRITE, IR_READ, IR_ARGS, IR_MILLIS, IR_DATETIME, IR_EVENT, IR_FILL, IR_PLAY, IR_QUEUED, IR_TCP, IR_FAIL, IR_SCOPE, IR_CALL };
 typedef struct IR IR; typedef struct { IR **v; int n, c; } IRs;
 struct IR { int k, s0, s1, a, b, nres, at, t, who; I i; char *w; Var *var; IRs x, y; Bind *f; IRs *cl; int ncl; int *cs; };
 static IRs *out; static int cur, low, dead; static U used;
@@ -400,12 +400,12 @@ enum { LANES = 32 };
 static int lane(void) { int l = 0; while (used >> l & 1) l++; if (l == LANES) err("more than %d piles are open at once", LANES); return l; }
 static int opt(int t) { return mk(T_TAG, rext(sym("ok"), t, rext(sym("no"), tunit, rnil)), 0); }
 
-enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PUSH, P_POP, P_LEN, P_GET, P_SET, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_TRUE, P_FALSE, P_AND, P_OR, P_PRINT, P_WRITE, P_READ, P_LS, P_FLTSTR, P_STRFLT, P_UTF8, P_RENDER, P_ARGS, P_MILLIS, P_DATETIME, P_CALENDAR, P_EVENT, P_FILL, P_PLAY, P_QUEUED, P_CONNECT, P_TLS, P_LISTEN, P_ACCEPT, P_RECV, P_SEND, P_CLOSE, P_BIN };
+enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PUSH, P_POP, P_LEN, P_GET, P_SET, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_TRUE, P_FALSE, P_AND, P_OR, P_STR, P_WRITE, P_READ, P_LS, P_STRFLT, P_UTF8, P_RENDER, P_ARGS, P_MILLIS, P_DATETIME, P_CALENDAR, P_EVENT, P_FILL, P_PLAY, P_QUEUED, P_CONNECT, P_TLS, P_LISTEN, P_ACCEPT, P_RECV, P_SEND, P_CLOSE, P_BIN };
 static const char *date_names[] = { "year", "month", "day", "hour", "minute", "second", "weekday", "yearday", "dst" };
 static const char *cue_names[] = { "a", "b", "channel", "status", "tick" }; /* in the order that a record lies in */
 static const char *event_names[] = { "tick", "keydown", "keyup", "text", "mousedown", "mouseup", "mousemove", "resize" };
 static int headless, windows; /* windows: this run may use event and fill-rect */
-static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pop", "len", "get", "set", "each", "slice", "view", "ref", "load", "store", "eq", "true", "false", "and", "or", "print", "write", "read", "ls", "float-str", "str-float", "utf8-check", "render-midi", "args", "millis", "datetime", "calendar", "event", "fill-rect", "play", "queued", "tcp-connect", "tls-connect", "tcp-listen", "tcp-accept", "tcp-recv", "tcp-send", "tcp-close",
+static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pop", "len", "get", "set", "each", "slice", "view", "ref", "load", "store", "eq", "true", "false", "and", "or", "str", "write", "read", "ls", "str-float", "utf8-check", "render-midi", "args", "millis", "datetime", "calendar", "event", "fill-rect", "play", "queued", "tcp-connect", "tls-connect", "tcp-listen", "tcp-accept", "tcp-recv", "tcp-send", "tcp-close",
     "plus", "sub", "mul", "band", "bor", "bxor", "shl", "shr", "lt", "div", "mod", "fplus", "fsub", "fmul", "fdiv", "fatan2", "flt", "itof", "ftoi", "fsqrt", "fexp", "flog", "itob", "btoi", "float-bits", "bits-float", NULL };
 enum { B_PLUS, B_SUB, B_MUL, B_BAND, B_BOR, B_BXOR, B_SHL, B_SHR, B_LT, B_DIV, B_MOD, B_FPLUS, B_FSUB, B_FMUL, B_FDIV, B_FATAN2, B_FLT, U_ITOF, U_FTOI, U_FSQRT, U_FEXP, U_FLOG, U_ITOB, U_BTOI, U_FBITS, U_BITSF }; /* from U_BTOI on, only the type changes */
 static int *prim_of, cprim;
@@ -452,12 +452,11 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
     case P_EQ: { int b = pop(w), a = pop(w); comparing = 1; want(b, a, w); comparing = 0; only(a, NOPILE|NOFN, w); push(tbool); r = emit(IR_EQ, s0); r->t = a; break; }
     case P_TRUE: case P_FALSE: push(tbool); r = emit(IR_CONST, s0); r->i = p == P_TRUE; break;
     case P_AND: case P_OR: want(pop(w), tbool, w); want(pop(w), tbool, w); push(tbool); r = emit(IR_BIN, s0); r->a = p == P_AND ? B_BAND : B_BOR; break;
-    case P_PRINT: { int a = pop(w); only(a, NOPILE|NOFN, w); r = emit(IR_PRINT, s0); r->t = a; break; }
+    case P_STR: { int a = pop(w); only(a, NOPILE|NOFN, w); push(tstr()); r = emit(IR_READ, s0); r->i = p; r->a = lane(); r->t = a; break; }
     case P_WRITE: want(pop(w), tstr(), "write's text"); want(pop(w), tstr(), "write's path"); push(mk(T_TAG, rext(sym("ok"), tunit, rext(sym("no"), tstr(), rnil)), 0)); r = emit(IR_WRITE, s0); r->a = lane(); break;
     case P_RENDER: { int row = rnil; for (int i = 0; i < 5; i++) row = field_in(sym(cue_names[i]), tint, row); want(pop(w), seq(tstr(), done), w);
         want(pop(w), mk(T_REC, field_in(sym("division"), tint, field_in(sym("events"), seq(mk(T_REC, row, 0), done), rnil)), 0), w); } /* fall through */
     case P_READ: case P_LS: if (p != P_RENDER) want(pop(w), tstr(), w); push(mk(T_TAG, rext(sym("ok"), p == P_LS ? seq(tstr(), done) : tstr(), rext(sym("no"), tstr(), rnil)), 0)); r = emit(IR_READ, s0); r->i = p; r->a = lane(); break;
-    case P_FLTSTR: want(pop(w), tflt, w); push(tstr()); r = emit(IR_READ, s0); r->i = p; r->a = lane(); break;
     case P_STRFLT: want(pop(w), tstr(), w); push(opt(tflt)); r = emit(IR_READ, s0); r->i = p; r->a = lane(); break;
     case P_UTF8: want(pop(w), tstr(), w); push(mk(T_TAG, rext(sym("ok"), tunit, rext(sym("no"), tint, rnil)), 0)); r = emit(IR_READ, s0); r->i = p; r->a = lane(); break;
     case P_ARGS: push(seq(tstr(), done)); r = emit(IR_ARGS, s0); r->a = lane(); break;
@@ -620,7 +619,7 @@ static U touched(IRs *l) { U m = 0; for (int i = 0; i < l->n; i++) { IR *r = l->
     X(PLUSK) X(SUBK) X(MULK) X(BANDK) X(BORK) X(BXORK) X(SHLK) X(SHRK) X(LTK) X(DIVK) X(MODK) X(EQK) \
     X(ITOF) X(FTOI) X(FSQRT) X(FEXP) X(FLOG) X(ITOB) X(EQB) X(EQS) X(EQT) X(JMP) X(JZ) X(JNLT) X(JNLTK) X(JNEQ) X(JNEQK) X(JNZ) X(JNTAG) X(SWITCH) \
     X(EACHI) X(EACHN) X(EACHB) X(PILE) X(TOP) X(PUSH1) X(PUSHN) X(PUSHB) X(PUSHALL) X(POP) X(GET) X(GETB) X(SET) X(SLICE) X(REF) X(LOAD) X(LOADB) X(STORE) X(FPUSH) X(FPOP) X(FGET) X(FSET) X(FEACH) \
-    X(PRINT) X(WRITE) X(READ) X(LS) X(FLTSTR) X(STRFLT) X(UTF8) X(RENDER) X(ARGS) X(MILLIS) X(DATETIME) X(EVENT) X(FILL) X(PLAY) X(QUEUED) X(TCP) X(FAIL) X(MARK) X(REWIND) X(CALL) X(RET) X(HALT)
+    X(TEXT) X(WRITE) X(READ) X(LS) X(STRFLT) X(UTF8) X(RENDER) X(ARGS) X(MILLIS) X(DATETIME) X(EVENT) X(FILL) X(PLAY) X(QUEUED) X(TCP) X(FAIL) X(MARK) X(REWIND) X(CALL) X(RET) X(HALT)
 enum {
 #define X(n) O_##n,
 OPS(X)
@@ -713,9 +712,8 @@ static void ir(IR *r, IR *nx, int *skip) { user_at = r->at; int o = E(r->s0), e 
     case IR_LOAD: { int n = size(r->t), at = 0; if (nx && nx->k == IR_AT && ty[find(r->t)].k == T_REC) { Field f[256]; int m = fields(ty[find(r->t)].a, f); for (int i = 0; i < m; i++) if (f[i].s == nx->a) { at = f[i].o; n = size(f[i].t); } *skip = 1; } room(o - 1 + n); op(elems(r->t) < 0 ? O_LOADB : O_LOAD); sl(o-1); raw(at); raw(n); barrier(); break; }
     case IR_STORE: { int n = size(r->t); op(O_STORE); sl(o-n-1); raw(elems(r->t)); barrier(); break; }
     case IR_SLICE: op(O_SLICE); sl(o-4); raw(elems(r->t)); break;
-    case IR_PRINT: op(O_PRINT); sl(e); raw(r->t); break;
     case IR_WRITE: op(O_WRITE); raw(r->a); sl(e-3); break;
-    case IR_READ: { int p = (int)r->i; op(p == P_LS ? O_LS : p == P_FLTSTR ? O_FLTSTR : p == P_STRFLT ? O_STRFLT : p == P_UTF8 ? O_UTF8 : p == P_RENDER ? O_RENDER : O_READ); raw(r->a); sl(p == P_FLTSTR ? o-1 : p == P_STRFLT || p == P_UTF8 ? o-2 : e-3); break; }
+    case IR_READ: { int p = (int)r->i; if (p == P_STR) { op(O_TEXT); raw(r->a); sl(e-2); raw(r->t); break; } op(p == P_LS ? O_LS : p == P_STRFLT ? O_STRFLT : p == P_UTF8 ? O_UTF8 : p == P_RENDER ? O_RENDER : O_READ); raw(r->a); sl(p == P_STRFLT || p == P_UTF8 ? o-2 : e-3); break; }
     case IR_ARGS: op(O_ARGS); raw(r->a); sl(o); break;
     case IR_MILLIS: op(O_MILLIS); sl(o); break;
     case IR_EVENT: op(O_EVENT); raw(r->a); sl(o); break;
@@ -922,7 +920,7 @@ static const char *list_dir(const char *path, I len, char **to, I *n) { const ch
     I *list = (I *)(((U)(p + used) + 7) & ~(U)7); for (I i = 0; i < *n; i++) { size_t k = strlen(p); list[2*i] = (I)p; list[2*i+1] = (I)k; p += k + 1; } *to = (char *)list; return NULL; }
 /* Why stdout first failed, or 0: ferror stays set, and errno moves on. */
 static int out_failed(void) { static int why; if (!why && ferror(stdout)) why = errno ? errno : EIO; return why; }
-/* print and write share stdout's buffer, so their texts keep their order.
+/* --show writes to stdout too, and shares its buffer with write, so their texts keep their order.
    NOTE: write empties the buffer each time, so that it can say whether the text went out. Alternative: empty it at the end.
    Many small writes are then 30 times as fast, but a program that runs for days learns at its end that the disk was full. */
 static const char *write_file(const char *path, I n, const unsigned char *buf, size_t len) { const char *why = NULL, *name = c_path(path, n, &why); if (!name) return why;
@@ -1211,11 +1209,15 @@ static I utf8_bad(const char *s, I n) { static locale_t loc; const char *names[]
     locale_t old = uselocale(loc); mbstate_t st; memset(&st, 0, sizeof st); I at = 0;
     while (at < n) { wchar_t c; size_t r = mbrtowc(&c, s + at, (size_t)(n - at), &st); if (r == (size_t)-1 || r == (size_t)-2 || (c >= 0xD800 && c <= 0xDFFF) || (unsigned long)c > 0x10FFFF) break; at += r ? (I)r : 1; }
     uselocale(old); return at < n ? at : -1; }
-static void prt(int t, const I *v, int in) { t = find(t); Ty x = ty[t]; switch (x.k) { case T_INT: case T_BYTE: printf("%lld", (long long)*v); break; case T_BOOL: fputs(*v ? "true" : "false", stdout); break; case T_FLT: { double d; memcpy(&d, v, 8); fputs(float_text(d), stdout); break; } case T_SYM: printf("'%s", syms[*v]); break;
-    case T_SEQ: { const I *p = (const I *)v[0]; if (ty[find(x.b)].k == ID_FIX) { int z = size(x.a); putchar('['); for (I i = 0; i < v[0]; i++) { if (i) putchar(' '); prt(x.a, v + 1 + i*z, 1); } putchar(']'); break; } if (elems(x.a) < 0 && plain((const char *)p, v[1])) { TEST(reads(v[0], v[1]);) if (in) putchar('"'); fwrite(p, 1, (size_t)v[1], stdout); if (in) putchar('"'); break; } int z = size(x.a); TEST(reads(v[0], elems(x.a) < 0 ? v[1] : 8 * z * v[1]);) putchar('['); for (I i = 0; i < v[1]; i++) { if (i) putchar(' '); if (elems(x.a) < 0) printf("%d", ((const unsigned char *)p)[i]); else prt(x.a, p + i*z, 1); } putchar(']'); break; }
-    case T_REF: fputs("ref", stdout); break;
-    case T_REC: { Field f[256]; int n = fields(x.a, f); putchar('{'); for (int i = 0; i < n; i++) { printf("%s'%s ", i ? " " : "", syms[f[i].s]); prt(f[i].t, v + f[i].o, 1); } putchar('}'); break; }
-    case T_TAG: { Field f[256]; int n = fields(x.a, f); if (lone(t)) { prt(f[0].t, v, 1); printf(" '%s", syms[f[0].s]); break; } for (int i = 0; i < n; i++) if (f[i].s == *v) { prt(f[i].t, v + 1, 1); printf(" '%s", syms[*v]); } break; } default: printf("{}"); } }
+/* The text of a value goes to to_, on a stack, and to stdout for the shell, which shows what lies there */
+static char *to_; static void emit_n(const char *s, size_t n) { if (!to_) { fwrite(s, 1, n, stdout); return; } if (n + 8 > room_at(to_)) full(); memcpy(to_, s, n); to_ += n; }
+static void emits(const char *s) { emit_n(s, strlen(s)); }
+static void prt(int t, const I *v, int in) { t = find(t); Ty x = ty[t]; char b[32]; switch (x.k) { case T_INT: case T_BYTE: emit_n(b, (size_t)snprintf(b, sizeof b, "%lld", (long long)*v)); break; case T_BOOL: emits(*v ? "true" : "false"); break; case T_FLT: { double d; memcpy(&d, v, 8); emits(float_text(d)); break; } case T_SYM: emits("'"); emits(syms[*v]); break;
+    case T_SEQ: { const I *p = (const I *)v[0]; if (ty[find(x.b)].k == ID_FIX) { int z = size(x.a); emits("["); for (I i = 0; i < v[0]; i++) { if (i) emits(" "); prt(x.a, v + 1 + i*z, 1); } emits("]"); break; } if (elems(x.a) < 0 && plain((const char *)p, v[1])) { TEST(reads(v[0], v[1]);) if (in) emits("\""); emit_n((const char *)p, (size_t)v[1]); if (in) emits("\""); break; }
+        int z = size(x.a); TEST(reads(v[0], elems(x.a) < 0 ? v[1] : 8 * z * v[1]);) emits("["); for (I i = 0; i < v[1]; i++) { if (i) emits(" "); I c; if (elems(x.a) < 0) c = ((const unsigned char *)p)[i]; prt(x.a, elems(x.a) < 0 ? &c : p + i*z, 1); } emits("]"); break; }
+    case T_REF: emits("ref"); break;
+    case T_REC: { Field f[256]; int n = fields(x.a, f); emits("{"); for (int i = 0; i < n; i++) { emits(i ? " '" : "'"); emits(syms[f[i].s]); emits(" "); prt(f[i].t, v + f[i].o, 1); } emits("}"); break; }
+    case T_TAG: { Field f[256]; int n = fields(x.a, f), l = lone(t); for (int i = 0; i < n; i++) if (l || f[i].s == *v) { prt(f[i].t, v + !l, 1); emits(" '"); emits(syms[f[i].s]); break; } break; } default: emits("{}"); } }
 static int eqv(int t, const I *a, const I *b) { t = find(t); Ty x = ty[t]; switch (x.k) { case T_INT: case T_BOOL: case T_SYM: case T_BYTE: case T_REF: return *a == *b; case T_FLT: { double p, q; memcpy(&p, a, 8); memcpy(&q, b, 8); return p == q; }
     case T_SEQ: { if (ty[find(x.b)].k == ID_FIX) { int z = size(x.a); if (a[0] != b[0]) return 0; for (I i = 0; i < a[0]; i++) if (!eqv(x.a, a + 1 + i*z, b + 1 + i*z)) return 0; return 1; } if (a[1] != b[1]) return 0; if (elems(x.a) < 0) return !memcmp((void *)a[0], (void *)b[0], (size_t)a[1]); int z = size(x.a); for (I i = 0; i < a[1]; i++) if (!eqv(x.a, (I *)a[0] + i*z, (I *)b[0] + i*z)) return 0; return 1; }
     case T_REC: { Field f[256]; int n = fields(x.a, f); for (int i = 0; i < n; i++) if (!eqv(f[i].t, a + f[i].o, b + f[i].o)) return 0; return 1; }
@@ -1310,14 +1312,13 @@ static int vm(void) {
     Z_LOAD: { I *d = &F(1), *q = (I *)*d + pc[2]; TEST(at_pc = pc; reads((I)q, 8 * pc[3]);) for (int i = 0, n = pc[3]; i < n; i++) d[i] = q[i]; pc += 4; NEXT; }
     Z_LOADB: TEST(at_pc = pc; reads(F(1), 1);) F(1) = *(unsigned char *)F(1); pc += 4; NEXT;
     Z_STORE: { I *h = &F(1); int n = pc[2]; TEST(at_pc = pc; writes(h[n < 0 ? 1 : n]); reads(h[n < 0 ? 1 : n], n < 0 ? 1 : 8 * n);) if (n < 0) *(unsigned char *)h[1] = (unsigned char)h[0]; else for (int i = 0; i < n; i++) ((I *)h[n])[i] = h[i]; pc += 3; NEXT; }
-    Z_PRINT: at_pc = pc; prt(pc[2], &F(1), 0); putchar('\n'); if (ferror(stdout)) die("print: cannot write to stdout: %s", strerror(out_failed())); pc += 3; NEXT;
     Z_WRITE: { I *s = &F(2); at_pc = pc; const char *why = write_file((char *)s[0], s[1], (unsigned char *)s[2], (size_t)s[3]); if (!why) s[0] = oks; else { size_t n = strlen(why); s[1] = (I)bytes_to(pc[1], L, why, n); s[0] = nos; s[2] = (I)n; } pc += 3; NEXT; }
     Z_READ: { I *d = &F(2); at_pc = pc; char *to = L[pc[1]]; size_t n; const char *why = read_file((char *)d[0], d[1], to, room_at(to), &n);
         if (0) { Z_RENDER: d = &F(2); at_pc = pc; to = L[pc[1]]; TEST(reads(d[1], 40 * d[2]); reads(d[3], 16 * d[4]);) why = render_midi(d[0], (I (*)[5])d[1], d[2], (I (*)[2])d[3], d[4], to, room_at(to), &n); }
         if (why) bytes_to(pc[1], L, why, n = strlen(why)); L[pc[1]] = to + n; d[0] = why ? nos : oks; d[1] = (I)to; d[2] = (I)n; pc += 3; NEXT; }
     Z_LS: { I *d = &F(2), n; at_pc = pc; char *to = L[pc[1]]; const char *why = list_dir((char *)d[0], d[1], &to, &n);
         if (why) bytes_to(pc[1], L, why, (size_t)(n = (I)strlen(why))); L[pc[1]] = to + (why ? n : 16 * n); d[0] = why ? nos : oks; d[1] = (I)to; d[2] = n; pc += 3; NEXT; }
-    Z_FLTSTR: { I *d = &F(2); at_pc = pc; const char *s = float_text(D(*d)); d[1] = (I)strlen(s); d[0] = (I)bytes_to(pc[1], L, s, strlen(s)); pc += 3; NEXT; }
+    Z_TEXT: { I *d = &F(2); at_pc = pc; char *from = to_ = L[pc[1]]; prt(pc[3], d, 0); d[0] = (I)from; d[1] = to_ - from; L[pc[1]] = to_; to_ = NULL; pc += 4; NEXT; }
     Z_STRFLT: { I *d = &F(2); at_pc = pc; double v; TEST(reads(d[0], d[1]);) if (text_float((char *)d[0], d[1], L[pc[1]], &v)) { d[0] = oks; d[1] = B(v); } else d[0] = nos; pc += 3; NEXT; }
     Z_UTF8: { I *d = &F(2); at_pc = pc; TEST(reads(d[0], d[1]);) I at = utf8_bad((char *)d[0], d[1]); d[0] = at < 0 ? oks : nos; d[1] = at; pc += 3; NEXT; }
     Z_ARGS: { I h[512]; int n = gargc; at_pc = pc; if (n > 256) die("args: %d arguments; the limit is 256", n); for (int i = 0; i < n; i++) { h[2*i+1] = (I)strlen(gargv[i]); h[2*i] = (I)bytes_to(pc[1], L, gargv[i], strlen(gargv[i])); } I *p = words_at(pc[1], L); memcpy(p, h, sizeof(I) * 2 * (size_t)n); L[pc[1]] = (char *)(p + 2*n); F(2) = (I)p; fp[pc[2]+1] = n; pc += 3; NEXT; }
@@ -1368,17 +1369,19 @@ static const char *PRELUDE =
     "('x let x x fmul 20282409603651670423947251286016.0 flt (x ftoi itof 'whole let x whole fsub 'rest let\n"
     "  {(rest 0.5 flt not) (whole 1.0 fplus) (-0.5 rest flt not) (whole 1.0 fsub) (whole 0.0 eq) (x 0.0 fmul) (whole)} if) (x) if) 'fround let\n"
     "(1 plus) 'inc let  (1 sub) 'dec let  (0 swap sub) 'neg let  ('b let 'a let a b lt (b) (a) if) 'max let  ('b let 'a let a b lt (a) (b) if) 'min let\n"
-    "({'ok () 'no (drop \"must: expected 'ok, got 'no\" fail)} case) 'must let  ('ok tag) 'ok let  ({} 'no tag) 'none let\n"
+    "('b let 'a let pile (a (push) each b (push) each) build) 'cat let\n"
+    /* print is str say, so it stops as must does when stdout is closed */
+    "({'ok () 'no ('why let \"must: expected 'ok, got \" why 'no tag str cat fail)} case) 'must let  ('ok tag) 'ok let  ({} 'no tag) 'none let\n"
     "('f let {'ok (f apply) 'no ('no tag)} case) 'then let\n"
     "('f let 'xs let pile (xs (f apply push) each) build) 'map let\n"
     "('f let 'xs let pile (xs ('x let x f apply (x push) () if) each) build) 'filter let\n"
     "('xs let pile xs (push) each) 'copy let  (copy () build) 'list let  (push len 1 sub ref must) 'add let\n"
-    "('b let 'a let pile (a (push) each b (push) each) build) 'cat let\n"
     "('xs let pile (xs len nip (dup 0 gt) (dec 'i let xs i get must nip push i) while drop) build) 'reverse let\n"
-    "('n let n 0 eq (\"0\") (pile (n 0 gt (0 n sub) (n) if (dup 0 lt) ('a let 10 a 10 mod sub 10 mod 'd let d 48 plus itob push a d plus 10 div) while drop n 0 lt (45 itob push) () if) build reverse) if) 'int-str let\n"
     "(() (\"assertion failed: expected true, got false\" fail) if) 'assert let\n"
+    /* [... 'a 'a]: what a program got, and what it should be */
+    "('want let 'got let got want eq () (\"expect: \" {'expected want 'got got} str cat fail) if) 'expect let\n"
     /* the element at a place, for a place that the program knows is there: get and set are for the others */
-    "'no-place [int int] [] effect ('n let 'i let \"there is no element \" i int-str cat \" in a list of \" cat n int-str cat fail) 'no-place let\n"
+    "'no-place [int int] [] effect ('n let 'i let \"there is no element \" i str cat \" in a list of \" cat n str cat fail) 'no-place let\n"
     "('i let i get {'ok () 'no (drop len i swap no-place \"\" fail)} case nip) 'nth let  ('i let i set {'ok (drop) 'no (drop len i swap no-place \"\" fail)} case) 'put let\n"
     /* at most n elements, as many as there are */
     "(swap len rot min 0 swap slice) 'take-n let  (swap len rot over min swap slice) 'drop-n let\n"
@@ -1413,9 +1416,9 @@ static const char *PRELUDE =
     "('f let len 'n let 0 (dup n lt) ('i let i get must f apply i put i inc) while drop) 'update let\n"
     /* splitmix64 (Steele, Lea & Flood 2014): a seed and n give the next seed and a number from 0 to n - 1. Not for secrets.
        NOTE: The seed is a value of the program. Alternative: a primitive that hides it. A run could then not be repeated. */
-    "('n let n 1 lt (\"random: expected at least 1, got \" n int-str cat fail) () if -7046029254386353131 plus dup dup 30 shr 17179869183 band bxor -4658895280553007687 mul dup 27 shr 137438953471 band bxor\n"
+    "('n let n 1 lt (\"random: expected at least 1, got \" n str cat fail) () if -7046029254386353131 plus dup dup 30 shr 17179869183 band bxor -4658895280553007687 mul dup 27 shr 137438953471 band bxor\n"
     " -7723592293110705685 mul dup 31 shr 8589934591 band bxor 1 shr 9223372036854775807 band n mod) 'random let\n"
-    "(0 swap (plus) each) 'sum let  (\"/dev/stdout\" swap write must drop) 'out let  (out \"\\n\" out) 'say let\n";
+    "(0 swap (plus) each) 'sum let  (\"/dev/stdout\" swap write must drop) 'out let  (\"\\n\" cat out) 'say let  (str say) 'print let\n";
 static void add_text(const char *s, size_t n) { text = realloc(text, ntext + n + 1); memcpy(text + ntext, s, n); text[ntext += n] = 0; }
 /* NOTE: 16 MiB at most. Alternative: read to the end. A program that never ends would fill the disk with swap. */
 static void slurp(FILE *f) { char b[65536]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) { add_text(b, n); if (ntext > 16 << 20) err("the program is longer than 16 MiB. Data comes from read, not from the program's text"); }

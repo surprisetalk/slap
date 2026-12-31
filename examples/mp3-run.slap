@@ -7,8 +7,8 @@
 (=text pile (text (btoi =c c 32 gt (c itob push) () if) each) build 2 0 hex bytes) =bytes-of                       -- [str] [str]: hex text, on as many lines as it takes
 (0 swap (btoi swap 31 mul plus 4294967295 band) each) =print-of                    -- [str] [int]: h = h * 31 + byte, modulo 2^32
 -- [str rate frames print] [pcm]: the file decodes to what minimp3 gave for it
-(=hash =n =rate mp3-decode must =d d .rate rate eq assert d .pcm =pcm pcm len nip 4 div n eq assert pcm print-of hash eq assert pcm) =gives
-(swap why eq assert) =refused-as
+(=hash =n =rate mp3-decode must =d d .rate rate expect d .pcm =pcm pcm len nip 4 div n expect pcm print-of hash expect pcm) =gives
+(swap why expect) =refused-as
 -- the file stays under its mp3: [str] [str mp3], [str mp3] [str mp3 result], [str mp3 int] [str mp3]
 (=f f f mp3-open must) =opened  (over swap mp3-next) =next-chunk  (=k over swap k mp3-seek) =seek-to
 'self-test [] [] effect
@@ -108,7 +108,7 @@ G 32000 2304 388419004 gives drop
 -- the mode extension 3, intensity and mid/side stereo, set in the frame after the Info frame
 A 576 take-n =info-one info-one info-one 291 nth-byte 207 band 48 bor 291 with 32000 47 2957104693 gives drop
 -- tags around the stream do not change it: ID3v2 in front, APE and ID3v1 behind
-"ID3" [3 0 0 0 0 2 44] bytes cat 300 zeros cat B 288 take-n cat 64 zeros cat "APETAGEX" cat [208 7 0 0 64 0 0 0 1 0 0 0 0 0 0 160 0 0 0 0 0 0 0 0] bytes cat "TAG" cat 125 zeros cat pcm-of B1 eq assert
+"ID3" [3 0 0 0 0 2 44] bytes cat 300 zeros cat B 288 take-n cat 64 zeros cat "APETAGEX" cat [208 7 0 0 64 0 0 0 1 0 0 0 0 0 0 160 0 0 0 0 0 0 0 0] bytes cat "TAG" cat 125 zeros cat pcm-of B1 expect
 -- bytes before the first header are skipped, and the Info frame behind them plays as audio
 (100 (85 itob push) repeat) made A 576 take-n cat 32000 2304 2929211667 gives drop
 -- a frame cut short at the end does not hide the frames before it
@@ -132,17 +132,17 @@ A 288 take-n 14 43 with "mp3: holds no audio: expected more than 0 samples per c
 -- the stream and its Info frame cut after the Info frame: mp3-open succeeds, and the first chunk and a seek then refuse it as mp3-decode does
 A 288 take-n =I
 I why =message
-I opened next-chunk {'ok (drop "") 'no ()} case message eq assert drop drop
-I opened 5 seek-to next-chunk {'ok (drop "") 'no ()} case message eq assert drop drop
+I opened next-chunk {'ok (drop "") 'no ()} case message expect drop drop
+I opened 5 seek-to next-chunk {'ok (drop "") 'no ()} case message expect drop drop
 -- chunks: 4 frames of 576 samples come as one chunk, then "". A seek starts the next chunk at its sample, one frame after the 2 that rebuild the filter; a seek past the end gives "".
 D 104 take-n =D1
 D1 D1 cat dup cat =D4
-D4 opened next-chunk must dup len nip 9216 eq assert print-of 1398251394 eq assert next-chunk must "" eq assert drop drop
-D4 opened 1828 seek-to next-chunk must dup len nip 1904 eq assert print-of 3787455122 eq assert drop drop
-D4 opened 99999 seek-to next-chunk must "" eq assert drop drop
+D4 opened next-chunk must dup len nip 9216 expect print-of 1398251394 expect next-chunk must "" expect drop drop
+D4 opened 1828 seek-to next-chunk must dup len nip 1904 expect print-of 3787455122 expect drop drop
+D4 opened 99999 seek-to next-chunk must "" expect drop drop
 -- rounding: ARM minimp3 cuts x + 1/2 toward zero and takes 1 more when that sum is below 0; the 4 samples per slot it converts one by one take the 1 when the cut result is below 0
-0.4 to-pcm 0 eq assert -0.3 to-pcm 0 eq assert -0.7 to-pcm -1 eq assert -1.5 to-pcm -2 eq assert 40000.0 to-pcm 32767 eq assert -40000.0 to-pcm -32768 eq assert
--0.7 to-pcm-alone 0 eq assert -1.7 to-pcm-alone -2 eq assert 32767.0 to-pcm-alone 32767 eq assert -40000.0 to-pcm-alone -32768 eq assert
+0.4 to-pcm 0 expect -0.3 to-pcm 0 expect -0.7 to-pcm -1 expect -1.5 to-pcm -2 expect 40000.0 to-pcm 32767 expect -40000.0 to-pcm -32768 expect
+-0.7 to-pcm-alone 0 expect -1.7 to-pcm-alone -2 expect 32767.0 to-pcm-alone 32767 expect -40000.0 to-pcm-alone -32768 expect
 -- the tables: x^(4/3), by interpolation past 128, and a power of two by quarter steps
 (=far =b =a a b fsub =d d far flt far fneg d flt and assert) =near
 8 pow43 16.0 0.000001 near 1000 pow43 10000.0 0.02 near 8206 pow43 165516.775 1.0 near 4096 pow43 65536.0 0.01 near

@@ -22,8 +22,8 @@ pile (
  "== " append FEED .title plain short append FEED .kind {'rss (drop " (rss)\n") 'atom (drop " (atom)\n")} case append
  FEED .link (squeezed) field-line  FEED .description (plain short) field-line
  1 FEED .items (=item =n
-  n 10 lt ("\n ") ("\n") if append n int-str append ". " append item .title {'ok (plain short append) 'no (drop)} case "\n" append
+  n 10 lt ("\n ") ("\n") if append n str append ". " append item .title {'ok (plain short append) 'no (drop)} case "\n" append
   item .published (short) field-line  item .link (squeezed) field-line
   item .summary (plain short =text text len nip SUMMARY-MAX gt (text SUMMARY-MAX cut "..." cat) (text) if) field-line
   n inc) each drop
- "\n" append count int-str append count 1 eq (" item\n") (" items\n") if append) build out
+ "\n" append count str append count 1 eq (" item\n") (" items\n") if append) build out

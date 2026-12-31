@@ -1,10 +1,10 @@
 -- the self-test of ui.slap
-FONT .raw len nip 256 256 32 mul plus eq assert                                       -- the widths, and 4 tiles for each byte
-"" text-width 0 eq assert
-"ab" text-width FONT 97 itob char-width FONT 98 itob char-width plus eq assert
-[104 195 169 1 105] list (itob) map ascii "h? i" eq assert
-"one two three" 10000 wrap-text ["one two three"] list eq assert
-"one two three" 1 wrap-text ["one" "two" "three"] list eq assert
-"one two three" "one two" text-width wrap-text ["one two" "three"] list eq assert
-"  " 100 wrap-text len nip 0 eq assert
+FONT .raw len nip 256 256 32 mul plus expect                                       -- the widths, and 4 tiles for each byte
+"" text-width 0 expect
+"ab" text-width FONT 97 itob char-width FONT 98 itob char-width plus expect
+[104 195 169 1 105] list (itob) map ascii "h? i" expect
+"one two three" 10000 wrap-text ["one two three"] list expect
+"one two three" 1 wrap-text ["one" "two" "three"] list expect
+"one two three" "one two" text-width wrap-text ["one two" "three"] list expect
+"  " 100 wrap-text len nip 0 expect
 "ui-selftest-ok" print

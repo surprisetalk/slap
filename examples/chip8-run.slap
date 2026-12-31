@@ -45,7 +45,7 @@
 (128 1700 poke 64 1701 poke (drop 1700) 'i edit 66 0 to-v 33 1 to-v) [208 18] code 1 (66 1 pixel-is =one 131 1 pixel-is =two (0 0 (dup 2048 lt) (=i =n i get must n plus i inc) while drop swap) 'pixels edit swap 2 eq one and two and) check
 (255 1700 poke (drop 1700) 'i edit 60 0 to-v 31 1 to-v) [208 18] code 1 (31 64 mul 63 plus 1 pixel-is =one 31 64 mul 0 pixel-is =two 0 0 pixel-is one and two and) check
 -- V0 counts to 5 in a loop. Then the demo, with key 5 held: the 5 is at 28, 14
-0 FONT (btoi swap 31 mul plus 1000000007 mod) each 227112236 eq assert                             -- the glyphs
+0 FONT (btoi swap 31 mul plus 1000000007 mod) each 227112236 expect                             -- the glyphs
 () [96 0 112 1 48 5 18 2 18 8] code 40 (520 at-pc =one 5 0 holds one and) check
 (FONT 80 load-at 5 down) DEMO 6 (14 64 mul 28 plus 1 pixel-is =one 14 64 mul 32 plus 0 pixel-is one and) check
 ((drop 2) 'dt edit (drop 1) 'st edit) [0] code 0 (count-down count-down 'dt of =one 'st of one plus 0 eq) check

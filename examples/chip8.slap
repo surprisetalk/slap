@@ -5,7 +5,7 @@
 -- the timers 'dt and 'st, the 16 'keys, and 64 by 32 'pixels row by row
 ({'mem pile 4096 (0 itob push) repeat 'v [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] 'i 0 'pc 512 'calls stack 'dt 0 'st 0
   'keys [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] 'pixels pile 2048 (0 push) repeat 'seed millis}) =blank
-(=n n 4095 gt ("chip8: address " n int-str cat " is past the end of memory, 4095" cat fail) () if) =in-memory   -- [int] []
+(=n n 4095 gt ("chip8: address " n str cat " is past the end of memory, 4095" cat fail) () if) =in-memory   -- [int] []
 (=n n in-memory (n get must btoi swap) 'mem edit swap) =peek                               -- [machine place] [machine int]
 (=n =b n in-memory (b itob n put) 'mem edit) =poke                           -- [machine int place] [machine]
 (=place =bytes place bytes (=b =n b btoi n poke n inc) each drop) =load-at     -- [machine str place] [machine]

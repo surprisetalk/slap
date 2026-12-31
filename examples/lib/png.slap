@@ -120,9 +120,9 @@
  stop 0 lt (PNG-FAULTS -1 stop sub nth refuse-png) (
  file 16 long-at =width file 20 long-at =height (file swap nth btoi) =header-at 25 header-at =colour colour 2 eq (3) (4) if =n
  {(24 header-at 8 neq colour 2 neq colour 6 neq and or 26 header-at 27 header-at bor 28 header-at bor 0 neq or)
-   ("expected 8 bits a channel, RGB or RGBA and no interlacing, which a header writes as 8 2 0 0 0 or 8 6 0 0 0, got" [24 25 26 27 28] (header-at int-str " " swap cat cat) each refuse-png)
+   ("expected 8 bits a channel, RGB or RGBA and no interlacing, which a header writes as 8 2 0 0 0 or 8 6 0 0 0, got" [24 25 26 27 28] (header-at str " " swap cat cat) each refuse-png)
   (width 1 lt height 1 lt or width PNG-MAX gt or height PNG-MAX gt or (true) (width height mul 4 mul PNG-MAX gt) if)
-   ("expected 1 to " PNG-MAX 4 div int-str cat " pixels, got " cat width int-str cat " by " cat height int-str cat refuse-png)
+   ("expected 1 to " PNG-MAX 4 div str cat " pixels, got " cat width str cat " by " cat height str cat refuse-png)
   (data len nip 0 eq) ("it has no image data" refuse-png)
   (width n mul =stride stride 1 plus =line data line height mul zlib-decode (=rows
    {(rows len nip line height mul neq) ("it has fewer rows than its header says" refuse-png)

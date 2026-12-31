@@ -60,7 +60,7 @@
 'rss-kids [{'name str 'markup {'ok str 'no {}} either} list] [{'ok xml list 'no str} either] effect
 ((=f f .markup {'ok (drop true) 'no (drop false)} case) filter (=f f .name =name f .markup {'ok () 'no (drop "")} case =markup
  "<" name cat ">" cat markup cat "</" cat name cat ">" cat xml-parse {'ok (ok) 'no (=why "rss-render: <" name cat "> must hold XML markup, as rss-parse gives it; make a text into markup with xe-text xml-render. In <" cat
-  name cat ">...</" cat name cat ">, where the markup starts at byte " cat name len nip 2 plus int-str cat ": " cat why cat #no)} case) rss-all) =rss-kids
+  name cat ">...</" cat name cat ">, where the markup starts at byte " cat name len nip 2 plus str cat ": " cat why cat #no)} case) rss-all) =rss-kids
 ((=item [{'name "title" 'markup item .title} {'name "link" 'markup item .link rss-escaped} {'name "description" 'markup item .summary}
   {'name "pubDate" 'markup item .published rss-escaped} {'name "guid" 'markup item .id rss-escaped}] list rss-kids
  (=kids "item" [] list kids xe-elem ok) then)) =rss-item-out

@@ -286,7 +286,7 @@ Everything in this list is refused before the program runs:
 
 These stop a running program, with a message. Ints wrap at 64 bits.
 
-- `must` on a `'no`, `assert` on a `false`, and `fail`
+- `must` on a `'no`, `assert` on a `false`, `expect` on two values that differ, and `fail`
 - `nth`, `put` and `slice` outside of what is there, and a push past the last slot
 - division by zero, and a shift outside of 0 to 63
 - `itob` outside of 0 to 255, and `ftoi` of a float that no int holds
@@ -330,7 +330,6 @@ These stop a running program, with a message. Ints wrap at 64 bits.
 | `band` `bor` `bxor` | `[int int] [int]` | bitwise |
 | `shl` `shr` | `[int int] [int]` | `shr` brings in zeros. A shift by 64 or more stops the program |
 | `random` | `[int int] [int int]` | `seed n random` gives the next seed and a number from 0 to n - 1. No source of secrets |
-| `int-str` | `[int] [str]` | |
 
 | Word | Type | |
 |---|---|---|
@@ -340,7 +339,6 @@ These stop a running program, with a message. Ints wrap at 64 bits.
 | `fatan2` | `[float float] [float]` | `y x fatan2` |
 | `itof` | `[int] [float]` | |
 | `ftoi` | `[float] [int]` | cuts toward 0 |
-| `float-str` | `[float] [str]` | a text of 17 digits at most that reads back as the same float |
 | `str-float` | `[str] [{'ok float 'no {}} either]` | a decimal number, and `'no` for any other text |
 | `float-bits` | `[float] [int]` | the 64 bits of a float |
 | `bits-float` | `[int] [float]` | |
@@ -355,8 +353,9 @@ These stop a running program, with a message. Ints wrap at 64 bits.
 | `case` | `{'tag (body) ...} case` |
 | `ok` `none` | `x ok` is `x 'ok tag`, and `none` is `{} 'no tag` |
 | `then` | `opt (body) then` runs a body that gives an optional on what an `'ok` holds |
-| `must` | takes what an `'ok` holds out, or stops the program |
+| `must` | takes what an `'ok` holds out, or stops the program and shows the `'no` |
 | `assert` | stops the program on a `false` |
+| `expect` | `got want expect` stops the program when they differ, and shows both |
 | `fail` | `text fail` stops the program with a message. Any stack may follow it |
 
 ### containers
@@ -422,7 +421,8 @@ These take a list, so they work on a text too. The first three of them share it,
 | `itob` | `[int] [byte]` | 0 to 255 |
 | `btoi` | `[byte] [int]` | |
 | `utf8-check` | `[str] [{'ok {} 'no int} either]` | `'no` holds the place of the first bad byte |
-| `print` | | any value, and a new line. A text shows as text when each byte is printable ASCII, and as numbers otherwise, so a stranger's text can't forge a line of a log |
+| `str` | `['a] [str]` | the text of any value. A text is itself when each byte is printable ASCII, and its numbers otherwise, so a stranger's text can't forge a line of a log. A float takes 17 digits at most, and reads back as the same float |
+| `print` | `['a] []` | `str say` |
 | `say` | `[str] []` | the bytes as they are, and a new line |
 | `out` | `[str] []` | the bytes as they are |
 
@@ -630,7 +630,7 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 ### words of the prelude
 
 - `NOTE:` A dict is a file of slap over piles, `examples/dict.slap`, and no word of the language. The key/value server and Lua each hold their own, since one deletes and one keeps an order. Alternative: one dict in the prelude. It would carry both, and every program would compile it.
-- `NOTE:` `float-str` and `str-float` are C's. Alternative: slap over `fexp` and `flog`. It is off in the last digits.
+- `NOTE:` `str` and `str-float` are C's. Alternative: slap over `fexp` and `flog`. It is off in the last digits.
 - `NOTE:` `calendar` is C's `timegm`. Alternative: days from a date in slap, for any year. It costs date arithmetic written by hand, where `timegm` is the established routine.
 - `NOTE:` `random` keeps its seed in the program, `(6 random swap) 'seed edit`, and starts from `millis`. Alternative: a primitive that hides it. A run could then not be repeated in a test.
 

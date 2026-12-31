@@ -104,16 +104,16 @@ args 1 get nip {'ok () 'no (drop "kv.snap")} case =SNAP
    swap i entry-at =e e key-text =k e value-text =v swap k (push) each 9 itob push v (push) each 10 itob push i inc) while drop) build
  SNAP swap write) =save
 
-("the store would hold " swap int-str cat " of " cat STORE-CAP int-str cat " bytes" cat) =full-text
+("the store would hold " swap str cat " of " cat STORE-CAP str cat " bytes" cat) =full-text
 "ERR bad key: expected 1-64 printable bytes, no spaces" =BAD-KEY
 
 -- Each line must be what save writes, each key once. Anything else means that the file was cut or changed: refuse to
 -- load it, since the next save would write over what the store left out.
 'load-line [dict str int] [dict] effect
 (=n =line
- (=why "refusing to load corrupt snapshot " SNAP cat " -- line " cat n int-str cat ": " cat why cat fail) =corrupt
+ (=why "refusing to load corrupt snapshot " SNAP cat " -- line " cat n str cat ": " cat why cat fail) =corrupt
  line len nip 0 eq ("the line is empty" corrupt) () if
- line len nip LINE-CAP gt ("the line holds " line len nip int-str cat " bytes, more than a SET can write" cat corrupt) () if
+ line len nip LINE-CAP gt ("the line holds " line len nip str cat " bytes, more than a SET can write" cat corrupt) () if
  line "\t" find {'ok () 'no (drop "the line has no TAB separator" corrupt)} case =tab
  line tab take-n =key line tab inc drop-n =val
  key valid-key () ("bad key: expected 1-64 printable bytes, no spaces" corrupt) if

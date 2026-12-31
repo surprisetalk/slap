@@ -11,7 +11,7 @@
 (1 wat =hi 0 wat hi 8 shl bor) =ws2
 (=y =x =lay (lay y SCR-W mul plus x plus get must swap) 'px edit swap btoi) =dot-at
 0 =BG  SCR-N =FG
-(=v v eq assert) =is
+(=v v expect) =is
 (=i (i get must swap) 'shade edit swap) =shade-at
 
 args len nip 0 eq (
@@ -141,7 +141,7 @@ args len nip 0 eq (
     raven-start FRAMES (32 dev-at2 2000000 run-at) repeat
   ) build =end
   end .con-open ("" print) () if
-  "INS " end .steps int-str cat print
+  "INS " end .steps str cat print
   (=p (=i end .dev i nth btoi) =byte-of p byte-of 8 shl p 1 plus byte-of bor) =port
   8 port =r 10 port =g 12 port =b
   pile ("PAL " (push) each 0 (dup 4 lt) (=i 12 i 4 mul sub =sh

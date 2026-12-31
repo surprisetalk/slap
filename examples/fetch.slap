@@ -16,11 +16,11 @@ flags (=flag flag "-i" eq flag "-I" eq flag "-s" eq or or () ("fetch: unknown fl
 millis =START HOST PORT "-s" given (tls-connect) (tcp-connect) if {'ok () 'no (fail)} case
 REQUEST tcp-send {'ok (drop) 'no ("fetch: send failed: " swap cat fail)} case
 pile ((swap 65536 tcp-recv {'ok () 'no ("fetch: read failed: " swap cat fail)} case =got swap got (push) each
-  len REPLY-MAX gt ("fetch: the response is larger than " REPLY-MAX int-str cat " bytes" cat fail) () if
+  len REPLY-MAX gt ("fetch: the response is larger than " REPLY-MAX str cat " bytes" cat fail) () if
   got len nip 0 gt START too-long and ("fetch: " TOO-LONG cat fail) () if got len nip 0 gt) () while) build =REPLY
 tcp-close
 REPLY len nip 0 eq ("fetch: " HOST cat " closed the connection without replying" cat fail) () if
 REPLY parse-http {'ok () 'no (=why "fetch: " HOST cat ":" cat port-text cat PATH cat " did not send an HTTP response: " cat why cat fail)} case =PAGE
 PAGE framed {'ok (drop) 'no ("fetch: " swap cat fail)} case
-"-i" given BARE or ("HTTP/1.0 " PAGE .status int-str cat say PAGE .headers (=h h .key ": " cat h .value cat say) each BARE () ("" say) if) () if
+"-i" given BARE or ("HTTP/1.0 " PAGE .status str cat say PAGE .headers (=h h .key ": " cat h .value cat say) each BARE () ("" say) if) () if
 BARE () (PAGE .body out) if

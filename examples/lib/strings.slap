@@ -1,9 +1,9 @@
 -- strings.slap: what programs that read a file share.
 -- [int str] []: stops a program that did not get so many arguments
-(=usage =n args len nip n eq () ("expected " n int-str cat " argument(s): " cat usage cat fail) if) =arg-count
+(=usage =n args len nip n eq () ("expected " n str cat " argument(s): " cat usage cat fail) if) =arg-count
 -- [int] [str]: the bytes of the file that an argument names
 (=i args i get nip {'ok (read {'ok () 'no ("cannot read " swap cat fail)} case)
-  'no (drop "expected a file name as argument " i int-str cat ", got " cat args len nip int-str cat " argument(s)" cat fail)} case) =arg-bytes
+  'no (drop "expected a file name as argument " i str cat ", got " cat args len nip str cat " argument(s)" cat fail)} case) =arg-bytes
 -- [str] [str list]: a final newline ends the last line; it does not start another
 ("\n" split =all all all len nip dec nth len nip 0 eq (all all len nip dec take-n) (all) if) =lines
 -- [str list] []: each on a line of its own, in one write

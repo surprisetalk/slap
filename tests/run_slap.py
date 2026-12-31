@@ -254,7 +254,7 @@ class G:
         if not haspile(t):
             if c>.8 and r.random()<.6: x=s.name(); st.pop(); env.append((x,t)); return "'%s let"%x
             k=r.randrange(4)
-            if k==0: return rep(1,[],'print')
+            if k==0: return rep(1,[],'print') if r.random()<.7 or t[0]=='F' else rep(1,[],'str print')
             if k==1: return rep(0,[t],'dup')
             if k==2 and u==t and t[0]!='F': return rep(2,['b'],'eq')
             if k==3: return rep(1,[],'drop')
@@ -404,6 +404,7 @@ def run(code,st,env,out,fuel):
             for x in st.pop(): st.append(x); call(b)
         elif c=='slice': b=st.pop(); a=st.pop(); v=st.pop(); st.append(V(v.arr,v.a+a,b-a))
         elif c=='print': out.append(sh(st.pop(),0))
+        elif c=='str': x=sh(st.pop(),0).encode(); st.append(V(Arr(Y(b) for b in x),0,len(x)))
         elif c=='itob': st.append(Y(st.pop()))
         elif c=='btoi': st.append(int(st.pop()))
         elif c=='itof': st.append(float(st.pop()))
@@ -456,7 +457,7 @@ C=[ # (program, text the refusal must hold)
 # a test is a bool, and an int is not one
 *((t, "an int is not a bool: compare it, as in n 0 neq") for t in ("1 (2) (3) if", "{(1) (2) (3)} if", "3 (dup) (dec) while", "1 assert", "1 2 eq 1 band", "true 1 and", "1 not", "true 1 plus", "true 1 eq", "[true 1]", "true (1) (false) if", "'f [int] [bool] effect () 'f let", "{'a true} (inc) 'a edit")),
 ("1 'true let", "already defined"), ("1 'and let", "already defined"), ("true false lt", "expected int, got bool"),
-*((t, "(1) (0) if makes an int of a bool") for t in ("true int-str", "[true false] sum", "datetime .dst 1 plus")), ("'f [2.5] [int] effect () 'f let", "a type is int, float, byte, bool, sym, str"),
+*((t, "(1) (0) if makes an int of a bool") for t in ("true inc", "[true false] sum", "datetime .dst 1 plus")), ("'f [2.5] [int] effect () 'f let", "a type is int, float, byte, bool, sym, str"),
 # a name that no program could read again
 *((f"5 {t}", "can't be a name") for t in ("=5", "=-1", "=1.5", "'5 let", "=12ab", "='x", "''x let", "' let")), ("5 =of", "already defined by the language"), ("('5 [int] type) drop", "can't be a name"),
 # each word of the syntax wants its parts written right before it
@@ -518,6 +519,9 @@ C=[ # (program, text the refusal must hold)
 ("'f [int] [int] effect [1 2] 'k let (k sum plus) 'f let 5 f print","before 'f's effect"),
 ("0 slots 'g let 'f ['a] [] effect ('x let g [x] cat drop) 'f let","caller"),
 ("99999999999999999999 print","64 bits"),
+# a stop shows what the program got
+('"/nope" read must', "must: expected 'ok, got \"/nope: No such file or directory\" 'no"), ("5 none must print", "must: expected 'ok, got {} 'no"), ("{'at 3} 'no tag must print", "must: expected 'ok, got {'at 3} 'no"),
+("1 2 expect", "expect: {'expected 2 'got 1}"), ('["a" "b"] list ["a"] list expect', """expect: {'expected ["a"] 'got ["a" "b"]}"""), ("1 true expect", "an int is not a bool"), ("pile str", "one owner"), ("(1) str", "a body can't be put in a container, compared or printed"),
 ("300 itob print","not a byte"),("'int [str] type","already a type"),("'f [{'a int 'b {'c int pile 'd str}}] [{'a int 'b {'c int pile 'd str}}] effect () 'f let {'a 1 'b {'c pile 'd 5}} f","in 'b: in 'd: "),("[72] say","it takes"),("'x [int int] type 'f [x] [x] effect","more than one type"),("'x [x list] type 'f [x] [x] effect","must be a record or an either"),("'x [int] type x","is a type"),
 ("1 {(1) (2)} if","then an (else)"),("pile (65 push) build say","it takes"),("1 'case let","already defined"),("1 0 div print","line 1"),
 ("("*5000,"deep"),("(pile) (apply) 'g let g","still open"),
@@ -593,6 +597,9 @@ C=[ # (program, text the refusal must hold)
 
 # programs that once went wrong, and what they print
 RUNS = [
+# str gives what print shows
+("[0 -7] list str \"!\" cat print {'b 1.5 'a \"x\"} str print 'k str print \"as it is\" str print 65 itob str print 3 ok str print none str print pile (1 push 0 ref must swap) build drop str print", "[0 -7]!\n{'a \"x\" 'b 1.5}\n'k\nas it is\n65\n3 'ok\n{} 'no\nref\n"),
+("{'a 1} {'a 1} expect 1.5 1.5 expect \"\" \"\" expect \"same\" print", "same\n"),
 # a bool prints as its name, and stands wherever a value does
 ("true print false print 1 2 lt print 1.5 0.5 flt print [true false] print {'a true 'b 1 2 eq} print true #ok print", "true\nfalse\ntrue\nfalse\n[true false]\n{'a true 'b false}\ntrue 'ok\n"),
 ("[false true] =b b (=p b (=q [p q] print p q and print p q or print p q eq print p q neq print) each) each true not print",
@@ -661,7 +668,7 @@ RUNS += [
 ("[[2026 9 23] [1999 11 26] [2024 12 0] [2020 1 29] [2021 1 29] [1900 0 1] [9999 11 31]] ('t let t 0 nth t 1 nth t 2 nth calendar 'd let [d 'year at d 'month at d 'day at d 'weekday at d 'yearday at d 'hour at] print) each",
  "[2026 9 23 5 295 0]\n[1999 11 26 0 359 0]\n[2024 11 31 2 365 0]\n[2020 1 29 6 59 0]\n[2021 2 1 1 59 0]\n[1900 0 1 1 0 0]\n[9999 11 31 5 364 0]\n"),
 ("datetime 'd let d 'year at 2025 gt d 'month at 12 lt d 'yearday at 366 lt and and print", "true\n"),
-("[0 7 -7 10 -120 9223372036854775807 -9223372036854775808] ('n let n int-str print) each", "0\n7\n-7\n10\n-120\n9223372036854775807\n-9223372036854775808\n"),
+("[0 7 -7 10 -120 9223372036854775807 -9223372036854775808] ('n let n str print) each", "0\n7\n-7\n10\n-120\n9223372036854775807\n-9223372036854775808\n"),
 ('"/none/x" read print "/tmp" read print "/none/x" "a" write print', '"/none/x: No such file or directory" \'no\n"/tmp: Is a directory" \'no\n"/none/x: No such file or directory" \'no\n'),
 (f'"{TMP}/dir" ls print "{TMP}/dir/a b" ls print "/none" ls print "{TMP}/w" ls {{\'ok (drop) \'no (len nip 0 gt print)}} case', '["a b"] \'ok\n[] \'ok\n"/none: No such file or directory" \'no\ntrue\n'),
 # sockets: a client and its server in one program
@@ -691,9 +698,9 @@ RUNS += [
 ("[[1] list] [5 6] ('i let drop [pile (i push) build] pile (9 push 9 push) build drop) each print", "[[6]]\n"),
 ("none 'r let pile (1 push) build drop r {'ok (load) 'no (drop 5)} case print", "5\n"),
 # the shortest text that reads back as the float, and nothing but a decimal number read as one
-("[0.1 2.0 0.30000000000000004 1e300 -0.0 5e-324] (float-str print) each 0.0 0.0 fdiv float-str print 1.0 0.0 fdiv float-str print", "0.1\n2.0\n0.30000000000000004\n1e+300\n-0.0\n5e-324\nnan\ninf\n"),
+("[0.1 2.0 0.30000000000000004 1e300 -0.0 5e-324] (str print) each 0.0 0.0 fdiv str print 1.0 0.0 fdiv str print", "0.1\n2.0\n0.30000000000000004\n1e+300\n-0.0\n5e-324\nnan\ninf\n"),
 ("-0.0 fabs print 0.0 fabs print -2.5 fabs print 2.5 fabs print", "0.0\n0.0\n2.5\n2.5\n"),
-('["1" "-1.5E+3" "00.50" "0e999" "1e-310" "1e999" "0.1e-400" "" "-" "1." ".5" " 1" "1 " "0x1" "inf" "nan" "1e" "1e+" "+1"] (str-float {\'ok (float-str) \'no (drop "no")} case out " " out) each', "1.0 -1500.0 0.5 0.0 1e-310" + " no" * 14 + " "),
+('["1" "-1.5E+3" "00.50" "0e999" "1e-310" "1e999" "0.1e-400" "" "-" "1." ".5" " 1" "1 " "0x1" "inf" "nan" "1e" "1e+" "+1"] (str-float {\'ok (str) \'no (drop "no")} case out " " out) each', "1.0 -1500.0 0.5 0.0 1e-310" + " no" * 14 + " "),
 # the first byte that is no UTF-8: a cut, overlong, surrogate or too high one
 ("[[] list [65 0 66] list [195 188 230 176 180 240 144 133 145] list [65 192 128] list [237 160 128] list [244 144 128 128] list [65 66 230 176] list [128] list] ('l let pile (l (itob push) each) build utf8-check print) each", "{} 'ok\n{} 'ok\n{} 'ok\n1 'no\n0 'no\n0 'no\n2 'no\n0 'no\n"),
 # C's floor, round, exp, log and atan2, down to the sign of a 0 and the float just below a half
@@ -970,9 +977,9 @@ def huge(_):
         r = subprocess.run([BINS[0], arg], input=src, capture_output=True, text=True, timeout=60)
         if (r.returncode, r.stdout, r.stderr) != (0, want, ""): return f"{os.path.basename(arg)}: wanted {want!r}, got {(r.stdout + r.stderr)[-300:]!r}"
 def closed(_):
-    for code, want in (("1 print", ""), ("\"/dev/stdout\" \"x\" write {'ok (drop \"said ok\") 'no ()} case \"/dev/stderr\" swap write must drop", "/dev/stdout: Bad file descriptor"), ("0 (dup 9999 lt) (dup print 1 plus) while \"went on\" fail", "-- line 1: print: "),
-        ("\"/dev/stdout\" \"x\" write {'ok (drop) 'no (drop)} case \"nofile\" read {'ok (drop) 'no (drop)} case 1 print", "-- line 1: print: cannot write to stdout: Bad file descriptor\n"),
-        ("1 print \"/dev/stderr\" \"\" write must drop \"nofile\" read {'ok (drop) 'no (drop)} case 2 print", "-- line 1: print: cannot write to stdout: Bad file descriptor\n")):
+    for code, want in (("1 print", "-- line 1: must: expected 'ok, got \"/dev/stdout: Bad file descriptor\" 'no\n"), ("\"/dev/stdout\" \"x\" write {'ok (drop \"said ok\") 'no ()} case \"/dev/stderr\" swap write must drop", "/dev/stdout: Bad file descriptor"), ("0 (dup 9999 lt) (dup print 1 plus) while \"went on\" fail", "-- line 1: must: expected 'ok, got \"/dev/stdout: "),
+        ("\"/dev/stdout\" \"x\" write {'ok (drop) 'no (drop)} case \"nofile\" read {'ok (drop) 'no (drop)} case 1 print", "-- line 1: must: expected 'ok, got \"/dev/stdout: Bad file descriptor\" 'no\n"),
+        ("1 print \"/dev/stderr\" \"\" write must drop \"nofile\" read {'ok (drop) 'no (drop)} case 2 print", "-- line 1: must: expected 'ok, got \"/dev/stdout: Bad file descriptor\" 'no\n")):
         r = subprocess.run(["sh", "-c", '"$0" >&-', BINS[0]], input=code, capture_output=True, text=True, timeout=60)
         if r.returncode != 1 or r.stderr != want + "cannot write to stdout: Bad file descriptor\n" and not (want[:2] == "--" and r.stderr.startswith(want)): return f"{code} with stdout closed: exit {r.returncode}, {r.stderr!r}"
 def options(_):

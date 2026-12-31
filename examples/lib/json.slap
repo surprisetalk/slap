@@ -43,7 +43,7 @@
       'pos of e eq ("json: expected a digit in the exponent" e rd-found) () if) () if
     'pos of =end src from end slice str-float {'ok (#float rd-leaf) 'no (drop "json: number past the float range" from rd-stop)} case)
   (0 src first to slice (btoi 48 sub swap 10 mul plus) each minus (neg) () if =n
-   to first sub 18 gt n int-str src from to slice neq and ("json: the number does not fit in 64 bits" from rd-stop) (n #int rd-leaf) if)} if) =json-number
+   to first sub 18 gt n str src from to slice neq and ("json: the number does not fit in 64 bits" from rd-stop) (n #int rd-leaf) if)} if) =json-number
 
 -- [reader int str str] [reader more]: what follows a part, a comma or the byte that ends them all
 (=want =ended =close rd-spaces rd-here =c 'pos of =i
@@ -79,7 +79,7 @@
 -- [decoder] [decoder]: every item, up to the first that fails
 (=d (=v v node-is {'arr (drop
    pile (1 0 none (=why =n =i i n why  why {'ok (drop false) 'no (drop i v len nip lt)} case) (drop =n =i v i node-part =part
-     part d apply {'ok (push i part len nip plus n inc none) 'no (=why i n why ("[" n int-str cat "]" cat swap cat) map ok)} case) while nip nip swap) build =items
+     part d apply {'ok (push i part len nip plus n inc none) 'no (=why i n why ("[" n str cat "]" cat swap cat) map ok)} case) while nip nip swap) build =items
    {'ok (#no) 'no (drop items #ok)} case)
   '_ (v "array" jd-not)} case)) =jd-list
 -- [json str] [{'ok json 'no {}}]: the value under a key
@@ -107,8 +107,8 @@
   (c 32 lt) ("\\u00" append c 16 div json-hex c 16 mod json-hex) (c itob push)} if) each "\"" append) =json-quote
 'json-write [byte pile json] [byte pile] effect
 (=v (v (=part len dec get must btoi =last last 91 eq last 123 eq or () ("," append) if part json-write) each-part) =parts     -- no value ends in [ or {
- v node-is {'null (drop "null" append) 'bool (("true") ("false") if append) 'int (int-str append) 'str (json-quote)
-  'float (=f f f fsub 0.0 eq (f float-str append) ("json: json-render: " f float-str cat " is not a JSON number" cat fail) if)
+ v node-is {'null (drop "null" append) 'bool (("true") ("false") if append) 'int (str append) 'str (json-quote)
+  'float (=f f f fsub 0.0 eq (f str append) ("json: json-render: " f str cat " is not a JSON number" cat fail) if)
   'key (json-quote ":" append v 1 node-part json-write)
   'arr (drop "[" append parts "]" append) 'obj (drop "{" append parts "}" append)} case) =json-write
 'json-render [json] [str] effect

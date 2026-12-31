@@ -39,7 +39,7 @@
 
 -- ===== glyphs and fonts =====
 'image [{'width int 'height int 'pixels str}] type
-("gly: more than " FORMATS-MAX int-str cat " pixels" cat #no) =gly-too-large
+("gly: more than " FORMATS-MAX str cat " pixels" cat #no) =gly-too-large
 'gly-decode [str] [{'ok image 'no str} either] effect
 (=text text len nip FORMATS-MAX gt (gly-too-large) (
  false text (btoi =c c 10 eq c 32 eq or c 63 ge c 78 le and or not or) each ("gly: a byte outside ? to N, space and newline" #no) (
@@ -90,4 +90,4 @@
      where end ge (o 2) (len size plus FORMATS-MAX gt (o 4) (where in fmt-byte 1 plus =back len back lt (o 3) (size (len back sub get must push) repeat where 1 plus 0) if) if) if) if) while nip swap) build =made =fault
  {(fault 1 eq) ("ulz: a literal run goes past the end" #no) (fault 2 eq) ("ulz: a copy is missing its offset" #no)
   (fault 3 eq) ("ulz: a copy reaches back before the start" #no)
-  (fault 4 eq) ("ulz: more than " FORMATS-MAX int-str cat " bytes" cat #no) (made #ok)} if) =ulz-decode
+  (fault 4 eq) ("ulz: more than " FORMATS-MAX str cat " bytes" cat #no) (made #ok)} if) =ulz-decode

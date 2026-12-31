@@ -36,7 +36,7 @@
 
 -- 10,000 different keys in, then all read back
 dict-new
-(0 (dup 10000 lt) (=i i int-str i dict-put i 1 plus) while drop
- 0 0 (dup 10000 lt) (=i =sum-so-far i int-str dict-get must sum-so-far plus i 1 plus) while drop swap) build
+(0 (dup 10000 lt) (=i i str i dict-put i 1 plus) while drop
+ 0 0 (dup 10000 lt) (=i =sum-so-far i str dict-get must sum-so-far plus i 1 plus) while drop swap) build
 drop print
 dict-new ("ant" 1 dict-put "bee" 2 dict-put "ant" 3 dict-put "cat" dict-get print) build print

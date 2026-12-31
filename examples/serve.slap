@@ -71,11 +71,11 @@ args 1 get nip {'ok () 'no (drop ".")} case =ROOT
 "/a/..%2fb" url-decode safe-path not assert  "/%2e%2e/etc/passwd" url-decode safe-path not assert    -- decoded first, then tested
 "/a b" safe-path not assert  "/a\\b" safe-path not assert  "/a?b" safe-path not assert  "/%00" url-decode safe-path not assert
 pile (47 itob push 512 (97 itob push) repeat) build =long long safe-path not assert  long 512 take-n safe-path assert
-"%41%4a%4Az%2%zz%" url-decode "AJJz%2%zz%" eq assert
-"x.HTML" type-of "text/html; charset=utf-8" eq assert  "x.png" type-of "image/png" eq assert  "x" type-of "application/octet-stream" eq assert
-"a<b" escape "a&lt;b" eq assert
-"GET /a?q=1 HTTP/1.1\r\n\r\n" parse-request must =one one .method "GET" eq assert one .path "/a" eq assert       -- the query goes
-"HEAD /x HTTP/1.0\r\n\r\n" parse-request must =two two .method "HEAD" eq assert two .path "/x" eq assert
+"%41%4a%4Az%2%zz%" url-decode "AJJz%2%zz%" expect
+"x.HTML" type-of "text/html; charset=utf-8" expect  "x.png" type-of "image/png" expect  "x" type-of "application/octet-stream" expect
+"a<b" escape "a&lt;b" expect
+"GET /a?q=1 HTTP/1.1\r\n\r\n" parse-request must =one one .method "GET" expect one .path "/a" expect       -- the query goes
+"HEAD /x HTTP/1.0\r\n\r\n" parse-request must =two two .method "HEAD" expect two .path "/x" expect
 "junk\r\n\r\n" parse-request {'ok (drop false) 'no (drop true)} case assert  "nolinebreak" parse-request {'ok (drop false) 'no (drop true)} case assert
 "GET / HTTP/1.0\r\n\r\n" whole-request assert  "GET / HTTP/1.0\r\n" whole-request not assert) =self-test
 self-test

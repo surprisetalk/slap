@@ -4,6 +4,6 @@
 
 (=b 1 (dup b le) (10 mul) while mul b plus) =join                                      -- [int int] [int]: 12 34 gives 1234
 -- a bit for each digit: 9 digits with the bits 1 to 9 set are each of them once
-(int-str =digits digits len nip 9 eq 0 digits (btoi 48 sub 1 swap shl bor) each 1022 eq and) =pandigital?
+(str =digits digits len nip 9 eq 0 digits (btoi 48 sub 1 swap shl bor) each 1022 eq and) =pandigital?
 -- c has as many digits as a and b together, or one less, so 4 of the 9 are its own
 1234 9877 range (=c false 2 99 range (=a c a mod 0 eq (a c a div join c join pandigital? or) () if) each) filter sum print

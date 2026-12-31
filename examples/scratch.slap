@@ -7,23 +7,23 @@
 -- out, and shows nothing. Alternative: edit whole UTF-8 characters. It costs a scan for each key, click and drawing, and the
 -- fonts hold only 256 glyphs
 args 0 get nip =FILE
-FILE {'ok (=name name read {'ok () 'no ("scratch: cannot read " swap cat fail)} case =str
-  str (btoi 127 gt) filter len nip 0 gt ("scratch: " name cat ": expected ASCII text, received a byte past 127. Fix: convert the file to ASCII, or edit it elsewhere." cat fail) () if str)
+FILE {'ok (=name name read {'ok () 'no ("scratch: cannot read " swap cat fail)} case =saved
+  saved (btoi 127 gt) filter len nip 0 gt ("scratch: " name cat ": expected ASCII text, received a byte past 127. Fix: convert the file to ASCII, or edit it elsewhere." cat fail) () if saved)
  'no (drop "")} case =START
 
 -- The state: 'before holds the text before the cursor, and 'after the rest, from its end back to the cursor
 -- [state] [state str]: the whole text
 ((len 0 swap copy-out swap) 'before edit swap =left (len 0 swap copy-out swap) 'after edit swap =right left right reverse cat) =whole
-(whole =str FILE {'ok (str write {'ok (drop) 'no ("scratch: cannot save " swap cat print)} case) 'no (drop)} case) =save
+(whole =all FILE {'ok (all write {'ok (drop) 'no ("scratch: cannot save " swap cat print)} case) 'no (drop)} case) =save
 -- [int int byte int] [int int]: where the next character goes in a window of this width
 (=w =c =y =x x BODY c char-width plus inc =x1 c btoi 10 eq x1 w SIDE sub gt or (SIDE y LINE plus) (x1 y) if) =after-char
 
 -- [state point] [state]: the cursor goes to the start of the nearest character, or to the end
-(=p 'w of =w whole =str
+(=p 'w of =w whole =all
  (dup mul) =square (=y =x x p .x sub square y p .y sub square plus) =far
- SIDE TOP over over far 0 0 str (=c =i =best =least =y =x x y c w after-char =y1 =x1 x1 y1 far =d
+ SIDE TOP over over far 0 0 all (=c =i =best =least =y =x x y c w after-char =y1 =x1 x1 y1 far =d
    x1 y1 d least lt (d i inc) (least best) if i inc) each drop =best drop drop drop
- (empty str best take-n (push) each) 'before edit (empty str best drop-n reverse (push) each) 'after edit) =click
+ (empty all best take-n (push) each) 'before edit (empty all best drop-n reverse (push) each) 'after edit) =click
 
 -- [state tick] [state]
 (=t 'w of =w 'h of =h 3 clear

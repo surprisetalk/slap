@@ -85,7 +85,7 @@ check(
 FORMATS, LIMIT = harness.source("formats"), "16777216 =FORMATS-MAX"
 assert FORMATS.count(LIMIT) == 1
 r = run(FORMATS.replace(LIMIT, "1000 =FORMATS-MAX") + """
-('x let {'ok (len nip int-str) 'no ()} case say) 'told let
+('x let {'ok (len nip str) 'no ()} case say) 'told let
 pile (100 (65 itob push) repeat 2 (10 itob push 65 itob push) repeat) build 'wide let
 wide gly-decode ('pixels at ok) then 0 told  wide 102 take-n gly-decode ('pixels at ok) then 0 told
 pile (251 (10 itob push) repeat) build gly-decode ('pixels at ok) then 0 told

@@ -8,7 +8,7 @@
 'cbor-node [{'is {'null {} 'bool bool 'int int 'float float 'str str 'arr {} 'obj {} 'key str 'bytes str} either 'size int}] type
 'cbor [cbor-node list] type
 'cbor-reader [{'src str 'pos int 'nodes cbor-node pile 'keys node-key pile 'why str}] type
-(=i =text 'src of i rd-byte =c text " at byte " cat i int-str cat c 0 lt ("") (", found byte " c int-str cat) if cat rd-fail) =cbor-bad    -- [reader str int] [reader]
+(=i =text 'src of i rd-byte =c text " at byte " cat i str cat c 0 lt ("") (", found byte " c str cat) if cat rd-fail) =cbor-bad    -- [reader str int] [reader]
 
 -- [int int int int] [float]: a short float's bits, with so many bits of exponent and of fraction, and what is added to the exponent
 (=bias =m =e =x x m shr 1 e shl dec band =power x 1 m shl dec band 52 m sub shl =part
@@ -54,7 +54,7 @@
 (=n =major major 5 shl =top
  {(n 24 lt) (top n bor itob push) (n 256 lt) (top 24 bor itob push n 1 cbor-be) (n 65536 lt) (top 25 bor itob push n 2 cbor-be)
   (n 4294967296 lt) (top 26 bor itob push n 4 cbor-be) (top 27 bor itob push n 8 cbor-be)} if) =cbor-put-head          -- [byte pile int int] [byte pile]
-(=text text utf8-check {'ok (drop) 'no (=i "cbor: cbor-render: a text is not UTF-8 at byte " i int-str cat "; bytes that are no text go in ce-bytes" cat fail)} case
+(=text text utf8-check {'ok (drop) 'no (=i "cbor: cbor-render: a text is not UTF-8 at byte " i str cat "; bytes that are no text go in ce-bytes" cat fail)} case
  3 text len nip cbor-put-head text append) =cbor-put-text
 'cbor-write [byte pile cbor] [byte pile] effect
 (=v (=major major 0 1 (dup v len nip lt) (dup v swap nth .size plus (inc) dip) while drop cbor-put-head

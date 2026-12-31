@@ -1,13 +1,13 @@
 -- the self-test of clock-app.slap. It runs after ui.slap, and clock-app.slap without its last paragraph
 2026 9 23 calendar (drop 9) 'hour edit (drop 5) 'minute edit =NINE
-NINE clock-time "09:05:00" eq assert  2026 0 1 calendar (drop 23) 'hour edit (drop 59) 'minute edit (drop 60) 'second edit clock-time "23:59:60" eq assert
-NINE clock-date "Friday 23 October 2026" eq assert  1999 11 26 calendar clock-date "Sunday 26 December 1999" eq assert
-[0 62345 3662345 360000000] list (watch-text) map ["00:00.00" "01:02.34" "1:01:02.34" "100:00:00.00"] list eq assert
+NINE clock-time "09:05:00" expect  2026 0 1 calendar (drop 23) 'hour edit (drop 59) 'minute edit (drop 60) 'second edit clock-time "23:59:60" expect
+NINE clock-date "Friday 23 October 2026" expect  1999 11 26 calendar clock-date "Sunday 26 December 1999" expect
+[0 62345 3662345 360000000] list (watch-text) map ["00:00.00" "01:02.34" "1:01:02.34" "100:00:00.00"] list expect
 -- it starts at 1000, stops at 3500 and starts at 10000
 {'watch 0 #stopped} =OFF OFF 1000 start-stop =ON ON 3500 start-stop =HELD
-ON .watch 1700 counted 700 eq assert  HELD .watch 9999 counted 2500 eq assert  HELD 10000 start-stop .watch 10250 counted 2750 eq assert
+ON .watch 1700 counted 700 expect  HELD .watch 9999 counted 2500 expect  HELD 10000 start-stop .watch 10250 counted 2750 expect
 -- its line shows only once it has counted
-OFF .watch NINE 5000 clock-lines ["09:05:00" "Friday 23 October 2026"] list eq assert
-HELD .watch NINE 5000 clock-lines ["09:05:00" "Friday 23 October 2026" "00:02.50"] list eq assert
-ON .watch NINE 1000 clock-lines ["09:05:00" "Friday 23 October 2026" "00:00.00"] list eq assert
+OFF .watch NINE 5000 clock-lines ["09:05:00" "Friday 23 October 2026"] list expect
+HELD .watch NINE 5000 clock-lines ["09:05:00" "Friday 23 October 2026" "00:02.50"] list expect
+ON .watch NINE 1000 clock-lines ["09:05:00" "Friday 23 October 2026" "00:00.00"] list expect
 "clock-selftest-ok" print

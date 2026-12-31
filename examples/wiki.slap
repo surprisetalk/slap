@@ -88,9 +88,9 @@ args 1 get nip {'ok () 'no (drop "examples/wiki-pages")} case =DIR
 
 'self-test [] [] effect
 (
-"a<b>& c\"" render "a&lt;b&gt;&amp; c&quot;" eq assert  "x\r\ny" render "x<br>y" eq assert
-"see [Home] here" render "see <a href='/Home'>Home</a> here" eq assert  "[a/b] [ok" render "[a/b] [ok" eq assert  "[[a]]" render "[<a href='/a'>a</a>]" eq assert  "[]" render "[]" eq assert
-"a+b%21" form-decode "a b!" eq assert  "a%2Fb%2B" form-decode "a/b+" eq assert  "a%zz%" form-decode "a%zz%" eq assert
+"a<b>& c\"" render "a&lt;b&gt;&amp; c&quot;" expect  "x\r\ny" render "x<br>y" expect
+"see [Home] here" render "see <a href='/Home'>Home</a> here" expect  "[a/b] [ok" render "[a/b] [ok" expect  "[[a]]" render "[<a href='/a'>a</a>]" expect  "[]" render "[]" expect
+"a+b%21" form-decode "a b!" expect  "a%2Fb%2B" form-decode "a/b+" expect  "a%zz%" form-decode "a%zz%" expect
 "Home" valid-name assert  "a_b-9" valid-name assert  "" valid-name not assert  "a/b" valid-name not assert  "a.b" valid-name not assert  "a%2E" valid-name not assert
 (=lines =line "POST /edit/X?q HTTP/1.0\r\n" line cat "\r\n\r\n" cat lines cat request-in) =posted
 "Content-Length: 5" "hello, not this" posted {'ok (=r r {'method "POST" 'path "/edit/X" 'body "hello"} eq) '_ (false)} case assert

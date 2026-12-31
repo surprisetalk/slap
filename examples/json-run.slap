@@ -4,51 +4,51 @@
 ((itob) map) =bytes
 (=text =n pile (n (text (push) each) repeat) build) =times                             -- [int str] [str]
 
-"42" jd-int jd-run 42 ok eq assert  "-7" jd-int jd-run -7 ok eq assert  "0" jd-int jd-run 0 ok eq assert  "-0" jd-int jd-run 0 ok eq assert  "  42 \t\r\n" jd-int jd-run 42 ok eq assert
-"true" jd-bool jd-run true ok eq assert  "false" jd-bool jd-run false ok eq assert  "null" jd-null jd-run {} ok eq assert
-"\"hello\"" jd-str jd-run "hello" ok eq assert  "\"\"" jd-str jd-run "" ok eq assert
-"123456789012345678" jd-int jd-run 123456789012345678 ok eq assert
+"42" jd-int jd-run 42 ok expect  "-7" jd-int jd-run -7 ok expect  "0" jd-int jd-run 0 ok expect  "-0" jd-int jd-run 0 ok expect  "  42 \t\r\n" jd-int jd-run 42 ok expect
+"true" jd-bool jd-run true ok expect  "false" jd-bool jd-run false ok expect  "null" jd-null jd-run {} ok expect
+"\"hello\"" jd-str jd-run "hello" ok expect  "\"\"" jd-str jd-run "" ok expect
+"123456789012345678" jd-int jd-run 123456789012345678 ok expect
 
-"[]" jd-int jd-list jd-run must len nip 0 eq assert
-"[1]" jd-int jd-list jd-run must [1] list eq assert  " [ 1 , 2,3 ] " jd-int jd-list jd-run must [1 2 3] list eq assert
-"[[1,2],[],[3]]" jd-int jd-list jd-list jd-run must [[1 2] list [1] list 0 take-n [3] list] list eq assert
-"{\"a\": 1}" "a" jd-int jd-field jd-run 1 ok eq assert  "{\"x\": 1, \"y\": 2}" "y" jd-int jd-field jd-run 2 ok eq assert
-"{\"x\": [1, {\"y\":0}], \"y\": 3}" "y" jd-int jd-field jd-run 3 ok eq assert                                          -- goes past what lies under x
-"{ \"a\": [1,2,3] }" "a" jd-int (1 plus) d-map jd-list jd-field jd-run must [2 3 4] list eq assert
+"[]" jd-int jd-list jd-run must len nip 0 expect
+"[1]" jd-int jd-list jd-run must [1] list expect  " [ 1 , 2,3 ] " jd-int jd-list jd-run must [1 2 3] list expect
+"[[1,2],[],[3]]" jd-int jd-list jd-list jd-run must [[1 2] list [1] list 0 take-n [3] list] list expect
+"{\"a\": 1}" "a" jd-int jd-field jd-run 1 ok expect  "{\"x\": 1, \"y\": 2}" "y" jd-int jd-field jd-run 2 ok expect
+"{\"x\": [1, {\"y\":0}], \"y\": 3}" "y" jd-int jd-field jd-run 3 ok expect                                          -- goes past what lies under x
+"{ \"a\": [1,2,3] }" "a" jd-int (1 plus) d-map jd-list jd-field jd-run must [2 3 4] list expect
 "{\"data\": [{\"id\": 1, \"name\": \"alice\"}, {\"id\": 2, \"name\": \"bob\"}]}" =people
-people "data" "id" jd-int jd-field jd-list jd-field jd-run must [1 2] list eq assert
-people "data" "name" jd-str jd-field jd-list jd-field jd-run must ["alice" "bob"] list eq assert
-"42" 7 d-succeed jd-run 7 ok eq assert
+people "data" "id" jd-int jd-field jd-list jd-field jd-run must [1 2] list expect
+people "data" "name" jd-str jd-field jd-list jd-field jd-run must ["alice" "bob"] list expect
+"42" 7 d-succeed jd-run 7 ok expect
 (jd-int (=n n 0 gt (n ok) ("must be positive" #no) if) d-and-then) =positive-int
-"5" positive-int jd-run 5 ok eq assert  "-1" positive-int jd-run why "$: must be positive" eq assert  "{\"v\": -1}" "v" positive-int jd-field jd-run why "$.v: must be positive" eq assert
-"\"x\"" positive-int jd-run why "$: expected int, got string" eq assert
-(jd-str jd-int (int-str) d-map d-or) =int-or-str
-"\"hi\"" int-or-str jd-run "hi" ok eq assert  "42" int-or-str jd-run "42" ok eq assert  "[]" int-or-str jd-run why "$: expected string, got array; or $: expected int, got array" eq assert
-"{\"a\":\"s\",\"b\":true}" "a" jd-int jd-field "b" jd-int jd-field d-or jd-run why "$.a: expected int, got string; or $.b: expected int, got bool" eq assert
-"[{\"v\":true}]" "v" jd-int jd-str (len nip) d-map d-or jd-float (ffloor ftoi) d-map d-or jd-field jd-list jd-run why "$[0].v: expected int, got bool; or $[0].v: expected string, got bool; or $[0].v: expected float, got bool" eq assert
-"{\"a\\nb\":\"c\\nd\"}" "a\nb" jd-str ("bad: " swap cat #no) d-and-then jd-field jd-run why "$.a\nb: bad: c\nd" eq assert                    -- a line break in the document is no second reason
-"{\"a\": 1}" "a" jd-int jd-maybe jd-run 1 ok ok eq assert  "{}" "a" jd-int jd-maybe jd-run none ok eq assert
-"{\"a\":\"x\"}" "a" jd-int jd-maybe jd-run why "$.a: expected int, got string" eq assert  "[]" "a" jd-int jd-maybe jd-run why "$: expected object, got array" eq assert
-"{\"a\":{}}" "a" "b" jd-int jd-field jd-maybe jd-run why "$.a: missing field \"b\"" eq assert
+"5" positive-int jd-run 5 ok expect  "-1" positive-int jd-run why "$: must be positive" expect  "{\"v\": -1}" "v" positive-int jd-field jd-run why "$.v: must be positive" expect
+"\"x\"" positive-int jd-run why "$: expected int, got string" expect
+(jd-str jd-int (str) d-map d-or) =int-or-str
+"\"hi\"" int-or-str jd-run "hi" ok expect  "42" int-or-str jd-run "42" ok expect  "[]" int-or-str jd-run why "$: expected string, got array; or $: expected int, got array" expect
+"{\"a\":\"s\",\"b\":true}" "a" jd-int jd-field "b" jd-int jd-field d-or jd-run why "$.a: expected int, got string; or $.b: expected int, got bool" expect
+"[{\"v\":true}]" "v" jd-int jd-str (len nip) d-map d-or jd-float (ffloor ftoi) d-map d-or jd-field jd-list jd-run why "$[0].v: expected int, got bool; or $[0].v: expected string, got bool; or $[0].v: expected float, got bool" expect
+"{\"a\\nb\":\"c\\nd\"}" "a\nb" jd-str ("bad: " swap cat #no) d-and-then jd-field jd-run why "$.a\nb: bad: c\nd" expect                    -- a line break in the document is no second reason
+"{\"a\": 1}" "a" jd-int jd-maybe jd-run 1 ok ok expect  "{}" "a" jd-int jd-maybe jd-run none ok expect
+"{\"a\":\"x\"}" "a" jd-int jd-maybe jd-run why "$.a: expected int, got string" expect  "[]" "a" jd-int jd-maybe jd-run why "$: expected object, got array" expect
+"{\"a\":{}}" "a" "b" jd-int jd-field jd-maybe jd-run why "$.a: missing field \"b\"" expect
 
-"\"x\"" jd-int jd-run why "$: expected int, got string" eq assert  "42" jd-str jd-run why "$: expected string, got int" eq assert
-"true" jd-int jd-run why "$: expected int, got bool" eq assert  "[1]" jd-int jd-run why "$: expected int, got array" eq assert  "{}" jd-int jd-run why "$: expected int, got object" eq assert
-"3.14" jd-int jd-run why "$: expected int, got float" eq assert  "42" jd-float jd-run why "$: expected float, got int" eq assert  "null" jd-int jd-run why "$: expected int, got null" eq assert
-"1" jd-bool jd-run why "$: expected bool, got int" eq assert  "1" jd-null jd-run why "$: expected null, got int" eq assert
-"{}" jd-int jd-list jd-run why "$: expected array, got object" eq assert  "[]" "a" jd-int jd-field jd-run why "$: expected object, got array" eq assert
-"{}" "a" jd-int jd-field jd-run why "$: missing field \"a\"" eq assert  "[1, \"x\", 3, \"y\"]" jd-int jd-list jd-run why "$[1]: expected int, got string" eq assert
-"{\"a\":{\"b\":[{\"c\":\"wrong\"}]}}" "a" "b" "c" jd-int jd-field jd-list jd-field jd-field jd-run why "$.a.b[0].c: expected int, got string" eq assert
+"\"x\"" jd-int jd-run why "$: expected int, got string" expect  "42" jd-str jd-run why "$: expected string, got int" expect
+"true" jd-int jd-run why "$: expected int, got bool" expect  "[1]" jd-int jd-run why "$: expected int, got array" expect  "{}" jd-int jd-run why "$: expected int, got object" expect
+"3.14" jd-int jd-run why "$: expected int, got float" expect  "42" jd-float jd-run why "$: expected float, got int" expect  "null" jd-int jd-run why "$: expected int, got null" expect
+"1" jd-bool jd-run why "$: expected bool, got int" expect  "1" jd-null jd-run why "$: expected null, got int" expect
+"{}" jd-int jd-list jd-run why "$: expected array, got object" expect  "[]" "a" jd-int jd-field jd-run why "$: expected object, got array" expect
+"{}" "a" jd-int jd-field jd-run why "$: missing field \"a\"" expect  "[1, \"x\", 3, \"y\"]" jd-int jd-list jd-run why "$[1]: expected int, got string" expect
+"{\"a\":{\"b\":[{\"c\":\"wrong\"}]}}" "a" "b" "c" jd-int jd-field jd-list jd-field jd-field jd-run why "$.a.b[0].c: expected int, got string" expect
 
 -- ===== numbers =====
 ["3.14" "-1.5" "0.5" "0e2" "-0.0" "0.3" "0.07" "123.456" "-9.99" "2.5e-3" "1e22" "0.000001" "3.141592653589793" "1.5e3" "25E-1" "1e+2" "1e-310" "4.9e-324" "0e999" "0.0e-999" "1.7976931348623157e308" "9007199254740993.0" "0.1234567890123456789012"] list
 [3.14 -1.5 0.5 0.0 -0.0 0.3 0.07 123.456 -9.99 0.0025 10000000000000000000000.0 0.000001 3.141592653589793 1500.0 2.5 100.0 1e-310 4.9e-324 0.0 0.0 1.7976931348623157e308 9007199254740992.0 0.12345678901234568] list =floats
-0 swap (=text =i text jd-float jd-run must float-bits floats i nth float-bits eq assert i inc) each drop
-["2e308" "0.1e310" "1e-400" "1e99999999999999999999" "1e-99999999999999999999"] (jd-float jd-run why "json: number past the float range at byte 0" eq assert) each
-"[-1e999]" jd-float jd-run why "json: number past the float range at byte 1" eq assert
-"0." 400 "0" times cat "1e-300" cat jd-float jd-run why "json: number past the float range at byte 0" eq assert
+0 swap (=text =i text jd-float jd-run must float-bits floats i nth float-bits expect i inc) each drop
+["2e308" "0.1e310" "1e-400" "1e99999999999999999999" "1e-99999999999999999999"] (jd-float jd-run why "json: number past the float range at byte 0" expect) each
+"[-1e999]" jd-float jd-run why "json: number past the float range at byte 1" expect
+"0." 400 "0" times cat "1e-300" cat jd-float jd-run why "json: number past the float range at byte 0" expect
 
 -- ===== what is not JSON =====
-(=want json-parse why want eq assert) =refused
+(=want json-parse why want expect) =refused
 "" "json: unexpected end of input; expected a value at byte 0" refused  "  " "json: unexpected end of input; expected a value at byte 2" refused
 "hello" "json: expected a value: { [ \" - a digit true false or null at byte 0, found 'h'" refused  "[1," "json: unexpected end of input; expected a value at byte 3" refused
 "[1 2]" "json: expected , or ] in an array at byte 3, found '2'" refused  "[1" "json: unexpected end of input in an array at byte 2" refused
@@ -60,31 +60,31 @@ people "data" "name" jd-str jd-field jd-list jd-field jd-run must ["alice" "bob"
 "tru" "json: expected true at byte 3" refused  "trux" "json: expected true at byte 3, found 'x'" refused  [91 127] bytes "json: expected a value: { [ \" - a digit true false or null at byte 1, found byte 127" refused  "nul " "json: expected null at byte 3, found byte 32" refused
 "1 2" "json: expected the end of input after the value at byte 2, found '2'" refused  "-" "json: expected a digit at byte 1" refused  "-x" "json: expected a digit at byte 1, found 'x'" refused
 "1." "json: expected a digit after . at byte 2" refused  "1e" "json: expected a digit in the exponent at byte 2" refused  "1e+" "json: expected a digit in the exponent at byte 3" refused
-["9223372036854775807" "-9223372036854775808" "1000000000000000000"] (=n n jd-int jd-run must int-str n eq assert) each  "12345678901234567890.5" jd-float jd-run must 12345678901234567890.5 eq assert
+["9223372036854775807" "-9223372036854775808" "1000000000000000000"] (=n n jd-int jd-run must str n expect) each  "12345678901234567890.5" jd-float jd-run must 12345678901234567890.5 expect
 ["9223372036854775808" "-9223372036854775809" "18446744073709551617" "99999999999999999999999999"] ("json: the number does not fit in 64 bits at byte 0" refused) each  "0123" "json: leading zero in a number at byte 0" refused  "-01" "json: leading zero in a number at byte 1" refused
 257 "[" times "json: nested deeper than 256 at byte 256" refused  257 "{\"a\":" times "json: nested deeper than 256 at byte 1280" refused
-256 "[" times 256 "]" times cat jd-int jd-run why "$: expected int, got array" eq assert
-256 "{\"a\":" times "1" cat 256 "}" times cat jd-int jd-run why "$: expected int, got object" eq assert
+256 "[" times 256 "]" times cat jd-int jd-run why "$: expected int, got array" expect
+256 "{\"a\":" times "1" cat 256 "}" times cat jd-int jd-run why "$: expected int, got object" expect
 "{\"a\":1,\"a\":2}" "json: duplicate key \"a\" at byte 7" refused  "{\"a\":1,\"b\":{\"c\":1,\"c\":1}}" "json: duplicate key \"c\" at byte 18" refused
 "{\"b\":1,\"aa\":1,\"b\":1,\"aa\":1,\"b\":1}" "json: duplicate key \"b\" at byte 14" refused
-"{\"a\":{\"x\":1},\"b\":{\"x\":2}}" "b" "x" jd-int jd-field jd-field jd-run 2 ok eq assert
+"{\"a\":{\"x\":1},\"b\":{\"x\":2}}" "b" "x" jd-int jd-field jd-field jd-run 2 ok expect
 
 -- ===== texts =====
-"\"a\\rb\\tc\\\\\\/\\\"\\b\\f\\n\"" jd-str jd-run must [97 13 98 9 99 92 47 34 8 12 10] bytes eq assert
-"\"\\u00e9\\u20AC\\ud83d\\ude00\\u0041\"" jd-str jd-run must [195 169 226 130 172 240 159 152 128 65] bytes eq assert
-"\"\\u007f\\u0080\\u07ff\\u0800\\uFFFF\\ud7ff\\ue000\\ud800\\udc00\\udbff\\udfff\"" jd-str jd-run must [127 194 128 223 191 224 160 128 239 191 191 237 159 191 238 128 128 240 144 128 128 244 143 191 191] bytes eq assert
+"\"a\\rb\\tc\\\\\\/\\\"\\b\\f\\n\"" jd-str jd-run must [97 13 98 9 99 92 47 34 8 12 10] bytes expect
+"\"\\u00e9\\u20AC\\ud83d\\ude00\\u0041\"" jd-str jd-run must [195 169 226 130 172 240 159 152 128 65] bytes expect
+"\"\\u007f\\u0080\\u07ff\\u0800\\uFFFF\\ud7ff\\ue000\\ud800\\udc00\\udbff\\udfff\"" jd-str jd-run must [127 194 128 223 191 224 160 128 239 191 191 237 159 191 238 128 128 240 144 128 128 244 143 191 191] bytes expect
 ["\"\\u12G4\"" "\"\\u12g4\"" "\"\\u12:4\"" "\"\\u12@4\"" "\"\\u12`4\"" "\"\\u12/4\"" "\"\\udc00\"" "\"\\udfff\"" "\"\\ud800\\udbff\"" "\"\\udbff\\ue000\"" "\"\\ud83d\"" "\"\\ude00\"" "\"\\u00" "\"\\ud83d\\u0041\"" "\"\\ud83dx\""] ("json: bad \\u escape in string at byte 1" refused) each
-0 256 range bytes =all-bytes all-bytes je-str json-render jd-str jd-run must all-bytes eq assert
-[7] bytes je-str json-render "\"\\u0007\"" eq assert  [31] bytes je-str json-render "\"\\u001f\"" eq assert  "a\"b\n" je-str json-render "\"a\\\"b\\n\"" eq assert
+0 256 range bytes =all-bytes all-bytes je-str json-render jd-str jd-run must all-bytes expect
+[7] bytes je-str json-render "\"\\u0007\"" expect  [31] bytes je-str json-render "\"\\u001f\"" expect  "a\"b\n" je-str json-render "\"a\\\"b\\n\"" expect
 
 -- ===== the writer =====
-42 je-int json-render "42" eq assert  -7 je-int json-render "-7" eq assert  true je-bool json-render "true" eq assert  false je-bool json-render "false" eq assert  je-null json-render "null" eq assert
-0.1 je-float json-render "0.1" eq assert  2.0 je-float json-render "2.0" eq assert
-[1 je-int [2 je-int] list je-list "x" je-str] list je-list json-render "[1,[2],\"x\"]" eq assert  pile () build je-list json-render "[]" eq assert  pile () build je-obj json-render "{}" eq assert
-[{'key "a" 'value 1 je-int} {'key "b\"" 'value [{'key "a" 'value je-null}] list je-obj}] list je-obj json-render "{\"a\":1,\"b\\\"\":{\"a\":null}}" eq assert
+42 je-int json-render "42" expect  -7 je-int json-render "-7" expect  true je-bool json-render "true" expect  false je-bool json-render "false" expect  je-null json-render "null" expect
+0.1 je-float json-render "0.1" expect  2.0 je-float json-render "2.0" expect
+[1 je-int [2 je-int] list je-list "x" je-str] list je-list json-render "[1,[2],\"x\"]" expect  pile () build je-list json-render "[]" expect  pile () build je-obj json-render "{}" expect
+[{'key "a" 'value 1 je-int} {'key "b\"" 'value [{'key "a" 'value je-null}] list je-obj}] list je-obj json-render "{\"a\":1,\"b\\\"\":{\"a\":null}}" expect
 -- what was read is written as it was, floats included, and a decoder can hand on a part of it
 "{\"a\":[1,-5,2.5,\"x\\n\\\"\\u0001\",true,false,null,{},[]],\"b\":-0.0,\"c\":0.30000000000000004,\"d\":1e+300}" =as-is
-as-is json-parse must json-render as-is eq assert
-as-is "a" (ok) jd-list jd-field jd-run must (=all all len nip 9 eq assert all 3 nth json-render) apply "\"x\\n\\\"\\u0001\"" eq assert
+as-is json-parse must json-render as-is expect
+as-is "a" (ok) jd-list jd-field jd-run must (=all all len nip 9 expect all 3 nth json-render) apply "\"x\\n\\\"\\u0001\"" expect
 
 args 0 get nip {'ok (read must json-parse {'ok (json-render say) 'no (say)} case) 'no (drop "json-selftest-ok" print)} case

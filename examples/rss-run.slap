@@ -2,7 +2,7 @@
 --   cat examples/lib/nodes.slap examples/lib/xml.slap examples/lib/rss.slap examples/rss-run.slap | ./slap [FILE]
 ({'ok (drop "") 'no ()} case) =why
 (rss-parse must) =feed-of  (feed-of .items swap nth) =item-of                           -- [str] [feed], [int str] [rss-item]
-(=want rss-parse why want eq assert) =refused
+(=want rss-parse why want expect) =refused
 
 "<?xml version=\"1.0\"?>
 <rss version=\"2.0\"><channel>
@@ -13,27 +13,27 @@
 </channel></rss>" feed-of =blog
 blog {'kind {} #rss 'title "My Blog" 'link "http://example.com" ok 'description "A sample blog" ok 'items [
  {'title "First Post" ok 'link "http://example.com/1" ok 'summary "Hello &amp; welcome" ok 'published "Mon, 01 Jan 2024 00:00:00 +0000" ok 'id "http://example.com/1" ok}
- {'title "Second Post" ok 'link "http://example.com/2" ok 'summary "&lt;p&gt;html body&lt;/p&gt;" ok 'published none 'id none}] list} eq assert
+ {'title "Second Post" ok 'link "http://example.com/2" ok 'summary "&lt;p&gt;html body&lt;/p&gt;" ok 'published none 'id none}] list} expect
 "<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>Atom Blog</title> <link href=\"http://example.com\" rel=\"alternate\"/> <subtitle>A sample atom feed</subtitle>
   <entry><title>Atom First</title> <link href=\"http://example.com/a1\"/> <summary>first entry</summary> <published>2024-01-01T00:00:00Z</published> <id>urn:uuid:1</id></entry></feed>" feed-of =atom
 atom {'kind {} #atom 'title "Atom Blog" 'link "http://example.com" ok 'description "A sample atom feed" ok 'items [
- {'title "Atom First" ok 'link "http://example.com/a1" ok 'summary "first entry" ok 'published "2024-01-01T00:00:00Z" ok 'id "urn:uuid:1" ok}] list} eq assert
+ {'title "Atom First" ok 'link "http://example.com/a1" ok 'summary "first entry" ok 'published "2024-01-01T00:00:00Z" ok 'id "urn:uuid:1" ok}] list} expect
 -- what is written reads back as the same record
-[blog atom] (=f f rss-render must feed-of f eq assert) each
+[blog atom] (=f f rss-render must feed-of f expect) each
 
 -- ===== links =====
 "<feed><title>F</title><link rel=\"self\" href=\"http://e/feed.atom\"/><link rel=\"replies\" href=\"http://e/r\"/><link rel=\"alternate\"/><link href=\"http://e/home\"/><link href=\"http://e/later\"/>
   <entry><link rel=\"replies\" href=\"http://e/r\"/><link rel=\"alternate\" href=\"http://e/e\"/></entry><entry><link rel=\"self\" href=\"http://e/2\"/></entry></feed>" =links
-links feed-of .link "http://e/home" ok eq assert  0 links item-of .link "http://e/e" ok eq assert  1 links item-of .link none eq assert
-"<feed><title>F</title><link rel=\"alternate\" href=\"\"/><link href=\" http://u/pad \"/></feed>" feed-of .link "http://u/pad" ok eq assert
-"<rss><channel><title>T</title><link></link><item><link/></item></channel></rss>" =bare bare feed-of .link none eq assert  0 bare item-of .link none eq assert
+links feed-of .link "http://e/home" ok expect  0 links item-of .link "http://e/e" ok expect  1 links item-of .link none expect
+"<feed><title>F</title><link rel=\"alternate\" href=\"\"/><link href=\" http://u/pad \"/></feed>" feed-of .link "http://u/pad" ok expect
+"<rss><channel><title>T</title><link></link><item><link/></item></channel></rss>" =bare bare feed-of .link none expect  0 bare item-of .link none expect
 
 -- ===== which fields hold markup, and which a text =====
-0 "<rss><channel><title>T</title><link>L</link><item><link>a&amp;b</link><pubDate>a&amp;b</pubDate><guid>a&amp;b</guid></item></channel></rss>" item-of {'title none 'link "a&b" ok 'summary none 'published "a&b" ok 'id "a&b" ok} eq assert
+0 "<rss><channel><title>T</title><link>L</link><item><link>a&amp;b</link><pubDate>a&amp;b</pubDate><guid>a&amp;b</guid></item></channel></rss>" item-of {'title none 'link "a&b" ok 'summary none 'published "a&b" ok 'id "a&b" ok} expect
 "<feed><title>A &amp; <b>b</b></title><subtitle>A &amp; <b>b</b></subtitle><link rel=\"\" href=\"a&amp;b\"/><entry><title>A &amp; <b>b</b></title><link rel=\"\" href=\"a&amp;b\"/><summary>A &amp; <b>b</b></summary><published>a&amp;b</published><id>a&amp;b</id></entry>
  <entry><updated>a&amp;b</updated></entry></feed>" =mixed "A &amp; <b>b</b>" =M
-0 mixed item-of {'title M ok 'link "a&b" ok 'summary M ok 'published "a&b" ok 'id "a&b" ok} eq assert  1 mixed item-of .published "a&b" ok eq assert
-mixed feed-of =mixed-in mixed-in .title M eq assert mixed-in .description M ok eq assert mixed-in .link "a&b" ok eq assert
+0 mixed item-of {'title M ok 'link "a&b" ok 'summary M ok 'published "a&b" ok 'id "a&b" ok} expect  1 mixed item-of .published "a&b" ok expect
+mixed feed-of =mixed-in mixed-in .title M expect mixed-in .description M ok expect mixed-in .link "a&b" ok expect
 
 -- ===== fields that are missing, empty or wrong =====
 "<html><body>hi</body></html>" "/html: unknown feed format: html" refused  "<rss/>" "/rss: missing <channel>" refused  "<feed><entry/></feed>" "/feed: missing <title>" refused
@@ -42,28 +42,28 @@ mixed feed-of =mixed-in mixed-in .title M eq assert mixed-in .description M ok e
 "<?xml version=\"1.0\" encoding=\"UTF-16\"?><rss/>" "xml: unsupported encoding \"UTF-16\"; expected UTF-8, US-ASCII, ISO-8859-1, latin1 or windows-1252 at byte 30" refused
 {'title none 'link none 'summary none 'published none 'id none} =BARE
 ["<rss><channel><title>T</title><link>L</link><item/></channel></rss>" "<feed><title>F</title><entry/></feed>" "<feed><title>F</title><entry><content src=\"http://x\"/><updated/><id> </id></entry></feed>"
- "<rss><channel><title>T</title><link>L</link><description/><item><title/><description> </description><pubDate/><guid/></item></channel></rss>"] (=f 0 f item-of BARE eq assert f feed-of .description none eq assert) each
-0 "<feed><title>F</title><entry><content>c</content><updated>2024-03-01</updated></entry></feed>" item-of =late late .summary "c" ok eq assert late .published "2024-03-01" ok eq assert
-0 "<feed><title>F</title><entry><summary/><content>c</content><published> </published><updated>u</updated></entry></feed>" item-of =empty-first empty-first .summary "c" ok eq assert empty-first .published "u" ok eq assert
-0 "<feed><title>F</title><entry><summary>s</summary><content>c</content><published>p</published><updated>u</updated></entry></feed>" item-of =both both .summary "s" ok eq assert both .published "p" ok eq assert
+ "<rss><channel><title>T</title><link>L</link><description/><item><title/><description> </description><pubDate/><guid/></item></channel></rss>"] (=f 0 f item-of BARE expect f feed-of .description none expect) each
+0 "<feed><title>F</title><entry><content>c</content><updated>2024-03-01</updated></entry></feed>" item-of =late late .summary "c" ok expect late .published "2024-03-01" ok expect
+0 "<feed><title>F</title><entry><summary/><content>c</content><published> </published><updated>u</updated></entry></feed>" item-of =empty-first empty-first .summary "c" ok expect empty-first .published "u" ok expect
+0 "<feed><title>F</title><entry><summary>s</summary><content>c</content><published>p</published><updated>u</updated></entry></feed>" item-of =both both .summary "s" ok expect both .published "p" ok expect
 
 -- ===== markup, encodings and RSS 1.0 =====
 "<rss><channel><title>AT&amp;T</title><link>a&amp;b</link><description>A <b>bold</b> post</description></channel></rss>" feed-of =marked
-marked .title "AT&amp;T" eq assert  marked .link "a&b" ok eq assert  marked .description "A <b>bold</b> post" ok eq assert
-0 "<feed><title>F</title><entry><content type=\"xhtml\">\n  <div xmlns=\"http://www.w3.org/1999/xhtml\"><p>Hi &amp; bye</p></div>\n</content></entry></feed>" item-of .summary "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p>Hi &amp; bye</p></div>" ok eq assert
-pile ("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><rss><channel><title>caf" append 233 itob push "</title><link>L</link></channel></rss>" append) build feed-of .title "café" eq assert
+marked .title "AT&amp;T" expect  marked .link "a&b" ok expect  marked .description "A <b>bold</b> post" ok expect
+0 "<feed><title>F</title><entry><content type=\"xhtml\">\n  <div xmlns=\"http://www.w3.org/1999/xhtml\"><p>Hi &amp; bye</p></div>\n</content></entry></feed>" item-of .summary "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p>Hi &amp; bye</p></div>" ok expect
+pile ("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><rss><channel><title>caf" append 233 itob push "</title><link>L</link></channel></rss>" append) build feed-of .title "café" expect
 "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><channel rdf:about=\"http://e.com/\"><title>RDF</title><link>http://e.com/</link><description>d</description><item><link><a>x</a></link></item></channel>
   <item rdf:about=\"http://e.com/1\"><title>One</title><link>http://e.com/1</link><description>s1</description></item><item><title>Two</title></item></rdf:RDF>" feed-of
-{'kind {} #rss 'title "RDF" 'link "http://e.com/" ok 'description "d" ok 'items [{'title "One" ok 'link "http://e.com/1" ok 'summary "s1" ok 'published none 'id none} {'title "Two" ok 'link none 'summary none 'published none 'id none}] list} eq assert
+{'kind {} #rss 'title "RDF" 'link "http://e.com/" ok 'description "d" ok 'items [{'title "One" ok 'link "http://e.com/1" ok 'summary "s1" ok 'published none 'id none} {'title "Two" ok 'link none 'summary none 'published none 'id none}] list} expect
 
 -- ===== writing =====
 {'title "I" ok 'link none 'summary none 'published none 'id none} =ITEM
 {'kind {} #rss 'title "T" 'link none 'description "d" ok 'items [ITEM] list} =plain
-plain rss-render must "<rss version=\"2.0\"><channel><title>T</title><link/><description>d</description><item><title>I</title></item></channel></rss>" eq assert  plain rss-render must feed-of plain eq assert
-plain ({} #atom swap drop) 'kind edit rss-render must "<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>T</title><subtitle>d</subtitle><entry><title>I</title></entry></feed>" eq assert
-plain (drop none) 'description edit rss-render must feed-of .description none eq assert
-plain (drop "a&b" ok) 'link edit rss-render must feed-of .link "a&b" ok eq assert
-plain (drop "AT&T") 'title edit rss-render why "rss-render: <title> must hold XML markup, as rss-parse gives it; make a text into markup with xe-text xml-render. In <title>...</title>, where the markup starts at byte 7: xml: unterminated entity at byte 9" eq assert
+plain rss-render must "<rss version=\"2.0\"><channel><title>T</title><link/><description>d</description><item><title>I</title></item></channel></rss>" expect  plain rss-render must feed-of plain expect
+plain ({} #atom swap drop) 'kind edit rss-render must "<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>T</title><subtitle>d</subtitle><entry><title>I</title></entry></feed>" expect
+plain (drop none) 'description edit rss-render must feed-of .description none expect
+plain (drop "a&b" ok) 'link edit rss-render must feed-of .link "a&b" ok expect
+plain (drop "AT&T") 'title edit rss-render why "rss-render: <title> must hold XML markup, as rss-parse gives it; make a text into markup with xe-text xml-render. In <title>...</title>, where the markup starts at byte 7: xml: unterminated entity at byte 9" expect
 plain (drop [ITEM ITEM (drop "<b>" ok) 'summary edit] list) 'items edit rss-render why "rss-render: <description> must hold XML markup" starts-with assert
 
 args 0 get nip {'ok (read must rss-parse {'ok (rss-render must say) 'no (say)} case) 'no (drop "rss-selftest-ok" print)} case

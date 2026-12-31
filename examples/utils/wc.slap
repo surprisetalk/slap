@@ -6,4 +6,4 @@
 -- a word starts at a byte that is no space, after one that is or at the start
 0 false text (btoi space? not =in not in and (inc) () if in) each drop =words
 0 text (btoi 10 eq (inc) () if) each =newlines
-[newlines words text len nip] (int-str =n n n len nip 8 min 8 swap sub (" " out) repeat out) each " " args 0 nth cat say
+[newlines words text len nip] (str =n n n len nip 8 min 8 swap sub (" " out) repeat out) each " " args 0 nth cat say

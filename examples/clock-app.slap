@@ -4,15 +4,15 @@
 ["Sunday" "Monday" "Tuesday" "Wednesday" "Thursday" "Friday" "Saturday"] list =DAYS
 ["January" "February" "March" "April" "May" "June" "July" "August" "September" "October" "November" "December"] list =MONTHS
 
-(int-str =digits digits len nip 2 lt ("0" digits cat) (digits) if) =two                    -- [int] [str]: at least two digits
+(str =digits digits len nip 2 lt ("0" digits cat) (digits) if) =two                    -- [int] [str]: at least two digits
 (=t t .hour two ":" cat t .minute two cat ":" cat t .second two cat) =clock-time  -- a leap second shows as 60
-(=t DAYS t .weekday nth " " cat t .day int-str cat " " cat MONTHS t .month nth cat " " cat t .year int-str cat) =clock-date
+(=t DAYS t .weekday nth " " cat t .day str cat " " cat MONTHS t .month nth cat " " cat t .year str cat) =clock-date
 
 -- A stopwatch is 'stopped with the milliseconds that it counted, or 'running since a reading of millis, on top of those before
 -- [stopwatch int] [int]: what it shows now
 (=now {'stopped () 'running (=r now r .since sub r .before plus)} case) =counted
 -- [int] [str]: "01:02.34", or "1:01:02.34" from an hour on
-(=ms ms 1000 div =secs secs 3600 div =hours hours 0 gt (hours int-str ":" cat) ("") if
+(=ms ms 1000 div =secs secs 3600 div =hours hours 0 gt (hours str ":" cat) ("") if
  secs 60 div 60 mod two cat ":" cat secs 60 mod two cat "." cat ms 1000 mod 10 div two cat) =watch-text
 -- [state int] [state], where the state has the stopwatch as 'watch
 (=now (=watch watch now counted =ms watch {'stopped (drop {'since now 'before ms} #running) 'running (drop ms #stopped)} case) 'watch edit) =start-stop
