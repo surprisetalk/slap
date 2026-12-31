@@ -602,7 +602,7 @@ def write_replaces():
             + f' {q(p("loop"))} "x" write {{\'ok (drop "wrote" print) \'no (print)}} case'
         )
         r = subprocess.run(
-            ["./slap"],
+            ["prototype/pile"],
             input=prog,
             capture_output=True,
             text=True,
@@ -613,7 +613,7 @@ def write_replaces():
         if r.returncode:
             return False, r.stderr[-1000:]
         fails = []
-        if r.stdout != f'"{p("loop")}: Too many levels of symbolic links"\n':
+        if r.stdout != f'{p("loop")}: Too many levels of symbolic links\n':
             fails.append(f"a symlink loop must be refused, got {r.stdout!r}")
         for path, want in [
             ("t.txt", "new"),
@@ -640,15 +640,15 @@ def write_replaces():
                     f"{path} has mode {oct(os.stat(p(path)).st_mode & 0o777)}, expected {oct(mode)}"
                 )
         r = subprocess.run(
-            ["./slap"],
+            ["prototype/pile"],
             input=q(p("big.txt"))
-            + """ 0 3000 range (drop 107) each write {'ok (drop "wrote" print) 'no (print)} case""",
+            + """ pile 3000 (107 itob push) repeat () build write {'ok (drop "wrote" print) 'no (print)} case""",
             capture_output=True,
             text=True,
             timeout=10,
             preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (1024, 1024)),
         )
-        if r.stdout != f'"{p("big.txt")}: File too large"\n':
+        if r.stdout != f'{p("big.txt")}: File too large\n':
             fails.append(
                 f"a write past the size limit must give File too large, got {r.stdout!r} {r.stderr[-300:]!r} (exit {r.returncode})"
             )
@@ -659,7 +659,7 @@ def write_replaces():
         if os.geteuid() != 0:
             os.chmod(p("t2.txt"), 0o444)
             r = subprocess.run(
-                ["./slap"],
+                ["prototype/pile"],
                 input=q(p("t2.txt"))
                 + """ "x" write {'ok (drop "wrote" print) 'no (print)} case""",
                 capture_output=True,
@@ -668,7 +668,7 @@ def write_replaces():
             )
             os.chmod(p("t2.txt"), 0o644)
             if (
-                r.stdout != f'"{p("t2.txt")}: Permission denied"\n'
+                r.stdout != f'{p("t2.txt")}: Permission denied\n'
                 or open(p("t2.txt")).read() != "rel"
             ):
                 fails.append(

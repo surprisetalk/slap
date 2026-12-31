@@ -13,7 +13,7 @@ sys.setrecursionlimit(10000)
 import threading
 PCM = open("tests/suite.py").read(); PCM = PCM[PCM.index("\nPCM = {") + 7:]; PCM = ast.literal_eval(PCM[:PCM.index("\n}\n") + 2])  # an import would make its scratch folder
 PRE=open(HERE+'/pile.c').read()
-PRE=PRE[PRE.index('PRELUDE ='):];PRE=PRE[:PRE.index(';\nstatic char *slurp')]
+PRE=PRE[PRE.index('PRELUDE ='):];PRE=PRE[:PRE.index(';\nstatic void add_text')]
 PRE=''.join(m.replace('\\n','\n').replace('\\"','"') for m in re.findall(r'^    "((?:[^"\\]|\\.)*)"',PRE,re.M))
 # types: 'i','y','f','u' ; ('L',t) list ; ('S',t,n) slots ; ('P',t,id) pile ; ('K',t,id) stack ; ('F',t,id) a ref
 # into that pile, 0 once it is built ; ('R',((n,t),..)) record ; ('T',((n,t),..)) either
@@ -694,9 +694,21 @@ def runs(c):
     for b in BINS:
         r = subprocess.run([b], input=c[0], capture_output=True, text=True, timeout=60)
         if (r.returncode, r.stdout, r.stderr) != (0, c[1], ""): return f"{c[0]}\n  wanted {c[1]!r}, got {(r.stdout + r.stderr)[:400]!r}"
+# an error without the line of the program that it quotes and the marks below, which would hold any text that the program holds
+def said(text): return re.sub(r"\n\n    .*\n    [ \t]*\^+(?=\n)", "", text)
+# (program, the line and the word that its error marks)
+MARKS = [("1 2 plus drop\n  \"\u00e9\" drop\t'a 1 plus drop", 2, "plus"), ("[1 2]\nlist 5\nnth drop", 3, "nth"), ("(1 0 div) 'f let\n\nf\n'x let", 1, "div"), ("'f [int] [int] effect (0\nmod) 'f let\n1 f drop", 2, "mod"),
+    ("1 (2 [3\n4", 1, "["), ('1 drop "ab\nc', 1, '"'), ("1\n)", 2, ")"), ("1 (2) (3 4)\nif drop", 2, "if"), ("[1 2] list 1 9\nslice drop", 2, "slice"), ('(drop\n"no" fail)\n\'g let 1\ng', 2, "fail"), ("1 0\u0000", 1, "\u0000"), ("\ufeff1", 1, "\ufeff1"),
+    ('"' + "\u00e9" * 150 + '" drop "' + "\u00e9" * 150 + '" 1 plus', 1, "plus")]
+def marked(c):
+    text, line, word = c
+    for b in BINS:
+        r = subprocess.run([b, "--headless"], input=text.encode(), capture_output=True, timeout=20); got = r.stderr.decode()
+        where = re.fullmatch(r"-- line (\d+): [\s\S]*?\n\n    (.*)\n    ([ \t]*)(\^+)\n", got)
+        if r.returncode != 1 or not where or int(where[1]) != line or where[2][len(where[3]):][:len(where[4])] != word: return f"{text!r}: wanted a mark under {word!r} on line {line}, got\n{got}"
 def refusal(c):
     r = subprocess.run([BINS[1]], input=c[0], capture_output=True, text=True, timeout=60)
-    e = r.stdout + r.stderr
+    e = r.stdout + said(r.stderr)
     ok = r.returncode == 0 and not r.stderr if c[1] is None else r.returncode == 1 and c[1] in e and "runtime error" not in e and "a bug" not in e
     return None if ok else f"{c[0]}\n  wanted {c[1]!r}, got {e[:400]}"
 DOC = '{"a":[1,2.5,-3e2,{"b":"x\\n\\u20ac\\ud83d\\ude00"}],"c":null,"d":[]}'
@@ -704,7 +716,7 @@ LUA_RUN = open(HERE + "/lua.slap").read() + open(HERE + "/lua-run.slap").read()
 def lua(c):
     path, args, want, code, b = c
     r = subprocess.run([b, path, *args], input=LUA_RUN.encode(), capture_output=True, timeout=60)
-    out = r.stdout if code == 0 else r.stderr
+    out = r.stdout if code == 0 else said(r.stderr.decode()).encode()
     if r.returncode != code or (out != want if code == 0 else want not in out): return f"lua {os.path.basename(path)}: wanted {want[-300:]!r}, got exit {r.returncode} {out[-300:]!r} {r.stderr[-300:]!r}"
 # run_lua.py tests the port on the plain build. The ASan build runs its Lua files as one and its pico8 cases as one, since most of a run goes to checking lua.slap, and each cart
 def lua_cases():
@@ -769,14 +781,14 @@ REFUSED = [
 def refused(c):
     libs, code, want = c
     r = subprocess.run([BINS[0]], input="\n".join(open(f"{HERE}/{n}.slap").read() for n in libs.split()) + "\n" + code, capture_output=True, text=True, timeout=60)
-    if r.returncode != 1 or want not in r.stderr: return f"{code}: wanted {want!r}, got exit {r.returncode} {(r.stdout + r.stderr)[-400:]!r}"
+    if r.returncode != 1 or want not in said(r.stderr): return f"{code}: wanted {want!r}, got exit {r.returncode} {(r.stdout + r.stderr)[-400:]!r}"
 def program(c):
     name, args, want, code = c
     # "chip8." is chip8.slap without its last paragraph, which opens the window
     text = "".join(open(f"{HERE}/{n.strip('.')}.slap").read().rsplit("\n\n", "." in n)[0] + "\n" for n in name.split())
     out = [subprocess.run([b, *["--headless"] * ("fill-rect" in text), *args], input=text, capture_output=True, text=True, timeout=60) for b in BINS]
     for r in out:
-        if r.returncode != code or (code == 0 and r.stderr) or want not in (r.stderr if code else r.stdout): return f"{name}: wanted {want!r}, got {(r.stdout + r.stderr)[:600]}"
+        if r.returncode != code or (code == 0 and r.stderr) or want not in (said(r.stderr) if code else r.stdout): return f"{name}: wanted {want!r}, got {(r.stdout + r.stderr)[:600]}"
 # prototype/uxn-sdl.slap without a window: a ROM, what is done to the shell at tick tf, and what it all prints
 PAINT = "a0 00 05 80 28 37 a0 00 06 80 2a 37 80 41 80 2e 17 00"  # pixel 5, 6
 SLOW = "a0 40 00 a0 00 01 39 26 1d 20 ff f7 22"  # counts down from 0x4000, so it takes more than one tick
@@ -924,17 +936,18 @@ def closed(_):
         r = subprocess.run(["sh", "-c", '"$0" >&-', BINS[0]], input=code, capture_output=True, text=True, timeout=60)
         if r.returncode != 1 or r.stderr != want + "cannot write to stdout: Bad file descriptor\n" and not (want[:2] == "--" and r.stderr.startswith(want)): return f"{code} with stdout closed: exit {r.returncode}, {r.stderr!r}"
 def options(_):
-    def go(*args, code): r = subprocess.run([BINS[0], *args], input=code, capture_output=True, text=True, timeout=60); return r.returncode, r.stdout, r.stderr
+    def go(*args, code): r = subprocess.run([BINS[0], *args], input=code, capture_output=True, text=True, timeout=60); return r.returncode, r.stdout, said(r.stderr)
     for o in (["--show", "--headless"], ["--headless", "--show"]):
         if "\n1\nstack 0 held at most" not in (got := go(*o, "a", code="args len print drop"))[1]: return f"{o}: {got}"
     for args, code, want in ((["--check"], '"ran" print event drop', (0, "", "type check passed\n")), (["--check"], '"a" 1 plus drop', (1, "", "-- line 1: plus: expected int, got str\n")), (["a", "--check"], "args print", (0, '["a" "--check"]\n', "")),
         ([], "{'a ('d let 'n let n d plus 'a tag) 'b (drop 'b tag)} ['x 't kind int] ['x 't kind] generic 'bump let (0 eq (1 'a tag) (2 'b tag) if 10 bump {'a (print) 'b (print)} case) 'try let 0 try 1 try", (0, "11\n2\n", "")),
         (["--headless"], "0 0 1 1 1 1 fill-rect", (1, "", "-- line 1: fill-rect: there is no canvas yet. The first event makes it\n")),
         (["--headless"], '7999 "abcd" play', (1, "", "-- line 1: play: expected a rate of 8000 to 384000 Hz, got 7999\n")), (["--headless"], '8000 "abc" play', (1, "", "-- line 1: play: expected whole frames of 4 bytes, a 16-bit left and then right sample, got 3 bytes\n")),
+        ([], " " * (2 ** 24 + 1), (1, "", "-- the program is longer than 16 MiB. Data comes from read, not from the program's text\n")), ([], " " * (2 ** 24 - 7) + "1 print", (0, "1\n", "")),
         (["--chekc"], "1 print", (1, "", "unknown flag: --chekc\nusage: pile [--check] [--headless] [--profile] [--show] [args...] < file.slap\n"))):
         if (got := go(*args, code=code)) != want: return f"{args} {code}: wanted {want}, got {got}"
     # call paths: a word called by its own frame and one written out in place, a recursion that folds, a chain of ifs as one, and a name that copies
-    code, _, err = go("--profile", code="'fib [int] [int] effect ('n let {(n 0 eq) (0) (n 1 eq) (1) (n 1 sub fib n 2 sub fib plus)} if) 'fib let (32 fib drop) 'f let [1 2 3 4 5 6 7 8] 'v let [v v v v v v v v] 'w let 0 (dup 3000000 lt) (w drop 1 plus) while drop f 1 0 div")
+    code, _, err = go("--profile", code="'fib [int] [int] effect ('n let {(n 0 eq) (0) (n 1 eq) (1) (n 1 sub fib n 2 sub fib plus)} if) 'fib let (35 fib drop) 'f let [1 2 3 4 5 6 7 8] 'v let [v v v v v v v v] 'w let 0 (dup 3000000 lt) (w drop 1 plus) while drop f 1 0 div")
     lines = [l for l in err.splitlines() if l != "-- line 1: div: 1 by 0"]; paths = {l.rsplit(" ", 1)[0] for l in lines}
     if code != 1 or len(lines) == len(err.splitlines()) or not {"f;fib", "f;fib;if;plus", "while;w"} <= paths or any(bad in p for p in paths for bad in ("fib;fib", "if;if", "w;")) or not all(re.fullmatch(r"\S+ [1-9]\d*", l) for l in lines): return f"--profile: exit {code} {err}"
 # The shell, a line at a time from a terminal: what it shows after each, as a text or, when it fails, a pattern. A failed line leaves everything as it was
@@ -943,7 +956,7 @@ BY_LINE = [("1 2 plus", "3"), ("dup", "3 3"), ("plus 'x let", "(empty)"), ("x 1 
     # a list, a name and an open pile go on to later lines, and a word with a frame of its own runs from any
     ("[1 2 3] list 'xs let pile 4 push", "[4]"), ("xs (push) each () build", "[4 1 2 3]"), ("'sq [int] [int] effect (dup mul) 'sq let (sq) map", "[16 1 4 9]"), ("drop xs (sq) map 'ys let xs ys", "[1 2 3] [1 4 9]"), ("drop drop 7 (1 plus)", "7 (...)"), ("apply 'k let 'g [int] [int] effect (k plus) 'g let 2 g", "10"),
     # what a line leaves is settled there: this tag has no other alternative
-    ("drop none", "{} 'no"), ("1 'ok tag", "{} 'no 1 'ok"), ("must", "-- line 22: must: it takes .*\n   only one of them has 'no\n{} 'no 1 'ok"), ("drop drop event", "-- line 23: 'event' needs a window, and the shell has none.*\n{} 'no 1 'ok"), ("(1 2", "-- line 24: the text ends before a closing \\)\n{} 'no 1 'ok"),
+    ("drop none", "{} 'no"), ("1 'ok tag", "{} 'no 1 'ok"), ("must", "-- line 22: must: it takes .*\n   only one of them has 'no\n{} 'no 1 'ok"), ("drop drop event", "-- line 23: 'event' needs a window, and the shell has none.*\n{} 'no 1 'ok"), ("(1 2", "-- line 24: the text ends before the closing \\) of this\n{} 'no 1 'ok"),
     ('drop drop 1 print "a" 2', '1\n"a" 2'), ("'t [{'leaf int 'node t list} either] type 'id2 [t] [t] effect () 'id2 let drop drop 1 'leaf tag id2", "1 'leaf"), ("200000 ('v let [v] list 'node tag id2) repeat", "\\[+-- line 27: this is nested too deep.*\n1 'leaf"), ("drop", "(empty)")]
 # each step waits for a text and sends another, or None for ^C, which reaches every process of the shell
 def talk(b, steps, *args):
@@ -954,7 +967,7 @@ def talk(b, steps, *args):
         if send is None: time.sleep(.05); os.killpg(p.pid, signal.SIGINT)
         else: os.write(up, send)
         got += b"~"
-    got += p.stdout.read(); code = p.wait(); timer.cancel(); os.close(up); return code, got.decode()
+    got += p.stdout.read(); code = p.wait(); timer.cancel(); os.close(up); return code, said(got.decode())
 def by_line(b):
     code, got = talk(b, [(b"> ", (l + "\n").encode()) for l, _ in BY_LINE] + [(b"> ", b"\4")]); shown = [x.removesuffix("\n") for x in "".join(got).replace("> ~\n", "> ~").split("> ~")[1:]]
     for (line, want), s in zip(BY_LINE, shown):
@@ -1017,7 +1030,7 @@ def stated(c):
     text = "".join(open(f"{HERE}/{n}.slap").read() for n in f"nodes json cbor state ui { {'audio': 'wav flac mp3 ', 'midi': 'midi ', 'feed': 'xml rss http '}.get(app, '')}{app}-app".split()); assert text.count(loop) == 1
     r = subprocess.run([BINS[0], "--headless", *args], input=text.replace(loop, '"it started" fail'), cwd=d, capture_output=True, text=True, timeout=10)
     if state: os.chmod(d + "/s.cbor", 0o600)
-    if r.returncode != 1 or want not in r.stderr or state and open(d + "/s.cbor", "rb").read() != raw: return f"{app} {args}: wanted {want!r}, got exit {r.returncode} {r.stderr[:400]!r}"
+    if r.returncode != 1 or want not in said(r.stderr) or state and open(d + "/s.cbor", "rb").read() != raw: return f"{app} {args}: wanted {want!r}, got exit {r.returncode} {r.stderr[:400]!r}"
 # (app, arguments, the file at the start, what another window writes on the third tick, the events, the file at the end): a save keeps what the other window did
 TWO = [("cal", [], {"events": [day(2026, 10, 24, "a"), day(2026, 10, 24, "b")]}, {"events": [day(2026, 10, 24, "a"), day(2026, 10, 24, "b"), day(2026, 1, 2, "theirs")]}, [(4, "keydown", 13), (5, "text", "mine"), (5, "keydown", 13), (6, "keydown", 108), (7, "keydown", 120)],
         {"events": [day(2026, 10, 24, "a"), day(2026, 1, 2, "theirs"), day(2026, 10, 23, "mine")]}),
@@ -1037,6 +1050,12 @@ def two(c):
     r = subprocess.run([BINS[1], "--headless", "two.cbor", *args], input=text, cwd=d, env=dict(os.environ, SHOTS="9", EVENTS="".join(" ".join(map(str, e)) + "\n" for e in script) + "\n"), capture_output=True, text=True, timeout=60)
     got = open(path, "rb").read()
     if r.returncode or r.stderr or got != cbor(want): return f"two windows on {app}: exit {r.returncode} {r.stderr[-300:]}\n  wanted {cbor(want)}\n     got {got}"
+# each section of scale.slap is a program, after the libraries on its first line and the words of the first section
+_, TIMES, *SCALE = open(f"{HERE}/scale.slap").read().split("\n\n")
+def scale(section):
+    text = "".join(open(f"{HERE}/{n}.slap").read() for n in section[3:section.index(":")].split()) + TIMES + "\n" + section
+    r = subprocess.run([BINS[0]], input=text, capture_output=True, text=True, timeout=20)
+    if r.returncode or r.stderr or r.stdout: return f"scale.slap, {section[3:section.index(chr(10))]}: {(r.stdout[-300:] + r.stderr[-300:])!r}"
 # no name of one library is a name inside another, so a program can hold them all
 def together(_):
     libs = ["\n".join(open(f"{HERE}/{n}.slap").read() for n in g.split()) for g in ("wav", "flac", "mp3", "midi", "http", "formats", "ui", "nodes json cbor xml rss state")]
@@ -1087,8 +1106,8 @@ def main():
     luas = lua_cases()
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         # the slowest cases go first
-        server = ex.map(served, [("run_kv", 2, "kv-server.slap", "kv-server.slap", "kv-client.slap"), ("run_serve", 1, "serve.slap", "http.slap", "serve.slap", "fetch.slap"), ("run_wiki", 1, "wiki.slap", "http.slap", "wiki.slap"), ("run_utils", 1, "utils", "strings.slap", "utils"), ("run_lua", 1, "lua-run.slap", "lua.slap", "lua-run.slap"), ("run_codec", 1, "plasma.slap", "strings.slap", "formats.slap", "banner.slap", "plasma.slap"), ("run_todo", 1, "todo.slap", "strings.slap", "nodes.slap", "json.slap", "todo.slap"), ("run_feed", 1, "feed.slap", "nodes.slap", "xml.slap", "rss.slap", "feed.slap")]); lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, options, limits, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(stated, STATES), ex.map(two, TWO)]
-        bad = [b for m in [server, lines, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
+        server = ex.map(served, [("run_kv", 2, "kv-server.slap", "kv-server.slap", "kv-client.slap"), ("run_serve", 1, "serve.slap", "http.slap", "serve.slap", "fetch.slap"), ("run_wiki", 1, "wiki.slap", "http.slap", "wiki.slap"), ("run_utils", 1, "utils", "strings.slap", "utils"), ("run_lua", 1, "lua-run.slap", "lua.slap", "lua-run.slap"), ("run_codec", 1, "plasma.slap", "strings.slap", "formats.slap", "banner.slap", "plasma.slap"), ("run_todo", 1, "todo.slap", "strings.slap", "nodes.slap", "json.slap", "todo.slap"), ("run_feed", 1, "feed.slap", "nodes.slap", "xml.slap", "rss.slap", "feed.slap")]); lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, options, limits, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(stated, STATES), ex.map(two, TWO), ex.map(scale, SCALE)]
+        bad = [b for m in [server, lines, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(marked, MARKS), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):
             done += r == 'checked'

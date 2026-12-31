@@ -67,13 +67,13 @@ test-slow: slap prototype/pile
 status:
 	@python3 tests/suite.py status
 # Outside `test`: the first run downloads ROMs and reference renders from GitHub.
-test-uxn-refs: slap
+test-uxn-refs: prototype/pile
 	@python3 tests/run_uxn_refs.py
 
-test-uxn-sweep: slap
+test-uxn-sweep: prototype/pile
 	@python3 tests/run_uxn_refs.py --sweep
 
 # Prints uxn instructions/sec; never fails.
-bench-uxn: slap
+bench-uxn: prototype/pile
 	@python3 tests/run_uxn_refs.py --bench
 .PHONY: clean pile-wasm test test-slow status test-uxn-refs test-uxn-sweep bench-uxn

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check examples/uxn.slap against another Uxn implementation's reference renders.
+"""Check prototype/uxn.slap against another Uxn implementation's reference renders.
 
 Deliberately NOT part of `make test`: it fetches ~90 KB of ROMs and PNGs from
 GitHub, and the suite has to work offline. Run it by hand, or `make test-uxn-refs`.
@@ -15,14 +15,14 @@ comparing whole frames against mkeeter/raven found every one of them.
 
 Two things make the comparison exact rather than "looks about right":
 
-  * uxn.slap's canvas geometry is six constants, so this rebuilds the emulator
-    at each ROM's own resolution instead of scoring a 320x240 render against a
+  * uxn.slap's canvas size is two constants, so this rebuilds the emulator at
+    each ROM's own resolution instead of scoring a 320x240 render against a
     512x320 one.
   * uxn.slap's dump prints palette INDICES plus the palette itself, so the
     reference's RGB is mapped back to an index. Nothing depends on how uxn.slap
     ranks the four entries into greys.
 
-The input replay lives in uxn.slap's dump block, not here -- several of these
+The input replay lives in prototype/uxn-run.slap, not here -- several of these
 ROMs install only a Mouse or Controller vector and render blank without it.
 """
 
@@ -76,11 +76,6 @@ ROMS = [
 # that needs something to compare against.
 BENCH_ONLY = {name for name, _, _, allow, _ in ROMS if allow is None}
 
-# mandelbrot draws the whole set from its reset vector and installs no Screen
-# vector, so it costs ~5.5 minutes and retires 0 frame-loop instructions at any
-# count. Sweeping it is three identical renders for 16 minutes, so --sweep skips
-# it and says so rather than quietly implying it was covered.
-SWEEP_SKIP = {"mandelbrot"}
 # Two off-counts either side of the canonical 60. A static ROM must match both;
 # an animated one must differ from its own 60-frame render at one of them.
 SWEEP_FRAMES = (1, 120)
@@ -159,36 +154,11 @@ def png_read(path):
 
 
 def patch_geometry(src, w, h):
-    """Rebuild uxn.slap at w*h. The layers are flat runs inside the state list,
-    so moving the screen size moves FG-B and STATE-N with it."""
-    n = w * h
-    bg = int(one(src, r"^(\d+)\s+'BG-B let", "BG-B"))
-    subs = [
-        (r"^\d+ 'FG-B let", f"{bg + n} 'FG-B let", "FG-B"),
-        (r"^\d+ 'STATE-N let", f"{bg + 2 * n} 'STATE-N let", "STATE-N"),
-        (
-            r"^\d+ 'SCR-W let  \d+ 'SCR-H let  \d+ 'SCR-N let",
-            f"{w} 'SCR-W let  {h} 'SCR-H let  {n} 'SCR-N let",
-            "SCR-W/SCR-H/SCR-N",
-        ),
-    ]
-    for pat, rep, what in subs:
-        src, k = re.subn(pat, rep, src, flags=re.M)
-        if k != 1:
-            die(
-                f"cannot patch the {what} constant in examples/uxn.slap ({k} matches for /{pat}/).",
-                "  This harness rescales the canvas by rewriting those declarations,",
-                "  so renaming or reformatting them silently breaks the comparison.",
-                "  Update the patterns in tests/run_uxn_refs.py to match the file.",
-            )
-    return src
-
-
-def one(src, pat, what):
-    m = re.search(pat, src, flags=re.M)
-    if not m:
-        die(f"cannot find the {what} constant in examples/uxn.slap (/{pat}/).")
-    return m.group(1)
+    """Rebuild uxn.slap at w*h. The other sizes follow from these two."""
+    line = "320 'SCR-W let  240 'SCR-H let"
+    if src.count(line) != 1:
+        die(f"cannot find the canvas size in prototype/uxn.slap: expected one line that holds {line!r}, found {src.count(line)}.")
+    return src.replace(line, f"{w} 'SCR-W let  {h} 'SCR-H let")
 
 
 def load_dump(text, rom):
@@ -200,7 +170,7 @@ def load_dump(text, rom):
     if ins_line is None:
         die(
             f"{rom}: the dump has no INS line.",
-            "  examples/uxn.slap's dump block prints it before PAL; if that was",
+            "  prototype/uxn-run.slap prints it before PAL; if that was",
             "  removed, --bench has nothing to measure.",
         )
     ins = int(ins_line[4:])
@@ -239,12 +209,12 @@ def render(name, w, h, frames):
     patched = f"{CACHE}/uxn_{name}.slap"
     tmp = f"{patched}.{os.getpid()}.tmp"
     with open(tmp, "w") as f:
-        f.write(patch_geometry(open("examples/uxn.slap").read(), w, h))
+        f.write(patch_geometry(open("prototype/uxn.slap").read(), w, h) + open("prototype/uxn-run.slap").read())
     os.replace(tmp, patched)
     t = time.perf_counter()
     try:
         r = subprocess.run(
-            ["./slap", "--headless", rom_path, str(frames)],
+            ["prototype/pile", rom_path, str(frames)],
             stdin=open(patched),
             capture_output=True,
             text=True,
@@ -256,7 +226,7 @@ def render(name, w, h, frames):
     if r.returncode != 0:
         err = (r.stderr.strip() or r.stdout.strip()).splitlines()
         die(
-            f"{name}: ./slap exited {r.returncode} at {frames} frames.",
+            f"{name}: the emulator exited {r.returncode} at {frames} frames.",
             "  " + (err[-1] if err else "(no output)"),
         )
     pal, grid, ins = load_dump(r.stdout, name)
@@ -360,11 +330,6 @@ def sweep_mode(todo, a):
     meaningless.
     """
     todo = skip_bench_only(todo, "swept")
-    skipped = [n for n, _, _, _, _ in todo if n in SWEEP_SKIP]
-    todo = [r for r in todo if r[0] not in SWEEP_SKIP]
-    if not todo:
-        die(f"nothing left to be swept: {', '.join(skipped)} paints from the reset vector only.",
-            "  Name a ROM that runs a frame loop, or run without --sweep.")
     failed = 0
     for name, w, h, allow, motion in todo:
         counts = (SWEEP_FRAMES[0], a.frames, SWEEP_FRAMES[1])
@@ -398,11 +363,6 @@ def sweep_mode(todo, a):
             print(
                 "      no longer advancing it, and its 60-frame match proves nothing."
             )
-    if skipped:
-        print(
-            f"  (skipped {', '.join(skipped)}: paints from the reset vector, 0 frame-loop"
-        )
-        print("   instructions at any count, ~5.5 min per render)")
     if failed:
         print(f"uxn-refs: sweep {len(todo) - failed} ok, {failed} FAILED")
         return 1
@@ -415,7 +375,7 @@ def bench_mode(todo, a):
     """Throughput, in uxn instructions per second of frame-loop time.
 
     Wall time alone is not the rate: every ROM pays a fixed boot cost, and
-    mandelbrot's reset vector alone is ~5.5 minutes. So each ROM is run twice --
+    mandelbrot's reset vector alone takes seconds. So each ROM is run twice --
     once at 0 frames for the setup baseline, once at N -- and the rate is the
     frame-loop instructions over the difference.
     """
@@ -424,11 +384,11 @@ def bench_mode(todo, a):
         _, _, _, base = render(name, w, h, 0)
         _, _, ins, secs = render(name, w, h, a.frames)
         loop, per = max(secs - base, 0.0), ins / a.frames
-        # Under a second of frame-loop time the subtraction is mostly process
+        # Under a tenth of a second of frame-loop time the subtraction is mostly process
         # noise, so a rate computed from it would be fiction -- these ROMs paint
         # once and idle, and dividing their few hundred instructions by ~0
         # seconds prints tens of millions of ips. Say nothing instead.
-        if per < 1000 or loop < 1.0:
+        if per < 1000 or loop < 0.1:
             print(
                 f"  {name:<17} {per:>10.0f} {loop:>9.2f} {'--':>10}   idle: paints once, no per-frame work"
             )
@@ -463,14 +423,8 @@ def main():
 
     if a.sweep and a.bench:
         die("--sweep and --bench do different runs; pick one.")
-    if not os.access("./slap", os.X_OK):
-        die("no ./slap binary; run 'make slap' first.", f"  cwd: {os.getcwd()}")
-    if not os.path.exists("examples/uxn.slap"):
-        die(
-            "cannot find examples/uxn.slap.",
-            f"  cwd: {os.getcwd()}",
-            "  Run from the repo root.",
-        )
+    if not os.access("prototype/pile", os.X_OK):
+        die("no prototype/pile binary; run 'make prototype/pile' from the repo root first.", f"  cwd: {os.getcwd()}")
 
     want = {r.lower() for r in a.roms}
     known = {n for n, _, _, _, _ in ROMS}

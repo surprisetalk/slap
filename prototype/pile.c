@@ -62,31 +62,42 @@ static char **syms; static int nsyms, csyms;
 static int sym(const char *s) { for (int i = 0; i < nsyms; i++) if (!strcmp(syms[i], s)) return i;
     if (nsyms == csyms) syms = realloc(syms, (size_t)(csyms = csyms ? 2*csyms : 256) * sizeof *syms);
     syms[nsyms] = strdup(s); return nsyms++; }
-static int line_, user_line, prelude_on = 1, later; /* later: in the second walk of this many loops */
-static void err(const char *f, ...) { va_list a; va_start(a, f); fflush(stdout); fprintf(stderr, "-- line %d: ", user_line); vfprintf(stderr, f, a); if (later) fputs("\n   The first turn of the loop is fine. A later turn may meet this, when the piles and names of the first are gone", stderr); fputc('\n', stderr); va_end(a); exit(1); }
+static int prelude_on = 1, later; /* later: in the second walk of this many loops */
+static int delim(int c) { return !c || strchr(" \t\r\n()[]{}\"", c); }
+/* A place in the user's text is its offset and 1, and 0 is a place in the prelude */
+static char *text; static size_t ntext; static int user_at;
+static int line_of(int at) { int n = 1; for (int i = 0; i < at - 1; i++) n += text[i] == '\n'; return n; }
+static void head(int at) { fflush(stdout); fputs("-- ", stderr); if (at) fprintf(stderr, "line %d: ", line_of(at)); }
+/* the line that a place lies on, 100 bytes of it on each side, and a mark under its word */
+static void point(int at) { if (!at) return; const char *s = text + at - 1, *a = s, *w = s + 1, *z = s, *e = text + ntext;
+    while (a > text && a[-1] != '\n' && s - a < 100) a--; while (z < e && *z != '\n' && z - s < 100) z++; while (w < z && !delim(*s) && !delim(*w)) w++;
+#define INSIDE(c) (((c) & 192) == 128) /* a byte inside a character */
+    while (INSIDE(*a)) a++; while (z < e && INSIDE(*z)) z--;
+    fputs("\n    ", stderr); fwrite(a, 1, (size_t)(z - a), stderr); fputs("\n    ", stderr); for (; a < w; a++) if (!INSIDE(*a)) fputc(a >= s ? '^' : *a == '\t' ? '\t' : ' ', stderr); fputc('\n', stderr); }
+static void err(const char *f, ...) { va_list a; va_start(a, f); head(user_at); vfprintf(stderr, f, a); if (later) fputs("\n   The first turn of the loop is fine. A later turn may meet this, when the piles and names of the first are gone", stderr); fputc('\n', stderr); va_end(a); point(user_at); exit(1); }
 
 /* ---- reading ---- */
 enum { N_INT, N_FLT, N_STR, N_SYM, N_WORD, N_BODY, N_LIST, N_REC, N_LET, N_DEF, N_AT, N_EDIT, N_TAG, N_CASE, N_SIG, N_TYPE, N_GEN, N_SLOTS };
 typedef struct Node Node; typedef struct { Node *v; int n, c; } Nodes;
-struct Node { int k, line, sym, prelude, learned; I i; char *w; Nodes x, y; };
+struct Node { int k, at, sym, prelude, learned; I i; char *w; Nodes x, y; };
 static Node *addn(Nodes *l, Node n) { if (l->n == l->c) l->v = realloc(l->v, (size_t)(l->c = l->c ? 2*l->c : 8) * sizeof *l->v); l->v[l->n] = n; return &l->v[l->n++]; }
 static const char *src;
-static int delim(int c) { return !c || strchr(" \t\r\n()[]{}\"", c); }
 static int depth;
 static Nodes parse(int close) {
-    Nodes l = {0}; if (++depth > 1000) err("brackets nested more than 1000 deep");
+    Nodes l = {0}; int from = user_at; if (++depth > 1000) err("brackets nested more than 1000 deep");
     for (;;) {
-        while (*src && strchr(" \t\r\n", *src)) { if (*src == '\n') line_++; src++; }
+        while (*src && strchr(" \t\r\n", *src)) src++;
         if (src[0] == '-' && src[1] == '-') { while (*src && *src != '\n') src++; continue; }
-        if (!prelude_on) user_line = line_;
-        if (!*src) { if (close) err("the text ends before a closing %c", close); depth--; return l; }
-        Node n = { .line = line_, .prelude = prelude_on };
+        if (!prelude_on) user_at = (int)(src - text) + 1;
+        if (!*src) { if (close) { user_at = from; err("the text ends before the closing %c of this", close); } depth--; return l; }
+        if (!strncmp(src, "\xef\xbb\xbf", 3)) err("a byte order mark: three bytes that some editors put at the start of a file. Save the file as UTF-8 without it");
+        Node n = { .at = user_at, .prelude = prelude_on };
         char c = *src;
         if (c == close) { src++; depth--; return l; }
         if (strchr(")]}", c)) err("a stray %c", c);
         if (c == '(' || c == '[' || c == '{') { src++; n.k = c == '(' ? N_BODY : c == '[' ? N_LIST : N_REC; n.x = parse(c == '(' ? ')' : c == '[' ? ']' : '}'); addn(&l, n); continue; }
         if (c == '"') { int cap = 16; n.k = N_STR; n.w = malloc(16);
-            for (src++; *src != '"'; src++) { int b = (unsigned char)*src; if (!b) err("the text ends inside a string"); if (b == '\n') line_++;
+            for (src++; *src != '"'; src++) { int b = (unsigned char)*src; if (!b) err("the text ends inside a string");
                 if (b == '\\') { b = *++src; b = b == 'n' ? 10 : b == 't' ? 9 : b == 'r' ? 13 : b == '\\' || b == '"' ? b : -1; if (b < 0) err("a string has an unknown escape"); }
                 if (n.i == cap) n.w = realloc(n.w, (size_t)(cap *= 2));
                 n.w[n.i++] = (char)b; }
@@ -112,7 +123,7 @@ static Nodes parse(int close) {
         else if (!strcmp(b, "type")) { if (l.n < 2 || p->k != N_LIST || p[-1].k != N_SYM) err("type needs 'name [what it stands for] before it"); n.k = N_TYPE; n.sym = p[-1].sym; n.x = p->x; l.n -= 2; }
         else if (!strcmp(b, "if") && p && p->k == N_REC && p->x.n && p->x.v[0].k == N_BODY) { /* {(test) (body) ... (else)} if is ifs inside ifs */
             Nodes q = p->x; l.n--; if (q.n < 3 || q.n % 2 == 0) err("if takes pairs of a (test) and a (body), then an (else)"); for (int i = 0; i < q.n; i++) if (q.v[i].k != N_BODY) err("if takes pairs of a (test) and a (body), then an (else)");
-            Node els = q.v[q.n-1], ap = n; ap.sym = sym("apply"); for (int i = q.n - 3; ; i -= 2) { Nodes o = {0}; Nodes *to = i ? &o : &l; ap.line = q.v[i].line; addn(to, q.v[i]); addn(to, ap); addn(to, q.v[i+1]); addn(to, els); if (!i) break; addn(to, n); els.x = o; els.line = q.v[i].line; } }
+            Node els = q.v[q.n-1], ap = n; ap.sym = sym("apply"); for (int i = q.n - 3; ; i -= 2) { Nodes o = {0}; Nodes *to = i ? &o : &l; ap.at = q.v[i].at; addn(to, q.v[i]); addn(to, ap); addn(to, q.v[i+1]); addn(to, els); if (!i) break; addn(to, n); els.x = o; els.at = q.v[i].at; } }
         else if (!strcmp(b, "of")) { /* 'x of is (dup) 'x edit swap */ if (!p || p->k != N_SYM) err("of needs 'name before it"); Node y = *p, d = n, e = n, w = n; l.n--; d.k = N_BODY; Node q = n; q.k = N_WORD; q.sym = sym("dup"); addn(&d.x, q); addn(&l, d); e.k = N_EDIT; e.sym = y.sym; addn(&l, e); w.k = N_WORD; w.sym = sym("swap"); n = w; }
         addn(&l, n);
     }
@@ -321,7 +332,7 @@ static int tsig(Node *n, int rigid) { nnm = npids = nshown = 0; rigid_ = rigid; 
 
 /* ---- names ---- */
 typedef struct { int t, slot, inst, stamp; } Var;
-struct Bind { int *self, sym, line; Nodes *body, *type; Bind *env; int scheme; Node *sig; Var *var; Bind *next; int prelude, stamp, open; };
+struct Bind { int *self, sym, at; Nodes *body, *type; Bind *env; int scheme; Node *sig; Var *var; Bind *next; int prelude, stamp, open; };
 static int stamps; static Bind *planning;
 static Bind *lookup(Bind *e, int s) { for (; e; e = e->next) if (e->sym == s) return e; return NULL; }
 static int is_prim(int s);
@@ -333,16 +344,16 @@ static int says(Nodes *l, int s) { for (int i = 0; i < l->n; i++) if ((l->v[i].k
 static int tnamed(int s) { Bind *b = lookup(tenv, s), *o = tenv; if (!b || !b->type) return -1; if (*b->self) return *b->self; int self = says(b->type, s), i = 0, t; if (self) *b->self = var(); tenv = self ? b : b->next; int was = in_type; if (self) in_type = 1; t = tparse(b->type, &i); in_type = was; if (i != b->type->n) err("'%s stands for more than one type", syms[s]); tenv = o;
     if (self) { t = find(t); if (ty[t].k != T_REC && ty[t].k != T_TAG) err("'%s names itself, so it must be a record or an either", syms[s]); ty[*b->self].to = t; if (endless(t, ty[t].a)) err("'%s lies inside itself, so it would have no end. Put it in a list: %s list", syms[s], syms[s]); ty[t].sym = s; ty[t].def = t; ty[t].b = has_self(ty[t].a) ? self_ : 0; only(ty[t].a, NOPILE|NOFN, syms[s]); *b->self = t; } return t; }
 static Bind *bind_(Bind **e, int s) { Bind *o = lookup(*e, s); const char *w = syms[s]; int form = !strcmp(w, "let") || !strcmp(w, "at") || !strcmp(w, "edit") || !strcmp(w, "tag") || !strcmp(w, "case") || !strcmp(w, "generic") || !strcmp(w, "slots") ||  !strcmp(w, "effect") || !strcmp(w, "type"); if (o || form || is_prim(s)) err("'%s' is already defined%s. Names are never rebound; pick another", syms[s], !o || o->prelude ? " by the language" : "");
-    Bind *b = calloc(1, sizeof *b); b->sym = s; b->line = user_line; b->scheme = -1; b->prelude = prelude_on; b->stamp = ++stamps; b->next = *e; *e = b; return b; }
+    Bind *b = calloc(1, sizeof *b); b->sym = s; b->at = user_at; b->scheme = -1; b->prelude = prelude_on; b->stamp = ++stamps; b->next = *e; *e = b; return b; }
 
 /* ---- the plan: what the second pass leaves for the code writer ---- */
 enum { IR_CONST, IR_STR, IR_NAME, IR_LET, IR_SWAP, IR_BIN, IR_UN, IR_EQ, IR_IF, IR_WHILE, IR_EACH, IR_DIP, IR_EDIT, IR_AT, IR_REC, IR_TAG, IR_CASE, IR_LIST, IR_PILE, IR_BUILD, IR_PUSH, IR_POP, IR_GET, IR_SET, IR_LEN, IR_SLICE, IR_VIEW, IR_REF, IR_LOAD, IR_STORE, IR_SLOTS, IR_PRINT, IR_WRITE, IR_READ, IR_ARGS, IR_MILLIS, IR_DATETIME, IR_EVENT, IR_FILL, IR_PLAY, IR_QUEUED, IR_TCP, IR_FAIL, IR_SCOPE, IR_CALL };
 typedef struct IR IR; typedef struct { IR **v; int n, c; } IRs;
-struct IR { int k, s0, s1, a, b, nres, line, t, who; I i; char *w; Var *var; IRs x, y; Bind *f; IRs *cl; int ncl; int *cs; };
+struct IR { int k, s0, s1, a, b, nres, at, t, who; I i; char *w; Var *var; IRs x, y; Bind *f; IRs *cl; int ncl; int *cs; };
 static IRs *out; static int cur, low, dead; static U used;
 static int show_, inword, shell_; /* shell_: names lie at one place from line to line */
 static int who; /* the word that the walk is at */
-static IR *emit(int k, int s0) { IR *r = calloc(1, sizeof *r); r->k = k; r->s0 = s0; r->s1 = cur; r->line = user_line; r->who = who; if (!elab) return r;
+static IR *emit(int k, int s0) { IR *r = calloc(1, sizeof *r); r->k = k; r->s0 = s0; r->s1 = cur; r->at = user_at; r->who = who; if (!elab) return r;
     if (out->n == out->c) out->v = realloc(out->v, sizeof(IR*) * (size_t)(out->c = out->c ? 2*out->c : 8)); out->v[out->n++] = r; return r; }
 /* How many values a stack holds. Each node keeps its answer in def, once the stack has a bottom that can't change. */
 static int count(int s) { int n = 0, top = s = find(s); for (; ty[s].k == S_EXT && !ty[s].def; s = find(ty[s].a)) n++; if (ty[s].k != S_EXT && ty[s].k != S_NIL) return n;
@@ -455,7 +466,7 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
         int t = b >= B_FPLUS ? tflt : tint; want(pop(w), t, w); want(pop(w), t, w); push(b == B_FLT ? tint : t); r = emit(IR_BIN, s0); r->a = b; } } }
 
 static Nodes words(const char *t) { const char *k = src; int p = prelude_on; prelude_on = 1; src = t; Nodes l = parse(0); src = k; prelude_on = p; return l; }
-static void check_generic(Node *g, Bind *env) { char q[300]; for (int c = 0; c < g->x.n; c += 2) { Nodes *b = &g->x.v[c+1].x; int cell = -1, n = 0, below, c0 = cur, s = serial; gkind = g->x.v[c].sym; tenv = env; ngat = nnm = npile = npids = 0; rigid_ = 1; snprintf(q, 300, "%s, for '%s", syms[g->sym], syms[gkind]); user_line = g->x.v[c+1].line;
+static void check_generic(Node *g, Bind *env) { char q[300]; for (int c = 0; c < g->x.n; c += 2) { Nodes *b = &g->x.v[c+1].x; int cell = -1, n = 0, below, c0 = cur, s = serial; gkind = g->x.v[c].sym; tenv = env; ngat = nnm = npile = npids = 0; rigid_ = 1; snprintf(q, 300, "%s, for '%s", syms[g->sym], syms[gkind]); user_at = g->x.v[c+1].at;
         lvl++; int rest = mk(T_RIGID, 0, 0), in = rest, give = rest; ty[rest].sym = sym("rest"); Nodes *l = &g->y.v[0].x; for (int i = 0; i < l->n; n++) { int k = ngat, t = tparse(l, &i); if (ngat > k) { if (cell >= 0) err("generic picks by one kind; [takes] has two"); cell = n; if (ty[t].k == T_TAG) t = ty[ty[t].a].a; } in = mk(S_EXT, in, t); }
         if (cell < 0) err("generic needs one 'a 't kind in its [takes]"); g->i = n - 1 - cell; npile = 0; l = &g->y.v[1].x; for (int i = 0; i < l->n; ) { int t = tparse(l, &i); give = mk(S_EXT, give, t); } gkind = 0; regions();
         if (opens(b, env)) { lvl--; continue; } /* it uses a generic itself: checked at each call */
@@ -466,7 +477,7 @@ static void clause(Node *g, int K, int v, int pay, int *above, Bind *env) { int 
     int f = g->x.v[c].learned; if (!f || elab) { inword++; walk(&g->x.v[c+1].x, env); inword--; return; }
     f = inst(f); int s = find(ty[f].a), cell[17]; for (int i = na; i >= 0; i--) { cell[i] = ty[s].k == S_EXT ? ty[s].b : var(); if (ty[s].k == S_EXT) s = find(ty[s].a); } want(pay, cell[0], q); for (int i = 0; i < na; i++) want(above[i], cell[i+1], q); want(cur, ty[f].a, q); cur = find(ty[f].b); }
 static int walked; /* words, in this pass */
-static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_line = n->line; int s0 = cur; IR *r;
+static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; int s0 = cur; IR *r;
     if (++walked > WORDS_MAX) too_long(WORDS_MAX, "words");
     switch (n->k) {
     case N_INT: push(tint); r = emit(IR_CONST, s0); r->i = n->i; break;
@@ -485,7 +496,7 @@ static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_line = n->lin
     case N_SLOTS: push(seq(var_f(NOPILE|NOFN), mk(ID_FIX, (int)n->i, 0))); emit(IR_SLOTS, s0); break;
     case N_LET: { int t = pop("let"); char q[160]; snprintf(q, 160, "'%s let", syms[n->sym]); only(t, NOPILE, q); if (!elab && !lvl && !inword) n->learned = t; else if (elab && n->learned && !learn(t, n->learned)) err("%s: its type differs between the two passes: a bug in the prototype", q); Bind *b = bind_(env, n->sym); b->var = calloc(1, sizeof(Var)); b->var->t = t; b->var->slot = -1; b->var->inst = instn; b->var->stamp = b->stamp; r = emit(IR_LET, s0); r->var = b->var; r->t = t; break; }
     case N_DEF: { Bind *o = lookup(*env, n->sym), *b; int s = serial;
-        if (o && o->sig && !o->body) { if (!elab) { lvl++; tenv = *env; int sg = tsig(o->sig, 1); int c = cur; cur = ty[sg].a; char q[160]; walk(&n->x, *env); snprintf(q, 160, "'%s", syms[n->sym]); if (!n->prelude) user_line = n->line; want(cur, ty[sg].b, q); own_piles(cur, s, 0, q); cur = c; lvl--; } o->body = &n->x; o->env = *env; break; }
+        if (o && o->sig && !o->body) { if (!elab) { lvl++; tenv = *env; int sg = tsig(o->sig, 1); int c = cur; cur = ty[sg].a; char q[160]; walk(&n->x, *env); snprintf(q, 160, "'%s", syms[n->sym]); want(cur, ty[sg].b, q); own_piles(cur, s, 0, q); cur = c; lvl--; } o->body = &n->x; o->env = *env; break; }
         int f = -1, op = opens(&n->x, *env); if (!elab && n->x.n == 1 && n->x.v[0].k == N_GEN) check_generic(&n->x.v[0], *env); if (!elab && !op) { lvl++; f = infer(&n->x, *env, 0); lvl--; gen(f); } b = bind_(env, n->sym); b->body = &n->x; b->env = b->next; b->scheme = f; b->open = op; if (op) break; 
         if (show_ && !elab && !n->prelude) { nshown = 0; hide_rest = same_rest(ty[f].a, ty[f].b); const char *i = str_of(ty[f].a), *o = str_of(ty[f].b); hide_rest = 0; printf("'%s %s %s effect\n", syms[n->sym], i, o); } break; }
     case N_TYPE: { static const char *own[] = { "int", "float", "sym", "byte", "str", "list", "pile", "stack", "slots", "ref", "either", "socket", "listener" }; for (int i = 0; i < 13; i++) if (!strcmp(own[i], syms[n->sym])) err("'%s is already a type", own[i]); Bind *b = bind_(env, n->sym); b->type = &n->x; b->self = &n->learned; /* one type for both passes */ if (!n->x.n) err("'%s stands for no type", syms[n->sym]); break; }
@@ -522,11 +533,11 @@ static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_line = n->lin
             if (elab) for (int i = 0; i < nin; i++) pop(w);
             tie(s0, sigin); viol = NULL; if (!unify(s0, sigin)) { const char *v = viol; err("%s: it takes %s, but the stack is %s%s%s", w, str_of(sigin), str_of(s0), v ? ".\n   " : "", v ? v : ""); }
             cur = find(ty[f].b); if (b->sig) { r = emit(IR_CALL, sigin); r->f = b; r->a = nin; r->b = nout; int hi = 0; while (used >> hi) hi++; r->i = hi; r->t = ++serial; } break; }
-        r = emit(IR_SCOPE, s0); int ul = user_line; r->nres = plan(b->body, b->env, &r->x); r->s1 = cur; user_line = ul; break; }
+        r = emit(IR_SCOPE, s0); r->nres = plan(b->body, b->env, &r->x); r->s1 = cur; break; }
     } }
 static void walk1(Node *n, Bind **env) { int w = who; who = n->k == N_WORD ? n->sym : 0; walk_node(n, env); who = w; }
-static void bodies(Bind *b, Bind *to) { for (; b != to; b = b->next) if (b->sig && !b->body) { user_line = b->line; err("'%s has an effect but no body", syms[b->sym]); } }
-static void walk(Nodes *l, Bind *env) { Bind *e = env; for (int i = 0; i < l->n; i++) walk1(&l->v[i], &e); bodies(e, env); }
+static void bodies(Bind *b, Bind *to) { for (; b != to; b = b->next) if (b->sig && !b->body) { user_at = b->at; err("'%s has an effect but no body", syms[b->sym]); } }
+static void walk(Nodes *l, Bind *env) { Bind *e = env; int at = user_at; for (int i = 0; i < l->n; i++) walk1(&l->v[i], &e); bodies(e, env); user_at = at; }
 
 /* ---- layout ----
    A record's fields lie in one order whatever order they were written in. A tagged value is its tag, then
@@ -565,10 +576,10 @@ static int instance(IR *r) { int in[64], ou[64]; if (r->a > 64 || r->b > 64) err
 /* What a while hands back is the stack after its last test, which can hold a list its turns do not. */
 static int exit_holds(IR *r) { return holds_top(r->b, r->nres + count(r->b) - count(r->t)) >= 0; }
 static void each_ir(IRs *l, void (*f)(IR *, void *), void *p) { for (int i = 0; i < l->n; i++) { IR *r = l->v[i]; f(r, p); each_ir(&r->x, f, p); each_ir(&r->y, f, p); for (int k = 0; k < r->ncl; k++) each_ir(&r->cl[k], f, p); } }
-static void resolve(IR *r, void *p) { (void)p; if (r->k == IR_CALL) { if (!r->f->body) { user_line = r->line; err("'%s has an effect but no body", syms[r->f->sym]); } r->t = instance(r); } }
+static void resolve(IR *r, void *p) { (void)p; if (r->k == IR_CALL) { if (!r->f->body) { user_at = r->at; err("'%s has an effect but no body", syms[r->f->sym]); } r->t = instance(r); } }
 static void need(IR *r, void *p) { int *m = p, n = 0; if (r->k == IR_CALL) n = (int)r->i + fns[r->t]->stacks; else if (r->k == IR_PILE || r->k == IR_READ || r->k == IR_WRITE || r->k == IR_ARGS || r->k == IR_EVENT || r->k == IR_TCP) n = r->a + 1; if (n > *m) *m = n; }
 enum { LANES = 32 };
-static void bad_call(IR *r, void *p) { (void)p; if (r->k == IR_CALL && r->i > 0 && fns[r->t]->stacks > LANES) { user_line = r->line; err("'%s calls itself while a pile is open here, so each call would need another stack. Pass the pile to it instead", syms[r->f->sym]); } }
+static void bad_call(IR *r, void *p) { (void)p; if (r->k == IR_CALL && r->i > 0 && fns[r->t]->stacks > LANES) { user_at = r->at; err("'%s calls itself while a pile is open here, so each call would need another stack. Pass the pile to it instead", syms[r->f->sym]); } }
 /* What each word does to each pile: its own code first, then what the words it calls do to the piles they take. It is
    known only after the walk, since a loop's end can tell which pile a ref in it points into.
    NOTE: A pile that is viewed is never set or stored to, anywhere, so a list never changes. Alternative: refuse
@@ -577,7 +588,7 @@ static int carried, carry_in;
 static void mark_pile(int id, int bits_, const char *w) { id = find(id); if (ty[id].k != ID_PILE && ty[id].k != ID_SIG) return; int *b = facts(carry_in, id), n = *b | bits_; if (n == *b) return; *b = n; carried = 1;
     if (n & VIEWED && n & CHANGED) err("%s: this pile is both viewed as a list and changed with set or store, and a list never changes. Use two piles, or read it with len and get", w);
     if (n & MIXED && n & STORED) err("%s: a ref into this pile stands in one place with a ref into a finished list: in an if, a case, a container, a call or a later turn of a loop. From there on the checker can't tell them apart, and a list never changes. Keep the two apart, or keep an index", w); }
-static void carry(IR *r, void *p) { (void)p; user_line = r->line; if (r->k == IR_STORE) mark_pile(r->b, CHANGED|STORED, "store"); if (r->k == IR_SET) mark_pile(ty[find(r->b)].b, CHANGED, "set"); if (r->k == IR_VIEW) mark_pile(ty[find(r->b)].b, VIEWED, "view");
+static void carry(IR *r, void *p) { (void)p; user_at = r->at; if (r->k == IR_STORE) mark_pile(r->b, CHANGED|STORED, "store"); if (r->k == IR_SET) mark_pile(ty[find(r->b)].b, CHANGED, "set"); if (r->k == IR_VIEW) mark_pile(ty[find(r->b)].b, VIEWED, "view");
     if (r->k == IR_CALL) for (int k = 0; k < r->nres; k++) mark_pile(r->cs[k], fns[r->t]->facts[k] & (VIEWED|CHANGED|MIXED|STORED), syms[r->f->sym]); }
 static U own_lanes(int t) { t = find(t); Ty x = ty[t]; U m = 0; if (own(t)) return 0; if (x.k == T_SEQ && ty[find(x.b)].k == ID_PILE) return (U)1 << ty[find(x.b)].b;
     if (x.k == T_REC || x.k == T_TAG) for (int r = find(x.a); ty[r].k == R_EXT; r = find(ty[r].b)) m |= own_lanes(ty[r].a);
@@ -612,9 +623,9 @@ OPS(X)
 };
 /* for --profile: the words around each int of the code, as a place in within. 0 is the top of a word with its own frame */
 typedef struct { int up, sym; } Within; static Within *within; static int nwithin = 1, cwithin, inside, *insides, profile;
-static int *lines, *code, ncode, ccode, *patch, npatch, cpatch; static int ops[4], nops; static int nloc, mx, cfn;
+static int *places, *code, ncode, ccode, *patch, npatch, cpatch; static int ops[4], nops; static int nloc, mx, cfn;
 static struct { char *w; I n; } *strs; static int nstrs;
-static void raw(int v) { if (ncode == ccode) { ccode = ccode ? 2*ccode : 4096; code = realloc(code, sizeof(int) * (size_t)ccode); lines = realloc(lines, sizeof(int) * (size_t)ccode); insides = realloc(insides, sizeof(int) * (size_t)ccode); } lines[ncode] = user_line; insides[ncode] = inside; code[ncode++] = v; }
+static void raw(int v) { if (ncode == ccode) { ccode = ccode ? 2*ccode : 4096; code = realloc(code, sizeof(int) * (size_t)ccode); places = realloc(places, sizeof(int) * (size_t)ccode); insides = realloc(insides, sizeof(int) * (size_t)ccode); } places[ncode] = user_at; insides[ncode] = inside; code[ncode++] = v; }
 static void op(int o) { if (nops == 4) { memmove(ops, ops+1, 3 * sizeof(int)); nops = 3; } ops[nops++] = ncode; raw(o); }
 static void sl(int v) { if (v >= LOC) { if (npatch == cpatch) patch = realloc(patch, sizeof(int) * (size_t)(cpatch = cpatch ? 2*cpatch : 1024)); patch[npatch++] = ncode; } raw(v); }
 static void barrier(void) { nops = 0; }
@@ -626,7 +637,7 @@ static void room(int n) { if (n >= LOC) err("the stack here is deeper than %d wo
 static int from(int s) { int l = last(); if (l >= 0 && s < LOC && code[l] == O_MOV1 && code[l+1] == s) { int v = code[l+2]; undo(); return v; } return s; }
 static void mov(int d, int s, int n) { if (d == s || !n) return; if (n == 1) { op(O_MOV1); sl(d); sl(s); } else if (n == 2) { op(O_MOV2); sl(d); sl(s); } else { op(O_MOVN); sl(d); sl(s); raw(n); } }
 /* The same, when s is never read again. */
-static void take(int d, int s, int n) { int l = last(); if (n == 1 && d != s && l >= 0 && code[l+1] == s && (code[l] <= O_MOV1 || (code[l] >= O_PLUS && code[l] <= O_ITOB))) { int o = code[l], len = ncode - l, b[8]; memcpy(b, code + l, sizeof(int) * (size_t)len); (void)o; undo(); int isk = o >= O_PLUSK && o <= O_EQK; op(b[0]); sl(d); for (int i = 2; i < len; i++) { if (o == O_MOVI || (isk && i == 3)) raw(b[i]); else sl(b[i]); } return; } mov(d, s, n); }
+static void take(int d, int s, int n) { int l = last(); if (n == 1 && d != s && l >= 0 && code[l+1] == s && (code[l] <= O_MOV1 || (code[l] >= O_PLUS && code[l] <= O_ITOB))) { int o = code[l], len = ncode - l, b[8]; memcpy(b, code + l, sizeof(int) * (size_t)len); undo(); int was_at = user_at, was_in = inside, isk = o >= O_PLUSK && o <= O_EQK; user_at = places[l]; inside = insides[l]; op(b[0]); sl(d); for (int i = 2; i < len; i++) { if (o == O_MOVI || (isk && i == 3)) raw(b[i]); else sl(b[i]); } user_at = was_at; inside = was_in; return; } mov(d, s, n); }
 static void movi(int d, I v) { op(O_MOVI); sl(d); raw((int)(uint32_t)(U)v); raw((int)(v >> 32)); }
 static I imm(const int *p) { return (I)((U)(uint32_t)p[0] | (U)(uint32_t)p[1] << 32); }
 static void binary(int o, int d) { int a = d, b = d + 1, l = last(), flip = 0; if (l >= 0 && code[l] == O_SWAP1 && code[l+1] == a) { undo(); flip = 1; l = last(); }
@@ -651,7 +662,7 @@ static int room_for(int l) { return ty[find(ty[find(l)].b)].a; }
 static void write_(IRs *l);
 /* An edit's body that leaves the stack under the record alone runs above the record, which stays in place. */
 static int shift; static int E(int s) { return end(s) + shift; }
-static void ir(IR *r, IR *nx, int *skip) { user_line = r->line; int o = E(r->s0), e = E(r->s1); room(o); room(e);
+static void ir(IR *r, IR *nx, int *skip) { user_at = r->at; int o = E(r->s0), e = E(r->s1); room(o); room(e);
     switch (r->k) {
     case IR_CONST: movi(o, r->i); break;
     case IR_STR: strs = realloc(strs, sizeof *strs * (size_t)(nstrs + 1)); strs[nstrs].w = r->w; strs[nstrs].n = r->i; op(O_STR); sl(o); raw(nstrs++); break;
@@ -697,7 +708,7 @@ static void ir(IR *r, IR *nx, int *skip) { user_line = r->line; int o = E(r->s0)
     case IR_REF: op(O_REF); sl(o-3); raw(elems(r->t)); barrier(); break;
     case IR_LOAD: { int n = size(r->t), at = 0; if (nx && nx->k == IR_AT && ty[find(r->t)].k == T_REC) { Field f[256]; int m = fields(ty[find(r->t)].a, f); for (int i = 0; i < m; i++) if (f[i].s == nx->a) { at = f[i].o; n = size(f[i].t); } *skip = 1; } room(o - 1 + n); op(elems(r->t) < 0 ? O_LOADB : O_LOAD); sl(o-1); raw(at); raw(n); barrier(); break; }
     case IR_STORE: { int n = size(r->t); op(O_STORE); sl(o-n-1); raw(elems(r->t)); barrier(); break; }
-    case IR_SLICE: op(O_SLICE); sl(o-4); raw(elems(r->t)); raw(r->line); break;
+    case IR_SLICE: op(O_SLICE); sl(o-4); raw(elems(r->t)); break;
     case IR_PRINT: op(O_PRINT); sl(e); raw(r->t); break;
     case IR_WRITE: op(O_WRITE); raw(r->a); sl(e-3); break;
     case IR_READ: { int p = (int)r->i; op(p == P_LS ? O_LS : p == P_FLTSTR ? O_FLTSTR : p == P_STRFLT ? O_STRFLT : p == P_UTF8 ? O_UTF8 : p == P_RENDER ? O_RENDER : O_READ); raw(r->a); sl(p == P_FLTSTR ? o-1 : p == P_STRFLT || p == P_UTF8 ? o-2 : e-3); break; }
@@ -709,7 +720,7 @@ static void ir(IR *r, IR *nx, int *skip) { user_line = r->line; int o = E(r->s0)
     case IR_PLAY: op(O_PLAY); sl(e); break;
     case IR_QUEUED: op(O_QUEUED); sl(o); break;
     case IR_DATETIME: { int day = r->i == P_CALENDAR; op(O_DATETIME); sl(day ? o-3 : o); raw(r->t); raw(day); break; }
-    case IR_FAIL: op(O_FAIL); sl(o-2); raw(r->line); break;
+    case IR_FAIL: op(O_FAIL); sl(o-2); break;
     case IR_SCOPE: { U m = holds_top(r->s1, r->nres) < 0 ? spare(&r->x, &r->y) : 0; int k = mark(m); write_(&r->x); rewind_(m, k); break; }
     case IR_CALL: { int n = 0; Fn *f = fns[r->t]; for (int i = 0; i < f->nin; i++) n += size(f->in[i]); op(O_CALL); raw(r->t); sl(o - n); raw((int)r->i); raw(cfn); barrier(); break; }
     }
@@ -740,15 +751,15 @@ static void write_fn(Fn *f, int id) { cfn = id; npatch = 0; if (id || !shell_) n
 static char *lanes; static I *stack; static char **top_, **high_; static int gargc; static char **gargv;
 static size_t room_at(const char *to) { return LANE_BYTES - (size_t)(to - lanes) % (LANE_BYTES + GUARD); } /* the bytes left on the stack that this address lies on */
 static int *at_pc; /* the instruction that may fail */
-static void die(int line, const char *f, ...) { if (!line) line = lines[at_pc - code]; va_list a; va_start(a, f); fflush(stdout); fprintf(stderr, "-- line %d: ", line); vfprintf(stderr, f, a); fputc('\n', stderr); va_end(a); exit(1); }
-static void full(void) { die(0, "out of memory: one stack passed %d MB. A loop may be keeping what each turn makes; --show lists those", LANE_MB); }
+static void die(const char *f, ...) { int at = places[at_pc - code]; va_list a; va_start(a, f); head(at); vfprintf(stderr, f, a); fputc('\n', stderr); va_end(a); point(at); exit(1); }
+static void full(void) { die("out of memory: one stack passed %d MB. A loop may be keeping what each turn makes; --show lists those", LANE_MB); }
 /* NOTE: The reader, the checker, print and eq recurse on the C stack, and one handler reports when it runs out.
    Alternative: a depth limit in each. It needs a number for each, and refuses a deep value that would fit. */
 #ifndef __EMSCRIPTEN__
 static char *cstack; /* an address in main's frame */
 static void on_fault(int s, siginfo_t *i, void *u) { (void)s; (void)u; char *a = i->si_addr, m[200]; fflush(stdout);
     if (lanes && a >= lanes && a < lanes + LANES * (LANE_BYTES + GUARD)) snprintf(m, sizeof m, "-- out of memory: one stack passed %d MB. A loop may be keeping what each turn makes; --show lists those\n", LANE_MB);
-    else if (a < cstack && cstack - a < 64 << 20) snprintf(m, sizeof m, "-- line %d: this is nested too deep: a value to print or compare, or a type\n", at_pc ? lines[at_pc - code] : user_line);
+    else if (a < cstack && cstack - a < 64 << 20) snprintf(m, sizeof m, "-- line %d: this is nested too deep: a value to print or compare, or a type\n", line_of(at_pc ? places[at_pc - code] : user_at));
     else snprintf(m, sizeof m, "-- a bad memory address: a bug in the prototype\n");
     if (write(2, m, strlen(m)) < 0) _exit(2);
     _exit(1); }
@@ -776,7 +787,7 @@ static mode_t file_umask(void) { mode_t m = umask(0); umask(m); return m; }
    as it does for a device, a FIFO or a directory. Returns 0, or -1 with errno set. */
 static int write_atomic(const char *path, const unsigned char *buf, int len) {
     char *target = strdup(path), *tmp = NULL, link[PATH_MAX]; struct stat st; int exists = 1, fd = -1, er = 0;
-    if (!target) die(0, "write: out of memory for the path %s", path);
+    if (!target) die("write: out of memory for the path %s", path);
     for (int hops = 0;; hops++) {
         if (lstat(target, &st) < 0) { if (errno != ENOENT) { er = errno; goto fail; } exists = 0; break; }
         if (!S_ISLNK(st.st_mode)) break;
@@ -785,14 +796,14 @@ static int write_atomic(const char *path, const unsigned char *buf, int len) {
         if (n < 0 || n == (ssize_t)sizeof link - 1) { er = n < 0 ? errno : ENAMETOOLONG; goto fail; }
         link[n] = 0;
         char *slash = strrchr(target, '/'); size_t dl = link[0] == '/' || !slash ? 0 : (size_t)(slash - target) + 1;
-        char *next = malloc(dl + (size_t)n + 1); if (!next) die(0, "write: out of memory resolving the symlink %s", target);
+        char *next = malloc(dl + (size_t)n + 1); if (!next) die("write: out of memory resolving the symlink %s", target);
         memcpy(next, target, dl); memcpy(next + dl, link, (size_t)n + 1); free(target); target = next;
     }
     if (exists && (!S_ISREG(st.st_mode) || st.st_nlink > 1 || st.st_uid != geteuid())) goto in_place;
     /* rename needs only the directory's permission: a file the user may not write stays as it is. */
     if (exists && access(target, W_OK)) { er = errno; goto fail; }
     char *slash = strrchr(target, '/'); size_t dl = slash ? (size_t)(slash - target) + 1 : 0;
-    if (!(tmp = malloc(dl + 12))) die(0, "write: out of memory for a temp name beside %s", target);
+    if (!(tmp = malloc(dl + 12))) die("write: out of memory for a temp name beside %s", target);
     memcpy(tmp, target, dl); memcpy(tmp + dl, ".slapXXXXXX", 12);
     /* A directory the user may not write, or a temp path past PATH_MAX: in place still works, or gives the reason. */
     if ((fd = mkstemp(tmp)) < 0) { er = errno; free(tmp); tmp = NULL; if (er == EACCES || er == EPERM || er == ENAMETOOLONG) goto in_place; goto fail; }
@@ -813,7 +824,7 @@ fail:
     free(tmp); free(target); errno = er; return -1;
 }
 /* A path as C takes it, or NULL with *why set. read and write give NULL, or "path: reason" when they fail. */
-static const char *path_why(const char *name, size_t n) { static char *why; const char *r = strerror(errno ? errno : EIO); why = realloc(why, n + strlen(r) + 3); if (!why) die(0, "out of memory for a path of %zu bytes", n);
+static const char *path_why(const char *name, size_t n) { static char *why; const char *r = strerror(errno ? errno : EIO); why = realloc(why, n + strlen(r) + 3); if (!why) die("out of memory for a path of %zu bytes", n);
     memcpy(why, name, n); strcpy(why + n, ": "); strcat(why, r); return why; }
 static const char *c_path(const char *path, I n, const char **why) { static char name[PATH_MAX]; if (memchr(path, 0, (size_t)n)) { *why = "the path holds a NUL byte"; return NULL; } if (n >= PATH_MAX) { errno = ENAMETOOLONG; *why = path_why(path, (size_t)n); return NULL; }
     memcpy(name, path, (size_t)n); name[n] = 0; return name; }
@@ -822,7 +833,7 @@ static const char *c_path(const char *path, I n, const char **why) { static char
 static const char *read_file(const char *path, I len, char *to, size_t room, size_t *n) { const char *why = NULL, *name = c_path(path, len, &why); if (!name) return why; FILE *f = fopen(name, "rb"); if (!f) return path_why(name, (size_t)len);
     size_t most = LANE_BYTES / 2, got; struct stat st; off_t size = !fstat(fileno(f), &st) && S_ISREG(st.st_mode) ? st.st_size : 0; if (room > most + 1) room = most + 1;
     *n = 0; errno = 0; while (size < (off_t)room && *n < room && (got = fread(to + *n, 1, room - *n < 65536 ? room - *n : 65536, f)) > 0) *n += got;
-    if (size > (off_t)most || *n > most) errno = EFBIG; else if (size >= (off_t)room || *n == room) die(0, "read: %s holds %zu bytes or more, and its stack has room for no more", name, room);
+    if (size > (off_t)most || *n > most) errno = EFBIG; else if (size >= (off_t)room || *n == room) die("read: %s holds %zu bytes or more, and its stack has room for no more", name, room);
     if (errno == EFBIG || ferror(f)) why = path_why(name, (size_t)len);
     fclose(f); return why; }
 /* ---- render-midi ----
@@ -859,12 +870,12 @@ static const char *render_midi(I division, I (*cues)[5], I n, I (*fonts)[2], I n
 #define REFUSE(...) do { snprintf(why, sizeof why, __VA_ARGS__); no = why; goto done; } while (0)
 #define FONT (int)fonts[c][1], (char *)fonts[c][0]
     /* the cues come from midi.slap or from the program itself, so a bad one is a bug there */
-    if (division < 1 || division > 32767) die(0, "render-midi: expected a division of 1 to 32767 ticks a quarter note, got %lld", (long long)division);
-    if (nfonts > 16) die(0, "render-midi: expected a font for each channel, 16 at most, got %lld", (long long)nfonts);
-    if (n > INT_MAX || !(cs = malloc((size_t)n * sizeof *cs + 1))) die(0, "render-midi: out of memory for %lld events", (long long)n);
+    if (division < 1 || division > 32767) die("render-midi: expected a division of 1 to 32767 ticks a quarter note, got %lld", (long long)division);
+    if (nfonts > 16) die("render-midi: expected a font for each channel, 16 at most, got %lld", (long long)nfonts);
+    if (n > INT_MAX || !(cs = malloc((size_t)n * sizeof *cs + 1))) die("render-midi: out of memory for %lld events", (long long)n);
     for (I i = 0; i < n; i++) { I a = cues[i][0], b = cues[i][1], ch = cues[i][2], st = cues[i][3], tick = cues[i][4], tempo = st == 81, one = tempo || st == 192 || st == 224;
         if ((st != 128 && st != 144 && st != 176 && !one) || tick < 0 || tick >> 32 || ch < 0 || ch > (tempo ? 0 : 15) || a < tempo || a > (tempo ? 16777215 : st == 224 ? 16383 : 127) || b < 0 || b > (one ? 0 : 127))
-            die(0, "render-midi: event %lld is tick %lld status %lld channel %lld a %lld b %lld; expected a tick under 2^32 and status 128, 144 or 176 with a channel and two values under 128, 192 with a channel and a program, 224 with a channel and 0-16383, or 81 with channel 0 and a tempo of 1 to 2^24-1, and b 0 where it has no second value",
+            die("render-midi: event %lld is tick %lld status %lld channel %lld a %lld b %lld; expected a tick under 2^32 and status 128, 144 or 176 with a channel and two values under 128, 192 with a channel and a program, 224 with a channel and 0-16383, or 81 with channel 0 and a tempo of 1 to 2^24-1, and b 0 where it has no second value",
                 (long long)i, (long long)tick, (long long)st, (long long)ch, (long long)a, (long long)b);
         cs[i] = (Cue){ tick, 0, (int)i, (int)st, (int)ch, (int)a, (int)b }; }
     qsort(cs, (size_t)n, sizeof *cs, cue_order);
@@ -878,14 +889,14 @@ static const char *render_midi(I division, I (*cues)[5], I n, I (*fonts)[2], I n
             owned++; tsf_set_output(of[c], TSF_STEREO_INTERLEAVED, RATE, 0.0f); tsf_set_max_voices(of[c], VOICES); }
         /* each channel starts on preset 0. A font without one leaves the channel unset until its first program change */
         int p = preset_at(of[c], c, 0); if ((ready[c] = p >= 0)) tsf_channel_set_presetindex(of[c], c, p); }
-    I cap = (end + TAIL_SECONDS * RATE + 63) / 64 * 64, at = 0, j = 0; float peak = 0; if (!(pcm = malloc((size_t)cap * 8))) die(0, "render-midi: out of memory for %lld frames of audio", (long long)cap);
+    I cap = (end + TAIL_SECONDS * RATE + 63) / 64 * 64, at = 0, j = 0; float peak = 0; if (!(pcm = malloc((size_t)cap * 8))) die("render-midi: out of memory for %lld frames of audio", (long long)cap);
     for (;; at += 64) { if (at == cap) REFUSE("notes still sound %d s after the last event at %s: a note on lacks its note off, or the sustain pedal stays down", TAIL_SECONDS, clock_at(end));
         for (; j < n && cs[j].frame < at + 64; j++) { Cue *m = &cs[j]; int c = m->channel; tsf *f = of[c]; const char *when = clock_at(m->frame);
             if (m->status == 144 && m->b) {
                 if (!f) REFUSE("channel %d plays a note at %s, but it has no font", c, when);
                 if (!ready[c]) REFUSE("channel %d plays a note at %s before any program change, and %.*s has no preset 0%s", c, when, FONT, c == 9 ? " in bank 128" : "");
                 if (!has_key(f, tsf_channel_get_preset_index(f, c), m->a)) REFUSE("channel %d plays key %d at %s, but %.*s's preset %d in bank %d holds no sample for that key", c, m->a, when, FONT, tsf_channel_get_preset_number(f, c), tsf_channel_get_preset_bank(f, c));
-                if (!tsf_channel_note_on(f, c, m->a, m->b / 127.0f)) die(0, "render-midi: out of memory for a voice at %s", when);
+                if (!tsf_channel_note_on(f, c, m->a, m->b / 127.0f)) die("render-midi: out of memory for a voice at %s", when);
             } else if (!f || m->status == 81) continue;
             else if (cue_note(m)) tsf_channel_note_off(f, c, m->a);
             else if (m->status == 192) { int p = preset_at(f, c, m->a), bank = tsf_channel_get_preset_bank(f, c); if (!(ready[c] = p >= 0)) REFUSE("channel %d asks for preset %d in bank %d at %s, which %.*s lacks", c, m->a, c == 9 ? 128 | bank : bank, when, FONT); tsf_channel_set_presetindex(f, c, p); }
@@ -902,7 +913,7 @@ static const char *list_dir(const char *path, I len, char **to, I *n) { const ch
     char *p = *to; size_t room = room_at(p), used = 0; *n = 0;
     /* readdir returns NULL at the end and on an error, and only an error sets errno. Each name goes down with its NUL, so a second walk finds them */
     for (struct dirent *e; errno = 0, (e = readdir(d));) { if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue; size_t k = strlen(e->d_name) + 1;
-        if (used + k + 16 * (size_t)(*n + 1) + 8 > room) die(0, "ls: %s holds %lld names or more, and its stack has room for no more", name, (long long)*n); memcpy(p + used, e->d_name, k); used += k; ++*n; }
+        if (used + k + 16 * (size_t)(*n + 1) + 8 > room) die("ls: %s holds %lld names or more, and its stack has room for no more", name, (long long)*n); memcpy(p + used, e->d_name, k); used += k; ++*n; }
     int er = errno; closedir(d); if (er) { errno = er; return path_why(name, strlen(name)); }
     I *list = (I *)(((U)(p + used) + 7) & ~(U)7); for (I i = 0; i < *n; i++) { size_t k = strlen(p); list[2*i] = (I)p; list[2*i+1] = (I)k; p += k + 1; } *to = (char *)list; return NULL; }
 /* Why stdout first failed, or 0: ferror stays set, and errno moves on. */
@@ -950,7 +961,7 @@ static int connect_bounded(int fd, const struct sockaddr *sa, socklen_t sl, int 
     }
     return fcntl(fd, F_SETFL, fl);
 }
-static void port_ok(const char *who, I port) { if (port < 0 || port > 65535) die(0, "%s: port %lld is outside 0-65535", who, (long long)port); }
+static void port_ok(const char *who, I port) { if (port < 0 || port > 65535) die("%s: port %lld is outside 0-65535", who, (long long)port); }
 /* A connected socket, or -1 with msg set. tcp-connect and tls-connect share it; who names the word. */
 static int tcp_open(const char *who, const char *text, I hlen, I port, struct timespec t0, char host[256], char *msg, size_t cap) {
     port_ok(who, port);
@@ -1013,11 +1024,11 @@ static I tls_connect(const char *text, I hlen, I port, const char **ended) {
     if (!tls_ctx) {
         tls_ctx = SSL_CTX_new(TLS_client_method());
         if (!tls_ctx || !SSL_CTX_set_min_proto_version(tls_ctx, TLS1_2_VERSION) || !SSL_CTX_set_default_verify_paths(tls_ctx)) {
-            const char *rs = ERR_reason_error_string(ERR_get_error()); die(0, "tls-connect: OpenSSL cannot set up a TLS client: %s", rs ? rs : "no reason given"); }
+            const char *rs = ERR_reason_error_string(ERR_get_error()); die("tls-connect: OpenSSL cannot set up a TLS client: %s", rs ? rs : "no reason given"); }
         SSL_CTX_set_verify(tls_ctx, SSL_VERIFY_PEER, NULL);
         SSL_CTX_set_mode(tls_ctx, SSL_MODE_ENABLE_PARTIAL_WRITE|SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER);
     }
-    SSL *s = SSL_new(tls_ctx); if (!s) die(0, "tls-connect: out of memory for a TLS session");
+    SSL *s = SSL_new(tls_ctx); if (!s) die("tls-connect: out of memory for a TLS session");
     /* An IP address is checked against the certificate's IP names and sends no SNI (RFC 6066). */
     unsigned char ip[16]; int is_ip = inet_pton(AF_INET, host, ip) == 1 || inet_pton(AF_INET6, host, ip) == 1;
     const char *why = NULL; int r = 0; tls_enter(); int fl = fcntl(fd, F_GETFL, 0);
@@ -1029,7 +1040,7 @@ static I tls_connect(const char *text, I hlen, I port, const char **ended) {
     if (!why && fcntl(fd, F_SETFL, fl) < 0) why = strerror(errno);
     if (why) { snprintf(msg, sizeof msg, "tls-connect: %s:%lld: %s", host, (long long)port, why); tls_leave(); SSL_free(s); close(fd); *ended = msg; return -1; }
     tls_leave();
-    if (fd >= tls_cap) { int nc = fd + 64; tls_of = realloc(tls_of, (size_t)nc * sizeof *tls_of); if (!tls_of) die(0, "tls-connect: out of memory for %d socket slots", nc);
+    if (fd >= tls_cap) { int nc = fd + 64; tls_of = realloc(tls_of, (size_t)nc * sizeof *tls_of); if (!tls_of) die("tls-connect: out of memory for %d socket slots", nc);
         memset(tls_of + tls_cap, 0, (size_t)(nc - tls_cap) * sizeof *tls_of); tls_cap = nc; }
     tls_of[fd] = s; return fd; }
 /* Ends a socket's TLS session, with close_notify when the peer still listens, then closes it. */
@@ -1073,7 +1084,7 @@ static const char *tcp_send(int fd, const char *buf, size_t len) {
     if (s) tls_leave();
     if (fcntl(fd, F_SETFL, fl) < 0 && !why) why = strerror(errno); return why; }
 /* Up to most bytes, and at most 64 KiB a call. None means that the peer has closed. */
-static size_t tcp_recv(int fd, I most, char *to, size_t room, const char **why) { if (most < 1) die(0, "tcp-recv: expected at least 1 byte to ask for, got %lld", (long long)most); if (!room) die(0, "tcp-recv: its stack has no room left");
+static size_t tcp_recv(int fd, I most, char *to, size_t room, const char **why) { if (most < 1) die("tcp-recv: expected at least 1 byte to ask for, got %lld", (long long)most); if (!room) die("tcp-recv: its stack has no room left");
     if (room > 65536) room = 65536; if ((size_t)most < room) room = (size_t)most; SSL *s = tls_get(fd);
     if (s) {
         /* One 30 s deadline, as in tcp_send: a blocking SSL_read starts its timeout again with each byte of a record that drips in. */
@@ -1093,14 +1104,14 @@ static size_t tcp_recv(int fd, I most, char *to, size_t room, const char **why) 
 typedef struct { int k; I a, b; char text[64]; } Event; /* k: a place in event_names, -1 for the end, or WAIT until the browser has drawn */
 #define WAIT -2
 static uint8_t *canvas; static int canvas_w = -1, canvas_h, closed; static I frame_;
-static void canvas_size(int w, int h) { free(canvas); canvas = NULL; canvas_w = w > 0 ? w : 0; canvas_h = h > 0 ? h : 0; size_t n = (size_t)canvas_w * (size_t)canvas_h; if (n && !(canvas = calloc(n, 1))) die(0, "event: out of memory for a canvas of %d by %d", w, h); }
+static void canvas_size(int w, int h) { free(canvas); canvas = NULL; canvas_w = w > 0 ? w : 0; canvas_h = h > 0 ? h : 0; size_t n = (size_t)canvas_w * (size_t)canvas_h; if (n && !(canvas = calloc(n, 1))) die("event: out of memory for a canvas of %d by %d", w, h); }
 /* v: x y w h colour. Clipped before it draws, so a far or huge rectangle costs nothing. */
-static void fill_rect(const I *v) { if (canvas_w < 0) die(0, "fill-rect: there is no canvas yet. The first event makes it"); if ((U)v[4] > 3) die(0, "fill-rect: colour %lld is not 0 to 3", (long long)v[4]);
+static void fill_rect(const I *v) { if (canvas_w < 0) die("fill-rect: there is no canvas yet. The first event makes it"); if ((U)v[4] > 3) die("fill-rect: colour %lld is not 0 to 3", (long long)v[4]);
     if (v[2] <= 0 || v[3] <= 0) return; I xe, ye; if (__builtin_add_overflow(v[0], v[2], &xe)) xe = INT64_MAX; if (__builtin_add_overflow(v[1], v[3], &ye)) ye = INT64_MAX;
     I x0 = v[0] < 0 ? 0 : v[0], x1 = xe < canvas_w ? xe : canvas_w, y0 = v[1] < 0 ? 0 : v[1], y1 = ye < canvas_h ? ye : canvas_h; if (x0 < x1) for (I r = y0; r < y1; r++) memset(canvas + r * canvas_w + x0, (int)v[4], (size_t)(x1 - x0)); }
 #ifdef SLAP_SDL
 static SDL_Window *window; static SDL_Renderer *renderer; static SDL_Texture *texture;
-#define SDL(what, ok) do { if (!(ok)) die(0, "event: %s: %s", what, SDL_GetError()); } while (0)
+#define SDL(what, ok) do { if (!(ok)) die("event: %s: %s", what, SDL_GetError()); } while (0)
 static Event resized(void) { Event v = { .k = 7 }; int w, h; SDL_GetWindowSize(window, &w, &h); canvas_size(w, h); if (texture) SDL_DestroyTexture(texture); texture = NULL;
     if (canvas) SDL("SDL_CreateTexture", texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, w, h)); v.a = canvas_w; v.b = canvas_h; return v; }
 static Event open_window(void) { SDL_Rect b; SDL("SDL_Init", SDL_Init(SDL_INIT_VIDEO) >= 0); SDL("SDL_GetDisplayUsableBounds", SDL_GetDisplayUsableBounds(0, &b) >= 0);
@@ -1133,14 +1144,14 @@ static Event window_event(void) { if (!window) return open_window(); SDL_Event e
 #ifdef SLAP_SDL
 static SDL_AudioDeviceID speakers; static I speakers_rate;
 #endif
-static void play(I rate, const char *pcm, I n) { if (n && (rate < 8000 || rate > 384000)) die(0, "play: expected a rate of 8000 to 384000 Hz, got %lld", (long long)rate);
-    if (n % 4) die(0, "play: expected whole frames of 4 bytes, a 16-bit left and then right sample, got %lld bytes", (long long)n);
+static void play(I rate, const char *pcm, I n) { if (n && (rate < 8000 || rate > 384000)) die("play: expected a rate of 8000 to 384000 Hz, got %lld", (long long)rate);
+    if (n % 4) die("play: expected whole frames of 4 bytes, a 16-bit left and then right sample, got %lld bytes", (long long)n);
 #ifdef SLAP_SDL
     if (headless) return; if (!n) { if (speakers) SDL_ClearQueuedAudio(speakers); return; }
     if (speakers && speakers_rate != rate) { SDL_CloseAudioDevice(speakers); speakers = 0; }
-    if (!speakers) { SDL_AudioSpec want = { .freq = (int)rate, .format = AUDIO_S16LSB, .channels = 2, .samples = 2048 }; if (SDL_InitSubSystem(SDL_INIT_AUDIO) < 0 || !(speakers = SDL_OpenAudioDevice(NULL, 0, &want, NULL, 0))) die(0, "play: no audio output at %lld Hz: %s", (long long)rate, SDL_GetError());
+    if (!speakers) { SDL_AudioSpec want = { .freq = (int)rate, .format = AUDIO_S16LSB, .channels = 2, .samples = 2048 }; if (SDL_InitSubSystem(SDL_INIT_AUDIO) < 0 || !(speakers = SDL_OpenAudioDevice(NULL, 0, &want, NULL, 0))) die("play: no audio output at %lld Hz: %s", (long long)rate, SDL_GetError());
         speakers_rate = rate; SDL_PauseAudioDevice(speakers, 0); }
-    if (SDL_QueueAudio(speakers, pcm, (Uint32)n) < 0) die(0, "play: %lld bytes: %s", (long long)n, SDL_GetError());
+    if (SDL_QueueAudio(speakers, pcm, (Uint32)n) < 0) die("play: %lld bytes: %s", (long long)n, SDL_GetError());
 #else
     (void)pcm;
 #endif
@@ -1163,9 +1174,9 @@ static Event next_event(void) { if (closed) return (Event){ .k = -1 };
 #define TEST(x) x
 static char open_[LANES], *ends[LANES]; /* whether a pile is open there, and where its finished lists end */
 static int lane_of(I p) { char *a = (char *)p; return a < lanes || a >= lanes + LANES * (LANE_BYTES + GUARD) ? -1 : (int)((size_t)(a - lanes) / (LANE_BYTES + GUARD)); }
-static void reads(I p, I bytes) { int l = lane_of(p); if (l >= 0 && bytes && !open_[l] && (char *)p + bytes > top_[l]) die(0, "this reads memory that was given back: a bug in the prototype"); }
-static void writes(I p) { int l = lane_of(p); if (l >= 0 && (char *)p < ends[l]) die(0, "this changes a finished list: a bug in the prototype"); }
-/* A test sets SHOTS to a number of ticks and EVENTS to lines like "3 text abc": the events that come before a tick. After each
+static void reads(I p, I bytes) { int l = lane_of(p); if (l >= 0 && bytes && !open_[l] && (char *)p + bytes > top_[l]) die("this reads memory that was given back: a bug in the prototype"); }
+static void writes(I p) { int l = lane_of(p); if (l >= 0 && (char *)p < ends[l]) die("this changes a finished list: a bug in the prototype"); }
+/* A test sets SHOTS to a number of ticks and EVENTS to places like "3 text abc": the events that come before a tick. After each
    tick comes a hash of the canvas, and after the last one the window closes. Gives 0 when it is the next tick's turn */
 static void shot(void) { U h = 14695981039346656037u, x = 0; for (size_t i = 0, n = (size_t)canvas_w * (size_t)canvas_h; i < n; i += 8) { memcpy(&x, canvas + i, n - i < 8 ? n - i : 8); h = (h ^ x) * 1099511628211u; h ^= h >> 32; } printf("shot %016llx\n", (unsigned long long)h); }
 static int scripted(Event *v) { static const char *s; static int ticked; if (!getenv("SHOTS") || canvas_w < 0) return 0; if (!s) s = getenv("EVENTS"); if (ticked) shot(); ticked = 0;
@@ -1192,7 +1203,7 @@ static int text_float(const char *s, I n, char *to, double *d) { const char *p =
 /* The C library decodes, so this file holds no UTF-8 decoder. macOS's mbrtowc takes surrogates and code points past U+10FFFF,
    which are no UTF-8, so the decoded value is checked. Gives the index of the first bad byte, or -1 */
 static I utf8_bad(const char *s, I n) { static locale_t loc; const char *names[] = { "en_US.UTF-8", "C.UTF-8", "UTF-8" }; for (int i = 0; i < 3 && !loc; i++) loc = newlocale(LC_CTYPE_MASK, names[i], (locale_t)0);
-    if (!loc) die(0, "utf8-check: expected one of the locales en_US.UTF-8, C.UTF-8 or UTF-8 on this system, got none. Run `locale -a` and install one");
+    if (!loc) die("utf8-check: expected one of the locales en_US.UTF-8, C.UTF-8 or UTF-8 on this system, got none. Run `locale -a` and install one");
     locale_t old = uselocale(loc); mbstate_t st; memset(&st, 0, sizeof st); I at = 0;
     while (at < n) { wchar_t c; size_t r = mbrtowc(&c, s + at, (size_t)(n - at), &st); if (r == (size_t)-1 || r == (size_t)-2 || (c >= 0xD800 && c <= 0xDFFF) || (unsigned long)c > 0x10FFFF) break; at += r ? (I)r : 1; }
     uselocale(old); return at < n ? at : -1; }
@@ -1221,7 +1232,7 @@ static int spot(int n, int s) { if (spots[n].sym == s && is_prim(s) == P_IF) ret
     if (nspots == cspots) spots = realloc(spots, sizeof *spots * (size_t)(cspots *= 2)); spots[nspots] = (Spot){ n, s, 0, spots[n].kid, 0 }; return spots[n].kid = nspots++; }
 static int spot_in(int n, int w) { return w ? spot(spot_in(n, within[w].up), within[w].sym) : n; }
 static void charge(void) { struct timespec t; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t); U now = (U)t.tv_sec * 1000000000u + (U)t.tv_nsec; ticked = 0; int n = 0;
-    if (was.pc) { for (int i = 0; i < was.nc; i++) n = spot_in(n, insides[was.cs[i].pc - 5 - code]); n = spot_in(n, insides[was.pc - code]); spots[n].ns += now - charged; } charged = now; } /* Z_CALL is 5 long */
+    if (was.pc) { for (int i = 0; i < was.nc; i++) n = spot_in(n, insides[was.cs[i].pc - 5 - code]); n = spot_in(n, insides[was.pc - code]); spots[n].ns += now - charged; } charged = now; }
 static void path_text(int n) { if (spots[n].up) { path_text(spots[n].up); fputc(';', stderr); } fputs(n ? syms[spots[n].sym] : "(program)", stderr); }
 static void report(void) { charge(); fflush(stdout); for (int n = 0; n < nspots; n++) if (spots[n].ns) { path_text(n); fprintf(stderr, " %llu\n", (unsigned long long)spots[n].ns); } }
 static void start_profile(void) { spots = calloc((size_t)(cspots = 1024), sizeof *spots); struct sigaction sa = {0}; sa.sa_handler = tick; sa.sa_flags = SA_RESTART; sigaction(SIGPROF, &sa, NULL);
@@ -1251,15 +1262,15 @@ static int vm(void) {
         pc += 4; NEXT; }
     Z_STR: F(1) = (I)strs[pc[2]].w; fp[pc[1]+1] = strs[pc[2]].n; pc += 3; NEXT;
     BINOP(PLUS, (U)a + (U)b) BINOP(SUB, (U)a - (U)b) BINOP(MUL, (U)a * (U)b) BINOP(BAND, a & b) BINOP(BOR, a | b) BINOP(BXOR, a ^ b)
-    BINOP(SHL, b < 0 || b > 63 ? (at_pc = pc, die(0, "shl: a shift by %lld", (long long)b), 0) : (U)a << b) BINOP(SHR, b < 0 || b > 63 ? (at_pc = pc, die(0, "shr: a shift by %lld", (long long)b), 0) : (U)a >> b) BINOP(LT, a < b) BINOP(EQ, a == b)
-    BINOP(DIV, !b || (b == -1 && a == INT64_MIN) ? (at_pc = pc, die(0, "div: %lld by %lld", (long long)a, (long long)b), 0) : a / b - (a % b < 0 ? b > 0 ? 1 : -1 : 0)) BINOP(MOD, !b || (b == -1 && a == INT64_MIN) ? (at_pc = pc, die(0, "mod: %lld by %lld", (long long)a, (long long)b), 0) : a % b + (a % b < 0 ? b > 0 ? b : -b : 0))
+    BINOP(SHL, b < 0 || b > 63 ? (at_pc = pc, die("shl: a shift by %lld", (long long)b), 0) : (U)a << b) BINOP(SHR, b < 0 || b > 63 ? (at_pc = pc, die("shr: a shift by %lld", (long long)b), 0) : (U)a >> b) BINOP(LT, a < b) BINOP(EQ, a == b)
+    BINOP(DIV, !b || (b == -1 && a == INT64_MIN) ? (at_pc = pc, die("div: %lld by %lld", (long long)a, (long long)b), 0) : a / b - (a % b < 0 ? b > 0 ? 1 : -1 : 0)) BINOP(MOD, !b || (b == -1 && a == INT64_MIN) ? (at_pc = pc, die("mod: %lld by %lld", (long long)a, (long long)b), 0) : a % b + (a % b < 0 ? b > 0 ? b : -b : 0))
     FBIN(FPLUS, B(a + b)) FBIN(FSUB, B(a - b)) FBIN(FMUL, B(a * b)) FBIN(FDIV, B(a / b)) FBIN(FATAN2, B(atan2(a, b))) FBIN(FLT, a < b)
     Z_ITOF: F(1) = B((double)F(2)); pc += 3; NEXT;
-    Z_FTOI: { double d = D(F(2)); if (!(d >= -9223372036854775808.0 && d < 9223372036854775808.0)) at_pc = pc, die(0, "ftoi: %g does not fit an int", d); F(1) = (I)d; pc += 3; NEXT; }
+    Z_FTOI: { double d = D(F(2)); if (!(d >= -9223372036854775808.0 && d < 9223372036854775808.0)) at_pc = pc, die("ftoi: %g does not fit an int", d); F(1) = (I)d; pc += 3; NEXT; }
     Z_FSQRT: F(1) = B(__builtin_sqrt(D(F(2)))); pc += 3; NEXT;
     Z_FEXP: F(1) = B(exp(D(F(2)))); pc += 3; NEXT;
     Z_FLOG: F(1) = B(log(D(F(2)))); pc += 3; NEXT;
-    Z_ITOB: { I v = F(2); if ((U)v > 255) at_pc = pc, die(0, "itob: %lld is not a byte: 0 to 255", (long long)v); F(1) = v; pc += 3; NEXT; }
+    Z_ITOB: { I v = F(2); if ((U)v > 255) at_pc = pc, die("itob: %lld is not a byte: 0 to 255", (long long)v); F(1) = v; pc += 3; NEXT; }
     Z_EQB: { I *a = &F(2), *b = &F(3); F(1) = a[1] == b[1] && !memcmp((void*)a[0], (void*)b[0], (size_t)a[1]); pc += 5; NEXT; }
     Z_EQS: { I *a = &F(2), *b = &F(3); F(1) = a[1] == b[1] && !memcmp((void*)a[0], (void*)b[0], sizeof(I) * (size_t)a[1]); pc += 5; NEXT; }
     Z_EQT: at_pc = pc; F(1) = eqv(pc[4], &F(2), &F(3)); pc += 5; NEXT;
@@ -1275,9 +1286,9 @@ static int vm(void) {
     Z_EACHI: { I a = F(2), b = fp[pc[2]+1]; F(1) = a; fp[pc[1]+1] = b; pc += 3; NEXT; }
     Z_EACHN: { I *s = &F(1); if (!s[1]) { pc = code + pc[4]; NEXT; } TEST(at_pc = pc; reads(s[0], 8 * pc[3]);) s[1]--; I *q = (I *)s[0], *d = &F(2); int n = pc[3]; for (int i = 0; i < n; i++) d[i] = q[i]; s[0] = (I)(q + n); pc += 5; NEXT; }
     Z_EACHB: { I *s = &F(1); if (!s[1]) { pc = code + pc[4]; NEXT; } TEST(at_pc = pc; reads(s[0], 1);) s[1]--; F(2) = *(unsigned char *)s[0]++; pc += 5; NEXT; }
-    Z_PILE: TEST(at_pc = pc; if (open_[&L[pc[1]] - top_]++) die(0, "two piles are open on one stack: a bug in the prototype");) F(2) = (I)words_at(pc[1], L); fp[pc[2]+1] = 0; pc += 3; NEXT;
+    Z_PILE: TEST(at_pc = pc; if (open_[&L[pc[1]] - top_]++) die("two piles are open on one stack: a bug in the prototype");) F(2) = (I)words_at(pc[1], L); fp[pc[2]+1] = 0; pc += 3; NEXT;
     Z_TOP: { char *t = (char *)F(2) + fp[pc[2]+1] * (pc[3] < 0 ? 1 : 8 * pc[3]); L[pc[1]] = t; TEST(int l = (int)(&L[pc[1]] - top_); open_[l] = 0; ends[l] = t;) if (t > high_[&L[pc[1]] - top_]) high_[&L[pc[1]] - top_] = t; pc += 4; NEXT; }
-    Z_FPUSH: { I *h = &F(1), *v = &F(2); int n = pc[3]; if (h[0] == pc[4]) at_pc = pc, die(0, "push: all %d slots are full", pc[4]); I *d = h + 1 + h[0]++ * n; for (int k = 0; k < n; k++) d[k] = v[k]; pc += 5; NEXT; }
+    Z_FPUSH: { I *h = &F(1), *v = &F(2); int n = pc[3]; if (h[0] == pc[4]) at_pc = pc, die("push: all %d slots are full", pc[4]); I *d = h + 1 + h[0]++ * n; for (int k = 0; k < n; k++) d[k] = v[k]; pc += 5; NEXT; }
     Z_FPOP: { I *h = &F(1), *d = &F(2); int n = pc[3]; if (!h[0]) d[0] = nos; else { I *q = h + 1 + --h[0] * n; d[0] = oks; for (int k = 0; k < n; k++) d[1+k] = q[k]; } pc += 4; NEXT; }
     Z_FGET: { I *h = &F(1), *d = &F(2), i = *d; int n = pc[3]; if ((U)i >= (U)h[0]) d[0] = nos; else { d[0] = oks; for (int k = 0; k < n; k++) d[1+k] = h[1+i*n+k]; } pc += 4; NEXT; }
     Z_FSET: { I *h = &F(1), *v = &F(2); int n = pc[3]; I i = v[n]; if ((U)i >= (U)h[0]) v[0] = nos; else { for (int k = 0; k < n; k++) h[1+i*n+k] = v[k]; v[0] = oks; } pc += 4; NEXT; }
@@ -1290,12 +1301,12 @@ static int vm(void) {
     Z_GET: { I *h = &F(1), i = F(2); int n = pc[3]; if ((U)i >= (U)h[1]) h[2] = nos; else { I *q = (I *)h[0] + i * n; TEST(at_pc = pc; reads((I)q, 8 * n);) h[2] = oks; for (int k = 0; k < n; k++) h[3+k] = q[k]; } pc += 4; NEXT; }
     Z_GETB: { I *h = &F(1), i = F(2); if ((U)i >= (U)h[1]) h[2] = nos; else { TEST(at_pc = pc; reads(h[0] + i, 1);) h[2] = oks; h[3] = ((unsigned char *)h[0])[i]; } pc += 4; NEXT; }
     Z_SET: { I *h = &F(1); int n = pc[2]; I i = h[2 + (n < 0 ? 1 : n)]; TEST(at_pc = pc; writes(h[0]);) if ((U)i >= (U)h[1]) h[2] = nos; else if (n < 0) { ((unsigned char *)h[0])[i] = (unsigned char)h[2]; h[2] = oks; } else { I *q = (I *)h[0] + i * n; for (int k = 0; k < n; k++) q[k] = h[2+k]; h[2] = oks; } pc += 3; NEXT; }
-    Z_SLICE: { I *h = &F(1), a = h[2], b = h[3]; if (a < 0 || b < a || b > h[1]) die(pc[3], "slice: %lld to %lld of a list of %lld", (long long)a, (long long)b, (long long)h[1]); h[0] += a * (pc[2] < 0 ? 1 : pc[2] * 8); h[1] = b - a; pc += 4; NEXT; }
+    Z_SLICE: { I *h = &F(1), a = h[2], b = h[3]; if (a < 0 || b < a || b > h[1]) at_pc = pc, die("slice: %lld to %lld of a list of %lld", (long long)a, (long long)b, (long long)h[1]); h[0] += a * (pc[2] < 0 ? 1 : pc[2] * 8); h[1] = b - a; pc += 3; NEXT; }
     Z_REF: { I *h = &F(1), i = h[2]; if ((U)i >= (U)h[1]) h[2] = nos; else { h[2] = oks; h[3] = h[0] + i * (pc[2] < 0 ? 1 : 8 * pc[2]); } pc += 3; NEXT; }
     Z_LOAD: { I *d = &F(1), *q = (I *)*d + pc[2]; TEST(at_pc = pc; reads((I)q, 8 * pc[3]);) for (int i = 0, n = pc[3]; i < n; i++) d[i] = q[i]; pc += 4; NEXT; }
     Z_LOADB: TEST(at_pc = pc; reads(F(1), 1);) F(1) = *(unsigned char *)F(1); pc += 4; NEXT;
     Z_STORE: { I *h = &F(1); int n = pc[2]; TEST(at_pc = pc; writes(h[n < 0 ? 1 : n]); reads(h[n < 0 ? 1 : n], n < 0 ? 1 : 8 * n);) if (n < 0) *(unsigned char *)h[1] = (unsigned char)h[0]; else for (int i = 0; i < n; i++) ((I *)h[n])[i] = h[i]; pc += 3; NEXT; }
-    Z_PRINT: at_pc = pc; prt(pc[2], &F(1), 0); putchar('\n'); if (ferror(stdout)) die(0, "print: cannot write to stdout: %s", strerror(out_failed())); pc += 3; NEXT;
+    Z_PRINT: at_pc = pc; prt(pc[2], &F(1), 0); putchar('\n'); if (ferror(stdout)) die("print: cannot write to stdout: %s", strerror(out_failed())); pc += 3; NEXT;
     Z_WRITE: { I *s = &F(2); at_pc = pc; const char *why = write_file((char *)s[0], s[1], (unsigned char *)s[2], (size_t)s[3]); if (!why) s[0] = oks; else { size_t n = strlen(why); s[1] = (I)bytes_to(pc[1], L, why, n); s[0] = nos; s[2] = (I)n; } pc += 3; NEXT; }
     Z_READ: { I *d = &F(2); at_pc = pc; char *to = L[pc[1]]; size_t n; const char *why = read_file((char *)d[0], d[1], to, room_at(to), &n);
         if (0) { Z_RENDER: d = &F(2); at_pc = pc; to = L[pc[1]]; TEST(reads(d[1], 40 * d[2]); reads(d[3], 16 * d[4]);) why = render_midi(d[0], (I (*)[5])d[1], d[2], (I (*)[2])d[3], d[4], to, room_at(to), &n); }
@@ -1305,13 +1316,13 @@ static int vm(void) {
     Z_FLTSTR: { I *d = &F(2); at_pc = pc; const char *s = float_text(D(*d)); d[1] = (I)strlen(s); d[0] = (I)bytes_to(pc[1], L, s, strlen(s)); pc += 3; NEXT; }
     Z_STRFLT: { I *d = &F(2); at_pc = pc; double v; TEST(reads(d[0], d[1]);) if (text_float((char *)d[0], d[1], L[pc[1]], &v)) { d[0] = oks; d[1] = B(v); } else d[0] = nos; pc += 3; NEXT; }
     Z_UTF8: { I *d = &F(2); at_pc = pc; TEST(reads(d[0], d[1]);) I at = utf8_bad((char *)d[0], d[1]); d[0] = at < 0 ? oks : nos; d[1] = at; pc += 3; NEXT; }
-    Z_ARGS: { I h[512]; int n = gargc; at_pc = pc; if (n > 256) die(0, "args: %d arguments; the limit is 256", n); for (int i = 0; i < n; i++) { h[2*i+1] = (I)strlen(gargv[i]); h[2*i] = (I)bytes_to(pc[1], L, gargv[i], strlen(gargv[i])); } I *p = words_at(pc[1], L); memcpy(p, h, sizeof(I) * 2 * (size_t)n); L[pc[1]] = (char *)(p + 2*n); F(2) = (I)p; fp[pc[2]+1] = n; pc += 3; NEXT; }
+    Z_ARGS: { I h[512]; int n = gargc; at_pc = pc; if (n > 256) die("args: %d arguments; the limit is 256", n); for (int i = 0; i < n; i++) { h[2*i+1] = (I)strlen(gargv[i]); h[2*i] = (I)bytes_to(pc[1], L, gargv[i], strlen(gargv[i])); } I *p = words_at(pc[1], L); memcpy(p, h, sizeof(I) * 2 * (size_t)n); L[pc[1]] = (char *)(p + 2*n); F(2) = (I)p; fp[pc[2]+1] = n; pc += 3; NEXT; }
     Z_MILLIS: { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); F(1) = (I)t.tv_sec * 1000 + t.tv_nsec / 1000000; pc += 2; NEXT; }
-    Z_DATETIME: { at_pc = pc; struct tm d; I *v = &F(1); if (!pc[3]) { time_t t = time(NULL); if (t == (time_t)-1 || !localtime_r(&t, &d)) die(0, "datetime: the system clock cannot be read"); } else {
+    Z_DATETIME: { at_pc = pc; struct tm d; I *v = &F(1); if (!pc[3]) { time_t t = time(NULL); if (t == (time_t)-1 || !localtime_r(&t, &d)) die("datetime: the system clock cannot be read"); } else {
             /* a day at midnight UTC. timegm carries a month or a day past its end over into the next, so a calendar needs no arithmetic of
                its own. macOS counts no year before 1900, so no platform does */
             I y = v[0], m = v[1], day = v[2], most = 10000000; struct tm in = {0}; time_t t = -1; if (y >= -most && y <= most && m >= -most && m <= most && day >= -most && day <= most) { in.tm_year = (int)(y - 1900); in.tm_mon = (int)m; in.tm_mday = (int)day; t = timegm(&in); }
-            if (t == (time_t)-1 || !gmtime_r(&t, &d) || d.tm_year < 0 || d.tm_year > 8099) die(0, "calendar: expected a day in the years 1900 to 9999, got year %lld, month %lld (0 is January), day %lld", (long long)y, (long long)m, (long long)day); }
+            if (t == (time_t)-1 || !gmtime_r(&t, &d) || d.tm_year < 0 || d.tm_year > 8099) die("calendar: expected a day in the years 1900 to 9999, got year %lld, month %lld (0 is January), day %lld", (long long)y, (long long)m, (long long)day); }
         I w[9] = { (I)d.tm_year + 1900, d.tm_mon, d.tm_mday, d.tm_hour, d.tm_min, d.tm_sec, d.tm_wday, d.tm_yday, d.tm_isdst > 0 };
         Field f[256]; int n = fields(pc[2], f); for (int i = 0; i < n; i++) for (int k = 0; k < 9; k++) if (!strcmp(syms[f[i].s], date_names[k])) v[f[i].o] = w[k]; pc += 4; NEXT; }
     Z_EVENT: { at_pc = pc; I *d = &F(2); Event v; TEST(if (!scripted(&v))) v = next_event(); if (v.k == WAIT) { held = (Vm){ pc, fp, L, cs, nc }; return 1; } if (v.k < 0) d[0] = nos; else { d[0] = oks; d[1] = sym(event_names[v.k]);
@@ -1320,7 +1331,7 @@ static int vm(void) {
     Z_TCP: NEXT;
 #else
     /* a word that takes a socket leaves it there, and its answer above it */
-    Z_TCP: { at_pc = pc; I *d = &F(2); int p = pc[3]; const char *why = NULL; char *to = L[pc[1]]; size_t n = 0; if (p == P_CLOSE) { if (sock_close((int)*d)) die(0, "tcp-close: socket %lld: %s", (long long)*d, strerror(errno)); pc += 4; NEXT; }
+    Z_TCP: { at_pc = pc; I *d = &F(2); int p = pc[3]; const char *why = NULL; char *to = L[pc[1]]; size_t n = 0; if (p == P_CLOSE) { if (sock_close((int)*d)) die("tcp-close: socket %lld: %s", (long long)*d, strerror(errno)); pc += 4; NEXT; }
         I v = p == P_CONNECT ? tcp_connect((char *)d[0], d[1], d[2], &why) : p == P_TLS ? tls_connect((char *)d[0], d[1], d[2], &why) : p == P_LISTEN ? tcp_listen(d[0], &why) : p == P_ACCEPT ? tcp_accept((int)*d++, &why) : 0;
         if (p == P_RECV) { n = tcp_recv((int)d[0], d[1], to, room_at(to), &why); d++; } else if (p == P_SEND) { why = tcp_send((int)d[0], (char *)d[1], (size_t)d[2]); d++; }
         if (why) bytes_to(pc[1], L, why, n = strlen(why)); d[0] = why ? nos : oks; if (why || p == P_RECV) { d[1] = (I)to; d[2] = (I)n; L[pc[1]] = to + n; } else d[1] = v; pc += 4; NEXT; }
@@ -1328,13 +1339,14 @@ static int vm(void) {
     Z_FILL: at_pc = pc; fill_rect(&F(1)); pc += 2; NEXT;
     Z_PLAY: { I *d = &F(1); at_pc = pc; TEST(reads(d[1], d[2]); played(d[0], (char *)d[1], d[2]);) play(d[0], (char *)d[1], d[2]); pc += 2; NEXT; }
     Z_QUEUED: F(1) = queued(); pc += 2; NEXT;
-    Z_FAIL: { fflush(stdout); fprintf(stderr, "-- line %d: ", pc[2]); fwrite((void *)F(1), 1, (size_t)fp[pc[1]+1], stderr); fputc('\n', stderr); exit(1); }
+    /* in a word of the prelude, it fails at the nearest call outside. Z_CALL is 5 long */
+    Z_FAIL: { int at = places[pc - code]; for (int k = nc; !at && k; ) at = places[cs[--k].pc - 5 - code]; head(at); fwrite((void *)F(1), 1, (size_t)fp[pc[1]+1], stderr); fputc('\n', stderr); point(at); exit(1); }
     Z_MARK: { I *s = &F(1); for (unsigned m = (unsigned)pc[2]; m; m &= m-1) *s++ = (I)L[__builtin_ctz(m)]; pc += 3; NEXT; }
     Z_REWIND: { I *s = &F(1); for (unsigned m = (unsigned)pc[2]; m; m &= m-1) { char **t = &L[__builtin_ctz(m)], *to = (char *)*s++; if (*t > high_[t - top_]) high_[t - top_] = *t;
-        TEST(at_pc = pc; if (*t < to) die(0, "a release went up: a bug in the prototype"); memset(to, 0xbd, (size_t)(*t - to)); if (ends[t - top_] > to) ends[t - top_] = to;)
+        TEST(at_pc = pc; if (*t < to) die("a release went up: a bug in the prototype"); memset(to, 0xbd, (size_t)(*t - to)); if (ends[t - top_] > to) ends[t - top_] = to;)
         *t = to; } pc += 3; NEXT; }
-    Z_CALL: { Fn *f = fns[pc[1]]; I *nf = fp + fns[pc[4]]->frame, *ar = &F(2); if (nc == 1000000) at_pc = pc, die(0, "'%s: %d calls are open, which is the most. A word calls itself too deep", syms[f->b->sym], nc);
-        if (nf + f->frame + 600 > stack + STACK_WORDS) at_pc = pc, die(0, "'%s needs %d words of the stack, and %lld of %lld are left with %d calls open", syms[f->b->sym], f->frame + 600, (long long)(stack + STACK_WORDS - nf), (long long)STACK_WORDS, nc); for (int i = 0; i < f->win; i++) nf[i] = ar[i]; cs[nc].f = f; cs[nc].to = ar; cs[nc].pc = pc + 5; cs[nc].fp = fp; cs[nc++].L = L; L += pc[3]; fp = nf; pc = code + f->start; NEXT; }
+    Z_CALL: { Fn *f = fns[pc[1]]; I *nf = fp + fns[pc[4]]->frame, *ar = &F(2); if (nc == 1000000) at_pc = pc, die("'%s: %d calls are open, which is the most. A word calls itself too deep", syms[f->b->sym], nc);
+        if (nf + f->frame + 600 > stack + STACK_WORDS) at_pc = pc, die("'%s needs %d words of the stack, and %lld of %lld are left with %d calls open", syms[f->b->sym], f->frame + 600, (long long)(stack + STACK_WORDS - nf), (long long)STACK_WORDS, nc); for (int i = 0; i < f->win; i++) nf[i] = ar[i]; cs[nc].f = f; cs[nc].to = ar; cs[nc].pc = pc + 5; cs[nc].fp = fp; cs[nc++].L = L; L += pc[3]; fp = nf; pc = code + f->start; NEXT; }
     Z_RET: nc--; for (int i = 0, n = cs[nc].f->wout; i < n; i++) cs[nc].to[i] = fp[i]; pc = cs[nc].pc; fp = cs[nc].fp; L = cs[nc].L; NEXT;
     Z_HALT: return 0;
     Z_STEP: if (ticked) charge(); was.pc = pc; was.nc = nc; was.cs = cs; goto *real[*pc];
@@ -1400,9 +1412,12 @@ static const char *PRELUDE =
     "('n let n 1 lt (\"random: expected at least 1, got \" n int-str cat fail) () if -7046029254386353131 plus dup dup 30 shr 17179869183 band bxor -4658895280553007687 mul dup 27 shr 137438953471 band bxor\n"
     " -7723592293110705685 mul dup 31 shr 8589934591 band bxor 1 shr 9223372036854775807 band n mod) 'random let\n"
     "(0 swap (plus) each) 'sum let  (\"/dev/stdout\" swap write must drop) 'out let  (out \"\\n\" out) 'say let\n";
-static char *slurp(FILE *f) { size_t n = 0, c = 65536; char *b = malloc(c); size_t r; while ((r = fread(b + n, 1, c - n - 1, f)) > 0) { n += r; if (c - n < 2) b = realloc(b, c *= 2); } b[n] = 0; if (memchr(b, 0, n)) err("the program holds a NUL byte"); return b; }
-static void loops(IR *r, void *p) { (void)p; if ((r->k != IR_WHILE && r->k != IR_EACH) || !r->line || !(touched(&r->x) | touched(&r->y))) return; int t = holds_top(r->k == IR_WHILE ? r->t : r->a, r->nres); const char *w = r->k == IR_WHILE ? "while" : "each";
-    if (t >= 0) printf("line %d: %s keeps what each turn makes, because its state holds %s\n", r->line, w, str_of(t)); else if (!spare(&r->x, &r->y)) printf("line %d: %s keeps what each turn makes, because it stores a list or a ref into a pile from outside\n", r->line, w); }
+static void add_text(const char *s, size_t n) { text = realloc(text, ntext + n + 1); memcpy(text + ntext, s, n); text[ntext += n] = 0; }
+/* NOTE: 16 MiB at most. Alternative: read to the end. A program that never ends would fill the disk with swap. */
+static void slurp(FILE *f) { char b[65536]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) { add_text(b, n); if (ntext > 16 << 20) err("the program is longer than 16 MiB. Data comes from read, not from the program's text"); }
+    if (ferror(f)) err("can't read the program: %s", strerror(errno)); }
+static void loops(IR *r, void *p) { (void)p; if ((r->k != IR_WHILE && r->k != IR_EACH) || !r->at || !(touched(&r->x) | touched(&r->y))) return; int t = holds_top(r->k == IR_WHILE ? r->t : r->a, r->nres); const char *w = r->k == IR_WHILE ? "while" : "each";
+    if (t >= 0) printf("line %d: %s keeps what each turn makes, because its state holds %s\n", line_of(r->at), w, str_of(t)); else if (!spare(&r->x, &r->y)) printf("line %d: %s keeps what each turn makes, because it stores a list or a ref into a pile from outside\n", line_of(r->at), w); }
 #ifdef __EMSCRIPTEN__
 #define PROGRAM fopen("program.slap", "rb") /* the Makefile embeds it */
 static void turn(void) { if (!vm()) { emscripten_cancel_main_loop(); exit(0); } }
@@ -1411,12 +1426,13 @@ static void turn(void) { if (!vm()) { emscripten_cancel_main_loop(); exit(0); } 
 #endif
 static void stdout_check(void) { fflush(stdout); if (out_failed()) { fprintf(stderr, "cannot write to stdout: %s\n", strerror(out_failed())); _exit(1); } }
 /* ---- from the text to the code ----
-   A file is planned and written at once, and a shell's line after the lines before it: each of the two passes goes on from where it was. */
+   A file is planned and written at once, and a shell's line after the places before it: each of the two passes goes on from where it was. */
 static struct { Bind *env; int cur; U used; } seen[2]; static Fn top_fn; static int planned = 1; /* the words with an effect before this one are written */
-static void plan_text(const char *text) { src = text; Nodes l = parse(0); for (elab = 0; elab < 2; elab++) { cur = seen[elab].cur; used = seen[elab].used; walked = low = dead = 0; out = &fns[0]->ir;
+static void plan_text(const char *from) { src = from; Nodes l = parse(0); for (elab = 0; elab < 2; elab++) { cur = seen[elab].cur; used = seen[elab].used; walked = low = dead = 0; out = &fns[0]->ir;
         for (int i = 0; i < l.n; i++) walk1(&l.v[i], &seen[elab].env); if (!shell_) bodies(seen[elab].env, NULL); seen[elab].cur = cur; seen[elab].used = used; } elab = 1; fns[0]->s1 = cur; }
+static void plan_user(size_t from) { const char *nul = memchr(text + from, 0, ntext - from); if (nul) { user_at = (int)(nul - text) + 1; err("the program holds a NUL byte"); } plan_text(text + from); }
 static void write_text(void) {
-    for (int i = 0; i < nfns; i = i ? i + 1 : planned) { Fn *f = fns[i]; if (i) { instn = i; planning = f->b; settled = nty; used = 0; dead = low = 0; cur = snil; for (int k = 0; k < f->nin; k++) push(f->in[k]); f->s0 = cur; out = &f->ir; user_line = f->b->line; walk(f->b->body, f->b->env); int s = snil; for (int k = 0; k < f->nout; k++) s = mk(S_EXT, s, f->out[k]); want(cur, s, syms[f->b->sym]); f->s1 = s; f->frees = holds_top(s, f->nout) < 0; settled = instn = 0; } each_ir(&f->ir, resolve, NULL); }
+    for (int i = 0; i < nfns; i = i ? i + 1 : planned) { Fn *f = fns[i]; if (i) { instn = i; planning = f->b; settled = nty; used = 0; dead = low = 0; cur = snil; for (int k = 0; k < f->nin; k++) push(f->in[k]); f->s0 = cur; out = &f->ir; user_at = f->b->at; walk(f->b->body, f->b->env); int s = snil; for (int k = 0; k < f->nout; k++) s = mk(S_EXT, s, f->out[k]); want(cur, s, syms[f->b->sym]); f->s1 = s; f->frees = holds_top(s, f->nout) < 0; settled = instn = 0; } each_ir(&f->ir, resolve, NULL); }
     do { carried = 0; for (carry_in = 0; carry_in < nfns; carry_in++) each_ir(&fns[carry_in]->ir, carry, NULL); } while (carried);
     for (int ch = 1; ch; ) { ch = 0; for (int i = 0; i < nfns; i++) { int m = fns[i]->stacks; each_ir(&fns[i]->ir, need, &m); if (m != fns[i]->stacks) { fns[i]->stacks = m; ch = 1; if (m > LANES) { for (int k = 0; k < nfns; k++) each_ir(&fns[k]->ir, bad_call, NULL); err("more than %d piles are open at once", LANES); } } } }
     if (show_) { for (int i = 0; i < nfns; i++) each_ir(&fns[i]->ir, loops, NULL); printf("stacks: %d\n", fns[0]->stacks); }
@@ -1450,13 +1466,14 @@ static int shell(void) {
     if (kid) { signal(SIGINT, SIG_IGN); signal(SIGCHLD, SIG_IGN); close(all[1]); while (read(all[0], &last, 1) > 0) {} return last; }
     close(all[0]); catch_faults(); last = 0; struct sigaction sa = {0}; sa.sa_handler = stopped; sigaction(SIGINT, &sa, NULL); shell_ = 1; write_text(); start(); vm();
     char *line = NULL; size_t cap = 0;
-    for (int n = 1;; n++) { fputs("> ", stdout); fflush(stdout); ssize_t len = getline(&line, &cap, stdin);
-        if (len < 0 && errno == EINTR && !feof(stdin)) { clearerr(stdin); putchar('\n'); n--; continue; } if (len < 0) break;
+    for (;;) { fputs("> ", stdout); fflush(stdout); ssize_t len = getline(&line, &cap, stdin);
+        if (len < 0 && errno == EINTR && !feof(stdin)) { clearerr(stdin); putchar('\n'); continue; } if (len < 0) break;
+        size_t from = ntext; add_text(line, (size_t)len);
         if (pipe(held_)) err("the shell can't keep what it has: %s", strerror(errno)); in_line = 1; pid_t before = fork(); if (before < 0) err("the shell can't keep what it has: %s", strerror(errno));
         if (!before) { signal(SIGINT, SIG_IGN); close(held_[1]); ssize_t got; while ((got = read(held_[0], &last, 1)) < 0 && errno == EINTR) {} if (got) _exit(0);
             close(held_[0]); catch_faults(); in_line = 0; sigaction(SIGINT, &sa, NULL); last = 1; show_stack(); continue; }
-        close(held_[0]); user_line = line_ = n; if (len && line[len-1] == '\n') line[--len] = 0; if (memchr(line, 0, (size_t)len)) err("the line holds a NUL byte"); Bind *b0 = seen[0].env, *b1 = seen[1].env; fns[0]->ir = (IRs){0}; fns[0]->s0 = seen[1].cur;
-        plan_text(strdup(line)); if (!dead) for (int k = 0; k < 2; k++) { settle(seen[k].cur); for (Bind *b = seen[k].env; b != (k ? b1 : b0); b = b->next) if (b->var) settle(b->var->t); }
+        close(held_[0]); user_at = 0; Bind *b0 = seen[0].env, *b1 = seen[1].env; fns[0]->ir = (IRs){0}; fns[0]->s0 = seen[1].cur;
+        plan_user(from); if (!dead) for (int k = 0; k < 2; k++) { settle(seen[k].cur); for (Bind *b = seen[k].env; b != (k ? b1 : b0); b = b->next) if (b->var) settle(b->var->t); }
         write_text(); start(); vm(); at_pc = NULL; show_stack();
         if (write(held_[1], "", 1) != 1) err("the shell can't go on: %s", strerror(errno)); close(held_[1]); waitpid(before, NULL, 0); in_line = 0; last = 0; }
     putchar('\n'); fflush(stdout); if (write(all[1], &last, 1) != 1) err("the shell can't end: %s", strerror(errno)); return last; }
@@ -1482,7 +1499,7 @@ int main(int argc, char **argv) {
 #ifndef __EMSCRIPTEN__
     if (by_line) { make_stacks(); return shell(); }
 #endif
-    line_ = 1; plan_text(slurp(PROGRAM)); own_piles(cur, 0, 0, "the program"); write_text();
+    add_text("", 0); slurp(PROGRAM); plan_user(0); own_piles(cur, 0, 0, "the program"); write_text();
     if (check) { fprintf(stderr, "type check passed\n"); return 0; }
     make_stacks(); if (profile) start_profile();
     start();

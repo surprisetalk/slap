@@ -958,6 +958,14 @@ With a TTY on stdin and no `--check`, `./slap` is a shell (`shell`): each line i
 - `--check` checks the types and runs nothing. It takes a window's words on any build.
 - `--show` prints the loops that keep what each turn makes, and the bytes each stack held.
 - `--profile` prints one `word;word;word nanoseconds` line for each call path at exit, for [FlameGraph](https://github.com/brendangregg/FlameGraph). It counts processor time, not waiting. A primitive is a place on the path, and so is a name that copies more than two words. Recursion folds into one place.
+- An error names the line, says what was expected and what arrived, quotes the line and marks the word that failed. A word of the prelude fails at its call in your program:
+
+  ```
+  -- line 1: there is no element 5 in a list of 2
+
+      [1 2] list 5 nth print
+                   ^^^
+  ```
 - With a terminal on stdin it is a shell: it prints the stack after each line, and a line that fails leaves everything as it was. `^C` stops the line that runs. What a line leaves has the type it has at the end of that line, so `none` on its own line is a tag with no other alternative.
 - `make pile-wasm FILE="prototype/snake.slap"` writes a program as a web page. There a stack takes 64 MB instead of 512, and the socket words are refused.
 
