@@ -43,8 +43,10 @@ UXN_ROMS = mandelbrot-378-288-0-still screen-256-176-0-moves screen_auto-160-32-
 # Outside `test`: the first run downloads ROMs and pictures from GitHub.
 test-uxn-refs: $(UXN_ROMS:%=uxn-ref-%)
 	@echo "uxn-refs: $(words $(UXN_ROMS)) ROMs match raven"
-uxn-ref-%: slap
+UXN_FILES = examples/lib/http.slap examples/lib/png.slap examples/lib/uxn.slap tests/uxn-refs.slap
+# A program that is empty prints nothing and exits 0, so a ROM passes only with a line of output.
+uxn-ref-%: slap $(UXN_FILES)
 	@mkdir -p tests/.uxn-refs; set -- $(subst -, ,$*); \
-	sed "s/^320 'SCR-W let  240 'SCR-H let/$$2 'SCR-W let  $$3 'SCR-H let/" examples/lib/uxn.slap | \
-	cat examples/lib/http.slap examples/lib/png.slap - tests/uxn-refs.slap | ./slap $$1 $$4 $$5
+	out=$$(sed "s/^320 'SCR-W let  240 'SCR-H let/$$2 'SCR-W let  $$3 'SCR-H let/" examples/lib/uxn.slap | \
+	cat examples/lib/http.slap examples/lib/png.slap - tests/uxn-refs.slap | ./slap $$1 $$4 $$5); code=$$?; echo "$$out"; [ $$code = 0 ] && [ -n "$$out" ]
 .PHONY: slap-wasm clean test test-slow status test-uxn-refs

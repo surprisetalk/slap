@@ -11,7 +11,7 @@
 -- blocks that zlib reads and never writes: with no distance code, and with one of 1 bit
 [120 1 5 192 55 9 0 0 0 0 160 108 246 47 37 8 1 137 0 196] bytes 3 zlib-decode must "AAA" eq assert
 [120 1 13 192 1 9 0 0 0 128 160 109 254 63 85 90 2 142 1 5] bytes 4 zlib-decode must "AAAA" eq assert
-[stored fixed coded] list ('all let 0 all len nip range ('n let all n take-n 600 zlib-decode why "" neq assert) each all "more" cat 600 zlib-decode why "" eq assert) each
+[stored fixed coded] list ('all let 0 all len nip range ('n let all n take-n 600 zlib-decode why n 2 lt ("shorter than its header") ("ends too early") if has assert) each all "more" cat 600 zlib-decode why "" eq assert) each
 [{'in [120] bytes 'says "shorter than its header"} {'in [120 1 1] bytes 'says "ends too early"} {'in [121 1 1] bytes 'says "header is not one of zlib's"} {'in [136 28 1] bytes 'says "header is not one of zlib's"} {'in [120 187 1] bytes 'says "needs a dictionary"}
  {'in fixed 12 take-n "x" cat 'says "checksum does not match"} {'in [120 1 7 0 0 0 0 0] bytes 'says "unknown kind 3"} {'in [120 1 1 1 0 0 0 65 0 0 0 0] bytes 'says "length does not match its check"}
  {'in [120 1 3 2 0 0 0 0 0] bytes 'says "reaches back before the start"} {'in [120 1 27 3 0 0 0 0 0] bytes 'says "bits are no code"} {'in [120 1 5 0 0 0 0 0 0 0] bytes 'says "codes are damaged"}
@@ -25,6 +25,8 @@
  [120 1 5 192 55 9 0 0 0 0 160 108 218 63 148 4 0 0 0 1]] (bytes 600 zlib-decode why "codes are damaged" has assert) each
 -- the bit that a lone code of 1 bit leaves open, and distance 30 of the fixed codes
 [[120 1 13 192 1 9 0 0 0 128 160 109 254 63 85 122 0 0 0 1] [120 1 115 4 62 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1]] (bytes 600 zlib-decode why "bits are no code" has assert) each
+-- cut inside the bits of a copy's distance
+[120 218 101 202 193 13 0 48 12 131 192 89 137 113 246 31 161 237 187 252 78 130 49 109 188] bytes 600 zlib-decode why "ends too early" has assert
 [stored fixed] list (12 zlib-decode why "holds more than was asked for" has assert) each  coded 99 zlib-decode why "holds more than was asked for" has assert
 
 "123456789" crc32 3421780262 eq assert
@@ -45,7 +47,8 @@ whole png-decode must {'width 3 'height 5 'pixels 4 pixels-of} eq assert
 0 whole len nip range ('n let whole n take-n png-decode why "" neq assert) each
 "IDAT" rgba chunk END cat 'body let
 [{'in "GIF89a" 'says "does not start as a PNG"} {'in head body cat 'b let b 50 take-n "x" cat b 51 drop-n cat 'says "checksum does not match"}
- {'in head "ABCD" "" chunk cat body cat 'says "marked as needed"} {'in head "tRNS" "" chunk cat body cat 'says "tRNS"}
+ {'in head "ABCD" "" chunk cat body cat 'says "marked as needed"} {'in 3 5 [8 2 0 0 0] header "tRNS" "" chunk cat body cat 'says "tRNS"} {'in 3 5 [8 3 0 0 0] header "tRNS" "" chunk cat body cat 'says "got 8 3 0 0 0"}
+ {'in head END cat 'says "no image data"} {'in head "IDAT" "" chunk cat END cat 'says "no image data"} {'in head 3 5 [8 6 0 0 0] header 8 drop-n cat body cat 'says "second header"}
  {'in 3 5 [16 6 0 0 0] header body cat 'says "got 16 6 0 0 0"} {'in 3 5 [8 3 0 0 0] header body cat 'says "got 8 3 0 0 0"} {'in 3 5 [8 6 1 0 0] header body cat 'says "got 8 6 1 0 0"} {'in 3 5 [8 6 0 1 0] header body cat 'says "got 8 6 0 1 0"} {'in 3 5 [8 6 0 0 1] header body cat 'says "got 8 6 0 0 1"}
  {'in 0 5 [8 6 0 0 0] header body cat 'says "got 0 by 5"} {'in 4097 4096 [8 6 0 0 0] header body cat 'says "got 4097 by 4096"} {'in 4096 4096 [8 6 0 0 0] header body cat 'says "fewer rows"} {'in 4294967295 4294967295 [8 6 0 0 0] header body cat 'says "pixels, got"}
  {'in 3 6 [8 6 0 0 0] header body cat 'says "fewer rows"} {'in 3 4 [8 6 0 0 0] header body cat 'says "holds more"}
