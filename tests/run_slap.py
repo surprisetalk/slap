@@ -430,6 +430,7 @@ def one(seed,loose=0):
     except (TimeoutError,RecursionError): return 'skip'
     except Wrong as e: want=e
     res=[]
+    if seed%2: code=re.sub(r"'(\w+) (let|tag|at)\b",lambda m:{'let':'=','tag':'#','at':'.'}[m[2]]+m[1],code) # half of them in the short marks
     for b in BINS:
         p=subprocess.run([b],input=code.encode(),capture_output=True,timeout=60); res.append((p.returncode,p.stdout.decode('latin1'),p.stderr.decode('latin1')))
         if b'a bug in slap' in p.stderr: return ('BUG',seed,p.stderr.decode()[:300],'',code)
@@ -542,7 +543,7 @@ C=[ # (program, text the refusal must hold)
 ("'lay [int pile int ref int] [int pile] effect (swap store) 'lay let stack 0 (dup 3 lt) (inc 'i let pop 'old let pile (i add 'r let old {'ok (100 lay) 'no (drop)} case swap r push swap) build print i) while drop () build drop","stands in one place with a ref into a finished list"),
 (NODE+"none [1 2 3] ('i let 'old let pile (i new 'r let old {'ok ('q let q load (drop none) 'next edit q store) 'no (drop)} case r ok swap) build drop) each drop","in 'ok: a finished list never changes"),
 # a body can't finish a pile it was given
-("{'x 1} .y","only one of them has 'y"), ("1 .x","at: expected {'x"), ("1 '.x let","'.x' is already defined by the language"), (".5 print","'.5' is not defined"),
+("{'x 1} .y","only one of them has 'y"), ("1 .x","at: expected {'x"), ("1 '.x let","'.x' is already defined by the language"), ("1 '=x let","'=x' is already defined by the language"), ("1 =x 2 =x","'x' is already defined"), ("=x","let needs another value"), ("#x","tag needs another value"), ("1 '#x let","'#x' is already defined by the language"), ("1 ## print","'##' is not defined"), ("1 1 == print","'==' is not defined"), ("1 = print","'=' is not defined"), ("1 =dup","'dup' is already defined by the language"), (".5 print","'.5' is not defined"),
 ("pile (1 push () build pile (2 push) build swap) build","made in the same"),("pile 1 push 0 (dup 3 lt) (swap 5 push () build pile (7 push) build print swap inc) while drop () build print","made in the same"),
 ("([1] list drop f) 'f let f","'f' is not defined"),
 # 'colour let lies inside a word of a library, where no program can reach it
@@ -597,6 +598,7 @@ RUNS = [
 ("'f [{'a int 'b int} pile {'b int 'a int} ref] [{'a int 'b int} pile] effect ({'a 1 'b 2} swap store) 'f let pile ({'a 5 'b 6} add f) build print", "[{'a 1 'b 2}]\n"),
 ("pile (1 add 'r let 'f [int] [int] effect (r load plus) 'f let 5 f print) build print", "6\n[1]\n"),
 ("{'name \"Ann\" 'in {'x 5}} 'ann let ann .name print ann .in .x print ann (.x) 'in edit print", "Ann\n5\n{'in 5 'name \"Ann\"}\n"),
+("3 =x (x plus) =add-x 4 add-x print (=y =z y z sub) =less 1 5 less print {'a 5 =b b} =r r print 5 #ok print {} #no {'ok (drop 1) 'no (drop 2)} case print","7\n4\n{'a 5}\n5 'ok\n2\n"),
 ("5 'pile tag {'pile (print)} case 5 'list tag print", "5\n5 'list\n"),
 ("5 (drop [1 2] 0) (drop 3) while [7 8 9] drop print", "[1 2]\n"),
 ("5 (drop [1 2] 0) (drop 3) while print", "[1 2]\n"),

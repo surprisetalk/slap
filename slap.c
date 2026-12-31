@@ -85,13 +85,13 @@ static const char *src;
 /* The file of examples/lib that defines w outside of all brackets, or NULL. NOTE: It reads the files when a word is unknown.
    Alternative: an index that make writes. It costs a build step, and a file that goes stale. */
 static const char *library_of(const char *w) {
-    static char name[256], body[1 << 20]; char want[300]; size_t k = (size_t)snprintf(want, sizeof want, "'%s let", w); if (k >= sizeof want) return NULL;
+    static char name[256], body[1 << 20]; char want[2][140]; snprintf(want[0], sizeof want[0], "'%s let", w); snprintf(want[1], sizeof want[1], "=%s", w);
     DIR *d = opendir("examples/lib"); if (!d) return NULL; int hit = 0;
     for (struct dirent *e; !hit && (e = readdir(d));) { char path[300]; snprintf(path, sizeof path, "examples/lib/%s", e->d_name); size_t n = strlen(path); if (strcmp(path + n - 5, ".slap")) continue;
         FILE *f = fopen(path, "rb"); if (!f) continue; body[fread(body, 1, sizeof body - 1, f)] = 0; fclose(f); int in = 0;
         for (const char *p = body; *p && !hit; p++) {
             if (*p == '"') { while (*++p && *p != '"') p += *p == '\\' && p[1]; if (!*p) break; } else if (p[0] == '-' && p[1] == '-') { p += strcspn(p, "\n"); if (!*p) break; }
-            else if (strchr("([{", *p)) in++; else if (strchr(")]}", *p)) in--; else hit = !in && !strncmp(p, want, k) && !(p[k] && !strchr(" \t\r\n()[]{}", p[k])); }
+            else if (strchr("([{", *p)) in++; else if (strchr(")]}", *p)) in--; else if (!in && (p == body || delim(p[-1]))) for (int i = 0; i < 2; i++) { size_t k = strlen(want[i]); hit |= !strncmp(p, want[i], k) && delim(p[k]); } }
         snprintf(name, sizeof name, "%s", e->d_name); }
     closedir(d); return hit ? name : NULL; }
 static int depth, text_float(const char *s, I n, char *to, double *d);
@@ -121,6 +121,8 @@ static Nodes parse(int close) {
             addn(&l, n); continue; }
         if (b[0] == '\'') { n.k = N_SYM; n.sym = sym(b+1); addn(&l, n); continue; }
         if (b[0] == '.' && b[1] && !(b[1] >= '0' && b[1] <= '9')) { n.k = N_AT; n.sym = sym(b+1); addn(&l, n); continue; } /* .x is 'x at */
+        /* =x is 'x let, and #x is 'x tag */
+        if ((b[0] == '=' || b[0] == '#') && b[1] && b[1] != b[0]) { Node y = n; y.k = N_SYM; y.sym = sym(b+1); addn(&l, y); strcpy(b, b[0] == '=' ? "let" : "tag"); }
         n.k = N_WORD; n.sym = sym(b); Node *p = l.n ? &l.v[l.n-1] : NULL;
         int k = !strcmp(b, "let") ? N_LET : !strcmp(b, "at") ? N_AT : !strcmp(b, "edit") ? N_EDIT : !strcmp(b, "tag") ? N_TAG : -1;
         if (k >= 0) { if (!p || p->k != N_SYM) err("%s needs a 'name right before it", b);
@@ -351,7 +353,7 @@ static int has_self(int t) { t = find(t); Ty x = ty[t]; if (own(t)) return x.b; 
 static int says(Nodes *l, int s) { for (int i = 0; i < l->n; i++) if ((l->v[i].k == N_WORD && l->v[i].sym == s) || says(&l->v[i].x, s)) return 1; return 0; }
 static int tnamed(int s) { Bind *b = lookup(tenv, s), *o = tenv; if (!b || !b->type) return -1; if (*b->self) return *b->self; int self = says(b->type, s), i = 0, t; if (self) *b->self = var(); tenv = self ? b : b->next; int was = in_type; if (self) in_type = 1; t = tparse(b->type, &i); in_type = was; if (i != b->type->n) err("'%s stands for more than one type", syms[s]); tenv = o;
     if (self) { t = find(t); if (ty[t].k != T_REC && ty[t].k != T_TAG) err("'%s names itself, so it must be a record or an either", syms[s]); ty[*b->self].to = t; if (endless(t, ty[t].a)) err("'%s lies inside itself, so it would have no end. Put it in a list: %s list", syms[s], syms[s]); ty[t].sym = s; ty[t].def = t; ty[t].b = has_self(ty[t].a) ? self_ : 0; only(ty[t].a, NOPILE|NOFN, syms[s]); *b->self = t; } return t; }
-static Bind *bind_(Bind **e, int s) { Bind *o = lookup(*e, s); const char *w = syms[s]; int form = (w[0] == '.' && w[1]) || !strcmp(w, "let") || !strcmp(w, "at") || !strcmp(w, "edit") || !strcmp(w, "tag") || !strcmp(w, "case") || !strcmp(w, "slots") ||  !strcmp(w, "effect") || !strcmp(w, "type"); if (o || form || is_prim(s)) err("'%s' is already defined%s. Names are never rebound; pick another", syms[s], !o || o->prelude ? " by the language" : "");
+static Bind *bind_(Bind **e, int s) { Bind *o = lookup(*e, s); const char *w = syms[s]; int form = (strchr(".=#", w[0]) && w[0] && w[1]) || !strcmp(w, "let") || !strcmp(w, "at") || !strcmp(w, "edit") || !strcmp(w, "tag") || !strcmp(w, "case") || !strcmp(w, "slots") ||  !strcmp(w, "effect") || !strcmp(w, "type"); if (o || form || is_prim(s)) err("'%s' is already defined%s. Names are never rebound; pick another", syms[s], !o || o->prelude ? " by the language" : "");
     Bind *b = calloc(1, sizeof *b); b->sym = s; b->at = user_at; b->scheme = -1; b->prelude = prelude_on; b->stamp = ++stamps; b->next = *e; *e = b; return b; }
 
 /* ---- the plan: what the second pass leaves for the code writer ---- */

@@ -32,10 +32,10 @@ def sample(code):
 # The names that a file defines outside of all brackets
 def defined(src):
     depth, names = 0, set()
-    for m in re.finditer(r"""--[^\n]*|"(?:\\.|[^"\\])*"|[(\[{]|[)\]}]|'(\S+) let\b""", src):
+    for m in re.finditer(r"""--[^\n]*|"(?:\\.|[^"\\])*"|[(\[{]|[)\]}]|'(\S+) let\b|(?<![^\s()\[\]{}])=([^\s()\[\]{}"=]+)""", src):
         depth += (m[0] in "([{") - (m[0] in ")]}")
-        if m[1] and not depth:
-            names.add(m[1])
+        if (m[1] or m[2]) and not depth:
+            names.add(m[1] or m[2])
     return names
 
 
