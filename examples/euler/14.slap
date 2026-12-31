@@ -5,5 +5,5 @@
 -- the pile holds the length of each chain; a chain is counted up to its first number below its start
 pile (0 push 1 push 1 1 2 (dup 1000000 lt) (=n =best =most
   0 n (dup n ge) (dup 1 band 0 neq (3 mul inc) (1 shr) if (inc) dip) while
-  =m =steps m peek must steps add =length
+  =m =steps m peek (fail) else steps add =length
   length push length most gt (length n) (most best) if n inc) while drop swap drop print) build drop

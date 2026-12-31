@@ -12,10 +12,11 @@
 -- NOTE: Tables share three piles, and a Lua table is an index. Alternative: a pile for each table. It
 -- needs a stack for each, and there are as many tables as the program makes.
 
-['a stack int] ['a stack] (=n (count n gt) (pop must drop) while) effect =cut
+['a stack int] ['a stack] (=n (count n gt) (pop (fail) else drop) while) effect =cut
+(get (fail) else) =lua-get  (peek (fail) else) =lua-peek  (put (fail) else drop) =lua-put
 
 args len dup 0 gt swap 3 lt and () ("lua: usage: prog.lua|cart.p8|tic80.lua [frames]" fail) if
-args 0 get must read (=e "lua: cannot read " e cat fail) else =FILE
+args 0 lua-get read (=e "lua: cannot read " e cat fail) else =FILE
 FILE "pico-8 cartridge" starts-with =IS-CART
 -- NOTE: A .lua file is a tic80 cart when a line says `-- script: lua`, tic80's own metadata tag. Alternative: a .tic file. It needs a binary chunk reader here and in the dumper, and the cart could not be read as text.
 IS-CART (false) ("\n" FILE cat "\n-- script: lua" has) if =IS-TIC
@@ -24,7 +25,7 @@ IS-CART (false) ("\n" FILE cat "\n-- script: lua" has) if =IS-TIC
 -- 'new is the string that the lexer or `chr` is making, byte by byte.
 'strs [{'new byte stack 'text byte pile 'ends {'to int 'hash int} pile 'slots int pile}] type
 ({'new stack 'text pile 'ends pile 'slots pile}) =strs-new
-[strs int] [strs int] (=e e 0 eq (0) ((e 1 sub peek must .to) 'ends ask) if) effect =start-of
+[strs int] [strs int] (=e e 0 eq (0) ((e 1 sub lua-peek .to) 'ends ask) if) effect =start-of
 [strs int] [strs str] (=i i start-of =a i 1 add start-of =b (view) 'text ask a b slice) effect =str-text
 [strs] [strs] ((0 cut) 'new edit) effect =unsay
 -- takes the string that was being made
@@ -35,8 +36,8 @@ IS-CART (false) ("\n" FILE cat "\n-- script: lua" has) if =IS-TIC
 (=h =s
  (count) 'slots ask 1 sub =mask
  h mask band
- (=i (i peek must) 'slots ask =e
-  e 0 eq (false) ((e 1 sub peek must) 'ends ask =m
+ (=i (i lua-peek) 'slots ask =e
+  e 0 eq (false) ((e 1 sub lua-peek) 'ends ask =m
     m .hash h eq (e 1 sub str-text s eq not) (true) if) if
   i swap)
  (1 add mask band) while) effect =str-slot
@@ -47,18 +48,18 @@ IS-CART (false) ("\n" FILE cat "\n-- script: lua" has) if =IS-TIC
  (count) 'ends ask =n
  -- the hash of a long text reads its last 32 bytes and some 32 of the others
  size 32 sub =tail size 5 shr 1 add =step
- size 0 (dup size lt) (=i =h s i get must btoi h 33 mul bxor 1073741823 band i i tail lt (step add tail min) (1 add) if) while drop =h
+ size 0 (dup size lt) (=i =h s i lua-get btoi h 33 mul bxor 1073741823 band i i tail lt (step add tail min) (1 add) if) while drop =h
  (count) 'slots ask =cap
  n 1 add 2 mul cap gt (
-   (cap (=j 0 j put must drop) for cap 0 eq (64) (cap) if (drop 0 push) for) 'slots edit
-   n (=j (j peek must) 'ends ask .hash =hj
+   ((drop 0) update cap 0 eq (64) (cap) if (drop 0 push) for) 'slots edit
+   n (=j (j lua-peek) 'ends ask .hash =hj
      (count) 'slots ask 1 sub =mask
-     (hj mask band (=i i peek must =e i e 0 eq not) (1 add mask band) while =i j 1 add i put must drop) 'slots edit) for) when
+     (hj mask band (=i i lua-peek =e i e 0 eq not) (1 add mask band) while =i j 1 add i lua-put) 'slots edit) for) when
  s h str-slot =i
- (i peek must) 'slots ask =e
+ (i lua-peek) 'slots ask =e
  e 0 eq (
   (s append) 'text edit
-  n start-of size add =to ({'to to 'hash h} push) 'ends edit (n 1 add i put must drop) 'slots edit n) (e 1 sub) if) =intern
+  n start-of size add =to ({'to to 'hash h} push) 'ends edit (n 1 add i lua-put) 'slots edit n) (e 1 sub) if) =intern
 
 -- ===== tokens =====
 -- A token's kind is 1 name, 2 number, 3 string, 4 the end, 10 plus a keyword's place in KW, or 40 plus a
@@ -75,7 +76,7 @@ IS-CART (false) ("\n" FILE cat "\n-- script: lua" has) if =IS-TIC
 (=w =l l [w] list find (drop l len) else) =index-of
 (KW swap index-of 10 add) =kw   (SY swap index-of 40 add) =sy
 1 =T-NAME  2 =T-NUM  3 =T-STR  4 =T-EOF
-0 128 range (=c 0 (=i i i SY len lt (SY i get must 0 get must btoi c eq not) (false) if) (1 add) while) map =SYS
+0 128 range (=c 0 (=i i i SY len lt (SY i lua-get 0 lua-get btoi c eq not) (false) if) (1 add) while) map =SYS
 SY len =SY-LEN
 
 (=c {(c 48 ge c 57 le and) (c 48 sub) (c 97 ge c 102 le and) (c 87 sub) (c 65 ge c 70 le and) (c 55 sub) (-1)} if) =hex-digit
@@ -102,14 +103,14 @@ FILE "\n" split (=l l "\r" ends-with (l 0 l len 1 sub slice) (l) if) map =LINES
 -- the lines of the section with that header and the number of the first, or 0 and none
 [str] [int str list]
 (=name LINES name index-of =i i LINES len eq (0 i) (i 2 add i 1 add) if =a
- a (=j j j LINES len lt (LINES j get must header not) (false) if) (1 add) while =b LINES a b slice) effect =section
+ a (=j j j LINES len lt (LINES j lua-get header not) (false) if) (1 add) while =b LINES a b slice) effect =section
 -- rows of hex, that many digits a value. Empty rows at the end do not count.
 'hex-rows [str int int int] [str] effect
 (=digits =width =rows =name name section =found =line0
  (=r =m "lua: cart line " line0 r add int-str cat ": " cat m cat fail) =bad
- found len (=n n 0 gt (found n 1 sub get must len 0 eq) (false) if n swap) (1 sub) while =n
+ found len (=n n 0 gt (found n 1 sub lua-get len 0 eq) (false) if n swap) (1 sub) while =n
  n rows gt (name " has more than " cat rows int-str cat " rows" cat rows bad) when
- pile (n (=r found r get must =row
+ pile (n (=r found r lua-get =row
    row len =got got width eq () ("a " name cat " row has " cat got int-str cat " digits, not " cat width int-str cat r bad) if
    0 (dup width lt) (=i 0 row i i digits add slice (btoi hex-digit =d d 0 lt (name " has a digit that is not hex" cat r bad) when 16 mul d add) each
      itob push i digits add) while drop) for
@@ -136,7 +137,7 @@ args 1 get (drop "0") else =COUNT
 -- the tokens of a source whose first line has that number, and its last line
 'lex [lexer str int] [lexer int] effect
 (=line0 =src src len =end
- (=i i end lt (src i get must btoi) (-1) if) =byte                              -- -1 past the end
+ (=i i end lt (src i lua-get btoi) (-1) if) =byte                              -- -1 past the end
  (at-line fail) =refuse
  ((=i i byte =c i c 10 eq not c 13 eq not and c 0 ge and) (1 add) while) =to-eol
  -- past a newline: LF, CR, CR LF or LF CR
@@ -199,10 +200,10 @@ args 1 get (drop "0") else =COUNT
     (c l ascii c add-byte i 1 add l 0)} if) while drop) effect =quoted
  [int int] [int int]
  (=l =i i byte =c
-  c 0 ge c 128 lt and (SYS c get must) (SY-LEN) if
-  (=k k k SY-LEN lt (SY k get must =s s 0 get must btoi c eq
-     (0 (=j j j s len lt (s j get must btoi i j add byte eq) (false) if) (1 add) while s len eq not) (false) if) (false) if) (1 add) while =k
-  k SY-LEN lt (SY k get must 0 get must btoi c eq) (false) if (i SY k get must len add k 40 add)
+  c 0 ge c 128 lt and (SYS c lua-get) (SY-LEN) if
+  (=k k k SY-LEN lt (SY k lua-get =s s 0 lua-get btoi c eq
+     (0 (=j j j s len lt (s j lua-get btoi i j add byte eq) (false) if) (1 add) while s len eq not) (false) if) (false) if) (1 add) while =k
+  k SY-LEN lt (SY k lua-get 0 lua-get btoi c eq) (false) if (i SY k lua-get len add k 40 add)
     ("unexpected character " c int-str cat l refuse) if) effect =symbol
 
  0 line0
@@ -303,8 +304,8 @@ LEXED .strs .text =TEXT
 LEXED .strs .ends =ENDS
 KW len =PRIM-0   PRIM-0 PRIMS len add =SELF   SELF 1 add =FRAME   SELF 2 add =UPDATE60
 (=w PRIMS (.name) map w index-of PRIM-0 add) =prim-of   "next" prim-of =NEXT   "ipairs iterator" prim-of =INEXT
-(=n TEXT n 0 eq (0) (ENDS n 1 sub get must .to) if ENDS n get must .to slice) =name-text
-(TOKS swap get must) =tok
+(=n TEXT n 0 eq (0) (ENDS n 1 sub lua-get .to) if ENDS n lua-get .to slice) =name-text
+(TOKS swap lua-get) =tok
 
 -- ===== instructions =====
 'val [{'nil {} 'bool bool 'num int 'str int 'tab int 'fn int 'prim int 'cell int} either] type
@@ -340,10 +341,10 @@ PRIM-0 =PRINT
  (w "*" eq) ({} #mul 11 11 bin)  (w "/" eq) ({} #div 11 11 bin)  (w "%" eq) ({} #mod 11 11 bin)  (w "\\" eq) ({} #idiv 11 11 bin)
  (w "^" eq) ({} #pow 14 13 bin)  (none)} if) =bin-of
 -- the word of a kind, or "" for a name, a number, a string and the end
-(=k k 40 ge (SY k 40 sub get must) (k 10 ge (k 32 lt) (false) if (KW k 10 sub get must) ("") if) if) =word-of
+(=k k 40 ge (SY k 40 sub lua-get) (k 10 ge (k 32 lt) (false) if (KW k 10 sub lua-get) ("") if) if) =word-of
 0 95 range (word-of bin-of) map =BINS
 -- a compound assignment's operator is the word less its =
-0 95 range (word-of =w w len =n n 2 ge (w n 1 sub get must btoi 61 eq w "<=" eq not and w ">=" eq not and w "~=" eq not and w "!=" eq not and w "==" eq not and) (false) if
+0 95 range (word-of =w w len =n n 2 ge (w n 1 sub lua-get btoi 61 eq w "<=" eq not and w ">=" eq not and w "~=" eq not and w "!=" eq not and w "==" eq not and) (false) if
   (w 0 n 1 sub slice bin-of) (none) if) map =CMPDS
 12 =UNARY
 
@@ -360,9 +361,9 @@ PRIM-0 =PRINT
 ((count) 'code ask) =here
 -- the jump at that place goes here
 'patch [comp int] [comp] effect
-(=p here =h (p peek must =x
+(=p here =h (p lua-peek =x
   x .op {'jmp (drop h #jmp) 'jf (drop h #jf) 'jfk (drop h #jfk) 'jtk (drop h #jtk) 'jnil (drop h #jnil) '_ ("patch: not a jump" fail)} case =o
-  {'op o 'line x .line} p put must drop) 'code edit) =patch
+  {'op o 'line x .line} p lua-put) 'code edit) =patch
 
 (=m line =l m l at-line fail) =refuse                                           -- [comp str]
 -- "expected ..., found ..." for the token here
@@ -373,11 +374,11 @@ PRIM-0 =PRINT
 (mismatch refuse) =expected
 [comp int str] [comp] (=w =k kind k eq (next) (w expected) if) effect =skip-token
 
-((count 1 sub peek must) 'code ask .op) =last-op
+((count 1 sub lua-peek) 'code ask .op) =last-op
 (last-op {'call (drop true) '_ (false)} case) =ends-call
 -- a call that ends the code leaves w results, or all of them for -1
 (=w
- (pop must =x w 254 gt ("a call expects more than 254 results" x .line at-line fail) when
+ (pop (fail) else =x w 254 gt ("a call expects more than 254 results" x .line at-line fail) when
   x .op {'call (w 'want set #call) '_ ("set-want: not a call" fail)} case =o
   {'op o 'line x .line} push) 'code edit) =set-want
 -- after this, no one sees that the code ends in a call, so it keeps giving one value
@@ -387,15 +388,15 @@ PRIM-0 =PRINT
 'up-of [comp int int] [comp int] effect
 (=v =l
  (0 0 (=n =i i peek {'ok (=u u .level l eq u .var v eq and not) 'no (drop false)} case =more i n more)
-      (=n =i i peek must .level l eq (n 1 add) (n) if =n2 i 1 add n2) while =n =i
+      (=n =i i lua-peek .level l eq (n 1 add) (n) if =n2 i 1 add n2) while =n =i
   count i eq ({'level l 'var v} push) when n) 'ups ask) =up-of
 -- reads a name, a local of this function or of one around it, or a global
 'get-var [comp int] [comp op] effect
 (=nm
- (count (=i i 0 gt (i 1 sub peek must .name nm eq not) (false) if i swap) (1 sub) while =i
-  i 0 eq (-1) (i 1 sub peek must .var) if) 'scope ask =v
+ (count (=i i 0 gt (i 1 sub lua-peek .name nm eq not) (false) if i swap) (1 sub) while =i
+  i 0 eq (-1) (i 1 sub lua-peek .var) if) 'scope ask =v
  v 0 lt (nm #getg) (
-  (v peek must) 'vars ask .level =lv 'level of =me
+  (v lua-peek) 'vars ask .level =lv 'level of =me
   lv me eq (v #getl) (
    ((true 'cell set) v edit-at) 'vars edit
    lv 1 add (dup me lt) (=k k v up-of drop k 1 add) while drop me v up-of #getu) if) if) =get-var
@@ -408,7 +409,7 @@ PRIM-0 =PRINT
 [comp int int] [comp] (=a =s (s cut) 'scope edit a 'active set) effect =scope-out
 ((count) 'breaks ask =b 'loop of =l true 'loop set b l) =loop-in
 (=l =b l 'loop set
- ((count b gt) 'breaks ask) ((pop must) 'breaks ask patch) while) =loop-out
+ ((count b gt) 'breaks ask) ((pop (fail) else) 'breaks ask patch) while) =loop-out
 
 'expression [comp int int] [comp] effect           -- the precedence above which it takes operators, and how deep it is
 'table [comp int] [comp] effect
@@ -464,8 +465,8 @@ PRIM-0 =PRINT
  kind =k line =l
  {(k K-NOT eq) ({} #not ok) (k S-MINUS eq) ({} #neg ok) (k S-HASH eq) ({} #len ok) (k S-TILDE eq) ({} #bnot ok) (none)} if
  {'ok (=o next UNARY d 1 add expression o l emit) 'no (drop d primary)} case
- (kind =k2 BINS k2 get must {'ok (.l low gt) 'no (drop false)} case)
- (kind =k2 line =l2 BINS k2 get must must =b next
+ (kind =k2 BINS k2 lua-get {'ok (.l low gt) 'no (drop false)} case)
+ (kind =k2 line =l2 BINS k2 lua-get (fail) else =b next
   b .l 3 lt
   (here =j b .op l2 emit b .r d 1 add expression l2 one-value j patch)
   (b .r d 1 add expression b .op l2 emit) if) while) =expression
@@ -512,26 +513,26 @@ PRIM-0 =PRINT
  stats line =l2 K-END "'end' to close the function" skip-token {} #ret l2 emit
  'slots of =slots1
  j patch
- (0 0 (=n =i i peek {'ok (drop true) 'no (drop false)} case i swap n swap) (=n =i i peek must .level me eq (n 1 add) (n) if =n2 i 1 add n2) while swap drop) 'ups ask =nups
+ (0 0 (=n =i i peek {'ok (drop true) 'no (drop false)} case i swap n swap) (=n =i i lua-peek .level me eq (n 1 add) (n) if =n2 i 1 add n2) while swap drop) 'ups ask =nups
  {'at start 'params v1 v0 sub 'slots slots1 'ups nups} #fn l emit
  (1 sub) 'level edit
  0 (=i (i peek) 'ups ask {'ok (drop true) 'no (drop false)} case i swap)
- (=i (i peek must) 'ups ask =u u .level me eq (u .var =v
-   (v peek must) 'vars ask .level me 1 sub eq (v #takel l emit) (me 1 sub v up-of #takeu l emit) if) when i 1 add) while drop
- (count =n 0 n (=i =w i peek must =u u .level me eq (w) (u w put must drop w 1 add) if) for =w w cut) 'ups edit
+ (=i (i lua-peek) 'ups ask =u u .level me eq (u .var =v
+   (v lua-peek) 'vars ask .level me 1 sub eq (v #takel l emit) (me 1 sub v up-of #takeu l emit) if) when i 1 add) while drop
+ (count =n 0 n (=i =w i lua-peek =u u .level me eq (w) (u w lua-put w 1 add) if) for =w w cut) 'ups edit
  s a scope-out slots0 'slots set loop0 'loop set one0 'one set) =function
 
 -- ['targets]: takes the read that ends the code away, so it can become a write. t0 is where the expression began.
 (=t0 last-op {'getg (drop true) 'getl (drop true) 'getu (drop true) 'gett (drop true) '_ (false)} case
- ((pop must) 'code ask .op) (t0 't set "a name or a field to assign to" expected) if) =take-target
+ ((pop (fail) else) 'code ask .op) (t0 't set "a name or a field to assign to" expected) if) =take-target
 (=o o {'getg (#setg) 'getl (#setl) 'getu (#setu) 'gett (#sett) '_ ("to-set: not a read" fail)} case) =to-set
 -- stores n values into the last n targets. The objects and keys of the fields lie
 -- below the values; settd reaches one from its value, and they are popped after.
 [comp int int] [comp]
 (=l =n
- n 1 eq ((pop must) 'targets ask to-set l emit) (
+ n 1 eq ((pop (fail) else) 'targets ask to-set l emit) (
   0 n 1 sub (=j =below below j j 0 ge)
-  (=j =below (pop must) 'targets ask =o
+  (=j =below (pop (fail) else) 'targets ask =o
    o {'gett (drop true) '_ (false)} case (j below add #settd l emit below 2 add) (o to-set l emit below) if j 1 sub) while drop =below
   below 0 gt (below #pop l emit) when) if) effect =store-all
 
@@ -600,7 +601,7 @@ PRIM-0 =PRINT
   block K-END "'end' to close 'for'" skip-token top #jmp l emit j patch s a scope-out b lp loop-out) if) =for-stat
 
 -- a call, an assignment, or pico8's a += b
-(at-tok =t0 0 primary kind =k line =l CMPDS k get must {'ok (.op) 'no (drop {} #nop)} case =co
+(at-tok =t0 0 primary kind =k line =l CMPDS k lua-get {'ok (.op) 'no (drop {} #nop)} case =co
  {(k S-EQ eq k S-COMMA eq or) (
    (=t1 t1 take-target =o (o push) 'targets edit) =target t0 target
    1 (=n kind S-COMMA eq n swap) (=n next at-tok =t1 0 primary t1 target n 1 add) while =n
@@ -627,8 +628,8 @@ PRIM-0 =PRINT
 PROGRAM .vars =VARS
 -- every local's cell is known now, so each instruction gets a slot in place of its local's number
 PROGRAM .code (=x
- (=v VARS v get must .slot) =slot
- (=v VARS v get must .cell) =cell
+ (=v VARS v lua-get .slot) =slot
+ (=v VARS v lua-get .cell) =cell
  x .op {
   'getl (=v v cell (v slot #getc) (v slot #getl) if)
   'setl (=v v cell (v slot #setc) (v slot #setl) if)
@@ -652,14 +653,14 @@ PROGRAM .code (=x
         'tick int 'dt int 'buttons int 'held int 8 slots}] type
 {} #nil =NIL
 -- [mach str]: dies with the line of the instruction that runs. A frame's own call comes from no instruction, so from line 0
-(=s 'pc of 1 sub =p s p 0 lt (0) (CODE p get must .line) if at-line fail) =die
+(=s 'pc of 1 sub =p s p 0 lt (0) (CODE p lua-get .line) if at-line fail) =die
 -- Nothing a program makes is given back, so each kind has a limit. The largest are 32 bytes, and a stack has room for 16,777,216.
 16000000 =MAX-MADE
 [mach int str] [mach] (=what =n n MAX-MADE gt ("more than " MAX-MADE int-str cat " " cat what cat " made" cat die) when) effect =in-bounds
 [mach val] [mach] (=v (v push) 'vals edit) effect =vpush
-[mach] [mach val] ((pop must) 'vals ask) effect =vpop
-[mach int] [mach val] (=i (i peek must) 'vals ask) effect =val-at
-[mach val int] [mach] (=i =v (v i put must drop) 'vals edit) effect =val-set
+[mach] [mach val] ((pop (fail) else) 'vals ask) effect =vpop
+[mach int] [mach val] (=i (i lua-peek) 'vals ask) effect =val-at
+[mach val int] [mach] (=i =v (v i lua-put) 'vals edit) effect =val-set
 [mach int] [mach int] (=i 'base of i add) effect =slot-at
 (=v v {'nil (drop "nil") 'bool (drop "boolean") 'num (drop "number") 'str (drop "string") 'tab (drop "table") 'cell (drop "cell") '_ ("function")} case) =type-name
 (=v v {'nil (drop true) 'bool (not) '_ (false)} case) =falsy
@@ -673,7 +674,7 @@ PROGRAM .code (=x
  rest 32768 gt rest 32768 eq q 2 mod 1 eq and or (q 1 add) (q) if =f
  a 65536 div f 10000 eq (1 add 0) (f) if =frac =whole
  r 0 lt ("-") ("") if whole int-str cat
- frac 0 eq () (frac 10000 add int-str =d 5 (=n d n 1 sub get must btoi 48 eq n swap) (1 sub) while =n "." cat d 1 n slice cat) if) =num-str
+ frac 0 eq () (frac 10000 add int-str =d 5 (=n d n 1 sub lua-get btoi 48 eq n swap) (1 sub) while =n "." cat d 1 n slice cat) if) =num-str
 -- a value's text
 [mach val] [mach str]
 ({'nil (drop "nil") 'bool (("true") ("false") if) 'num (num-str) 'str (text-of)
@@ -688,7 +689,7 @@ PROGRAM .code (=x
 
 -- reads a number: a minus, digits or 0x and hex digits, a point and a fraction
 'to-num [str] [{'ok int 'no {}} either] effect
-(=s (=i i s len lt (s i get must btoi) (-1) if) =at-c
+(=s (=i i s len lt (s i lua-get btoi) (-1) if) =at-c
  0 at-c 45 eq =minus minus (1) (0) if =p0
  p0 at-c 48 eq p0 1 add at-c 32 bor 120 eq and (16 p0 2 add) (10 p0) if =p1 =b
  0 p1 (=i i i at-c b digit-in 0 ge) (=i =n n 1099511627776 lt (n b mul i at-c b digit-in add) (n) if i 1 add) while =p2 =whole
@@ -702,29 +703,29 @@ PROGRAM .code (=x
 ({'nil (drop 0) 'bool ((4) (3) if) 'num (=n n 16 shr n bxor) 'str (5 mul 1 add) 'tab (7 mul 2 add) 'fn (11 mul) 'prim (13 mul) 'cell ()} case) =hash-of
 -- or -1
 'entry-of [mach int val] [mach int] effect
-(=k =t (t peek must) 'tabs ask =r r .cap =cap
+(=k =t (t lua-peek) 'tabs ask =r r .cap =cap
  cap 0 eq (-1) (
   cap 2 mul 1 sub =mask r .at =a
   k hash-of mask band
-  (=i (a 2 mul i add peek must) 'idx ask =e
-   e 0 eq (false) ((a e add 1 sub peek must) 'ents ask .k k eq not) if i swap)
+  (=i (a 2 mul i add lua-peek) 'idx ask =e
+   e 0 eq (false) ((a e add 1 sub lua-peek) 'ents ask .k k eq not) if i swap)
   (1 add mask band) while =i
-  (a 2 mul i add peek must) 'idx ask =e e 0 eq (-1) (a e add 1 sub) if) if) =entry-of
+  (a 2 mul i add lua-peek) 'idx ask =e e 0 eq (-1) (a e add 1 sub) if) if) =entry-of
 'table-get [mach int val] [mach val] effect
-(entry-of =e e 0 lt (NIL) ((e peek must) 'ents ask .v) if) =table-get
+(entry-of =e e 0 lt (NIL) ((e lua-peek) 'ents ask .v) if) =table-get
 -- [mach at cap n key]: hashes the key to the table's entry n
 'index [mach int int int val] [mach] effect
 (=k =n =cap =a cap 2 mul 1 sub =mask
- (k hash-of mask band (=i a 2 mul i add peek must =e i e 0 eq not) (1 add mask band) while =i n 1 add a 2 mul i add put must drop) 'idx edit) =index
+ (k hash-of mask band (=i a 2 mul i add lua-peek =e i e 0 eq not) (1 add mask band) while =i n 1 add a 2 mul i add lua-put) 'idx edit) =index
 -- NOTE: A key set to nil keeps its entry, so a loop over pairs may clear keys while the table grows. Alternative: drop it here. The loop then loses its place.
 -- NOTE: The old run is never used again. Alternative: a list of free runs. The old runs of a table add up to less than its present one.
 'grow [mach int] [mach] effect
-(=t (t peek must) 'tabs ask =r r .at =a r .n =n
+(=t (t lua-peek) 'tabs ask =r r .at =a r .n =n
  r .cap 0 eq (4) (r .cap 2 mul) if =cap
  (count) 'ents ask =b b cap add "table slots" in-bounds
  (cap (drop {'k NIL 'v NIL} push) for) 'ents edit (cap 2 mul (drop 0 push) for) 'idx edit
- n (=i (a i add peek must =e e b i add put must drop e .k) 'ents ask =k b cap i k index) for
- (r b 'at set cap 'cap set t put must drop) 'tabs edit) =grow
+ n (=i (a i add lua-peek =e e b i add lua-put e .k) 'ents ask =k b cap i k index) for
+ ((b 'at set cap 'cap set) t edit-at) 'tabs edit) =grow
 'table-set [mach int val val] [mach] effect
 (=v =k =t
  k NIL eq ("table index is nil" die) when
@@ -733,20 +734,20 @@ PROGRAM .code (=x
  t k entry-of =e
  e 0 ge (((v 'v set) e edit-at) 'ents edit) (
  v NIL eq () (
-  (t peek must) 'tabs ask =r r .n r .cap eq (t grow) when
-  (t peek must) 'tabs ask =q q .n =n
-  ({'k k 'v v} q .at n add put must drop) 'ents edit
+  (t lua-peek) 'tabs ask =r r .n r .cap eq (t grow) when
+  (t lua-peek) 'tabs ask =q q .n =n
+  ({'k k 'v v} q .at n add lua-put) 'ents edit
   q .at q .cap n k index
-  (q (1 add) 'n edit t put must drop) 'tabs edit) if) if) =table-set
+  (((1 add) 'n edit) t edit-at) 'tabs edit) if) if) =table-set
 -- the entry after the key's, or two nils
 'table-next [mach int val] [mach val val] effect
-(=k =t (t peek must) 'tabs ask =r r .at r .n add =end
+(=k =t (t lua-peek) 'tabs ask =r r .at r .n add =end
  k NIL eq (r .at) (t k entry-of =e e 0 lt ("invalid key to 'next'" die) when e 1 add) if
- (=i i end lt ((i peek must) 'ents ask .v NIL eq) (false) if i swap) (1 add) while =i
- i end lt ((i peek must) 'ents ask =e e .k e .v) (NIL NIL) if) =table-next
+ (=i i end lt ((i lua-peek) 'ents ask .v NIL eq) (false) if i swap) (1 add) while =i
+ i end lt ((i lua-peek) 'ents ask =e e .k e .v) (NIL NIL) if) =table-next
 -- where t[n] is not nil and t[n+1] is, walking down from the highest whole key ever set
 'table-len [mach int] [mach int] effect
-(=t (t peek must) 'tabs ask .high
+(=t (t lua-peek) 'tabs ask .high
  (=n n 0 gt (t n 65536 mul #num table-get NIL eq) (false) if n swap) (1 sub) while =n
  ((n 'high set) t edit-at) 'tabs edit n) =table-len
 
@@ -777,8 +778,8 @@ PROGRAM .code (=x
  a {'num (=x b {'num (=y {(x y lt) (-1) (y x lt) (1) (0)} if) '_ (cannot)} case)
     'str (=x b {'str (=y x text-of =p y text-of =q
       p len =m q len =n
-      0 (=i i i m n min lt (p i get must q i get must eq) (false) if) (1 add) while =i
-      i m n min lt (p i get must btoi q i get must btoi lt (-1) (1) if) ({(m n lt) (-1) (n m lt) (1) (0)} if) if) '_ (cannot)} case)
+      0 (=i i i m n min lt (p i lua-get q i lua-get eq) (false) if) (1 add) while =i
+      i m n min lt (p i lua-get btoi q i lua-get btoi lt (-1) (1) if) ({(m n lt) (-1) (n m lt) (1) (0)} if) if) '_ (cannot)} case)
     '_ (cannot)} case) =compare
 
 -- calls
@@ -787,7 +788,7 @@ PROGRAM .code (=x
 'results [mach int int int] [mach] effect
 (=want =at-v =a (count) 'vals ask a sub =n
  want 0 lt (n 'more set n) (want) if =w
- (w n min (=i a i add peek must =v v at-v i add put must drop) for
+ (w n min (=i a i add lua-peek =v v at-v i add lua-put) for
   at-v w n min add cut w n sub (dup 0 gt) (swap NIL push swap 1 sub) while drop) 'vals edit) =results
 [mach val] [mach val] (=v (count swap v push) 'cells edit swap =n n 1 add "cells" in-bounds n #cell) effect =new-cell
 ({'cell () '_ ("the machine: not a cell" fail)} case) =cell-of
@@ -795,7 +796,7 @@ PROGRAM .code (=x
 'invoke [mach int int int] [mach] effect
 
 (=x x #num vpush) =push-num   (=x x #bool vpush) =push-bool
-[int] [str] (=n pile (12 (dup 0 ge) (=s "0123456789abcdef" n s shr 15 band get must push s 4 sub) while drop) build) effect =hex4
+[int] [str] (=n pile (12 (dup 0 ge) (=s "0123456789abcdef" n s shr 15 band lua-get push s 4 sub) while drop) build) effect =hex4
 ('rng-a of =a 'rng-b of =b a 16 shr a 16 shl 4294967295 band bor b add 4294967295 band =a2
  a2 'rng-a set b a2 add 4294967295 band 'rng-b set a2) =next-rnd
 (=s s 'rng-b set s 48813 16 shl 10682 bor bxor 'rng-a set 32 (drop next-rnd drop) for) =seed
@@ -1030,16 +1031,16 @@ SCREEN-PAL 16 add =TIC-PAL
 [26 28 44 93 39 93 177 62 83 239 125 87 255 205 117 167 240 112 56 183 100 37 113 121
  41 54 111 59 93 201 65 166 246 115 239 247 244 244 244 148 176 194 86 108 134 51 60 87] (itob) map =SWEETIE
 {'x0 0 'y0 0 'x1 SCR-W 'y1 SCR-H} =WHOLE
-[mach int] [mach int] (=a (a peek must) 'mem ask btoi) effect =mem-at
-[mach int int] [mach] (=a =v (v itob a put must drop) 'mem edit) effect =mem!
+[mach int] [mach int] (=a (a lua-peek) 'mem ask btoi) effect =mem-at
+[mach int int] [mach] (=a =v (v itob a lua-put) 'mem edit) effect =mem!
 
 -- NOTE: tic80's words draw with pico8's pixels, rows and columns, under a clip that stays the whole screen. Alternative: words of their own. They would say the same twice. The circle, line and rectangle of the two differ, so each has its own.
 [mach int int] [mach bool] (=y =x 'clip of =q x q .x0 ge x q .x1 lt and y q .y0 ge and y q .y1 lt and) effect =in-clip
 -- a pixel, if the clip holds it
-[mach int int int] [mach] (=c =y =x x y in-clip ((c itob y SCR-W mul x add put must drop) 'px edit) when) effect =dot
-[mach int int] [mach int] (=y =x x y in-clip ((y SCR-W mul x add peek must) 'px ask btoi) (0) if) effect =dot-at  -- 0 outside
+[mach int int int] [mach] (=c =y =x x y in-clip ((c itob y SCR-W mul x add lua-put) 'px edit) when) effect =dot
+[mach int int] [mach int] (=y =x x y in-clip ((y SCR-W mul x add lua-peek) 'px ask btoi) (0) if) effect =dot-at  -- 0 outside
 -- every step-th pixel up to the end
-['a pile int int int 'a] ['a pile int] (=b =step =end (dup end lt) (=i b i put must drop i step add) while) effect =stripe
+['a pile int int int 'a] ['a pile int] (=b =step =end (dup end lt) (=i b i lua-put i step add) while) effect =stripe
 -- and [mach x y0 y1 c] [mach]: the pixels from the first to the last, clipped
 [mach int int int int] [mach]
 (=c =y =x1 =x0 'clip of =q
@@ -1148,18 +1149,18 @@ SCREEN-PAL 16 add =TIC-PAL
 
 -- moves the screen up, blank rows below
 [mach int] [mach]
-(128 min 128 mul =n (0 (dup 16384 n sub lt) (=i i n add peek must =b b i put must drop i 1 add) while 16384 1 0 itob stripe drop) 'px edit) effect =scroll
+(128 min 128 mul =n (0 (dup 16384 n sub lt) (=i i n add lua-peek =b b i lua-put i 1 add) while 16384 1 0 itob stripe drop) 'px edit) effect =scroll
 -- 4x5 pixels of the font
 'glyph [mach int int int int] [mach] effect
 (=c =y =x =cell
- 5 (=j FONT cell 32 div 6 mul j add 32 mul cell 32 mod add get must btoi hex-digit =bits
+ 5 (=j FONT cell 32 div 6 mul j add 32 mul cell 32 mod add lua-get btoi hex-digit =bits
   4 (=i bits 3 i sub shr 1 band 0 neq (x i add y j add c dot) when) for) for) =glyph
 -- a newline starts a line at x. Without a place of its own the text goes to the
 -- cursor and moves it down a line, scrolling at the bottom. A character below 128 is 4 wide, one from 128 on 8.
 'write-text [mach str int int int bool] [mach int] effect
 (=at? =c =y0 =x0 =s
  x0 y0 0 s len
- (=i =h =y =x s i get must btoi =ch
+ (=i =h =y =x s i lua-get btoi =ch
   {(ch 10 eq) (x0 y 6 add 6) (ch 13 eq) (x0 y h) (ch 9 eq) (x 16 add x 16 crem sub y h)
    (ch 16 lt) ("print's control code " ch int-str cat " is not supported" cat die)
    (y 122 sub =over-by at? over-by 0 gt not or (y) (over-by scroll y over-by sub) if =y1
@@ -1245,7 +1246,7 @@ SCREEN-PAL 16 add =TIC-PAL
 
 -- a builtin's results go on top of the stack. Its arguments are the n values above at.
 'builtin [mach int int int] [mach] effect
-(=id =n =f PRIMS id PRIM-0 sub get must =prim
+(=id =n =f PRIMS id PRIM-0 sub lua-get =prim
  [mach int] [mach val] (=i i n lt (f 1 add i add val-at) (NIL) if) effect =arg
  (arg as-num 65536 div) =int-arg
  [mach int] [mach int int] (=i i int-arg =x i 1 add int-arg =y x y) effect =two-args
@@ -1256,7 +1257,7 @@ SCREEN-PAL 16 add =TIC-PAL
  (0 two-args =y0 =x0 2 two-args =y1 =x1 4 arg pen =c x0 y0 x1 y1 c) =box-args
  (0 two-args =y =x 2 int-arg =r 3 arg pen =c x y r c) =circle-args
  -- btn and btnp: whether the button that the arguments name passes the test, or a bit for each that does
- (=test (=i (i peek must) 'held ask test apply) =pressed
+ (=test (=i (i lua-peek) 'held ask test apply) =pressed
   0 given (0 two-args =player =b b 0 ge b 8 lt and player 0 eq and (b pressed) (false) if push-bool)
    (0 8 (=i =mask i pressed (1 i shl mask bor) (mask) if) for push-int) if) =button
  -- tic80's: a wrong count of arguments dies as TIC-80's does, and an argument is a number or a text that reads as one
@@ -1294,9 +1295,9 @@ SCREEN-PAL 16 add =TIC-PAL
     'num (drop v vpush) 'bool ((1) (0) if push-int)
     'str (text-of =s flags 3 band 0 eq (s to-num {'ok (push-num) 'no (drop)} case) (
       flags 1 band 0 eq
-      (0 s len 0 gt (s 0 get must btoi 45 eq) (false) if =minus minus (1) (0) if (dup =i i s len lt (s i get must btoi digit) (false) if)
-        (=i =r r 1099511627776 lt (r 10 mul s i get must btoi 48 sub add) (r) if i 1 add) while drop =r minus (0 r sub) (r) if)
-      (0 s len 8 min (=i =r r 16 mul s i get must btoi hex-digit 0 max add) for) if
+      (0 s len 0 gt (s 0 lua-get btoi 45 eq) (false) if =minus minus (1) (0) if (dup =i i s len lt (s i lua-get btoi digit) (false) if)
+        (=i =r r 1099511627776 lt (r 10 mul s i lua-get btoi 48 sub add) (r) if i 1 add) while drop =r minus (0 r sub) (r) if)
+      (0 s len 8 min (=i =r r 16 mul s i lua-get btoi hex-digit 0 max add) for) if
       4294967295 band =r flags 2 band 0 eq (r) (r 16 shr) if 65536 mul wrap32 push-num) if)
     '_ ()} case)
   'sub (drop 0 arg =v v {'str (drop true) 'num (drop true) '_ (false)} case () ("bad argument #1 to 'sub' (string expected, got " v type-name cat ")" cat die) if
@@ -1307,7 +1308,7 @@ SCREEN-PAL 16 add =TIC-PAL
   'chr (drop n (=i i int-arg 255 band itob =c ((c push) 'new edit) 'strs edit) for (take-new) 'strs ask new-str vpush)
   'ord (drop 0 arg {'str (drop true) '_ (false)} case (text-arg) ("") if =s
     1 given =h1 1 int-arg =x1 2 given =h2 2 int-arg =x2 h1 (x1) (1) if =i h2 (x2) (1) if =m
-    m (=k i k add =p p 1 ge p s len le and (s p 1 sub get must btoi push-int) when) for)
+    m (=k i k add =p p 1 ge p s len le and (s p 1 sub lua-get btoi push-int) when) for)
   'printh (drop text-arg say)
   'num (drop 0 arg as-num push-num)
   'silent (drop)                                                                             -- there is no audio
@@ -1391,7 +1392,7 @@ SCREEN-PAL 16 add =TIC-PAL
 (=want =f =n
  f val-at {
   'prim (=id f n id builtin f 1 add n add f want results)
-  'fn (=i (i peek must) 'fns ask =fn
+  'fn (=i (i lua-peek) 'fns ask =fn
    (count) 'calls ask 1000 ge ("stack overflow: more than 1000 nested calls" die) when
    'pc of =p 'base of =b 'top of =q 'up of =u
    ({'pc p 'base b 'top q 'up u 'at f 'want want} push) 'calls edit
@@ -1402,29 +1403,29 @@ SCREEN-PAL 16 add =TIC-PAL
   '_ (f val-at =v "attempt to call a " v type-name cat " value" cat die)} case) =invoke
 
 -- the running function's outer local
-[mach int] [mach int] (=i 'up of i add =j (j peek must) 'ups ask) effect =outer
-[mach int] [mach val] (=c (c peek must) 'cells ask) effect =cell-get
-[mach val int] [mach] (=c =v (v c put must drop) 'cells edit) effect =cell-set
+[mach int] [mach int] (=i 'up of i add =j (j lua-peek) 'ups ask) effect =outer
+[mach int] [mach val] (=c (c lua-peek) 'cells ask) effect =cell-get
+[mach val int] [mach] (=c =v (v c lua-put) 'cells edit) effect =cell-set
 (=p p 'pc set) =jump
 ({'num () '_ ("the machine: not a number" fail)} case) =raw-num
 
 -- dies unless it is a table
 [mach val] [mach int] (=v v {'tab () '_ ("attempt to index a " v type-name cat " value" cat die)} case) effect =table-of
 -- the value that many places below the top
-[mach int] [mach val] (=n (count 1 sub n sub peek must) 'vals ask) effect =under
+[mach int] [mach val] (=n (count 1 sub n sub lua-peek) 'vals ask) effect =under
 
 -- NOTE: The main chunk, _init and each frame each stop after 20,000,000 instructions. Alternative: no bound. A cart that loops forever then hangs its tests.
 20000000 =MAX-STEPS
 -- one instruction
 [mach] [mach]
-('pc of =pc CODE pc get must .op =o (1 add) 'pc edit
+('pc of =pc CODE pc lua-get .op =o (1 add) 'pc edit
  'steps of MAX-STEPS lt () ("ran more than " MAX-STEPS int-str cat " instructions" cat die) if (1 add) 'steps edit
  o {
   'nop (drop) 'pushk (vpush) 'pop (=n (count n sub cut) 'vals edit) 'nils ((drop NIL vpush) for)
   'getl (slot-at val-at vpush)
   'setl (slot-at =s vpop s val-set)
-  'getg (=g (g peek must) 'globals ask vpush)
-  'setg (=g vpop =v (v g put must drop) 'globals edit)
+  'getg (=g (g lua-peek) 'globals ask vpush)
+  'setg (=g vpop =v (v g lua-put) 'globals edit)
   'getc (slot-at val-at cell-of cell-get vpush)
   'setc (slot-at val-at cell-of =c vpop c cell-set)
   'newc (slot-at =s vpop new-cell s val-set)
@@ -1444,7 +1445,7 @@ SCREEN-PAL 16 add =TIC-PAL
       a c .at c .want results)
     'no (drop -1 jump)} case)
   'fn (=fn (count) 'ups ask =u u fn .ups add "captured names" in-bounds
-    fn .ups (=i 'pc of =p CODE p get must .op {
+    fn .ups (=i 'pc of =p CODE p lua-get .op {
       'takel (slot-at val-at cell-of) 'takeu (outer) '_ ("a closure's list is short" fail)} case =c
       (c push) 'ups edit (1 add) 'pc edit) for
     (count swap fn u 'ups set push) 'fns edit swap =id id 1 add "closures" in-bounds id #fn vpush)
@@ -1498,7 +1499,7 @@ SCREEN-PAL 16 add =TIC-PAL
 (0 'steps set ('pc of 0 ge) (step) while) =run
 -- one frame of a cart, a call of the function in 'loop
 'frame [mach] [mach] effect
-('loop of =loop IS-TIC (1) ((UPDATE60 peek must) 'globals ask NIL eq (2) (1) if) if =d d 'dt set (d add) 'tick edit
+('loop of =loop IS-TIC (1) ((UPDATE60 lua-peek) 'globals ask NIL eq (2) (1) if) if =d d 'dt set (d add) 'tick edit
  'buttons of =b (8 (=i (b i shr 1 band 0 eq (drop 0) (1 add) if) i edit-at) for) 'held edit
  (count) 'vals ask =f loop vpush 0 f 0 invoke run) =frame
 
@@ -1510,8 +1511,8 @@ MAIN 16384 gt ("lua: the main chunk needs more than 16384 local slots" fail) whe
   'loop NIL 'px pile 'mem pile 'clip WHOLE 'color 6 'cam-x 0 'cam-y 0 'cur-x 0 'cur-y 0 'tick 0 'dt 0 'buttons 0 'held [0 0 0 0 0 0 0 0]}
  ((TEXT append) 'text edit (ENDS append) 'ends edit (LEXED .strs .slots append) 'slots edit) 'strs edit
  (MAIN (drop NIL push) for) 'vals edit
- (ENDS len (drop NIL push) for PRIM-0 SELF range (dup #prim swap put must drop) each) 'globals edit
+ (ENDS len (drop NIL push) for PRIM-0 SELF range (dup #prim swap lua-put) each) 'globals edit
  (SCR-N zeros append) 'px edit (CART .mem append 32 zeros append SWEETIE append) 'mem edit new-palettes
  -- NOTE: The PRNG starts from srand(0), so every run is the same. Alternative: pico8's clock seed. It makes runs differ, and no test can hold them.
  57005 16 shl 48879 bor seed
- run LOOP-AT 'pc set run (FRAME peek must) 'globals ask =loop loop 'loop set) =boot
+ run LOOP-AT 'pc set run (FRAME lua-peek) 'globals ask =loop loop 'loop set) =boot

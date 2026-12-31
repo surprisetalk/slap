@@ -90,16 +90,15 @@
 - [ ] You run a tic80 cart with lua.slap, and its screen matches tic80's.
       Done: lua.slap reads a `.lua` cart with `-- script: lua`, draws with
       cls, pix, rect, rectb, line, circ, circb and tri, and two carts match
-      TIC-80 v1.1.2837 (tests/tic80, refs from pc's ~/tic80-ref).
-  1. Write tests/tic80/fuzz.py like tests/pico8/fuzz.py: random draw carts
-     against the pc dumper, one ssh per batch. Fix each cart that differs.
-  2. Add print with tic80's system font, then spr and map from the cart's
+      TIC-80 v1.1.2837 (tests/tic80, refs from pc's ~/tic80-ref), as do random
+      carts (tests/tic80/fuzz.py). Fuzz each new word there too.
+  1. Add print with tic80's system font, then spr and map from the cart's
      sprite and map chunks; each with a cart and a ref.
-  3. Add `math`, `string`, `table`, `//` and exponent literals (`1e9`);
+  2. Add `math`, `string`, `table`, `//` and exponent literals (`1e9`);
      numbers stay 16.16, so time() wraps at 32768 ms; decide whether tic80
      carts get floats.
-  4. Show tic80 carts in lua-sdl.slap.
-  5. Then duskos and decker.
+  3. Show tic80 carts in lua-sdl.slap.
+  4. Then duskos and decker.
 
 - [ ] You name a field by a text that is known before the run, as in
       `r "a" symbol at`. On hold, so build none of it, nor a number of slots
@@ -111,35 +110,6 @@
   2. A word can't take a name, `(=k k at) =field`, since its type is found
      before any call. Alternative: check such a word only where it is called,
      as `generic` did.
-
-- [ ] You write a slap program with no `must`, and the word is gone. This is
-      for after v2.1, which keeps the word.
-      `grep -ow must -r examples | wc -l` counts the stops that are left.
-  1. Most of them are `i get must`, `i peek must` and `i put must`, where the
-     program made `i` itself. Find loops first that `each-at`, `edit-at`,
-     `find`, `append` or `skip` can say. mp3.slap and lua.slap hold the most.
-  2. A place in a pile that is read and written more than once becomes one
-     `ref`, then `load` and `store`. No index type: it is a special case in
-     the types.
-  3. Input takes its `'no` with `else`, or passes it on through `then`. Each
-     app has one place that prints the message.
-  4. A miss that is a bug still has to stop the program, and never gets a
-     made-up default. `(fail) else` does it, and shows the place and the
-     length. A library with dozens of lookups names it once under its own
-     prefix, as in `(get (fail) else) =mp3-get`.
-  5. The tests in the `-run` files use `must` on a whole answer. Compare with
-     `#ok` through `expect` there.
-
-- [ ] You get the error at the word when its effect claims two containers of
-      any kind, and its body needs both of one kind. Now
-      `[int list-or-slots int list-or-slots] [bool] (eq) effect =f` is
-      accepted, and `[1 2] list [1 2] f` is refused at the call.
-  1. In the first pass of `claim`, make each kind of a container a type that
-     the caller picks, as `'a` is a `T_RIGID`. A word may take it where its
-     flags allow that, and never bind it. Then `kinds_` and `less` go.
-  2. `[int container ([int container] [int])] [int] (apply) effect` is true
-     and must stay accepted. Comparing the kinds two by two refused it.
-  3. Decide how an effect says that two containers are of one kind.
 
 ## Blocked on you
 

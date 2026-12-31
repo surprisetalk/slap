@@ -9,11 +9,11 @@
 -- ===== tracks =====
 -- whether a text sorts before another, byte by byte
 [str str] [bool]
-(=b =a a len b len min =n 0 (dup n lt (dup a swap get must (dup) dip swap b swap get must eq) (false) if) (inc) while =i
- i n lt (a i get must btoi b i get must btoi lt) (a len b len lt) if) effect =str-lt
+(=b =a a len b len min =n 0 (dup n lt (dup a swap get (fail) else (dup) dip swap b swap get (fail) else eq) (false) if) (inc) while =i
+ i n lt (a i get (fail) else btoi b i get (fail) else btoi lt) (a len b len lt) if) effect =str-lt
 -- what follows the last dot, in lower case, or "" for a name without one
 [str] [str]
-("." split =parts parts len 2 lt ("") (parts parts len dec get must (btoi =c c 65 ge c 90 le and (c 32 add) (c) if itob) map) if) effect =track-ext
+("." split =parts parts len 2 lt ("") (parts parts len dec get (fail) else (btoi =c c 65 ge c 90 le and (c 32 add) (c) if itob) map) if) effect =track-ext
 [str list] [str list] ((track-ext =ext ext "mp3" eq ext "flac" eq or ext "wav" eq or) filter (str-lt) sort) effect =audio-tracks
 
 -- ===== decoders =====
@@ -66,7 +66,7 @@ START-MS 0 lt ("audio: " STATE cat " places " cat STATE0 .track cat " at " cat S
 ('ms of =ms 'playing of ('sent of =sent 'rate of =rate sent queued sub 1000 mul rate 4 mul div) (0) if ms add) effect =place
 [player str] [player] (=text (empty text append) 'err edit) effect =tell
 [player int] [player]
-(=ms 'at of =here "audio" STATE {'dir DIR 'track TRACKS here get must 'ms ms} state-out save-state ms 'saved set) effect =save-at
+(=ms 'at of =here "audio" STATE {'dir DIR 'track TRACKS here get (fail) else 'ms ms} state-out save-state ms 'saved set) effect =save-at
 [player] [player] (true 'again set true 'changed set) effect =leave  -- ends the session
 (place =ms ms 'ms set ms save-at false 'playing set leave) =pause
 -- the next track, or the first one, paused, after the last. The highlight follows unless it was moved away
@@ -77,7 +77,7 @@ START-MS 0 lt ("audio: " STATE cat " places " cat STATE0 .track cat " at " cat S
 [player str] [player]
 (=file (file swap next-dec) 'dec ask {
  'ok (=pcm pcm len 0 eq (true 'done set) ('rate of pcm play (pcm len add) 'sent edit) if)
- 'no (=why pause 'at of =here TRACKS here get must ": " cat why cat tell)} case) effect =pump
+ 'no (=why pause 'at of =here TRACKS here get (fail) else ": " cat why cat tell)} case) effect =pump
 
 -- the highlight is inverted, the track that plays lies on dark grey, and the last row holds the status
 [player] [player]
@@ -85,7 +85,7 @@ START-MS 0 lt ("audio: " STATE cat " places " cat STATE0 .track cat " at " cat S
  w h text-scale =scale 18 scale mul =line h line 3 mul sub line div 1 max =rows sel rows div rows mul =top w line sub =end 0 clear
  top top rows add TRACKS len min range (=i i top sub inc line mul =y
   (=back line scale sub y w line 2 mul sub scale 2 mul add line back rect) =bar
-  {(i sel eq) (3 bar 0) (i here eq) (1 bar 3) (3)} if =colour TRACKS i get must line y scale add colour scale end draw-text) each
+  {(i sel eq) (3 bar 0) (i here eq) (1 bar 3) (3)} if =colour TRACKS i get (fail) else line y scale add colour scale end draw-text) each
  err len 0 gt (err) (playing ("playing ") ("paused ") if ms clock cat total 0 lt () (" / " cat total clock cat) if) if line h line 2 mul sub 2 scale end draw-text) effect =draw
 
 [player {'resize {'w int 'h int} 'keydown int 'tick int 'r} either str] [player]
@@ -106,7 +106,7 @@ START-MS 0 lt ("audio: " STATE cat " places " cat STATE0 .track cat " at " cat S
 -- file's bytes in the player. A loop that carries a list releases nothing, so it would keep each track that it has played.
 'session [player] [player] effect
 (0 "" play false 'again set 'playing of (
-  'at of =here DIR "/" cat TRACKS here get must cat open-track {
+  'at of =here DIR "/" cat TRACKS here get (fail) else cat open-track {
    'ok (=track track .rate =rate track .total =total 'ms of =ms
     (drop track .file track .dec rate ms seek-frame seek-dec) 'dec edit rate 'rate set 0 'sent set false 'done set
     (drop total 0 gt (total 1000 mul rate div) (-1) if) 'total edit "" tell track .file)

@@ -121,8 +121,8 @@ class G:
         r=s.r; e=r.choice(REFS)[1]; old,x=s.name(),s.name(); refs=[]; o=[]; lit=lambda: s.lit(e,env); use=lambda b: "%s {'ok (%s) 'no (drop)} case"%(old,b)
         for _ in range(r.randint(2,6)):
             k=r.randrange(14); q=s.name()
-            if k<=2: o.append("%s push count dec ref must '%s let"%(lit(),q)); refs.append(q)
-            elif k==3: o.append("%s push count dec ref must '%s let"%(lit(),q)); refs.append(q)
+            if k<=2: o.append("%s push count dec ref (fail) else '%s let"%(lit(),q)); refs.append(q)
+            elif k==3: o.append("%s push count dec ref (fail) else '%s let"%(lit(),q)); refs.append(q)
             elif k==4: o.append(use(lit()+' swap store'))
             elif k==5: o.append(use("'%s let %s%s %s store"%(q,'%s %s eq drop '%(q,r.choice(refs)) if refs else '',lit(),q)))
             elif k==6 and e!=LI: o.append(use(lit()+(' put-ref' if e=='i' else ' put-str')))
@@ -172,7 +172,7 @@ class G:
                 if r.random()<.2: w.append(r.choice(s.fin))
                 b=s.bal(st+[T],env,d-1,6,w+[T])
                 if b is None: return
-                if T[0]=='P' and r.random()<.3: w.append(s.ref(T[1],0)); b+=' %s push count dec ref must swap'%s.lit(T[1],env)
+                if T[0]=='P' and r.random()<.3: w.append(s.ref(T[1],0)); b+=' %s push count dec ref (fail) else swap'%s.lit(T[1],env)
                 def fin(t): return t if isinstance(t,str) or t[0] in 'LTSF' else ('L',t[1]) if t[0] in 'PK' else ('R',tuple((a,fin(x)) for a,x in t[1]))
                 st[:]=w+[fin(T)]; return l+' (%s) build'%b
             if k==7:
@@ -217,7 +217,7 @@ class G:
                 return rep(1,[ft],"'%s at"%nm)
             if t[0]=='L':
                 k=r.randrange(10); e=t[1]
-                if k==9 and r.random()<.5: return rep(1,[s.ref(e,0)],"%s ref swap drop {'ok () 'no (drop [%s] list 0 ref must swap drop)} case"%(s.lit('i',env),s.lit(e,env)))
+                if k==9 and r.random()<.5: return rep(1,[s.ref(e,0)],"%s ref swap drop {'ok () 'no (drop [%s] list 0 ref (fail) else swap drop)} case"%(s.lit('i',env),s.lit(e,env)))
                 if k==9: return rep(1,[e],"%s ref swap drop {'ok (load) 'no (drop %s)} case"%(s.lit('i',env),s.lit(e,env)))
                 if k==0: return rep(1,['i'],'len')
                 if k==1: return rep(1,[at_(e)],'%s get'%s.lit('i',env))
@@ -246,12 +246,12 @@ class G:
                 if k==7: return rep(0,['i'],'count')
                 if t[0]=='P':
                     if k==8 and (s.loose or p not in s.changed): s.viewed.add(p); return rep(0,[('L',e)],'view')
-                    if k in (9,10): return rep(0,[s.ref(e,p)],s.lit(e,env)+' push count dec ref must')
-                    if k==11: return rep(0,[s.ref(e,p)],"%s ref {'ok () 'no (drop %s push count dec ref must)} case"%(at,s.lit(e,env)))
+                    if k in (9,10): return rep(0,[s.ref(e,p)],s.lit(e,env)+' push count dec ref (fail) else')
+                    if k==11: return rep(0,[s.ref(e,p)],"%s ref {'ok () 'no (drop %s push count dec ref (fail) else)} case"%(at,s.lit(e,env)))
                     refs=[x for x,q in env if q==s.ref(e,p)]
                     if refs and r.random()<.3: return rep(0,[s.ref(e,p)],r.choice(refs))
                     if refs and e in ('i',S) and change(): return '%s %s %s'%(r.choice(refs),s.lit(e,env),'put-ref' if e=='i' else r.choice(['put-str','keep-str']))
-                    if not refs: x=s.name(); env.append((x,s.ref(e,p))); return "%s push count dec ref must '%s let"%(s.lit(e,env[:-1]),x)
+                    if not refs: x=s.name(); env.append((x,s.ref(e,p))); return "%s push count dec ref (fail) else '%s let"%(s.lit(e,env[:-1]),x)
                     if change(): return '%s %s store'%(s.lit(e,env),r.choice(refs))
             if t[0]=='F':
                 e,p=t[1:]; k=r.randrange(6)
@@ -473,7 +473,7 @@ def one(seed,loose=0):
 
 # ---- refusals: a program and what its message holds, or None for one that runs
 DEEP = "'g [int] [int] effect (" + "pile (" * 20 + ") build drop" * 20 + ") 'g let "
-NODE="'node [{'key int 'next {'ok node ref 'no {}} either}] type 'new [node pile int] [node pile node ref] effect ('k let {'key k 'next none} push count dec ref must) 'new let "
+NODE="'node [{'key int 'next {'ok node ref 'no {}} either}] type 'new [node pile int] [node pile node ref] effect ('k let {'key k 'next none} push count dec ref (fail) else) 'new let "
 C=[ # (program, text the refusal must hold)
 # a test is a bool, and an int is not one
 *((t, "an int is not a bool: compare it, as in n 0 neq") for t in ("1 (2) (3) if", "{(1) (2) (3)} if", "3 (dup) (dec) while", "1 assert", "1 2 eq 1 band", "true 1 and", "1 not", "true 1 add", "true 1 eq", "[true 1]", "true (1) (false) if", "'f [int] [bool] effect () 'f let", "{'a true} (inc) 'a edit")),
@@ -488,7 +488,7 @@ C=[ # (program, text the refusal must hold)
     # each open pile takes one of the stacks: in one word, over a call, and with words that lead back to each other
     ("pile (" * 33 + ") build drop" * 33, "more than 32 piles are open at once"), ("pile (" * 32 + ") build drop" * 32, None),
     (DEEP + "pile (" * 13 + "1 g drop" + ") build drop" * 13, "'g takes 20 stacks and 13 are in use here"), (DEEP + "pile (" * 12 + "1 g drop" + ") build drop" * 12, None),
-    ("'ev [int] [int] effect 'od [int] [int] effect ('n let n 0 eq (1) (pile (n 1 sub od push) build 0 get must) if) 'ev let ('n let n 0 eq (0) (n 1 sub ev) if) 'od let 10 ev print", "'od leads back here while a pile is open"),
+    ("'ev [int] [int] effect 'od [int] [int] effect ('n let n 0 eq (1) (pile (n 1 sub od push) build 0 get (fail) else) if) 'ev let ('n let n 0 eq (0) (n 1 sub ev) if) 'od let 10 ev print", "'od leads back here while a pile is open"),
     ("'down [int] [int] effect ('n let n 0 eq (0) ([1 2] list (drop n dec down) map sum) if) 'down let ('n let pile (n down push) build sum) 'g let 3 g print", "'down calls itself while a pile is open"),
     ("".join(f"'w{i} [int] [int] effect () 'w{i} let " for i in range(2001)) + "1 " + " ".join(f"w{i}" for i in range(2001)), "'w2000 makes it more than 2000 words with an effect, each counted once for each set of types it runs at"),
     # the call that lies too deep is named, not the word's own call of itself before it
@@ -496,8 +496,8 @@ C=[ # (program, text the refusal must hold)
     # the body goes where its effect is, so a branch that does not run defines no word
     ("'f [int] [int] effect 0 ((1 add) 'f let) when 3 f print", "'f has its effect outside of these brackets"), ("'f [int] [int] effect [1 2] ('k let ('n let n 1 add) 'f let k f print) each", "'f has its effect outside of these brackets"), ("'f [int] [int] effect [(1 add) 'f let 1] print", "'f has its effect outside of these brackets"), ("'f [int] [int] effect (1 add) 'f let ((2 add) 'f let) apply", "'f' is already defined"),
     # refs in an effect: each of these is refused, and says why
-    ("'mk [int] [int ref] effect ('i let [i] list 0 ref must swap drop) 'mk let 3 mk load print", "Without an effect the word can do this, unless it calls itself"),
-    ("'g [int ref int ref] [bool] effect (eq) 'g let pile (4 push 0 ref must 'r let pile (4 push 0 ref must r g print) build print) build print", "Two refs of one type in an effect point into one pile"),
+    ("'mk [int] [int ref] effect ('i let [i] list 0 ref (fail) else swap drop) 'mk let 3 mk load print", "Without an effect the word can do this, unless it calls itself"),
+    ("'g [int ref int ref] [bool] effect (eq) 'g let pile (4 push 0 ref (fail) else 'r let pile (4 push 0 ref (fail) else r g print) build print) build print", "Two refs of one type in an effect point into one pile"),
 
 *((t, "needs a 'name before it") for t in ("1 let", "let", "{'a 1} at", "{'a 1} edit", "{'a 1} (inc) edit", "1 tag", "of", "{'a 1} of", "1 2 with")),
 # a name from the stack is one that is written there, and not one that a call or a choice brings
@@ -517,7 +517,7 @@ C=[ # (program, text the refusal must hold)
 ("{" + " ".join(f"'f{i} 1" for i in range(257)) + "} print", "more than 256 fields"), ("pile (" * 41 + "1 push" + ") build drop" * 41, "piles are open at once"), ("'f [" + "'a%d " * 65 % (*range(65),) + "] [] effect (" + "drop " * 65 + ") 'f let", "more than 64 type names"),
 ("'f [" + "int " * 65 + "] [] effect (" + "drop " * 65 + ") 'f let " + "1 " * 65 + "f", "more than 64 values in one effect"), ("'f [" + "int pile " * 65 + "] [" + "int pile " * 65 + "] effect () 'f let", "more than 64 piles in one effect"),
 ("1.0e30 ftoi", "ftoi: 1e+30 does not fit an int"), ("70000 listen {'ok (close) 'no (print)} case", "listen: port 70000 is outside 0-65535"),
-("[1 2] 5 get must print", "must: expected 'ok, got {'of 2 'place 5} 'no"), ("[1 2] list -1 get must print", "must: expected 'ok, got {'of 2 'place -1} 'no"),
+("[1 2] 5 get (fail) else print", "fail got {'of 2 'place 5}"), ("[1 2] list -1 get (fail) else print", "fail got {'of 2 'place -1}"),
 ('"abc" "" split print', "split: expected a separator of at least 1 element"),
 ("{'x 1 'y 2} (inc) 'z edit print","{'x int 'y int}.\n   only one of them has 'z"),("{'x 1 'y 2} ({'z 3} swap drop) 'x edit 'x at 'y at print","only one of them has 'y"),("{ " + " ".join(f"'{c}{d} {{'left 1 'right 2.5}}" for c in "abcdefgh" for d in range(5)) + " } () 'loop edit","edit: the two types are not the same: only one of them has 'loop\n"),
 ("pile 'p let","one owner"),("pile dup","one owner"),("pile drop","one owner"),("pile 1 push","still open"),
@@ -559,11 +559,13 @@ C=[ # (program, text the refusal must hold)
 ("['a container] [int] (len) effect =f", "'f says that it takes ['a container], but it takes ['a list-or-slots]"), ("[int list-or-slots] [int list-or-slots {'ok int 'no {}} either] (pop) effect =f", "'f says that it takes [int list-or-slots], but it takes"),
 ("[int list-or-slots] [int list] (0 1 slice) effect =f", "'f says that it takes [int list-or-slots], but it takes [int list]"), ("[int list] [int list-or-slots] () effect =f", "'f says that it gives [int list-or-slots], but it gives [int list]"),
 ("[int container] [int list-or-slots] () effect =f", "'f says that it"), ("[int container] [] ((drop) each) effect =f", "'f says that it takes [int container], but it takes [int list-or-slots]"),
+*((t, "here two must be of one") for t in ("[int list-or-slots int list-or-slots] [bool] (eq) effect =f", "[int list-or-slots int list-or-slots bool] [int list-or-slots] (=c =b =a c (a) (b) if) effect =f", "[{'a int list-or-slots 'b int list-or-slots}] [bool] (=r r .a r .b eq) effect =f", "[int list-or-slots int list-or-slots ([int list-or-slots] [int])] [int] (=f =b =a a f apply =x b f apply x add) effect =g")),
+("[int list ([int container] [int])] [int] (apply) effect =f", "but it takes [int list ([int list] [int])]"),
 ("'tree [{'v int 'kids tree list-or-slots}] type [tree] [int] (.v) effect =f", "a type that names itself can't have list-or-slots"), ("{'a 1} (=x x x) 'a 5 (drop) apply ask", "ask needs its (body) and a 'name right before it"), ("[int list-or-pie] [int] (len) effect =f", "'list-or-pie' is not a type"), ("[{'x int 'x int}] [] (drop) effect =f", "twice"), ("'n [{'k int 'next n list 'r}] type [n] [int] (.k) effect =f", "has no type here"),
 # set and ask take a name, and ask its body
 ("1 set", "needs a 'name before it"), ("1 'a ask", "ask needs its (body)"), ("{'a 1} 2 'b set", "only one of them has 'b"), ("{'a pile} (1 'a set) build", "one owner"), ("5 =set", "already defined by the language"), ("5 =ask", "already defined by the language"),
 # a stop shows what the program got
-('"/nope" read must', "must: expected 'ok, got \"/nope: No such file or directory\" 'no"), ("5 none must print", "must: expected 'ok, got {} 'no"), ("{'at 3} 'no tag must print", "must: expected 'ok, got {'at 3} 'no"),
+('"/nope" read (fail) else', "/nope: No such file or directory"), ("5 none (fail) else print", "fail got {}"), ("{'at 3} 'no tag (fail) else print", "fail got {'at 3}"),
 ("[1 2] list 5 get (fail) else print", "fail got {'of 2 'place 5}"), ("5 none (fail) else print", "fail got {}"), ('"/nope" read (fail) else say', "1: /nope: No such file or directory"), ("(fail) =stop {'a \"x\"} stop", """fail got {'a "x"}"""), ("[] list fail", "fail got []"), ("pile fail", "one owner"), ("(1) fail", "a body can't be put in a container, compared or printed"),
 ("1 2 expect", "expect: {'expected 2 'got 1}"), ('["a" "b"] list ["a"] list expect', """expect: {'expected ["a"] 'got ["a" "b"]}"""), ("1 true expect", "an int is not a bool"), ("pile show", "one owner"), ("(1) show", "a body can't be put in a container, compared or printed"),
 ("300 itob print","not a byte"),("'int [str] type","already a type"),("'f [{'a int 'b {'c int pile 'd str}}] [{'a int 'b {'c int pile 'd str}}] effect () 'f let {'a 1 'b {'c pile 'd 5}} f","in 'b: in 'd: "),("[72] say","it takes"),("'x [int int] type 'f [x] [x] effect","more than one type"),("'x [x list] type 'f [x] [x] effect","must be a record or an either"),("'x [int] type x","is a type"),
@@ -571,35 +573,35 @@ C=[ # (program, text the refusal must hold)
 ("("*5000,"deep"),("(pile) (apply) 'g let g","still open"),
 ("pile pile (swap) build","same pile"),("[] 'e let e count print e print",None),("\"a\" \"b\" cat \"ab\" eq print",None),
 ("pile ([1 2] list push [3] list push) build ('q let q sum) map print",None),
-("{'a 1 'b {'c [1 2] 'd 2.5}} 'b at 'c at 1 peek must print drop",None),
+("{'a 1 'b {'c [1 2] 'd 2.5}} 'b at 'c at 1 peek (fail) else print drop",None),
 # slots, stacks and piles each do what the others can't
-("pile (1 push pop must print) build","Use a stack"),("stack (1 push 0 ref must drop) build","Use a pile"),("stack (1 push view print) build","Use a pile"),
-("1 listen must","ends with a socket still open"),("1 listen must drop","a socket has one owner"),("1 listen {'_ (1)} case","a socket has one owner"),("1 listen must 5 recv","a socket sends and receives"),
-("stack \"h\" 1 connect must push","a socket has one owner"),("stack \"h\" 1 connect-tls must push","a socket has one owner"),("5 close","expected socket, got int"),("(1 add) 'w0 let "+"".join(f"(w{i} w{i}) 'w{i+1} let " for i in range(30))+"0 w30","more than 1000000 words"),
+("pile (1 push pop (fail) else print) build","Use a stack"),("stack (1 push 0 ref (fail) else drop) build","Use a pile"),("stack (1 push view print) build","Use a pile"),
+("1 listen (fail) else","ends with a socket still open"),("1 listen (fail) else drop","a socket has one owner"),("1 listen {'_ (1)} case","a socket has one owner"),("1 listen (fail) else 5 recv","a socket sends and receives"),
+("stack \"h\" 1 connect (fail) else push","a socket has one owner"),("stack \"h\" 1 connect-tls (fail) else push","a socket has one owner"),("5 close","expected socket, got int"),("(1 add) 'w0 let "+"".join(f"(w{i} w{i}) 'w{i+1} let " for i in range(30))+"0 w30","more than 1000000 words"),
 ("'g [int"+" list"*60+"] [int"+" list"*60+"] effect () 'g let (g) 'w0 let "+"".join(f"(w{i} w{i}) 'w{i+1} let " for i in range(17))+"[1] list "+"".join(f"'x{i} let [x{i}] list " for i in range(59))+"w17","more than 8388608 types"),
 ("1 'x0 let "+"".join(f"{{'a x{i} 'b x{i}}} 'x{i+1} let " for i in range(40))+"x40 drop","more than 100000000 steps"),
 ("1 'x0 let "+"".join(f"{{'a x{i} 'b x{i}}} 'x{i+1} let " for i in range(22))+"x22 inc","'b ...}"),("'f [socket] [] effect (drop) 'f let","a socket has one owner"),("event","this is the terminal build"),
 ("[1 2 3] 0 ref","Use a pile, or a finished list"),("[1 2 3] 0 1 slice","slots are not a list"),("stack 's let","one owner"),("pile (1 push (print) each) build","Loop over its view"),
 ("4 'n let n slots","written number"),("1 slots 1 push 2 push","all 1 slots are full"),("true ([1 2]) ([1 2 3]) if print","how many slots is part of the type"),("[[1 2] [3]]","how many slots is part of the type"),
-("'f [int stack] [int stack] effect (pop must drop) 'f let pile (1 push f) build","Use a stack"),("'f [int pile int stack] [int stack int pile] effect (swap) 'f let","stands for a"),
+("'f [int stack] [int stack] effect (pop (fail) else drop) 'f let pile (1 push f) build","Use a stack"),("'f [int pile int stack] [int stack int pile] effect (swap) 'f let","stands for a"),
 
 # a list never changes, so what is viewed is never changed
-("pile (3 push view 'r let 9 0 put must drop r print) build","viewed as a list and changed"),("pile (3 push count dec ref must 'r let view print 9 r store) build","viewed as a list and changed"),
+("pile (3 push view 'r let 9 0 put (fail) else drop r print) build","viewed as a list and changed"),("pile (3 push count dec ref (fail) else 'r let view print 9 r store) build","viewed as a list and changed"),
 ("'f [int pile] [int pile] effect (view print) 'f let 'g [int pile] [int pile] effect (f) 'g let pile (1 push g 9 0 put drop) build","viewed as a list and changed"),
 # a ref belongs to one pile, and store changes only a pile that is open and that this word has
-("pile (1 push) build 'a let pile (5 a 0 ref must swap drop store) build","finished list"),("pile (1 push count dec ref must swap) build drop 9 swap store","finished list"),("[1] list 0 ref must 9 swap store","finished list"),
-("pile (1 push count dec ref must 'r let pile (2 push count dec ref must 'q let true (r) (q) if drop) build drop) build","keep refs into two piles apart"),
-("'lay [int pile int ref] [int pile] effect (9 swap store) 'lay let pile (1 push count dec ref must 'r let pile (2 push r lay) build drop) build","keep refs into two piles apart"),
-("'lay [int pile int ref] [int pile] effect (9 swap store) 'lay let [1] list 0 ref must 'r let pile (2 push r lay) build","finished list"),
+("pile (1 push) build 'a let pile (5 a 0 ref (fail) else swap drop store) build","finished list"),("pile (1 push count dec ref (fail) else swap) build drop 9 swap store","finished list"),("[1] list 0 ref (fail) else 9 swap store","finished list"),
+("pile (1 push count dec ref (fail) else 'r let pile (2 push count dec ref (fail) else 'q let true (r) (q) if drop) build drop) build","keep refs into two piles apart"),
+("'lay [int pile int ref] [int pile] effect (9 swap store) 'lay let pile (1 push count dec ref (fail) else 'r let pile (2 push r lay) build drop) build","keep refs into two piles apart"),
+("'lay [int pile int ref] [int pile] effect (9 swap store) 'lay let [1] list 0 ref (fail) else 'r let pile (2 push r lay) build","finished list"),
 ("'f [int ref] [] effect (9 swap store) 'f let","doesn't take the pile"),("'f [int pile int pile int ref] [int pile int pile] effect (9 swap store) 'f let","takes two piles of int"),
 (NODE+"pile (1 new 'a let pile (5 new 'b let b load (drop a ok) 'next edit b store) build drop) build","keep refs into two piles apart"),
-(NODE+"pile (1 new drop) build 0 ref must swap drop 'o let pile (5 new 'b let b load (drop o ok) 'next edit b store) build","in 'next: in 'ok: a finished list never changes"),
+(NODE+"pile (1 new drop) build 0 ref (fail) else swap drop 'o let pile (5 new 'b let b load (drop o ok) 'next edit b store) build","in 'next: in 'ok: a finished list never changes"),
 # a loop is planned from its second turn, whose piles, refs and names are not the first turn's
 ("pile (1 push view 'v let 9 ref 0 (dup 2 lt) (inc 'i let {'ok (9 swap store) 'no (drop)} case 0 ref i) while drop drop v print) build","viewed as a list and changed"),
-("pile (1 push view 'v let 0 ref must stack swap push 0 (dup 2 lt) (inc 'i let pop must 'r let 9 r store r push i) while drop () build drop v print) build","viewed as a list and changed"),
-("stack 0 (dup 3 lt) (inc 'i let pop {'ok (100 swap store) 'no (drop)} case pile (i push 0 ref must 'r let swap r push swap) build print i) while drop () build drop","A later turn may meet this"),
-("stack 0 (dup 3 lt) (inc 'i let pop 'old let pile (i push count dec ref must 'r let old {'ok ('q let q r eq drop 100 q store) 'no (drop)} case swap r push swap) build print i) while drop () build drop","A later turn may meet this"),
-("'lay [int pile int ref int] [int pile] effect (swap store) 'lay let stack 0 (dup 3 lt) (inc 'i let pop 'old let pile (i push count dec ref must 'r let old {'ok (100 lay) 'no (drop)} case swap r push swap) build print i) while drop () build drop","stands in one place with a ref into a finished list"),
+("pile (1 push view 'v let 0 ref (fail) else stack swap push 0 (dup 2 lt) (inc 'i let pop (fail) else 'r let 9 r store r push i) while drop () build drop v print) build","viewed as a list and changed"),
+("stack 0 (dup 3 lt) (inc 'i let pop {'ok (100 swap store) 'no (drop)} case pile (i push 0 ref (fail) else 'r let swap r push swap) build print i) while drop () build drop","A later turn may meet this"),
+("stack 0 (dup 3 lt) (inc 'i let pop 'old let pile (i push count dec ref (fail) else 'r let old {'ok ('q let q r eq drop 100 q store) 'no (drop)} case swap r push swap) build print i) while drop () build drop","A later turn may meet this"),
+("'lay [int pile int ref int] [int pile] effect (swap store) 'lay let stack 0 (dup 3 lt) (inc 'i let pop 'old let pile (i push count dec ref (fail) else 'r let old {'ok (100 lay) 'no (drop)} case swap r push swap) build print i) while drop () build drop","stands in one place with a ref into a finished list"),
 (NODE+"none [1 2 3] ('i let 'old let pile (i new 'r let old {'ok ('q let q load (drop none) 'next edit q store) 'no (drop)} case r ok swap) build drop) each drop","in 'ok: a finished list never changes"),
 # a body can't finish a pile it was given
 ("{'x 1} .y","only one of them has 'y"), ("1 .x","at: expected {'x"), ("1 '.x let","'.x' is already defined by the language"), ("1 '=x let","'=x' is already defined by the language"), ("1 =x 2 =x","'x' is already defined"), ("=x","let needs another value"), ("#x","tag needs another value"), ("1 '#x let","'#x' is already defined by the language"), ("1 ## print","'##' is not defined"), ("1 1 == print","'==' is not defined"), ("1 = print","'=' is not defined"), ("1 =dup","'dup' is already defined by the language"), (".5 print","'.5' is not defined"),
@@ -608,35 +610,35 @@ C=[ # (program, text the refusal must hold)
 # 'colour let lies inside a word of a library, where no program can reach it
 ('"a" jd-int',"'jd-int' is not defined. examples/lib/json.slap defines it: import that file first"),
 ("1 colour","'colour' is not defined. A word that calls itself"),
-("4096 slots 1023 slots 1024 slots 7 push push push 0 peek must 0 peek must 0 peek must print drop drop","words"),
+("4096 slots 1023 slots 1024 slots 7 push push push 0 peek (fail) else 0 peek (fail) else 0 peek (fail) else print drop drop","words"),
 ("'t [{'v 'a 'k t list}] type 'f [t] [int] effect ('v at 1 add) 'f let","can't have"),("'f [{'x int 'x float}] [float] effect ('x at) 'f let","twice"),
-("[1 2] list 0 ref must swap drop 5 swap store","a finished list never changes"),
+("[1 2] list 0 ref (fail) else swap drop 5 swap store","a finished list never changes"),
 # a type that names itself
 ("'tree [{'leaf int 'branch tree 2 slots} either] type 'f [tree] [] effect (drop) 'f let","lies inside itself"),("'tree [{'leaf int 'branch tree pile} either] type 'f [tree] [] effect (drop) 'f let","one owner"),
 ("'tree [{'leaf int 'branch tree list} either] type 'wood [{'leaf int 'branch wood list} either] type 'f [tree] [] effect (drop) 'f let 'g [wood] [] effect (f) 'g let","different names"),
-("pile ({'next none} push count dec ref must 'a let a load (drop a ok) 'next edit a store) build","Name it with type"),
+("pile ({'next none} push count dec ref (fail) else 'a let a load (drop a ok) 'next edit a store) build","Name it with type"),
 ("none [1 2 3] ('i let {'ok (ok) 'no (drop (i print) ok)} case) each {'ok (apply) 'no (drop)} case","two different bodies meet, and which one runs must be known before the program starts"),
-("none [] list [0 1] ('i let 'prev let 'old let pile (i push i 0 eq (0 ref must 'r let (r load inc r store) ok) (old) if 'c let prev print c {'ok (apply) 'no (drop)} case prev print c swap) build) each print drop","two different bodies meet, and which one runs must be known before the program starts"),
+("none [] list [0 1] ('i let 'prev let 'old let pile (i push i 0 eq (0 ref (fail) else 'r let (r load inc r store) ok) (old) if 'c let prev print c {'ok (apply) 'no (drop)} case prev print c swap) build) each print drop","two different bodies meet, and which one runs must be known before the program starts"),
 ("{'f none 'n 0} 3 (dup 0 gt) ('k let (drop (k print) ok) 'f edit (k add) 'n edit k dec) while drop drop","two different bodies meet, and which one runs must be known before the program starts"),
 # a word with an effect and a ref from outside it
-("pile (1 push count dec ref must 'r let 'f [int] [int] effect (9 r store) 'f let 5 f drop) build print","Pass in both the ref and its pile"),
-("pile (1 push count dec ref must 'r let 'f [int pile] [int pile] effect (9 r store) 'f let f) build print","Pass in both the ref and its pile"),
-("pile (1 push count dec ref must ok 'o let 'f [int] [int] effect (o {'ok (9 swap store) 'no (drop)} case) 'f let 5 f drop) build print","Pass in both the ref and its pile"),
-("pile \"abc\" push count dec ref must 'r let 'f [int] [int] effect ('n let \"xy\" \"z\" cat r store n) 'f let 5 f drop r load print \"x\" fail","Pass in both the ref and its pile"),
-("true (2) (pile \"abc\" push count dec ref must 'r let 'f [int] [int] effect ('n let \"xy\" \"z\" cat r store n) 'f let 5 f drop r load print \"x\" fail) if print","Pass in both the ref and its pile"),
+("pile (1 push count dec ref (fail) else 'r let 'f [int] [int] effect (9 r store) 'f let 5 f drop) build print","Pass in both the ref and its pile"),
+("pile (1 push count dec ref (fail) else 'r let 'f [int pile] [int pile] effect (9 r store) 'f let f) build print","Pass in both the ref and its pile"),
+("pile (1 push count dec ref (fail) else ok 'o let 'f [int] [int] effect (o {'ok (9 swap store) 'no (drop)} case) 'f let 5 f drop) build print","Pass in both the ref and its pile"),
+("pile \"abc\" push count dec ref (fail) else 'r let 'f [int] [int] effect ('n let \"xy\" \"z\" cat r store n) 'f let 5 f drop r load print \"x\" fail","Pass in both the ref and its pile"),
+("true (2) (pile \"abc\" push count dec ref (fail) else 'r let 'f [int] [int] effect ('n let \"xy\" \"z\" cat r store n) 'f let 5 f drop r load print \"x\" fail) if print","Pass in both the ref and its pile"),
 # messages
 (NODE+"pile (1 new 'o let 'f [int] [int] effect (o load (drop 9) 'key edit o store) 'f let 5 f drop) build count print drop","Pass in both the ref and its pile"),
-("pile (1 push count dec ref must 'q let 'q2 let) build","'q2 let: got int pile"),
+("pile (1 push count dec ref (fail) else 'q let 'q2 let) build","'q2 let: got int pile"),
 ("'f [int] [int] effect (250 slots 4096 slots 7 push push 'a let a a a a a drop drop drop drop drop) 'f let 1 f print","'f needs"),
 ("'tree [{'leaf int 'branch tree list} either] type 'id2 [tree] [tree] effect () 'id2 let 7 print 1 'leaf tag id2 200000 (drop 'x let [x] list 'branch tag id2) for print","nested too deep"),
 ("'tree [{'leaf int 'branch tree list} either] type 'id2 [tree] [tree] effect () 'id2 let 7 print 1 'leaf tag id2 200000 (drop 'x let [x] list 'branch tag id2) for 'a let a a eq print","7\n-- line 1: this is nested too deep"),
 ("'f [int] [int] effect ('n let 1 'a let 2 'b let 3 'c let 4 'd let 5 'e let 5 'e1 let 5 'e2 let n 1 add f a add b add c add d add e add e1 add e2 add) 'f let 1 f print","'f needs 610 words"),
-("[3] list 'xs let pile (1 push count dec ref must 'r let false (xs 0 ref must swap drop) (r) if 5 swap store) build print","stands in one place with a ref into a finished list"),
-("[3] list 'xs let pile (1 push count dec ref must 'r let true (r) (xs 0 ref must swap drop) if drop 5 r store) build print","stands in one place with a ref into a finished list"),
-("'pick [int pile int list bool] [int pile int ref] effect ('c let 'l let 0 ref must 'r let c (l 0 ref must swap drop) (r) if) 'pick let pile (1 push [3] list true pick 5 swap store) build print","stands in one place with a ref into a finished list"),
-("'pick [int pile int list bool] [int pile int ref] effect ('c let 'l let 0 ref must 'r let c (r) (l 0 ref must swap drop) if) 'pick let pile (1 push [3] list false pick 5 swap store) build print","stands in one place with a ref into a finished list"),
-("'lay [int pile int ref int] [int pile] effect (swap store) 'lay let [3] list 'xs let pile (1 push count dec ref must 'r let false (xs 0 ref must swap drop) (r) if 'm let m 5 lay) build print","stands in one place with a ref into a finished list"),
-("'lay [int pile int ref int] [int pile] effect (swap store) 'lay let [3] list 'xs let pile (1 push count dec ref must drop xs 0 ref must swap drop 5 lay) build print","stands in one place with a ref into a finished list"),
+("[3] list 'xs let pile (1 push count dec ref (fail) else 'r let false (xs 0 ref (fail) else swap drop) (r) if 5 swap store) build print","stands in one place with a ref into a finished list"),
+("[3] list 'xs let pile (1 push count dec ref (fail) else 'r let true (r) (xs 0 ref (fail) else swap drop) if drop 5 r store) build print","stands in one place with a ref into a finished list"),
+("'pick [int pile int list bool] [int pile int ref] effect ('c let 'l let 0 ref (fail) else 'r let c (l 0 ref (fail) else swap drop) (r) if) 'pick let pile (1 push [3] list true pick 5 swap store) build print","stands in one place with a ref into a finished list"),
+("'pick [int pile int list bool] [int pile int ref] effect ('c let 'l let 0 ref (fail) else 'r let c (r) (l 0 ref (fail) else swap drop) if) 'pick let pile (1 push [3] list false pick 5 swap store) build print","stands in one place with a ref into a finished list"),
+("'lay [int pile int ref int] [int pile] effect (swap store) 'lay let [3] list 'xs let pile (1 push count dec ref (fail) else 'r let false (xs 0 ref (fail) else swap drop) (r) if 'm let m 5 lay) build print","stands in one place with a ref into a finished list"),
+("'lay [int pile int ref int] [int pile] effect (swap store) 'lay let [3] list 'xs let pile (1 push count dec ref (fail) else drop xs 0 ref (fail) else swap drop 5 lay) build print","stands in one place with a ref into a finished list"),
 ]
 
 # programs that once went wrong, and what they print
@@ -648,6 +650,8 @@ RUNS = [
 ("[int container] [int container int] (count) effect =n [int list-or-slots] [int] (len) effect =m [1 2] n print print [1] list m print pile (3 push n print) build print", "2\n[1 2]\n1\n1\n[3]\n"),
 # a body in the claim takes the same kinds of container as what lies beside it
 ("[int container ([int container] [int])] [int] (apply) effect =f [1 2] (len) f print [1] list (len) f print [int list-or-slots int list-or-slots] [int] (len swap len add) effect =both [1 2] [3] list both print", "2\n1\n3\n"),
+# each container that a word takes is of a kind of its own, and what it gives may be either
+("[int list-or-slots int list-or-slots] [int list-or-slots int list-or-slots] (swap) effect =f [1] [2] list f print print [int list-or-slots] [int list-or-slots int list-or-slots] (dup) effect =g [1 2] g print print [int list-or-slots int list-or-slots ([int list-or-slots] [int])] [int] (=body =b =a a body apply) effect =h [1] list [2] (len) h print [int pile-or-stack] [int pile-or-stack] (5 push) effect =k stack (k) build print", "[1]\n[2]\n[1 2]\n[1 2]\n1\n[5]\n"),
 # a name from the stack, and a field more
 ("'a =k {'a 1} k at print {'a 1 'b 2} 'b =j j at print 'a {'a 7} swap at print {'a 1} (inc) k edit print {'a 1} 5 k set print {'a 1} k of print print 3 k tag print pile (1 push) build =xs {'a xs} (dup len) k ask print print", "1\n2\n7\n{'a 2}\n{'a 5}\n1\n{'a 1}\n3 'a\n1\n{'a [1]}\n"),
 ("5 'y =n n let y print 'x 5 swap let x print true ('a) ('a) if =k {'a 1 'b 2} k at print", "5\n5\n1\n"),
@@ -656,7 +660,7 @@ RUNS = [
 ("[int int] [int] (mul) effect 'area let 3 4 area print [number] [number] (dup mul) effect =square 3 square print 1.5 square print [{'age int 'r}] [{'age int 'r}] ((inc) 'age edit) effect =older {'age 3 'name \"x\"} older print", "12\n9\n2.25\n{'age 4 'name \"x\"}\n"),
 ("[int] [int] (=n n 1 le (1) (n 1 sub fact n mul) if) effect =fact 5 fact print 'odd? [int] [bool] effect [int] [bool] (=n n 0 eq (true) (n 1 sub odd? ) if) effect =even? (=n n 0 eq (false) (n 1 sub even?) if) =odd? 7 odd? print", "120\ntrue\n"),
 ("['a list 'b (['b 'a] ['b])] ['b] (=f swap (f apply) each) effect =fold [1 2 3] list 0 (add) fold print [1.5] list \"\" (float-str cat) fold print [{'x int 'r}] [int {'x int 'r}] (=r r .x r) effect =both {'x 1 'y [2 3]} both print print", "6\n1.5\n{'x 1 'y [2 3]}\n1\n"),
-("[int pile int ref int] [int pile] (swap store) effect =lay pile (1 push 0 ref must 5 lay) build print [int pile-or-stack int] [int pile-or-stack] (push) effect =put-in pile (1 put-in) build print stack (2 put-in) build print 4 [int] [int] (inc) effect apply print", "[5]\n[1]\n[2]\n5\n"),
+("[int pile int ref int] [int pile] (swap store) effect =lay pile (1 push 0 ref (fail) else 5 lay) build print [int pile-or-stack int] [int pile-or-stack] (push) effect =put-in pile (1 put-in) build print stack (2 put-in) build print 4 [int] [int] (inc) effect apply print", "[5]\n[1]\n[2]\n5\n"),
 ("'pair [{'a 'k 'b 'v}] type [pair] ['k 'v] (=p p .a p .b) effect =apart {'a 1 'b 2.5} apart print print [{'ok 'a 'r} either 'a] ['a] (=other {'ok () '_ (other)} case) effect =or-else 3 ok 4 or-else print \"no\" no 4 or-else print", "2.5\n1\n3\n4\n"),
 # a field may take a value from below the record, through edit or set, and of another width
 ("{'a 1 'b 2} 5 swap (drop) 'a edit print 1 {'a 5 'b 2} (add) 'a edit print {'a 1 'b pile} (5 'a set (1 push count) 'b ask print) build print", "{'a 5 'b 2}\n{'a 6 'b 2}\n1\n{'a 5 'b [1]}\n"),
@@ -666,7 +670,7 @@ RUNS = [
 ("5 pile () build (dup add neg) map print pile () build (=x x x mul x lt drop) each print", "[]\n5\n"),
 ("(=b =a a b add a b mul sub) =f 2 3 f print 2.0 3.0 f print [1.5 0.5] (add) =g 0.0 swap (g) each print", "-1\n-1.0\n2.0\n"),
 # show gives what print shows
-("[0 -7] list show \"!\" cat print {'b 1.5 'a \"x\"} show print 'k show print \"as it is\" show print 65 itob show print 3 ok show print none show print pile (1 push 0 ref must swap) build drop show print", "[0 -7]!\n{'a \"x\" 'b 1.5}\n'k\nas it is\n65\n3 'ok\n{} 'no\nref\n"),
+("[0 -7] list show \"!\" cat print {'b 1.5 'a \"x\"} show print 'k show print \"as it is\" show print 65 itob show print 3 ok show print none show print pile (1 push 0 ref (fail) else swap) build drop show print", "[0 -7]!\n{'a \"x\" 'b 1.5}\n'k\nas it is\n65\n3 'ok\n{} 'no\nref\n"),
 ("{'a 1} {'a 1} expect 1.5 1.5 expect \"\" \"\" expect \"same\" print", "same\n"),
 # a bool prints as its name, and stands wherever a value does
 ("true print false print 1 2 lt print 1.5 0.5 lt print [true false] print {'a true 'b 1 2 eq} print true #ok print", "true\nfalse\ntrue\nfalse\n[true false]\n{'a true 'b false}\ntrue 'ok\n"),
@@ -675,27 +679,27 @@ RUNS = [
 ("'flags [{'up bool 'n int}] type 'flip [flags] [flags] effect ((not) 'up edit) =flip {'up false 'n 2} flip dup print {'n 2 'up true} eq print pile (true push false push 0 peek print view print) build [true false] list eq print 2 slots true push print",
  "{'n 2 'up true}\ntrue\ntrue 'ok\n[true false]\ntrue\n[true]\n"),
 ("5 (dup 0 gt) (dec) while print [3 0 4] (0 neq) map print 0 [3 0 4] (0 neq (inc) when) each print", "0\n[true false true]\n2\n"),
-("pile (1 push count dec ref must 'r let pile (2 push count dec ref must 'q let r q eq print q q eq print) build print) build print", "false\ntrue\n[2]\n[1]\n"),
-("[3] list 'xs let 'f [int pile int ref int ref] [int pile] effect (load print load print) 'f let pile (1 push count dec ref must 'r let r xs 0 ref must swap drop f xs 0 ref must swap drop r f) build print", "3\n1\n1\n3\n[1]\n"),
-("[3] list 'xs let 'f [{'p int pile 'n int} int ref] [{'p int pile 'n int}] effect (load print) 'f let {'p pile 'n 0} ((1 push) 'p edit xs 0 ref must swap drop f) build print", "3\n{'n 0 'p [1]}\n"),
-("[3] list 'xs let pile 7 push (0 ref must 'r let true (r) (xs 0 ref must swap drop) if load print) build print", "7\n[7]\n"),
-("[3] list 'xs let ('c let 0 ref must 'r let c (r) (xs 0 ref must swap drop) if load print) 'look let pile (7 push true look false look) build print", "7\n3\n[7]\n"),
-("pile (1 push count dec ref must 'r let [3] list 0 ref must swap drop r eq print r r eq print 5 r store) build print", "false\ntrue\n[5]\n"),
-("'pick [int pile int list bool] [int pile int ref] effect ('c let 'l let 0 ref must 'r let c (l 0 ref must swap drop) (r) if) 'pick let pile (1 push [3] list 'l let l true pick load print l false pick load print) build print", "3\n1\n[1]\n"),
-("[3] list 'xs let pile (1 push count dec ref must 'r let true (r) (xs 0 ref must swap drop) if load print false (r) (xs 0 ref must swap drop) if load print) build print", "1\n3\n[1]\n"),
-("none [1 2] ('i let 'old let pile (i push count dec ref must 'r let 5 r store r swap) build print ok) each {'ok (load print) 'no (drop)} case", "[5]\n[5]\n5\n"),
-("none [1 2] ('i let drop pile (i push count dec ref must 'r let 5 r store r swap) build print ok) each {'ok (load print) 'no (drop)} case", "[5]\n[5]\n5\n"),
+("pile (1 push count dec ref (fail) else 'r let pile (2 push count dec ref (fail) else 'q let r q eq print q q eq print) build print) build print", "false\ntrue\n[2]\n[1]\n"),
+("[3] list 'xs let 'f [int pile int ref int ref] [int pile] effect (load print load print) 'f let pile (1 push count dec ref (fail) else 'r let r xs 0 ref (fail) else swap drop f xs 0 ref (fail) else swap drop r f) build print", "3\n1\n1\n3\n[1]\n"),
+("[3] list 'xs let 'f [{'p int pile 'n int} int ref] [{'p int pile 'n int}] effect (load print) 'f let {'p pile 'n 0} ((1 push) 'p edit xs 0 ref (fail) else swap drop f) build print", "3\n{'n 0 'p [1]}\n"),
+("[3] list 'xs let pile 7 push (0 ref (fail) else 'r let true (r) (xs 0 ref (fail) else swap drop) if load print) build print", "7\n[7]\n"),
+("[3] list 'xs let ('c let 0 ref (fail) else 'r let c (r) (xs 0 ref (fail) else swap drop) if load print) 'look let pile (7 push true look false look) build print", "7\n3\n[7]\n"),
+("pile (1 push count dec ref (fail) else 'r let [3] list 0 ref (fail) else swap drop r eq print r r eq print 5 r store) build print", "false\ntrue\n[5]\n"),
+("'pick [int pile int list bool] [int pile int ref] effect ('c let 'l let 0 ref (fail) else 'r let c (l 0 ref (fail) else swap drop) (r) if) 'pick let pile (1 push [3] list 'l let l true pick load print l false pick load print) build print", "3\n1\n[1]\n"),
+("[3] list 'xs let pile (1 push count dec ref (fail) else 'r let true (r) (xs 0 ref (fail) else swap drop) if load print false (r) (xs 0 ref (fail) else swap drop) if load print) build print", "1\n3\n[1]\n"),
+("none [1 2] ('i let 'old let pile (i push count dec ref (fail) else 'r let 5 r store r swap) build print ok) each {'ok (load print) 'no (drop)} case", "[5]\n[5]\n5\n"),
+("none [1 2] ('i let drop pile (i push count dec ref (fail) else 'r let 5 r store r swap) build print ok) each {'ok (load print) 'no (drop)} case", "[5]\n[5]\n5\n"),
 ("none [1 2] (drop {'ok (ok) 'no (drop (8 print) ok)} case) each {'ok (apply) 'no (drop)} case", "8\n"),
 ("(9 print) ok 3 (dup 0 gt) (dec) while drop {'ok (apply) 'no (drop)} case", "9\n"),
 ("[1 2] ('i let (i print) ok [5 6] ('k let k print) each {'ok (apply) 'no (drop)} case) each", "5\n6\n1\n5\n6\n2\n"),
-("'f [{'a int 'b int} pile {'b int 'a int} ref] [{'a int 'b int} pile] effect ({'a 1 'b 2} swap store) 'f let pile ({'a 5 'b 6} push count dec ref must f) build print", "[{'a 1 'b 2}]\n"),
-("pile (1 push count dec ref must 'r let 'f [int] [int] effect (r load add) 'f let 5 f print) build print", "6\n[1]\n"),
+("'f [{'a int 'b int} pile {'b int 'a int} ref] [{'a int 'b int} pile] effect ({'a 1 'b 2} swap store) 'f let pile ({'a 5 'b 6} push count dec ref (fail) else f) build print", "[{'a 1 'b 2}]\n"),
+("pile (1 push count dec ref (fail) else 'r let 'f [int] [int] effect (r load add) 'f let 5 f print) build print", "6\n[1]\n"),
 ("{'name \"Ann\" 'in {'x 5}} 'ann let ann .name print ann .in .x print ann (.x) 'in edit print", "Ann\n5\n{'in 5 'name \"Ann\"}\n"),
 ("3 =x (x add) =add-x 4 add-x print (=y =z y z sub) =less 1 5 less print {'a 5 =b b} =r r print 5 #ok print {} #no {'ok (drop 1) 'no (drop 2)} case print","7\n4\n{'a 5}\n5 'ok\n2\n"),
 ("5 'pile tag {'pile (print)} case 5 'list tag print", "5\n5 'list\n"),
 ("5 (drop [1 2] false) (drop 3) while [7 8 9] drop print", "[1 2]\n"),
 ("5 (drop [1 2] false) (drop 3) while print", "[1 2]\n"),
-("[none none] list 'g let 'second ['a list] ['a] effect (1 peek must swap drop) 'second let 'f [int] [int] effect (g ({'ok (add) 'no (drop)} case) each) 'f let g second print 1 f print", "{} 'no\n1\n"),
+("[none none] list 'g let 'second ['a list] ['a] effect (1 peek (fail) else swap drop) 'second let 'f [int] [int] effect (g ({'ok (add) 'no (drop)} case) each) 'f let g second print 1 f print", "{} 'no\n1\n"),
 ("5 'a tag 'g let 'wrap ['a] ['a list] effect ('x let [x x] list) 'wrap let 'f [int] [int] effect (g {'a (add) 'b ('r let r 'x at r 'y at add add)} case) 'f let g wrap ({'a (print) 'b (drop 777 print)} case) each 1 f print", "5\n5\n6\n"),
 ("[] 'e let 'f [int] [int] effect (e len add) 'f let 1 f print e print", "1\n[]\n"),
 ("{'a 0 'b 0 'c 0 'd 0 'e 0 'f 0 'g 0 'h 0 'i 0 'j 0 'k 0 'l 0 'm 0 'n 0 'o 0 'p 0} 'wide let 0 1000 range (drop wide) map 'xs let (pile) 'mk let 0 (dup 5000 lt) (mk (xs append) build drop 1 add) while print", "5000\n"),
@@ -704,65 +708,65 @@ RUNS = [
 ("([1 2 3 4 5 6 7 8] drop) 'a let a (pile 5 push 6 push) 'mk let mk (7 push) build print", "[5 6 7]\n"),
 ("pile (4 push 5 push count push) build print", "[4 5 2]\n"),
 ("'pt [{'x int 'y int}] type 'far [pt list] [int] effect (0 swap ('x at max) each) 'far let [{'x 3 'y 1} {'x 7 'y 2}] list far print", "7\n"),
-("pile ([104 105 10] ('i let i itob push) each 33 itob 1 put print) build dup out count print 0 peek must btoi print print", "{} 'ok\nh!\n3\n104\n[104 33 10]\n"),
+("pile ([104 105 10] ('i let i itob push) each 33 itob 1 put print) build dup out count print 0 peek (fail) else btoi print print", "{} 'ok\nh!\n3\n104\n[104 33 10]\n"),
 ("[1 5 9] ('n let {(n 3 lt) (\"small\") (n 6 lt) (\"mid\") (\"big\")} if say) each", "small\nmid\nbig\n"),
 ("{} 'a tag 'z let [z 1 'b tag 2 'c tag 3 'd tag {} 'e tag 6 'f tag] ({'a (drop 10) 'c (20 add) 'd (30 add) 'e (drop 40) '_ (0)} case print) each", "10\n0\n22\n33\n40\n0\n"),
 ("7 {'n 1 'xs pile 'm 2} ((count swap) 'xs edit swap 'k let (k push 9 push) 'xs edit (5 add) 'n edit ('v let v v) 'm edit (add) dip) build print print", "{'m 2 'n 6 'xs [0 9]}\n9\n"),
 ]
 RUNS += [
-("[{'x 1 'y 2} {'x 3 'y 4}] 'l let l ('y at) map print l ('y at 4 eq) filter print {'x 1 'y 2} ok ('y at ok) then must print", "[2 4]\n[{'x 3 'y 4}]\n2\n"),
+("[{'x 1 'y 2} {'x 3 'y 4}] 'l let l ('y at) map print l ('y at 4 eq) filter print {'x 1 'y 2} ok ('y at ok) then (fail) else print", "[2 4]\n[{'x 3 'y 4}]\n2\n"),
 ("{'a 1 'b 2 'c 3 'd 4} " + "".join(f"'q{i} let {{'a q{i} 'b q{i} 'c q{i} 'd q{i}}} " for i in range(4)) + "'w let {'n 1 'w w} (5) 'n edit 'n at print print", "5\n1\n"),
 ("0 (dup 3 lt) (" + "pile (1 push " * 32 + ") build drop " * 32 + "1 add) while print", "3\n"),
 ]
 RUNS += [
 ("4 slots 7 push 8 push print [7 8 9] 5 1 put print print [7 8 9] pop print print 0 [1 2 3] (add) each print [[1 2] [3 4]] print [1 2] [1 2] eq print", "[7 8]\n{} 'ok\n[7 5 9]\n9 'ok\n[7 8]\n6\n[[1 2] [3 4]]\ntrue\n"),
 ("[1 2] 'a let a pop drop 5 push print a print a list print [[1 2] list [3] list] list print [] list print", "[1 5]\n[1 2]\n[1 2]\n[[1 2] [3]]\n[]\n"),
-("stack (1 push 2 push pop must print) build print stack ([1 2 3] append (count 1 gt) (pop must print) while 9 0 put drop) build print", "2\n[1]\n3\n2\n[9]\n"),
-("pile (3 push view 'r let 4 push r print) build print pile (7 push 0 ref must 'r let 8 push 9 r store) build print", "[3]\n[3 4]\n[9 8]\n"),
-("pile (1 push count dec ref must 'a let 0 ref must a eq print 2 push count dec ref must a eq print a print) build print \"abc\" 1 ref must load btoi print 3 ref print print", "true\nfalse\nref\n[1 2]\n98\n{'of 3 'place 3} 'no\nabc\n"),
+("stack (1 push 2 push pop (fail) else print) build print stack ([1 2 3] append (count 1 gt) (pop (fail) else print) while 9 0 put drop) build print", "2\n[1]\n3\n2\n[9]\n"),
+("pile (3 push view 'r let 4 push r print) build print pile (7 push 0 ref (fail) else 'r let 8 push 9 r store) build print", "[3]\n[3 4]\n[9 8]\n"),
+("pile (1 push count dec ref (fail) else 'a let 0 ref (fail) else a eq print 2 push count dec ref (fail) else a eq print a print) build print \"abc\" 1 ref (fail) else load btoi print 3 ref print print", "true\nfalse\nref\n[1 2]\n98\n{'of 3 'place 3} 'no\nabc\n"),
 ("-7 2 div print -7 2 mod print 7 -2 div print 7 -2 mod print -7 -2 div print -7 -2 mod print", "-4\n1\n-3\n1\n4\n1\n"),
 ("'tree [{'leaf int 'branch tree list} either] type 'total [tree] [int] effect ({'leaf () 'branch (0 swap (total add) each)} case) 'total let 'grow [int] [tree] effect ('n let n 0 eq (1 'leaf tag) ([n 1 sub grow n 1 sub grow] list 'branch tag) if) 'grow let 1 grow dup print total print 10 grow total print", "[1 'leaf 1 'leaf] 'branch\n2\n1024\n"),
 # a list stored through a ref outlives the turn, the word and the call that made it
-("pile ([1] list push count dec ref must 'r let 0 (dup 300 lt) ('i let pile (i push i push) build r store i 1 add) while drop [1 2 3] (drop pile (5 push 6 push 7 push) build drop) each) build print", "[[299 299]]\n"),
-("'lay [int list pile int list ref int] [int list pile] effect ('i let 'r let pile (i push i push) build r store) 'lay let pile ([1] list push count dec ref must 'r let 0 (dup 300 lt) ('i let r i lay i 1 add) while drop pile (1 push 2 push 3 push) build drop) build print", "[[299 299]]\n"),
-("('r let \"ab\" \"cd\" cat r store) 'lay let pile (\"q\" push 0 ref must lay \"wx\" \"yz\" cat print) build print pile (\"q\" push 0 ref must 'r let 1 (drop \"ab\" \"cd\" cat r store) for \"wx\" \"yz\" cat print) build print", 'wxyz\n["abcd"]\nwxyz\n["abcd"]\n'),
+("pile ([1] list push count dec ref (fail) else 'r let 0 (dup 300 lt) ('i let pile (i push i push) build r store i 1 add) while drop [1 2 3] (drop pile (5 push 6 push 7 push) build drop) each) build print", "[[299 299]]\n"),
+("'lay [int list pile int list ref int] [int list pile] effect ('i let 'r let pile (i push i push) build r store) 'lay let pile ([1] list push count dec ref (fail) else 'r let 0 (dup 300 lt) ('i let r i lay i 1 add) while drop pile (1 push 2 push 3 push) build drop) build print", "[[299 299]]\n"),
+("('r let \"ab\" \"cd\" cat r store) 'lay let pile (\"q\" push 0 ref (fail) else lay \"wx\" \"yz\" cat print) build print pile (\"q\" push 0 ref (fail) else 'r let 1 (drop \"ab\" \"cd\" cat r store) for \"wx\" \"yz\" cat print) build print", 'wxyz\n["abcd"]\nwxyz\n["abcd"]\n'),
 # a ref kept from turn to turn: it loads what finished lists hold, and stores while its pile stays open
-("stack 0 (dup 3 lt) (inc 'i let pop {'ok (load print) 'no (drop)} case pile (i push 0 ref must 'r let swap r push swap) build print i) while drop () build drop", "[1]\n1\n[2]\n2\n[3]\n"),
-("none pile (0 (dup 3 lt) ('i let i push count dec ref must 'r let swap {'ok (100 swap store) 'no (drop)} case r ok swap i inc) while drop) build print drop", "[100 100 2]\n"),
+("stack 0 (dup 3 lt) (inc 'i let pop {'ok (load print) 'no (drop)} case pile (i push 0 ref (fail) else 'r let swap r push swap) build print i) while drop () build drop", "[1]\n1\n[2]\n2\n[3]\n"),
+("none pile (0 (dup 3 lt) ('i let i push count dec ref (fail) else 'r let swap {'ok (100 swap store) 'no (drop)} case r ok swap i inc) while drop) build print drop", "[100 100 2]\n"),
 (f'"{TMP}/w" "hi" write print "{TMP}/w" "ho" write print "{TMP}/w" read print "{TMP}/none/w" "a" write {{\'ok (drop) \'no (len 0 gt print)}} case', "{} 'ok\n{} 'ok\n\"ho\" 'ok\ntrue\n"),
 # C's division, and the smallest int, whose opposite is no int
 ("[-7 7 -8 8 0] list 'l let l (2 quot) map print l (-2 quot) map print [-7 7] list (-3 quot) map print -9223372036854775808 10 quot print -9223372036854775808 1 quot print", "[-3 3 -4 4 0]\n[3 -3 4 -4 0]\n[2 -2]\n-922337203685477580\n-9223372036854775808\n"),
 # a day past the end of its month is one of the next, and 0 is the last of the month before
-("[[2026 9 23] [1999 11 26] [2024 12 0] [2020 1 29] [2021 1 29] [1900 0 1] [9999 11 31]] ('t let t 0 get must t 1 get must t 2 get must calendar 'd let [d 'year at d 'month at d 'day at d 'weekday at d 'yearday at d 'hour at] print) each",
+("[[2026 9 23] [1999 11 26] [2024 12 0] [2020 1 29] [2021 1 29] [1900 0 1] [9999 11 31]] ('t let t 0 get (fail) else t 1 get (fail) else t 2 get (fail) else calendar 'd let [d 'year at d 'month at d 'day at d 'weekday at d 'yearday at d 'hour at] print) each",
  "[2026 9 23 5 295 0]\n[1999 11 26 0 359 0]\n[2024 11 31 2 365 0]\n[2020 1 29 6 59 0]\n[2021 2 1 1 59 0]\n[1900 0 1 1 0 0]\n[9999 11 31 5 364 0]\n"),
 ("datetime 'd let d 'year at 2025 gt d 'month at 12 lt d 'yearday at 366 lt and and print", "true\n"),
 ("[0 7 -7 10 -120 9223372036854775807 -9223372036854775808] ('n let n int-str print) each", "0\n7\n-7\n10\n-120\n9223372036854775807\n-9223372036854775808\n"),
 ('"/none/x" read print "/tmp" read print "/none/x" "a" write print', '"/none/x: No such file or directory" \'no\n"/tmp: Is a directory" \'no\n"/none/x: No such file or directory" \'no\n'),
 (f'"{TMP}/dir" ls print "{TMP}/dir/a b" ls print "/none" ls print "{TMP}/w" ls {{\'ok (drop) \'no (len 0 gt print)}} case', '["a b"] \'ok\n[] \'ok\n"/none: No such file or directory" \'no\ntrue\n'),
 # sockets: a client and its server in one program
-(f"""{PORT} listen must "127.0.0.1" {PORT} connect must swap accept must (swap) dip swap "hi" send print close 9 recv print 9 recv print close
+(f"""{PORT} listen (fail) else "127.0.0.1" {PORT} connect (fail) else swap accept (fail) else (swap) dip swap "hi" send print close 9 recv print 9 recv print close
     {PORT} listen {{'ok (close "" print) 'no (print)}} case close""", "{} 'ok\n\"hi\" 'ok\n\"\" 'ok\nlisten: port "+f"{PORT}: Address already in use\n"),
 # print shows a text as text only when a terminal would show each of its bytes, so a stranger's text can't forge a line
 ('"a\\nb" print ["a\\tb" "ok"] list print pile (27 itob push) build print "say it" print "a\\nb" say', "[97 10 98]\n[[97 9 98] \"ok\"]\n[27]\nsay it\na\nb\n"),
 # a path longer than any the system takes is a missing file like any other, named in the reason
 ("pile (5000 (drop 97 itob push) for) build 'path let path read {'ok (drop false) 'no (path \": File name too long\" cat eq)} case print path ls {'ok (drop false) 'no (path starts-with)} case print", "true\ntrue\n"),
 # the words that find, cut and sort, on any list
-("[1 2 3] list 'a let a 5 take print a 2 take print a 5 skip print a 1 skip print a 2 get must print [7 8] 1 get must print", "[1 2 3]\n[1 2]\n[]\n[2 3]\n3\n8\n"),
+("[1 2 3] list 'a let a 5 take print a 2 take print a 5 skip print a 1 skip print a 2 get (fail) else print [7 8] 1 get (fail) else print", "[1 2 3]\n[1 2]\n[]\n[2 3]\n3\n8\n"),
 ('"a,b,,c," "," split print "" "," split print "a--b---c" "--" split print [1 0 2] list [0] list split print', '["a" "b" "" "c" ""]\n[""]\n["a" "b" "-c"]\n[[1] [2]]\n'),
 ('"hello" "he" starts-with print "he" "hello" starts-with print "hello" "lo" ends-with print "lo" "hello" ends-with print "ho" "" ends-with print', "true\nfalse\ntrue\nfalse\ntrue\n"),
 ('"aab" "ab" find print "aab" "" find print "" "a" find print [1 2 3] list [3] list find print [1 2 3] list [2 1] list has print', "1 'ok\n0 'ok\n{} 'no\n2 'ok\nfalse\n"),
 ("[3 1 2 3 0 -5] list (lt) sort print [] list (lt) sort (1 add) map print [7] list (gt) sort print", "[-5 0 1 2 3 3]\n[]\n[7]\n"),
 # equal elements keep their order, for each length up to 40
 ("0 40 range ('n let pile (n ('i let i 7 mul 5 mod 'key let {'key key 'place i} push) each) build ('y let 'x let x 'key at y 'key at lt) sort".replace("(n (", "(0 n range (")
- + " 'r let 1 (dup n lt) ('i let r i dec get must 'x let r i get must 'y let x 'key at y 'key at lt x 'key at y 'key at eq x 'place at y 'place at lt and or assert i inc) while drop r len n expect) each 1 print", "1\n"),
+ + " 'r let 1 (dup n lt) ('i let r i dec get (fail) else 'x let r i get (fail) else 'y let x 'key at y 'key at lt x 'key at y 'key at eq x 'place at y 'place at lt and or assert i inc) while drop r len n expect) each 1 print", "1\n"),
 # a word that runs a body inside a pile it opens
-("('f let pile (1 push f apply) build) 'w let (2 push) w print (5 0 put must drop) w print", "[1 2]\n[5]\n"),
-("'m [{'p int pile 'n int}] type 'g [m] [m] effect ((7 0 put must drop) 'p edit) 'g let ('f let {'p pile 'n 0} ((1 push) 'p edit g f apply) build print) 'w let (g (inc) 'n edit) w () w", "{'n 1 'p [7]}\n{'n 0 'p [7]}\n"),
-("('f let pile (1 push 0 ref must f apply) build) 'w let (9 swap store) w print (load push) w print", "[9]\n[1 1]\n"),
+("('f let pile (1 push f apply) build) 'w let (2 push) w print (5 0 put (fail) else drop) w print", "[1 2]\n[5]\n"),
+("'m [{'p int pile 'n int}] type 'g [m] [m] effect ((7 0 put (fail) else drop) 'p edit) 'g let ('f let {'p pile 'n 0} ((1 push) 'p edit g f apply) build print) 'w let (g (inc) 'n edit) w () w", "{'n 1 'p [7]}\n{'n 0 'p [7]}\n"),
+("('f let pile (1 push 0 ref (fail) else f apply) build) 'w let (9 swap store) w print (load push) w print", "[9]\n[1 1]\n"),
 # and one stored into a pile the turn made itself goes with that pile
-("0 10000 range 'xs let 0 (dup 700 lt) (pile ([1] list push count dec ref must 'r let pile ([1 2 3 4 5 6 7 8 9 10] (drop xs append) each) build r store) build drop 1 add) while print", "700\n"),
+("0 10000 range 'xs let 0 (dup 700 lt) (pile ([1] list push count dec ref (fail) else 'r let pile ([1 2 3 4 5 6 7 8 9 10] (drop xs append) each) build r store) build drop 1 add) while print", "700\n"),
 # what a ref, or a list inside slots, leads to outlives the turn that made it
-("[1] list 0 ref must swap drop [2 3 4] ('i let drop pile (i push) build 0 ref must swap drop pile (9 push 9 push) build drop) each load print", "4\n"),
+("[1] list 0 ref (fail) else swap drop [2 3 4] ('i let drop pile (i push) build 0 ref (fail) else swap drop pile (9 push 9 push) build drop) each load print", "4\n"),
 ("[[1] list] [5 6] ('i let drop [pile (i push) build] pile (9 push 9 push) build drop) each print", "[[6]]\n"),
 ("none 'r let pile (1 push) build drop r {'ok (load) 'no (drop 5)} case print", "5\n"),
 # the shortest text that reads back as the float, and nothing but a decimal number read as one
@@ -797,7 +801,7 @@ def runs(c):
 # an error without the line of the program that it quotes and the marks below, which would hold any text that the program holds
 def said(text): return re.sub(r"\n\n    .*\n    [ \t]*\^+(?=\n)", "", text)
 # (program, the line and the word that its error marks)
-MARKS = [("1 2 add drop\n  \"\u00e9\" drop\t'a 1 add drop", 2, "add"), ("[1 2]\nlist 5\nget must drop", 3, "must"), ("(1 0 div) 'f let\n\nf\n'x let", 1, "div"), ("'f [int] [int] effect (0\nmod) 'f let\n1 f drop", 2, "mod"),
+MARKS = [("1 2 add drop\n  \"\u00e9\" drop\t'a 1 add drop", 2, "add"), ("[1 2]\nlist 5\nget (fail) else drop", 3, "fail"), ("(1 0 div) 'f let\n\nf\n'x let", 1, "div"), ("'f [int] [int] effect (0\nmod) 'f let\n1 f drop", 2, "mod"),
     ("1 (2 [3\n4", 1, "["), ('1 drop "ab\nc', 1, '"'), ("1\n)", 2, ")"), ("1 (2) (3 4)\nif drop", 2, "if"), ("[1 2] list 1 9\nslice drop", 2, "slice"), ('(drop\n"no" fail)\n\'g let 1\ng', 2, "fail"), ("1 0\u0000", 1, "\u0000"), ("\ufeff1", 1, "\ufeff1"),
     ('"' + "\u00e9" * 150 + '" drop "' + "\u00e9" * 150 + '" 1 add', 1, "add")]
 def marked(c):
@@ -925,7 +929,7 @@ def shell_source(driver, end):
     head, main = re.sub(r"\brect\b", "paint", text).split("{'m rom-arg boot")
     return "('c let 'h let 'w let 'y let 'x let [x y w h c] print) 'paint let\n" + head + """
 ('a let (a mrd swap) 'm edit swap print) 'show-mem let  ('x let {'x x 'y 0} move-to) 'to-x let
-{'m rom-arg boot""" + main.replace(last, "(event must {'tick ('tf let tf 'tick tag react " + driver + " tf 6 lt) 'resize ('resize tag react true) '_ (true)} case) () while) build " + end)
+{'m rom-arg boot""" + main.replace(last, "(event (fail) else {'tick ('tf let tf 'tick tag react " + driver + " tf 6 lt) 'resize ('resize tag react true) '_ (true)} case) () while) build " + end)
 def euler(n):
     text = open(f"examples/euler/{n}.slap").read(); want = re.search(r"Answer: (-?\d+)", text)[1] + "\n"
     r = subprocess.run([BINS[0]], input=text, capture_output=True, text=True, timeout=60)
@@ -978,9 +982,9 @@ WINDOWS = [
 ("audio-app", ["new.cbor", "songs"], [], 14, [(1, "keydown", 106), (1, "keydown", 106), (2, "keydown", 13)], "22b5803a639012c8"),
 ("midi-app", ["song.cbor", "song.mid", "pz.sf2"], [], 8, [(1, "keydown", 97), (2, "keydown", 98), (4, "resize", 1300, 800), (6, "resize", 90, 40)], "e64d570cda05d763"),
 ("midi-app", ["kept.cbor"], [], 4, [(2, "keydown", 98)], "d9acb2a9565ff037"),
-("feed-app", ["feeds.cbor", "a.com", "sample.xml", "b.org", "atom.xml", "c.net", "sample.xml"], [("host path https-get", "{'status 200 'headers [] list 'body path read must 'whole true} 'ok tag")], 16,
+("feed-app", ["feeds.cbor", "a.com", "sample.xml", "b.org", "atom.xml", "c.net", "sample.xml"], [("host path https-get", "{'status 200 'headers [] list 'body path read (fail) else 'whole true} 'ok tag")], 16,
  [(1, "keydown", DOWN), (1, "keydown", 106), (2, "keydown", 13), (3, "resize", 200, 100), (4, "keydown", 106), (4, "keydown", 106), (5, "keydown", UP), (6, "keydown", 27), *[(7, "keydown", 106)] * 9, (8, "keydown", 107), *[(9, "keydown", UP)] * 20, (10, "keydown", 1073741912), (11, "keydown", 107), *[(12, "keydown", 106)] * 40, (13, "resize", 90, 300), (14, "resize", 900, 300), (15, "keydown", 27)], "4514840cb4a41f05"),
-("feed-app", ["none.cbor", "a.com", "none.xml"], [("host path https-get", "{'status 200 'headers [] list 'body path read must 'whole true} 'ok tag")], 3, [(1, "keydown", DOWN), (1, "keydown", 13)], "91c576f5f392ab39"),
+("feed-app", ["none.cbor", "a.com", "none.xml"], [("host path https-get", "{'status 200 'headers [] list 'body path read (fail) else 'whole true} 'ok tag")], 3, [(1, "keydown", DOWN), (1, "keydown", 13)], "91c576f5f392ab39"),
 ("lua-sdl", ["keys.p8"], [], 9, [(1, "resize", 300, 200), (1, "keydown", RIGHT), (1, "keydown", 122), (3, "keyup", RIGHT), (3, "keydown", DOWN), (3, "keydown", 97), (4, "resize", 100, 140), (5, "keydown", 120), (6, "keyup", 122), (7, "keydown", LEFT), (7, "keydown", UP)], "d166dc22dcb4e6e8"),
 ("lua-sdl", ["held.p8"], [], 45, [(2, "keydown", LEFT)], "d00398b85d10d221"),
 ("clock-app", [], [], 12, [(2, "keydown", 32), (4, "keydown", 114), (6, "keydown", 65), (8, "resize", 0, 0), (10, "resize", 200, 90)], "6b5b97e6645de7bc"),
@@ -995,7 +999,7 @@ def window(c):
     r = subprocess.run([BINS[1], "--headless", *args], input=text, cwd=TMP, env=dict(os.environ, SHOTS=str(frames), EVENTS="".join(" ".join(map(str, e)) + "\n" for e in script) + "\n"), capture_output=True, text=True, timeout=60)
     got = hashlib.sha256(r.stdout.encode() + b"".join(open(f"{TMP}/{a}", "rb").read() for a in args if os.path.isfile(f"{TMP}/{a}"))).hexdigest()[:16]; shots = r.stdout.count("shot ")
     if r.returncode or r.stderr or shots != frames or got != want: return f"{files} {' '.join(args)}: exit {r.returncode}, {shots} of {frames} ticks shown, {len(set(re.findall('shot .*', r.stdout)))} of them different, hash {got}, not {want} {r.stderr[-500:]}"
-# the demo's blob moves in a window of an odd size. The rectangles, painted here, must show the machine's own screen
+# the demo's blob moves in a window of an odd size. The rectangles, painted here, (fail) else show the machine's own screen
 def drawn(w, h):
     source = shell_source(f"tf 1 eq ({{'w {w} 'h {h}}} 'resize tag react 1073741903 key-down) when", "'end let end 'm at 'shade at print end 'm at 'px at (btoi 48 add itob) map print")
     r = subprocess.run([BINS[0], "--headless"], input=source, capture_output=True, text=True, timeout=60)
@@ -1035,19 +1039,19 @@ def huge(_):
     big, wav, much = TMP + "/big", TMP + "/long.wav", TMP + "/much"
     with open(much, "wb") as f: f.truncate(200 << 20)
     # the file is not too large, so what ends the program is that it holds three of them
-    r = subprocess.run([BINS[0], much], input="args 0 get must read must 'a let args 0 get must read must 'b let args 0 get must read print", capture_output=True, text=True, timeout=60)
+    r = subprocess.run([BINS[0], much], input="args 0 get (fail) else read (fail) else 'a let args 0 get (fail) else read (fail) else 'b let args 0 get (fail) else read print", capture_output=True, text=True, timeout=60)
     if r.returncode != 1 or not re.search(r"read: \S+/much holds \d+ bytes or more, and its stack has room for no more", r.stderr): return f"three files of 200 MiB: exit {r.returncode} {(r.stdout + r.stderr)[-300:]!r}"
     with open(big, "wb") as f: f.truncate((1 << 28) + 1)
     with open(wav, "wb") as f:
         n = 70 << 20; f.write(b"RIFF" + struct.pack("<I", n + 36) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, 8000, 8000, 1, 8) + b"data" + struct.pack("<I", n)); f.truncate(n + 44)
-    for src, arg, want in (("args 0 get must read {'ok (drop \"it was read\") 'no (args 0 get must len skip)} case print", big, ": File too large\n"),
-        (harness.source("wav") + "args 0 get must read must 'f let f wav-decode {'ok (drop) 'no (print)} case f f f wav-open must 73400319 wav-seek wav-next must len print drop", wav, "wav: decodes to 293601280 bytes of audio; wav-decode gives at most 268435456\n4\n")):
+    for src, arg, want in (("args 0 get (fail) else read {'ok (drop \"it was read\") 'no (args 0 get (fail) else len skip)} case print", big, ": File too large\n"),
+        (harness.source("wav") + "args 0 get (fail) else read (fail) else 'f let f wav-decode {'ok (drop) 'no (print)} case f f f wav-open (fail) else 73400319 wav-seek wav-next (fail) else len print drop", wav, "wav: decodes to 293601280 bytes of audio; wav-decode gives at most 268435456\n4\n")):
         r = subprocess.run([BINS[0], arg], input=src, capture_output=True, text=True, timeout=60)
         if (r.returncode, r.stdout, r.stderr) != (0, want, ""): return f"{os.path.basename(arg)}: wanted {want!r}, got {(r.stdout + r.stderr)[-300:]!r}"
 def closed(_):
-    for code, want in (("1 print", "-- line 1: must: expected 'ok, got \"/dev/stdout: Bad file descriptor\" 'no\n"), ("\"/dev/stdout\" \"x\" write {'ok (drop \"said ok\") 'no ()} case \"/dev/stderr\" swap write must drop", "/dev/stdout: Bad file descriptor"), ("0 (dup 9999 lt) (dup print 1 add) while \"went on\" fail", "-- line 1: must: expected 'ok, got \"/dev/stdout: "),
-        ("\"/dev/stdout\" \"x\" write {'ok (drop) 'no (drop)} case \"nofile\" read {'ok (drop) 'no (drop)} case 1 print", "-- line 1: must: expected 'ok, got \"/dev/stdout: Bad file descriptor\" 'no\n"),
-        ("1 print \"/dev/stderr\" \"\" write must drop \"nofile\" read {'ok (drop) 'no (drop)} case 2 print", "-- line 1: must: expected 'ok, got \"/dev/stdout: Bad file descriptor\" 'no\n")):
+    for code, want in (("1 print", "-- line 1: /dev/stdout: Bad file descriptor\n"), ("\"/dev/stdout\" \"x\" write {'ok (drop \"said ok\") 'no ()} case \"/dev/stderr\" swap write (fail) else drop", "/dev/stdout: Bad file descriptor"), ("0 (dup 9999 lt) (dup print 1 add) while \"went on\" fail", "-- line 1: /dev/stdout: "),
+        ("\"/dev/stdout\" \"x\" write {'ok (drop) 'no (drop)} case \"nofile\" read {'ok (drop) 'no (drop)} case 1 print", "-- line 1: /dev/stdout: Bad file descriptor\n"),
+        ("1 print \"/dev/stderr\" \"\" write (fail) else drop \"nofile\" read {'ok (drop) 'no (drop)} case 2 print", "-- line 1: /dev/stdout: Bad file descriptor\n")):
         r = subprocess.run(["sh", "-c", '"$0" >&-', BINS[0]], input=code, capture_output=True, text=True, timeout=60)
         if r.returncode != 1 or r.stderr != want + "cannot write to stdout: Bad file descriptor\n" and not (want[:2] == "--" and r.stderr.startswith(want)): return f"{code} with stdout closed: exit {r.returncode}, {r.stderr!r}"
 def options(_):
@@ -1075,11 +1079,11 @@ def options(_):
     if code != 1 or len(lines) == len(err.splitlines()) or not {"f;fib", "f;fib;if;add", "while;w"} <= paths or any(bad in p for p in paths for bad in ("fib;fib", "if;if", "w;")) or not all(re.fullmatch(r"\S+ [1-9]\d*", l) for l in lines): return f"--profile: exit {code} {err}"
 # The shell, a line at a time from a terminal: what it shows after each, as a text or, when it fails, a pattern. A failed line leaves everything as it was
 BY_LINE = [("1 2 add", "3"), ("dup", "3 3"), ("add 'x let", "(empty)"), ("x 1 add", "7"), ('"a" add', "-- line 5: add: expected number, got str.\n   it is neither an int nor a float\n7"), ("5 'y let 0 div", "-- line 6: div: 7 by 0\n7"), ("y", "-- line 7: 'y' is not defined.*\n7"),
-    ("(1 add) 'more let more", "8"), ("more (0 div) 'bad let bad", "-- line 9: div: 9 by 0\n8"), ("bad", "-- line 10: 'bad' is not defined.*\n8"), ("drop 0 listen must", "socket"), ("close 1 0 div", "-- line 12: div: 1 by 0\nsocket"), ("close", "(empty)"),
+    ("(1 add) 'more let more", "8"), ("more (0 div) 'bad let bad", "-- line 9: div: 9 by 0\n8"), ("bad", "-- line 10: 'bad' is not defined.*\n8"), ("drop 0 listen (fail) else", "socket"), ("close 1 0 div", "-- line 12: div: 1 by 0\nsocket"), ("close", "(empty)"),
     # a list, a name and an open pile go on to later lines, and a word with a frame of its own runs from any
     ("[1 2 3] list 'xs let pile 4 push", "[4]"), ("xs append () build", "[4 1 2 3]"), ("'sq [int] [int] effect (dup mul) 'sq let (sq) map", "[16 1 4 9]"), ("drop xs (sq) map 'ys let xs ys", "[1 2 3] [1 4 9]"), ("drop drop 7 (1 add)", "7 (...)"), ("apply 'k let 'g [int] [int] effect (k add) 'g let 2 g", "10"),
     # what a line leaves is settled there: this tag has no other alternative
-    ("drop none", "{} 'no"), ("1 'ok tag", "{} 'no 1 'ok"), ("must", "-- line 22: must: it takes .*\n   only one of them has 'no\n{} 'no 1 'ok"), ("drop drop event", "-- line 23: 'event' needs a window, and the shell has none.*\n{} 'no 1 'ok"), ("(1 2", "-- line 24: the text ends before the closing \\) of this\n{} 'no 1 'ok"),
+    ("drop none", "{} 'no"), ("1 'ok tag", "{} 'no 1 'ok"), ("(fail) else", "-- line 22: else: it takes .*\n   only one of them has 'no\n{} 'no 1 'ok"), ("drop drop event", "-- line 23: 'event' needs a window, and the shell has none.*\n{} 'no 1 'ok"), ("(1 2", "-- line 24: the text ends before the closing \\) of this\n{} 'no 1 'ok"),
     ('drop drop 1 print "a" 2', '1\n"a" 2'), ("'t [{'leaf int 'node t list} either] type 'id2 [t] [t] effect () 'id2 let drop drop 1 'leaf tag id2", "1 'leaf"), ("200000 (drop 'v let [v] list 'node tag id2) for", "\\[+-- line 27: this is nested too deep.*\n1 'leaf"), ("drop", "(empty)"),
     # the line after an import is the shell's own
     ('"./examples/lib/strings.slap" import', "(empty)"), ("zork", "-- line 30: 'zork' is not defined.*\n\\(empty\\)"), ("(1) 'only let 2 'only let", "-- line 31: 'only' is already defined\\. Names.*\n\\(empty\\)"), ("1 drop", "(empty)")]
@@ -1170,8 +1174,8 @@ def two(c):
     with open(path, "wb") as f: f.write(cbor(start))
     with open(d + "/other", "wb") as f: f.write(cbor(other))
     text = harness.source(app + "-app")
-    text = re.sub(r"\bdatetime\b", "2026 9 23 calendar", text).replace("host path https-get", "{'status 200 'headers [] list 'body path read must 'whole true} 'ok tag"); assert text.count("'tick (drop ") == 1
-    text = text.replace("'tick (drop ", "'tick (3 eq (\"two.cbor\" \"other\" read must write must drop) when ")
+    text = re.sub(r"\bdatetime\b", "2026 9 23 calendar", text).replace("host path https-get", "{'status 200 'headers [] list 'body path read (fail) else 'whole true} 'ok tag"); assert text.count("'tick (drop ") == 1
+    text = text.replace("'tick (drop ", "'tick (3 eq (\"two.cbor\" \"other\" read (fail) else write (fail) else drop) when ")
     r = subprocess.run([BINS[1], "--headless", "two.cbor", *args], input=text, cwd=d, env=dict(os.environ, SHOTS="9", EVENTS="".join(" ".join(map(str, e)) + "\n" for e in script) + "\n"), capture_output=True, text=True, timeout=60)
     got = open(path, "rb").read()
     if r.returncode or r.stderr or got != cbor(want): return f"two windows on {app}: exit {r.returncode} {r.stderr[-300:]}\n  wanted {cbor(want)}\n     got {got}"
@@ -1190,7 +1194,7 @@ def together(_):
 # a program and the files around it, by their paths, and what it prints, or its error up to the line that it shows. Each runs from its
 # own file, and through a pipe in its directory
 NODES = "'node [{'size int}] type\n(=n {'size n}) =node-of\n0 =ZERO\n[node] [int] (.size) effect =size-of\n\"made \" out\n"
-JSON = '"./nodes.slap" import\n(node-of size-of) =via\n[int] [int] (=n n 0 eq (7) (n 1 sub down) if) effect =down\n(0 get must) =first\n'
+JSON = '"./nodes.slap" import\n(node-of size-of) =via\n[int] [int] (=n n 0 eq (7) (n 1 sub down) if) effect =down\n(0 get (fail) else) =first\n'
 IMPORTS = [
 ({"a.slap": '"./lib/json.slap" import\n3 via print 5 down print', "lib/json.slap": JSON, "lib/nodes.slap": NODES}, "made 3\n7\n"),
 # text and comments that hold the words of an import, and one with nothing between
@@ -1205,7 +1209,7 @@ IMPORTS = [
 ({"a.slap": '"./lib/json.slap" import\n1 =via', "lib/json.slap": JSON, "lib/nodes.slap": NODES}, "-- line 2: 'via' is already defined in lib/json.slap, line 2"),
 ({"a.slap": '"./b.slap" import\n"./c.slap" import', "b.slap": "1 =x", "c.slap": "\n2 =x"}, "-- line 2: 'x' is defined twice for this file: in c.slap, and in b.slap, line 1"),
 ({"a.slap": '"./b.slap" import', "b.slap": '1 =x\n\n"a" x add print'}, '-- b.slap, line 3: add: expected int, got str\n\n    "a" x add print\n          ^^^'),
-({"a.slap": '"./lib/json.slap" import [] list first', "lib/json.slap": JSON, "lib/nodes.slap": NODES}, "-- lib/json.slap, line 4: must: expected 'ok"),
+({"a.slap": '"./lib/json.slap" import [] list first', "lib/json.slap": JSON, "lib/nodes.slap": NODES}, "-- lib/json.slap, line 4: fail got {'of 0 'place 0}"),
 ({"a.slap": '"./b.slap" import', "b.slap": '"./a.slap" import'}, "leads here by its own imports"), ({"a.slap": '"./a.slap" import'}, "leads here by its own imports"),
 ({"a.slap": '"./b.slap" import', "b.slap": '"./c.slap" import', "c.slap": '"./b.slap" import'}, "-- c.slap, line 1: \"./b.slap\" is a file that leads here by its own imports"),
 ({"a.slap": '"./b.slap" import', "b.slap": "1 2.0"}, "-- line 1: b.slap leaves [int float] on the stack"), ({"a.slap": '1 "./b.slap" import', "b.slap": ""}, "import needs an empty stack, and it holds [int]"),
@@ -1229,10 +1233,10 @@ def imports(c):
         with tempfile.TemporaryFile("w+", dir=TMP) as f: f.write(files[main]); f.seek(0); here = subprocess.run([os.path.abspath(b)], stdin=f, cwd=home, capture_output=True, text=True, timeout=60)
         for r in [whole] + [piped, here] * (not cyclic and home == d):
             if r.returncode != bad or want not in r.stderr if bad else (r.returncode, r.stdout, r.stderr) != (0, want, ""): return f"{files}: wanted {want!r}, got exit {r.returncode} {(r.stdout + r.stderr)[-500:]!r}"
-# a player reads chunk after chunk: each turn must let go of its own, 32 KiB of pcm a time here, and what the decoder made on the way
+# a player reads chunk after chunk: each turn (fail) else let go of its own, 32 KiB of pcm a time here, and what the decoder made on the way
 def plays(_):
     for lib, turns, size, most in (("wav", 200, 17640, 200000), ("flac", 200, 17640, 200000), ("mp3", 20, 23040, 200000)):
-        code = f"""args 0 peek must swap drop read must 'file let file {lib}-open must 0 (dup {turns} lt) ('i let 'd let file file d 0 {lib}-seek {lib}-next must len {size} expect i inc) while drop drop"""
+        code = f"""args 0 peek (fail) else swap drop read (fail) else 'file let file {lib}-open (fail) else 0 (dup {turns} lt) ('i let 'd let file file d 0 {lib}-seek {lib}-next (fail) else len {size} expect i inc) while drop drop"""
         r = subprocess.run([BINS[0], "--show", "tests/audio/tone." + lib], input=harness.source(lib) + code, capture_output=True, text=True, timeout=60)
         held = [int(n) for n in re.findall(r"held at most (\d+) bytes", r.stdout)]
         if r.returncode or not held or max(held) > most: return f"{turns} chunks of {lib}-next: held {held}, {(r.stdout[-300:] + r.stderr[-300:])!r}"

@@ -22,6 +22,6 @@
  20 69 36 41 72 30 23 88 34 62 99 69 82 67 59 85 74 04 36 16
  20 73 35 29 78 31 90 01 74 31 49 71 48 86 81 16 23 57 05 54
  01 70 54 71 83 51 54 69 16 92 33 48 61 43 52 01 89 19 67 48] =grid
-(=c =r r 20 lt c 0 ge c 20 lt and and (grid r 20 mul c add get must) (0) if) =cell
+(=c =r r 20 lt c 0 ge c 20 lt and and (grid r 20 mul c add get (fail) else) (0) if) =cell
 0 0 20 range (=r 0 20 range (=c
-  [[0 1] [1 0] [1 1] [1 -1]] (=step 1 0 4 range (=k step 0 get must k mul r add step 1 get must k mul c add cell mul) each max) each) each) each print
+  [{'r 0 'c 1} {'r 1 'c 0} {'r 1 'c 1} {'r 1 'c -1}] (=step 1 0 4 range (=k step .r k mul r add step .c k mul c add cell mul) each max) each) each) each print

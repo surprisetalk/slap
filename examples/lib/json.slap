@@ -35,7 +35,7 @@
 
 [json-reader str] [json-reader]
 (=word 'src of =src 'pos of =from
- 0 (dup word len lt (dup from add src swap rd-byte (dup) dip swap word swap get must btoi eq) (false) if) (inc) while =n from n add 'pos set
+ 0 (dup word len lt (dup from add src swap rd-byte (dup) dip swap word swap get (fail) else btoi eq) (false) if) (inc) while =n from n add 'pos set
  n word len eq () ("json: expected " word cat from n add rd-found) if) effect =json-word
 -- an int, or a float if a fraction or an exponent follows. The digits wrap past 64 bits, so a long
 -- number is compared with its own text
@@ -92,7 +92,7 @@
   '_ (v "array" jd-not)} case)) effect =jd-list
 -- the value under a key
 [json-like str] [{'ok json-like 'no {}} either]
-(=k =v 1 (dup v len lt (dup v swap get must .is k #key neq) (false) if) (dup v swap get must .size add) while =i
+(=k =v 1 (dup v len lt (dup v swap get (fail) else .is k #key neq) (false) if) (dup v swap get (fail) else .size add) while =i
  i v len lt (v i inc node-part ok) (none) if) effect =json-find
 [str ([json-like] [{'ok 'a 'no str list} either])] [([json-like] [{'ok 'a 'no str list} either])]
 (=d =k (=v v node-is {'obj (drop v k json-find {'ok (d apply {'ok (ok) 'no (=why why "." k cat d-under)} case) 'no (drop ": missing field \"" k cat "\"" cat d-no)} case)
@@ -116,7 +116,7 @@
  {(c 92 eq) ("\\\\" append) (c 34 eq) ("\\\"" append) (c 10 eq) ("\\n" append) (c 13 eq) ("\\r" append) (c 9 eq) ("\\t" append)
   (c 32 lt) ("\\u00" append c 16 div json-hex c 16 mod json-hex) (c itob push)} if) each "\"" append) =json-quote
 [byte pile json] [byte pile]
-(=v (v (=part count dec peek must btoi =last last 91 eq last 123 eq or () ("," append) if part json-write) each-part) =parts     -- no value ends in [ or {
+(=v (v (=part count dec peek (fail) else btoi =last last 91 eq last 123 eq or () ("," append) if part json-write) each-part) =parts     -- no value ends in [ or {
  v node-is {'null (drop "null" append) 'bool (("true") ("false") if append) 'int (int-str append) 'str (json-quote)
   'float (=f f f sub 0.0 eq (f float-str append) ("json: json-render: " f float-str cat " is not a JSON number" cat fail) if)
   'key (json-quote ":" append v 1 node-part json-write)

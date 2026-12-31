@@ -170,7 +170,7 @@ ann 50 'age set print                      --> {'age 50 'name "Ann"}
 {'w 2.0 'h 3.0} 'rect tag area print       --> 6.0
 ```
 
-A word that can fail gives `'ok` with the answer or `'no` with the reason. `ok` and `no` make them. `then` runs a body that can fail too on an `'ok`, `else` makes an answer of the reason, and `must` stops the program on a `'no`:
+A word that can fail gives `'ok` with the answer or `'no` with the reason. `ok` and `no` make them. `then` runs a body that can fail too on an `'ok`, `else` makes an answer of the reason, and `(fail) else` stops the program on a `'no`:
 
 ```slap
 [10 20 30] 1 get print                     --> 20 'ok
@@ -185,7 +185,7 @@ A word that can fail gives `'ok` with the answer or `'no` with the reason. `ok` 
 [1 2 3] print                                                        --> [1 2 3]
 4 slots (1 push 2 push) apply print                                  --> [1 2]
 pile (1 push 2 push) build print                                     --> [1 2]
-stack (1 push 2 push pop must print) build print                     --> 2
+stack (1 push 2 push pop (fail) else print) build print                     --> 2
                                                                      --> [1]
 ```
 
@@ -232,7 +232,7 @@ There is no heap. Each open pile and stack has a stack of its own, and memory is
 `i ref` gives the address of an element of a pile or a list. `load` copies what is there out, and `value ref store` overwrites it.
 
 ```slap
-pile (7 push 0 ref must 'r let 8 push 9 r store) build print           --> [9 8]
+pile (7 push 0 ref (fail) else 'r let 8 push 9 r store) build print           --> [9 8]
 ```
 
 A ref's type holds the pile it points into, so a ref can't outlive its pile, reach into another one, or change a finished list. A type may contain itself behind a `ref` or a `list`, which makes trees:
@@ -271,7 +271,7 @@ The types are:
 | `{'x int 'y int}` | a record. With a name at its end, as in `{'x int 'r}`, it may have more fields |
 | `{'ok int 'no str} either` | a value with one of these tags. It too may end in a name |
 | `T list` `T pile` `T stack` `T 4 slots` `T ref` | |
-| `T list-or-slots` | either of the two, and so for each such row of the four containers. `T container` is any of them. The body must take each. When it needs two of one kind, as `eq` does, the error stands at a call that gives it two others |
+| `T list-or-slots` | either of the two, and so for each such row of the four containers. `T container` is any of them. The body must take each, and each container that the word takes may be of another kind. So a word that needs two of one kind, as `eq` does, says which: `int list int list`. One in the result, or in a body's effect, is of the kind that the body gives it |
 | `(['a] ['b])` | a body |
 
 `'point [{'x int 'y int}] type` gives a type a name. `slap --show` prints the effect of each word that does not call itself, to paste around its body. A word that always stops the program has none, and one that applies a body may show an `'a` first that stands for all that lies below: leave it out. It also names each file that the program imports.
@@ -297,11 +297,11 @@ For two words that call each other, `'name [takes] [gives] effect` stands before
 An error names the line, says what was expected and what arrived, quotes the line and marks the word. A word of the prelude fails at its call in your program:
 
 ```slap
-[1 2] list 5 get must print
--- line 1: must: expected 'ok, got {'of 2 'place 5} 'no
+[1 2] list 5 get (fail) else print
+-- line 1: fail got {'of 2 'place 5}
 
-    [1 2] list 5 get must print
-                     ^^^^
+    [1 2] list 5 get (fail) else print
+                      ^^^^
 ```
 
 Everything in this list is refused before the program runs:
@@ -324,7 +324,7 @@ Everything in this list is refused before the program runs:
 
 These stop a running program, with a message. Ints wrap at 64 bits.
 
-- `fail`, `must` on a `'no`, `assert` on a `false`, and `expect` on two values that differ
+- `fail`, `assert` on a `false`, and `expect` on two values that differ
 - `slice` outside of what is there, and a push past the last slot
 - division by zero, and a shift outside of 0 to 63
 - `itob` outside of 0 to 255, and `ftoi` of a float that no int holds
@@ -391,7 +391,6 @@ An int never turns into a float by itself: `1 2.5 add` is refused, and its error
 | `ok` `no` `none` | `x ok` is `x 'ok tag`, `why no` is `why 'no tag`, and `none` is `{} no` |
 | `then` | `opt (body) then` runs a body that gives an optional on what an `'ok` holds |
 | `else` | `opt (body) else` takes what an `'ok` holds out, or runs the body on what the `'no` holds, for a value in its place |
-| `must` | takes what an `'ok` holds out, or stops the program and shows the `'no` |
 | `assert` | stops the program on a `false` |
 | `expect` | `got want expect` stops the program when they differ, and shows both |
 | `fail` | `text fail` stops the program with a message, and any other value stops it with `fail got` and the value. So `opt (fail) else` takes what an `'ok` holds out, or stops with the reason. Any stack may follow it |
@@ -524,7 +523,7 @@ The events are `'tick int` for each frame, `'keydown int`, `'keyup int`, `'text 
 A socket has one owner, as a pile has, and a program that could end with one open is refused. The words that take one leave it under their answer.
 
 ```slap
-4321 listen must accept must "hi\n" send must drop close close
+4321 listen (fail) else accept (fail) else "hi\n" send (fail) else drop close close
 ```
 
 | Word | Type | |
@@ -544,7 +543,7 @@ A program is one file, and it imports the others:
 
 ```slap
 "./examples/lib/json.slap" import
-"[1, 2, 3]" jd-int jd-list jd-run must sum print     --> 6
+"[1, 2, 3]" jd-int jd-list jd-run (fail) else sum print     --> 6
 ```
 
 A path starts with `./` or `../`, from the directory of the file that says it, or from the working directory in a pipe and in the shell. `import` brings in each name that the file defines outside of all brackets, but not what that file imports itself. A name that is here already is an error, and so are two files that import each other. A file runs once, however many import it, and it leaves nothing on the stack.
@@ -703,7 +702,7 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 
 - `NOTE:` `add`, `lt` and their like take two ints or two floats, and what a word leaves open, as `(add) 'plus let` does, its call decides. A number that no call decides is an int. Alternative: a word for each, as `fadd`. The names double, and a word over both needs two copies.
 - `NOTE:` `count` and `peek` leave what they look at, since a pile can't be named or copied, and `len` and `get` give the answer alone. Alternative: one word that does either, by the kind of container. The stack that a word leaves would then hang on a type.
-- `NOTE:` What is outside a container is a `'no` that holds the place and the length, never a stop. Alternative: a second word of each that stops, as `nth`. `must` does it for all of them and shows both numbers.
+- `NOTE:` What is outside a container is a `'no` that holds the place and the length, never a stop. Alternative: a second word of each that stops, as `nth`. `(fail) else` does it for all of them and shows both numbers.
 - `NOTE:` No word turns the stack beyond `dup`, `drop`, `swap` and `dip`: a name reads better than `rot`. Alternative: `over`, `nip` and `rot`. Most lines that used them read shorter with a name.
 - `NOTE:` A dict is a file of slap over piles, `examples/dict.slap`, and no word of the language. The key/value server and Lua each hold their own, since one deletes and one keeps an order. Alternative: one dict in the prelude. It would carry both, and every program would compile it.
 - `NOTE:` `float-str` and `str-float` are C's. Alternative: slap over `exp` and `log`. It is off in the last digits.
@@ -737,7 +736,7 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - `NOTE:` A file sees only what it imports itself. Alternative: also what its imports import. A library could then not change what it uses without breaking the programs above it.
 - `NOTE:` An import is relative to its own file, never a search path. Alternative: a list of directories. The same program then means something else on another machine.
 - `NOTE:` A meta event of a MIDI file may have any type up to 255, as real files do. Alternative: refuse a type past 127, as the standard says. A file that any player opens would then not open.
-- An opcode is a number from a ROM, and `case` takes tags. So a list of 32 tags turns the number into one, `OPS op get must {'add (...) 'sub (...)} case`, and the 32 bodies become a jump table.
+- An opcode is a number from a ROM, and `case` takes tags. So a list of 32 tags turns the number into one, `OPS op get (fail) else {'add (...) 'sub (...)} case`, and the 32 bodies become a jump table.
 
 ### how `slap.c` works
 

@@ -3,5 +3,5 @@
 -- Answer: 443839
 
 -- 7 digits give at most 7 * 9^5 = 413343, so 6 digits are the most, and 6 * 9^5 = 354294. The sum of n is that of n / 10 and one digit more
-pile (0 push 1 354295 range (=n n 10 div peek must n 10 mod =d d d mul dup mul d mul add push) each) build =sums
-2 354295 range (=n sums n get must n eq) filter sum print
+pile (0 push 1 354295 range (=n n 10 div peek (fail) else n 10 mod =d d d mul dup mul d mul add push) each) build =sums
+0 sums (=n n eq n 1 gt and (n add) when) each-at print

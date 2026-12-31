@@ -11,7 +11,7 @@
 -- NOTE: A few bytes of gly or ulz can stand for a gigabyte, so both stop at 16 MiB, 256 times what a uxn can address. Alternative:
 -- no limit. A small file then fills a stack, which ends the program.
 16777216 =FORMATS-MAX
-[int str] [int] (=text =i text i get must btoi) effect =fmt-byte
+[int str] [int] (=text =i text i get (fail) else btoi) effect =fmt-byte
 [int str] [int] (=text =i i text fmt-byte i 1 add text fmt-byte 8 shl bor) effect =fmt-short  -- 2 bytes, the low one first
 -- every n-th place from 0 up to an end, for a body that takes the place
 [int int] [int list] (=step =end pile (0 (dup end lt) (=i i push i step add) while drop) build) effect =every
@@ -44,10 +44,10 @@
 'gly-decode [str] [{'ok image 'no str} either] effect
 (=text text len FORMATS-MAX gt (gly-too-large) (
  false text (btoi =c c 10 eq c 32 eq or c 63 ge c 78 le and or not or) each ("gly: a byte outside ? to N, space and newline" no) (
- text "\n" split =all all all len dec get must "" eq (all all len dec take) (all) if =rows                      -- the last newline ends a row
+ text "\n" split =all all all len dec get "" ok eq (all all len dec take) (all) if =rows                      -- the last newline ends a row
  0 rows (len max) each =width rows len 4 mul =height
  width 1 max height mul FORMATS-MAX gt (gly-too-large) (
- {'width width 'height height 'pixels pile (0 height range (=y rows y 4 div get must =row 0 width range (=x
+ {'width width 'height height 'pixels pile (0 height range (=y rows y 4 div get (fail) else =row 0 width range (=x
    x row len lt (x row fmt-byte) (32) if =c c 32 eq (0) (c 63 sub y 4 mod shr 1 band) if itob push) each) each) build} ok) if) if) if) =gly-decode
 'gly-encode [image] [str] effect
 (=im im .width =width im .pixels =pixels im .height =height
@@ -88,7 +88,7 @@
  pile (0 0 (=fault =o o fault fault 0 eq o end lt and) (drop =o o in fmt-byte =op o 1 add =next
    op 128 lt (next op add 1 add =to to end gt (o 1) (in next to slice append to 0) if) (
      {(op 64 band 0 eq) (op 63 band 4 add next) (next end lt) (op 63 band 8 shl next in fmt-byte bor 4 add next 1 add) (0 end)} if =where =size
-     where end ge (o 2) (count size add FORMATS-MAX gt (o 4) (where in fmt-byte 1 add =back count back lt (o 3) (size (drop count back sub peek must push) for where 1 add 0) if) if) if) if) while swap drop swap) build =made =fault
+     where end ge (o 2) (count size add FORMATS-MAX gt (o 4) (where in fmt-byte 1 add =back count back lt (o 3) (size (drop count back sub peek (fail) else push) for where 1 add 0) if) if) if) if) while swap drop swap) build =made =fault
  {(fault 1 eq) ("ulz: a literal run goes past the end" no) (fault 2 eq) ("ulz: a copy is missing its offset" no)
   (fault 3 eq) ("ulz: a copy reaches back before the start" no)
   (fault 4 eq) ("ulz: more than " FORMATS-MAX int-str cat " bytes" cat no) (made ok)} if) =ulz-decode

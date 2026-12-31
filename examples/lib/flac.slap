@@ -94,7 +94,7 @@
 (=s =bits =file file len =end (file swap flac-byte) =u8
  s inc u8 =b1 s 2 add u8 =b2 s 3 add u8 =b3 s 4 add u8 =b4
  b2 4 shr =size-code b2 15 band =rate-code b3 4 shr =layout b3 1 shr 7 band =bits-code
- ZEROS b4 255 bxor get must =ones s 4 add ones 1 max add =p
+ ZEROS b4 255 bxor get (fail) else =ones s 4 add ones 1 max add =p
  {(b1 2 band 0 gt) (s 2 add #bad)
   (s 2 add end ge) (end #cut)
   (size-code 0 eq) (s 3 add #bad)
@@ -107,12 +107,12 @@
    {(size-code 6 eq) (p u8 inc p inc) (size-code 7 eq) (file p 2 flac-number inc p 2 add)
     (size-code 1 eq) (192 p) (size-code 6 lt) (576 size-code 2 sub shl p) (256 size-code 8 sub shl p)} if =q =size
    q {(rate-code 12 eq) (1) (rate-code 13 eq rate-code 14 eq or) (2) (0)} if add =r
-   [0 8 12 0 16 20 24 32] bits-code get must =own own 0 eq (bits) (own) if =wide
+   [0 8 12 0 16 20 24 32] bits-code get (fail) else =own own 0 eq (bits) (own) if =wide
    {(size 65536 eq q end gt or) (q #cut)
     (rate-code 15 eq) (q #bad)
     (r end ge) (end #cut)
     (bits 32 eq wide 32 eq neq) (r #cut)
-    (0 file s r slice (btoi bxor CRC8 swap get must) each r u8 neq) (r inc #bad)
+    (0 file s r slice (btoi bxor CRC8 swap get (fail) else) each r u8 neq) (r inc #bad)
     ({'data r inc 'size size 'layout layout 'bits wide} #good)} if)} if) =flac-header
 
 -- ===== a subframe =====
@@ -125,7 +125,7 @@
  ((dup 63 band 40 lt) (=s =a file s 6 shr flac-byte a 8 shl bor s 72 add) while) =fill           -- at least 40 bits are unread
  [int int int] [int int int] (=k fill =s =a a s k sub a s 63 band k sub shr 1 k shl dec band) effect =take-bits  -- 0 to 40 bits
  (=w w take-bits =v v 1 w dec shl lt (v) (v 1 w shl sub) if) =take-signed
- [int int] [int] (63 band =n =a ZEROS a n 8 sub shr 255 band get must) effect =zeros  -- of the next 8 bits
+ [int int] [int] (63 band =n =a ZEROS a n 8 sub shr 255 band get (fail) else) effect =zeros  -- of the next 8 bits
  -- counts zero bits, and reads the one bit that ends them. Past the file's end it gives up
  [int int] [int int int]
  (0 (=n fill =s =a a s n a s zeros 8 eq s 6 shr end 8 add lt and) (8 add swap 8 sub swap) while
@@ -141,7 +141,7 @@
    [int pile int int] [int pile int int] (wide take-signed =v (swap) dip swap v push (swap) dip swap (swap) dip swap) effect =plain
    {(way 0 eq) (wide take-signed =v (swap) dip swap size (drop v push) for (swap) dip swap (swap) dip swap true) (way 1 eq) (size (drop plain) for true)
     (order (drop plain) for
-     way 2 eq ([[] list [1] list [2 -1] list [3 -3 1] list [4 -6 4 -1] list] order get must 0) (
+     way 2 eq ([[] list [1] list [2 -1] list [3 -3 1] list [4 -6 4 -1] list] order get (fail) else 0) (
        4 take-bits inc =fine fine 16 eq (16) (5 take-bits) if =by
        by 15 gt ([] list -1) (pile ((swap) dip swap (swap) dip swap order (drop fine take-signed =v (swap) dip swap v push (swap) dip swap (swap) dip swap) for (swap) dip swap) build by) if) if =shift =taps
      -- the residual comes in 2^part parts, each with a Rice parameter of 4 or 5 bits, or with plain numbers
@@ -153,7 +153,7 @@
      -- the next sample is the residual more than what the samples before it foretell
      [int pile 'a 'b int] [int pile 'a 'b]
      (=e =s =a
-      count 0 taps (=c =so-far dec =j j peek must c mul so-far add j swap) each swap drop up add shift shr down sub e add push a s) effect =predict
+      count 0 taps (=c =so-far dec =j j peek (fail) else c mul so-far add j swap) each swap drop up add shift shr down sub e add push a s) effect =predict
      parts (=n
        rice-bits take-bits =k each-size n 0 eq (order) (0) if sub =n-rices
        k plain-mark eq (5 take-bits =w n-rices (drop w 0 eq (0) (w take-signed) if predict) for) (
@@ -195,11 +195,11 @@
  =s drop s 6 shr s 63 band 3 shr sub =q
  [] list =nothing one (drop nothing) else =left two (drop nothing) else =right
  {(right len size neq q 2 add end gt or) (q end min #cut)
-  (0 file start q slice (=b =c CRC16 c 8 shr b btoi bxor get must c 8 shl 65535 band bxor) each file q 2 flac-number neq) ({'next q 2 add 'count 0} #audio)
+  (0 file start q slice (=b =c CRC16 c 8 shr b btoi bxor get (fail) else c 8 shl 65535 band bxor) each file q 2 flac-number neq) ({'next q 2 add 'count 0} #audio)
   (count size 4 mul add FLAC-MAX gt) ({} #full)
   (-- one body for each way to tell left from right, and for whether the samples are 16 bits wide already
    [byte pile int] [byte pile] (dup 255 band itob (swap) dip swap swap push swap 8 shr 255 band itob push) effect =low-high
-   (=tell =fit size (=i left i get must right i get must tell apply =r fit apply low-high r fit apply low-high) for) =each-pair
+   (=tell =fit size (=i left i get (fail) else right i get (fail) else tell apply =r fit apply low-high r fit apply low-high) for) =each-pair
    (=tell bits 16 eq (() tell each-pair) ((16 shl bits shr) tell each-pair) if) =write-pairs
    {(layout 8 lt) (() write-pairs) (layout 8 eq) ((=side dup side sub) write-pairs)
     (layout 9 eq) ((=r r add r) write-pairs) ((=side side 2 div sub dup side add swap) write-pairs)} if
@@ -241,12 +241,12 @@
  file d .bits s flac-header {
   'good (=h h .layout =layout
    file s 2 add flac-byte 15 band =rate-code
-   file s 4 add flac-byte =lead ZEROS lead 255 bxor get must =ones
+   file s 4 add flac-byte =lead ZEROS lead 255 bxor get (fail) else =ones
    ones 0 eq (lead) (lead 1 7 ones sub shl dec band 1 (dup ones lt) (=i 6 shl file s 4 add i add flac-byte 63 band bor i inc) while drop) if
    d .block =block block 0 eq () (block mul) if =n
    {({(layout 0 eq) (1) (layout 8 lt) (layout inc) (2)} if d .channels neq) (-1)
     (h .size d .most gt) (-1)
-    (rate-code 0 eq rate-code 11 gt or (false) ([0 88200 176400 192000 8000 16000 22050 24000 32000 44100 48000 96000] rate-code get must d .rate neq) if) (-1)
+    (rate-code 0 eq rate-code 11 gt or (false) ([0 88200 176400 192000 8000 16000 22050 24000 32000 44100 48000 96000] rate-code get (fail) else d .rate neq) if) (-1)
     (d .total 0 neq n d .total ge and) (-1)
     (n)} if)
   '_ (-1)} case) =sample-at

@@ -8,9 +8,9 @@
 
 args len 'given let
 given 3 eq () ("uxn-refs: expected a name, a number of pixels and still or moves as arguments, got " given int-str cat " of them. Run make test-uxn-refs" cat fail) if
-args 0 get must 'name let ('why let "uxn-refs: " name cat ": " cat why cat fail) 'stop-with let
-args 1 get must digits 'allowed let allowed 0 lt ("expected a number of pixels as argument 2" stop-with) when
-args 2 get must 'motion let motion "still" eq motion "moves" eq or () ("expected still or moves as argument 3" stop-with) if
+args 0 get (fail) else 'name let ('why let "uxn-refs: " name cat ": " cat why cat fail) 'stop-with let
+args 1 get (fail) else digits 'allowed let allowed 0 lt ("expected a number of pixels as argument 2" stop-with) when
+args 2 get (fail) else 'motion let motion "still" eq motion "moves" eq or () ("expected still or moves as argument 3" stop-with) if
 
 -- NOTE: A fixed commit of raven. Alternative: its newest one. A change there would then fail here.
 -- The name of each cached file starts with the commit, so another commit is never checked against old files.
@@ -31,7 +31,7 @@ want 'width at SCR-W eq want 'height at SCR-H eq and () (
 ("" swap (btoi int-str " " swap cat cat) each) 'in-numbers let
 -- the colour of each pixel, 0 to 3. The foreground hides the background where it is not 0
 [mach] [mach str]
-((0 SCR-N 2 mul copy-out) 'px ask 'px let 0 SCR-N range ('k let px SCR-N k add get must 'front let front btoi 0 eq (px k get must) (front) if) map) effect 'shown let
+((0 SCR-N 2 mul copy-out) 'px ask 'px let 0 SCR-N range ('k let px SCR-N k add get (fail) else 'front let front btoi 0 eq (px k get (fail) else) (front) if) map) effect 'shown let
 ((drop 32 dev-at2 2000000 run-at) for) 'frames let
 rom boot (raven-start millis 'start let
   -- raven draws 60 frames before it takes its picture. A ROM that moves may look different after another number
@@ -39,7 +39,7 @@ rom boot (raven-start millis 'start let
   millis start sub 'ms let 'steps of 'steps let
   -- the 4 colours, as the bytes of a pixel. A device short holds one channel, 4 bits for each colour
   0 4 range ('i let [r g b] (12 i 4 mul sub shr 15 band 17 mul itob) map) map 'colours let
-  want 'pixels at 'pixels let ('k let pixels k 4 mul dup 3 add slice) 'wanted let ('k let colours at-60 k get must btoi get must) 'drawn let
+  want 'pixels at 'pixels let ('k let pixels k 4 mul dup 3 add slice) 'wanted let ('k let colours at-60 k get (fail) else btoi get (fail) else) 'drawn let
   0 SCR-N range ('k let k wanted k drawn neq) filter 'wrong let wrong len 'n-wrong let
   at-60 at-1 eq at-60 at-120 eq and ("still") ("moves") if 'seen let
   name " " cat SCR-W int-str cat "x" cat SCR-H int-str cat ": " cat n-wrong int-str cat " pixels differ (" cat allowed int-str cat " may), " cat

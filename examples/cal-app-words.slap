@@ -62,7 +62,7 @@ args len 1 gt (usage) when args 0 get (drop usage) else =EVENTS
  here (.d d eq) filter (.text) map =items typed =draft 'typing of (items ["> " draft cat "_" cat] list cat) (items) if =lines
  datetime =now now .year y eq now .month m eq and (now .day) (0) if =today
  lines len 0 gt (h 3 mul 4 div) (h) if =high w 7 div 1 max =cw high 8 div 1 max =ch w cw 7 mul sub 2 quot =left
- MONTHS m get must " " cat y int-str cat =title
+ MONTHS m get (fail) else " " cat y int-str cat =title
  cw 3 mul 4 div 24 div ch 3 mul 4 div 16 div min w 9 mul 10 div title text-width div min 1 max =scale ch 16 scale mul sub 2 quot =inside
  title 0 w inside 3 scale centred
  0 WEEKDAYS (=name =i name i cw mul left add cw ch inside add 2 scale centred i inc) each drop

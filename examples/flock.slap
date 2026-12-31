@@ -29,7 +29,7 @@
   (=b b b .x 'x1 set b .y 'y1 set b .x1 'x2 set b .y1 'y2 set b .x2 'x3 set b .y2 'y3 set) update
    (=b b .x =x b .y =y b .vx =vx b .vy =vy
     -- away from each boid near this one. It is 0 away from itself
-    {'x 0 'y 0} swap N (=j j peek must =o x o .x1 sub =ox y o .y1 sub =oy ox abs oy abs add =gap
+    {'x 0 'y 0} swap N (=j j peek (fail) else =o x o .x1 sub =ox y o .y1 sub =oy ox abs oy abs add =gap
      gap 25 lt gap 0 gt and (((ox add) 'x edit (oy add) 'y edit) dip) when) for swap =away
     mx x sub =dx my y sub =dy x px sub =fx y py sub =fy fx abs fy abs add =far
     hunted far 140 lt and far 0 gt and =flees

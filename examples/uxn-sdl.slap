@@ -21,7 +21,7 @@
 -- Alternative: keep only the newest state. It needs no queue, but a click inside one slow vector vanishes.
 -- Moves and button repeats never pile up; typed keys do.
 ((idle =free waits free and) (
-   (dup) 'head edit swap =i (inc) 'head edit (i peek must) 'queue ask =e
+   (dup) 'head edit swap =i (inc) 'head edit (i peek (fail) else) 'queue ask =e
    (130 e .btn dev! 131 e .key dev! 146 e .x dev2! 148 e .y dev2! 150 e .ms dev!
     e .port dev-at2 60000 run-at) 'm edit
    idle ((131 0 dev!) 'm edit) when) while
@@ -48,15 +48,15 @@
 -- a move that follows a waiting move takes its place
 (=p fit =dh =dw =oy =ox
  p .x ox dw SCR-W unmap =x p .y oy dh SCR-H unmap =y x 'x set y 'y set
- waits ((count 1 sub peek must) 'queue ask .move) (false) if
+ waits ((count 1 sub peek (fail) else) 'queue ask .move) (false) if
  ((count 1 sub =i (x 'x set y 'y set) i edit-at) 'queue edit) (144 0 true input) if) =move-to
 
 -- ===== drawing =====
 -- a pixel's place in the palette
 [shell int int] [shell int]
 (=y =x y SCR-W mul x add =k
- ((SCR-N k add peek must btoi swap) 'px edit) 'm edit swap =f
- f 0 eq (((k peek must btoi swap) 'px edit) 'm edit swap) (f) if) effect =pixel-of
+ ((SCR-N k add peek (fail) else btoi swap) 'px edit) 'm edit swap =f
+ f 0 eq (((k peek (fail) else btoi swap) 'px edit) 'm edit swap) (f) if) effect =pixel-of
 -- The canvas keeps what it shows, so only the part that changed is drawn: a run of one colour is one rectangle.
 (((dup) 'shade edit) 'm edit swap =greys
  ((dup) 'x0 edit) 'm edit swap =x0 ((dup) 'y0 edit) 'm edit swap =y0
@@ -67,7 +67,7 @@
    x0 (dup x1 le) (=x
      x y pixel-of =c
      x 1 add (=e e x1 le (e y pixel-of c eq) (false) if e swap) (inc) while =e
-     x left y top e left x left sub y 1 add top y top sub greys c get must rect
+     x left y top e left x left sub y 1 add top y top sub greys c get (fail) else rect
      e) while drop
    y 1 add) while drop
  ((drop SCR-W) 'x0 edit (drop SCR-H) 'y0 edit -1 'x1 set -1 'y1 set) 'm edit) =draw
@@ -77,7 +77,7 @@
   'tick (drop (60000 run-more) 'm edit idle ((131 0 dev!) 'm edit) when deliver
     idle ((32 dev-at2 60000 run-at) 'm edit) when draw)
   'keydown (key-down) 'keyup (key-up) 'mousemove (move-to) 'mousedown (drop 1 click) 'mouseup (drop 0 click)
-  'text (=s s len 1 eq (s 0 get must btoi type-key) when)} case) =react
+  'text (=s s len 1 eq (s (btoi type-key) each) when)} case) =react
 
 {'m rom-arg boot 'w 0 'h 0 'btn 0 'x 0 'y 0 'ms 0 'queue stack 'head 0}
 ((256 2000000 run-at) 'm edit

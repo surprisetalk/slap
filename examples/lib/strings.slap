@@ -6,7 +6,7 @@
 (=i args i get {'ok (read ("cannot read " swap cat fail) else)
   'no (drop "expected a file name as argument " i int-str cat ", got " cat args len int-str cat " argument(s)" cat fail)} case) effect =arg-bytes
 -- a final newline ends the last line; it does not start another
-[str] [str list] ("\n" split =all all all len dec get must len 0 eq (all all len dec take) (all) if) effect =lines
+[str] [str list] ("\n" split =all all all len dec get "" ok eq (all all len dec take) (all) if) effect =lines
 -- each on a line of its own, in one write
 [str list] [] (=all pile (all (append 10 itob push) each) build out) effect =say-all
 -- a whole number of up to 18 digits, with a minus or without

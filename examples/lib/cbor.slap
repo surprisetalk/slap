@@ -65,7 +65,7 @@
 (str-utf8 (=i "cbor: cbor-render: a text is not UTF-8 at byte " i int-str cat "; bytes that are no text go in ce-bytes" cat fail) else =text
  3 text len cbor-put-head text append) =cbor-put-text
 [byte pile cbor] [byte pile]
-(=v (=major major 0 1 (dup v len lt) (dup v swap get must .size add (inc) dip) while drop cbor-put-head
+(=v (=major major 0 v (drop inc) each-part cbor-put-head
   v (cbor-write) each-part) =parts
  v node-is {'int (=n n 0 lt (1 -1 n sub) (0 n) if cbor-put-head) 'float (float-bits =bits 251 itob push bits 8 cbor-be) 'bool ((245) (244) if itob push) 'null (drop 246 itob push)
   'str (cbor-put-text) 'bytes (=bytes 2 bytes len cbor-put-head bytes append)

@@ -16,12 +16,12 @@
 -- a number from a byte on, 7 bits a byte, each but the last with its high bit set, and the byte after it.
 -- It is -1 when it runs past the end or past 4 bytes
 [str int int] [int int]
-(=end =from =file 0 from (=i =n i end ge i from sub 4 ge or (-1 i false) (file i get must btoi =b n 7 shl b 127 band bor i inc b 128 ge) if) () while) effect =var-int
+(=end =from =file 0 from (=i =n i end ge i from sub 4 ge or (-1 i false) (file i get (fail) else btoi =b n 7 shl b 127 band bor i inc b 128 ge) if) () while) effect =var-int
 -- the event at a byte and a tick. 'run is the status that
 -- a data byte there would stand under, or 0
 'event-at [str int int int int] [{'ok {'event midi-event 'next int 'run int} 'no str} either] effect
 (=run =end =tick =i =file
- file i get must btoi =first first 128 lt (run i) (first i inc) if =j =status
+ file i get (fail) else btoi =first first 128 lt (run i) (first i inc) if =j =status
  ("midi: the event at byte " i int-str cat swap cat no) =no-event
  {(status 0 eq) ("midi: a data byte at byte " i int-str cat " has no running status" cat no)
   (status 240 lt) (status 240 band =kind j kind 192 eq kind 208 eq or (1) (2) if add =next            -- program change and channel pressure hold one byte
@@ -34,7 +34,7 @@
     (file at-size end var-int =from =size
      {(size 0 lt) ("midi: the length at byte " at-size int-str cat " runs past its track or past 4 bytes" cat no)
       (from size add end gt) (" says " size int-str cat " bytes, but " cat end from sub int-str cat " remain in its track" cat no-event)
-      (status 255 eq (file j get must btoi) (0) if =meta file from from size add slice =data
+      (status 255 eq (file j get (fail) else btoi) (0) if =meta file from from size add slice =data
        ("midi: the tempo at byte " i int-str cat swap cat no) =no-tempo
        {(meta 47 eq from size add end neq and) ("midi: the track goes on after its end-of-track event at byte " i int-str cat no)
         (meta 81 eq size 3 neq and) (" holds " size int-str cat " bytes, not 3" cat no-tempo)
@@ -84,7 +84,7 @@
 'midi-decode [str] [{'ok {'division int 'events cue list} 'no str} either] effect
 (midi-tracks {'no (no) 'ok (=song
  pile (song .tracks (=track track (=e e .tick =tick e .status =status e .data =data
-  status 240 band =kind {'tick tick 'status kind 'channel status 15 band 'a 0 'b 0} =plain (data swap get must btoi) =byte
+  status 240 band =kind {'tick tick 'status kind 'channel status 15 band 'a 0 'b 0} =plain (data swap get (fail) else btoi) =byte
   {(e .type 81 eq) ({'tick tick 'status 81 'channel 0 'a data big-endian 'b 0} push)
    (kind 128 eq kind 144 eq or kind 176 eq or) (plain (drop 0 byte) 'a edit (drop 1 byte) 'b edit push)
    (kind 192 eq) (plain (drop 0 byte) 'a edit push)

@@ -3,4 +3,4 @@
 -- Answer: 210
 
 pile (1 (=n count 1000000 lt n swap) (=n n int-str append n inc) while drop) build =digits
-1 [1 10 100 1000 10000 100000 1000000] (dec digits swap get must btoi 48 sub mul) each print
+1 [1 10 100 1000 10000 100000 1000000] (dec digits swap get (fail) else btoi 48 sub mul) each print

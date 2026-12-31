@@ -47,13 +47,13 @@ def docs():
     lines = re.findall(r'^ *"(.*)"', src[src.index("PRELUDE =") : src.index(";\nstatic void loops")], re.M)
     prims = re.search(r"prim_names\[\] = \{(.*?)\};", src, re.S)[1]
     words = defined("\n".join(lines).replace(r"\n", "").replace(r"\"", '"')) | set(re.findall(r'"([^"]*)"', prims)) - {""}
-    missing = sorted(words - {"must-got"} - set(w for c in re.findall(r"`([^`\n]+)`", prose) for w in c.split()))
+    missing = sorted(words - set(w for c in re.findall(r"`([^`\n]+)`", prose) for w in c.split()))
     typed = [(w, t) for ws, t in re.findall(r"^\| ((?:`[^`]+` ?)+)\| `(\[.*?\] \[.*\])` \|", prose, re.M) for w in re.findall(r"`([^`]+)`", ws)]
     code = "".join(f"'typed-{w} {t} effect ({w}) 'typed-{w} let\n" for w, t in typed)
     r = subprocess.run(["./slap", "--check"], input=code, capture_output=True, text=True, timeout=TIMEOUT)
     paths = set(re.findall(r"\b(?:examples|tests|fonts|assets|vendor)/[\w./-]*\w\.\w+", readme + open("claude.md").read()))
     gone = sorted(p for p in paths if not os.path.exists(p))
-    ok = len(words) > 100 and len(typed) > 50 and not missing and not gone and r.returncode == 0
+    ok = len(words) > 90 and len(typed) > 50 and not missing and not gone and r.returncode == 0
     return ok, f"the readme names no word {missing}, of {len(words)}; the docs name files that do not exist: {gone}; its {len(typed)} types: {r.stderr}"
 
 
@@ -108,7 +108,7 @@ def write_replaces():
         q = lambda path: '"' + path + '"'
         prog = (
             " ".join(
-                f'{q(path)} "{text}" write must drop'
+                f'{q(path)} "{text}" write (fail) else drop'
                 for path, text in [
                     (p("chain"), "new"),
                     (p("abs"), "abs"),
@@ -214,7 +214,7 @@ def recv_silent_peer():
     port = random.randint(41000, 49000)
     # The listener never accepts: the backlog completes the connection, so the client waits.
     return timed_slap(
-        f'{port} listen must "127.0.0.1" {port} connect must 16 recv'
+        f'{port} listen (fail) else "127.0.0.1" {port} connect (fail) else 16 recv'
         ' {\'ok (drop "got data") \'no ("no " swap cat)} case say close close',
         35,
         "no timed out after 30 s",
@@ -236,7 +236,7 @@ def send_trickle_peer():
 
     threading.Thread(target=trickle, daemon=True).start()
     code = (
-        f'pile (524288 (drop 120 itob push) for) build \'b let "127.0.0.1" {port} connect must 0 (dup 40 lt) (inc \'i let'
+        f'pile (524288 (drop 120 itob push) for) build \'b let "127.0.0.1" {port} connect (fail) else 0 (dup 40 lt) (inc \'i let'
         " millis 'start let b send {'ok (drop) 'no (say millis start sub print \"stuck\" fail)} case i) while drop close"
     )
     try:
@@ -286,7 +286,7 @@ def tls_drip():
 
     threading.Thread(target=lambda: drip(srv.accept()[0]), daemon=True).start()
     code = (
-        f"\"localhost\" {srv.getsockname()[1]} connect-tls must millis 'start let"
+        f"\"localhost\" {srv.getsockname()[1]} connect-tls (fail) else millis 'start let"
         " 100 recv {'ok (drop \"got data\") 'no ()} case print close millis start sub print"
     )
     try:
@@ -482,7 +482,7 @@ def push():
     with open(wav, "wb") as f:
         f.write(b"RIFF" + (n + 36).to_bytes(4, "little") + b"WAVEfmt " + (16).to_bytes(4, "little") + bytes([1, 0, 2, 0]))
         f.write((44100).to_bytes(4, "little") + (44100 * 6).to_bytes(4, "little") + bytes([6, 0, 24, 0]) + b"data" + n.to_bytes(4, "little") + bytes(range(256)) * (n // 256) + bytes(n % 256))
-    budget("wav-decode decodes 5 minutes of 24-bit stereo in under 3 s of CPU.", 3, ["./slap"], harness.source("wav") + f'"{wav}" read must wav-decode must \'pcm at len print\n', lambda out: out.split() == [b"52920000"])
+    budget("wav-decode decodes 5 minutes of 24-bit stereo in under 3 s of CPU.", 3, ["./slap"], harness.source("wav") + f'"{wav}" read (fail) else wav-decode (fail) else \'pcm at len print\n', lambda out: out.split() == [b"52920000"])
     os.remove(wav)
     # The audio app decodes a chunk on a tick while the speakers play, so flac.slap and mp3.slap must stay well ahead of the
     # speakers on a loaded machine: a quarter of real time.
@@ -502,7 +502,7 @@ def push():
     # The network is outside the suite, so connect-tls meets the system's CA store here. Refusals are
     # tested offline in run_serve.py, so make status depends on one outside host. A failure prints why.
     try:
-        r = subprocess.run(["./slap"], input=harness.source("http") + '"example.com" "/" https-get must \'status at print\n', capture_output=True, text=True, timeout=60)
+        r = subprocess.run(["./slap"], input=harness.source("http") + '"example.com" "/" https-get (fail) else \'status at print\n', capture_output=True, text=True, timeout=60)
         grade(LIVE[0], float((r.returncode, r.stdout) == (0, "200\n")), f"exit {r.returncode}, stdout {r.stdout[-200:]!r}, stderr {r.stderr[-300:]!r}")
     except subprocess.TimeoutExpired:
         grade(LIVE[0], 0.0, "no answer within 60 s")

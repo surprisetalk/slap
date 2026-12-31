@@ -16,7 +16,7 @@
 (=s 0 s (btoi 32 lt (inc) when) each 0 gt) =has-control
 (=s s len 1 ge s len 64 le and 0 s (btoi =c c 33 ge c 126 le and () (inc) if) each 0 eq and) =valid-key
 ((btoi =c c 97 ge c 122 le and (c 32 sub) (c) if itob) map) =upper
-(=b =a pile (a append b append "\n" append) build "/dev/stderr" swap write must drop) =log2
+(=b =a pile (a append b append "\n" append) build "/dev/stderr" swap write (fail) else drop) =log2
 ("kv-server: " swap log2) =note
 
 -- ===== the store: a dict of texts, for a program that runs for months =====
@@ -31,9 +31,9 @@
 'dict [{'text byte stack 'entries entry stack 'slots int stack 'live int}] type
 ({'text stack 'entries stack 'slots stack 'live 0} (8 (drop 0 push) for) 'slots edit) =dict-new
 
-(=i (i peek must) 'entries ask) =entry-at
-(=i (i peek must) 'slots ask) =slot-at
-(=i =v (v i put must drop) 'slots edit) =slot!
+(=i (i peek (fail) else) 'entries ask) =entry-at
+(=i (i peek (fail) else) 'slots ask) =slot-at
+(=i =v ((drop v) i edit-at) 'slots edit) =slot!
 [dict] [dict int] ((count) 'entries ask) effect =n-entries
 [dict] [dict int] (n-entries 2 mul swap (dup) 'live edit swap (swap) dip swap add) effect =dict-size  -- bytes of snapshot
 (5381 swap (btoi swap 33 mul bxor 1073741823 band) each) =hash-of
@@ -45,7 +45,7 @@
 -- the entry's key is this text
 [dict {'at int 'key int 'c} str] [dict bool]
 (=key =e
- (e .key key len eq (0 (=i i key len lt (e .at i add peek must key i get must eq) (false) if i swap) (inc) while key len eq) (false) if) 'text ask) effect =key-is
+ (e .key key len eq (0 (=i i key len lt (e .at i add peek (fail) else key i get (fail) else eq) (false) if i swap) (inc) while key len eq) (false) if) 'text ask) effect =key-is
 -- the key's slot, or the free one where it would go
 [dict str int] [dict int]
 (=h =key (count) 'slots ask dec =mask h mask band
@@ -56,16 +56,16 @@
 
 -- doubles the slots, so that one more entry leaves half of them free
 'more-slots [dict] [dict] effect
-((count =n n (=i 0 i put must drop) for n (drop 0 push) for) 'slots edit
+((count =n (drop 0) update n (drop 0 push) for) 'slots edit
  n-entries =n n (=i i entry-at .hash =h 0 h slot-with =s i inc s slot!) for) =more-slots
 
 -- moves the live text together, over what no entry uses
 'pack [dict] [dict] effect
 (n-entries =n
  pile (n (=i swap i entry-at =e swap e push) for) build =all
- (pile (all (=e e .at (dup e .at e .size add lt) (=i swap i peek must =c swap c push i inc) while drop) each) build
+ (pile (all (=e swap e .at e .at e .size add copy-out =live swap live append) each) build
   =kept empty kept append) 'text edit
- 0 n (=i =to ((to 'at set) i edit-at) 'entries edit to all i get must .size add) for drop) =pack
+ 0 all (=i .size =size =to ((to 'at set) i edit-at) 'entries edit to size add) each-at drop) =pack
 ((dup) 'live edit swap 2 mul 4096 add =most (count) 'text ask most gt (pack) when) =tidy
 
 'dict-get [dict str] [dict {'ok str 'no {}} either] effect
@@ -82,7 +82,7 @@
  {'at start 'key key len 'size key len val len add 'hash h} =e
  (e .size add) 'live edit
  v 0 eq (n-entries inc s slot! (e push) 'entries edit)
-        (v dec entry-at .size =old (old sub) 'live edit (e v dec put must drop) 'entries edit) if tidy) =dict-set
+        (v dec entry-at .size =old (old sub) 'live edit ((drop e) v dec edit-at) 'entries edit) if tidy) =dict-set
 
 'dict-del [dict str] [dict] effect
 (=key key key hash-of slot-of =s s slot-at =v
@@ -94,8 +94,8 @@
      i slot-at =w w dec entry-at .hash mask band =home
      i home sub mask band i hole sub mask band ge (w hole slot! i) (hole) if i inc mask band) while drop =hole 0 hole slot!
    -- the last entry takes its place
-   n-entries =n n v eq () (n dec entry-at =last n last .hash slot-with =t v t slot! (last v dec put must drop) 'entries edit) if
-   (pop must drop) 'entries edit tidy) if) =dict-del
+   n-entries =n n v eq () (n dec entry-at =last n last .hash slot-with =t v t slot! ((drop last) v dec edit-at) 'entries edit) if
+   (pop (fail) else drop) 'entries edit tidy) if) =dict-del
 
 -- ===== snapshot: one line for each pair, key TAB value LF =====
 args 0 get {'no (drop 4321) 'ok (=s
@@ -130,10 +130,8 @@ args 1 get (drop "kv.snap") else =SNAP
 'restore [dict] [dict] effect
 (SNAP read {
   'no (=why why SNAP ": No such file or directory" cat eq () ("cannot read snapshot " why cat fail) if)
-  'ok (=text text len =end
-    end 0 gt (text end dec get must btoi 10 neq) (false) if ("refusing to load corrupt snapshot " SNAP cat " -- the last line has no newline" cat fail) when
-    1 0 (dup end lt) (=a =n
-      a (dup text swap get must btoi 10 neq) (inc) while =b text a b slice n load-line n inc b inc) while drop drop)} case) =restore
+  'ok (=text text len 0 gt text "\n" ends-with not and ("refusing to load corrupt snapshot " SNAP cat " -- the last line has no newline" cat fail) when
+    text "\n" split =lines 1 lines lines len dec take (=line =n line n load-line n inc) each drop)} case) =restore
 
 -- ===== protocol =====
 -- the reply, and false once the server must stop

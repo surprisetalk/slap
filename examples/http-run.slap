@@ -2,15 +2,14 @@
 "./lib/http.slap" import
 
 'why [str] [str] effect (parse-http {'ok (drop "") 'no ()} case) =why
-'parsed [str] [response] effect (parse-http must) =parsed
+'parsed [str] [response] effect (parse-http (fail) else) =parsed
 'self-test [] [] effect
 (
 "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\nhello body" parsed =one
-one .status 200 expect  one .headers len 1 expect  one .body "hello body" expect
-one .headers 0 get must .key "Content-Type" expect  one .headers 0 get must .value "text/html" expect
+one .status 200 expect  one .headers [{'key "Content-Type" 'value "text/html"}] list expect  one .body "hello body" expect
 "HTTP/1.1 200 OK\r\nA: 1\r\nB:\t 2: x\r\n\r\n" parsed =two
-two .headers len 2 expect  two .headers 1 get must .value "2: x" expect  two .body "" expect
-"HTTP/1.1 200 OK\r\nContent-Length:5\r\n\r\n" parsed .headers 0 get must .value "5" expect
+two .headers [{'key "A" 'value "1"} {'key "B" 'value "2: x"}] list expect  two .body "" expect
+"HTTP/1.1 200 OK\r\nContent-Length:5\r\n\r\n" parsed .headers [{'key "Content-Length" 'value "5"}] list expect
 "HTTP/1.1 404\r\n\r\n" parsed .status 404 expect
 "HTTP/1.1 200 OK\r\n\r\n" parsed .headers len 0 expect
 "HTTP/1.1 200 OK" why "no header/body separator" expect  "" why "no header/body separator" expect
@@ -38,7 +37,7 @@ two .headers len 2 expect  two .headers 1 get must .value "2: x" expect  two .bo
 "https://e.com?x=1" "x" 443 leads "e.com 443 /?x=1" expect
 "https://e.com/a:9" "x" 443 leads "e.com 443 /a:9" expect
 "/b" "x" 9 leads "x 9 /b" expect
-"HTTP/1.1 301 Moved\r\nLocation: \t https://e.com/a  \t\r\n\r\n" parsed .headers "location" values-of 0 get must "x" 443 leads "e.com 443 /a" expect
+"HTTP/1.1 301 Moved\r\nLocation: \t https://e.com/a  \t\r\n\r\n" parsed .headers "location" values-of 0 get (fail) else "x" 443 leads "e.com 443 /a" expect
 "" "x" 443 leads "https-get: x sent a redirect with an empty Location" expect
 "http://e.com/a" "x" 443 leads "https-get: x redirects to http://e.com/a, which drops TLS" expect
 "feed.xml" "x" 443 leads "https-get: x redirects to feed.xml, which is not an https URL or an absolute path" expect
@@ -49,7 +48,7 @@ two .headers len 2 expect  two .headers 1 get must .value "2: x" expect  two .bo
 "/a b" "x" 443 leads "https-get: the redirect to /a b has a space or a control byte in its path" expect
 "https://e.com/a\tb" "x" 443 leads "https-get: the redirect to https://e.com/a\tb has a space or a control byte in its path" expect
 "https://u@e.com/" "x" 443 leads "https-get: the redirect to https://u@e.com/ names a user or an IPv6 address, which https-get does not follow" expect
-"65535" parse-port must 65535 expect
+"65535" parse-port 65535 ok expect
 ["0" "65536" "" "8a" "-1" "99999999999"] (=s s parse-port {'ok (drop "") 'no ()} case "expected a port from 1 to 65535, got " s cat expect) each
 "http-selftest-ok" print) =self-test
 self-test

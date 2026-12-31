@@ -99,7 +99,7 @@ with tempfile.TemporaryDirectory() as d:
     lines = os.path.join(d, "lines")
     with open(lines, "wb") as f:
         f.write(b"\n" * 40_000_000)
-    r = run(FORMATS + "args 0 get must read must gly-decode {'ok (drop \"an image\") 'no ()} case say", lines)
+    r = run(FORMATS + "args 0 get (fail) else read (fail) else gly-decode {'ok (drop \"an image\") 'no ()} case say", lines)
 check("gly-long-text", r.stdout == "gly: more than 16777216 pixels\n", r.stdout + r.stderr[-300:])
 
 # ===== plasma.slap =====

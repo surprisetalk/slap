@@ -3,7 +3,7 @@
 "./lib/rss.slap" import
 
 ({'ok (drop "") 'no ()} case) =why
-(rss-parse must) =feed-of  [int str] [rss-item] (feed-of .items swap get must) effect =item-of  -- [int str] [rss-item]
+(rss-parse (fail) else) =feed-of  [int str] [rss-item] (feed-of .items swap get (fail) else) effect =item-of  -- [int str] [rss-item]
 (=want rss-parse why want expect) =refused
 
 "<?xml version=\"1.0\"?>
@@ -21,7 +21,7 @@ blog {'kind {} #rss 'title "My Blog" 'link "http://example.com" ok 'description 
 atom {'kind {} #atom 'title "Atom Blog" 'link "http://example.com" ok 'description "A sample atom feed" ok 'items [
  {'title "Atom First" ok 'link "http://example.com/a1" ok 'summary "first entry" ok 'published "2024-01-01T00:00:00Z" ok 'id "urn:uuid:1" ok}] list} expect
 -- what is written reads back as the same record
-[blog atom] (=f f rss-render must feed-of f expect) each
+[blog atom] (=f f rss-render (rss-parse) then f ok expect) each
 
 -- ===== links =====
 "<feed><title>F</title><link rel=\"self\" href=\"http://e/feed.atom\"/><link rel=\"replies\" href=\"http://e/r\"/><link rel=\"alternate\"/><link href=\"http://e/home\"/><link href=\"http://e/later\"/>
@@ -61,11 +61,11 @@ pile ("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><rss><channel><title>caf" 
 -- ===== writing =====
 {'title "I" ok 'link none 'summary none 'published none 'id none} =ITEM
 {'kind {} #rss 'title "T" 'link none 'description "d" ok 'items [ITEM] list} =plain
-plain rss-render must "<rss version=\"2.0\"><channel><title>T</title><link/><description>d</description><item><title>I</title></item></channel></rss>" expect  plain rss-render must feed-of plain expect
-plain ({} #atom swap drop) 'kind edit rss-render must "<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>T</title><subtitle>d</subtitle><entry><title>I</title></entry></feed>" expect
-plain none 'description set rss-render must feed-of .description none expect
-plain "a&b" ok 'link set rss-render must feed-of .link "a&b" ok expect
+plain rss-render "<rss version=\"2.0\"><channel><title>T</title><link/><description>d</description><item><title>I</title></item></channel></rss>" ok expect  plain rss-render (rss-parse) then plain ok expect
+plain ({} #atom swap drop) 'kind edit rss-render "<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>T</title><subtitle>d</subtitle><entry><title>I</title></entry></feed>" ok expect
+plain none 'description set rss-render (fail) else feed-of .description none expect
+plain "a&b" ok 'link set rss-render (fail) else feed-of .link "a&b" ok expect
 plain "AT&T" 'title set rss-render why "rss-render: <title> must hold XML markup, as rss-parse gives it; make a text into markup with xe-text xml-render. In <title>...</title>, where the markup starts at byte 7: xml: unterminated entity at byte 9" expect
 plain (drop [ITEM ITEM "<b>" ok 'summary set] list) 'items edit rss-render why "rss-render: <description> must hold XML markup" starts-with assert
 
-args 0 get {'ok (read must rss-parse {'ok (rss-render must say) 'no (say)} case) 'no (drop "rss-selftest-ok" print)} case
+args 0 get {'ok (read (fail) else rss-parse {'ok (rss-render (fail) else say) 'no (say)} case) 'no (drop "rss-selftest-ok" print)} case

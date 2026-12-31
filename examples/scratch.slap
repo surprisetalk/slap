@@ -40,7 +40,7 @@ FILE {'ok (=name name read ("scratch: cannot read " swap cat fail) else =str
  -- the edge of a torn page, and a rule under each line
  0 (dup w lt) (=x x BAR 4 2 x 8 mod 0 eq (2) (3) if rect x 4 add) while drop 0 BAR 2 add w 1 1 rect
  TOP LINE add 2 sub (dup h lt) (=y 0 y w 1 2 rect y LINE add) while drop
- (=i =y =x i peek must =c c btoi 10 neq y h lt and (BODY c x y 1 0 draw-char) when x y c w after-char) =shown
+ (=i =y =x i peek (fail) else =c c btoi 10 neq y h lt and (BODY c x y 1 0 draw-char) when x y c w after-char) =shown
  (count =n SIDE TOP 0 (dup n lt) (dup =k shown k inc) while drop =y =x x swap y) 'before ask =y swap =x
  t 30 div 2 mod 1 eq (x y 1 16 0 rect) when
  (count =n x y n dec (dup 0 ge) (dup =k shown k dec) while drop drop drop) 'after edit) effect =draw

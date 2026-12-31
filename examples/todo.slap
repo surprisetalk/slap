@@ -28,20 +28,19 @@ texts-in decoded =TEXTS  dones-in decoded =DONES  "items" (ok) jd-list jd-field 
 -- the place of the item that the argument numbers from 1
 [] [int]
 (REST len 1 neq ("todo: " CMD cat " needs exactly one item number -- try: " cat CMD cat " 1" cat fail) when
- REST 0 get must =text text "-" starts-with (none) (text to-int) if (drop "todo: " CMD cat ": \"" cat text cat "\" is not an item number" cat fail) else =n
+ REST 0 get (fail) else =text text "-" starts-with (none) (text to-int) if (drop "todo: " CMD cat ": \"" cat text cat "\" is not an item number" cat fail) else =n
  TEXTS len =all n 1 lt n all gt or ("todo: no item " n int-str cat "; the list holds " cat all int-str cat all 1 eq (" item") (" items") if cat fail) when
  n dec) effect =item-named
-(=flag item-named =n ITEMS n take [ITEMS n get must "done" flag je-bool with-value] list cat ITEMS n inc skip cat) =marked
+(=flag item-named =n pile (ITEMS (n eq ("done" flag je-bool with-value) when push) each-at) build) =marked
 {(CMD "list" eq) (REST len 0 neq ("todo: list takes no argument" fail) when ITEMS)
  (CMD "add" eq) (REST len 0 eq ("todo: add needs some text -- try: add buy milk" fail) when
-   pile (REST 0 get must append REST 1 skip (=word " " append word append) each) build =text
-   ITEMS [[{'key "text" 'value text je-str} {'key "done" 'value false je-bool}] list je-obj] list cat)
+   ITEMS [[{'key "text" 'value REST " " join je-str} {'key "done" 'value false je-bool}] list je-obj] list cat)
  (CMD "done" eq) (true marked) (CMD "undone" eq) (false marked)
  (CMD "rm" eq) (item-named =n ITEMS n take ITEMS n inc skip cat)
  ("todo: unknown command " CMD cat "; try list, add, done, undone, rm" cat fail)} if =NEW
 
 -- the list is shown from what was written, not from what was meant
 CMD "list" eq (TEXTS DONES) (DOC "items" NEW je-list with-value json-render =TEXT
-  FILE TEXT write {'ok (drop) 'no ("todo: cannot write " swap cat fail)} case TEXT texts-in jd-run must TEXT dones-in jd-run must) if =flags =texts
+  FILE TEXT write {'ok (drop) 'no ("todo: cannot write " swap cat fail)} case TEXT texts-in jd-run (fail) else TEXT dones-in jd-run (fail) else) if =flags =texts
 texts len 0 eq ("todo: nothing to do -- try: add buy milk" say) (
- pile (0 texts (=text =i i inc int-str append flags i get must (". [x] ") (". [ ] ") if append text append 10 itob push i inc) each drop) build out) if
+ pile (0 texts (=text =i i inc int-str append flags i get (fail) else (". [x] ") (". [ ] ") if append text append 10 itob push i inc) each drop) build out) if

@@ -14,7 +14,7 @@
   f .vx f .vy neg turn mul 8 quot add f .bx add scared (dx sign 20 mul add) when =vx
   f .vy f .vx turn mul 8 quot add f .by add scared (dy sign 20 mul add) when =vy
   -- away from each fish near this one. It is 0 away from itself
-  {'x vx 'y vy} swap 12 (=j j peek must =o x o .x0 sub =ox y o .y0 sub =oy ox abs oy abs add =gap
+  {'x vx 'y vy} swap 12 (=j j peek (fail) else =o x o .x0 sub =ox y o .y0 sub =oy ox abs oy abs add =gap
    gap 30 lt gap 0 gt and (((ox sign 6 mul add) 'x edit (oy sign 6 mul add) 'y edit) dip) when) for swap =v
   v .x abs v .y abs add 4 lt =slow slow (7 dice 3 sub) (0) if =jx slow (7 dice 3 sub) (0) if =jy
   v .x jx add 63 mul 64 quot -24 24 clamp =vx1 v .y jy add 63 mul 64 quot -24 24 clamp =vy1
@@ -35,7 +35,7 @@
  0 (dup S mul h lt) (=y 0 (dup S mul w lt) (=x
   x t add y 3 div add 8 mod 3 lt (x S mul y S mul S S 1 rect) when x 2 add) while drop y 6 add) while drop
  ((dup .age -1 neq ((inc) 'age edit) when) update) 'ripples edit
- t 12 mod 0 eq mx -1 neq and ('turn of =k ({'x mx 'y my 'age 0} k put must drop) 'ripples edit (inc 8 mod) 'turn edit) when
+ t 12 mod 0 eq mx -1 neq and ('turn of =k ((drop {'x mx 'y my 'age 0}) k edit-at) 'ripples edit (inc 8 mod) 'turn edit) when
  ((dup draw-ripple) update) 'ripples edit
  ((=f f f .x 'x0 set f .y 'y0 set) update (swim dup draw-fish) update) 'fish edit) effect =frame
 

@@ -3,5 +3,5 @@
 "../lib/strings.slap" import
 
 2 "PATTERN FILE" arg-count
-args 0 get must =pattern
+args 0 get (fail) else =pattern
 1 arg-bytes lines (pattern has) filter say-all

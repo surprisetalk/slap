@@ -3,8 +3,8 @@
 "./cal-app-words.slap" import
 
 (=d =m =y [{'y y 'm m 'd d 'text "x"}] list events-out events-in apply) =reads
-(=p p 0 get must p 1 get must p 2 get must) =three
-[[1900 0 1] [9999 11 31] [2024 1 29] [2026 1 28] [2026 0 31]] (three reads {'ok (0 get must .y 1899 gt) 'no (drop false)} case assert) each
+(=p p 0 get (fail) else p 1 get (fail) else p 2 get (fail) else) =three
+[[1900 0 1] [9999 11 31] [2024 1 29] [2026 1 28] [2026 0 31]] (three reads {'ok (0 get (fail) else .y 1899 gt) 'no (drop false)} case assert) each
 [[1899 11 31] [10000 0 1] [2026 1 29] [2026 -1 1] [2026 12 1] [2026 0 0] [2026 0 32] [2026 0 -1]] (three reads {'ok (drop true) 'no (drop false)} case not assert) each
 [int int int ([{'y int 'm int 'd int}] [{'y int 'm int 'd int}])] [int 3 slots]
 (=move =d =m =y {'y y 'm m 'd d} move apply =to [to .y to .m to .d]) effect =moved

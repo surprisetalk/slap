@@ -12,15 +12,15 @@
 "\"hello\"" jd-str jd-run "hello" ok expect  "\"\"" jd-str jd-run "" ok expect
 "123456789012345678" jd-int jd-run 123456789012345678 ok expect
 
-"[]" jd-int jd-list jd-run must len 0 expect
-"[1]" jd-int jd-list jd-run must [1] list expect  " [ 1 , 2,3 ] " jd-int jd-list jd-run must [1 2 3] list expect
-"[[1,2],[],[3]]" jd-int jd-list jd-list jd-run must [[1 2] list [1] list 0 take [3] list] list expect
+"[]" jd-int jd-list jd-run (fail) else len 0 expect
+"[1]" jd-int jd-list jd-run [1] list ok expect  " [ 1 , 2,3 ] " jd-int jd-list jd-run [1 2 3] list ok expect
+"[[1,2],[],[3]]" jd-int jd-list jd-list jd-run [[1 2] list [1] list 0 take [3] list] list ok expect
 "{\"a\": 1}" "a" jd-int jd-field jd-run 1 ok expect  "{\"x\": 1, \"y\": 2}" "y" jd-int jd-field jd-run 2 ok expect
 "{\"x\": [1, {\"y\":0}], \"y\": 3}" "y" jd-int jd-field jd-run 3 ok expect                                          -- goes past what lies under x
-"{ \"a\": [1,2,3] }" "a" jd-int (1 add) d-map jd-list jd-field jd-run must [2 3 4] list expect
+"{ \"a\": [1,2,3] }" "a" jd-int (1 add) d-map jd-list jd-field jd-run [2 3 4] list ok expect
 "{\"data\": [{\"id\": 1, \"name\": \"alice\"}, {\"id\": 2, \"name\": \"bob\"}]}" =people
-people "data" "id" jd-int jd-field jd-list jd-field jd-run must [1 2] list expect
-people "data" "name" jd-str jd-field jd-list jd-field jd-run must ["alice" "bob"] list expect
+people "data" "id" jd-int jd-field jd-list jd-field jd-run [1 2] list ok expect
+people "data" "name" jd-str jd-field jd-list jd-field jd-run ["alice" "bob"] list ok expect
 "42" 7 d-succeed jd-run 7 ok expect
 (jd-int (=n n 0 gt (n ok) ("must be positive" no) if) d-and-then) =positive-int
 "5" positive-int jd-run 5 ok expect  "-1" positive-int jd-run why "$: must be positive" expect  "{\"v\": -1}" "v" positive-int jd-field jd-run why "$.v: must be positive" expect
@@ -45,7 +45,7 @@ people "data" "name" jd-str jd-field jd-list jd-field jd-run must ["alice" "bob"
 -- ===== numbers =====
 ["3.14" "-1.5" "0.5" "0e2" "-0.0" "0.3" "0.07" "123.456" "-9.99" "2.5e-3" "1e22" "0.000001" "3.141592653589793" "1.5e3" "25E-1" "1e+2" "1e-310" "4.9e-324" "0e999" "0.0e-999" "1.7976931348623157e308" "9007199254740993.0" "0.1234567890123456789012"] list
 [3.14 -1.5 0.5 0.0 -0.0 0.3 0.07 123.456 -9.99 0.0025 10000000000000000000000.0 0.000001 3.141592653589793 1500.0 2.5 100.0 1e-310 4.9e-324 0.0 0.0 1.7976931348623157e308 9007199254740992.0 0.12345678901234568] list =floats
-0 swap (=text =i text jd-float jd-run must float-bits floats i get must float-bits expect i inc) each drop
+(=i =text text jd-float jd-run (fail) else float-bits floats i get (fail) else float-bits expect) each-at
 ["2e308" "0.1e310" "1e-400" "1e99999999999999999999" "1e-99999999999999999999"] (jd-float jd-run why "json: number past the float range at byte 0" expect) each
 "[-1e999]" jd-float jd-run why "json: number past the float range at byte 1" expect
 "0." 400 "0" times cat "1e-300" cat jd-float jd-run why "json: number past the float range at byte 0" expect
@@ -63,7 +63,7 @@ people "data" "name" jd-str jd-field jd-list jd-field jd-run must ["alice" "bob"
 "tru" "json: expected true at byte 3" refused  "trux" "json: expected true at byte 3, found 'x'" refused  [91 127] bytes "json: expected a value: { [ \" - a digit true false or null at byte 1, found byte 127" refused  "nul " "json: expected null at byte 3, found byte 32" refused
 "1 2" "json: expected the end of input after the value at byte 2, found '2'" refused  "-" "json: expected a digit at byte 1" refused  "-x" "json: expected a digit at byte 1, found 'x'" refused
 "1." "json: expected a digit after . at byte 2" refused  "1e" "json: expected a digit in the exponent at byte 2" refused  "1e+" "json: expected a digit in the exponent at byte 3" refused
-["9223372036854775807" "-9223372036854775808" "1000000000000000000"] (=n n jd-int jd-run must int-str n expect) each  "12345678901234567890.5" jd-float jd-run must 12345678901234567890.5 expect
+["9223372036854775807" "-9223372036854775808" "1000000000000000000"] (=n n jd-int jd-run (fail) else int-str n expect) each  "12345678901234567890.5" jd-float jd-run 12345678901234567890.5 ok expect
 ["9223372036854775808" "-9223372036854775809" "18446744073709551617" "99999999999999999999999999"] ("json: the number does not fit in 64 bits at byte 0" refused) each  "0123" "json: leading zero in a number at byte 0" refused  "-01" "json: leading zero in a number at byte 1" refused
 257 "[" times "json: nested deeper than 256 at byte 256" refused  257 "{\"a\":" times "json: nested deeper than 256 at byte 1280" refused
 256 "[" times 256 "]" times cat jd-int jd-run why "$: expected int, got array" expect
@@ -73,11 +73,11 @@ people "data" "name" jd-str jd-field jd-list jd-field jd-run must ["alice" "bob"
 "{\"a\":{\"x\":1},\"b\":{\"x\":2}}" "b" "x" jd-int jd-field jd-field jd-run 2 ok expect
 
 -- ===== texts =====
-"\"a\\rb\\tc\\\\\\/\\\"\\b\\f\\n\"" jd-str jd-run must [97 13 98 9 99 92 47 34 8 12 10] bytes expect
-"\"\\u00e9\\u20AC\\ud83d\\ude00\\u0041\"" jd-str jd-run must [195 169 226 130 172 240 159 152 128 65] bytes expect
-"\"\\u007f\\u0080\\u07ff\\u0800\\uFFFF\\ud7ff\\ue000\\ud800\\udc00\\udbff\\udfff\"" jd-str jd-run must [127 194 128 223 191 224 160 128 239 191 191 237 159 191 238 128 128 240 144 128 128 244 143 191 191] bytes expect
+"\"a\\rb\\tc\\\\\\/\\\"\\b\\f\\n\"" jd-str jd-run [97 13 98 9 99 92 47 34 8 12 10] bytes ok expect
+"\"\\u00e9\\u20AC\\ud83d\\ude00\\u0041\"" jd-str jd-run [195 169 226 130 172 240 159 152 128 65] bytes ok expect
+"\"\\u007f\\u0080\\u07ff\\u0800\\uFFFF\\ud7ff\\ue000\\ud800\\udc00\\udbff\\udfff\"" jd-str jd-run [127 194 128 223 191 224 160 128 239 191 191 237 159 191 238 128 128 240 144 128 128 244 143 191 191] bytes ok expect
 ["\"\\u12G4\"" "\"\\u12g4\"" "\"\\u12:4\"" "\"\\u12@4\"" "\"\\u12`4\"" "\"\\u12/4\"" "\"\\udc00\"" "\"\\udfff\"" "\"\\ud800\\udbff\"" "\"\\udbff\\ue000\"" "\"\\ud83d\"" "\"\\ude00\"" "\"\\u00" "\"\\ud83d\\u0041\"" "\"\\ud83dx\""] ("json: bad \\u escape in string at byte 1" refused) each
-0 256 range bytes =all-bytes all-bytes je-str json-render jd-str jd-run must all-bytes expect
+0 256 range bytes =all-bytes all-bytes je-str json-render jd-str jd-run all-bytes ok expect
 [7] bytes je-str json-render "\"\\u0007\"" expect  [31] bytes je-str json-render "\"\\u001f\"" expect  "a\"b\n" je-str json-render "\"a\\\"b\\n\"" expect
 
 -- ===== the writer =====
@@ -87,7 +87,7 @@ people "data" "name" jd-str jd-field jd-list jd-field jd-run must ["alice" "bob"
 [{'key "a" 'value 1 je-int} {'key "b\"" 'value [{'key "a" 'value je-null}] list je-obj}] list je-obj json-render "{\"a\":1,\"b\\\"\":{\"a\":null}}" expect
 -- what was read is written as it was, floats included, and a decoder can hand on a part of it
 "{\"a\":[1,-5,2.5,\"x\\n\\\"\\u0001\",true,false,null,{},[]],\"b\":-0.0,\"c\":0.30000000000000004,\"d\":1e+300}" =as-is
-as-is json-parse must json-render as-is expect
-as-is "a" (ok) jd-list jd-field jd-run must (=all all len 9 expect all 3 get must json-render) apply "\"x\\n\\\"\\u0001\"" expect
+as-is json-parse (fail) else json-render as-is expect
+as-is "a" (ok) jd-list jd-field jd-run (fail) else (=all all len 9 expect all 3 get (fail) else json-render) apply "\"x\\n\\\"\\u0001\"" expect
 
-args 0 get {'ok (read must json-parse {'ok (json-render say) 'no (say)} case) 'no (drop "json-selftest-ok" print)} case
+args 0 get {'ok (read (fail) else json-parse {'ok (json-render say) 'no (say)} case) 'no (drop "json-selftest-ok" print)} case

@@ -14,7 +14,7 @@
 (=start millis start sub REPLY-MS gt) =too-long
 "no whole reply within " REPLY-MS 1000 div int-str cat " s" cat =TOO-LONG
 "\r\n" =CRLF
-(get must btoi) =http-byte
+(get (fail) else btoi) =http-byte
 [str ([int int] [int bool])] [int] (=test 0 swap (btoi test apply (inc) when) each) effect =count-bytes  -- the bytes that pass a test
 -- whether a text would end a word of the request line
 [str] [bool] ((=c c 33 lt c 127 eq or) count-bytes 0 gt) effect =breaks-word
@@ -122,7 +122,7 @@
 
 -- ===== serving =====
 -- a line of the log, which starts with the program's name
-[str str] [] (=text =name "/dev/stderr" name ": " cat text cat "\n" cat write must drop) effect =log-line
+[str str] [] (=text =name "/dev/stderr" name ": " cat text cat "\n" cat write (fail) else drop) effect =log-line
 (=c c 65 ge c 90 le and c 97 ge c 122 le and or c 48 ge c 57 le and or) =letter-or-digit?
 (=c {(c 57 le) (c 48 sub) (c 90 le) (c 55 sub) (c 87 sub)} if) =hex-value
 (=c c 48 ge c 57 le and c 65 ge c 70 le and or c 97 ge c 102 le and or) =hex?
@@ -143,7 +143,7 @@
 'parse-request [str] [{'ok {'method str 'path str} 'no str} either] effect
 (=text text CRLF find {'no (drop "bad request: no request line" no) 'ok (=end
  text end take " " split =parts parts len 2 lt ("bad request: malformed request line" no) (
- {'method parts 0 get must 'path parts 1 get must "?" split 0 get must} ok) if)} case) =parse-request
+ {'method parts 0 get (fail) else 'path parts 1 get (fail) else "?" split 0 get (fail) else} ok) if)} case) =parse-request
 -- 'headers holds whole lines, all but Content-Length and Connection
 'reply [{'code int 'headers str 'body str}] type
 [{'code 200 'text "OK"} {'code 303 'text "See Other"} {'code 400 'text "Bad Request"} {'code 403 'text "Forbidden"} {'code 404 'text "Not Found"}
@@ -151,7 +151,7 @@
 -- HEAD names the length that the body would have had, so only the body itself is left out
 'respond [socket str reply bool] [socket] effect
 (=bare =r =name
- "HTTP/1.0 " r .code int-str cat " " cat STATUSES (.code r .code eq) filter 0 get must .text cat CRLF cat r .headers cat
+ "HTTP/1.0 " r .code int-str cat " " cat STATUSES (.code r .code eq) filter 0 get (fail) else .text cat CRLF cat r .headers cat
  "Content-Length: " cat r .body len int-str cat "\r\nConnection: close\r\n\r\n" cat
  -- the body goes on its own: a copy of a large file behind its header would not fit
  send {'ok (drop bare ({} ok) (r .body send) if) 'no (no)} case {'ok (drop) 'no (=why name "send failed: " why cat log-line)} case) =respond

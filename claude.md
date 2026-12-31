@@ -42,7 +42,7 @@ python3 tests/run_slap.py 1000 1500     # random programs with those seeds, afte
 ### Against other implementations
 
 - `tests/pico8/*.p8` carts are compared pixel for pixel with `.ref` renders from zepto8. After changing a cart, remake the refs with `tests/pico8/refs.sh`, which runs zepto8 on pc. After changing lua.slap's numbers or drawing, run `python3 tests/pico8/fuzz.py 40 <seed>`: random carts against zepto8.
-- `tests/tic80/*.lua` carts (`-- script: lua` and `-- frames: N`) are compared with renders from TIC-80's core v1.1.2837, built on pc by `tests/tic80/build.sh`. Remake the refs with `tests/tic80/refs.sh`. TIC-80 steps a line in C `float`, so lua.slap rounds to float32 there.
+- `tests/tic80/*.lua` carts (`-- script: lua` and `-- frames: N`) are compared with renders from TIC-80's core v1.1.2837, built on pc by `tests/tic80/build.sh`. Remake the refs with `tests/tic80/refs.sh`. After changing a tic80 word, run `python3 tests/tic80/fuzz.py 200 <seed>`. TIC-80 steps a line in C `float`, so lua.slap rounds to float32 there.
 - `make test-uxn-refs` compares `examples/lib/uxn.slap` with raven's renders (network on the first run, then `tests/.uxn-refs/`). Run it after touching the Screen path. The count of 60 frames matches raven's harness and is load-bearing. `tests/uxn-refs.slap` also checks that still ROMs stay still and moving ones move. For a clean speed, run `make uxn-ref-screen-256-176-0-moves` alone. bunnymark is no benchmark: its population never grows.
 
 ## Architecture
@@ -69,7 +69,7 @@ A new primitive needs its name in `prim_names`, its `P_` in the same place of th
 - Every limit has a message that names it: words, types, steps, brackets, stacks, and a stack's bytes. Removing one exposes what it was hiding, so check each user of the value first.
 - Ints wrap at 64 bits. Division by zero and a shift outside 0 to 63 stop the program.
 - Every failure at run time exits nonzero and says what was expected and what arrived. Never clamp, default or skip to keep running.
-- A library gives `'no` with a reason for input that it cannot read. `must` stays only after a check of the same condition, or on what the program built itself.
+- A library gives `'no` with a reason for input that it cannot read. `(fail) else` stays only after a check of the same condition, or on what the program built itself.
 
 ## Writing slap
 

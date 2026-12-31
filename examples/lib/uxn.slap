@@ -32,24 +32,24 @@ SCR-N 2 mul 65280 max zeros =ZEROS                          -- as many as the la
  (ZEROS 0 512 slice append) 'stk edit (ZEROS 0 256 slice append) 'dev edit (ZEROS append) 'px edit) effect =boot
 
 -- ===== memory, devices and stacks =====
-[mach int] [mach int] (=a (a 65535 band peek must) 'mem ask btoi) effect =mrd
-[mach int int] [mach] (=v =a (v 255 band itob a 65535 band put must drop) 'mem edit) effect =mwr
+[mach int] [mach int] (=a (a 65535 band peek (fail) else) 'mem ask btoi) effect =mrd
+[mach int int] [mach] (=v =a (v 255 band itob a 65535 band put (fail) else drop) 'mem edit) effect =mwr
 (=a a mrd =h a 1 add mrd h 8 shl bor) =mrd2
 (=v =a a v 8 shr mwr a 1 add v mwr) =mwr2
-[mach int] [mach int] (=p (p 255 band peek must) 'dev ask btoi) effect =dev-at
-(=v =p (v 255 band itob p 255 band put must drop) 'dev edit) =dev!
+[mach int] [mach int] (=p (p 255 band peek (fail) else) 'dev ask btoi) effect =dev-at
+(=v =p (v 255 band itob p 255 band put (fail) else drop) 'dev edit) =dev!
 (=p p dev-at =h p 1 add dev-at h 8 shl bor) =dev-at2
 (=v =p p v 8 shr dev! p 1 add v dev!) =dev2!
 ((dup) 'pc edit swap) =pc-now   (=p p 65535 band 'pc set) =jump
 ((dup) 'short edit swap) =is-short   ((dup) 'src edit swap) =src-now
-(=i (i peek must) 'ptr ask) =ptr-at   (=v =i (v i put must drop) 'ptr edit) =ptr!
+(=i (i peek (fail) else) 'ptr ask) =ptr-at   (=v =i (v i put (fail) else drop) 'ptr edit) =ptr!
 
 [mach] [mach int]
 ((dup) 'from edit swap =i i ptr-at 1 sub 255 band =q i q ptr!
- src-now 8 shl q bor =k (k peek must) 'stk ask btoi) effect =pop1
+ src-now 8 shl q bor =k (k peek (fail) else) 'stk ask btoi) effect =pop1
 (pop1 =lo pop1 8 shl lo bor) =pop2
 (is-short (pop2) (pop1) if) =popx
-(=s =v s ptr-at =q (v 255 band itob s 8 shl q bor put must drop) 'stk edit s q 1 add 255 band ptr!) =push-on
+(=s =v s ptr-at =q (v 255 band itob s 8 shl q bor put (fail) else drop) 'stk edit s q 1 add 255 band ptr!) =push-on
 (=s =v v 8 shr s push-on v s push-on) =push2-on
 (=v src-now =s v s push-on) =push1   (=v src-now =s v s push2-on) =push2
 (=v is-short (v push2) (v push1) if) =pushx
@@ -68,7 +68,7 @@ SCR-N 2 mul 65280 max zeros =ZEROS                          -- as many as the la
 
 (=y =x (x min) 'x0 edit (y min) 'y0 edit (x max) 'x1 edit (y max) 'y1 edit) =mark
 -- a layer is 0 or SCR-N
-[mach int int int int] [mach] (=c =y =x =lay (c itob lay y SCR-W mul add x add put must drop) 'px edit) effect =dot
+[mach int int int int] [mach] (=c =y =x =lay (c itob lay y SCR-W mul add x add put (fail) else drop) 'px edit) effect =dot
 
 -- Screen/pixel: colour in the low 2 bits, 0x40 layer, 0x80 fill, 0x10 and 0x20 flips. A flipped fill stops before x and y.
 'screen-pixel [mach int] [mach] effect
@@ -100,7 +100,7 @@ SCR-N 2 mul 65280 max zeros =ZEROS                          -- as many as the la
       fx (h) (7 h sub) if =bit
       p1 bit shr 1 band 1 shl p0 bit shr 1 band bor =ch
       px SCR-W lt opaque ch 0 neq or and
-      (lay px py BLEND ch 4 shl blend bor get must dot px py mark) when) for) when) for) =blit
+      (lay px py BLEND ch 4 shl blend bor get (fail) else dot px py mark) when) for) when) for) =blit
 
 -- Screen/sprite: blend in the low nibble, 0x10 and 0x20 flips, 0x40 layer, 0x80 two bits a pixel.
 -- The length nibble draws more sprites, each a step along the other axis from its auto bit, as the C reference does.
@@ -123,11 +123,8 @@ SCR-N 2 mul 65280 max zeros =ZEROS                          -- as many as the la
 'shades! [mach] [mach] effect
 (8 dev-at2 =r 10 dev-at2 =g 12 dev-at2 =b
  (=i 12 i 4 mul sub =sh r sh shr 15 band 77 mul g sh shr 15 band 150 mul add b sh shr 15 band 29 mul add) =lum
- [0 lum 1 lum 2 lum 3 lum] =L
- (=i L i get must =l 0 L (l lt (inc) when) each) =rank
- [0 rank 1 rank 2 rank 3 rank] =R  0 R (max) each 1 max =top
- (=i R i get must 3 mul top div) =grey
- (drop [0 grey 1 grey 2 grey 3 grey]) 'shade edit) =shades!
+ [0 1 2 3] (lum) update =L  L (=l 0 L (l lt (inc) when) each) update =R  0 R (max) each 1 max =top
+ (drop R (3 mul top div) update) 'shade edit) =shades!
 
 -- ===== device ports =====
 -- The clock (0xc0 to 0xca) is read at each access. The year and the day of the year are shorts.
@@ -149,7 +146,7 @@ SCR-N 2 mul 65280 max zeros =ZEROS                          -- as many as the la
   (q 4 eq) (0 w ptr!) (q 5 eq) (1 w ptr!)
   (q 7 gt q 14 lt and) (shades! 0 0 mark SCR-W 1 sub SCR-H 1 sub mark)
   (q 24 eq) (pile (w itob push) build out w 10 neq 'con-open set)
-  (q 25 eq) ("/dev/stderr" pile (w itob push) build write must drop) ()} if) =deo
+  (q 25 eq) ("/dev/stderr" pile (w itob push) build write (fail) else drop) ()} if) =deo
 
 -- ===== the opcodes =====
 -- One body for each base opcode. Its short, keep and return forms come from popx, pushx and the pointers they use.
@@ -171,7 +168,7 @@ SCR-N 2 mul 65280 max zeros =ZEROS                          -- as many as the la
  ins 32 band 0 gt =m ins 6 shr 1 band =r
  m 'short set r 'src set
  ins 128 band 0 gt (r ptr-at =p 2 p ptr! 2 'from set) (r 'from set) if
- OPS ins 31 band get must {
+ OPS ins 31 band get (fail) else {
   'imm (drop ins immediate)
   'inc (drop popx 1 add pushx)
   'pop (drop popx drop)

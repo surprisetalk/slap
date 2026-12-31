@@ -5,11 +5,11 @@
 [([machine] [machine]) str int ([machine] [machine bool])] []
 (=answer =steps =code =prepare blank (prepare apply code 512 load-at steps (drop cycle) for answer apply assert) build drop) effect =check
 (list (itob) map) =code
-[machine int int] [machine bool] (=n =want 'v of n get must want eq) effect =holds  -- whether a register holds that
+[machine int int] [machine bool] (=n =want 'v of n get want ok eq) effect =holds  -- whether a register holds that
 [machine int] [machine bool] (=want 'pc of want eq) effect =at-pc
-[machine int] [machine bool] (=n 'v of 15 get must n eq) effect =flag
-[machine int int] [machine bool] (=want =n (n peek must) 'pixels ask want eq) effect =pixel-is
-(=k (1 k put must drop) 'keys edit) =down
+[machine int] [machine bool] (=n 'v of 15 get n ok eq) effect =flag
+[machine int int] [machine bool] (=want =n (n peek) 'pixels ask want ok eq) effect =pixel-is
+(=k ((drop 1) k edit-at) 'keys edit) =down
 (=want =at0 at0 mem-at want eq) =byte-is
 
 () [98 42] code 1 (42 2 holds) check
@@ -27,7 +27,7 @@
 [48 5] code 516 skips [48 6] code 514 skips [64 6] code 516 skips [64 5] code 514 skips [80 16] code 516 skips [80 32] code 514 skips [144 32] code 516 skips [144 16] code 514 skips
 -- jumps, a call and its return
 () [18 52] code 1 (564 at-pc) check  (2 0 to-v) [179 0] code 1 (770 at-pc) check
-() [36 0] code 1 (1024 at-pc =one (0 peek must) 'calls ask 514 eq one and) check  (238 1025 poke) [36 0] code 2 (514 at-pc =one (count) 'calls ask 0 eq one and) check
+() [36 0] code 1 (1024 at-pc =one (0 peek) 'calls ask 514 ok eq one and) check  (238 1025 poke) [36 0] code 2 (514 at-pc =one (count) 'calls ask 0 eq one and) check
 (55 0 to-v) [192 0] code 1 (0 0 holds) check  () [192 15 193 15 194 15 195 15] code 4 ('v of list 0 4 slice (16 lt) filter len 4 eq) check
 () [161 35] code 1 ('i of 291 eq) check
 (9 'dt set) [240 7] code 1 (9 0 holds) check  (20 0 to-v) [240 21] code 1 ('dt of 20 eq) check  (30 0 to-v) [240 24] code 1 ('st of 30 eq) check
@@ -38,14 +38,14 @@
 -- the keys. FX0A waits until one is down
 (5 0 to-v 5 down) [224 158] code 1 (516 at-pc) check  (5 0 to-v) [224 158] code 1 (514 at-pc) check  (5 0 to-v) [224 161] code 1 (516 at-pc) check  (5 0 to-v 5 down) [224 161] code 1 (514 at-pc) check
 () [240 10] code 3 (512 at-pc) check  (7 down) [240 10] code 1 (7 0 holds =one 514 at-pc one and) check
-() [0] code 0 (52 1 press 'keys of 12 get must 1 eq) check  () [0] code 0 (999 1 press 'keys of sum 0 eq) check
-"1234qwerasdfzxcv" [1 2 3 12 4 5 6 13 7 8 9 14 10 0 11 15] (=pad =typed 0 16 range (=k () [0] code 0 (typed k get must btoi 1 press 'keys of pad k get must get must 1 eq) check) each) apply
+() [0] code 0 (52 1 press 'keys of 12 get 1 ok eq) check  () [0] code 0 (999 1 press 'keys of sum 0 eq) check
+[1 2 3 12 4 5 6 13 7 8 9 14 10 0 11 15] (=pad "1234qwerasdfzxcv" (=k =typed () [0] code 0 (typed btoi 1 press 'keys of pad k get (fail) else get 1 ok eq) check) each-at) apply
 -- drawing: a row, the same one again, which erases it and sets VF, and one that the right edge cuts
-((1 100 put must drop) 'pixels edit) [0 224] code 1 (100 0 pixel-is) check
+(((drop 1) 100 edit-at) 'pixels edit) [0 224] code 1 (100 0 pixel-is) check
 (255 1700 poke 1700 'i set) [208 17] code 1 (0 1 pixel-is =one 7 1 pixel-is =two 8 0 pixel-is one and two and =three 0 flag three and) check
 (255 1700 poke 1700 'i set) [208 17 208 17] code 2 (0 0 pixel-is =one 1 flag one and) check
 -- two rows, from a place past both edges, which counts on from 0
-(128 1700 poke 64 1701 poke 1700 'i set 66 0 to-v 33 1 to-v) [208 18] code 1 (66 1 pixel-is =one 131 1 pixel-is =two (0 2048 (=i =n i peek must n add) for) 'pixels ask 2 eq one and two and) check
+(128 1700 poke 64 1701 poke 1700 'i set 66 0 to-v 33 1 to-v) [208 18] code 1 (66 1 pixel-is =one 131 1 pixel-is =two (0 2048 (=i =n i peek (fail) else n add) for) 'pixels ask 2 eq one and two and) check
 (255 1700 poke 1700 'i set 60 0 to-v 31 1 to-v) [208 18] code 1 (31 64 mul 63 add 1 pixel-is =one 31 64 mul 0 pixel-is =two 0 0 pixel-is one and two and) check
 -- V0 counts to 5 in a loop. Then the demo, with key 5 held: the 5 is at 28, 14
 0 FONT (btoi swap 31 mul add 1000000007 mod) each 227112236 expect                             -- the glyphs

@@ -16,22 +16,22 @@
 -- how many of the words fit on a line, and at least one if there is one
 [str list int] [int]
 (=most =all 0 0 SPACE sub (=wide =n n all len ge (n wide false) (
-  wide SPACE add all n get must text-width add =next n 0 eq next most le or (n inc next true) (n wide false) if) if) () while drop) effect =fitting
+  wide SPACE add all n get (fail) else text-width add =next n 0 eq next most le or (n inc next true) (n wide false) if) if) () while drop) effect =fitting
 (=all pile (0 all (=word 0 gt (" " append) when word append 1) each drop) build) =joined
 
 -- up to so many rows from a place, and the place after them
 [str list place int int] [{'lines str list 'next place}]
 (=most =rows =here =paras
- pile (here .p here .w 0 (=row =w =p p w row row rows lt p paras len lt and) (=row =w =p paras p get must words =all
+ pile (here .p here .w 0 (=row =w =p p w row row rows lt p paras len lt and) (=row =w =p paras p get (fail) else words =all
    w row (=i =from all from skip =rest rest most fitting =n rest n take joined push from n add =to to i inc i inc rows lt to all len lt and) () while
    =i =to to all len ge (p inc 0) (p to) if i) while drop =w =p {'p p 'w w} swap) build =lines =next {'lines lines 'next next}) effect =page
 -- where the page before a place starts: so many rows before it, each paragraph wrapped from its
 -- start. Each has a row or more, so it looks at no more of them than there are rows
 [str list place int int] [place]
 (=most =rows =here =paras here .p 0 eq here .w 0 eq and (here) (
-  here .w 0 gt (here .p paras here .p get must words here .w take) (here .p dec paras here .p dec get must words) if =all =p
+  here .w 0 gt (here .p paras here .p get (fail) else words here .w take) (here .p dec paras here .p dec get (fail) else words) if =all =p
   pile (0 (=from from push all from skip most fitting from add =to to to all len lt) () while drop) build =starts starts len =n
-  n rows ge ({'p p 'w starts n rows sub get must}) (paras {'p p 'w 0} rows n sub most page-back) if) if) effect =page-back
+  n rows ge ({'p p 'w starts n rows sub get (fail) else}) (paras {'p p 'w 0} rows n sub most page-back) if) if) effect =page-back
 
 -- ===== the state file =====
 -- {"last": path, "books": [{"path": str, "p": int, "w": int}, ...]}: the book read last, and the place in each book read
@@ -56,7 +56,7 @@ BOOK read (=why args len 2 eq ("book: " why cat) ("book: " STATE cat " names " c
 STATE0 BOOK place-of =START
 ("book: " STATE cat " places " cat BOOK cat " at paragraph " cat START .p int-str cat ", word " cat START .w int-str cat) =start-text
 START .p 0 lt START .w 0 lt or (start-text ", but a place counts from 0. Fix or delete the state file." cat fail) when
-START .p PARAS len ge (true) (START .w 0 gt START .w PARAS START .p get must words len ge and) if
+START .p PARAS len ge (true) (START .w 0 gt START .w PARAS START .p get (fail) else words len ge and) if
  (start-text ", past its end, so the book changed. Remove its entry from the state file to start over." cat fail) when
 
 -- ===== the window =====

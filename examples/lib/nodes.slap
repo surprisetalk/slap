@@ -1,11 +1,11 @@
 -- nodes.slap: what json.slap, cbor.slap and xml.slap share.
 -- A value is a list of nodes in reading order, itself first: {'is ... 'size int}. A node's size counts it and all that lies under
 -- it, so a part of a value is a slice, and the next part starts right after it. 'is tells a node's kind and what it holds.
-[{'size int 'a} list int] [{'size int 'a} list] (=i =v v i v i get must .size i add slice) effect =node-part
+[{'size int 'a} list int] [{'size int 'a} list] (=i =v v i v i get (fail) else .size i add slice) effect =node-part
 -- every part of a value. The body sees the stack below, such as a pile
 [{'size int 'a} list ([{'size int 'a} list] [])] []
 (=f =v 1 (dup v len lt) (=i v i node-part =part part f apply i part len add) while drop) effect =each-part
-[{'is 'a 'b} list] ['a] (0 get must .is) effect =node-is
+[{'is 'a 'b} list] ['a] (0 get (fail) else .is) effect =node-is
 -- a value over its parts, and one without parts
 [{'is 'a 'size int} list list 'a] [{'is 'a 'size int} list]
 (=is =parts pile ({'is is 'size 1 parts (len add) each} push parts (append) each) build) effect =node-over
@@ -15,7 +15,7 @@
 -- Its state is {'src str 'pos int 'nodes pile 'keys node-key pile 'why str}: the text, how far it is, what it read, the names that
 -- must differ under a node, and the first reason that the text can't be read.
 'node-key [{'in int 'pos int 'key str}] type
-[str int] [int] (=i =text i text len lt (text i get must btoi) (-1) if) effect =rd-byte  -- -1 past the end
+[str int] [int] (=i =text i text len lt (text i get (fail) else btoi) (-1) if) effect =rd-byte  -- -1 past the end
 [{'pos int 'src str 'a}] [{'pos int 'src str 'a} int] ('src of =src 'pos of src swap rd-byte) effect =rd-here
 ((inc) 'pos edit) =rd-next
 -- the first reason stands. The reading goes on at the end of the text, where each loop stops
@@ -29,7 +29,7 @@
  {(c 0 lt) ("") (c 32 gt c 127 lt and) (", found '" src i i inc slice cat "'" cat) (", found byte " c int-str cat)} if cat rd-fail) effect =rd-found
 -- goes past the bytes that pass
 [{'pos int 'src str 'a} ([int int] [int bool])] [{'pos int 'src str 'a}]
-(=ok? 'src of =src ((dup src len lt (dup src swap get must btoi ok? apply) (false) if) (inc) while) 'pos edit) effect =rd-skip
+(=ok? 'src of =src ((dup src swap get {'ok (btoi ok? apply) 'no (drop false)} case) (inc) while) 'pos edit) effect =rd-skip
 [int] [bool] (dup 32 eq (dup) dip swap 10 eq or (dup) dip swap 13 eq or swap 9 eq or) effect =blank?
 ((blank?) rd-skip) =rd-spaces
 (=v ({'is v 'size 1} push) 'nodes edit) =rd-leaf
@@ -44,13 +44,13 @@
 -- an order of texts for a sort, not the one of a dictionary: a shorter text goes first
 [str str] [bool]
 (=b =a a len =n b len =m n m neq (n m lt) (
- 0 (dup n lt (dup a swap get must (dup) dip swap b swap get must eq) (false) if) (inc) while =i i n lt (a i get must btoi b i get must btoi lt) (false) if) if) effect =text-before
+ 0 (dup n lt (dup a swap get (fail) else (dup) dip swap b swap get (fail) else eq) (false) if) (inc) while =i i n lt (a i get (fail) else btoi b i get (fail) else btoi lt) (false) if) if) effect =text-before
 -- the first name that lies under its node already
 -- NOTE: Sort the names once, after the reading, so that equal ones lie side by side. Alternative: a hash table. It is faster on a
 -- large object, but whoever writes the text can pick names that share a slot, and each then walks past all the others.
 [node-key list] [{'ok node-key 'no {}} either]
 ((=b =a a .in b .in neq (a .in b .in lt) (a .key b .key text-before) if) sort =all
- none 1 all len 1 max range (=i =found all i dec get must =a all i get must =b
+ none 1 all len 1 max range (=i =found all i dec get (fail) else =a all i get (fail) else =b
   a .in b .in eq (a .key b .key eq) (false) if (found {'ok (=f f .pos b .pos lt (f) (b) if) 'no (drop b)} case ok) (found) if) each) effect =node-twice
 -- what the body reads, from the first byte to the last. The second text says
 -- what a name found twice is

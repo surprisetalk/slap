@@ -6,10 +6,10 @@
 
 -- The state is the grid row by row, 0 black and 1 white, and the ant's place, direction and steps
 ('w of =w 'h of =h 'x of =x 'y of =y y w mul x add =i
- (i peek must) 'cells ask =cell
- (1 cell sub i put must drop) 'cells edit  x y cell 0 eq (3) (0) if block
+ (i peek (fail) else) 'cells ask =cell
+ ((drop 1 cell sub) i edit-at) 'cells edit  x y cell 0 eq (3) (0) if block
  (cell 0 eq (1) (3) if add 4 mod) 'dir edit 'dir of =d
- ([0 1 0 -1] d get must add w mod) 'x edit  ([-1 0 1 0] d get must add h mod) 'y edit  (inc) 'steps edit) =step
+ ([0 1 0 -1] d get (fail) else add w mod) 'x edit  ([-1 0 1 0] d get (fail) else add h mod) 'y edit  (inc) 'steps edit) =step
 
 ({
  -- the canvas starts black, and so does a new grid, with the ant in the middle

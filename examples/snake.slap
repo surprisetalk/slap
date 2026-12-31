@@ -16,8 +16,8 @@
 [state] [state int list] ('tail of =tail (view tail skip) 'body ask) effect =snake-of
 
 -- one step on
-(snake-of =snake 'w of =w 'h of =h 'dir of =dir dir 'moved set snake count dec get must =head
- head w mod [0 1 0 -1] dir get must add =x head w div [-1 0 1 0] dir get must add =y y w mul x add =next
+(snake-of =snake 'w of =w 'h of =h 'dir of =dir dir 'moved set snake count dec get (fail) else =head
+ head w mod [0 1 0 -1] dir get (fail) else add =x head w div [-1 0 1 0] dir get (fail) else add =y y w mul x add =next
  x 0 lt x w ge or y 0 lt or y h ge or false snake (next eq or) each or (
   't of =t t 'died set 2 'mode set) (
   (next push) 'body edit 'food of next eq (feed) ((inc) 'tail edit) if) if) =step
@@ -25,7 +25,7 @@
 (snake-of =snake 'w of =w 't of =t 'mode of =mode 'died of =died 'food of =food 0 clear
  [int int int] [] (=size =c =n S size sub 2 div =gap n w mod S mul gap add n w div S mul gap add size size c rect) effect =cell
  mode 2 eq (snake (t died sub 4 div 2 mod 1 eq (3) (1) if 20 cell) each) (
-  snake (2 16 cell) each snake count dec get must 3 16 cell
+  snake (2 16 cell) each snake count dec get (fail) else 3 16 cell
   mode 0 eq t 20 div 2 mod 0 eq and (food 3 20 cell) (food 1 16 cell) if) if
  -- the score: a mark for each cell that it grew
  0 (dup snake len 3 sub lt (dup) dip swap S mul w S mul lt and) (dup S mul 0 S 2 3 rect inc) while drop) =draw
@@ -34,8 +34,8 @@
 ({
  'resize (=size size .w S div 1 max 'w set size .h S div 1 max 'h set reset)
  -- an arrow back along the last step does nothing
- 'keydown (=key 'moved of =moved 'mode of =mode 0 4 range (=d
-   ARROWS d get must key eq moved d sub abs 2 neq and mode 2 lt and (d 'dir set 1 'mode set) when) each)
+ 'keydown (=key 'moved of =moved 'mode of =mode ARROWS (=d
+   key eq moved d sub abs 2 neq and mode 2 lt and (d 'dir set 1 'mode set) when) each-at)
  'tick (drop (inc) 't edit 't of =t 'mode of =mode 'died of =died
   {(mode 1 eq t 6 mod 0 eq and) (step) (mode 2 eq t died sub 90 gt and) (reset) ()} if draw)
  '_ ()} case) =react

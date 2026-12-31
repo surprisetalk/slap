@@ -7,9 +7,9 @@
 ((itob) map) =bytes
 [int str] [str] (=text =n pile (n (drop text append) for) build) effect =times
 (=want xml-parse why want expect) =refused
-[str] [str] (xml-parse must xml-render) effect =again
+[str] [str] (xml-parse (fail) else xml-render) effect =again
 [str] [] (=s s again s expect) effect =as-is  -- is written as it was
-(xd-text xd-run must) =text-of
+(xd-text xd-run (fail) else) =text-of
 
 ["<a/>" "<a>hi</a>" "<a><b>1</b><c>2</c></a>" "<a id=\"1\"><b>hi &amp; bye</b><c/></a>" "<a>1 &lt; 2 &amp; 3 &gt; 0</a>" "<a x=\"a &amp; &quot;b&quot;\"/>" "<a k=\"x&#10;y&#9;z&#13;\"/>"] (as-is) each
 "<a id=\"1\" cls='x'/>" again "<a id=\"1\" cls=\"x\"/>" expect  "<atom:link href='x'/>" again "<atom:link href=\"x\"/>" expect  "<a  b = 'c'  ></a  >" again "<a b=\"c\"/>" expect
@@ -23,7 +23,7 @@
 -- ===== decoders =====
 "<a>42</a>" xd-text xd-run "42" ok expect  "<a>  4 2\n </a>" text-of "4 2" expect  "<a> </a>" text-of "" expect  "<a/>" text-of "" expect  "<item/>" xd-tag xd-run "item" ok expect
 "<a id=\"7\"/>" "id" xd-attr xd-run "7" ok expect  "<a k=\"x\ny\tz&#10;\"/>" "k" xd-attr xd-run "x y z\n" ok expect  "<a><b>hi</b><b>no</b></a>" "b" xd-text xd-child xd-run "hi" ok expect
-"<a x=\"b\">b<b>1</b><b>2</b><c><b>9</b></c><b>3</b></a>" "b" xd-text xd-children xd-run must ["1" "2" "3"] list expect
+"<a x=\"b\">b<b>1</b><b>2</b><c><b>9</b></c><b>3</b></a>" "b" xd-text xd-children xd-run ["1" "2" "3"] list ok expect
 "<a/>" "x" xd-maybe-attr xd-run none ok expect  "<a y=\"2\" x=\"1\"/>" "x" xd-maybe-attr xd-run "1" ok ok expect
 "<a/>" "b" xd-text xd-maybe-child xd-run none ok expect  "<a><b>1</b></a>" "b" xd-text xd-maybe-child xd-run "1" ok ok expect
 "<a><b><c/></b></a>" "b" xd-text xd-maybe-child xd-run why "/a/b/text(): element has non-text children" expect
@@ -68,4 +68,4 @@
 "<?xml version=\"1.0\" encoding=\"UTF-8\"?\"><a/>" "xml: expected version, encoding, standalone or ?> in the declaration at byte 36, found '?'" refused
 "<?xml version=\"1.0\"" "xml: expected version, encoding, standalone or ?> in the declaration at byte 19" refused  "<!DOCTYPE a" "xml: expected > not found after byte 9" refused
 
-args 0 get {'ok (read must xml-parse {'ok (xml-render say) 'no (say)} case) 'no (drop "xml-selftest-ok" print)} case
+args 0 get {'ok (read (fail) else xml-parse {'ok (xml-render say) 'no (say)} case) 'no (drop "xml-selftest-ok" print)} case

@@ -22,10 +22,10 @@ LUMAS (=luma 0 LUMAS 16 take (luma lt (inc) when) each 4 mul 16 div 3 min) map =
 [shell] [shell]
 ('w of =w 'h of =h w h min SCR-W div 1 max =s w SCR-W s mul sub 2 quot =left h SCR-H s mul sub 2 quot =top
  ((0 SCR-N copy-out swap) 'px edit (SCREEN-PAL dup 16 add copy-out swap) 'mem edit) 'm edit swap =pal swap =px
- pal (btoi =c GREYS c 15 band c 128 band 0 eq (0) (16) if add get must) map =greys
+ pal (btoi =c GREYS c 15 band c 128 band 0 eq (0) (16) if add get (fail) else) map =greys
  0 clear
- 0 SCR-H range (=y px y SCR-W mul skip SCR-W take (btoi greys swap get must) map =cells
-  0 (dup SCR-W lt) (=x cells x get must =grey x inc (dup SCR-W lt (dup cells swap get must grey eq) (false) if) (inc) while =end
+ 0 SCR-H range (=y px y SCR-W mul skip SCR-W take (btoi greys swap get (fail) else) map =cells
+  0 (dup SCR-W lt) (=x cells x get (fail) else =grey x inc (dup SCR-W lt (dup cells swap get (fail) else grey eq) (false) if) (inc) while =end
    left x s mul add top y s mul add end x sub s mul s grey rect end) while drop) each) effect =draw
 
 ({'resize (=size size .w 'w set size .h 'h set) 'keydown (true press) 'keyup (false press)

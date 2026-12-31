@@ -77,8 +77,8 @@ pile (47 itob push 512 (drop 97 itob push) for) build =long long safe-path not a
 "%41%4a%4Az%2%zz%" url-decode "AJJz%2%zz%" expect
 "x.HTML" type-of "text/html; charset=utf-8" expect  "x.png" type-of "image/png" expect  "x" type-of "application/octet-stream" expect
 "a<b" escape "a&lt;b" expect
-"GET /a?q=1 HTTP/1.1\r\n\r\n" parse-request must =one one .method "GET" expect one .path "/a" expect       -- the query goes
-"HEAD /x HTTP/1.0\r\n\r\n" parse-request must =two two .method "HEAD" expect two .path "/x" expect
+"GET /a?q=1 HTTP/1.1\r\n\r\n" parse-request (fail) else =one one .method "GET" expect one .path "/a" expect       -- the query goes
+"HEAD /x HTTP/1.0\r\n\r\n" parse-request (fail) else =two two .method "HEAD" expect two .path "/x" expect
 "junk\r\n\r\n" parse-request {'ok (drop false) 'no (drop true)} case assert  "nolinebreak" parse-request {'ok (drop false) 'no (drop true)} case assert
 "GET / HTTP/1.0\r\n\r\n" whole-request assert  "GET / HTTP/1.0\r\n" whole-request not assert) =self-test
 self-test

@@ -17,7 +17,7 @@
 4096 =SUMMARY-MAX                                                         -- bytes of a summary that the item view wraps
 18 =LINE
 -- markup as a text. What xml-render wrote has only entities it knows. Tags in a summary stay: taking them out means reading HTML
-[str] [str] (xml-unescape must) effect =plain
+[str] [str] (xml-unescape (fail) else) effect =plain
 -- a feed's items, with its name and its url. An item is known by its id, or else by its link
 [feed str str] [entry list]
 (=url =name .items (=item
@@ -35,7 +35,7 @@ args len 3 lt args len 2 mod 0 eq or (usage) when args 0 get (drop usage) else =
 "feed" STATE [] list ids-in load-state =READ
 -- the file is written now too, so a path that can't be written stops the app before the fetch
 "feed" STATE READ ids-out save-state
-pile (0 args len dec 2 div range (=i args i 2 mul inc get must =host args i 2 mul 2 add get must =path host path cat =url
+pile (0 args len dec 2 div range (=i args i 2 mul inc get (fail) else =host args i 2 mul 2 add get (fail) else =path host path cat =url
  host path https-get (=why "feed: " url cat ": " cat why cat fail) else =page
  page .status 200 neq ("feed: " url cat ": status " cat page .status int-str cat fail) when
  -- a body that nothing vouched for counts only when it parses, since one that was cut lost its last end tag
@@ -51,17 +51,17 @@ ITEMS len =COUNT
 [int] [int] (LINE div 1 max) effect =rows  -- of a window so many pixels high
 [state] [state]
 ('at of =here 'h of rows =n (=top {(here top lt) (here) (here top n add ge) (here n sub inc) (top)} if) 'top edit) effect =in-view
-[state] [state str list] ('at of =here 'w of =w ITEMS here get must .summary w 16 sub wrap-text) effect =summary-of
+[state] [state str list] ('at of =here 'w of =w ITEMS here get (fail) else .summary w 16 sub wrap-text) effect =summary-of
 -- the item from another line on, and no further than its last
 [state int] [state] (=by summary-of len =n (by add n dec min 0 max) 'scroll edit) effect =scroll-by
 -- the ids of the marked items join what the file holds now, so a second window on it keeps its marks too
 [state] [state]
 (marks-of =marks "feed" STATE [] list ids-in load-state =old
- pile (old append marks (=i (ITEMS i get must .id =id view id has-id () (id push) if) when) each-at) build =ids
+ pile (old append marks (=i (ITEMS i get (fail) else .id =id view id has-id () (id push) if) when) each-at) build =ids
  "feed" STATE ids ids-out save-state) effect =save
 -- every item with the same id is read too
 [state] [state]
-('at of =here ITEMS here get must .id =id (ITEMS (=i .id id eq (true i put drop) when) each-at) 'marks edit
+('at of =here ITEMS here get (fail) else .id =id (ITEMS (=i .id id eq (true i put drop) when) each-at) 'marks edit
  true 'open set 0 'scroll set save) effect =open-item
 
 -- rows of text from a y on, and the y below them
@@ -69,10 +69,10 @@ ITEMS len =COUNT
 ('w of =w 'h of =h 'at of =here 'top of =top marks-of =marks
  COUNT 0 eq ("no items" 8 4 3 1 w draw-text) (
   0 ITEMS top skip h rows take (=item =row row top add =i row LINE mul =y
-   i here eq (0 y w LINE 3 rect 0) (marks i get must (1) (3) if) if =colour
+   i here eq (0 y w LINE 3 rect 0) (marks i get (fail) else (1) (3) if) if =colour
    item .feed ": " cat item .title cat 8 y inc colour 1 w 8 sub draw-text row inc) each drop) if) =draw-list
 (summary-of =lines 'w of =w 'h of =h 'at of =here 'scroll of =scroll
- 4 ITEMS here get must .title w 16 sub wrap-text 3 w 8 sub draw-lines LINE add =y
+ 4 ITEMS here get (fail) else .title w 16 sub wrap-text 3 w 8 sub draw-lines LINE add =y
  y lines scroll skip h y sub LINE quot 0 max take 2 w 8 sub draw-lines drop) =draw-item
 
 ({'resize (=size size .w 'w set size .h 'h set true 'changed set in-view 'open of (0 scroll-by) when)

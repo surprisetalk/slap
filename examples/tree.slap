@@ -3,7 +3,7 @@
         'left  {'ok node ref 'no {}} either
         'right {'ok node ref 'no {}} either}] type
 
-(=k {'key k 'left none 'right none} push count dec ref must) =leaf
+(=k {'key k 'left none 'right none} push count dec ref (fail) else) =leaf
 
 [node pile  node ref  int] [node pile]
 (=k =here  here load =n
@@ -21,12 +21,12 @@
  n .right {'ok (keys) 'no (drop)} case) effect =keys
 
 pile (50 leaf =root  [30 70 20 40] (=k root k insert) each) build =nodes
-pile (nodes 0 ref must swap drop keys) build print
+pile (nodes 0 ref (fail) else swap drop keys) build print
 
 -- the same tree from the root down, with a stack of the refs still to visit
 'visit [node ref stack] [node ref stack] effect
-(pop must load =n
+(pop (fail) else load =n
  n .key print
  n .right {'ok (push) 'no (drop)} case
  n .left {'ok (push) 'no (drop)} case) =visit
-stack (nodes 0 ref must swap drop push (count 0 gt) (visit) while) build drop
+stack (nodes 0 ref (fail) else swap drop push (count 0 gt) (visit) while) build drop

@@ -84,7 +84,7 @@
 (=text text BYTE-ORDER starts-with (3) (0) if (dup text swap rd-byte blank?) (inc) while =from text from skip =rest
  rest "<?xml" starts-with rest 5 rd-byte blank? and (rest "?>" find {'ok (rest swap take (low-case) map) 'no (drop "")} case) ("") if =head
  false ONE-BYTE (head swap has or) each (
-  pile (text from take append rest (btoi =c c 128 lt (c itob push) (c 160 lt (CP1252 c 128 sub get must) (c) if utf8-push) if) each) build) (text) if) =xml-recode
+  pile (text from take append rest (btoi =c c 128 lt (c itob push) (c 160 lt (CP1252 c 128 sub get (fail) else) (c) if utf8-push) if) each) build) (text) if) =xml-recode
 
 -- version, encoding and standalone, each once, up to ?>
 [xml-reader] [xml-reader]

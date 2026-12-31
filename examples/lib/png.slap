@@ -5,6 +5,7 @@
 -- NOTE: A few bytes can stand for a gigabyte, so png-decode stops at 64 MiB of pixels, 4096 by 4096. Alternative: no limit. A small
 -- file then fills a stack, which ends the program.
 67108864 =PNG-MAX
+(get (fail) else) =png-get
 'png [{'width int 'height int 'pixels str}] type
 -- the 4 bytes from a place on, the high one first
 [str int] [int] (=i =text 0 text i i 4 add slice (btoi swap 8 shl bor) each) effect =long-at
@@ -21,7 +22,7 @@
    0 sizes (size eq (inc) when) each =n-codes
    (code n-codes add 15 size sub shl push) 'ends edit (place code sub push) 'shifts edit
    code n-codes add 1 shl place n-codes add size inc) while drop drop drop) build =made
- made symbols 'symbols with made .ends 14 get must 'used with) =to-huffman
+ made symbols 'symbols with made .ends 14 png-get 'used with) =to-huffman
 -- as zlib has it, a code may leave texts out only when it has no symbol, or one with 1 bit
 [huffman] [bool] (=h h .symbols len =n h .used 32768 eq n 0 eq or n 1 eq h .used 16384 eq and or) effect =is-usable
 0 288 range (=s {(s 144 lt) (8) (s 256 lt) (9) (s 280 lt) (7) (8)} if) map to-huffman =FIXED-SYMBOLS
@@ -40,23 +41,23 @@
 (=most =in in len =size size 8 mul =end (=why "zlib: " why cat no) =refuse-zlib
  -- zeros behind the end, so that a block's header or a symbol can be read first and checked against the end afterwards
  in pile (16 (drop 0 itob push) for) build cat =padded
- (padded swap get must btoi) =padded-at
+ (padded swap png-get btoi) =padded-at
  [int] [int] (=bit bit 3 shr =k k padded-at k 1 add padded-at 8 shl bor k 2 add padded-at 16 shl bor bit 7 band shr) effect =bits-at  -- 17 bits or more
  [int int] [int] (=n bits-at 1 n shl dec band) effect =bits  -- for n up to 17
  -- the next symbol, or -1. A code's first bit is its high one, so the bits are mirrored
  [int {'ends int list 'shifts int list 'symbols int list 'a}] [int int]
- (=h =bit bit bits-at =b MIRRORED b 255 band get must 7 shl MIRRORED b 8 shr 127 band get must 1 shr bor =v h .ends =ends
-  0 (dup 15 lt (dup ends swap get must v le) (false) if) (inc) while =n
-  n 15 eq (bit -1) (bit n add 1 add h .symbols v 14 n sub shr h .shifts n get must add get must) if) effect =symbol
+ (=h =bit bit bits-at =b MIRRORED b 255 band png-get 7 shl MIRRORED b 8 shr 127 band png-get 1 shr bor =v h .ends =ends
+  0 (dup 15 lt (dup ends swap png-get v le) (false) if) (inc) while =n
+  n 15 eq (bit -1) (bit n add 1 add h .symbols v 14 n sub shr h .shifts n png-get add png-get) if) effect =symbol
 
  -- each of these three takes the pile and a place, and gives the pile and the place after a block
  (=distances =symbols 1 (dup 0 neq) (drop symbols symbol =s =a
    {(s 0 lt) (-2 0) (a end gt) (-1 0) (s 256 eq) (a 0) (s 285 gt) (-2 0)
     (s 256 lt) (count most ge (-3 0) (s itob push a 1) if)
-    (LENGTHS s 257 sub get must =l a l .extra bits l .base add =n-codes
+    (LENGTHS s 257 sub png-get =l a l .extra bits l .base add =n-codes
      a l .extra add distances symbol =d =b d 0 lt d 29 gt or (-2 0) (
-     DISTANCES d get must =far b far .extra bits far .base add =back b far .extra add =c
-     {(c end gt) (-1 0) (count back lt) (-4 0) (count n-codes add most gt) (-3 0) (n-codes (drop count back sub peek must push) for c 1)} if) if)} if) while drop) =run-block
+     DISTANCES d png-get =far b far .extra bits far .base add =back b far .extra add =c
+     {(c end gt) (-1 0) (count back lt) (-4 0) (count n-codes add most gt) (-3 0) (n-codes (drop count back sub peek (fail) else push) for c 1)} if) if)} if) while drop) =run-block
  (7 add 3 shr =k k 8 mul 16 bits =n
   {(k 4 add size gt) (-1) (k 2 add 8 mul 16 bits n add 65535 neq) (-6) (k 4 add n add size gt) (-1) (count n add most gt) (-3)
    (in k 4 add dup n add slice append k 4 add n add 8 mul)} if) =stored-block
@@ -69,10 +70,10 @@
      {(s 16 lt) (s 1 0) (s 16 eq) (-1 3 2) (s 17 eq) (0 3 3) (0 11 7)} if =extra =least =value                     -- 16 repeats the length before it
      a extra bits least add =n-codes a extra add =b
      {(b end gt) (-1 false) (count n-codes add total gt) (-5 false) (value 0 lt (count 0 eq) (false) if) (-5 false)
-      (value 0 lt (count dec peek must) (value) if =v n-codes (drop v push) for count =so-far b so-far total lt)} if) while swap) build =all =place
+      (value 0 lt (count dec peek (fail) else) (value) if =v n-codes (drop v push) for count =so-far b so-far total lt)} if) while swap) build =all =place
    place 0 lt (place) (all n-symbols take to-huffman =symbols all n-symbols skip to-huffman =distances
    -- without a code for 256 a block has no end
-   all 256 get must 0 eq symbols is-usable distances is-usable and not or (-5) (place symbols distances run-block) if) if)} if) =coded-block
+   all 256 png-get 0 eq symbols is-usable distances is-usable and not or (-5) (place symbols distances run-block) if) if)} if) =coded-block
 
  size 2 lt ("it is shorter than its header" refuse-zlib) (0 padded-at =method 1 padded-at =flags
  {(method 15 band 8 neq method 127 gt or method 256 mul flags add 31 mod 0 neq or) ("its header is not one of zlib's" refuse-zlib)
@@ -80,13 +81,13 @@
   (pile (16 true () (=bit bit 1 bits 1 eq =last bit 1 add 2 bits =kind bit 3 add
       {(kind 0 eq) (stored-block) (kind 1 eq) (FIXED-SYMBOLS FIXED-DISTANCES run-block) (kind 2 eq) (coded-block) (drop -7)} if =next
       next next 0 ge last not and) while swap) build =held =stop
-   stop 0 lt (ZLIB-FAULTS -1 stop sub get must refuse-zlib) (
+   stop 0 lt (ZLIB-FAULTS -1 stop sub png-get refuse-zlib) (
    stop 7 add 3 shr =k 1 0 held (=v =high v btoi add 65521 mod dup high add 65521 mod) each 16 shl bor =checksum                     -- Adler-32
    {(k 4 add size gt) ("it ends too early" refuse-zlib) (in k long-at checksum neq) ("its checksum does not match" refuse-zlib) (held ok)} if) if)} if) if) =zlib-decode
 
 -- ===== chunks and rows =====
 0 256 range (8 (drop dup 1 band 3988292384 mul swap 1 shr bxor) for) map =CRCS
-(4294967295 swap (btoi (dup) dip swap bxor 255 band CRCS swap get must swap 8 shr bxor) each 4294967295 bxor) =crc32
+(4294967295 swap (btoi (dup) dip swap bxor 255 band CRCS swap png-get swap 8 shr bxor) each 4294967295 bxor) =crc32
 -- the signature, then the length and the name of the chunk that comes first
 [137 80 78 71 13 10 26 10 0 0 0 13 73 72 68 82] (itob) map =PNG-START
 ["the file ends too early" "a chunk's checksum does not match" "a chunk of a kind that this reader does not know is marked as needed"
@@ -98,12 +99,12 @@
 -- the bytes of each row, whose first byte says what was taken away from the others
 [str int int int] [str]
 (=n =height =stride =rows
- pile (0 height range (=y y stride 1 add mul =from rows from get must btoi =method
+ pile (0 height range (=y y stride 1 add mul =from rows from png-get btoi =method
    0 stride range (=x
-     x n lt (0) (count n sub peek must btoi) if =left   y 0 eq (0) (count stride sub peek must btoi) if =up
+     x n lt (0) (count n sub peek (fail) else btoi) if =left   y 0 eq (0) (count stride sub peek (fail) else btoi) if =up
      {(method 0 eq) (0) (method 1 eq) (left) (method 2 eq) (up) (method 3 eq) (left up add 1 shr)
-      (x n lt y 0 eq or (0) (count stride sub n sub peek must btoi) if =corner left up corner paeth)} if
-     rows from x add 1 add get must btoi add 255 band itob push) each) each) build) effect =unfilter
+      (x n lt y 0 eq or (0) (count stride sub n sub peek (fail) else btoi) if =corner left up corner paeth)} if
+     rows from x add 1 add png-get btoi add 255 band itob push) each) each) build) effect =unfilter
 
 'png-decode [str] [{'ok png 'no str} either] effect
 (=file file len =size (=why "png: " why cat no) =refuse-png
@@ -116,12 +117,12 @@
     (kind "IDAT" eq) (chunk 4 skip append next 1)
     (kind "IHDR" eq from 8 gt and) (-5 0)
     -- with a palette, which is colour type 3, the header is refused below
-    (kind "tRNS" eq file 25 get must btoi 3 neq and) (-4 0)
+    (kind "tRNS" eq file 25 png-get btoi 3 neq and) (-4 0)
     -- a small first letter marks a chunk that a reader may skip. PLTE only suggests colours to a screen that has few
-    (from 8 eq kind "PLTE" eq or kind 0 get must btoi 96 gt or) (next 1)
+    (from 8 eq kind "PLTE" eq or kind 0 png-get btoi 96 gt or) (next 1)
     (-3 0)} if) if) if) while drop swap) build =data =stop
- stop 0 lt (PNG-FAULTS -1 stop sub get must refuse-png) (
- file 16 long-at =width file 20 long-at =height (file swap get must btoi) =header-at 25 header-at =colour colour 2 eq (3) (4) if =n
+ stop 0 lt (PNG-FAULTS -1 stop sub png-get refuse-png) (
+ file 16 long-at =width file 20 long-at =height (file swap png-get btoi) =header-at 25 header-at =colour colour 2 eq (3) (4) if =n
  {(24 header-at 8 neq colour 2 neq colour 6 neq and or 26 header-at 27 header-at bor 28 header-at bor 0 neq or)
    ("expected 8 bits a channel, RGB or RGBA and no interlacing, which a header writes as 8 2 0 0 0 or 8 6 0 0 0, got" [24 25 26 27 28] (header-at int-str " " swap cat cat) each refuse-png)
   (width 1 lt height 1 lt or width PNG-MAX gt or height PNG-MAX gt or (true) (width height mul 4 mul PNG-MAX gt) if)
@@ -129,6 +130,6 @@
   (data len 0 eq) ("it has no image data" refuse-png)
   (width n mul =stride stride 1 add =line data line height mul zlib-decode (=rows
    {(rows len line height mul neq) ("it has fewer rows than its header says" refuse-png)
-    (0 0 height range (line mul rows swap get must btoi max) each 4 gt) ("a row's filter is not one of 0 to 4" refuse-png)
+    (0 0 height range (line mul rows swap png-get btoi max) each 4 gt) ("a row's filter is not one of 0 to 4" refuse-png)
     (rows stride height n unfilter =bytes
      {'width width 'height height 'pixels n 4 eq (bytes) (pile (0 (dup bytes len lt) (=i bytes i i 3 add slice append 255 itob push i 3 add) while drop) build) if} ok)} if) then)} if) if) if) =png-decode

@@ -2,7 +2,7 @@
 "./lib/wav.slap" import
 
 (wav-decode {'ok (drop "") 'no ()} case) =why
-(wav-decode must .pcm) =pcm-of
+(wav-decode (fail) else .pcm) =pcm-of
 ((itob) map) =bytes  (=f pile (f apply) build) =made
 [int int] [str] (=k =n pile (k (=i n i 8 mul shr 255 band itob push) for) build) effect =little  -- so many bytes, little-endian
 -- a 44.1 kHz WAV: a fmt chunk, then the data
@@ -12,11 +12,11 @@
  44100 4 little cat 44100 channels mul bits mul 8 div 4 little cat channels bits mul 8 div 2 little cat bits 2 little cat
  "data" cat data len 4 little cat data cat) effect =wave
 -- the file stays under its wav: [str] [str wav], [str wav] [str wav str], [str wav int] [str wav]
-(=f f f wav-open must) =opened  ((dup) dip swap swap wav-next must) =next-chunk  (=k (dup) dip swap swap k wav-seek) =seek-to
+(=f f f wav-open (fail) else) =opened  ((dup) dip swap swap wav-next (fail) else) =next-chunk  (=k (dup) dip swap swap k wav-seek) =seek-to
 'self-test [] [] effect
 (
 -- 16-bit stereo passes through; mono plays on both sides
-1 2 16 [1 2 3 4 5 6 7 8] bytes wave wav-decode must =whole whole .rate 44100 expect whole .pcm [1 2 3 4 5 6 7 8] bytes expect
+1 2 16 [1 2 3 4 5 6 7 8] bytes wave wav-decode (fail) else =whole whole .rate 44100 expect whole .pcm [1 2 3 4 5 6 7 8] bytes expect
 1 1 16 [1 2 3 4] bytes wave pcm-of [1 2 1 2 3 4 3 4] bytes expect
 -- 8-bit is unsigned: 128 is silence, 0 the lowest, 255 the highest
 1 1 8 [128 0 255] bytes wave pcm-of [0 0 0 0 0 128 0 128 0 127 0 127] bytes expect
@@ -67,4 +67,4 @@ big opened 99999 seek-to next-chunk "" expect -5 seek-to next-chunk 16 take long
 "RIFF" [0 0 0 0] bytes cat "WAVEfmt " cat 18 4 little cat 65534 2 little cat (16 (drop 0 itob push) for) made cat "data" cat [2 0 0 0 7 8] bytes cat why
   "wav: a WAVE_FORMAT_EXTENSIBLE fmt chunk holds 40 bytes, 22 of them its extension, but this one holds 18, 0 of them its extension" expect
 "wav-selftest-ok" print) =self-test
-args len 0 eq (self-test) (args 0 get must read must wav-decode {'ok (.pcm out) 'no (fail)} case) if
+args 0 get {'ok (read (wav-decode) then (fail) else .pcm out) 'no (drop self-test)} case

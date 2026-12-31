@@ -4,4 +4,4 @@
 
 -- of the orders of 10 digits, 9! start with each digit; then 8! with each of the rest, and so on
 pile ("0123456789" 999999 [362880 40320 5040 720 120 24 6 2 1 1] (=f =n =left
-  n f div =i left i get must push left i take left i inc skip cat n f mod) each drop drop) build say
+  n f div =i left i i inc slice append left i take left i inc skip cat n f mod) each drop drop) build say

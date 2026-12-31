@@ -357,7 +357,7 @@ with tempfile.TemporaryDirectory() as d:
             probe = f"{{'ok (close \"connected\") 'no ()}} case print"
             r = tls(f"\"localhost\" {tls_port} connect-tls " + probe, ca=False)
             check("tls-untrusted", b"certificate verify failed: unable to get local issuer certificate" in r.stdout, repr(r.stdout + r.stderr))
-            r = tls(f"\"localhost\" {tls_port} connect-tls must \"abc\\n\" send must drop 100 recv must print close", ca=True)
+            r = tls(f"\"localhost\" {tls_port} connect-tls (fail) else \"abc\\n\" send (fail) else drop 100 recv (fail) else print close", ca=True)
             check("tls-roundtrip", r.returncode == 0 and r.stdout == b"[99 98 97 10]\n", repr(r.stdout + r.stderr))
             r = tls(f"\"127.0.0.1\" {tls_port} connect-tls " + probe, ca=True)
             check("tls-ip", r.stdout == "connected\n".encode(), repr(r.stdout + r.stderr))
@@ -369,8 +369,8 @@ with tempfile.TemporaryDirectory() as d:
             # a TLS session, a plain connection and a refused certificate take turns on the same few descriptors: a close
             # that keeps the old session would talk TLS to the plain server, and a failure that keeps its descriptor runs out
             code = '"\\r\\n" \'CRLF let ' + f"""0 (dup 40 lt) ('i let
-              "localhost" {tls_port} connect-tls must "ab\\n" send must drop 9 recv must "ba\\n" expect close
-              "127.0.0.1" {port} connect must "GET /a.txt HTTP/1.0" CRLF CRLF cat cat send must drop 8 recv must "HTTP/1.0" expect close
+              "localhost" {tls_port} connect-tls (fail) else "ab\\n" send (fail) else drop 9 recv (fail) else "ba\\n" expect close
+              "127.0.0.1" {port} connect (fail) else "GET /a.txt HTTP/1.0" CRLF CRLF cat cat send (fail) else drop 8 recv (fail) else "HTTP/1.0" expect close
               "127.1" {tls_port} connect-tls {{'ok (close false) 'no (drop true)}} case assert
               i 1 add) while print"""
             r = subprocess.run(["sh", "-c", 'ulimit -n 16; exec "$0"', os.path.abspath(harness.BIN)], input=code.encode(), capture_output=True, timeout=20, cwd=d,

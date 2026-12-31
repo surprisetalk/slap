@@ -226,7 +226,7 @@ static void showstack(char *o, int s) { int hr = hide_rest; hide_rest = 0; int c
 static int own(int t) { return (ty[t].k == T_REC || ty[t].k == T_TAG) && ty[t].sym; }
 /* whether v lies in t, bodies included */
 static int leads(int t, int v) { t = find(t); Ty x = ty[t]; if (t == v) return 1; if (own(t)) return 0; int two = x.k == T_SEQ || x.k == T_FN || x.k == R_EXT || x.k == S_EXT; return (two || x.k == T_REC || x.k == T_TAG || x.k == T_REF) && (leads(x.a, v) || (two && leads(x.b, v))); }
-static void showid(char *o, int id) { Ty x = ty[id]; int f = x.flags, st = x.sym & STACK; if (x.k == ID_FIX) { char z[32]; snprintf(z, 32, " %d slots", x.a); put(o, z); return; } if (x.k != T_VAR) { put(o, x.k == ID_DONE ? " list" : st ? " stack" : " pile"); return; } if (!f) { put(o, " container"); return; }
+static void showid(char *o, int id) { Ty x = ty[id]; int f = x.flags, st = x.sym & STACK; if (x.k == ID_FIX) { char z[32]; snprintf(z, 32, " %d slots", x.a); put(o, z); return; } if (x.k != T_VAR && x.k != T_RIGID) { put(o, x.k == ID_DONE ? " list" : st ? " stack" : " pile"); return; } if (!f) { put(o, " container"); return; }
     const char *sep = " "; int can[4] = { !(f & NOLIST), !(f & (NOPILE|NOEACH|NOGROW)), !(f & (NOPILE|NOEACH|NOSTACK)), !(f & NOSLOTS) }; for (int i = 0; i < 4; i++) if (can[i]) { put(o, sep); put(o, (const char *[]){ "list", "pile", "stack", "slots" }[i]); sep = "-or-"; } }
 static void show(char *o, int t) { if (strlen(o) > 4000) { put(o, "..."); return; } t = find(t); Ty x = ty[t]; if (own(t)) { put(o, syms[x.sym]); return; }
     switch (x.k) { case T_INT: put(o, "int"); break; case T_BOOL: put(o, "bool"); break; case T_FLT: put(o, "float"); break; case T_SYM: put(o, "sym"); break; case T_BYTE: put(o, "byte"); break; case T_SOCK: put(o, x.a ? "listener" : "socket"); break;
@@ -255,7 +255,9 @@ static int unify(int a, int b);
 #define OWNER "a pile or a stack has one owner, so it can't be named, copied, dropped or put in a container. Leave it on the stack, or finish it with build"
 static int no(const char *why) { viol = why; return 0; }
 static int restrict1(int t, int f, Ty x);
+/* which: the kinds of container that f forbids. */
 /* Refuses a pile, a body or both anywhere in t, or a kind of container, now and in whatever t's variables become. */
+static int which(int f) { if (f & (NOPILE|NOEACH)) f |= NOGROW|NOSTACK; return f & (NOLIST|NOSLOTS|NOGROW|NOSTACK); }
 static int restrict_(int t, int f) { step(); t = find(t); Ty x = ty[t]; if (!f || (own(t) && !(f & NUM)) || (x.shut && (x.passed & f) == f)) return 1; int ok = restrict1(t, f, x); if (ok && x.shut) ty[t].passed |= (uint16_t)f; return ok; }
 static int restrict1(int t, int f, Ty x) {
     if (f & NUM && x.k != T_VAR && x.k != T_INT && x.k != T_FLT && !(x.k == T_RIGID && x.flags & NUM)) return no("it is neither an int nor a float");
@@ -264,7 +266,7 @@ static int restrict1(int t, int f, Ty x) {
     case T_REC: case T_TAG: case T_REF: return restrict_(x.a, f); case R_EXT: return restrict_(x.a, f) && restrict_(x.b, f);
     case T_FN: return f & NOFN ? no("a body can't be put in a container, compared or printed") : 1;
     case T_SOCK: return f & NOPILE ? no("a socket has one owner, so it can't be named, copied, dropped or put in a container. Leave it on the stack, and end it with close") : 1;
-    case T_RIGID: return f & NOLIST ? no("this word doesn't take the pile that the ref points into, so it can only load from it") : 1;
+    case T_RIGID: if (x.sym < 0) return !(which(f) & ~which(x.flags)); return f & NOLIST ? no("this word doesn't take the pile that the ref points into, so it can only load from it") : 1;
     case ID_FIX: return f & NOSLOTS ? no("slots lie inside the value, which moves, so nothing can point into them. Use a pile, or a finished list: [1 2] list") : 1;
     case ID_DONE: return f & NOLIST ? no(t == far ? "this word has an effect, and can't tell whether a pile outside it is still open. Pass in both the ref and its pile" : "a finished list never changes. Copy it into a new one: pile (xs (push) each ...) build") : 1;
     case ID_PILE: case ID_SIG: if (f & NOPILE) return no(OWNER); if (f & NOEACH) return no("it is still open, and could change while each goes over it. Loop over its view, or over count and peek");
@@ -311,7 +313,7 @@ static int unify(int a, int b) { step();
     switch (x.k) { case T_SEQ: return unify(x.b, y.b) && unify(x.a, y.a);
     case S_EXT: if (x.sym != y.sym) ty[a].sym = ty[b].sym = 0; /* fall through */ case R_EXT: return unify(x.b, y.b) && unify(x.a, y.a);
     case T_FN: if (elab) { if (x.body == y.body && x.env == y.env) return 1; viol = "two different bodies meet, and which one runs must be known before the program starts"; return 0; } return unify(x.a, y.a) && unify(x.b, y.b);
-    case T_REC: case T_TAG: if (own(a) && own(b)) return x.def != y.def ? no("these two types have different names") : same_pile(x.b, y.b); if (!unify(x.a, y.a)) return 0; if (own(a)) ty[b].to = a; else if (own(b)) ty[a].to = b; return 1; case T_REF: return same_pile(x.b, y.b) && unify(x.a, y.a); case T_RIGID: return x.sym == y.sym; case T_SOCK: return no("a listener takes clients with accept, and a socket sends and receives");
+    case T_REC: case T_TAG: if (own(a) && own(b)) return x.def != y.def ? no("these two types have different names") : same_pile(x.b, y.b); if (!unify(x.a, y.a)) return 0; if (own(a)) ty[b].to = a; else if (own(b)) ty[a].to = b; return 1; case T_REF: return same_pile(x.b, y.b) && unify(x.a, y.a); case T_RIGID: return x.sym == y.sym ? 1 : x.sym < 0 && y.sym < 0 ? no("each container in an effect may be of another kind, and here two must be of one. Say which, as in int list, or leave the effect out") : 0; case T_SOCK: return no("a listener takes clients with accept, and a socket sends and receives");
     case ID_PILE: return no((x.sym ^ y.sym) & STACK ? "one is a pile and the other a stack" : "a body must hand back the same pile it was given");
     case ID_FIX: return x.a == y.a ? 1 : no("how many slots is part of the type");
     case ID_SIG: if (x.a == y.a) return 1; viol = "a word must hand back its piles in the order it took them"; return 0; default: return 1; } }
@@ -365,10 +367,12 @@ static int trow(Nodes *l) { int r = rnil, more = -1; for (int i = 0; i < l->n; )
         if (i == l->n) { if (in_type) err("'%s has no type here", syms[s]); more = named(s, 0, 1); break; }
         for (int q = r; q != rnil; q = ty[q].b) if (ty[q].sym == s) err("'%s is in this type twice", syms[s]); int t = tparse(l, &i); r = field_in(s, t, r); }
     if (more < 0) return r; if (r == rnil) return more; int q = r; while (ty[q].b != rnil) q = ty[q].b; ty[q].b = more; return r; }
-/* What a container may be, as an error or --show names it: list-or-slots. 0 when w names none */
-typedef struct { int t, flags, side; } Kind; static Kind kinds_[64]; static int nkinds, side_; /* those of an effect, to see that a body takes each of them */
-static int which(int f) { if (f & (NOPILE|NOEACH)) f |= NOGROW|NOSTACK; return f & (NOLIST|NOSLOTS|NOGROW|NOSTACK); }
-static int kind(int flags) { int t = var_f(flags); if (nkinds == 64) err("more than 64 kinds of container in one effect"); kinds_[nkinds++] = (Kind){ t, which(flags), side_ }; return t; }
+/* What a container may be, as an error or --show names it: list-or-slots. 0 when w names none.
+   NOTE: Each container that a word takes is of a kind that its caller picks, a T_RIGID with a sym below 0. One in what it gives, or in what a body of its takes or
+   gives, is of the kind that the body makes it: [int container ([int container] [int])] [int] (apply) is true. Alternative: a name for a kind, so that an effect
+   can say that two are of one. Only a word like eq needs it, and such a word says which kind it takes, or goes without an effect. */
+typedef struct { int t, flags, side; } Kind; static Kind kinds_[64]; static int nkinds, side_, in_body, any_kind; /* those of an effect, to see that a body takes each of them */
+static int kind(int flags) { int t = var_f(flags); if (rigid_ && !side_ && !in_body && !any_kind) { ty[t].k = T_RIGID; ty[t].sym = -t; } if (nkinds == 64) err("more than 64 kinds of container in one effect"); kinds_[nkinds++] = (Kind){ t, which(flags), side_ }; return t; }
 static int kinds(const char *w) { static const char *k[] = { "list", "pile", "stack", "slots" }; int is[4] = {0}, n = 0; if (!strcmp(w, "container")) return kind(0);
     for (;; w += 4) { int i = 0; while (i < 4 && strncmp(w, k[i], strlen(k[i]))) i++; if (i == 4) return 0; is[i] = 1; n++; w += strlen(k[i]); if (!*w) break; if (strncmp(w, "-or-", 4)) return 0; }
     return n < 2 ? 0 : kind((is[0] ? 0 : NOLIST) | (is[3] ? 0 : NOSLOTS) | (is[1] || is[2] ? (is[1] ? 0 : NOGROW) | (is[2] ? 0 : NOSTACK) : NOPILE)); }
@@ -379,7 +383,7 @@ static int tparse(Nodes *l, int *i) { /* one type: an atom, then list, pile or e
     if (n->k == N_SYM || num) t = named(n->sym, num, 0);
     /* a body. What lies below what it takes is what the word was found to keep there */
     else if (n->k == N_BODY && n->x.n == 2 && n->x.v[0].k == N_LIST && n->x.v[1].k == N_LIST) { if (!claiming) err("a word that calls itself can't take or give a body, and neither can a type"); int rest = var(), s[2]; if (!rigid_) ty[rest].lvl = GEN;
-        for (int k = 0; k < 2; k++) { s[k] = rest; for (int j = 0; j < n->x.v[k].x.n; ) { int e = tparse(&n->x.v[k].x, &j); s[k] = mk(S_EXT, s[k], e); } } t = mk(T_FN, s[0], s[1]); }
+        in_body++; for (int k = 0; k < 2; k++) { s[k] = rest; for (int j = 0; j < n->x.v[k].x.n; ) { int e = tparse(&n->x.v[k].x, &j); s[k] = mk(S_EXT, s[k], e); } } in_body--; t = mk(T_FN, s[0], s[1]); }
     else if (n->k == N_REC) { t = mk(T_REC, trow(&n->x), 0); rec = 1; }
     else if (n->k == N_WORD) { const char *w = syms[n->sym]; t = !strcmp(w, "int") ? tint : !strcmp(w, "bool") ? tbool : !strcmp(w, "float") ? tflt : !strcmp(w, "sym") ? tsym : !strcmp(w, "byte") ? tbyte : !strcmp(w, "str") ? tstr() : !strcmp(w, "socket") ? tsock : !strcmp(w, "listener") ? tlisten : tnamed(n->sym); if (t < 0) err("'%s' is not a type", w); }
     else err("a type is int, float, number, byte, bool, sym, str, 'a, {'name type}, or one of these with list, pile, stack, 4 slots, ref or either after it, or ([takes] [gives]), a body");
@@ -490,7 +494,7 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
             nshown = 0; viol = NULL; if (!unify(cur, c)) { const char *v = viol; err("%s: a turn starts with %s but ends with %s%s%s", w, str_of(c), str_of(cur), v ? ".\n   " : "", v ? v : ""); }
             first -= twice && !k; later -= twice && k; }
         r->nres = count(c) - low; if (!each) r->t = cur; if (low > l0) low = l0; dead = d0; cur = find(after); r->s1 = cur; break; }
-    /* NOTE: fail takes any value, so (fail) else stops on a 'no and shows its reason. Alternative: a word of its own for that, as must was. It costs a name, and hides the reason that a program could have answered. */
+    /* NOTE: fail takes any value, so (fail) else stops on a 'no and shows its reason. Alternative: a word of its own for that. It costs a name, and hides the reason that a program could have answered. */
     case P_FAIL: { int a = pop(w), text = 1; only(a, NOPILE|NOFN, w); if (elab) { Ty x = ty[find(a)]; text = x.k == T_SEQ && ty[find(x.b)].k == ID_DONE && ty[find(x.a)].k == T_BYTE; } if (!text) { push(tstr()); r = emit(IR_READ, s0); r->i = P_SHOW; r->a = lane(); r->t = a; s0 = cur; } r = emit(IR_FAIL, s0); r->i = !text; cur = var(); dead = 1; break; }
     case P_PILE: case P_STACK: { int id = mk(ID_PILE, ++serial, 0); ty[id].sym = p == P_STACK ? STACK : 0; if (elab) { int l = lane(); ty[id].b = l; used |= (U)1 << l; } push(seq(var_f(NOPILE|NOFN), id)); r = emit(IR_PILE, s0); r->a = ty[id].b; r->b = id; break; }
     case P_BUILD: { int f = pop(w), q = pop(w); if (ty[find(q)].k == T_VAR) err("build needs its starting value right before it, as in: pile (...) build"); push(q); r = emit(IR_BUILD, s0); r->a = cur; r->nres = run(f, &r->x, w); r->b = cur;
@@ -543,8 +547,8 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
    NOTE: A claim is checked and changes nothing else: only a word that calls itself gets a frame. Alternative: a frame for each effect. A word could then take no body, and make no pile. */
 static int claim(Node *n, int f, Bind *env, int who_) { Node q = *n; q.x = n->y.v[0].x; q.y = n->y.v[1].x; q.sym = who_; claiming = 1; char w[160] = "this body"; if (who_) snprintf(w, 160, "'%s", syms[who_]);
     for (int rigid = 1; ; rigid = 0) { tenv = env; lvl++; int g = inst(f), t = tsig(&q, rigid); if (!rigid) t = inst(t); viol = NULL; int side = 0; for (int k = 0; k < 2; k++) if (!side && !unify(k ? ty[g].b : ty[g].a, k ? ty[t].b : ty[t].a)) side = k + 1; lvl--;
-        int less = 0; for (int i = 0; rigid && !side && i < nkinds; i++) { Ty x = ty[find(kinds_[i].t)]; if (x.k != T_VAR || which(x.flags) != kinds_[i].flags) { less = 1; side = kinds_[i].side + 1; viol = NULL; } }
-        if (side) { const char *v = viol, *what = side == 1 ? "takes" : "gives"; nshown = 0; t = tsig(&q, 1); if (!less) g = inst(f); if (side == 2 && !less) unify(ty[g].a, ty[t].a); hide_rest = 1; const char *says_ = str_of(side == 1 ? ty[t].a : ty[t].b); hide_rest = 1; const char *is = str_of(side == 1 ? ty[g].a : ty[g].b); hide_rest = 0; err("%s says that it %s %s, but it %s %s%s%s", w, what, says_, what, is, v ? ".\n   " : "", v ? v : ""); }
+        int less = 0; for (int i = 0; rigid && !side && i < nkinds; i++) { Ty x = ty[find(kinds_[i].t)]; if ((x.k != T_VAR && x.k != T_RIGID) || which(x.flags) != kinds_[i].flags) { less = 1; side = kinds_[i].side + 1; viol = NULL; } }
+        if (side) { const char *v = viol, *what = side == 1 ? "takes" : "gives"; nshown = 0; if (!less) { g = inst(f); if (side == 1 && !v) { any_kind = 1; t = tsig(&q, 1); any_kind = 0; if (!unify(ty[g].a, ty[t].a)) g = inst(f); } } t = tsig(&q, 1); if (side == 2 && !less) unify(ty[g].a, ty[t].a); hide_rest = 1; const char *says_ = str_of(side == 1 ? ty[t].a : ty[t].b); hide_rest = 1; const char *is = str_of(side == 1 ? ty[g].a : ty[g].b); hide_rest = 0; err("%s says that it %s %s, but it %s %s%s%s", w, what, says_, what, is, v ? ".\n   " : "", v ? v : ""); }
         if (!rigid) { claiming = 0; gen(g); return g; } } }
 static int walked; /* words, in this pass */
 /* The name that a word takes from the stack. NOTE: It must be known before the program runs, since a record's type holds its names.
@@ -691,7 +695,7 @@ static int keeps(IRs *in, IRs *l) { for (int i = 0; i < l->n; i++) { IR *r = l->
 static U touched(IRs *l);
 /* The stacks a body can give back when it ends. */
 static U spare(IRs *x, IRs *y) { return keeps(x, x) || keeps(y, y) ? 0 : touched(x) | touched(y); }
-/* Whether code always ends in fail: what it made then needs no release, as in the message of a must */
+/* Whether code always ends in fail: what it made then needs no release, as in the reason of a stop */
 static int stops(IRs *l) { for (int i = 0; i < l->n; i++) { IR *r = l->v[i]; if (r->k == IR_FAIL || ((r->k == IR_SCOPE || r->k == IR_DIP || r->k == IR_BUILD) && stops(&r->x))) return 1; } return 0; }
 /* The stacks a run of code leaves more on, as a mask. A build raises its own piles' stacks when it ends. */
 static U touched(IRs *l) { U m = 0; if (stops(l)) return 0; for (int i = 0; i < l->n; i++) { IR *r = l->v[i]; switch (r->k) {
@@ -1470,17 +1474,16 @@ static const char *PRELUDE =
     /* a list or slots, which are values: count and peek leave what they look at, and so take a pile and a stack too */
     "(count swap drop) =len  (peek swap drop) =get  ((push) each) =append  (=b =a pile (a append b append) build) =cat\n"
     "(#ok) =ok  (#no) =no  ({} no) =none  (=f {'ok (f apply) 'no (no)} case) =then  (=f {'ok () 'no (f apply)} case) =else\n"
-    /* print is show say, so it stops as must does when stdout is closed */
-    /* must-got has an effect, so that its text is compiled once and not at each must */
-    "'must-got [str] [] effect (=got \"must: expected 'ok, got \" got cat fail) =must-got  (0 add show) =int-str  (1.0 mul show) =float-str  ((#no show must-got \"\" fail) else) =must\n"
-    "(\"/dev/stdout\" swap write must drop) =out  (\"\\n\" cat out) =say  (show say) =print\n"
+    /* print is show say, so it stops when stdout is closed */
+    "(0 add show) =int-str  (1.0 mul show) =float-str\n"
+    "(\"/dev/stdout\" swap write (fail) else drop) =out  (\"\\n\" cat out) =say  (show say) =print\n"
     "(() (\"assertion failed: expected true, got false\" fail) if) =assert\n"
     /* ['a 'a]: what a program got, and what it should be */
     "(=want =got got want eq () (\"expect: \" {'expected want 'got got} show cat fail) if) =expect\n"
     "(=f =xs pile (xs (f apply push) each) build) =map  (=f =xs pile (xs (=x x f apply (x push) when) each) build) =filter\n"
     /* ('i let 'x let ...) each-at: each element, and its place above it. xs (f) i edit-at: the element there, as edit for a field */
-    "(=f =xs 0 xs (swap =i i f apply i inc) each drop) =each-at  (=i =f i peek must f apply i put must drop) =edit-at  (=xs pile (xs append) build) =list  (0 swap (add) each) =sum\n"
-    "(=xs xs len =n pile (n (=i xs n i sub dec get must push) for) build) =reverse\n"
+    "(=f =xs 0 xs (swap =i i f apply i inc) each drop) =each-at  (=i =f i peek (fail) else f apply i put (fail) else drop) =edit-at  (=xs pile (xs append) build) =list  (0 swap (add) each) =sum\n"
+    "(=xs xs len =n pile (n (=i xs n i sub dec get (fail) else push) for) build) =reverse\n"
     "(=b =a pile (a (dup b lt) (=i i push i inc) while drop) build) =range\n"
     /* at most n elements, as many as there are */
     "(=n =xs xs 0 n xs len min slice) =take  (=n =xs xs len =size xs n size min size slice) =skip\n"
@@ -1498,14 +1501,14 @@ static const char *PRELUDE =
        1, 2, 4 ... elements. The right one goes first only when it must, so equal elements keep their order. */
     "(=before =xs xs len =n pile (xs append xs append 0 1 (dup n lt) (=w =from n from sub =to\n"
     "  0 (dup n lt) (=lo lo w add n min =mid mid w add n min =hi lo mid lo (dup hi lt) (=k =j =i\n"
-    "    {(i mid ge) (false) (j hi ge) (true) (from i add peek must =a from j add peek must =b b a before apply not)} if =left\n"
-    "    from left (i) (j) if add peek must =v v to k add put must drop left (i inc j) (i j inc) if k inc) while drop drop drop hi) while drop\n"
+    "    {(i mid ge) (false) (j hi ge) (true) (from i add peek (fail) else =a from j add peek (fail) else =b b a before apply not)} if =left\n"
+    "    from left (i) (j) if add peek (fail) else =v v to k add put (fail) else drop left (i inc j) (i j inc) if k inc) while drop drop drop hi) while drop\n"
     "  to w 2 mul) while drop swap) build =both =from both from dup n add slice) =sort\n"
-    "(count (drop pop must drop) for) =empty\n"
+    "(count (drop pop (fail) else drop) for) =empty\n"
     /* the elements from one place to another of a pile or a stack that goes on changing: a new list */
-    "(=b =a pile (a (dup b lt) (=i swap i peek must =x swap x push i inc) while drop) build) =copy-out\n"
+    "(=b =a pile (a (dup b lt) (=i swap i peek (fail) else =x swap x push i inc) while drop) build) =copy-out\n"
     /* each element of a pile, a stack or slots, changed in place */
-    "(=f count (=i i peek must f apply i put must drop) for) =update\n"
+    "(=f count (=i i peek (fail) else f apply i put (fail) else drop) for) =update\n"
     /* splitmix64 (Steele, Lea & Flood 2014): a seed and n give the next seed and a number from 0 to n - 1. Not for secrets.
        NOTE: The seed is a value of the program. Alternative: a primitive that hides it. A run could then not be repeated. */
     "(=n n 1 lt (\"random: expected at least 1, got \" n int-str cat fail) when -7046029254386353131 add dup dup 30 shr 17179869183 band bxor -4658895280553007687 mul dup 27 shr 137438953471 band bxor\n"
