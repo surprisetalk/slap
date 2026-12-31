@@ -24,17 +24,19 @@
 -- [str str] [int]: where the second text first starts in the first, or the first one's length
 ('mark let len swap mark find {'ok (nip) 'no (drop)} case) 'find-or-end let
 
+-- [str] [{'ok header list 'no str}]: the lines of a head after its first
+'headers-of [str] [{'ok header list 'no str} either] effect
+('head let pile (0 head CRLF find-or-end 2 plus (dup head len nip lt) ('from let 'bad let head from drop-n CRLF find-or-end 'size let head from drop-n size take-n 'line let
+   size 0 eq (bad) (line ":" find {'no (drop 1) 'ok ('colon let {'key line colon take-n 'value line colon inc drop-n trim} push bad)} case) if from size plus 2 plus) while drop swap) build 'headers let
+ 1 eq ("header line has no colon" 'no tag) (headers 'ok tag) if) 'headers-of let
 'parse-http [str] [{'ok response 'no str} either] effect
 ('raw let raw "\r\n\r\n" find {'no (drop "no header/body separator" 'no tag) 'ok ('cut let
  raw cut take-n 'head let head CRLF find-or-end 'first-end let
  -- the status is 3 digits after the first space, with a space or the line's end behind them
  head first-end take-n 'first let first " " find {'ok (inc first swap drop-n) 'no (drop "")} case 'rest let
  rest 3 take-n len nip 3 eq rest 3 drop-n 'more let more "" eq more " " starts-with bor band (rest 3 take-n digits) (-1) if 'status let
- pile (0 first-end 2 plus (dup head len nip lt) ('from let 'bad let head from drop-n CRLF find-or-end 'size let head from drop-n size take-n 'line let
-   size 0 eq (bad) (line ":" find {'no (drop 1) 'ok ('colon let {'key line colon take-n 'value line colon inc drop-n trim} push bad)} case) if from size plus 2 plus) while drop swap) build 'headers let 'bad let
  {(status 0 lt) ("status line has no 3-digit code" 'no tag)
-  (bad 1 eq) ("header line has no colon" 'no tag)
-  ({'status status 'headers headers 'body raw cut 4 plus drop-n} 'ok tag)} if)} case) 'parse-http let
+  (head headers-of ('headers let {'status status 'headers headers 'body raw cut 4 plus drop-n} 'ok tag) then)} if)} case) 'parse-http let
 
 -- [header list str] [str list]: the values of a header, by its name in lower case
 ('name let 'all let pile (all ('h let h 'key at lower name eq (h 'value at push) () if) each) build) 'values-of let
@@ -109,3 +111,41 @@
       to host port redirect {'no ('no tag) 'ok ('place let place 'host at place 'port at place 'path at hops inc follow)} case) if)} case) if)} case) 'follow let
 (0 follow) 'https-fetch let
 (443 swap https-fetch) 'https-get let
+
+-- ===== serving =====
+-- [str str] []: a line of the log, which starts with the program's name
+('text let 'name let "/dev/stderr" name ": " cat text cat "\n" cat write must drop) 'log-line let
+('c let c 65 ge c 90 le band c 97 ge c 122 le band bor c 48 ge c 57 le band bor) 'letter-or-digit? let
+('c let {(c 57 le) (c 48 sub) (c 90 le) (c 55 sub) (c 87 sub)} if) 'hex-value let
+('c let c 48 ge c 57 le band c 65 ge c 70 le band bor c 97 ge c 102 le band bor) 'hex? let
+-- [str] [str]: percent-decoding. A malformed '%' stays as it is, so a bad escape can't join two parts of a path
+('s let pile (0 (dup s len nip lt) ('i let s i http-byte 'c let
+   c 37 eq i 2 plus s len nip lt band (s i inc http-byte hex? s i 2 plus http-byte hex? band) (0) if
+     (s i inc http-byte hex-value 16 mul s i 2 plus http-byte hex-value plus itob push i 3 plus) (c itob push i inc) if) while drop) build) 'url-decode let
+-- [str] [str]: a text inside HTML, or inside a quoted attribute
+('s let pile (s ('b let b btoi 'c let {(c 38 eq) ("&amp;" (push) each) (c 60 eq) ("&lt;" (push) each) (c 62 eq) ("&gt;" (push) each) (c 34 eq) ("&quot;" (push) each) (b push)} if) each) build) 'escape let
+-- [socket str int (str -- bool)] [socket str]: up to a whole request, as the body judges it, a hang-up, so many bytes, or 30 s. The last
+-- read may take 30 s more
+('whole? let 'most let 'name let millis 'start let pile ((swap 4096 tcp-recv {'ok () 'no ('why let name "recv failed: " why cat log-line "")} case 'got let swap got (push) each
+   {(got len nip 0 eq) (0) (len most ge) (0) (view whole? apply) (0) (millis start sub 30000 lt) (1) (name "recv failed: no whole request within 30 s" log-line 0)} if) () while) build) 'recv-until let
+-- [str] [{'ok {'method str 'path str} 'no str}]: a request's first line, without the query
+'parse-request [str] [{'ok {'method str 'path str} 'no str} either] effect
+('text let text CRLF find {'no (drop "bad request: no request line" 'no tag) 'ok ('end let
+ text end take-n " " split 'parts let parts len nip 2 lt ("bad request: malformed request line" 'no tag) (
+ {'method parts 0 nth 'path parts 1 nth "?" split 0 nth} 'ok tag) if)} case) 'parse-request let
+-- 'headers holds whole lines, all but Content-Length and Connection
+'reply [{'code int 'headers str 'body str}] type
+[{'code 200 'text "OK"} {'code 303 'text "See Other"} {'code 400 'text "Bad Request"} {'code 403 'text "Forbidden"} {'code 404 'text "Not Found"}
+ {'code 405 'text "Method Not Allowed"} {'code 413 'text "Content Too Large"} {'code 500 'text "Internal Server Error"}] list 'STATUSES let
+-- [socket str reply bool] [socket]: HEAD names the length that the body would have had, so only the body itself is left out
+'respond [socket str reply int] [socket] effect
+('bare let 'r let 'name let
+ "HTTP/1.0 " r 'code at int-str cat " " cat STATUSES ('code at r 'code at eq) filter 0 nth 'text at cat CRLF cat r 'headers at cat
+ "Content-Length: " cat r 'body at len nip int-str cat "\r\nConnection: close\r\n\r\n" cat
+ -- the body goes on its own: a copy of a large file behind its header would not fit
+ tcp-send {'ok (drop bare ({} ok) (r 'body at tcp-send) if) 'no ('no tag)} case {'ok (drop) 'no ('why let name "send failed: " why cat log-line)} case) 'respond let
+-- [listener str (socket --)] [listener]: hands each client to the body. A failure to accept is a fault of the host, such as no free file
+-- descriptor. On Linux it repeats without end, so 100 in a row stop the server
+('serve let 'name let 0 (1) ('fails let tcp-accept {
+  'ok (serve apply 0)
+  'no ('why let fails 99 ge (name ": accept failed 100 times in a row; the last: " cat why cat fail) (name "accept failed: " why cat log-line) if fails inc)} case) while drop) 'accept-loop let

@@ -1305,6 +1305,8 @@ static const char *PRELUDE =
     "('what let 'in let what len nip 'n let in len nip n sub 'last let\n"
     " 0 (dup last le (dup in swap dup n plus slice what neq) (0) if) (inc) while dup last gt (drop none) (ok) if) 'find let\n"
     "(find {'ok (drop 1) 'no (drop 0)} case) 'has let\n"
+    /* [str str] [bool]: whether a read, a write or an ls failed, for this reason, because the path names no file */
+    "('path let 'why let 0 [\"No such file or directory\" \"Not a directory\" \"File name too long\"] ('part let why path \": \" cat part cat eq bor) each) 'is-missing let\n"
     /* the parts between the places where the second list lies in the first: n + 1 parts for n places */
     "('sep let 'xs let sep len nip 0 eq (\"split: expected a separator of at least 1 element, got none\" fail) () if\n"
     " pile (0 1 (dup) (drop 'from let xs from drop-n 'rest let rest sep find {'ok ('n let rest n take-n push from n plus sep len nip plus 1) 'no (drop rest push 0 0)} case) while drop drop) build) 'split let\n"

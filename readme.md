@@ -1061,6 +1061,10 @@ A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a con
 - `recv-request` starts no new read once a client has had 30 s. The last read may take 30 s more, so a slow client holds the server for a minute at most. The old server waited as long as a byte came now and then.
 - A reply's header and body go out in two sends. One text of both would copy the file, and a large file and its copy do not fit on one stack.
 - `read` gives `'no` for a file of more than 256 MiB, with "File too large", so the server answers 500 and goes on.
+- `http.slap` also holds what its two servers share: `recv-until`, `parse-request`, `respond`, `accept-loop`, `url-decode` and `escape`. `accept-loop` and `recv-until` take a body, so each server has its own client and its own rule for a whole request.
+- `why path is-missing`, a word of the prelude, tells a path that names no file from one that can't be read.
+
+`prototype/wiki.slap` ports the wiki: `cat prototype/http.slap prototype/wiki.slap | prototype/pile 8080 examples/wiki-pages`. It passes the same checks, `tests/run_wiki.py`. `request-in` reads the bytes so far as `'ok`, `'no` or `'part`, so one word says whether to read on, to answer or to refuse. The old one asked three words, and each looked for the headers again. A header line without a colon now gets a 400.
 
 `prototype/flac.slap` ports the FLAC decoder. With `flac-run.slap` after it, `prototype/pile song.flac` writes the audio to stdout, the same bytes as before, and with no file it tests itself. What it shows about the design:
 
@@ -1158,6 +1162,5 @@ A connected socket times out: `tcp-recv` after 30 s with no data (`SO_RCVTIMEO`,
 ## TODO
 
 - TODO: You run every program of this repo on `prototype/pile.c`, and `slap.c` is gone.
-  1. Port the rest of `examples/lib`, then the other examples, each with its tests.
-  2. Bring over the shell, `--check`, `--profile` and the wasm build. For wasm, `event` returns from the interpreter loop and the next frame goes on from there.
-  3. Point `tests/run_uxn_refs.py` at the port, move `tests/errors.slap` and `tests/expect.slap`, and the audio app's real-time run in `push()` of `tests/suite.py`. Then delete `slap.c` and rename `prototype/pile.c`.
+  1. Bring over the shell, `--check`, `--profile` and the wasm build. For wasm, `event` returns from the interpreter loop and the next frame goes on from there.
+  2. Point `tests/run_uxn_refs.py` at the port, move `tests/errors.slap` and `tests/expect.slap`, and the audio app's real-time run in `push()` of `tests/suite.py`. Then delete `slap.c` and rename `prototype/pile.c`.

@@ -8,7 +8,10 @@ sys.path.insert(0, os.path.dirname(__file__))
 import harness
 
 LIBS = ["examples/lib/strings.slap", "examples/lib/parse.slap"]
-WIKI = "examples/wiki.slap"
+WIKI, TESTED = "examples/wiki.slap", ""
+# run_wiki.py BINARY SOURCE... tests the port of the prototype
+if len(sys.argv) > 1:
+    harness.BIN, LIBS, WIKI, TESTED = sys.argv[1], sys.argv[2:-1], sys.argv[-1], f" on {sys.argv[-1]}"
 
 
 def fetch(url, data=None, timeout=5):
@@ -216,7 +219,7 @@ def main():
         finally:
             harness.kill(proc)
 
-    print(f"wiki: {count[0]} checks passed")
+    print(f"wiki: {count[0]} checks passed{TESTED}")
 
 
 if __name__ == "__main__":

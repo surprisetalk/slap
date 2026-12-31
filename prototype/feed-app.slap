@@ -27,11 +27,11 @@ args 0 nth 'STATE let
 -- the file is written now too, so a path that can't be written stops the app before the fetch
 "feed" STATE READ ids-out save-state
 pile (0 args len nip dec 2 div range ('i let args i 2 mul inc nth 'host let args i 2 mul 2 plus nth 'path let host path cat 'url let
- host path https-get {'ok () 'no ('why let "feed: " url cat ": " cat why cat fail)} case 'reply let
- reply 'status at 200 neq ("feed: " url cat ": status " cat reply 'status at int-str cat fail) () if
+ host path https-get {'ok () 'no ('why let "feed: " url cat ": " cat why cat fail)} case 'page let
+ page 'status at 200 neq ("feed: " url cat ": status " cat page 'status at int-str cat fail) () if
  -- a body that nothing vouched for counts only when it parses, since one that was cut lost its last end tag
- reply 'body at rss-parse {'ok () 'no ('why let "feed: " url cat ": " cat
-  reply 'whole at 0 eq ("the reply may be cut (no close_notify, no Content-Length), and it does not parse: ") ("") if cat why cat fail)} case 'found let
+ page 'body at rss-parse {'ok () 'no ('why let "feed: " url cat ": " cat
+  page 'whole at 0 eq ("the reply may be cut (no close_notify, no Content-Length), and it does not parse: ") ("") if cat why cat fail)} case 'found let
  found found 'title at plain url entries (push) each) each) build 'ITEMS let
 ITEMS len nip 'COUNT let
 
