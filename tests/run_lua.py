@@ -13,8 +13,8 @@ USAGE = "usage: cat examples/lib/strings.slap"
 # run_lua.py BINARY SOURCE... tests the port of the prototype
 if len(sys.argv) > 1:
     harness.BIN, SOURCES, TESTED = sys.argv[1], sys.argv[2:], f" on {sys.argv[-1]}"
-    USAGE = "usage: prototype/pile prog.lua"
-# The SDL shell is a program of ./slap-sdl only. The port has no window.
+    USAGE = "lua: usage: prog.lua|cart.p8"
+# The SDL shell is a program of ./slap-sdl only. prototype/test.py runs the port's.
 SDL = not TESTED and os.path.exists("./slap-sdl")
 check, count = harness.make_check("lua")
 tmp = tempfile.mkdtemp(prefix="slap-lua-")

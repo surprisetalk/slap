@@ -230,11 +230,13 @@ static int same_pile(int a, int b) { a = list_id(find(a)); b = list_id(find(b));
     if (unify(a, b)) return 1;
     if (k == T_VAR) return a + b - p == done ? no("a finished list never changes, so a ref into it only loads. This ref is stored through, or an effect says that it points into a pile that is still open") : 0;
     return no(ty[a].k == T_RIGID || ty[b].k == T_RIGID ? "this word doesn't take the pile that the ref points into, so where it points isn't known here" : "these refs point into two different piles"); }
+static int lacks(int s) { static char w[300]; if (!viol) { snprintf(w, sizeof w, "only one of them has '%.200s", syms[s]); viol = w; } return 0; }
 static int unify(int a, int b) { step();
     a = list_id(find(a)); b = list_id(find(b)); if (a == b) return 1; Ty x = ty[a], y = ty[b];
     if (x.k == T_VAR && (y.k != T_VAR || a > b)) return bindv(a, b); if (y.k == T_VAR) return bindv(b, a);
     if (x.k == R_EXT && (y.k == R_EXT || y.k == R_NIL)) { int tail = a; while (ty[tail].k == R_EXT) tail = find(ty[tail].b);
-        int e = rowtake(b, x.sym, tail); if (e < 0) return 0; return (unify(x.a, ty[e].a) || in_field(x.sym, x.a, ty[e].a)) && unify(x.b, ty[e].b); }
+        int e = rowtake(b, x.sym, tail); if (e < 0) return lacks(x.sym); return (unify(x.a, ty[e].a) || in_field(x.sym, x.a, ty[e].a)) && unify(x.b, ty[e].b); }
+    if (x.k == R_NIL && y.k == R_EXT) return lacks(y.sym);
     if (x.k != y.k) { if (x.k >= ID_DONE && y.k >= ID_DONE) viol = (x.k == ID_DONE && y.k == ID_FIX) || (x.k == ID_FIX && y.k == ID_DONE) ? "slots are not a list. list makes one of them: [1 2] list" : x.k == ID_DONE || y.k == ID_DONE ? "one is still open and the other is a finished list" : x.k == ID_FIX || y.k == ID_FIX ? "slots lie inside the value; a pile and a stack do not" : "a body must hand back the same pile it was given"; return 0; }
     switch (x.k) { case T_SEQ: return unify(x.b, y.b) && unify(x.a, y.a);
     case S_EXT: case R_EXT: return unify(x.b, y.b) && unify(x.a, y.a);
@@ -246,7 +248,7 @@ static int unify(int a, int b) { step();
 /* Settles which containers stand for each other in a and b, before the refs into them are compared. */
 static void tie(int a, int b) { step(); a = find(a); b = find(b); if (a == b) return; Ty x = ty[a], y = ty[b]; if (x.k != y.k || own(a) || own(b)) return; if (x.k == T_SEQ) unify(x.b, y.b); else if (x.k == S_EXT) { tie(x.a, y.a); tie(x.b, y.b); }
     else if (x.k == T_REC || x.k == T_TAG) for (int i = find(x.a); ty[i].k == R_EXT; i = find(ty[i].b)) for (int j = find(y.a); ty[j].k == R_EXT; j = find(ty[j].b)) if (ty[i].sym == ty[j].sym) tie(ty[i].a, ty[j].a); }
-static void want(int got, int need, const char *who) { viol = NULL; nshown = 0; if (!unify(got, need)) { const char *v = viol; err("%s: expected %s, got %s%s%s", who, str_of(need), str_of(got), v ? ".\n   " : "", v ? v : ""); } }
+static void want(int got, int need, const char *who) { viol = NULL; nshown = 0; if (!unify(got, need)) { const char *v = viol, *n = str_of(need), *g = str_of(got); if (v && strlen(n) + strlen(g) > 800) err("%s: the two types are not the same: %s", who, v); err("%s: expected %s, got %s%s%s", who, n, g, v ? ".\n   " : "", v ? v : ""); } }
 static void only(int t, int f, const char *who) { viol = NULL; if (!restrict_(t, f)) err("%s: got %s, but %s.", who, str_of(t), viol); }
 
 /* Gives a, a type of the second pass, all that the first pass learned about the same name in b. */

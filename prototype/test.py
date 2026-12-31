@@ -453,6 +453,7 @@ GENERIC="""('cap let {'cap cap 'xs pile} 'array tag) 'array let
 C=[ # (program, text the refusal must hold)
 ("[1 2] 5 nth print", "there is no element 5 in a list of 2"), ("[1 2] list -1 nth print", "there is no element -1"),
 ('"abc" "" split print', "split: expected a separator of at least 1 element"),
+("{'x 1 'y 2} (inc) 'z edit print","{'x int 'y int}.\n   only one of them has 'z"),("{'x 1 'y 2} ({'z 3} swap drop) 'x edit 'x at 'y at print","only one of them has 'y"),("{ " + " ".join(f"'{c}{d} {{'left 1 'right 2.5}}" for c in "abcdefgh" for d in range(5)) + " } () 'loop edit","edit: the two types are not the same: only one of them has 'loop\n"),
 ("pile 'p let","one owner"),("pile dup","one owner"),("pile drop","one owner"),("pile 1 push","still open"),
 ("pile (drop pile) build","still open"),("(pile) 'mk let mk (1 push) build print",None),
 ("pile (pile (1 push swap) build drop) build","in the place of one it was given"),("pile (pile (2 push) build swap 1 push) build print print",None),
@@ -680,9 +681,10 @@ def refusal(c):
     ok = r.returncode == 0 and not r.stderr if c[1] is None else r.returncode == 1 and c[1] in e and "runtime error" not in e and "a bug" not in e
     return None if ok else f"{c[0]}\n  wanted {c[1]!r}, got {e[:400]}"
 DOC = '{"a":[1,2.5,-3e2,{"b":"x\\n\\u20ac\\ud83d\\ude00"}],"c":null,"d":[]}'
+LUA_RUN = open(HERE + "/lua.slap").read() + open(HERE + "/lua-run.slap").read()
 def lua(c):
     path, args, want, code, b = c
-    r = subprocess.run([b, path, *args], stdin=open(HERE + "/lua.slap"), capture_output=True, timeout=60)
+    r = subprocess.run([b, path, *args], input=LUA_RUN.encode(), capture_output=True, timeout=60)
     out = r.stdout if code == 0 else r.stderr
     if r.returncode != code or (out != want if code == 0 else want not in out): return f"lua {os.path.basename(path)}: wanted {want[-300:]!r}, got exit {r.returncode} {out[-300:]!r} {r.stderr[-300:]!r}"
 # run_lua.py tests the port on the plain build. The ASan build runs its Lua files as one and its pico8 cases as one, since most of a run goes to checking lua.slap, and each cart
@@ -699,22 +701,20 @@ def lua_cases():
     return cases + [(write(name, text), [], want.encode(), code, BINS[0]) for name, text, want, code in LUA]
 # no window sets 'buttons yet, so this holds button 0 from the start: btnp is true at the first frame, then after half a second 7.5 times a second
 def held(_):
-    src = open(HERE + "/lua.slap").read()
-    if src.count("'buttons 0 ") != 1: return "lua.slap: expected one 'buttons 0 in the machine's first record"
+    if LUA_RUN.count("'buttons 0 ") != 1: return "lua.slap: expected one 'buttons 0 in the machine's first record"
     for update, want in (("_update60", "1\n31\n39\n47\n"), ("_update", "1\n16\n20\n24\n")):
         with open(f"{TMP}/{update}.p8", "w") as f: f.write(f"pico-8 cartridge\n__lua__\nn = 0\nfunction {update}() n += 1 if btnp(0) and btnp() == 1 and btn(0) and btn() == 1 and not btn(1) then printh(n) end end\n")
-        r = subprocess.run([BINS[0], f"{TMP}/{update}.p8", "47" if update == "_update60" else "24"], input=src.replace("'buttons 0 ", "'buttons 1 "), capture_output=True, text=True, timeout=60)
+        r = subprocess.run([BINS[0], f"{TMP}/{update}.p8", "47" if update == "_update60" else "24"], input=LUA_RUN.replace("'buttons 0 ", "'buttons 1 "), capture_output=True, text=True, timeout=60)
         if r.returncode or not r.stdout.startswith(want + "0" * 128): return f"btnp with {update}: wanted {want!r}, got {r.stdout[:60]!r} {r.stderr[-300:]!r}"
 # each limit of a Lua program, made small: what it makes, and then the steps of one frame, which start again at the next
 def limits(_):
-    src = open(HERE + "/lua.slap").read()
-    if src.count("16000000 'MAX-MADE") != 1 or src.count("20000000 'MAX-STEPS") != 1: return "lua.slap: expected one MAX-MADE and one MAX-STEPS"
+    if LUA_RUN.count("16000000 'MAX-MADE") != 1 or LUA_RUN.count("20000000 'MAX-STEPS") != 1: return "lua.slap: expected one MAX-MADE and one MAX-STEPS"
     for what, code in (("tables", "local a = {}"), ("table slots", "t[i] = i"), ("closures", "local f = function() end"), ("cells", "local a, b = i, i f = function() return a, b end"), ("captured names", "f = function() return u, v, w end"), ("strings", "local s = 'a' .. i")):
         with open(TMP + "/limit.lua", "w") as f: f.write(f"t = {{}}\nlocal u, v, w = 1, 2, 3\nfor i = 1, 2000 do {code} end")
-        r = subprocess.run([BINS[0], TMP + "/limit.lua"], input=src.replace("16000000 'MAX-MADE", "1000 'MAX-MADE"), capture_output=True, text=True, timeout=60)
+        r = subprocess.run([BINS[0], TMP + "/limit.lua"], input=LUA_RUN.replace("16000000 'MAX-MADE", "1000 'MAX-MADE"), capture_output=True, text=True, timeout=60)
         if r.returncode != 1 or f"lua: line 3: more than 1000 {what} made" not in r.stderr: return f"a limit of 1000 {what}: exit {r.returncode} {(r.stdout + r.stderr)[-300:]!r}"
     with open(TMP + "/steps.p8", "w") as f: f.write("pico-8 cartridge\n__lua__\nfunction _draw() for i = 1, 100 do end end")
-    r = subprocess.run([BINS[0], TMP + "/steps.p8", "60"], input=src.replace("20000000 'MAX-STEPS", "1000 'MAX-STEPS"), capture_output=True, text=True, timeout=60)
+    r = subprocess.run([BINS[0], TMP + "/steps.p8", "60"], input=LUA_RUN.replace("20000000 'MAX-STEPS", "1000 'MAX-STEPS"), capture_output=True, text=True, timeout=60)
     if r.returncode or r.stderr: return f"60 frames of under 1000 steps each: exit {r.returncode} {r.stderr[-300:]!r}"
 # what the writers of the libraries refuse: the libraries, a program, and the error
 REFUSED = [
@@ -848,6 +848,8 @@ WINDOWS = [
 ("nodes json cbor xml rss state http ui feed-app", ["feeds.cbor", "a.com", "sample.xml", "b.org", "atom.xml", "c.net", "sample.xml"], [("host path https-get", "{'status 200 'headers [] list 'body path read must 'whole 1} 'ok tag")], 16,
  [(1, "keydown", DOWN), (1, "keydown", 106), (2, "keydown", 13), (3, "resize", 200, 100), (4, "keydown", 106), (4, "keydown", 106), (5, "keydown", UP), (6, "keydown", 27), *[(7, "keydown", 106)] * 9, (8, "keydown", 107), *[(9, "keydown", UP)] * 20, (10, "keydown", 1073741912), (11, "keydown", 107), *[(12, "keydown", 106)] * 40, (13, "resize", 90, 300), (14, "resize", 900, 300), (15, "keydown", 27)], "4514840cb4a41f05"),
 ("nodes json cbor xml rss state http ui feed-app", ["none.cbor", "a.com", "none.xml"], [("host path https-get", "{'status 200 'headers [] list 'body path read must 'whole 1} 'ok tag")], 3, [(1, "keydown", DOWN), (1, "keydown", 13)], "91c576f5f392ab39"),
+("lua lua-sdl", ["keys.p8"], [], 9, [(1, "resize", 300, 200), (1, "keydown", RIGHT), (1, "keydown", 122), (3, "keyup", RIGHT), (3, "keydown", DOWN), (3, "keydown", 97), (4, "resize", 100, 140), (5, "keydown", 120), (6, "keyup", 122), (7, "keydown", LEFT), (7, "keydown", UP)], "d166dc22dcb4e6e8"),
+("lua lua-sdl", ["held.p8"], [], 45, [(2, "keydown", LEFT)], "d00398b85d10d221"),
 ("ui clock-app", [], [], 12, [(2, "keydown", 32), (4, "keydown", 114), (6, "keydown", 65), (8, "resize", 0, 0), (10, "resize", 200, 90)], "6b5b97e6645de7bc"),
 ]
 def window(c):
@@ -974,6 +976,10 @@ def main():
     os.makedirs(TMP + "/dir/a b"); os.symlink(os.path.abspath("fonts"), TMP + "/fonts")
     with open(TMP + "/ok.json", "w") as f: f.write(DOC)
     with open(TMP + "/beep.ch8", "wb") as f: f.write(bytes.fromhex("601ef018a050c01fc10fd015120c"))
+    # 30 frames a second, with a colour for each button and the secret colours, and then 60, where btnp repeats
+    for name, cart in (("keys", "n = 0\nfunction _draw() n += 1 pal(9, 135, 1) pal(3, 129, 1) cls(1) for i = 0, 5 do if btn(i) then rectfill(i * 20, n, i * 20 + 9, 60, 7) end end for i = 0, 15 do pset(i * 8, 127, i) end end"),
+        ("held", "n, h = 0, 0\nfunction _update60() n += 1 if btnp(0) then h += 1 printh(n) end end\nfunction _draw() cls(h * 5) end")):
+        with open(f"{TMP}/{name}.p8", "w") as f: f.write(f"pico-8 cartridge\n__lua__\n{cart}\n")
     with open(TMP + "/none.xml", "w") as f: f.write("<feed><title>None</title></feed>")
     with open(TMP + "/bad.ch8", "wb") as f: f.write(b"\x8a\xb9")
     for name, state in (("kept", {"mid": "gone.mid", "font": "pz.sf2"}), ("feeds", {"read": ["http://example.com/old", "http://example.com/slap/slices"]}), ("audio", {"dir": "songs", "track": "a.flac", "ms": 30}), ("cal", {"events": [day(2026, 10, 24, "Tea"), day(2026, 10, 23, "one"), day(2026, 9, 30, "\u00e9"), day(2025, 10, 23, "old")]}), ("book", books(("x", 1, 2), ("book.txt", 3, 2)))):
@@ -996,11 +1002,11 @@ def main():
     first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 30)
     progs = [("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("nodes json json-run", [], "json-selftest-ok", 0), ("nodes json cbor cbor-run", [], "cbor-selftest-ok", 0), ("nodes xml xml-run", [], "xml-selftest-ok", 0), ("nodes xml rss rss-run", [], "rss-selftest-ok", 0), ("nodes json json-run", [TMP + "/ok.json"], DOC.replace("-3e2", "-300.0").replace("\\u20ac\\ud83d\\ude00", "€😀") + "\n", 0),
         ("flac flac-run", [], "flac-selftest-ok", 0), ("mp3 mp3-run", [], "mp3-selftest-ok", 0), ("wav wav-run", [], "wav-selftest-ok", 0), ("http http-run", [], "http-selftest-ok", 0), ("formats formats-run", [], "formats-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("ui ui-run", [], "ui-selftest-ok", 0), ("ui clock-app. clock-app-run", [], "clock-selftest-ok", 0), ("nodes json cbor state ui cal-app. cal-app-run", ["x"], "cal-selftest-ok", 0), ("nodes json cbor state ui book-app. book-app-run", ["no.cbor", "readme.md"], "book-selftest-ok", 0), ("midi midi-run", [], "midi-selftest-ok", 0), ("nodes json cbor state ui midi midi-app. midi-app-run", [TMP + "/tune.cbor", TMP + "/tune.mid", "tests/audio/pizzicato.sf2"], "midi-app-selftest-ok", 0), ("nodes json cbor state ui wav flac mp3 audio-app. audio-app-run", ["no.cbor", "tests/audio"], "audio-selftest-ok", 0), ("chip8. chip8-run", [], "chip8-selftest-ok", 0), ("chip8", [TMP + "/bad.ch8"], "chip8: unknown opcode 0x8ab9 at address 0x0200", 1), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
-        ("uxn uxn-run", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn uxn-run", [TMP + "/no.rom"], "uxn: cannot read ", 1)]
+        ("uxn uxn-run", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn uxn-run", [TMP + "/no.rom"], "uxn: cannot read ", 1), ("lua lua-sdl", ["tests/tic80/draw.lua"], "lua-sdl: give a .p8 cart and no frame count", 1), ("lua lua-sdl", ["tests/pico8/draw.p8", "2"], "lua-sdl: give a .p8 cart and no frame count", 1)]
     luas = lua_cases()
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         # the slowest cases go first
-        server = ex.map(served, [("run_kv", 2, "kv-server.slap", "kv-server.slap", "kv-client.slap"), ("run_serve", 1, "serve.slap", "http.slap", "serve.slap", "fetch.slap"), ("run_utils", 1, "utils", "strings.slap", "utils"), ("run_lua", 1, "lua.slap", "lua.slap"), ("run_codec", 1, "plasma.slap", "strings.slap", "formats.slap", "banner.slap", "plasma.slap"), ("run_todo", 1, "todo.slap", "strings.slap", "nodes.slap", "json.slap", "todo.slap"), ("run_feed", 1, "feed.slap", "nodes.slap", "xml.slap", "rss.slap", "feed.slap")]); once = ex.map(lambda f: f(0), [closed, options, limits, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(stated, STATES)]
+        server = ex.map(served, [("run_kv", 2, "kv-server.slap", "kv-server.slap", "kv-client.slap"), ("run_serve", 1, "serve.slap", "http.slap", "serve.slap", "fetch.slap"), ("run_utils", 1, "utils", "strings.slap", "utils"), ("run_lua", 1, "lua-run.slap", "lua.slap", "lua-run.slap"), ("run_codec", 1, "plasma.slap", "strings.slap", "formats.slap", "banner.slap", "plasma.slap"), ("run_todo", 1, "todo.slap", "strings.slap", "nodes.slap", "json.slap", "todo.slap"), ("run_feed", 1, "feed.slap", "nodes.slap", "xml.slap", "rss.slap", "feed.slap")]); once = ex.map(lambda f: f(0), [closed, options, limits, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(stated, STATES)]
         bad = [b for m in [server, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):

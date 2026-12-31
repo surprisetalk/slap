@@ -1122,7 +1122,7 @@ A socket is a value with one owner, as a pile is. A name, `dup`, `drop` or a con
 - A new machine is five block copies from a list of zeros, so each test makes one instead of clearing the last.
 - The window's shell holds the machine in its own record, and draws straight from it. The old shell got a copy to draw from, so it handed the changed part of the screen from one body to the other.
 
-`prototype/lua.slap` ports `examples/lua.slap`, with its pico8 and tic80 screens: `prototype/pile prog.lua < prototype/lua.slap` runs a program, and `prototype/pile cart.p8 60 < prototype/lua.slap` runs 60 frames of a cart and prints the screen. It passes the same checks, `tests/run_lua.py`, except those of the SDL window, which it does not have. Its state is one record of piles and stacks, and a Lua table is an index into three of the piles. What it shows about the design:
+`prototype/lua.slap` ports `examples/lua.slap`, with its pico8 and tic80 screens. `cat prototype/lua.slap prototype/lua-run.slap | prototype/pile prog.lua` runs a program, and with `cart.p8 60` it runs 60 frames of a cart and prints the screen. `cat prototype/lua.slap prototype/lua-sdl.slap | /tmp/pile-sdl cart.p8` plays a pico8 cart in a window. It passes the same checks, `tests/run_lua.py`. Its state is one record of piles and stacks, and a Lua table is an index into three of the piles. What it shows about the design:
 
 - Each phase finishes its lists, and every later word reads them by name. Nothing threads the source, the tokens or the code through the stack.
 - A Lua value and an instruction are tagged types, so `case` runs each instruction and the checker sees that a handler fits its operand.

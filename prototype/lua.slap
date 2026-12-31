@@ -1,7 +1,5 @@
 -- lua.slap on the prototype: runs a Lua program in pico8's dialect, a pico8 cart, or a tic80 cart that is Lua
--- text, as examples/lua.slap does.
---   prototype/pile prog.lua < prototype/lua.slap
---   prototype/pile cart.p8 60 < prototype/lua.slap     runs 60 frames, then prints the screen, a hex digit a pixel
+-- text, as examples/lua.slap does. lua-run.slap runs one in the terminal, and lua-sdl.slap a pico8 cart in a window.
 -- Each phase is a build: the source becomes a list of tokens, those become a list of instructions, and
 -- the machine runs them. What a phase finished has a name that any later word can read. The state a phase
 -- is still making is one record of piles and stacks.
@@ -10,7 +8,7 @@
 
 ('n let (len n gt) (pop must drop) while) 'cut let                                        -- [stack int] [stack]
 
-args len nip dup 0 gt swap 3 lt band () ("usage: prototype/pile prog.lua|cart.p8|tic80.lua [frames] < prototype/lua.slap" fail) if
+args len nip dup 0 gt swap 3 lt band () ("lua: usage: prog.lua|cart.p8|tic80.lua [frames]" fail) if
 args 0 nth read {'ok () 'no ('e let "lua: cannot read " e cat fail)} case 'FILE let
 FILE "pico-8 cartridge" starts-with 'IS-CART let
 -- NOTE: A .lua file is a tic80 cart when a line says `-- script: lua`, tic80's own metadata tag. Alternative: a .tic file. It needs a binary chunk reader here and in the dumper, and the cart could not be read as text.
@@ -632,7 +630,7 @@ PROGRAM 'code at ('x let
 -- 'clip holds the pixels from x0 to x1 and from y0 to y1, without the ends. 'tick counts 60ths of a second since the
 -- first frame, and 'dt is a frame's: 1 with _update60, else 2. 'buttons has a bit for each button that is down, and
 -- 'held says for how many frames each has been. Only a window will set 'buttons, so here every button is up.
-'mach [{'strs strs 'vals val stack 'calls {'pc int 'base int 'top int 'up int 'at int 'want int} stack 'globals val pile
+'mach [{'strs strs 'loop val 'vals val stack 'calls {'pc int 'base int 'top int 'up int 'at int 'want int} stack 'globals val pile
         'tabs {'at int 'cap int 'n int 'high int} pile 'ents {'k val 'v val} pile 'idx int pile
         'fns {'at int 'params int 'slots int 'ups int} pile 'ups int pile 'cells val pile
         'pc int 'base int 'top int 'up int 'more int 'steps int 'rng-a int 'rng-b int
@@ -1479,23 +1477,22 @@ SCREEN-PAL 16 plus 'TIC-PAL let
 -- [mach] [mach]: steps until a chunk, or the frame's call, returns
 'run [mach] [mach] effect
 ((drop 0) 'steps edit ('pc of 0 ge) (step) while) 'run let
--- [mach val] [mach]: one frame of a cart, a call of the frame loop's function
-'frame [mach val] [mach] effect
-('loop let IS-TIC (1) ((UPDATE60 get must swap) 'globals edit swap NIL eq (2) (1) if) if 'd let (drop d) 'dt edit (d plus) 'tick edit
+-- [mach] [mach]: one frame of a cart, a call of the function in 'loop
+'frame [mach] [mach] effect
+('loop of 'loop let IS-TIC (1) ((UPDATE60 get must swap) 'globals edit swap NIL eq (2) (1) if) if 'd let (drop d) 'dt edit (d plus) 'tick edit
  'buttons of 'b let (0 (dup 8 lt) ('i let i get must 'h let b i shr 1 band 0 eq (0) (h 1 plus) if i put i 1 plus) while drop) 'held edit
  (len swap) 'vals edit swap 'f let loop vpush 0 f 0 invoke run) 'frame let
 
 PROGRAM 'slots at 'MAIN let
 MAIN 16384 gt ("lua: the main chunk needs more than 16384 local slots" fail) () if
-{'strs strs-new 'vals stack 'calls stack 'globals pile 'tabs pile 'ents pile 'idx pile 'fns pile 'ups pile 'cells pile
- 'pc 0 'base 0 'top MAIN 'up 0 'more 0 'steps 0 'rng-a 0 'rng-b 0
- 'px pile 'mem pile 'clip WHOLE 'color 6 'cam-x 0 'cam-y 0 'cur-x 0 'cur-y 0 'tick 0 'dt 0 'buttons 0 'held [0 0 0 0 0 0 0 0]}
- (((TEXT (push) each) 'text edit (ENDS (push) each) 'ends edit (LEXED 'strs at 'slots at (push) each) 'slots edit) 'strs edit
-  (MAIN (NIL push) repeat) 'vals edit
-  (ENDS len nip (NIL push) repeat PRIM-0 SELF range (dup 'prim tag swap put) each) 'globals edit
-  (SCR-N zeros (push) each) 'px edit (CART 'mem at (push) each 32 zeros (push) each SWEETIE (push) each) 'mem edit new-palettes
-  -- NOTE: The PRNG starts from srand(0), so every run is the same. Alternative: pico8's clock seed. It makes runs differ, and no test can hold them.
-  57005 16 shl 48879 bor seed
-  run (drop LOOP-AT) 'pc edit run (FRAME get must swap) 'globals edit swap 'loop let FRAMES (loop frame) repeat) build 'px at 'SCREEN let
--- With a frame count, the screen goes to stdout, a hex digit a pixel
-FRAMES 0 gt (pile (0 (dup SCR-N lt) ('i let "0123456789abcdef" SCREEN i nth btoi nth push i 1 plus dup SCR-W mod 0 eq (swap 10 itob push swap) () if) while drop) build out) () if
+-- [mach]: the machine once the program's main chunk has run
+({'strs strs-new 'vals stack 'calls stack 'globals pile 'tabs pile 'ents pile 'idx pile 'fns pile 'ups pile 'cells pile
+  'pc 0 'base 0 'top MAIN 'up 0 'more 0 'steps 0 'rng-a 0 'rng-b 0
+  'loop NIL 'px pile 'mem pile 'clip WHOLE 'color 6 'cam-x 0 'cam-y 0 'cur-x 0 'cur-y 0 'tick 0 'dt 0 'buttons 0 'held [0 0 0 0 0 0 0 0]}
+ ((TEXT (push) each) 'text edit (ENDS (push) each) 'ends edit (LEXED 'strs at 'slots at (push) each) 'slots edit) 'strs edit
+ (MAIN (NIL push) repeat) 'vals edit
+ (ENDS len nip (NIL push) repeat PRIM-0 SELF range (dup 'prim tag swap put) each) 'globals edit
+ (SCR-N zeros (push) each) 'px edit (CART 'mem at (push) each 32 zeros (push) each SWEETIE (push) each) 'mem edit new-palettes
+ -- NOTE: The PRNG starts from srand(0), so every run is the same. Alternative: pico8's clock seed. It makes runs differ, and no test can hold them.
+ 57005 16 shl 48879 bor seed
+ run (drop LOOP-AT) 'pc edit run (FRAME get must swap) 'globals edit swap 'loop let (drop loop) 'loop edit) 'boot let
