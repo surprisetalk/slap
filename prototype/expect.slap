@@ -1,0 +1,99 @@
+-- expect.slap: what each word of the language promises. An assertion that fails names its line.
+--   prototype/pile hello world SCRATCH-FILE < prototype/expect.slap
+-9223372036854775808 'LOW let 9223372036854775807 'HIGH let
+
+-- ===== ints =====
+2 3 plus 5 eq assert  10 3 sub 7 eq assert  4 5 mul 20 eq assert  5 inc 6 eq assert  5 dec 4 eq assert  5 neg -5 eq assert  0 neg 0 eq assert
+-- 64 bits, and each wraps
+HIGH 1 plus LOW eq assert  LOW 1 sub HIGH eq assert  HIGH 2 mul -2 eq assert  LOW neg LOW eq assert  LOW abs LOW eq assert  LOW -1 mul LOW eq assert
+-- what div and mod leave: a = b * q + r, and r is 0 or more. quot rounds toward 0
+[[7 2 3 1] [-7 2 -4 1] [7 -2 -3 1] [-7 -2 4 1] [6 3 2 0] [-6 3 -2 0] [0 5 0 0] [-9223372036854775808 1 -9223372036854775808 0] [9223372036854775807 -1 -9223372036854775807 0] [1 -9223372036854775808 0 1]] ('t let
+ t 0 nth 'a let t 1 nth 'b let a b div 'q let a b mod 'r let q t 2 nth eq assert r t 3 nth eq assert b q mul r plus a eq assert) each
+7 2 quot 3 eq assert  -7 2 quot -3 eq assert  7 -2 quot -3 eq assert  -7 -2 quot 3 eq assert  -6 3 quot -2 eq assert
+-- shr brings in zeros
+12 10 band 8 eq assert  12 10 bor 14 eq assert  12 10 bxor 6 eq assert  -1 1 band 1 eq assert  1 63 shl LOW eq assert  1 0 shl 1 eq assert  -8 1 shr 9223372036854775804 eq assert  -1 63 shr 1 eq assert  HIGH 62 shr 1 eq assert
+3 5 min 3 eq assert  3 5 max 5 eq assert  -3 abs 3 eq assert  -9 sign -1 eq assert  0 sign 0 eq assert  1 sign 1 eq assert  7 0 5 clamp 5 eq assert  -7 0 5 clamp 0 eq assert  3 0 5 clamp 3 eq assert
+3 5 lt assert  5 3 gt assert  3 3 le assert  3 3 ge assert  5 3 le not assert  3 5 ge not assert  3 4 neq assert  LOW HIGH lt assert  0 not assert  7 not not assert
+LOW int-str "-9223372036854775808" eq assert  HIGH int-str "9223372036854775807" eq assert  0 int-str "0" eq assert  1 int-str "1" eq assert  -10 int-str "-10" eq assert
+
+-- ===== floats =====
+2.0 3.0 fplus 5.0 eq assert  2.0 3.0 fsub -1.0 eq assert  2.0 3.0 fmul 6.0 eq assert  3.0 2.0 fdiv 1.5 eq assert  9.0 fsqrt 3.0 eq assert  0.0 fexp 1.0 eq assert  1.0 flog 0.0 eq assert  0.0 -1.0 fatan2 3.141592653589793 eq assert
+42 itof 42.0 eq assert  3.7 ftoi 3 eq assert  -3.7 ftoi -3 eq assert  1.0 float-bits 4607182418800017408 eq assert  -0.0 float-bits LOW eq assert  4607182418800017408 bits-float 1.0 eq assert
+1.0 2.0 flt assert  2.0 1.0 fgt assert  2.0 1.0 flt not assert  1.0 1.0 fgt not assert
+-- a nan is neither less nor more than anything
+0.0 0.0 fdiv 'nan let nan 1.0 flt not assert  1.0 nan flt not assert  nan nan eq not assert  -0.0 0.0 eq assert
+-1.5 fabs 1.5 eq assert  -0.0 fabs float-bits 0 eq assert
+2.5 ffloor 2.0 eq assert  -2.5 ffloor -3.0 eq assert  2.5 fround 3.0 eq assert  -2.5 fround -3.0 eq assert  2.4 fround 2.0 eq assert  -0.4 fround float-bits LOW eq assert  1.0e300 ffloor 1.0e300 eq assert
+0.1 float-str "0.1" eq assert  1.0 float-str "1.0" eq assert  1.0e100 float-str str-float must 1.0e100 eq assert  "2.50" str-float must 2.5 eq assert  "-1e3" str-float must -1000.0 eq assert
+["" "abc" "1x" " 1" "nan" "inf" "0x10" "1e999"] (str-float none eq assert) each
+
+-- ===== the stack =====
+1 2 swap 1 eq assert 2 eq assert  3 dup eq assert  1 2 over 1 eq assert 2 eq assert 1 eq assert  1 2 nip 2 eq assert  1 2 3 rot 1 eq assert 3 eq assert 2 eq assert  7 8 (1 plus) dip mul 64 eq assert  4 1 drop 4 eq assert
+(2 3 plus) apply 5 eq assert  (2 mul) 'double let 5 double 10 eq assert  42 'answer let answer 42 eq assert
+-- a word keeps the names it was written with
+10 'ten let (ten plus) 'plus-ten let (('ten-more let ten-more plus-ten) apply) 'more let 5 more 15 eq assert
+
+-- ===== equality goes by value, all the way in =====
+'a 'a eq assert  'a 'b eq not assert  {'x 1 'y "ab"} {'y "ab" 'x 1} eq assert  {'x 1} {'x 2} eq not assert  [[1 2] [3 4]] [[1 2] [3 4]] eq assert
+[[1] list [] list] list [[1] list [] list] list eq assert  [[1] list [2] list] list [[1] list [] list] list eq not assert  1 'a tag 2 'a tag eq not assert  [1 'a tag 1 'b tag] [1 'a tag 1 'b tag] eq assert  1 'a tag 1 'b tag eq not assert
+
+-- ===== which way to go =====
+10 dup 5 lt (2 mul) (3 mul) if 30 eq assert  3 dup 5 lt (2 mul) (3 mul) if 6 eq assert
+('n let {(n 0 lt) ("low") (n 0 eq) ("zero") ("high")} if) 'named let -1 named "low" eq assert  0 named "zero" eq assert  1 named "high" eq assert
+1 (dup 100 lt) (2 mul) while 128 eq assert  10 (dup 5 lt) (2 mul) while 10 eq assert  1 10 (2 mul) repeat 1024 eq assert  1 0 (2 mul) repeat 1 eq assert  1 -3 (2 mul) repeat 1 eq assert
+5 ok must 5 eq assert  5 ok (1 plus ok) then must 6 eq assert  none (1 plus ok) then none eq assert  5 ok (drop none) then none eq assert
+('v let v {'ok () 'no (drop -1)} case) 'or-less let 3 ok or-less 3 eq assert  none or-less -1 eq assert
+2 'b tag {'a (drop 1) '_ (9)} case 9 eq assert
+'fact [int] [int] effect (dup 1 le (drop 1) (dup dec fact mul) if) 'fact let 5 fact 120 eq assert  0 fact 1 eq assert
+'odd? [int] [int] effect 'even? [int] [int] effect (dup 0 eq (drop 0) (dec even?) if) 'odd? let (dup 0 eq (drop 1) (dec odd?) if) 'even? let 101 odd? assert  100 odd? not assert
+
+-- ===== records =====
+{'x 1 'y 2} 'y at 2 eq assert  {'x 1 'y 2} (5 plus) 'x edit {'x 6 'y 2} eq assert  {'x 1} 'x of 1 eq assert {'x 1} eq assert
+-- the new value may be of another type and width, wherever the field lies
+{'x 1 'y 2 'z 3} (drop [7 8 9]) 'x edit {'x [7 8 9] 'y 2 'z 3} eq assert  {'x 1 'y 2 'z 3} (drop [7 8 9]) 'y edit {'x 1 'y [7 8 9] 'z 3} eq assert  {'x 1 'y 2 'z [7 8 9]} (drop "") 'z edit {'x 1 'y 2 'z ""} eq assert
+
+-- ===== slots, piles, stacks and lists =====
+[10 20 30] 1 get must 20 eq assert 99 1 put [10 99 30] eq assert
+[10 20 30] list 'l let l 3 get none eq assert l eq assert  l -1 get none eq assert drop  l 4294967296 get none eq assert drop  l len 3 eq assert l eq assert  l 2 nth 30 eq assert  l 0 nth 10 eq assert
+pile (7 push len 1 eq assert 0 get must 7 eq assert) build [7] list eq assert  stack (1 push 2 push pop must 2 eq assert pop must 1 eq assert pop none eq assert) build [] list eq assert
+2 slots 5 push 6 push [5 6] eq assert  [1 2 3] pop must 3 eq assert len 2 eq assert drop  [1 2] 9 5 set none eq assert [1 2] eq assert  [0 0 0] 7 1 set must drop [0 7 0] eq assert
+-- a name copies slots, and a change to the copy is not seen by the other
+[1 2] 'pair let pair 9 0 put [9 2] eq assert pair [1 2] eq assert  pair list (9 0 put) drop [1 2] list eq assert
+pile (5 add 'r let r load 5 eq assert 8 r store 0 get must 8 eq assert) build [8] list eq assert  [4 5] list 1 ref must load 5 eq assert drop  [4 5] list 2 ref {'ok (drop 0) 'no (drop 1)} case assert drop
+-- each leaves what its body leaves, so a fold needs no word of its own
+0 [1 2 3] (plus) each 6 eq assert  [1 2 3] sum 6 eq assert  [] list sum 0 eq assert  [1 2 3] (2 mul) map [2 4 6] list eq assert  [] list (inc) map [] list eq assert  [1 2 3 4 5] (2 mod 1 eq) filter [1 3 5] list eq assert
+[1 2] [3 4] cat [1 2 3 4] list eq assert  "ab" "" cat "ab" eq assert  [1 2 3] reverse [3 2 1] list eq assert  [] list reverse [] list eq assert  0 5 range [0 1 2 3 4] list eq assert  5 5 range [] list eq assert  6 5 range [] list eq assert
+[1 2 3] list 1 3 slice [2 3] list eq assert  [1 2 3] list 1 1 slice [] list eq assert  [1 2 3] list 2 take-n [1 2] list eq assert  [1 2 3] list 9 take-n [1 2 3] list eq assert  [1 2 3] list 2 drop-n [3] list eq assert  [1 2 3] list 9 drop-n [] list eq assert
+[2 3 4] (dup mul) update [4 9 16] eq assert  pile (1 push 2 push 3 push 1 3 copy-out swap) build [1 2 3] list eq assert [2 3] list eq assert  stack (1 push 2 push empty 3 push) build [3] list eq assert
+[3 1 2] list (lt) sort [1 2 3] list eq assert  [3 1 2] list (gt) sort [3 2 1] list eq assert  [] list (lt) sort [] list eq assert
+-- equal elements keep their order
+[[1 0] [0 1] [1 2] [0 3] [1 4]] list ('b let 'a let a 0 nth b 0 nth lt) sort [[0 1] [0 3] [1 0] [1 2] [1 4]] list eq assert
+-- a long list, and one that lies inside another
+0 300000 range 'long let long len nip 300000 eq assert  long 299999 nth 299999 eq assert  long reverse 0 nth 299999 eq assert  [long long] list 1 nth len nip 300000 eq assert
+
+-- ===== texts are lists of bytes =====
+"hello" len nip 5 eq assert  "hello" 1 nth btoi 101 eq assert  104 itob "h" 0 nth eq assert  "a\tb\r\n\"\\" (btoi) map [97 9 98 13 10 34 92] list eq assert  "é" (btoi) map [195 169] list eq assert
+"key: value" ": " find must 3 eq assert  "abc" "" find must 0 eq assert  "" "" find must 0 eq assert  "ab" "abc" find none eq assert  "aab" "ab" find must 1 eq assert  [1 2 3] list [2 3] list find must 1 eq assert
+"abc" "bc" has assert  "abc" "cb" has not assert  "abc" "ab" starts-with assert  "abc" "bc" starts-with not assert  "abc" "bc" ends-with assert  "c" "bc" ends-with not assert  "abc" "" ends-with assert  "abc" "abc" ends-with assert
+"a,b,,c" "," split ["a" "b" "" "c"] list eq assert  "" "," split [""] list eq assert  ",," "," split ["" "" ""] list eq assert  "a--b---c" "--" split ["a" "b" "-c"] list eq assert
+-- UTF-8, or the place of the first byte that is not: a cut one, a surrogate, a long form and one past U+10FFFF
+["" "a" "é日😀"] (utf8-check {} ok eq assert) each  [[97 195] list [97 237 160 128] list [97 192 128] list [97 244 144 128 128] list [97 128] list] ((itob) map utf8-check 1 'no tag eq assert) each
+
+-- ===== files =====
+args [] list neq assert  args 0 nth "hello" eq assert  args 1 nth "world" eq assert  args 2 nth 'file let
+0 256 range (itob) map 'every let file every write must drop  file read must every eq assert  file "" write must drop  file read must "" eq assert
+file "/x" cat read {'ok (drop 0) 'no (file "/x" cat is-missing)} case assert  "/" read {'ok (drop 0) 'no ("/" is-missing not)} case assert  "/" ls must ["etc"] list has assert  "/no-such" ls {'ok (drop 0) 'no ("/no-such" is-missing)} case assert
+
+-- ===== time =====
+-- a day past its month is in a later one, and a month past December in a later year
+('n let 'd let 'm let 'y let y m d n plus calendar 'c let [c 'year at c 'month at c 'day at c 'weekday at c 'yearday at]) 'days-on let
+2026 0 1 0 days-on [2026 0 1 4 0] eq assert  2024 1 28 1 days-on [2024 1 29 4 59] eq assert  2023 1 28 1 days-on [2023 2 1 3 59] eq assert  1999 11 31 1 days-on [2000 0 1 6 0] eq assert  2026 14 1 0 days-on [2027 2 1 1 59] eq assert  1970 0 1 -1 days-on [1969 11 31 3 364] eq assert
+millis 'then-ms let millis then-ms ge assert  datetime 'now let now 'year at 2025 gt assert  now 'month at dup 0 11 clamp eq assert
+
+-- ===== chance =====
+-- splitmix64 gives 6457827717110365317 first for the seed 1234567, and a draw below 2^63 - 1 is its upper 63 bits
+1234567 HIGH random nip 3228913858555182658 eq assert
+-- a seed gives the same numbers each time, all below the bound
+('seed let pile seed 1000 (10 random swap (push) dip) repeat drop () build) 'draws let
+1 draws 1 draws eq assert  1 draws 2 draws eq not assert  1 draws (0 9 clamp) map 1 draws eq assert  0 10 range ('d let 1 draws (d eq) filter len nip 50 gt assert) each  1 1 random nip 0 eq assert
+"expect-ok" print

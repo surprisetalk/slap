@@ -525,7 +525,8 @@ static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_line = n->lin
         r = emit(IR_SCOPE, s0); int ul = user_line; r->nres = plan(b->body, b->env, &r->x); r->s1 = cur; user_line = ul; break; }
     } }
 static void walk1(Node *n, Bind **env) { int w = who; who = n->k == N_WORD ? n->sym : 0; walk_node(n, env); who = w; }
-static void walk(Nodes *l, Bind *env) { for (int i = 0; i < l->n; i++) walk1(&l->v[i], &env); }
+static void bodies(Bind *b, Bind *to) { for (; b != to; b = b->next) if (b->sig && !b->body) { user_line = b->line; err("'%s has an effect but no body", syms[b->sym]); } }
+static void walk(Nodes *l, Bind *env) { Bind *e = env; for (int i = 0; i < l->n; i++) walk1(&l->v[i], &e); bodies(e, env); }
 
 /* ---- layout ----
    A record's fields lie in one order whatever order they were written in. A tagged value is its tag, then
@@ -1413,7 +1414,7 @@ static void stdout_check(void) { fflush(stdout); if (out_failed()) { fprintf(std
    A file is planned and written at once, and a shell's line after the lines before it: each of the two passes goes on from where it was. */
 static struct { Bind *env; int cur; U used; } seen[2]; static Fn top_fn; static int planned = 1; /* the words with an effect before this one are written */
 static void plan_text(const char *text) { src = text; Nodes l = parse(0); for (elab = 0; elab < 2; elab++) { cur = seen[elab].cur; used = seen[elab].used; walked = low = dead = 0; out = &fns[0]->ir;
-        for (int i = 0; i < l.n; i++) walk1(&l.v[i], &seen[elab].env); seen[elab].cur = cur; seen[elab].used = used; } elab = 1; fns[0]->s1 = cur; }
+        for (int i = 0; i < l.n; i++) walk1(&l.v[i], &seen[elab].env); if (!shell_) bodies(seen[elab].env, NULL); seen[elab].cur = cur; seen[elab].used = used; } elab = 1; fns[0]->s1 = cur; }
 static void write_text(void) {
     for (int i = 0; i < nfns; i = i ? i + 1 : planned) { Fn *f = fns[i]; if (i) { instn = i; planning = f->b; settled = nty; used = 0; dead = low = 0; cur = snil; for (int k = 0; k < f->nin; k++) push(f->in[k]); f->s0 = cur; out = &f->ir; user_line = f->b->line; walk(f->b->body, f->b->env); int s = snil; for (int k = 0; k < f->nout; k++) s = mk(S_EXT, s, f->out[k]); want(cur, s, syms[f->b->sym]); f->s1 = s; f->frees = holds_top(s, f->nout) < 0; settled = instn = 0; } each_ir(&f->ir, resolve, NULL); }
     do { carried = 0; for (carry_in = 0; carry_in < nfns; carry_in++) each_ir(&fns[carry_in]->ir, carry, NULL); } while (carried);

@@ -451,6 +451,24 @@ GENERIC="""('cap let {'cap cap 'xs pile} 'array tag) 'array let
   'array ('v let 'cap of 'c let (len c lt (v push) ("array: full" fail) if) 'xs edit 'array tag)
 } ['a 't kind 'a] ['a 't kind] generic 'lay let """
 C=[ # (program, text the refusal must hold)
+# each word of the syntax wants its parts written right before it
+("1 ) print", "a stray )"), ('"abc', "the text ends inside a string"), ('"a\\qb"', "unknown escape"), ("a" * 128, "longer than 127"), ("12ab print", "'12ab' is not a number"),
+*((t, "needs a 'name right before it") for t in ("1 let", "{'a 1} at", "{'a 1} edit", "1 tag")), ("1 of", "of needs 'name before it"), ("(1) (2) (drop) case", "case needs its {'name (body) ...}"),
+*((t, "case takes pairs of a 'tag and a (body)") for t in ("1 {} case", "1 {'a} case", "1 {'a 1} case")), *((t, "if takes pairs of a (test) and a (body), then an (else)") for t in ("{(1)} if", "{(1) (2)} if", "{(1) 2 (3)} if")),
+("(1) ['a] ['a] generic 'f let", "generic needs {'kind (body) ...}"), *((t, "generic takes pairs of a 'kind and a (body)") for t in ("{} ['a] ['a] generic 'f let", "{'pile} ['a] ['a] generic 'f let", "{'pile 1} ['a] ['a] generic 'f let")),
+("[int] [int] effect", "effect needs 'name [takes] [gives]"), ("[int] type", "type needs 'name [what it stands for]"),
+("{1 2}", "a record is {'name value ...}"), ("{'a 1 'a 2}", "'a is in this record twice"), ("{'a}", "'a has no value in this record"), ("{'a 1 2}", "'a has 2 values in this record"),
+('["x" fail]', "a literal can't hold code that fails"), ("{'a [\"x\" fail]}", "a literal can't hold code that fails"), ("1 ok {'_ (drop) 'ok (drop)} case", "'_ must be case's last clause"), ("1 ok {'ok (drop) 'ok (drop)} case", "case has two 'ok clauses"),
+("pile (1 push) 5 (drop build) apply print", "build needs its starting value right before it"), ("0 0 plus plus", "plus needs another value, but the stack is empty"),
+("'f [zork] [] effect (drop) 'f let", "'zork' is not a type"), ("'f [{int}] [] effect (drop) 'f let", "a record type is {'name type ...}"), ("'f [{'a}] [] effect (drop) 'f let", "a type is missing"), ("'t [] type 1 print", "'t stands for no type"),
+("'f ['a 't kind] [] effect (drop) 'f let", "a 't kind belongs in generic's"), ("{'pile (push)} [int] [int] generic 'f let", "needs one 'a 't kind in its [takes]"), ("{'pile (push)} ['a 't kind 'b 'u kind] ['a 't kind] generic 'f let", "[takes] has two"),
+("(dup apply) dup apply", "the type would contain itself"), ("(1) print", "a body can't be put in a container, compared or printed"), ("pile stack eq", "one is a pile and the other a stack"),
+# a word with an effect gets its body, wherever it is
+*((t, "'f has an effect but no body") for t in ("'f [int] [int] effect 1 print", "('f [int] [int] effect 1) apply print", "'f [int] [int] effect 'g [int] [int] effect (f) 'g let 1 g print")),
+# the limits
+("{" + " ".join(f"'f{i} 1" for i in range(257)) + "} print", "more than 256 fields"), ("pile (" * 41 + "1 push" + ") build drop" * 41, "piles are open at once"), ("'f [" + "'a%d " * 65 % (*range(65),) + "] [] effect (" + "drop " * 65 + ") 'f let", "more than 64 type names"),
+("'f [" + "int " * 65 + "] [] effect (" + "drop " * 65 + ") 'f let " + "1 " * 65 + "f", "more than 64 values in one effect"), ("'f [" + "int pile " * 65 + "] [" + "int pile " * 65 + "] effect () 'f let", "more than 64 piles in one effect"),
+("1.0e30 ftoi", "ftoi: 1e+30 does not fit an int"), ("70000 tcp-listen {'ok (tcp-close) 'no (print)} case", "tcp-listen: port 70000 is outside 0-65535"),
 ("[1 2] 5 nth print", "there is no element 5 in a list of 2"), ("[1 2] list -1 nth print", "there is no element -1"),
 ('"abc" "" split print', "split: expected a separator of at least 1 element"),
 ("{'x 1 'y 2} (inc) 'z edit print","{'x int 'y int}.\n   only one of them has 'z"),("{'x 1 'y 2} ({'z 3} swap drop) 'x edit 'x at 'y at print","only one of them has 'y"),("{ " + " ".join(f"'{c}{d} {{'left 1 'right 2.5}}" for c in "abcdefgh" for d in range(5)) + " } () 'loop edit","edit: the two types are not the same: only one of them has 'loop\n"),
@@ -910,6 +928,8 @@ def options(_):
     for o in (["--show", "--headless"], ["--headless", "--show"]):
         if "\n1\nstack 0 held at most" not in (got := go(*o, "a", code="args len print drop"))[1]: return f"{o}: {got}"
     for args, code, want in ((["--check"], '"ran" print event drop', (0, "", "type check passed\n")), (["--check"], '"a" 1 plus drop', (1, "", "-- line 1: plus: expected int, got str\n")), (["a", "--check"], "args print", (0, '["a" "--check"]\n', "")),
+        ([], "{'a ('d let 'n let n d plus 'a tag) 'b (drop 'b tag)} ['x 't kind int] ['x 't kind] generic 'bump let (0 eq (1 'a tag) (2 'b tag) if 10 bump {'a (print) 'b (print)} case) 'try let 0 try 1 try", (0, "11\n2\n", "")),
+        (["--headless"], "0 0 1 1 1 1 fill-rect", (1, "", "-- line 1: fill-rect: there is no canvas yet. The first event makes it\n")),
         (["--headless"], '7999 "abcd" play', (1, "", "-- line 1: play: expected a rate of 8000 to 384000 Hz, got 7999\n")), (["--headless"], '8000 "abc" play', (1, "", "-- line 1: play: expected whole frames of 4 bytes, a 16-bit left and then right sample, got 3 bytes\n")),
         (["--chekc"], "1 print", (1, "", "unknown flag: --chekc\nusage: pile [--check] [--headless] [--profile] [--show] [args...] < file.slap\n"))):
         if (got := go(*args, code=code)) != want: return f"{args} {code}: wanted {want}, got {got}"
@@ -1061,7 +1081,7 @@ def main():
     for name, rom in (("brk", b"\0"), ("long", b" " * 65281)):
         with open(f"{TMP}/{name}.rom", "wb") as f: f.write(rom)
     first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 30)
-    progs = [("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("nodes json json-run", [], "json-selftest-ok", 0), ("nodes json cbor cbor-run", [], "cbor-selftest-ok", 0), ("nodes xml xml-run", [], "xml-selftest-ok", 0), ("nodes xml rss rss-run", [], "rss-selftest-ok", 0), ("nodes json json-run", [TMP + "/ok.json"], DOC.replace("-3e2", "-300.0").replace("\\u20ac\\ud83d\\ude00", "€😀") + "\n", 0),
+    progs = [("expect", ["hello", "world", TMP + "/expect"], "expect-ok", 0), ("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("nodes json json-run", [], "json-selftest-ok", 0), ("nodes json cbor cbor-run", [], "cbor-selftest-ok", 0), ("nodes xml xml-run", [], "xml-selftest-ok", 0), ("nodes xml rss rss-run", [], "rss-selftest-ok", 0), ("nodes json json-run", [TMP + "/ok.json"], DOC.replace("-3e2", "-300.0").replace("\\u20ac\\ud83d\\ude00", "€😀") + "\n", 0),
         ("flac flac-run", [], "flac-selftest-ok", 0), ("mp3 mp3-run", [], "mp3-selftest-ok", 0), ("wav wav-run", [], "wav-selftest-ok", 0), ("http http-run", [], "http-selftest-ok", 0), ("formats formats-run", [], "formats-selftest-ok", 0), ("uxn uxn-run", [], "uxn-selftest-ok", 0), ("ui ui-run", [], "ui-selftest-ok", 0), ("ui clock-app. clock-app-run", [], "clock-selftest-ok", 0), ("nodes json cbor state ui cal-app. cal-app-run", ["x"], "cal-selftest-ok", 0), ("nodes json cbor state ui book-app. book-app-run", ["no.cbor", "readme.md"], "book-selftest-ok", 0), ("midi midi-run", [], "midi-selftest-ok", 0), ("nodes json cbor state ui midi midi-app. midi-app-run", [TMP + "/tune.cbor", TMP + "/tune.mid", "tests/audio/pizzicato.sf2"], "midi-app-selftest-ok", 0), ("nodes json cbor state ui wav flac mp3 audio-app. audio-app-run", ["no.cbor", "tests/audio"], "audio-selftest-ok", 0), ("chip8. chip8-run", [], "chip8-selftest-ok", 0), ("chip8", [TMP + "/bad.ch8"], "chip8: unknown opcode 0x8ab9 at address 0x0200", 1), ("uxn uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
         ("uxn uxn-run", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn uxn-run", [TMP + "/no.rom"], "uxn: cannot read ", 1), ("lua lua-sdl", ["tests/tic80/draw.lua"], "lua-sdl: give a .p8 cart and no frame count", 1), ("lua lua-sdl", ["tests/pico8/draw.p8", "2"], "lua-sdl: give a .p8 cart and no frame count", 1)]
     luas = lua_cases()
