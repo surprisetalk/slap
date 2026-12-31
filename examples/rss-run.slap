@@ -1,7 +1,7 @@
 -- rss-run.slap: tests rss.slap. With a file, prints its feed as XML again, or the reason that it is none.
 --   cat examples/lib/nodes.slap examples/lib/xml.slap examples/lib/rss.slap examples/rss-run.slap | ./slap [FILE]
 ({'ok (drop "") 'no ()} case) =why
-(rss-parse must) =feed-of  (feed-of .items swap nth) =item-of                           -- [str] [feed], [int str] [rss-item]
+(rss-parse must) =feed-of  (feed-of .items swap get must) =item-of                           -- [str] [feed], [int str] [rss-item]
 (=want rss-parse why want expect) =refused
 
 "<?xml version=\"1.0\"?>
@@ -61,9 +61,9 @@ pile ("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><rss><channel><title>caf" 
 {'kind {} #rss 'title "T" 'link none 'description "d" ok 'items [ITEM] list} =plain
 plain rss-render must "<rss version=\"2.0\"><channel><title>T</title><link/><description>d</description><item><title>I</title></item></channel></rss>" expect  plain rss-render must feed-of plain expect
 plain ({} #atom swap drop) 'kind edit rss-render must "<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>T</title><subtitle>d</subtitle><entry><title>I</title></entry></feed>" expect
-plain (drop none) 'description edit rss-render must feed-of .description none expect
-plain (drop "a&b" ok) 'link edit rss-render must feed-of .link "a&b" ok expect
-plain (drop "AT&T") 'title edit rss-render why "rss-render: <title> must hold XML markup, as rss-parse gives it; make a text into markup with xe-text xml-render. In <title>...</title>, where the markup starts at byte 7: xml: unterminated entity at byte 9" expect
-plain (drop [ITEM ITEM (drop "<b>" ok) 'summary edit] list) 'items edit rss-render why "rss-render: <description> must hold XML markup" starts-with assert
+plain none 'description set rss-render must feed-of .description none expect
+plain "a&b" ok 'link set rss-render must feed-of .link "a&b" ok expect
+plain "AT&T" 'title set rss-render why "rss-render: <title> must hold XML markup, as rss-parse gives it; make a text into markup with xe-text xml-render. In <title>...</title>, where the markup starts at byte 7: xml: unterminated entity at byte 9" expect
+plain (drop [ITEM ITEM "<b>" ok 'summary set] list) 'items edit rss-render why "rss-render: <description> must hold XML markup" starts-with assert
 
-args 0 get nip {'ok (read must rss-parse {'ok (rss-render must say) 'no (say)} case) 'no (drop "rss-selftest-ok" print)} case
+args 0 get {'ok (read must rss-parse {'ok (rss-render must say) 'no (say)} case) 'no (drop "rss-selftest-ok" print)} case

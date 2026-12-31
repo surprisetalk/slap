@@ -2,8 +2,8 @@
 -- Product of four non-trivial digit-cancelling fractions, find denominator
 -- Answer: 100
 
-((dup 0 neq) (swap over mod) while drop) =gcd
+((dup 0 neq) (swap (dup) dip swap mod) while drop) =gcd
 -- xk/ky = x/y: the product of the numerators and that of the denominators
 1 1 1 10 range (=x x inc 10 range (=y 1 10 range (=k
-  10 x mul k plus y mul 10 k mul y plus x mul eq (y mul (x mul) dip) () if) each) each) each
-dup rot gcd div print
+  10 x mul k add y mul 10 k mul y add x mul eq (y mul (x mul) dip) when) each) each) each
+dup (swap) dip swap gcd div print

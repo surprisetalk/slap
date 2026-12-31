@@ -1,18 +1,18 @@
 -- kv-client.slap: sends one command to kv-server.slap and prints the reply.
 --   ./slap PORT COMMAND [ARGS...] < examples/kv-client.slap      as in: 4321 get greeting
-args len nip 2 lt ("kv-client: expected PORT COMMAND [ARGS...], as in: 4321 get greeting" fail) () if
-args 0 nth =s
-0 s (btoi =c c 48 ge c 57 le and (10 mul c plus 48 sub 70000 min) (drop 70000) if) each =PORT
+args len 2 lt ("kv-client: expected PORT COMMAND [ARGS...], as in: 4321 get greeting" fail) when
+args 0 get must =s
+0 s (btoi =c c 48 ge c 57 le and (10 mul c add 48 sub 70000 min) (drop 70000) if) each =PORT
 PORT 0 gt PORT 65536 lt and () ("expected a port from 1 to 65535, got " s cat fail) if
-pile (0 (dup args len nip dec lt) (=i args i inc nth =word i 0 gt (32 itob push) () if word (push) each i inc) while drop) build =LINE
-0 LINE (btoi 32 lt (inc) () if) each 0 gt ("kv-client: an argument holds a control byte, and a command is one line, so a newline or tab would split it" fail) () if
+pile (0 (dup args len dec lt) (=i args i inc get must =word i 0 gt (32 itob push) when word append i inc) while drop) build =LINE
+0 LINE (btoi 32 lt (inc) when) each 0 gt ("kv-client: an argument holds a control byte, and a command is one line, so a newline or tab would split it" fail) when
 
-"127.0.0.1" PORT tcp-connect {'ok () 'no (fail)} case
-LINE "\n" cat tcp-send {'ok (drop) 'no ("kv-client: send failed: " swap cat fail)} case
+"127.0.0.1" PORT connect (fail) else
+LINE "\n" cat send {'ok (drop) 'no ("kv-client: send failed: " swap cat fail)} case
 -- a KEYS reply holds at most the server's STORE-CAP, a million bytes, and a few more
-pile ((swap 65536 tcp-recv {'ok () 'no ("kv-client: read failed: " swap cat fail)} case =got swap got (push) each
-  0 got (btoi 10 eq (inc) () if) each 0 eq got len nip 0 gt and =more len 1048576 lt more and) () while) build =REPLY
-tcp-close
-REPLY len nip 0 eq ("kv-client: server closed the connection without replying" fail) () if
-REPLY len nip dec =last REPLY last nth btoi 10 eq () ("kv-client: the reply was cut off before its newline, after " REPLY len nip int-str cat " bytes" cat fail) if
+pile ((swap 65536 recv ("kv-client: read failed: " swap cat fail) else =got swap got append
+  0 got (btoi 10 eq (inc) when) each 0 eq got len 0 gt and =more count 1048576 lt more and) () while) build =REPLY
+close
+REPLY len 0 eq ("kv-client: server closed the connection without replying" fail) when
+REPLY len dec =last REPLY last get must btoi 10 eq () ("kv-client: the reply was cut off before its newline, after " REPLY len int-str cat " bytes" cat fail) if
 REPLY out

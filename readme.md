@@ -26,7 +26,7 @@ make slap                            # needs OpenSSL
 ## quick start
 
 ```bash
-echo '2 3 plus print' | ./slap      # 5
+echo '2 3 add print' | ./slap      # 5
 ./slap < examples/euler/1.slap      # 233168
 ```
 
@@ -34,7 +34,7 @@ With a terminal on stdin, `slap` is a shell. It prints the stack after each line
 
 ```
 $ ./slap
-> 1 2 plus
+> 1 2 add
 3
 > dup 'x let
 3
@@ -72,7 +72,7 @@ In each sample, what follows `-->` is what that line prints. `make test` runs th
 A program is a row of words, read from left to right. A number or a text goes on the stack, and a word takes its input from there and leaves its answer.
 
 ```slap
-2 3 plus print                   --> 5
+2 3 add print                    --> 5
 10 3 sub print                   --> 7
 "hello" print                    --> hello
 1 2 swap print print             --> 1
@@ -98,8 +98,8 @@ Code in `(...)` is a body. It does not run until something runs it, and a body w
 ```slap
 (dup mul) 'square let
 7 square print                   --> 49
-5 (1 plus) apply print           --> 6
-1 2 (10 plus) dip print print    --> 2
+5 (1 add) apply print            --> 6
+1 2 (10 add) dip print print     --> 2
                                  --> 11
 ```
 
@@ -123,15 +123,16 @@ A test gives a `bool`, `true` or `false`, and `if`, `while` and `assert` take no
 {(n 0 lt) ("negative") (n 0 eq) ("zero") ("positive")} if print      --> positive
 ```
 
-Both branches must leave the same types.
+Both branches must leave the same types. `test (body) when` is an `if` with nothing to do otherwise.
 
 ### loops
 
-`while` takes a test and a body. `repeat` runs a body so many times.
+`while` takes a test and a body. `for` counts: its body finds 0, then 1, and so on.
 
 ```slap
 0 (dup 3 lt) (inc) while print             --> 3
-1 10 (2 mul) repeat print                  --> 1024
+0 5 (add) for print                        --> 10
+1 10 (drop 2 mul) for print                --> 1024
 ```
 
 `each` runs a body on each element. A value that lies under the list goes from turn to turn, which makes it a fold:
@@ -140,21 +141,22 @@ Both branches must leave the same types.
 [1 2 3] (print) each                       --> 1
                                            --> 2
                                            --> 3
-[1 2 3] list 0 swap (plus) each print      --> 6
+[1 2 3] list 0 swap (add) each print       --> 6
 ```
 
 ### records
 
-`{'key value ...}` is a record. `'key at` takes a field out, and `.key` is short for it. `'key of` copies one and leaves the record, and `(body) 'key edit` runs a body on one in place. The checker knows each record's keys.
+`{'key value ...}` is a record. `'key at` takes a field out, and `.key` is short for it. `'key of` copies one and leaves the record, `value 'key set` puts a new value there, and `(body) 'key edit` runs a body on one in place. The checker knows each record's keys.
 
 ```slap
 {'name "Ann" 'age 41} 'ann let
 ann 'age at print                          --> 41
 ann .age print                             --> 41
-ann (1 plus) 'age edit print               --> {'age 42 'name "Ann"}
+ann (1 add) 'age edit print                --> {'age 42 'name "Ann"}
+ann 50 'age set print                      --> {'age 50 'name "Ann"}
 ```
 
-Values that an `edit` leaves under its result end up under the record: `(dup) 'age edit swap` is `'age of`.
+`(body) 'key ask` asks a field something and leaves the record under the answer, so `(count) 'xs ask` is the length of a pile that lies in a record. Values that an `edit` leaves under its result end up under the record.
 
 ### tags
 
@@ -163,17 +165,18 @@ Values that an `edit` leaves under its result end up under the record: `(dup) 'a
 ```slap
 'shape [{'circle float 'rect {'w float 'h float}} either] type
 'area [shape] [float] effect
-({'circle ('r let r r fmul 3.14159 fmul) 'rect ('s let s 'w at s 'h at fmul)} case) 'area let
+({'circle ('r let r r mul 3.14159 mul) 'rect ('s let s 'w at s 'h at mul)} case) 'area let
 2.0 'circle tag area print                 --> 12.56636
 {'w 2.0 'h 3.0} 'rect tag area print       --> 6.0
 ```
 
-A word that can fail gives `'ok` with the answer or `'no` with the reason. `ok` and `none` make them, `then` runs a body that can fail too on an `'ok`, and `must` stops the program on a `'no`:
+A word that can fail gives `'ok` with the answer or `'no` with the reason. `ok` and `no` make them. `then` runs a body that can fail too on an `'ok`, `else` makes an answer of the reason, and `must` stops the program on a `'no`:
 
 ```slap
-[10 20 30] 1 get print drop                --> 20 'ok
-"12" str-float (2.0 fmul ok) then print    --> 24.0 'ok
-"x" str-float {'ok () 'no (drop -1.0)} case print    --> -1.0
+[10 20 30] 1 get print                     --> 20 'ok
+"12" str-float (2.0 mul ok) then print     --> 24.0 'ok
+"x" str-float (drop -1.0) else print        --> -1.0
+[10 20 30] 5 get print                     --> {'of 3 'place 5} 'no
 ```
 
 ### four containers
@@ -193,8 +196,9 @@ stack (1 push 2 push pop must print) build print                     --> 2
 | A name, `dup`, a literal | refused: it has one owner | refused | copies it | shares its address |
 | `push` | yes | yes | yes; past the last slot the program stops | no |
 | `pop` | no | yes | yes | no |
-| `set` | yes | yes | yes | no |
-| `len`, `get` | yes | yes | yes | yes |
+| `put` | yes | yes | yes | no |
+| `count`, `peek` | yes | yes | yes | yes |
+| `len`, `get` | of its `view` | after `build` | yes | yes |
 | `each` | of its `view` | after `build` | yes | yes |
 | `slice` | of its `view` | after `build` | after `list` | yes |
 | `ref` | yes | no | no | yes, to `load` only |
@@ -216,16 +220,16 @@ stack (1 push 2 push pop must print) build print                     --> 2
 
 | You write | It costs |
 |---|---|
-| a name, `dup`, `over` | a copy of the value itself: one word for an int or a list, all of it for a record or slots |
-| `slice`, `take-n`, `drop-n`, `split`, `get` of a text | nothing: they share the list |
-| `push`, `add` | the element, at the end. What is there never moves |
-| `map`, `filter`, `cat`, `list`, `copy`, `sort` | a new list. Each has a `build` inside |
+| a name, `dup` | a copy of the value itself: one word for an int or a list, all of it for a record or slots |
+| `slice`, `take`, `skip`, `split`, `get` of a text | nothing: they share the list |
+| `push`, `append` | the elements, at the end. What is there never moves |
+| `map`, `filter`, `cat`, `join`, `list`, `sort` | a new list. Each has a `build` inside |
 
 There is no heap. Each open pile and stack has a stack of its own, and memory is given back as the stacks unwind: a body releases what it made when it ends, unless it hands back a list, a ref or a body, or stores one into a pile from outside. `slap --show` names each loop that keeps what its turns make.
 
 ### refs
 
-`i ref` gives the address of an element of a pile or a list. `load` copies what is there out, and `value ref store` overwrites it. `value add` pushes a value and gives the ref to it.
+`i ref` gives the address of an element of a pile or a list. `load` copies what is there out, and `value ref store` overwrites it.
 
 ```slap
 pile (7 push 0 ref must 'r let 8 push 9 r store) build print           --> [9 8]
@@ -235,7 +239,7 @@ A ref's type holds the pile it points into, so a ref can't outlive its pile, rea
 
 ```slap
 'tree [{'leaf int 'node tree list} either] type
-'total [tree] [int] effect ({'leaf () 'node (0 swap (total plus) each)} case) 'total let
+'total [tree] [int] effect ({'leaf () 'node (0 swap (total add) each)} case) 'total let
 'wrap [tree] [tree] effect () 'wrap let
 [1 'leaf tag wrap [2 'leaf tag wrap 3 'leaf tag wrap] list 'node tag wrap] list 'node tag total print       --> 6
 ```
@@ -252,18 +256,18 @@ A word that calls itself says first what it takes and gives, in the same bracket
 20 fact print                              --> 2432902008176640000
 ```
 
-The types in an effect are `int`, `float`, `byte`, `bool`, `sym`, `str`, `{}`, records `{'x int 'y int}`, tags `{'ok int 'no str} either`, `T list`, `T pile`, `T stack`, `T 4 slots`, `T ref`, `socket`, `listener`, a type variable `'a`, and the names that `type` makes.
+The types in an effect are `int`, `float`, `number` for either of the two and the same one each time, `byte`, `bool`, `sym`, `str`, `{}`, records `{'x int 'y int}`, tags `{'ok int 'no str} either`, `T list`, `T pile`, `T stack`, `T 4 slots`, `T ref`, `socket`, `listener`, a type variable `'a`, and the names that `type` makes.
 
 ## errors
 
 An error names the line, says what was expected and what arrived, quotes the line and marks the word. A word of the prelude fails at its call in your program:
 
 ```slap
-[1 2] list 5 nth print
--- line 1: there is no element 5 in a list of 2
+[1 2] list 5 get must print
+-- line 1: must: expected 'ok, got {'of 2 'place 5} 'no
 
-    [1 2] list 5 nth print
-                 ^^^
+    [1 2] list 5 get must print
+                     ^^^^
 ```
 
 Everything in this list is refused before the program runs:
@@ -287,7 +291,7 @@ Everything in this list is refused before the program runs:
 These stop a running program, with a message. Ints wrap at 64 bits.
 
 - `must` on a `'no`, `assert` on a `false`, `expect` on two values that differ, and `fail`
-- `nth`, `put` and `slice` outside of what is there, and a push past the last slot
+- `slice` outside of what is there, and a push past the last slot
 - division by zero, and a shift outside of 0 to 63
 - `itob` outside of 0 to 255, and `ftoi` of a float that no int holds
 - `split` at an empty text
@@ -305,10 +309,7 @@ These stop a running program, with a message. Ints wrap at 64 bits.
 |---|---|---|
 | `drop` | `['a] []` | |
 | `dup` | `['a] ['a 'a]` | |
-| `over` | `['a 'b] ['a 'b 'a]` | |
-| `nip` | `['a 'b] ['b]` | |
 | `swap` | `['a 'b] ['b 'a]` | |
-| `rot` | `['a 'b 'c] ['b 'c 'a]` | |
 | `dip` | | `x (body) dip` runs the body under x |
 | `apply` | | `(body) apply` runs it |
 
@@ -316,13 +317,15 @@ These stop a running program, with a message. Ints wrap at 64 bits.
 
 | Word | Type | |
 |---|---|---|
-| `plus` `sub` `mul` | `[int int] [int]` | |
-| `div` `mod` | `[int int] [int]` | the rest is never negative: `-7 2 div` is -4, `7 -2 div` is -3, and both rests are 1 |
+| `add` `sub` `mul` | `[number number] [number]` | both are ints or both are floats, and so is what comes out |
+| `div` | `[number number] [number]` | of ints it rounds down when the divisor is above 0, so that the rest is never negative: `-7 2 div` is -4 and `7 -2 div` is -3 |
+| `mod` | `[int int] [int]` | that rest, which is 1 for both |
 | `quot` | `[int int] [int]` | C's division: `-7 2 quot` is -3 |
-| `inc` `dec` `neg` `abs` `sign` | `[int] [int]` | |
-| `min` `max` | `[int int] [int]` | |
-| `clamp` | `[int int int] [int]` | `x lo hi clamp` |
-| `lt` `gt` `le` `ge` | `[int int] [bool]` | |
+| `neg` `abs` | `[number] [number]` | |
+| `inc` `dec` `sign` | `[int] [int]` | |
+| `min` `max` | `[number number] [number]` | |
+| `clamp` | `[number number number] [number]` | `x lo hi clamp` |
+| `lt` `gt` `le` `ge` | `[number number] [bool]` | |
 | `eq` `neq` | `['a 'a] [bool]` | any two values of one type, but no bodies |
 | `true` `false` | `[] [bool]` | |
 | `and` `or` | `[bool bool] [bool]` | both sides have run by then. `x (y) (false) if` runs y only when x holds |
@@ -330,31 +333,30 @@ These stop a running program, with a message. Ints wrap at 64 bits.
 | `band` `bor` `bxor` | `[int int] [int]` | bitwise |
 | `shl` `shr` | `[int int] [int]` | `shr` brings in zeros. A shift by 64 or more stops the program |
 | `random` | `[int int] [int int]` | `seed n random` gives the next seed and a number from 0 to n - 1. No source of secrets |
-| `int-str` | `[int] [str]` | |
-
-| Word | Type | |
-|---|---|---|
-| `fplus` `fsub` `fmul` `fdiv` | `[float float] [float]` | |
-| `flt` `fgt` | `[float float] [bool]` | |
-| `ffloor` `fround` `fabs` `fsqrt` `fexp` `flog` | `[float] [float]` | |
-| `fatan2` | `[float float] [float]` | `y x fatan2` |
+| `floor` `round` `sqrt` `exp` `log` | `[float] [float]` | |
+| `atan2` | `[float float] [float]` | `y x atan2` |
 | `itof` | `[int] [float]` | |
 | `ftoi` | `[float] [int]` | cuts toward 0 |
+| `int-str` | `[int] [str]` | |
 | `float-str` | `[float] [str]` | a text of 17 digits at most that reads back as the same float |
 | `str-float` | `[str] [{'ok float 'no {}} either]` | a decimal number, and `'no` for any other text |
 | `float-bits` | `[float] [int]` | the 64 bits of a float |
 | `bits-float` | `[int] [float]` | |
+
+An int never turns into a float by itself: `1 2.5 add` is refused, and its error names `itof` and `ftoi`.
 
 ### choosing and looping
 
 | Word | |
 |---|---|
 | `if` | `test (yes) (no) if`, or `{(test) (body) ... (else)} if` |
+| `when` | `test (body) when` |
 | `while` | `(test) (body) while` |
-| `repeat` | `n (body) repeat` |
+| `for` | `n (body) for` runs the body with 0, 1 and so on up to n - 1 on top. A value under n goes from turn to turn |
 | `case` | `{'tag (body) ...} case` |
-| `ok` `none` | `x ok` is `x 'ok tag`, and `none` is `{} 'no tag` |
+| `ok` `no` `none` | `x ok` is `x 'ok tag`, `why no` is `why 'no tag`, and `none` is `{} no` |
 | `then` | `opt (body) then` runs a body that gives an optional on what an `'ok` holds |
+| `else` | `opt (body) else` takes what an `'ok` holds out, or runs the body on what the `'no` holds, for a value in its place |
 | `must` | takes what an `'ok` holds out, or stops the program and shows the `'no` |
 | `assert` | stops the program on a `false` |
 | `expect` | `got want expect` stops the program when they differ, and shows both |
@@ -368,27 +370,31 @@ These stop a running program, with a message. Ints wrap at 64 bits.
 | `build` | `START (body) build` finishes the piles and stacks in START into lists |
 | `push` | `xs v push` |
 | `pop` | `xs pop` gives an optional over what is left |
-| `len` | `xs len` leaves xs under its length |
-| `get` `nth` | `xs i get` leaves xs under an optional. `xs i nth` gives the element alone, or stops the program |
-| `set` `put` | `xs v i set` gives an optional, and `xs v i put` stops the program when there is no i |
+| `append` | `xs ys append` pushes each element of ys |
+| `count` | `xs count` leaves xs under its length |
+| `peek` | `xs i peek` leaves xs under an optional of element i |
+| `put` | `xs v i put` stores v at place i and leaves xs under an optional |
+| `len` `get` | of a list or slots: `xs len` and `xs i get` give the answer alone |
 | `each` | `xs (body) each`. A value under xs goes from turn to turn |
+| `each-at` | `xs (body) each-at` has the element's place above each element |
 | `update` | `xs (body) update` changes each element in place |
 | `empty` | pops all of a stack |
-| `add` | `pile v add` pushes v and gives a ref to it |
 | `ref` | `xs i ref` gives an optional ref |
 | `load` `store` | `r load` and `v r store` |
 | `view` | `pile view` leaves the pile under a list of what is there now. Such a pile is never changed again, and only grows |
 | `copy-out` | `xs 2 5 copy-out` copies elements 2 to 4 of an open pile or stack |
-| `copy` | `xs copy` gives a new pile |
 | `list` | `[1 2] list` copies slots into a list |
+
+The `'no` of `peek`, `get`, `put` and `ref` holds what was asked for and how many there are, as in `{'of 3 'place 5}`.
 
 These take a list, so they work on a text too. The first three of them share it, and the others make a new list:
 
 | Word | |
 |---|---|
 | `slice` | `xs 2 5 slice` is elements 2 to 4 |
-| `take-n` `drop-n` | `xs n take-n` takes as many as there are |
+| `take` `skip` | `xs n take` takes as many as there are |
 | `split` | `"a,b" "," split`. The parts share the text |
+| `join` | `["a" "b"] "," join` puts them together again |
 | `map` `filter` | `xs (body) map` |
 | `cat` | `xs ys cat` |
 | `reverse` | |
@@ -401,7 +407,7 @@ These take a list, so they work on a text too. The first three of them share it,
 ```slap
 "key: value" ": " find print                                --> 3 'ok
 "a,b,,c" "," split print                                    --> ["a" "b" "" "c"]
-["bb" "a"] list ('b let 'a let a len nip b len nip lt) sort print     --> ["a" "bb"]
+["bb" "a"] list ('b let 'a let a len b len lt) sort print             --> ["a" "bb"]
 "hello" (btoi 32 sub itob) map print                        --> HELLO
 ```
 
@@ -410,7 +416,9 @@ These take a list, so they work on a text too. The first three of them share it,
 | Form | |
 |---|---|
 | `let` | `x 'name let` or `x =name` |
-| `at` `of` `edit` | `r 'key at` or `r .key`, `r 'key of` and `r (body) 'key edit` |
+| `at` `of` | `r 'key at` or `r .key`, and `r 'key of` |
+| `set` | `r value 'key set`. The new value may have another type |
+| `edit` `ask` | `r (body) 'key edit` and `r (body) 'key ask` |
 | `tag` | `x 'kind tag` or `x #kind` |
 | `effect` | `'name [takes] [gives] effect`, before a word that calls itself |
 | `type` | `'name [T] type` |
@@ -422,7 +430,7 @@ These take a list, so they work on a text too. The first three of them share it,
 |---|---|---|
 | `itob` | `[int] [byte]` | 0 to 255 |
 | `btoi` | `[byte] [int]` | |
-| `str-utf8` `str-ascii` | `[str] [{'ok str 'no int} either]` | the text itself when all of it is UTF-8, or ASCII. `'no` holds the place of the first byte that is not |
+| `str-utf8` | `[str] [{'ok str 'no int} either]` | the text itself when all of it is UTF-8. `'no` holds the place of the first byte that is not |
 | `show` | `['a] [str]` | the text of any value, for a message. A text is itself when each byte is printable ASCII, and its numbers otherwise, so a stranger's text can't forge a line of a log. |
 | `print` | `['a] []` | `show say` |
 | `say` | `[str] []` | the bytes as they are, and a new line |
@@ -447,7 +455,7 @@ A window is a stream of events. It needs `slap-sdl`, or `--headless`:
 
 ```slap
 {'x 0}
-({'keydown (drop (8 plus) 'x edit) 'tick (drop 0 clear 'x of 50 3 pixel) '_ ()} case) events
+({'keydown (drop (8 add) 'x edit) 'tick (drop 0 clear 'x of 50 1 1 3 rect) '_ ()} case) events
 drop
 ```
 
@@ -455,8 +463,7 @@ drop
 |---|---|---|
 | `events` | | `state (body) events` runs the body on each event until the window is closed. The state lies under the event |
 | `event` | | the next event as `'ok`, or `'no` once the window is closed |
-| `fill-rect` | `[int int int int int] []` | `x y w h colour`. The colours are 0 for black to 3 for white |
-| `pixel` | `[int int int] []` | `x y colour` |
+| `rect` | `[int int int int int] []` | `x y w h colour`. The colours are 0 for black to 3 for white |
 | `clear` | `[int] []` | the whole canvas in one colour |
 | `play` | `[int str] []` | `rate pcm play` puts 16-bit little-endian stereo after what the speakers still have. An empty text stops them |
 | `queued` | `[] [int]` | the bytes that the speakers have not taken yet |
@@ -469,17 +476,17 @@ The events are `'tick int` for each frame, `'keydown int`, `'keyup int`, `'text 
 A socket has one owner, as a pile has, and a program that could end with one open is refused. The words that take one leave it under their answer.
 
 ```slap
-4321 tcp-listen must tcp-accept must "hi\n" tcp-send must drop tcp-close tcp-close
+4321 listen must accept must "hi\n" send must drop close close
 ```
 
 | Word | Type | |
 |---|---|---|
-| `tcp-listen` | `[int] [{'ok listener 'no str} either]` | on this machine only |
-| `tcp-accept` | `[listener] [listener {'ok socket 'no str} either]` | waits for a client |
-| `tcp-connect` `tls-connect` | `[str int] [{'ok socket 'no str} either]` | `host port`, within 10 s |
-| `tcp-recv` | `[socket int] [socket {'ok str 'no str} either]` | at most so many bytes, and an empty text at the end. It waits 30 s |
-| `tcp-send` | `[socket str] [socket {'ok {} 'no str} either]` | all of it, within 30 s |
-| `tcp-close` | | a socket or a listener |
+| `listen` | `[int] [{'ok listener 'no str} either]` | on this machine only |
+| `accept` | `[listener] [listener {'ok socket 'no str} either]` | waits for a client |
+| `connect` `connect-tls` | `[str int] [{'ok socket 'no str} either]` | `host port`, within 10 s |
+| `recv` | `[socket int] [socket {'ok str 'no str} either]` | at most so many bytes, and an empty text at the end. It waits 30 s |
+| `send` | `[socket str] [socket {'ok {} 'no str} either]` | all of it, within 30 s |
+| `close` | | a socket or a listener |
 
 A TLS socket checks the server's certificate against the system's store. A path or a host that holds a NUL byte gives `'no`.
 
@@ -512,7 +519,7 @@ The first lines of each file say what it does, how to run it and which files it 
 
 ```bash
 f="examples/lib/nodes.slap examples/lib/json.slap"
-echo '"{\"a\": [1, 2, 3]}" "a" jd-int (1 plus) d-map jd-list jd-field jd-run print' | cat $f - | ./slap     # [2 3 4] 'ok
+echo '"{\"a\": [1, 2, 3]}" "a" jd-int (1 add) d-map jd-list jd-field jd-run print' | cat $f - | ./slap     # [2 3 4] 'ok
 ```
 
 ### with a window
@@ -606,10 +613,10 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 ### memory
 
 - `NOTE:` A pile never shrinks, and a stack does. Alternative: one growing kind, with `pop` allowed while no ref is used later. It takes a liveness check through every loop and word.
-- `NOTE:` A list never changes. Alternative: change it in place. It needs a borrow checker, since names share it. So a pile that `view` reads is never changed by `set` or `store`, and only grows.
+- `NOTE:` A list never changes. Alternative: change it in place. It needs a borrow checker, since names share it. So a pile that `view` reads is never changed by `put` or `store`, and only grows.
 - `NOTE:` Slots say how many in their type, so `4 slots` takes a written number. Alternative: a length known only at run time. The value's size would then be unknown when the stack is planned.
 - `NOTE:` A body releases what it made, unless it hands back a list, a ref or a body, or stores one into a pile from outside. Alternative: lifetimes on each list type. They release sooner, but each signature carries them. The cost here is a loop that touches a pile of lists each turn: it keeps its scratch until the build ends. Read a finished dict by name, not from the stack, and the loop releases again.
-- `NOTE:` An `edit` leaves its record in place when its body uses only the field, and `xs (push) each` is one block copy. Alternative: move the record each time. The state of a large program is one record, so each read of a field then costs the whole record.
+- `NOTE:` An `edit` leaves its record in place when its body uses only the field, and `append` is one block copy. Alternative: move the record each time. The state of a large program is one record, so each read of a field then costs the whole record.
 
 ### refs
 
@@ -631,8 +638,12 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 
 ### words of the prelude
 
+- `NOTE:` `add`, `lt` and their like take two ints or two floats, and what a word leaves open, as `(add) 'plus let` does, its call decides. A number that no call decides is an int. Alternative: a word for each, as `fadd`. The names double, and a word over both needs two copies.
+- `NOTE:` `count` and `peek` leave what they look at, since a pile can't be named or copied, and `len` and `get` give the answer alone. Alternative: one word that does either, by the kind of container. The stack that a word leaves would then hang on a type.
+- `NOTE:` What is outside a container is a `'no` that holds the place and the length, never a stop. Alternative: a second word of each that stops, as `nth`. `must` does it for all of them and shows both numbers.
+- `NOTE:` No word turns the stack beyond `dup`, `drop`, `swap` and `dip`: a name reads better than `rot`. Alternative: `over`, `nip` and `rot`. Most lines that used them read shorter with a name.
 - `NOTE:` A dict is a file of slap over piles, `examples/dict.slap`, and no word of the language. The key/value server and Lua each hold their own, since one deletes and one keeps an order. Alternative: one dict in the prelude. It would carry both, and every program would compile it.
-- `NOTE:` `float-str` and `str-float` are C's. Alternative: slap over `fexp` and `flog`. It is off in the last digits.
+- `NOTE:` `float-str` and `str-float` are C's. Alternative: slap over `exp` and `log`. It is off in the last digits.
 - `NOTE:` Each conversion has a word of its own, named from its source to its result, and `show` gives the text of any value for a message. Alternative: one `str` that takes any value. A program then prints a text of bytes in one way or another, as its bytes fall.
 - `NOTE:` `calendar` is C's `timegm`. Alternative: days from a date in slap, for any year. It costs date arithmetic written by hand, where `timegm` is the established routine.
 - `NOTE:` `random` keeps its seed in the program, `(6 random swap) 'seed edit`, and starts from `millis`. Alternative: a primitive that hides it. A run could then not be repeated in a test.
@@ -661,7 +672,7 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - `NOTE:` A pixel is a byte, so an image is a `str`. Alternative: an int each. It takes eight times the memory, and saves a `btoi` where a program adds pixels up.
 - `NOTE:` A program can hold all three audio decoders and `http.slap`: where two libraries used one name, it starts with the library's own, as `flac-byte` does. Alternative: a prefix on each name. It costs every line of a library, for clashes that a test finds.
 - `NOTE:` A meta event of a MIDI file may have any type up to 255, as real files do. Alternative: refuse a type past 127, as the standard says. A file that any player opens would then not open.
-- An opcode is a number from a ROM, and `case` takes tags. So a list of 32 tags turns the number into one, `OPS op nth {'add (...) 'sub (...)} case`, and the 32 bodies become a jump table.
+- An opcode is a number from a ROM, and `case` takes tags. So a list of 32 tags turns the number into one, `OPS op get must {'add (...) 'sub (...)} case`, and the 32 bodies become a jump table.
 
 ### how `slap.c` works
 

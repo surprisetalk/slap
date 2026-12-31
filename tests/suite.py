@@ -21,7 +21,7 @@ LIVE = [
 # the error that it ends in. A sample with a window or a socket is only checked.
 def sample(code):
     code, *error = re.split(r"(?m)^(?=-- line \d)", code, maxsplit=1)
-    only = re.search(r"\b(event|events|fill-rect|play|tcp-\w+|tls-\w+)\b", re.sub(r"--.*", "", code)) and not error
+    only = re.search(r"\b(event|events|rect|play|connect|connect-tls|listen|accept|recv|send|close)\b", re.sub(r"--.*", "", code)) and not error
     r = subprocess.run(["./slap", *(["--check"] if only else [])], input=code, capture_output=True, text=True, timeout=TIMEOUT)
     if error:
         return (r.returncode, r.stderr.strip()) == (1, error[0].strip()), f"{code}wanted the error\n{error[0]}\ngot exit {r.returncode}\n{r.stderr}"
@@ -47,7 +47,7 @@ def docs():
     lines = re.findall(r'^ *"(.*)"', src[src.index("PRELUDE =") : src.index(";\nstatic void add_text")], re.M)
     prims = re.search(r"prim_names\[\] = \{(.*?)\};", src, re.S)[1]
     words = defined("\n".join(lines).replace(r"\n", "").replace(r"\"", '"')) | set(re.findall(r'"([^"]*)"', prims)) - {""}
-    missing = sorted(words - {"no-place"} - set(w for c in re.findall(r"`([^`\n]+)`", prose) for w in c.split()))
+    missing = sorted(words - {"must-got"} - set(w for c in re.findall(r"`([^`\n]+)`", prose) for w in c.split()))
     typed = [(w, t) for ws, t in re.findall(r"^\| ((?:`[^`]+` ?)+)\| `(\[.*?\] \[.*\])` \|", prose, re.M) for w in re.findall(r"`([^`]+)`", ws)]
     code = "".join(f"'typed-{w} {t} effect ({w}) 'typed-{w} let\n" for w, t in typed)
     r = subprocess.run(["./slap", "--check"], input=code, capture_output=True, text=True, timeout=TIMEOUT)
@@ -165,7 +165,7 @@ def write_replaces():
         r = subprocess.run(
             ["./slap"],
             input=q(p("big.txt"))
-            + """ pile 3000 (107 itob push) repeat () build write {'ok (drop "wrote" print) 'no (print)} case""",
+            + """ pile (3000 (drop 107 itob push) for) build write {'ok (drop "wrote" print) 'no (print)} case""",
             capture_output=True,
             text=True,
             timeout=10,
@@ -214,8 +214,8 @@ def recv_silent_peer():
     port = random.randint(41000, 49000)
     # The listener never accepts: the backlog completes the connection, so the client waits.
     return timed_slap(
-        f'{port} tcp-listen must "127.0.0.1" {port} tcp-connect must 16 tcp-recv'
-        ' {\'ok (drop "got data") \'no ("no " swap cat)} case say tcp-close tcp-close',
+        f'{port} listen must "127.0.0.1" {port} connect must 16 recv'
+        ' {\'ok (drop "got data") \'no ("no " swap cat)} case say close close',
         35,
         "no timed out after 30 s",
     )
@@ -236,8 +236,8 @@ def send_trickle_peer():
 
     threading.Thread(target=trickle, daemon=True).start()
     code = (
-        f'pile (524288 (120 itob push) repeat) build \'b let "127.0.0.1" {port} tcp-connect must 0 (dup 40 lt) (inc \'i let'
-        " millis 'start let b tcp-send {'ok (drop) 'no (say millis start sub print \"stuck\" fail)} case i) while drop tcp-close"
+        f'pile (524288 (drop 120 itob push) for) build \'b let "127.0.0.1" {port} connect must 0 (dup 40 lt) (inc \'i let'
+        " millis 'start let b send {'ok (drop) 'no (say millis start sub print \"stuck\" fail)} case i) while drop close"
     )
     try:
         r = subprocess.run(["./slap"], input=code, capture_output=True, text=True, timeout=90)
@@ -259,7 +259,7 @@ def send_trickle_peer():
 
 
 def tls_drip():
-    # A peer that sends one byte of a TLS record every 2 s holds one tcp-recv for 30 s, not until the record ends.
+    # A peer that sends one byte of a TLS record every 2 s holds one recv for 30 s, not until the record ends.
     d = os.path.join(SCRATCH, "drip")
     os.mkdir(d)
     cert, key = os.path.join(d, "s.pem"), os.path.join(d, "s.key")
@@ -286,8 +286,8 @@ def tls_drip():
 
     threading.Thread(target=lambda: drip(srv.accept()[0]), daemon=True).start()
     code = (
-        f"\"localhost\" {srv.getsockname()[1]} tls-connect must millis 'start let"
-        " 100 tcp-recv {'ok (drop \"got data\") 'no ()} case print tcp-close millis start sub print"
+        f"\"localhost\" {srv.getsockname()[1]} connect-tls must millis 'start let"
+        " 100 recv {'ok (drop \"got data\") 'no ()} case print close millis start sub print"
     )
     try:
         r = subprocess.run(["./slap"], input=code, capture_output=True, text=True, timeout=45, env=dict(os.environ, SSL_CERT_FILE=cert))
@@ -351,10 +351,10 @@ def slow_clients():
 def connect_blackhole():
     # Some networks refuse 10.255.255.1 at once; the 'no then names that reason.
     passed, detail = timed_slap(
-        '"10.255.255.1" 80 tcp-connect {\'ok (tcp-close "connected") \'no ("no " swap cat)} case say',
+        '"10.255.255.1" 80 connect {\'ok (close "connected") \'no ("no " swap cat)} case say',
         15,
     )
-    print(f"tcp-connect to 10.255.255.1 got: {detail}", file=sys.stderr)
+    print(f"connect to 10.255.255.1 got: {detail}", file=sys.stderr)
     return passed, detail
 
 
@@ -379,7 +379,7 @@ def script(name):
 def queue_clears():
     if not HAS_SDL:
         return True, ""
-    code = '44100 pile (176400 (0 itob push) repeat) build play queued 100000 gt print 44100 "" play queued print'
+    code = '44100 pile (176400 (drop 0 itob push) for) build play queued 100000 gt print 44100 "" play queued print'
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
     r = subprocess.run(["./slap-sdl"], input=code, capture_output=True, text=True, timeout=TIMEOUT, env=env)
     return r.returncode == 0 and r.stdout == "true\n0\n", r.stdout + r.stderr[-2000:]
@@ -388,11 +388,11 @@ def queue_clears():
 def steps(slow):
     if slow:
         return {
-            "tcp-recv on a silent peer gives 'no within 35 s": recv_silent_peer,
-            "tcp-send to a peer that reads a trickle gives 'no after 30 s": send_trickle_peer,
+            "recv on a silent peer gives 'no within 35 s": recv_silent_peer,
+            "send to a peer that reads a trickle gives 'no after 30 s": send_trickle_peer,
             "a client that never ends its request holds a server for 30 s": slow_clients,
-            "a TLS peer that drips a record holds tcp-recv for 30 s": tls_drip,
-            "tcp-connect to a blackhole gives 'no within 15 s": connect_blackhole,
+            "a TLS peer that drips a record holds recv for 30 s": tls_drip,
+            "connect to a blackhole gives 'no within 15 s": connect_blackhole,
         }
     # run_slap.py goes first, since it takes the longest
     out = {n: script(n) for n in ["run_slap", *sorted(os.path.basename(p)[:-3] for p in glob.glob("tests/run_*.py") if p != "tests/run_slap.py")]}
@@ -420,7 +420,7 @@ def audio_in_time():
     probe = (
         "('ev let 'at of 'a let 'playing of 'p let 'done of 'd let ev {'tick ('f let"
         ' f int-str " " cat a int-str cat " " cat p ("1") ("0") if cat " " cat queued int-str cat " " cat d ("1") ("0") if cat print'
-        " f 2 gt p not and (\"probe-done\" fail) () if f 2 eq (13 'keydown tag) (f 'tick tag) if) '_ (ev)} case) 'probe let\n"
+        " f 2 gt p not and (\"probe-done\" fail) when f 2 eq (13 'keydown tag) (f 'tick tag) if) '_ (ev)} case) 'probe let\n"
     )
     src = harness.source("nodes json cbor state ui wav flac mp3 audio-app")
     for part, other in (("'session [player] [player] effect", probe + "'session [player] [player] effect"), ("event {'ok (file react", "event {'ok (probe file react")):
@@ -482,7 +482,7 @@ def push():
     with open(wav, "wb") as f:
         f.write(b"RIFF" + (n + 36).to_bytes(4, "little") + b"WAVEfmt " + (16).to_bytes(4, "little") + bytes([1, 0, 2, 0]))
         f.write((44100).to_bytes(4, "little") + (44100 * 6).to_bytes(4, "little") + bytes([6, 0, 24, 0]) + b"data" + n.to_bytes(4, "little") + bytes(range(256)) * (n // 256) + bytes(n % 256))
-    budget("wav-decode decodes 5 minutes of 24-bit stereo in under 3 s of CPU.", 3, ["./slap"], harness.source("wav") + f'"{wav}" read must wav-decode must \'pcm at len nip print\n', lambda out: out.split() == [b"52920000"])
+    budget("wav-decode decodes 5 minutes of 24-bit stereo in under 3 s of CPU.", 3, ["./slap"], harness.source("wav") + f'"{wav}" read must wav-decode must \'pcm at len print\n', lambda out: out.split() == [b"52920000"])
     os.remove(wav)
     # The audio app decodes a chunk on a tick while the speakers play, so flac.slap and mp3.slap must stay well ahead of the
     # speakers on a loaded machine: a quarter of real time.
@@ -499,7 +499,7 @@ def push():
     sdl = HAS_SDL and subprocess.run(["make", "-s", "slap-sdl"], capture_output=True).returncode == 0
     ok, detail = audio_in_time() if sdl else (False, "no SDL2 on this machine")
     grade("The audio app plays two tracks with no gap inside either.", float(ok), detail)
-    # The network is outside the suite, so tls-connect meets the system's CA store here. Refusals are
+    # The network is outside the suite, so connect-tls meets the system's CA store here. Refusals are
     # tested offline in run_serve.py, so make status depends on one outside host. A failure prints why.
     try:
         r = subprocess.run(["./slap"], input=harness.source("http") + '"example.com" "/" https-get must \'status at print\n', capture_output=True, text=True, timeout=60)

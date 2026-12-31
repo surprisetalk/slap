@@ -2,31 +2,31 @@
 --   cat examples/lib/nodes.slap examples/lib/json.slap examples/json-run.slap | ./slap [FILE]
 ({'ok (drop "") 'no ()} case) =why
 ((itob) map) =bytes
-(=text =n pile (n (text (push) each) repeat) build) =times                             -- [int str] [str]
+(=text =n pile (n (drop text append) for) build) =times                             -- [int str] [str]
 
 "42" jd-int jd-run 42 ok expect  "-7" jd-int jd-run -7 ok expect  "0" jd-int jd-run 0 ok expect  "-0" jd-int jd-run 0 ok expect  "  42 \t\r\n" jd-int jd-run 42 ok expect
 "true" jd-bool jd-run true ok expect  "false" jd-bool jd-run false ok expect  "null" jd-null jd-run {} ok expect
 "\"hello\"" jd-str jd-run "hello" ok expect  "\"\"" jd-str jd-run "" ok expect
 "123456789012345678" jd-int jd-run 123456789012345678 ok expect
 
-"[]" jd-int jd-list jd-run must len nip 0 expect
+"[]" jd-int jd-list jd-run must len 0 expect
 "[1]" jd-int jd-list jd-run must [1] list expect  " [ 1 , 2,3 ] " jd-int jd-list jd-run must [1 2 3] list expect
-"[[1,2],[],[3]]" jd-int jd-list jd-list jd-run must [[1 2] list [1] list 0 take-n [3] list] list expect
+"[[1,2],[],[3]]" jd-int jd-list jd-list jd-run must [[1 2] list [1] list 0 take [3] list] list expect
 "{\"a\": 1}" "a" jd-int jd-field jd-run 1 ok expect  "{\"x\": 1, \"y\": 2}" "y" jd-int jd-field jd-run 2 ok expect
 "{\"x\": [1, {\"y\":0}], \"y\": 3}" "y" jd-int jd-field jd-run 3 ok expect                                          -- goes past what lies under x
-"{ \"a\": [1,2,3] }" "a" jd-int (1 plus) d-map jd-list jd-field jd-run must [2 3 4] list expect
+"{ \"a\": [1,2,3] }" "a" jd-int (1 add) d-map jd-list jd-field jd-run must [2 3 4] list expect
 "{\"data\": [{\"id\": 1, \"name\": \"alice\"}, {\"id\": 2, \"name\": \"bob\"}]}" =people
 people "data" "id" jd-int jd-field jd-list jd-field jd-run must [1 2] list expect
 people "data" "name" jd-str jd-field jd-list jd-field jd-run must ["alice" "bob"] list expect
 "42" 7 d-succeed jd-run 7 ok expect
-(jd-int (=n n 0 gt (n ok) ("must be positive" #no) if) d-and-then) =positive-int
+(jd-int (=n n 0 gt (n ok) ("must be positive" no) if) d-and-then) =positive-int
 "5" positive-int jd-run 5 ok expect  "-1" positive-int jd-run why "$: must be positive" expect  "{\"v\": -1}" "v" positive-int jd-field jd-run why "$.v: must be positive" expect
 "\"x\"" positive-int jd-run why "$: expected int, got string" expect
 (jd-str jd-int (int-str) d-map d-or) =int-or-str
 "\"hi\"" int-or-str jd-run "hi" ok expect  "42" int-or-str jd-run "42" ok expect  "[]" int-or-str jd-run why "$: expected string, got array; or $: expected int, got array" expect
 "{\"a\":\"s\",\"b\":true}" "a" jd-int jd-field "b" jd-int jd-field d-or jd-run why "$.a: expected int, got string; or $.b: expected int, got bool" expect
-"[{\"v\":true}]" "v" jd-int jd-str (len nip) d-map d-or jd-float (ffloor ftoi) d-map d-or jd-field jd-list jd-run why "$[0].v: expected int, got bool; or $[0].v: expected string, got bool; or $[0].v: expected float, got bool" expect
-"{\"a\\nb\":\"c\\nd\"}" "a\nb" jd-str ("bad: " swap cat #no) d-and-then jd-field jd-run why "$.a\nb: bad: c\nd" expect                    -- a line break in the document is no second reason
+"[{\"v\":true}]" "v" jd-int jd-str (len) d-map d-or jd-float (floor ftoi) d-map d-or jd-field jd-list jd-run why "$[0].v: expected int, got bool; or $[0].v: expected string, got bool; or $[0].v: expected float, got bool" expect
+"{\"a\\nb\":\"c\\nd\"}" "a\nb" jd-str ("bad: " swap cat no) d-and-then jd-field jd-run why "$.a\nb: bad: c\nd" expect                    -- a line break in the document is no second reason
 "{\"a\": 1}" "a" jd-int jd-maybe jd-run 1 ok ok expect  "{}" "a" jd-int jd-maybe jd-run none ok expect
 "{\"a\":\"x\"}" "a" jd-int jd-maybe jd-run why "$.a: expected int, got string" expect  "[]" "a" jd-int jd-maybe jd-run why "$: expected object, got array" expect
 "{\"a\":{}}" "a" "b" jd-int jd-field jd-maybe jd-run why "$.a: missing field \"b\"" expect
@@ -42,7 +42,7 @@ people "data" "name" jd-str jd-field jd-list jd-field jd-run must ["alice" "bob"
 -- ===== numbers =====
 ["3.14" "-1.5" "0.5" "0e2" "-0.0" "0.3" "0.07" "123.456" "-9.99" "2.5e-3" "1e22" "0.000001" "3.141592653589793" "1.5e3" "25E-1" "1e+2" "1e-310" "4.9e-324" "0e999" "0.0e-999" "1.7976931348623157e308" "9007199254740993.0" "0.1234567890123456789012"] list
 [3.14 -1.5 0.5 0.0 -0.0 0.3 0.07 123.456 -9.99 0.0025 10000000000000000000000.0 0.000001 3.141592653589793 1500.0 2.5 100.0 1e-310 4.9e-324 0.0 0.0 1.7976931348623157e308 9007199254740992.0 0.12345678901234568] list =floats
-0 swap (=text =i text jd-float jd-run must float-bits floats i nth float-bits expect i inc) each drop
+0 swap (=text =i text jd-float jd-run must float-bits floats i get must float-bits expect i inc) each drop
 ["2e308" "0.1e310" "1e-400" "1e99999999999999999999" "1e-99999999999999999999"] (jd-float jd-run why "json: number past the float range at byte 0" expect) each
 "[-1e999]" jd-float jd-run why "json: number past the float range at byte 1" expect
 "0." 400 "0" times cat "1e-300" cat jd-float jd-run why "json: number past the float range at byte 0" expect
@@ -85,6 +85,6 @@ people "data" "name" jd-str jd-field jd-list jd-field jd-run must ["alice" "bob"
 -- what was read is written as it was, floats included, and a decoder can hand on a part of it
 "{\"a\":[1,-5,2.5,\"x\\n\\\"\\u0001\",true,false,null,{},[]],\"b\":-0.0,\"c\":0.30000000000000004,\"d\":1e+300}" =as-is
 as-is json-parse must json-render as-is expect
-as-is "a" (ok) jd-list jd-field jd-run must (=all all len nip 9 expect all 3 nth json-render) apply "\"x\\n\\\"\\u0001\"" expect
+as-is "a" (ok) jd-list jd-field jd-run must (=all all len 9 expect all 3 get must json-render) apply "\"x\\n\\\"\\u0001\"" expect
 
-args 0 get nip {'ok (read must json-parse {'ok (json-render say) 'no (say)} case) 'no (drop "json-selftest-ok" print)} case
+args 0 get {'ok (read must json-parse {'ok (json-render say) 'no (say)} case) 'no (drop "json-selftest-ok" print)} case

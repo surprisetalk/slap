@@ -8,33 +8,33 @@
 -- second index, and a size known before the window is. 'dir is where the snake heads, 0 up, 1 right, 2 down and 3 left, and 'moved is where it went last
 ('w of =w 'h of =h (w h mul random) dip swap =cell (drop cell) 'food edit) =feed
 -- three cells that end in the middle of the board, or fewer on a narrow one
-('w of =w 'h of =h w 2 div 2 max w dec min =x h 2 div w mul x plus =head
- (len swap head x 2 min sub head inc range (push) each) 'body edit swap =tail (drop tail) 'tail edit
- (drop 0) 'mode edit (drop 1) 'dir edit (drop 1) 'moved edit feed) =reset
+('w of =w 'h of =h w 2 div 2 max w dec min =x h 2 div w mul x add =head
+ (count swap head x 2 min sub head inc range append) 'body edit swap =tail tail 'tail set
+ 0 'mode set 1 'dir set 1 'moved set feed) =reset
 -- [state] [state str]: the snake, from its tail to its head
-('tail of =tail (view tail drop-n swap) 'body edit swap) =snake-of
+('tail of =tail (view tail skip) 'body ask) =snake-of
 
 -- one step on
-(snake-of =snake 'w of =w 'h of =h 'dir of =dir (drop dir) 'moved edit snake len dec nth =head
- head w mod [0 1 0 -1] dir nth plus =x head w div [-1 0 1 0] dir nth plus =y y w mul x plus =next
+(snake-of =snake 'w of =w 'h of =h 'dir of =dir dir 'moved set snake count dec get must =head
+ head w mod [0 1 0 -1] dir get must add =x head w div [-1 0 1 0] dir get must add =y y w mul x add =next
  x 0 lt x w ge or y 0 lt or y h ge or false snake (next eq or) each or (
-  't of =t (drop t) 'died edit (drop 2) 'mode edit) (
+  't of =t t 'died set 2 'mode set) (
   (next push) 'body edit 'food of next eq (feed) ((inc) 'tail edit) if) if) =step
 
 (snake-of =snake 'w of =w 't of =t 'mode of =mode 'died of =died 'food of =food 0 clear
- (=size =c =n S size sub 2 div =gap n w mod S mul gap plus n w div S mul gap plus size size c fill-rect) =cell   -- [cell colour size] []
+ (=size =c =n S size sub 2 div =gap n w mod S mul gap add n w div S mul gap add size size c rect) =cell   -- [cell colour size] []
  mode 2 eq (snake (t died sub 4 div 2 mod 1 eq (3) (1) if 20 cell) each) (
-  snake (2 16 cell) each snake len dec nth 3 16 cell
+  snake (2 16 cell) each snake count dec get must 3 16 cell
   mode 0 eq t 20 div 2 mod 0 eq and (food 3 20 cell) (food 1 16 cell) if) if
  -- the score: a mark for each cell that it grew
- 0 (dup snake len nip 3 sub lt over S mul w S mul lt and) (dup S mul 0 S 2 3 fill-rect inc) while drop) =draw
+ 0 (dup snake len 3 sub lt (dup) dip swap S mul w S mul lt and) (dup S mul 0 S 2 3 rect inc) while drop) =draw
 
 [1073741906 1073741903 1073741905 1073741904] =ARROWS                                          -- up, right, down, left
 ({
- 'resize (=size (drop size .w S div 1 max) 'w edit (drop size .h S div 1 max) 'h edit reset)
+ 'resize (=size size .w S div 1 max 'w set size .h S div 1 max 'h set reset)
  -- an arrow back along the last step does nothing
  'keydown (=key 'moved of =moved 'mode of =mode 0 4 range (=d
-   ARROWS d nth key eq moved d sub abs 2 neq and mode 2 lt and ((drop d) 'dir edit (drop 1) 'mode edit) () if) each)
+   ARROWS d get must key eq moved d sub abs 2 neq and mode 2 lt and (d 'dir set 1 'mode set) when) each)
  'tick (drop (inc) 't edit 't of =t 'mode of =mode 'died of =died
   {(mode 1 eq t 6 mod 0 eq and) (step) (mode 2 eq t died sub 90 gt and) (reset) ()} if draw)
  '_ ()} case) =react

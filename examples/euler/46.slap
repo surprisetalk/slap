@@ -5,4 +5,4 @@
 (=n 2 (dup dup mul n le (dup n swap mod 0 neq) (false) if) (inc) while dup mul n gt n 1 gt and) =prime?
 -- whether n is a prime plus twice a square, 0 too, so a prime is one
 (=n 0 (=k n 2 k mul k mul sub =rest rest 0 gt (rest prime? not) (false) if k swap) (inc) while dup mul 2 mul n lt) =written?
-3 (dup written?) (2 plus) while print
+3 (dup written?) (2 add) while print

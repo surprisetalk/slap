@@ -4,10 +4,10 @@
 
 28124 =limit                                                        -- every number from here on is such a sum
 -- the sum of the divisors of n below n, for each n
-pile (limit (0 push) repeat
-  1 limit range (=d d 2 mul (dup limit lt) (=n n get must d plus n put n d plus) while drop) each) build =sums
-1 limit range (=n sums n nth n gt) filter =abundant
+pile (limit (drop 0 push) for
+  1 limit range (=d d 2 mul (dup limit lt) (=n n peek must d add n put must drop n d add) while drop) each) build =sums
+1 limit range (=n sums n get must n gt) filter =abundant
 -- an even number past 46 is 12, 20 or 40 and a multiple of 6 past 6, so an even one needs only the first 7: 12 18 20 24 30 36 40
-pile (limit (false push) repeat
-  abundant (=a abundant a 2 mod 0 neq () (7 take-n) if (a plus =n n limit lt (true n put) () if) each) each) build =marks
-1 limit range (=n marks n nth not) filter sum print
+pile (limit (drop false push) for
+  abundant (=a abundant a 2 mod 0 neq () (7 take) if (a add =n n limit lt (true n put must drop) when) each) each) build =marks
+1 limit range (=n marks n get must not) filter sum print

@@ -3,8 +3,8 @@
 -- Answer: 76576500
 
 -- divisors d and n/d come in pairs, except the root of a square
-(=n 0 1 (dup dup mul n lt) (=d n d mod 0 eq (2 plus) () if d inc) while dup mul n eq (inc) () if) =divisors
+(=n 0 1 (dup dup mul n lt) (=d n d mod 0 eq (2 add) when d inc) while dup mul n eq (inc) when) =divisors
 -- the triangle number n(n+1)/2 is the product of two coprime halves, so their counts multiply
-(dup 2 mod 0 eq (2 div) () if divisors) =half
+(dup 2 mod 0 eq (2 div) when divisors) =half
 1 (=n n n half n inc half mul 500 le) (inc) while =n
 n n inc mul 2 div print

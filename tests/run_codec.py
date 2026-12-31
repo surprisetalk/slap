@@ -85,13 +85,13 @@ check(
 FORMATS, LIMIT = harness.source("formats"), "16777216 =FORMATS-MAX"
 assert FORMATS.count(LIMIT) == 1
 r = run(FORMATS.replace(LIMIT, "1000 =FORMATS-MAX") + """
-('x let {'ok (len nip int-str) 'no ()} case say) 'told let
-pile (100 (65 itob push) repeat 2 (10 itob push 65 itob push) repeat) build 'wide let
-wide gly-decode ('pixels at ok) then 0 told  wide 102 take-n gly-decode ('pixels at ok) then 0 told
-pile (251 (10 itob push) repeat) build gly-decode ('pixels at ok) then 0 told
-pile (0 itob push 97 itob push 3 (255 itob push 255 itob push 0 itob push) repeat) build ulz-decode 0 told
-pile (0 itob push 97 itob push 249 (128 itob push 0 itob push) repeat) build ulz-decode 0 told
-pile (0 itob push 97 itob push 250 (128 itob push 0 itob push) repeat) build ulz-decode 0 told
+('x let {'ok (len int-str) 'no ()} case say) 'told let
+pile (100 (drop 65 itob push) for 2 (drop 10 itob push 65 itob push) for) build 'wide let
+wide gly-decode ('pixels at ok) then 0 told  wide 102 take gly-decode ('pixels at ok) then 0 told
+pile (251 (drop 10 itob push) for) build gly-decode ('pixels at ok) then 0 told
+pile (0 itob push 97 itob push 3 (drop 255 itob push 255 itob push 0 itob push) for) build ulz-decode 0 told
+pile (0 itob push 97 itob push 249 (drop 128 itob push 0 itob push) for) build ulz-decode 0 told
+pile (0 itob push 97 itob push 250 (drop 128 itob push 0 itob push) for) build ulz-decode 0 told
 """)
 check("formats-limit", r.stdout.splitlines() == ["gly: more than 1000 pixels", "800", "gly: more than 1000 pixels", "ulz: more than 1000 bytes", "997", "ulz: more than 1000 bytes"], r.stdout + r.stderr)
 
@@ -99,7 +99,7 @@ with tempfile.TemporaryDirectory() as d:
     lines = os.path.join(d, "lines")
     with open(lines, "wb") as f:
         f.write(b"\n" * 40_000_000)
-    r = run(FORMATS + "args 0 nth read must gly-decode {'ok (drop \"an image\") 'no ()} case say", lines)
+    r = run(FORMATS + "args 0 get must read must gly-decode {'ok (drop \"an image\") 'no ()} case say", lines)
 check("gly-long-text", r.stdout == "gly: more than 16777216 pixels\n", r.stdout + r.stderr[-300:])
 
 # ===== plasma.slap =====

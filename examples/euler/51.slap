@@ -7,9 +7,9 @@
 
 (=n 2 (dup dup mul n le (dup n swap mod 0 neq) (false) if) (inc) while dup mul n gt n 1 gt and) =prime?
 -- the places of the digit d in n: 1 and 100 for the 1s in 121 give 101
-(=d =n 0 1 n (dup 0 neq) (=left =place left 10 mod d eq (place plus) () if place 10 mul left 10 div) while drop drop) =places
+(=d =n 0 1 n (dup 0 neq) (=left =place left 10 mod d eq (place add) when place 10 mul left 10 div) while drop drop) =places
 -- the digit sums of a family are the count of places apart. So unless 3 divides the count, it divides at least 3 of the 10 members.
 -- The smallest member has 0, 1 or 2 there, since 8 members are primes
 (=n false [0 1 2] (=d n d places =step step 0 gt step 3 mod 0 eq and
-  (0 0 10 d sub range (=k k step mul n plus prime? (inc) () if) each 8 eq or) () if) each) =smallest?
-3 (dup smallest? (dup prime? not) (true) if) (2 plus) while print
+  (0 0 10 d sub range (=k k step mul n add prime? (inc) when) each 8 eq or) when) each) =smallest?
+3 (dup smallest? (dup prime? not) (true) if) (2 add) while print

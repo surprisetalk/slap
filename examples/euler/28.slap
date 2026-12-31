@@ -3,4 +3,4 @@
 -- Answer: 669171001
 
 -- the corners of a ring of side s are s^2, then s - 1 less each
-1 1 501 range (=k 2 k mul inc =s s s mul 4 mul 12 k mul sub plus) each print
+1 1 501 range (=k 2 k mul inc =s s s mul 4 mul 12 k mul sub add) each print

@@ -4,6 +4,6 @@
 
 -- how many primes divide each number. 200000 is past the answer
 200000 =limit
-pile (limit (0 push) repeat
-  2 limit range (=p p get must 0 eq (p (dup limit lt) (=m m get must inc m put m p plus) while drop) () if) each) build
+pile (limit (drop 0 push) for
+  2 limit range (=p p peek must 0 eq (p (dup limit lt) (=m m peek must inc m put must drop m p add) while drop) when) each) build
 [4 4 4 4] list find must print

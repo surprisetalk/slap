@@ -3,32 +3,32 @@
 -- A ufx file holds 256 widths, one for each byte, and then the glyphs. A glyph is n by n tiles, column by column, and a tile is
 -- 8 rows of 8 pixels, the leftmost in the high bit. The last character of the file's name is n
 -- [name] [font]
-(=name "fonts/" name cat read {'ok () 'no ("cannot read " swap cat fail)} case =raw {'raw raw 'n name name len nip dec nth btoi 48 sub}) =load-font
+(=name "fonts/" name cat read ("cannot read " swap cat fail) else =raw {'raw raw 'n name name len dec get must btoi 48 sub}) =load-font
 "chicago12.uf2" load-font =FONT
-(btoi =c =face face .raw c nth btoi) =char-width                                    -- [font byte] [int]
+(btoi =c =face face .raw c get must btoi) =char-width                                    -- [font byte] [int]
 -- [font byte x y scale colour] []: a fill-rect for each run of lit pixels in a row
-(=colour =scale =y =x btoi =c =face face .n =n n 8 mul =side 256 c n mul n mul 8 mul plus =from
- 0 side range (=row row 8 div 8 mul row 8 mod plus from plus =at0
+(=colour =scale =y =x btoi =c =face face .n =n n 8 mul =side 256 c n mul n mul 8 mul add =from
+ 0 side range (=row row 8 div 8 mul row 8 mod add from add =at0
   -- the row's pixels, and a dark one after them that ends the last run
-  0 0 n range (=col 8 shl face .raw at0 col n mul 8 mul plus nth btoi bor) each 1 shl =bits
+  0 0 n range (=col 8 shl face .raw at0 col n mul 8 mul add get must btoi bor) each 1 shl =bits
   -1 0 (dup side le) (=i =start bits side i sub shr 1 band 0 neq (start 0 lt (i) (start) if) (
-   start 0 lt () (start scale mul x plus row scale mul y plus i start sub scale mul scale colour fill-rect) if -1) if i inc) while drop drop) each) =draw-char
+   start 0 lt () (start scale mul x add row scale mul y add i start sub scale mul scale colour rect) if -1) if i inc) while drop drop) each) =draw-char
 
 -- NOTE: The fonts have a glyph for each byte, so a text shows its UTF-8 as one ? for a character past ASCII, and a control byte
 -- as a space. Alternative: fonts with more glyphs. Nobody has drawn them
 (=str str (btoi =b b 128 lt b 192 ge or) filter (btoi =b {(b 192 ge) (63) (b 32 lt) (32) (b)} if itob) map) =ascii         -- [str] [str]
 -- text of the apps, in FONT
-(ascii 0 swap (FONT swap char-width plus) each) =text-width                                    -- [str] [int]
+(ascii 0 swap (FONT swap char-width add) each) =text-width                                    -- [str] [int]
 -- [str x y colour scale end] []: each pixel is scale by scale, and characters past end are left out
-(=end =scale =colour =y =x ascii x swap (=c =x1 FONT c char-width scale mul x1 plus =x2
- x2 end le (FONT c x1 y scale colour draw-char) () if x2) each drop) =draw-text
+(=end =scale =colour =y =x ascii x swap (=c =x1 FONT c char-width scale mul x1 add =x2
+ x2 end le (FONT c x1 y scale colour draw-char) when x2) each drop) =draw-text
 -- [str x span y colour scale] []: in the middle of a span
-(=scale =colour =y =span =x =str str x span str text-width scale mul sub 2 quot plus y colour scale x span plus draw-text) =centred
+(=scale =colour =y =span =x =str str x span str text-width scale mul sub 2 quot add y colour scale x span add draw-text) =centred
 (=h =w w 640 div h 360 div min 1 max) =text-scale                                      -- [int int] [int]: for a window of text, whose lines are 18 pixels at scale 1
 -- [str int] [lines]: a word joins the line while it fits, and a word wider than the line has a line of its own
-(=most ascii " " split (len nip 0 gt) filter =words
- pile ("" words (=word =line line len nip 0 eq (word) (line " " cat word cat) if =more
-  more text-width most le line len nip 0 eq or (more) (line push word) if) each =line line len nip 0 gt (line push) () if) build) =wrap-text
+(=most ascii " " split (len 0 gt) filter =words
+ pile ("" words (=word =line line len 0 eq (word) (line " " cat word cat) if =more
+  more text-width most le line len 0 eq or (more) (line push word) if) each =line line len 0 gt (line push) when) build) =wrap-text
 -- [font str x y colour] []: a text in any font, with a pixel between two characters. A character without a width is not there
 (=colour =y =x =str =face x str (=c =x1 face c char-width =wide
- wide 0 gt (face c x1 y 1 colour draw-char x1 wide plus inc) (x1) if) each drop) =label
+ wide 0 gt (face c x1 y 1 colour draw-char x1 wide add inc) (x1) if) each drop) =label

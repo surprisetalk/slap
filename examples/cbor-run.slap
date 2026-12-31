@@ -2,9 +2,9 @@
 --   cat examples/lib/nodes.slap examples/lib/json.slap examples/lib/cbor.slap examples/cbor-run.slap | ./slap
 ({'ok (drop "") 'no ()} case) =why
 ((itob) map) =bytes
-(=text =n pile (n (text (push) each) repeat) build) =times                             -- [int str] [str]
+(=text =n pile (n (drop text append) for) build) =times                             -- [int str] [str]
 (=c c 58 lt (c 48 sub) (c 87 sub) if) =digit
-(=hex pile (0 hex len nip 2 div range (2 mul =i hex i nth btoi digit 16 mul hex i inc nth btoi digit plus itob push) each) build) =hx
+(=hex pile (0 hex len 2 div range (2 mul =i hex i get must btoi digit 16 mul hex i inc get must btoi digit add itob push) each) build) =hx
 -- [str cbor] []: what reads as the value, what the value is written as, and both
 (=v hx cbor-parse must cbor-render v cbor-render expect) =reads  (=v hx v cbor-render expect) =writes  (=v =hex hex v reads hex v writes) =row
 (=want hx cbor-parse why want expect) =refused
@@ -16,11 +16,11 @@
 "1a00010000" 65536 je-int row  "1affffffff" 4294967295 je-int row  "1b0000000100000000" 4294967296 je-int row  "38ff" -256 je-int row
 "390100" -257 je-int row  "fb3ff199999999999a" 4607632778762754458 bits-float je-float row
 "fb7e37e43c8800759c" 9094988921128908188 bits-float je-float row  "fbc010666666666666" -4607069828809333146 bits-float je-float row
-"fb7ff0000000000000" 1.0 0.0 fdiv je-float row  "fbfff0000000000000" -1.0 0.0 fdiv je-float row  "fb0000000000000000" 0.0 je-float row
+"fb7ff0000000000000" 1.0 0.0 div je-float row  "fbfff0000000000000" -1.0 0.0 div je-float row  "fb0000000000000000" 0.0 je-float row
 "fb8000000000000000" -0.0 je-float writes  "f90000" 0.0 je-float reads  "f93c00" 1.0 je-float reads  "f93e00" 1.5 je-float reads  "f97bff" 65504.0 je-float reads
-"fa47c35000" 100000.0 je-float reads  "fa7f7fffff" 5183643170566569984 bits-float je-float reads  "f90001" 1.0 16777216.0 fdiv je-float reads
-"f90400" 0.00006103515625 je-float reads  "f9c400" -4.0 je-float reads  "fa00000001" 3936146074321813504 bits-float je-float reads  "f97c00" 1.0 0.0 fdiv je-float reads
-"f9fc00" -1.0 0.0 fdiv je-float reads  "fa7f800000" 1.0 0.0 fdiv je-float reads  "faff800000" -1.0 0.0 fdiv je-float reads  "f4" false je-bool row
+"fa47c35000" 100000.0 je-float reads  "fa7f7fffff" 5183643170566569984 bits-float je-float reads  "f90001" 1.0 16777216.0 div je-float reads
+"f90400" 0.00006103515625 je-float reads  "f9c400" -4.0 je-float reads  "fa00000001" 3936146074321813504 bits-float je-float reads  "f97c00" 1.0 0.0 div je-float reads
+"f9fc00" -1.0 0.0 div je-float reads  "fa7f800000" 1.0 0.0 div je-float reads  "faff800000" -1.0 0.0 div je-float reads  "f4" false je-bool row
 "f5" true je-bool row  "f6" je-null row  "4401020304" [1 2 3 4] bytes ce-bytes row  "60" "" je-str row  "6161" "a" je-str row
 "6449455446" "IETF" je-str row  "62225c" "\"\\" je-str row  "62c3bc" "ü" je-str row  "63e6b0b4" "水" je-str row  "64f0908591" "𐅑" je-str row
 "83010203" [1 je-int 2 je-int 3 je-int] list je-list row  "80" pile () build je-list row  "a0" pile () build je-obj row

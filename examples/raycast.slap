@@ -19,46 +19,46 @@
 " =MAP
 17 =ROW                                                 -- a row's bytes, with its line end
 
-3.14159265358979323846 =PI PI 2.0 fmul =TAU PI 3.0 fdiv =VIEW                          -- how wide the player sees, 60 degrees
+3.14159265358979323846 =PI PI 2.0 mul =TAU PI 3.0 div =VIEW                          -- how wide the player sees, 60 degrees
 1000000.0 =FAR                                          -- as good as never
 -- NOTE: Bhaskara's formula, off by less than 0.002. Alternative: C's sin as a primitive. No other program needs it.
-(=t t TAU fdiv ffloor TAU fmul =t0 t t0 fsub =u PI u flt =low low (u PI fsub) (u) if =v v PI v fsub fmul =q
- 16.0 q fmul 5.0 PI PI fmul fmul 4.0 q fmul fsub fdiv low (0.0 swap fsub) () if) =sine         -- [float] [float]
-(PI 2.0 fdiv fplus sine) =cosine
-(=y =x MAP y ROW mul x plus nth btoi 35 eq) =wall?                                     -- [int int] [bool]: the map has a wall all around
+(=t t TAU div floor TAU mul =t0 t t0 sub =u PI u lt =low low (u PI sub) (u) if =v v PI v sub mul =q
+ 16.0 q mul 5.0 PI PI mul mul 4.0 q mul sub div low (0.0 swap sub) when) =sine         -- [float] [float]
+(PI 2.0 div add sine) =cosine
+(=y =x MAP y ROW mul x add get must btoi 35 eq) =wall?                                     -- [int int] [bool]: the map has a wall all around
 
 -- [x y angle] [float]: how far a ray goes from there to a wall, or 0 from inside one. It steps from one edge between two cells
 -- to the next, so it is exact, and takes a step for each cell. 'to-x is how far along the ray its next edge across x lies, and
 -- 'per-x how far it goes from one such edge to the next
-(=angle =y =x angle cosine =dx angle sine =dy x ffloor ftoi =col0 y ffloor ftoi =row0
- (=d d fabs 0.0000001 flt (FAR) (1.0 d fabs fdiv) if) =per dx per =per-x dy per =per-y
- dx 0.0 flt =west dy 0.0 flt =north
+(=angle =y =x angle cosine =dx angle sine =dy x floor ftoi =col0 y floor ftoi =row0
+ (=d d abs 0.0000001 lt (FAR) (1.0 d abs div) if) =per dx per =per-x dy per =per-y
+ dx 0.0 lt =west dy 0.0 lt =north
  col0 row0 wall? (0.0) (
-  col0 row0 west (x col0 itof fsub) (col0 inc itof x fsub) if per-x fmul north (y row0 itof fsub) (row0 inc itof y fsub) if per-y fmul 0.0
+  col0 row0 west (x col0 itof sub) (col0 inc itof x sub) if per-x mul north (y row0 itof sub) (row0 inc itof y sub) if per-y mul 0.0
   (drop =to-y =to-x =row =col
-   to-x to-y flt (col west (dec) (inc) if row to-x per-x fplus to-y to-x) (col row north (dec) (inc) if to-x to-y per-y fplus to-y) if
+   to-x to-y lt (col west (dec) (inc) if row to-x per-x add to-y to-x) (col row north (dec) (inc) if to-x to-y per-y add to-y) if
    =gone =next-y =next-x =r =c c r next-x next-y gone c r wall? not) () while
   =gone drop drop drop drop gone) if) =cast
 
 -- [state] [state]: the player turns and walks, but not into a wall. 'keys has a 1 for each key that is down
-('keys of =keys (=b =a keys a nth keys b nth sub itof) =less
- 'x of =x 'y of =y 'angle of 5 4 less 0.06 fmul fplus =angle 0 1 less 0.08 fmul =ahead 3 2 less 0.08 fmul =aside
- angle PI 2.0 fdiv fplus =right
- x angle cosine ahead fmul fplus right cosine aside fmul fplus =x1 y angle sine ahead fmul fplus right sine aside fmul fplus =y1
- (drop angle) 'angle edit x1 ftoi y1 ftoi wall? () ((drop x1) 'x edit (drop y1) 'y edit) if) =walk
+('keys of =keys (=b =a keys a get must keys b get must sub itof) =less
+ 'x of =x 'y of =y 'angle of 5 4 less 0.06 mul add =angle 0 1 less 0.08 mul =ahead 3 2 less 0.08 mul =aside
+ angle PI 2.0 div add =right
+ x angle cosine ahead mul add right cosine aside mul add =x1 y angle sine ahead mul add right sine aside mul add =y1
+ angle 'angle set x1 ftoi y1 ftoi wall? () (x1 'x set y1 'y set) if) =walk
 -- [state] [state]: a wall slice for each strip of pixels, at most 640 of them. The distance is the one straight ahead: along
 -- the ray, a flat wall would bulge
-('w of =w 'h of =h 'x of =x 'y of =y 'angle of =angle w 639 plus 640 div 1 max =K
- 0 clear 0 h 2 div w h h 2 div sub 1 fill-rect
- 0 (dup K mul w lt) (=i i K mul K 2 div plus itof w itof fdiv 0.5 fsub VIEW fmul =off
-  x y angle off fplus cast off cosine fmul =far far 0.05 flt (0.05) (far) if =d h itof d fdiv ftoi h min =tall
-  i K mul h tall sub 2 div K tall {(d 3.0 flt) (3) (d 6.0 flt) (2) (1)} if fill-rect i inc) while drop) =draw
+('w of =w 'h of =h 'x of =x 'y of =y 'angle of =angle w 639 add 640 div 1 max =K
+ 0 clear 0 h 2 div w h h 2 div sub 1 rect
+ 0 (dup K mul w lt) (=i i K mul K 2 div add itof w itof div 0.5 sub VIEW mul =off
+  x y angle off add cast off cosine mul =far far 0.05 lt (0.05) (far) if =d h itof d div ftoi h min =tall
+  i K mul h tall sub 2 div K tall {(d 3.0 lt) (3) (d 6.0 lt) (2) (1)} if rect i inc) while drop) =draw
 
 -- up, down, left and right are 1073741906, 1073741905, 1073741904 and 1073741903
 [{'key 119 'at 0} {'key 1073741906 'at 0} {'key 115 'at 1} {'key 1073741905 'at 1} {'key 97 'at 2} {'key 100 'at 3}
  {'key 1073741904 'at 4} {'key 1073741903 'at 5}] =KEYS
-(=down =key (KEYS (=k k .key key eq (down k .at put) () if) each) 'keys edit) =press   -- [state key int] [state]
-({'resize (=size (drop size .w) 'w edit (drop size .h) 'h edit) 'keydown (1 press) 'keyup (0 press) 'tick (drop walk draw) '_ ()} case) =react
+(=down =key (KEYS (=k k .key key eq (down k .at put must drop) when) each) 'keys edit) =press   -- [state key int] [state]
+({'resize (=size size .w 'w set size .h 'h set) 'keydown (1 press) 'keyup (0 press) 'tick (drop walk draw) '_ ()} case) =react
 
 -- each run starts in another direction
-{'w 0 'h 0 'x 3.5 'y 3.5 'angle millis 1000000 random nip itof 1000000.0 fdiv TAU fmul 'keys [0 0 0 0 0 0]} (react) events drop
+{'w 0 'h 0 'x 3.5 'y 3.5 'angle millis 1000000 random swap drop itof 1000000.0 div TAU mul 'keys [0 0 0 0 0 0]} (react) events drop

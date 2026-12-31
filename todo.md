@@ -101,45 +101,34 @@
   4. Show tic80 carts in lua-sdl.slap.
   5. Then duskos and decker.
 
-- [ ] You write slap in its second vocabulary: an effect on any word, numbers
-      of either kind under one name, and files that import files.
+- [ ] You write slap in its second vocabulary: an effect on any
+      word, and files that import files.
       Decided: every symbol but the brackets and the quotes is optional, and
       short for a word on a symbol, as `.x` is for `'x at`.
-  1. `str` gives the text of any value, from the code of `print`, which
-     becomes `str say`. `must` prints the reason that it drops today, and
-     `a b expect` prints both sides.
-  2. `[int int] [int] (mul) effect 'area let` is a claim that the checker
+  1. `[int int] [int] (mul) effect 'area let` is a claim that the checker
      proves. It changes nothing else: only a word that calls itself gets a
      frame. The form without a body stays, for two words that call each other.
-  3. In an effect, `(['a] ['b])` is a body, and `{'x int 'r}` a record that
+  2. In an effect, `(['a] ['b])` is a body, and `{'x int 'r}` a record that
      may have more fields. `--show` prints both, and its effects are refused
      when pasted until then.
-  4. Turn the type comments into effects. Those of `plane` in formats.slap
+  3. Turn the type comments into effects. Those of `plane` in formats.slap
      and `key-text` in kv-server.slap are wrong. Names that are no types,
      as in `[mach v a]`, become types.
-  5. `"./nodes.slap" import`: relative to the file that says it, loaded once,
+  4. `"./nodes.slap" import`: relative to the file that says it, loaded once,
      no cycles. All top-level names come along. A file sees only what it
      imports itself, and an error names its file.
-  6. A program on stdin imports relative to its own file, from F_GETPATH or
+  5. A program on stdin imports relative to its own file, from F_GETPATH or
      /proc/self/fd/0, and one from a pipe relative to the working directory.
-  7. An imported file only defines, so each app with a `-run` test splits
+  6. An imported file only defines, so each app with a `-run` test splits
      into its words and its `events` line.
-  8. `add`, `sub`, `mul`, `div` and `lt` take ints or floats, through one
-     more limit on a type variable, and `fplus` and the like go. `ge` on
-     floats needs its own op, since `lt not` is true for NaN.
-  9. Add `'k set`, `'k ask`, `when`, `for`, `else`, `no`, `append` and `join`.
-     `len` and `get` take a finished list. `count` and `peek` leave an open one.
- 10. Delete `over`, `rot`, `nip`, `repeat`, `copy`, `pixel`, today's `add`,
-     and `is-missing`, for which `read` gives a tag of its own. Drop `tcp-`,
-     which TLS sockets share.
- 11. The brackets reduce to words too. A prototype ran `record 1 'a with` for
+  7. The brackets reduce to words too. A prototype ran `record 1 'a with` for
      `{'a 1}` and `1 slots 65 push text` for `"A"`. `with` is worth having: it
      adds a field to any record.
- 12. `let`, `at`, `edit` and `tag` take their name from the stack. Decided: a
+  8. `let`, `at`, `edit` and `tag` take their name from the stack. Decided: a
      name that is not known before the program starts is an error, as a body
      is. A literal is known, also through `swap` and through a name:
      `'a =k {'a 1} k at`. No type for each symbol.
- 13. A word can't take a name, `(=k k at) =field`, since its type is found
+  9. A word can't take a name, `(=k k at) =field`, since its type is found
      before any call. So `'k set` and `'k ask` are read as longer forms, as
      `of` is. Alternative: check such a word only where it is called, as
      `generic` did.
@@ -149,17 +138,15 @@
      limit on steps, and no fork, since wasm has none.
 
 - [ ] You write a slap program with no `must`, and the word is gone.
-  1. Delete `nth` and the `put` that stops, for `get must` and an optional
-     `put`, so `grep -ow must -r examples | wc -l` counts every stop. `get`'s
-     `'no` holds the place and the length, so `must` can name them.
-  2. A loop that counts places becomes `xs ('i let 'x let ...) each-at`, a
+     `grep -ow must -r examples | wc -l` counts the stops that are left.
+  1. A loop that counts places becomes `xs ('i let 'x let ...) each-at`, a
      line of prelude over `each`. It is faster than the `while`.
-  3. A place in a pile that is read and then written becomes one `ref must`,
+  2. A place in a pile that is read and then written becomes one `ref must`,
      then `load` and `store`. No index type, and no `[1 2] 1 at` that is
      checked before the run: few sites need them, and each is a special case.
-  4. Turn input checks into `then` chains that end in `'no tag`, and give
+  3. Turn input checks into `then` chains that end in `'no tag`, and give
      each app one place that prints the message.
-  5. A miss that is a bug still has to stop the program: `case` with `fail`
+  4. A miss that is a bug still has to stop the program: `case` with `fail`
      names what broke. Never a made-up default.
 
 ## Blocked on you

@@ -1,23 +1,23 @@
 -- wiki.slap: a wiki server for HTTP/1.0, one connection at a time, on this machine only.
 --   cat examples/lib/http.slap examples/wiki.slap | ./slap [port] [pages]      as in: 8080 examples/wiki-pages
 -- A page is a text file, NAME.txt. [PageName] in a page is a link to /PageName, and /edit/NAME edits a page or makes a new one.
-args 0 get nip {'ok (parse-port {'ok () 'no (fail)} case) 'no (drop 8080)} case =PORT
-args 1 get nip {'ok () 'no (drop "examples/wiki-pages")} case =DIR
+args 0 get {'ok (parse-port (fail) else) 'no (drop 8080)} case =PORT
+args 1 get (drop "examples/wiki-pages") else =DIR
 12000 =REQUEST-MAX
 2000 =PAGE-MAX                                                            -- bytes of a page that a form may save
 1048576 =FILE-MAX                                                         -- bytes of a page put there by hand. A longer one could fill a stack
-("wiki" swap log-line) =log
+("wiki" swap log-line) =note
 
 -- ===== names and text =====
 -- 1 to 64 letters, digits, dashes and underscores, so a name leads to no other directory
-(=name name len nip 1 64 clamp name len nip eq name (=c c letter-or-digit? c 45 eq or c 95 eq or not) count-bytes 0 eq and) =valid-name
+(=name name len 1 64 clamp name len eq name (=c c letter-or-digit? c 45 eq or c 95 eq or not) count-bytes 0 eq and) =valid-name
 (=name name valid-name name "index" neq and) =page-name                                   -- /index is the list of the pages
 (=name DIR "/" cat name cat ".txt" cat) =page-path
 ((btoi =c c 43 eq (32) (c) if itob) map url-decode) =form-decode                           -- [str] [str]: a + is a space
 -- [str] [str]: a page's text as HTML. A line end is a <br>, and a valid [PageName] a link
-(=s pile (0 (dup s len nip lt) (=i s i http-byte =c c 91 eq (s i inc drop-n 65 take-n =rest rest "]" find {'ok (=n rest n take-n) 'no (drop "")} case) ("") if =name
-  {(name valid-name) ("<a href='/" name cat "'>" cat name cat "</a>" cat (push) each i name len nip plus 2 plus)
-   (c 10 eq) ("<br>" (push) each i inc) (c 13 eq) (i inc) (s i i inc slice escape (push) each i inc)} if) while drop) build) =render
+(=s pile (0 (dup s len lt) (=i s i http-byte =c c 91 eq (s i inc skip 65 take =rest rest "]" find {'ok (=n rest n take) 'no (drop "")} case) ("") if =name
+  {(name valid-name) ("<a href='/" name cat "'>" cat name cat "</a>" cat append i name len add 2 add)
+   (c 10 eq) ("<br>" append i inc) (c 13 eq) (i inc) (s i i inc slice escape append i inc)} if) while drop) build) =render
 
 -- ===== pages =====
 "Content-Type: text/html\r\n" =HTML
@@ -30,13 +30,13 @@ args 1 get nip {'ok () 'no (drop "examples/wiki-pages")} case =DIR
 -- [str str str] [reply]: a read, a write or an ls of a path failed. The log gets the reason with the path, and the client what failed
 -- with the reason, since where the pages lie is the server's own business
 'broken [str str str] [reply] effect
-(=what =path =why why log 500 "<p>" what cat why path len nip drop-n escape cat ".</p>" cat "Server Error" layout) =broken
+(=what =path =why why note 500 "<p>" what cat why path len skip escape cat ".</p>" cat "Server Error" layout) =broken
 -- [str str] [bool]: whether a page failed to read because there is no such page. With the directory of the pages gone, no page is
 -- missing: the server is broken, and an offer to make the page would fail on save
 (=name =why why name page-path is-missing (DIR ls {'ok (drop true) 'no (drop false)} case) (false) if) =no-page
 
 -- [str] [{'ok str 'no str}]
-(page-path =path path read (=text text len nip FILE-MAX gt (path ": File too large" cat #no) (text ok) if) then) =read-page
+(page-path =path path read (=text text len FILE-MAX gt (path ": File too large" cat no) (text ok) if) then) =read-page
 (=name name read-page {
   'ok (=text 200 text render "<p><a href='/edit/" cat name cat "'>edit</a></p>" cat name layout)
   'no (=why why name no-page (404 "<p>No such page.</p><p><a href='/edit/" name cat "'>create it</a></p>" cat name layout) (why name page-path "Cannot read page " name cat broken) if)} case) =view-page
@@ -48,13 +48,13 @@ args 1 get nip {'ok () 'no (drop "examples/wiki-pages")} case =DIR
   'ok (=text name text edit-form)
   'no (=why why name no-page (name "" edit-form) (why name page-path "Cannot read page " name cat broken) if)} case) =edit-page
 (DIR ls {
-  'ok (=files 200 pile ("<ul>" (push) each files (=file file ".txt" ends-with (file file len nip 4 sub take-n) ("") if =name
-      name page-name ("<li><a href='/" name cat "'>" cat name cat "</a></li>" cat (push) each) () if) each "</ul>" (push) each) build "index" layout)
+  'ok (=files 200 pile ("<ul>" append files (=file file ".txt" ends-with (file file len 4 sub take) ("") if =name
+      name page-name ("<li><a href='/" name cat "'>" cat name cat "</a></li>" cat append) when) each "</ul>" append) build "index" layout)
   'no (=why why DIR "Cannot list the pages" broken)} case) =index-page
 -- [str str] [reply]: a page's name and a form
 (=form =name form "content=" starts-with not form "&" has or (400 "<p>Expected one form field, named 'content'.</p>" "Bad Request" layout) (
- form 8 drop-n form-decode (btoi 13 neq) filter =text
- text len nip PAGE-MAX gt (413 "<p>Too large: pages are capped at 2000 bytes in this demo.</p>" "Too Large" layout) (
+ form 8 skip form-decode (btoi 13 neq) filter =text
+ text len PAGE-MAX gt (413 "<p>Too large: pages are capped at 2000 bytes in this demo.</p>" "Too Large" layout) (
  name page-path text write {
   'ok (drop 303 "<p>saved: <a href='/" name cat "'>" cat name cat "</a></p>" cat "saved" layout (drop HTML "Location: /" cat name cat CRLF cat) 'headers edit)
   'no (=why why name page-path "Cannot save page " name cat broken)} case) if) if) =save-page
@@ -64,27 +64,27 @@ args 1 get nip {'ok () 'no (drop "examples/wiki-pages")} case =DIR
 -- [header list] [bool]: whether another site's page sent the form. A browser names the page's site in Origin, which must be the Host asked for
 -- NOTE: Any Host is taken at its word. Alternative: only localhost and 127.0.0.1. It also stops a name that another site points at this
 -- machine, and it refuses a tunnel or a proxy with a name of its own.
-(=all "http://" all "host" values-of 0 get nip {'ok () 'no (drop "")} case cat =here all "origin" values-of (here neq) filter len nip 0 gt) =foreign
+(=all "http://" all "host" values-of 0 get (drop "") else cat =here all "origin" values-of (here neq) filter len 0 gt) =foreign
 -- [str] [{'ok request 'part {} 'no str}]: what came so far. It is a 'part while more must come
 'request-in [str] [{'ok request 'part {} 'no str} either] effect
-(=text text "\r\n\r\n" find {'no (drop {} #part) 'ok (=cut text cut 4 plus drop-n =body
- text cut take-n headers-of {'no (=why "bad request: " why cat #no) 'ok (=headers
-  headers "content-length" values-of 0 get nip {'ok (digits) 'no (drop 0)} case =length
-  {(length 0 lt) ("bad Content-Length header" #no) (headers foreign) ("the form comes from another site" #no) (body len nip length lt) ({} #part)
-   (text parse-request {'ok (=r {'method r .method 'path r .path 'body body length take-n} #ok) 'no (#no)} case)} if)} case)} case) =request-in
+(=text text "\r\n\r\n" find {'no (drop {} #part) 'ok (=cut text cut 4 add skip =body
+ text cut take headers-of {'no (=why "bad request: " why cat no) 'ok (=headers
+  headers "content-length" values-of 0 get {'ok (digits) 'no (drop 0)} case =length
+  {(length 0 lt) ("bad Content-Length header" no) (headers foreign) ("the form comes from another site" no) (body len length lt) ({} #part)
+   (text parse-request {'ok (=r {'method r .method 'path r .path 'body body length take} ok) 'no (no)} case)} if)} case)} case) =request-in
 'route [request] [reply] effect
-(=r r .path =path path "/edit/" starts-with =edits path 6 drop-n =edited path 1 drop-n =name
+(=r r .path =path path "/edit/" starts-with =edits path 6 skip =edited path 1 skip =name
  {(r .method "GET" eq) (
     {(path "/" eq) ("Home" view-page) (path "/index" eq) (index-page) (edits) (edited page-name (edited edit-page) (bad-name) if)
      (path "/" starts-with name valid-name and) (name view-page) (bad-name)} if)
   (r .method "POST" eq edits and) (edited page-name (edited r .body save-page) (bad-name) if)
   (405 "<p>Method not allowed.</p>" "Not Allowed" layout)} if) =route
 'client [socket] [] effect
-("wiki" REQUEST-MAX (request-in {'part (drop false) '_ (true)} case) recv-until =text (=r "wiki" r false respond) =send
+("wiki" REQUEST-MAX (request-in {'part (drop false) '_ (true)} case) recv-until =text (=r "wiki" r false respond) =answer
  text request-in {
-  'ok (=r r .method " " cat r .path cat print r route send)
-  'no (=why 400 "<p>" why cat "</p>" cat "Bad Request" layout send)
-  'part (drop text len nip REQUEST-MAX ge (413 "<p>Request too large: 12000 byte cap.</p>" "Too Large" layout send) () if)} case tcp-close) =client
+  'ok (=r r .method " " cat r .path cat print r route answer)
+  'no (=why 400 "<p>" why cat "</p>" cat "Bad Request" layout answer)
+  'part (drop text len REQUEST-MAX ge (413 "<p>Request too large: 12000 byte cap.</p>" "Too Large" layout answer) when)} case close) =client
 
 'self-test [] [] effect
 (
@@ -102,5 +102,5 @@ args 1 get nip {'ok () 'no (drop "examples/wiki-pages")} case =DIR
 self-test
 
 DIR ls {'ok (drop) 'no (fail)} case               -- a missing directory of pages stops the start, not the first save
-PORT tcp-listen {'ok () 'no (fail)} case
-"wiki" (client) accept-loop tcp-close
+PORT listen (fail) else
+"wiki" (client) accept-loop close

@@ -1,16 +1,16 @@
 -- serve.slap: a static file server for HTTP/1.0, one connection at a time, on this machine only.
 --   cat examples/lib/http.slap examples/serve.slap | ./slap [port] [root]      as in: 8080 .
 -- A path that ends in "/" lists that directory. Anything else is a file, with a type guessed from its name. GET and HEAD only.
-args 0 get nip {'ok (parse-port {'ok () 'no (fail)} case) 'no (drop 8080)} case =PORT
-args 1 get nip {'ok () 'no (drop ".")} case =ROOT
+args 0 get {'ok (parse-port (fail) else) 'no (drop 8080)} case =PORT
+args 1 get (drop ".") else =ROOT
 8192 =REQUEST-MAX
-("serve" swap log-line) =log
+("serve" swap log-line) =note
 
 -- ===== paths =====
 -- The whole rule for a safe path. It runs after percent-decoding, so %2e%2e and .. are the same text by then. It names the
 -- bytes that are allowed, not those that are not, so a NUL, a backslash or a newline is out from the start
 (=c c 65 ge c 90 le and c 97 ge c 122 le and or c 45 ge c 57 le and or c 95 eq or) =path-byte?                -- 45 to 57 is - . / and the digits
-(=p p len nip 512 le p "/" starts-with and p (path-byte? not) count-bytes 0 eq and p ".." has not and) =safe-path
+(=p p len 512 le p "/" starts-with and p (path-byte? not) count-bytes 0 eq and p ".." has not and) =safe-path
 (=name name lower =low
  (low swap ends-with) =is
  {(".html" is ".htm" is or) ("text/html; charset=utf-8") (".css" is) ("text/css; charset=utf-8") (".js" is) ("text/javascript; charset=utf-8")
@@ -29,18 +29,18 @@ args 1 get nip {'ok () 'no (drop ".")} case =ROOT
 'unread [str str str] [reply] effect
 (=shown =path =why
  why path is-missing (404 "<p>No such file or directory.</p>" "404" page) (
- why log 500 "<p>Cannot read " shown why path len nip drop-n cat escape cat ".</p>" cat "500" page) if) =unread
+ why note 500 "<p>Cannot read " shown why path len skip cat escape cat ".</p>" cat "500" page) if) =unread
 -- Links are whole paths. A relative one would lead elsewhere from /sub than from /sub/, and one that starts with two
 -- slashes would name another host. A name that safe-path refuses gets no link, since a GET of it is a 403
 'listing [str] [reply] effect
-(=path 0 (path over drop-n "//" starts-with) (inc) while =cut path cut drop-n =one
+(=path 0 (path (dup) dip swap skip "//" starts-with) (inc) while =cut path cut skip =one
  one "/" ends-with (one) (one "/" cat) if =base
  ROOT base cat ls {
    'no (ROOT base cat base unread)
    'ok (=names 200
-     pile ("<ul>" (push) each names (=name
-       base name cat safe-path ("<li><a href=\"" base escape cat name escape cat "\">" cat name escape cat "</a></li>" cat) ("<li>" name escape cat "</li>" cat) if (push) each) each
-       "</ul>" (push) each) build "index of " base cat page)} case) =listing
+     pile ("<ul>" append names (=name
+       base name cat safe-path ("<li><a href=\"" base escape cat name escape cat "\">" cat name escape cat "</a></li>" cat) ("<li>" name escape cat "</li>" cat) if append) each
+       "</ul>" append) build "index of " base cat page)} case) =listing
 -- NOTE: A symlink under the root is followed, wherever it leads. Alternative: resolve each path and refuse what lies outside.
 -- Who can make a link there can as well put the file itself there.
 -- The file comes first: reading a directory fails with "Is a directory", and only then does the path get a listing
@@ -54,13 +54,13 @@ args 1 get nip {'ok () 'no (drop ".")} case =ROOT
 -- ===== requests =====
 ("\r\n\r\n" has) =whole-request                                      -- no body comes with GET or HEAD
 'client [socket] [] effect
-("serve" REQUEST-MAX (whole-request) recv-until =text (=bare =r "serve" r bare respond) =send
+("serve" REQUEST-MAX (whole-request) recv-until =text (=bare =r "serve" r bare respond) =answer
  {(text whole-request) (text parse-request {
-    'no (=why 400 "<p>" why cat "</p>" cat "400" page false send)
+    'no (=why 400 "<p>" why cat "</p>" cat "400" page false answer)
     'ok (=r r .method " " cat r .path cat print r .method "HEAD" eq =bare
-      r .method "GET" eq bare or (r .path serve-path bare send) (405 "<p>Only GET and HEAD are served.</p>" "405" page false send) if)} case)
-  (text len nip REQUEST-MAX ge) (413 "<p>Request too large: 8192 byte cap.</p>" "413" page false send)
-  ()} if tcp-close) =client
+      r .method "GET" eq bare or (r .path serve-path bare answer) (405 "<p>Only GET and HEAD are served.</p>" "405" page false answer) if)} case)
+  (text len REQUEST-MAX ge) (413 "<p>Request too large: 8192 byte cap.</p>" "413" page false answer)
+  ()} if close) =client
 
 'self-test [] [] effect
 (
@@ -70,7 +70,7 @@ args 1 get nip {'ok () 'no (drop ".")} case =ROOT
 "/../etc/passwd" safe-path not assert  "/a/../../etc" safe-path not assert
 "/a/..%2fb" url-decode safe-path not assert  "/%2e%2e/etc/passwd" url-decode safe-path not assert    -- decoded first, then tested
 "/a b" safe-path not assert  "/a\\b" safe-path not assert  "/a?b" safe-path not assert  "/%00" url-decode safe-path not assert
-pile (47 itob push 512 (97 itob push) repeat) build =long long safe-path not assert  long 512 take-n safe-path assert
+pile (47 itob push 512 (drop 97 itob push) for) build =long long safe-path not assert  long 512 take safe-path assert
 "%41%4a%4Az%2%zz%" url-decode "AJJz%2%zz%" expect
 "x.HTML" type-of "text/html; charset=utf-8" expect  "x.png" type-of "image/png" expect  "x" type-of "application/octet-stream" expect
 "a<b" escape "a&lt;b" expect
@@ -82,5 +82,5 @@ self-test
 
 ROOT ls {'ok (drop) 'no (fail)} case              -- a root that can't be read stops the start, not each request
 PORT print
-PORT tcp-listen {'ok () 'no (fail)} case
-"serve" (client) accept-loop tcp-close
+PORT listen (fail) else
+"serve" (client) accept-loop close

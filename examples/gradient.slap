@@ -2,9 +2,9 @@
 --   ./slap-sdl < examples/gradient.slap
 
 -- [size] [size]: a band holds the pixels whose x + y falls in its part, so a row is four rectangles
-(=size size .w =w size .h =h w h plus 4 div inc =B
- 0 (dup h lt) (=y [0 1 2 3] (=c c B mul y sub y B 1 c fill-rect) each y inc) while drop size) =draw
+(=size size .w =w size .h =h w h add 4 div inc =B
+ h (=y [0 1 2 3] (=c c B mul y sub y B 1 c rect) each) for size) =draw
 
-({'resize (nip) 'tick (drop draw) '_ ()} case) =react
+({'resize (swap drop) 'tick (drop draw) '_ ()} case) =react
 
 {'w 0 'h 0} (react) events drop

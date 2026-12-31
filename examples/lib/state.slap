@@ -2,6 +2,6 @@
 -- [str str value decoder] [value]: what the file holds, or the value given when there is no file. An app that can't read its file
 -- stops, since the next save would write over it. The first text is the app's name, which leads each message
 (=decoder =start =path =app path read {
- 'ok (decoder cbor-run {'ok () 'no (=why app ": " cat path cat ": " cat why cat ". Fix or delete it." cat fail)} case)
+ 'ok (decoder cbor-run (=why app ": " cat path cat ": " cat why cat ". Fix or delete it." cat fail) else)
  'no (=why why path is-missing (start) (app ": " cat why cat fail) if)} case) =load-state
 (=value =path =app path value cbor-render write {'ok (drop) 'no (=why app ": " cat why cat fail)} case) =save-state     -- [str str cbor] []

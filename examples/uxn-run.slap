@@ -6,15 +6,15 @@
 (=ok? =rom rom boot (256 20000 run-at ok? apply) build drop) =try-rom
 (=ok? (itob) map ok? try-rom) =try
 (0 ptr-at) =wn   (1 ptr-at) =rn
-(=i =r r ptr-at 1 sub i sub 255 band r 8 shl bor =k (k get must swap) 'stk edit swap btoi) =under
+(=i =r r ptr-at 1 sub i sub 255 band r 8 shl bor =k (k peek must) 'stk ask btoi) =under
 (=i 0 i under) =wat   (=i 1 i under) =rat
 (1 wat =hi 0 wat hi 8 shl bor) =ws2
-(=y =x =lay (lay y SCR-W mul plus x plus get must swap) 'px edit swap btoi) =dot-at
+(=y =x =lay (lay y SCR-W mul add x add peek must) 'px ask btoi) =dot-at
 0 =BG  SCR-N =FG
 (=v v expect) =is
-(=i (i get must swap) 'shade edit swap) =shade-at
+(=i (i peek must) 'shade ask) =shade-at
 
-args len nip 0 eq (
+args len 0 eq (
   [128 3 128 5 24 0] (wn 1 is 0 wat 8 is) try
   [128 3 128 5 25 0] (0 wat 254 is) try                                   -- SUB wraps
   [128 3 128 5 26 0] (0 wat 15 is) try
@@ -133,23 +133,23 @@ args len nip 0 eq (
   "uxn-selftest-ok" print
 ) (
   -- ===== a ROM from the command line =====
-  args 1 get nip {'no (drop 60)
-    'ok (=s 0 s len nip 0 gt s (=b b btoi =c swap 10 mul c 48 sub plus swap c 48 ge c 58 lt and and) each
+  args 1 get {'no (drop 60)
+    'ok (=s 0 s len 0 gt s (=b b btoi =c swap 10 mul c 48 sub add swap c 48 ge c 58 lt and and) each
          () (drop "uxn: expected a frame count of digits as argument 2, got " s cat fail) if)} case =FRAMES
-  (=n n 10 lt (n 48 plus) (n 87 plus) if itob) =hex
+  (=n n 10 lt (n 48 add) (n 87 add) if itob) =hex
   rom-arg boot (
-    raven-start FRAMES (32 dev-at2 2000000 run-at) repeat
+    raven-start FRAMES (drop 32 dev-at2 2000000 run-at) for
   ) build =end
-  end .con-open ("" print) () if
+  end .con-open ("" print) when
   "INS " end .steps int-str cat print
-  (=p (=i end .dev i nth btoi) =byte-of p byte-of 8 shl p 1 plus byte-of bor) =port
+  (=p (=i end .dev i get must btoi) =byte-of p byte-of 8 shl p 1 add byte-of bor) =port
   8 port =r 10 port =g 12 port =b
-  pile ("PAL " (push) each 0 (dup 4 lt) (=i 12 i 4 mul sub =sh
-    r sh shr 15 band hex push g sh shr 15 band hex push b sh shr 15 band hex push i 1 plus) while drop) build print
+  pile ("PAL " append 4 (=i 12 i 4 mul sub =sh
+    r sh shr 15 band hex push g sh shr 15 band hex push b sh shr 15 band hex push) for) build print
   "UXNDUMP" print
   end .px =px
   0 (dup SCR-H lt) (=y
-    pile (y SCR-W mul (dup y 1 plus SCR-W mul lt) (=k
-      px SCR-N k plus nth btoi =f
-      f 0 eq (px k nth btoi) (f) if 48 plus itob push k 1 plus) while drop) build print y 1 plus) while drop
+    pile (y SCR-W mul (dup y 1 add SCR-W mul lt) (=k
+      px SCR-N k add get must btoi =f
+      f 0 eq (px k get must btoi) (f) if 48 add itob push k 1 add) while drop) build print y 1 add) while drop
 ) if

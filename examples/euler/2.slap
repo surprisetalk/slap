@@ -3,4 +3,4 @@
 -- Answer: 4613732
 
 -- total a b, with a and b neighbours in the sequence
-0 1 2 (dup 4000000 le) (=b =a b 2 mod 0 eq (b plus) () if b a b plus) while drop drop print
+0 1 2 (dup 4000000 le) (=b =a b 2 mod 0 eq (b add) when b a b add) while drop drop print

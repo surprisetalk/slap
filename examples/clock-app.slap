@@ -4,13 +4,13 @@
 ["Sunday" "Monday" "Tuesday" "Wednesday" "Thursday" "Friday" "Saturday"] list =DAYS
 ["January" "February" "March" "April" "May" "June" "July" "August" "September" "October" "November" "December"] list =MONTHS
 
-(int-str =digits digits len nip 2 lt ("0" digits cat) (digits) if) =two                    -- [int] [str]: at least two digits
+(int-str =digits digits len 2 lt ("0" digits cat) (digits) if) =two                    -- [int] [str]: at least two digits
 (=t t .hour two ":" cat t .minute two cat ":" cat t .second two cat) =clock-time  -- a leap second shows as 60
-(=t DAYS t .weekday nth " " cat t .day int-str cat " " cat MONTHS t .month nth cat " " cat t .year int-str cat) =clock-date
+(=t DAYS t .weekday get must " " cat t .day int-str cat " " cat MONTHS t .month get must cat " " cat t .year int-str cat) =clock-date
 
 -- A stopwatch is 'stopped with the milliseconds that it counted, or 'running since a reading of millis, on top of those before
 -- [stopwatch int] [int]: what it shows now
-(=now {'stopped () 'running (=r now r .since sub r .before plus)} case) =counted
+(=now {'stopped () 'running (=r now r .since sub r .before add)} case) =counted
 -- [int] [str]: "01:02.34", or "1:01:02.34" from an hour on
 (=ms ms 1000 div =secs secs 3600 div =hours hours 0 gt (hours int-str ":" cat) ("") if
  secs 60 div 60 mod two cat ":" cat secs 60 mod two cat "." cat ms 1000 mod 10 div two cat) =watch-text
@@ -18,17 +18,17 @@
 (=now (=watch watch now counted =ms watch {'stopped (drop {'since now 'before ms} #running) 'running (drop ms #stopped)} case) 'watch edit) =start-stop
 -- [stopwatch date int] [lines]: the stopwatch has one while it runs or has counted
 (=now =date =watch watch {'stopped (0 gt) 'running (drop true)} case =shows
- pile (date clock-time push date clock-date push shows (watch now counted watch-text push) () if) build) =clock-lines
+ pile (date clock-time push date clock-date push shows (watch now counted watch-text push) when) build) =clock-lines
 
 -- [int int lines] []: the first line takes 9/10 of the width or half of the height. The others are a third as large, or less if
 -- one of them would be too wide, and a quarter of a line apart. A line is 16 pixels high, times its scale
-(=lines =h =w 0 clear w 9 mul 10 div =most (=n lines n nth text-width) =wide
- most 0 wide div h 32 div min 1 max =big big 3 div 1 lines len nip range (=n most n wide div min) each 1 max =small
- h 16 big mul sub 20 small mul lines len nip dec mul sub 2 div =top
- lines 0 nth 0 w top 3 big centred
- 1 lines len nip range (=n lines n nth 0 w top 16 big mul plus 4 small mul plus n dec 20 small mul mul plus 2 small centred) each) =draw
+(=lines =h =w 0 clear w 9 mul 10 div =most (=n lines n get must text-width) =wide
+ most 0 wide div h 32 div min 1 max =big big 3 div 1 lines len range (=n most n wide div min) each 1 max =small
+ h 16 big mul sub 20 small mul lines len dec mul sub 2 div =top
+ lines 0 get must 0 w top 3 big centred
+ 1 lines len range (=n lines n get must 0 w top 16 big mul add 4 small mul add n dec 20 small mul mul add 2 small centred) each) =draw
 
-({'resize (=size (drop size .w) 'w edit (drop size .h) 'h edit)
+({'resize (=size size .w 'w set size .h 'h set)
  'keydown (=key {(key 32 eq) (millis start-stop) (key 114 eq) ((drop 0 #stopped) 'watch edit) ()} if)
  'tick (drop 'w of =w 'h of =h 'watch of =watch w h watch datetime millis clock-lines draw)
  '_ ()} case) =react

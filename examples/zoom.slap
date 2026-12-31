@@ -1,43 +1,43 @@
 -- zoom.slap: a zoom into the Mandelbrot set, in and out again without end.
 --   ./slap-sdl < examples/zoom.slap
 640 =W W 3 mul 4 div =H                             -- the image, which the window shows as large as it fits
-1.1 flog =LOG-F                                         -- a keyframe is 1.1 times as deep as the last
+1.1 log =LOG-F                                         -- a keyframe is 1.1 times as deep as the last
 120 =DEEP                                               -- the deepest one, at about 1e5. There a small copy of the set comes up
 4 =STEPS                                                -- how many ticks it takes to build a keyframe
 -0.743643887037151 =TX 0.131825904205330 =TY        -- what the zoom goes to: a point on a spiral
 4.0 =GUESS                                              -- a level runs from 0 to 3, so a guessed one, stored 4 higher, keeps its level mod 4
-W H plus =P P W H mul plus =SIZE                    -- a keyframe's columns' and rows' coordinates, then its levels row by row
+W H add =P P W H mul add =SIZE                    -- a keyframe's columns' and rows' coordinates, then its levels row by row
 
-(LOG-F fmul fexp) =f-to                                 -- [float] [float]: 1.1 to a power
-(itof f-to 3.0 H itof fdiv swap fdiv) =pixel-size       -- [int] [float]: a pixel's side at a keyframe
-2.0 flog =LOG-2 1000000000 =ESC
+(LOG-F mul exp) =f-to                                 -- [float] [float]: 1.1 to a power
+(itof f-to 3.0 H itof div swap div) =pixel-size       -- [int] [float]: a pixel's side at a keyframe
+2.0 log =LOG-2 1000000000 =ESC
 -- [float float int] [float]: the smooth count of steps that x, y takes to escape, or -1 if it does not within so many. Each turn
 -- makes two steps and tests the first, since the count comes out the same from either. An escape adds ESC, which ends the loop
 'escape [float float int] [float] effect
-(=lim =cy =cx cx 0.25 fsub =xm cy cy fmul =cy2 xm xm fmul cy2 fplus =q cx 1.0 fplus =x1
+(=lim =cy =cx cx 0.25 sub =xm cy cy mul =cy2 xm xm mul cy2 add =q cx 1.0 add =x1
  -- the main heart and the circle left of it never escape
- q q xm fplus fmul cy2 0.25 fmul flt x1 x1 fmul cy2 fplus 0.0625 flt or (-1.0) (
-  0.0 0.0 0 (dup lim lt) (=i =zy =zx zx zx fmul zy zy fmul fsub cx fplus =x zx zy fmul dup fplus cy fplus =y x x fmul =xx y y fmul =yy
-   xx yy fplus 256.0 fgt (xx yy fplus 0.0 i inc ESC plus) (xx yy fsub cx fplus x y fmul dup fplus cy fplus i 2 plus) if) while =i drop =far
-  i ESC lt (-1.0) (i ESC sub itof 1.0 fplus far flog 0.5 fmul flog LOG-2 fdiv fsub) if) if) =escape
+ q q xm add mul cy2 0.25 mul lt x1 x1 mul cy2 add 0.0625 lt or (-1.0) (
+  0.0 0.0 0 (dup lim lt) (=i =zy =zx zx zx mul zy zy mul sub cx add =x zx zy mul dup add cy add =y x x mul =xx y y mul =yy
+   xx yy add 256.0 gt (xx yy add 0.0 i inc ESC add) (xx yy sub cx add x y mul dup add cy add i 2 add) if) while =i drop =far
+  i ESC lt (-1.0) (i ESC sub itof 1.0 add far log 0.5 mul log LOG-2 div sub) if) if) =escape
 -- [float] [float]: a count's level. Black inside, and a wave in the count's root outside, so that the bands widen as the counts grow
-(=n n 0.0 flt (0.0) (n fsqrt 0.5 fmul =u u u ffloor fsub 2.0 fmul 1.0 fsub fabs 3.0 fmul) if) =shade
+(=n n 0.0 lt (0.0) (n sqrt 0.5 mul =u u u floor sub 2.0 mul 1.0 sub abs 3.0 mul) if) =shade
 
 -- One axis of the next keyframe, as XaoS does it: the lines of the last one that lie within a pixel of a free place are kept.
 -- Each old line, in order, takes the nearest place right of the last one taken. In the first list, place i has the old line that
 -- it keeps, or -1, and in the second its coordinate
 -- [old coordinates, middle, pixel size] [lines, coordinates]
 'lines [float list float float] [int list float list] effect
-(=s =t =old old len nip =n n dec itof 0.5 fmul =mid
- pile (n (-1 push) repeat 0 -1 (over n lt) (=taken =k old k nth t fsub s fdiv mid fplus =p p fround ftoi taken inc max =place
-   place n lt p place itof fsub fabs 1.0 flt and (k place put place) (taken) if k inc swap) while drop drop) build =kept
- kept pile (0 kept (=k =i k 0 lt (i itof mid fsub s fmul t fplus) (old k nth) if push i inc) each drop) build) =lines
+(=s =t =old old len =n n dec itof 0.5 mul =mid
+ pile (n (drop -1 push) for 0 -1 ((dup) dip swap n lt) (=taken =k old k get must t sub s div mid add =p p round ftoi taken inc max =place
+   place n lt p place itof sub abs 1.0 lt and (k place put must drop place) (taken) if k inc swap) while drop drop) build =kept
+ kept pile (0 kept (=k =i k 0 lt (i itof mid sub s mul t add) (old k get must) if push i inc) each drop) build) =lines
 
 -- [level level x y keyframe] [bool]: whether a new pixel takes the mean of two neighbours. Both were computed and lie within half
 -- a level. One pixel in 8 is computed anyway, so that a detail that both neighbours missed comes up. A guess from guesses would
 -- drift into streaks. 2654435761 is Knuth's multiplicative hash, and bits 29 to 31 of the product pick the pixels
-(=n =y =x =b =a a GUESS flt b GUESS flt and a b fsub fabs 0.5 flt and
- n H mul y plus W mul x plus 2654435761 mul 29 shr 7 band 0 neq and) =agree
+(=n =y =x =b =a a GUESS lt b GUESS lt and a b sub abs 0.5 lt and
+ n H mul y add W mul x add 2654435761 mul 29 shr 7 band 0 neq and) =agree
 
 -- [tick] [int]: how deep the view is, in keyframes times STEPS: up to DEEP and back
 (=t DEEP STEPS mul =top t top 2 mul mod =u u top gt (top 2 mul u sub) (u) if) =depth
@@ -47,37 +47,37 @@ W H plus =P P W H mul plus =SIZE                    -- a keyframe's columns' and
 
 -- The state: 'levels holds two keyframes. 'at says where the finished one starts, and the other is being built
 -- [state tick] [state]: a part of the rows of the next keyframe
-(=t t STEPS mod =part t STEPS div inc need =n n pixel-size =s 100 8 n mul plus =lim 'at of =old SIZE old sub =new
- (old dup W plus copy-out TX s lines =xs =cols old W plus old P plus copy-out TY s lines =ys =rows
-  part H mul STEPS div (dup part inc H mul STEPS div lt) (=y rows y nth =r ys y nth =cy r 0 ge =kept
-   y 0 gt (rows y dec nth) (-1) if =up y H dec lt (rows y inc nth) (-1) if =down up 0 ge down 0 ge and =between
-   (=line old P plus line W mul plus) =row-at r row-at =here up row-at =above down row-at =below new P plus y W mul plus =to
-   0 (dup W lt) (=x cols x nth =c
-    c 0 ge kept and (here c plus get must) (
-     x 0 gt (cols x dec nth) (-1) if =left x W dec lt (cols x inc nth) (-1) if =right
-     {(kept left 0 ge and right 0 ge and) (here left plus get must =a here right plus get must a swap)
-      (kept not between and c 0 ge and) (above c plus get must =a below c plus get must a swap) (GUESS GUESS)} if =b =a
-     a b x y n agree (a b fplus 0.5 fmul GUESS fplus) (xs x nth cy lim escape shade) if) if =level
-    level to x plus put x inc) while drop y inc) while drop
-  part STEPS dec eq (new [xs ys] ((=v =k v k put k inc) each) each drop) () if) 'levels edit
- part STEPS dec eq ((drop new) 'at edit) () if) =build-part
+(=t t STEPS mod =part t STEPS div inc need =n n pixel-size =s 100 8 n mul add =lim 'at of =old SIZE old sub =new
+ (old dup W add copy-out TX s lines =xs =cols old W add old P add copy-out TY s lines =ys =rows
+  part H mul STEPS div (dup part inc H mul STEPS div lt) (=y rows y get must =r ys y get must =cy r 0 ge =kept
+   y 0 gt (rows y dec get must) (-1) if =up y H dec lt (rows y inc get must) (-1) if =down up 0 ge down 0 ge and =between
+   (=line old P add line W mul add) =row-at r row-at =here up row-at =above down row-at =below new P add y W mul add =to
+   W (=x cols x get must =c
+    c 0 ge kept and (here c add peek must) (
+     x 0 gt (cols x dec get must) (-1) if =left x W dec lt (cols x inc get must) (-1) if =right
+     {(kept left 0 ge and right 0 ge and) (here left add peek must =a here right add peek must a swap)
+      (kept not between and c 0 ge and) (above c add peek must =a below c add peek must a swap) (GUESS GUESS)} if =b =a
+     a b x y n agree (a b add 0.5 mul GUESS add) (xs x get must cy lim escape shade) if) if =level
+    level to x add put must drop) for y inc) while drop
+  part STEPS dec eq (new [xs ys] ((=v =k v k put must drop k inc) each) each drop) when) 'levels edit
+ part STEPS dec eq (new 'at set) when) =build-part
 
 -- thresholds for four levels of grey, from 0 to 1
 [0 32 8 40 2 34 10 42  48 16 56 24 50 18 58 26  12 44 4 36 14 46 6 38  60 28 52 20 62 30 54 22
- 3 35 11 43 1 33 9 41  51 19 59 27 49 17 57 25  15 47 7 39 13 45 5 37  63 31 55 23 61 29 53 21] list (itof 0.5 fplus 64.0 fdiv) map =BAYER
+ 3 35 11 43 1 33 9 41  51 19 59 27 49 17 57 25  15 47 7 39 13 45 5 37  63 31 55 23 61 29 53 21] list (itof 0.5 add 64.0 div) map =BAYER
 -- [state tick] [state]: the finished keyframe, enlarged to the view's depth. Pixels side by side with one colour are one fill-rect
-(=t 'w of =w 'h of =h 'at of P plus =from w H mul h W mul lt (w w H mul W div) (h W mul H div h) if =high =wide
- w wide sub 2 div =left h high sub 2 div =top (=x x wide mul W div left plus) =across (=y y high mul H div top plus) =down
- t depth itof STEPS itof fdiv t STEPS div need itof fsub f-to =grow
- (=n n dec itof 0.5 fmul =mid 0 n range (itof mid fsub grow fdiv mid fplus fround ftoi) map) =pull W pull =cols H pull =rows
- (0 (dup H lt) (=y rows y nth W mul from plus =row y 7 band 8 mul =shades y down =y0 y inc down y0 sub 1 max =tall
+(=t 'w of =w 'h of =h 'at of P add =from w H mul h W mul lt (w w H mul W div) (h W mul H div h) if =high =wide
+ w wide sub 2 div =left h high sub 2 div =top (=x x wide mul W div left add) =across (=y y high mul H div top add) =down
+ t depth itof STEPS itof div t STEPS div need itof sub f-to =grow
+ (=n n dec itof 0.5 mul =mid 0 n range (itof mid sub grow div mid add round ftoi) map) =pull W pull =cols H pull =rows
+ (H (=y rows y get must W mul from add =row y 7 band 8 mul =shades y down =y0 y inc down y0 sub 1 max =tall
    0 -1 0 (dup W le) (=x =colour =start
-    x W lt (cols x nth row plus get must BAYER x 7 band shades plus nth fplus ffloor ftoi 3 band) (-1) if =next
-    next colour eq (start colour) (colour 0 lt () (start across =x0 x0 y0 x across x0 sub 1 max tall colour fill-rect) if x next) if x inc) while drop drop drop y inc) while drop) 'levels edit) =draw
+    x W lt (cols x get must row add peek must BAYER x 7 band shades add get must add floor ftoi 3 band) (-1) if =next
+    next colour eq (start colour) (colour 0 lt () (start across =x0 x0 y0 x across x0 sub 1 max tall colour rect) if x next) if x inc) while drop drop drop) for) 'levels edit) =draw
 
-({'resize (=size (drop size .w) 'w edit (drop size .h) 'h edit)
+({'resize (=size size .w 'w set size .h 'h set)
  'tick (=t t draw t build-part)
  '_ ()} case) =react
 
 -- the first keyframe is built from coordinates far from any view, so nothing is kept
-{'w 0 'h 0 'at 0 'levels pile SIZE 2 mul (1000.0 push) repeat} (0 STEPS range (DEEP 2 mul dec STEPS mul plus build-part) each (react) events) build drop
+{'w 0 'h 0 'at 0 'levels pile SIZE 2 mul (drop 1000.0 push) for} (0 STEPS range (DEEP 2 mul dec STEPS mul add build-part) each (react) events) build drop

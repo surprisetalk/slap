@@ -3,6 +3,6 @@
 -- Answer: 872187
 
 -- [int int int] [int]: the digits of t in the base, the last one first, behind h: 12 12 10 gives 1221
-(=base (dup 0 neq) (=t base mul t base mod plus t base div) while drop) =mirror
+(=base (dup 0 neq) (=t base mul t base mod add t base div) while drop) =mirror
 -- each half of 1 to 3 digits gives two palindromes in base 10. An even number starts with 0 when it is read backwards in base 2
-0 1 1000 range (=h [h h 10 mirror h h 10 div 10 mirror] (=n 0 n 2 mirror n eq (n plus) () if) each) each print
+0 1 1000 range (=h [h h 10 mirror h h 10 div 10 mirror] (=n 0 n 2 mirror n eq (n add) when) each) each print

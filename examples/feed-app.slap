@@ -12,8 +12,8 @@
 (xml-unescape must) =plain
 -- [feed str str] [entry list]: a feed's items, with its name and its url. An item is known by its id, or else by its link
 (=url =name .items (=item
- item .id {'ok () 'no (drop item .link {'ok () 'no (drop "feed: " url cat ": an item has no id and no link, so it cannot be marked read" cat fail)} case)} case =id
- {'feed name 'title item .title {'ok (plain) 'no (drop "(no title)")} case 'id id 'summary item .summary {'ok (plain SUMMARY-MAX take-n) 'no (drop "")} case}) map) =entries
+ item .id (drop item .link (drop "feed: " url cat ": an item has no id and no link, so it cannot be marked read" cat fail) else) else =id
+ {'feed name 'title item .title {'ok (plain) 'no (drop "(no title)")} case 'id id 'summary item .summary {'ok (plain SUMMARY-MAX take) 'no (drop "")} case}) map) =entries
 (=id false swap (id eq or) each) =has-id                                                      -- [str list str] [bool]
 
 -- ===== the state file =====
@@ -21,56 +21,56 @@
 (=ids [{'key "read" 'value ids (je-str) map je-list}] list je-obj) =ids-out                -- [str list] [cbor]
 ("read" jd-str jd-list jd-field) =ids-in
 
-args len nip 3 lt args len nip 2 mod 0 eq or ("feed: usage: STATE.cbor HOST PATH [HOST PATH ...]" fail) () if
-args 0 nth =STATE
+args len 3 lt args len 2 mod 0 eq or ("feed: usage: STATE.cbor HOST PATH [HOST PATH ...]" fail) when
+args 0 get must =STATE
 "feed" STATE [] list ids-in load-state =READ
 -- the file is written now too, so a path that can't be written stops the app before the fetch
 "feed" STATE READ ids-out save-state
-pile (0 args len nip dec 2 div range (=i args i 2 mul inc nth =host args i 2 mul 2 plus nth =path host path cat =url
- host path https-get {'ok () 'no (=why "feed: " url cat ": " cat why cat fail)} case =page
- page .status 200 neq ("feed: " url cat ": status " cat page .status int-str cat fail) () if
+pile (0 args len dec 2 div range (=i args i 2 mul inc get must =host args i 2 mul 2 add get must =path host path cat =url
+ host path https-get (=why "feed: " url cat ": " cat why cat fail) else =page
+ page .status 200 neq ("feed: " url cat ": status " cat page .status int-str cat fail) when
  -- a body that nothing vouched for counts only when it parses, since one that was cut lost its last end tag
- page .body rss-parse {'ok () 'no (=why "feed: " url cat ": " cat
-  page .whole not ("the reply may be cut (no close_notify, no Content-Length), and it does not parse: ") ("") if cat why cat fail)} case =found
- found found .title plain url entries (push) each) each) build =ITEMS
-ITEMS len nip =COUNT
+ page .body rss-parse (=why "feed: " url cat ": " cat
+  page .whole not ("the reply may be cut (no close_notify, no Content-Length), and it does not parse: ") ("") if cat why cat fail) else =found
+ found found .title plain url entries append) each) build =ITEMS
+ITEMS len =COUNT
 
 -- ===== the list and an item =====
 -- The state: 'at is the chosen row and 'top the first one on the screen. 'open is true while the item is shown, from its line 'scroll on.
 -- 'marks holds true for each item that was read
-((0 COUNT copy-out swap) 'marks edit swap) =marks-of                                           -- [state] [state bool list]
+((0 COUNT copy-out) 'marks ask) =marks-of                                           -- [state] [state bool list]
 (LINE div 1 max) =rows                                                                         -- [int] [int]: of a window so many pixels high
-('at of =here 'h of rows =n (=top {(here top lt) (here) (here top n plus ge) (here n sub inc) (top)} if) 'top edit) =in-view   -- [state] [state]
-('at of =here 'w of =w ITEMS here nth .summary w 16 sub wrap-text) =summary-of          -- [state] [state str list]
+('at of =here 'h of rows =n (=top {(here top lt) (here) (here top n add ge) (here n sub inc) (top)} if) 'top edit) =in-view   -- [state] [state]
+('at of =here 'w of =w ITEMS here get must .summary w 16 sub wrap-text) =summary-of          -- [state] [state str list]
 -- [state int] [state]: the item from another line on, and no further than its last
-(=by summary-of len nip =n (by plus n dec min 0 max) 'scroll edit) =scroll-by
+(=by summary-of len =n (by add n dec min 0 max) 'scroll edit) =scroll-by
 -- [state] [state]: the ids of the marked items join what the file holds now, so a second window on it keeps its marks too
 (marks-of =marks "feed" STATE [] list ids-in load-state =old
- pile (old (push) each 0 COUNT range (=i marks i nth (ITEMS i nth .id =id view id has-id () (id push) if) () if) each) build =ids
+ pile (old append 0 COUNT range (=i marks i get must (ITEMS i get must .id =id view id has-id () (id push) if) when) each) build =ids
  "feed" STATE ids ids-out save-state) =save
 -- [state] [state]: every item with the same id is read too
-('at of =here ITEMS here nth .id =id (0 COUNT range (=i ITEMS i nth .id id eq (true i set drop) () if) each) 'marks edit
- (drop true) 'open edit (drop 0) 'scroll edit save) =open-item
+('at of =here ITEMS here get must .id =id (0 COUNT range (=i ITEMS i get must .id id eq (true i put drop) when) each) 'marks edit
+ true 'open set 0 'scroll set save) =open-item
 
 -- [int str list colour int] [int]: rows of text from a y on, and the y below them
-(=wide =colour =lines lines (=line =y line 8 y colour 1 wide draw-text y LINE plus) each) =draw-lines
+(=wide =colour =lines lines (=line =y line 8 y colour 1 wide draw-text y LINE add) each) =draw-lines
 ('w of =w 'h of =h 'at of =here 'top of =top marks-of =marks
  COUNT 0 eq ("no items" 8 4 3 1 w draw-text) (
-  0 ITEMS top drop-n h rows take-n (=item =row row top plus =i row LINE mul =y
-   i here eq (0 y w LINE 3 fill-rect 0) (marks i nth (1) (3) if) if =colour
+  0 ITEMS top skip h rows take (=item =row row top add =i row LINE mul =y
+   i here eq (0 y w LINE 3 rect 0) (marks i get must (1) (3) if) if =colour
    item .feed ": " cat item .title cat 8 y inc colour 1 w 8 sub draw-text row inc) each drop) if) =draw-list
 (summary-of =lines 'w of =w 'h of =h 'at of =here 'scroll of =scroll
- 4 ITEMS here nth .title w 16 sub wrap-text 3 w 8 sub draw-lines LINE plus =y
- y lines scroll drop-n h y sub LINE quot 0 max take-n 2 w 8 sub draw-lines drop) =draw-item
+ 4 ITEMS here get must .title w 16 sub wrap-text 3 w 8 sub draw-lines LINE add =y
+ y lines scroll skip h y sub LINE quot 0 max take 2 w 8 sub draw-lines drop) =draw-item
 
-({'resize (=size (drop size .w) 'w edit (drop size .h) 'h edit (drop true) 'changed edit in-view 'open of (0 scroll-by) () if)
+({'resize (=size size .w 'w set size .h 'h set true 'changed set in-view 'open of (0 scroll-by) when)
  'keydown (=key 'open of =open key 106 eq key 1073741905 eq or =down key 107 eq key 1073741906 eq or =up
   {(COUNT 0 eq) ()
-   (open key 27 eq and) ((drop false) 'open edit)
+   (open key 27 eq and) (false 'open set)
    (open) ({(down) (1 scroll-by) (up) (-1 scroll-by) ()} if)
    (key 13 eq key 1073741912 eq or) (open-item)
-   ({(down) ((inc COUNT dec min) 'at edit) (up) ((dec 0 max) 'at edit) ()} if in-view)} if (drop true) 'changed edit)
+   ({(down) ((inc COUNT dec min) 'at edit) (up) ((dec 0 max) 'at edit) ()} if in-view)} if true 'changed set)
  -- the canvas keeps what was drawn
- 'tick (drop 'changed of (0 clear 'open of (draw-item) (draw-list) if (drop false) 'changed edit) () if) '_ ()} case) =react
+ 'tick (drop 'changed of (0 clear 'open of (draw-item) (draw-list) if false 'changed set) when) '_ ()} case) =react
 
 {'w 0 'h 0 'at 0 'top 0 'open false 'scroll 0 'changed true 'marks pile} (ITEMS (.id =id READ id has-id push) each) 'marks edit ((react) events) build drop

@@ -3,13 +3,13 @@
 ["b.mp3" "notes.txt" "A.FLAC" "a.wav" "mp3" "c.Mp3" "cover.jpg"] list audio-tracks ["A.FLAC" "a.wav" "b.mp3" "c.Mp3"] list expect
 "x.tar.gz" track-ext "gz" expect  "README" track-ext "" expect  "a@Z[z.@AZ[" track-ext "@az[" expect
 -- [str] [track]: a track of tests/audio, open
-("tests/audio/" swap cat open-track {'ok () 'no (fail)} case) =opened
+("tests/audio/" swap cat open-track (fail) else) =opened
 -- [track ms] [str {'ok str 'no str} decoder]: its audio from a place, a chunk and the one after it
 (=ms =track track .file =file file track .dec track .rate ms seek-frame seek-dec file swap next-dec must =one file swap next-dec =two drop one two) =chunks
-"tone.wav" opened =wav-track wav-track .rate 44100 expect wav-track .total 4410 expect wav-track 0 chunks must "" expect =tone tone len nip 17640 expect
+"tone.wav" opened =wav-track wav-track .rate 44100 expect wav-track .total 4410 expect wav-track 0 chunks must "" expect =tone tone len 17640 expect
 -- the FLAC and the WAV hold the same tone. 50 ms in is frame 2205, and the rest follows
 "tone.flac" opened =flac-track flac-track .total 4410 expect flac-track 0 chunks must "" expect tone expect
-wav-track 50 chunks drop tone 8820 drop-n expect  flac-track 50 chunks drop tone 8820 drop-n expect  wav-track 100 chunks drop "" expect
+wav-track 50 chunks drop tone 8820 skip expect  flac-track 50 chunks drop tone 8820 skip expect  wav-track 100 chunks drop "" expect
 "tone.mp3" opened =mp3-track mp3-track .total 0 expect mp3-track 0 chunks drop "tests/audio/tone.mp3" read must mp3-decode must .pcm expect
 "mono48.flac" opened =mono mono .rate 48000 expect mono .total 2400 expect mono 0 chunks drop "tests/audio/mono48.flac" read must flac-decode must .pcm expect
 44100 100 seek-frame 4410 expect  44100 1 62 shl seek-frame 1000000000000 44100 mul 1000 div expect

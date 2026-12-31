@@ -7,44 +7,44 @@
 -- 'turn next
 -- [state] [state]
 ('t of =t 'w of =w 'h of =h 'mx of =mx 'my of =my
- (=f f .x =x f .y =y f .i t plus 3 mod dec =turn
-  x mx sub =dx y my sub =dy dx abs dy abs plus =far mx -1 neq far 80 lt and far 0 gt and =scared
-  f .vx f .vy neg turn mul 8 quot plus f .bx plus scared (dx sign 20 mul plus) () if =vx
-  f .vy f .vx turn mul 8 quot plus f .by plus scared (dy sign 20 mul plus) () if =vy
+ (=f f .x =x f .y =y f .i t add 3 mod dec =turn
+  x mx sub =dx y my sub =dy dx abs dy abs add =far mx -1 neq far 80 lt and far 0 gt and =scared
+  f .vx f .vy neg turn mul 8 quot add f .bx add scared (dx sign 20 mul add) when =vx
+  f .vy f .vx turn mul 8 quot add f .by add scared (dy sign 20 mul add) when =vy
   -- away from each fish near this one. It is 0 away from itself
-  {'x vx 'y vy} swap 0 (dup 12 lt) (=j j get must =o x o .x0 sub =ox y o .y0 sub =oy ox abs oy abs plus =gap
-   gap 30 lt gap 0 gt and (((ox sign 6 mul plus) 'x edit (oy sign 6 mul plus) 'y edit) dip) () if j inc) while drop swap =v
-  v .x abs v .y abs plus 4 lt =slow slow (7 dice 3 sub) (0) if =jx slow (7 dice 3 sub) (0) if =jy
-  v .x jx plus 63 mul 64 quot -24 24 clamp =vx1 v .y jy plus 63 mul 64 quot -24 24 clamp =vy1
-  f (drop vx1) 'vx edit (drop vy1) 'vy edit (vx1 8 quot plus w mod) 'x edit (vy1 8 quot plus h mod) 'y edit) =swim
+  {'x vx 'y vy} swap 12 (=j j peek must =o x o .x0 sub =ox y o .y0 sub =oy ox abs oy abs add =gap
+   gap 30 lt gap 0 gt and (((ox sign 6 mul add) 'x edit (oy sign 6 mul add) 'y edit) dip) when) for swap =v
+  v .x abs v .y abs add 4 lt =slow slow (7 dice 3 sub) (0) if =jx slow (7 dice 3 sub) (0) if =jy
+  v .x jx add 63 mul 64 quot -24 24 clamp =vx1 v .y jy add 63 mul 64 quot -24 24 clamp =vy1
+  f vx1 'vx set vy1 'vy set (vx1 8 quot add w mod) 'x edit (vy1 8 quot add h mod) 'y edit) =swim
  -- a diamond, an eye in front and three pixels of tail behind
  (=f f .x =x f .y =y f .size =size
   0 size sub (dup size le) (=dy size dy abs sub =half
-   half 0 gt (0 half sub (dup half le) (dup x plus y dy plus 3 pixel inc) while drop) () if dy inc) while drop
-  f .vx 0 lt (-1) (1) if =ahead (=c =dy =dx x ahead dx mul plus y dy plus c pixel) =dot
+   half 0 gt (0 half sub (dup half le) (dup x add y dy add 1 1 3 rect inc) while drop) when dy inc) while drop
+  f .vx 0 lt (-1) (1) if =ahead (=c =dy =dx x ahead dx mul add y dy add 1 1 c rect) =dot
   size -1 0 dot  -1 size sub 0 2 dot  -2 size sub -1 2 dot  -2 size sub 1 2 dot) =draw-fish
  (=p p .x =x p .y =y p .age =age age 2 mul inc =r age 15 lt (2) (1) if =c
   age -1 neq age 35 lt and (0 r sub (dup r le) (=dx r dx abs sub =dy
-    x dx plus y dy plus c pixel  x dx plus y dy sub c pixel dx inc) while drop) () if) =draw-ripple
+    x dx add y dy add 1 1 c rect  x dx add y dy sub 1 1 c rect dx inc) while drop) when) =draw-ripple
 
  0 clear
  -- the shimmer: a grid of dots that grows with the window, so a frame draws about as many at any size
  w 640 div h 480 div max 1 max =S
  0 (dup S mul h lt) (=y 0 (dup S mul w lt) (=x
-  x t plus y 3 div plus 8 mod 3 lt (x S mul y S mul S S 1 fill-rect) () if x 2 plus) while drop y 6 plus) while drop
- ((dup .age -1 neq ((inc) 'age edit) () if) update) 'ripples edit
- t 12 mod 0 eq mx -1 neq and ('turn of =k ({'x mx 'y my 'age 0} k put) 'ripples edit (inc 8 mod) 'turn edit) () if
+  x t add y 3 div add 8 mod 3 lt (x S mul y S mul S S 1 rect) when x 2 add) while drop y 6 add) while drop
+ ((dup .age -1 neq ((inc) 'age edit) when) update) 'ripples edit
+ t 12 mod 0 eq mx -1 neq and ('turn of =k ({'x mx 'y my 'age 0} k put must drop) 'ripples edit (inc 8 mod) 'turn edit) when
  ((dup draw-ripple) update) 'ripples edit
- ((=f f (drop f .x) 'x0 edit (drop f .y) 'y0 edit) update (swim dup draw-fish) update) 'fish edit) =frame
+ ((=f f f .x 'x0 set f .y 'y0 set) update (swim dup draw-fish) update) 'fish edit) =frame
 
-({'resize (=size size .w 1 max =w size .h 1 max =h (drop w) 'w edit (drop h) 'h edit
+({'resize (=size size .w 1 max =w size .h 1 max =h w 'w set h 'h set
    -- [seed fish-pile fish]: a fish lies above the pile, and that above the seed
-   ((=f w dice =x h dice =y f (drop x) 'x edit (drop y) 'y edit) update) 'fish edit)
-  'mousemove (=p (drop p .x) 'mx edit (drop p .y) 'my edit)
+   ((=f w dice =x h dice =y f x 'x set y 'y set) update) 'fish edit)
+  'mousemove (=p p .x 'mx set p .y 'my set)
   'tick (drop (inc) 't edit frame)
   '_ ()} case) =react
 
-millis {'w 1 'h 1 't 0 'mx -1 'my -1 'fish pile 'ripples 8 slots 8 ({'x 0 'y 0 'age -1} push) repeat 'turn 0} (
- (0 (dup 12 lt) (=i 3 dice 2 plus =size 5 dice 2 sub =bx 5 dice 2 sub =by 25 dice 12 sub =vx 25 dice 12 sub =vy
-  {'i i 7 mul 'size size 'bx bx 'by by 'vx vx 'vy vy 'x 0 'y 0 'x0 0 'y0 0} push i inc) while drop) 'fish edit
+millis {'w 1 'h 1 't 0 'mx -1 'my -1 'fish pile 'ripples 8 slots 8 (drop {'x 0 'y 0 'age -1} push) for 'turn 0} (
+ (12 (=i 3 dice 2 add =size 5 dice 2 sub =bx 5 dice 2 sub =by 25 dice 12 sub =vx 25 dice 12 sub =vy
+  {'i i 7 mul 'size size 'bx bx 'by by 'vx vx 'vy vy 'x 0 'y 0 'x0 0 'y0 0} push) for) 'fish edit
  (react) events) build drop drop

@@ -3,7 +3,7 @@
 -- Answer: 142913828922
 
 -- [int] [bool list]: true at each prime below n
-(=n pile (false push false push n 2 sub (true push) repeat
-  2 (dup dup mul n lt) (=p p get must (p p mul (dup n lt) (=k false k put k p plus) while drop) () if p inc) while drop) build) =sieve
+(=n pile (false push false push n 2 sub (drop true push) for
+  2 (dup dup mul n lt) (=p p peek must (p p mul (dup n lt) (=k false k put must drop k p add) while drop) when p inc) while drop) build) =sieve
 2000000 sieve =prime
-0 2 (dup 2000000 lt) (=n prime n nth (n plus) () if n inc) while drop print
+0 2 (dup 2000000 lt) (=n prime n get must (n add) when n inc) while drop print

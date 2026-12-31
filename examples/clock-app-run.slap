@@ -1,6 +1,6 @@
 -- the self-test of clock-app.slap. It runs after ui.slap, and clock-app.slap without its last paragraph
-2026 9 23 calendar (drop 9) 'hour edit (drop 5) 'minute edit =NINE
-NINE clock-time "09:05:00" expect  2026 0 1 calendar (drop 23) 'hour edit (drop 59) 'minute edit (drop 60) 'second edit clock-time "23:59:60" expect
+2026 9 23 calendar 9 'hour set 5 'minute set =NINE
+NINE clock-time "09:05:00" expect  2026 0 1 calendar 23 'hour set 59 'minute set 60 'second set clock-time "23:59:60" expect
 NINE clock-date "Friday 23 October 2026" expect  1999 11 26 calendar clock-date "Sunday 26 December 1999" expect
 [0 62345 3662345 360000000] list (watch-text) map ["00:00.00" "01:02.34" "1:01:02.34" "100:00:00.00"] list expect
 -- it starts at 1000, stops at 3500 and starts at 10000

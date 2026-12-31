@@ -3,12 +3,12 @@
 -9223372036854775808 'LOW let 9223372036854775807 'HIGH let
 
 -- ===== ints =====
-2 3 plus 5 expect  10 3 sub 7 expect  4 5 mul 20 expect  5 inc 6 expect  5 dec 4 expect  5 neg -5 expect  0 neg 0 expect
+2 3 add 5 expect  10 3 sub 7 expect  4 5 mul 20 expect  5 inc 6 expect  5 dec 4 expect  5 neg -5 expect  0 neg 0 expect
 -- 64 bits, and each wraps
-HIGH 1 plus LOW expect  LOW 1 sub HIGH expect  HIGH 2 mul -2 expect  LOW neg LOW expect  LOW abs LOW expect  LOW -1 mul LOW expect
+HIGH 1 add LOW expect  LOW 1 sub HIGH expect  HIGH 2 mul -2 expect  LOW neg LOW expect  LOW abs LOW expect  LOW -1 mul LOW expect
 -- what div and mod leave: a = b * q + r, and r is 0 or more. quot rounds toward 0
 [[7 2 3 1] [-7 2 -4 1] [7 -2 -3 1] [-7 -2 4 1] [6 3 2 0] [-6 3 -2 0] [0 5 0 0] [-9223372036854775808 1 -9223372036854775808 0] [9223372036854775807 -1 -9223372036854775807 0] [1 -9223372036854775808 0 1]] ('t let
- t 0 nth 'a let t 1 nth 'b let a b div 'q let a b mod 'r let q t 2 nth expect r t 3 nth expect b q mul r plus a expect) each
+ t 0 get must 'a let t 1 get must 'b let a b div 'q let a b mod 'r let q t 2 get must expect r t 3 get must expect b q mul r add a expect) each
 7 2 quot 3 expect  -7 2 quot -3 expect  7 -2 quot -3 expect  -7 -2 quot 3 expect  -6 3 quot -2 expect
 -- shr brings in zeros
 12 10 band 8 expect  12 10 bor 14 expect  12 10 bxor 6 expect  -1 1 band 1 expect  1 63 shl LOW expect  1 0 shl 1 expect  -8 1 shr 9223372036854775804 expect  -1 63 shr 1 expect  HIGH 62 shr 1 expect
@@ -17,21 +17,21 @@ HIGH 1 plus LOW expect  LOW 1 sub HIGH expect  HIGH 2 mul -2 expect  LOW neg LOW
 LOW int-str "-9223372036854775808" expect  HIGH int-str "9223372036854775807" expect  0 int-str "0" expect  1 int-str "1" expect  -10 int-str "-10" expect
 
 -- ===== floats =====
-2.0 3.0 fplus 5.0 expect  2.0 3.0 fsub -1.0 expect  2.0 3.0 fmul 6.0 expect  3.0 2.0 fdiv 1.5 expect  9.0 fsqrt 3.0 expect  0.0 fexp 1.0 expect  1.0 flog 0.0 expect  0.0 -1.0 fatan2 3.141592653589793 expect
+2.0 3.0 add 5.0 expect  2.0 3.0 sub -1.0 expect  2.0 3.0 mul 6.0 expect  3.0 2.0 div 1.5 expect  9.0 sqrt 3.0 expect  0.0 exp 1.0 expect  1.0 log 0.0 expect  0.0 -1.0 atan2 3.141592653589793 expect
 42 itof 42.0 expect  3.7 ftoi 3 expect  -3.7 ftoi -3 expect  1.0 float-bits 4607182418800017408 expect  -0.0 float-bits LOW expect  4607182418800017408 bits-float 1.0 expect
-1.0 2.0 flt assert  2.0 1.0 fgt assert  2.0 1.0 flt not assert  1.0 1.0 fgt not assert
+1.0 2.0 lt assert  2.0 1.0 gt assert  2.0 1.0 lt not assert  1.0 1.0 gt not assert
 -- a nan is neither less nor more than anything
-0.0 0.0 fdiv 'nan let nan 1.0 flt not assert  1.0 nan flt not assert  nan nan eq not assert  -0.0 0.0 expect
--1.5 fabs 1.5 expect  -0.0 fabs float-bits 0 expect
-2.5 ffloor 2.0 expect  -2.5 ffloor -3.0 expect  2.5 fround 3.0 expect  -2.5 fround -3.0 expect  2.4 fround 2.0 expect  -0.4 fround float-bits LOW expect  1.0e300 ffloor 1.0e300 expect
+0.0 0.0 div 'nan let nan 1.0 lt not assert  1.0 nan lt not assert  nan nan eq not assert  -0.0 0.0 expect
+-1.5 abs 1.5 expect  -0.0 abs float-bits 0 expect
+2.5 floor 2.0 expect  -2.5 floor -3.0 expect  2.5 round 3.0 expect  -2.5 round -3.0 expect  2.4 round 2.0 expect  -0.4 round float-bits LOW expect  1.0e300 floor 1.0e300 expect
 0.1 float-str "0.1" expect  1.0 float-str "1.0" expect  1.0e100 float-str str-float must 1.0e100 expect  "2.50" str-float must 2.5 expect  "-1e3" str-float must -1000.0 expect
 ["" "abc" "1x" " 1" "nan" "inf" "0x10" "1e999"] (str-float none expect) each
 
 -- ===== the stack =====
-1 2 swap 1 expect 2 expect  3 dup expect  1 2 over 1 expect 2 expect 1 expect  1 2 nip 2 expect  1 2 3 rot 1 expect 3 expect 2 expect  7 8 (1 plus) dip mul 64 expect  4 1 drop 4 expect
-(2 3 plus) apply 5 expect  (2 mul) 'double let 5 double 10 expect  42 'answer let answer 42 expect
+1 2 swap 1 expect 2 expect  3 dup expect  1 2 (dup) dip swap 1 expect 2 expect 1 expect  1 2 swap drop 2 expect  1 2 3 (swap) dip swap 1 expect 3 expect 2 expect  7 8 (1 add) dip mul 64 expect  4 1 drop 4 expect
+(2 3 add) apply 5 expect  (2 mul) 'double let 5 double 10 expect  42 'answer let answer 42 expect
 -- a word keeps the names it was written with
-10 'ten let (ten plus) 'plus-ten let (('ten-more let ten-more plus-ten) apply) 'more let 5 more 15 expect
+10 'ten let (ten add) 'plus-ten let (('ten-more let ten-more plus-ten) apply) 'more let 5 more 15 expect
 
 -- ===== equality goes by value, all the way in =====
 'a 'a expect  'a 'b eq not assert  {'x 1 'y "ab"} {'y "ab" 'x 1} expect  {'x 1} {'x 2} eq not assert  [[1 2] [3 4]] [[1 2] [3 4]] expect
@@ -40,61 +40,71 @@ LOW int-str "-9223372036854775808" expect  HIGH int-str "9223372036854775807" ex
 -- ===== which way to go =====
 10 dup 5 lt (2 mul) (3 mul) if 30 expect  3 dup 5 lt (2 mul) (3 mul) if 6 expect
 ('n let {(n 0 lt) ("low") (n 0 eq) ("zero") ("high")} if) 'named let -1 named "low" expect  0 named "zero" expect  1 named "high" expect
-1 (dup 100 lt) (2 mul) while 128 expect  10 (dup 5 lt) (2 mul) while 10 expect  1 10 (2 mul) repeat 1024 expect  1 0 (2 mul) repeat 1 expect  1 -3 (2 mul) repeat 1 expect
-5 ok must 5 expect  5 ok (1 plus ok) then must 6 expect  none (1 plus ok) then none expect  5 ok (drop none) then none expect
-('v let v {'ok () 'no (drop -1)} case) 'or-less let 3 ok or-less 3 expect  none or-less -1 expect
+1 (dup 100 lt) (2 mul) while 128 expect  10 (dup 5 lt) (2 mul) while 10 expect  1 10 (drop 2 mul) for 1024 expect  1 0 (drop 2 mul) for 1 expect  1 -3 (drop 2 mul) for 1 expect
+5 ok must 5 expect  5 ok (1 add ok) then must 6 expect  none (1 add ok) then none expect  5 ok (drop none) then none expect
+('v let v (drop -1) else) 'or-less let 3 ok or-less 3 expect  none or-less -1 expect
 2 'b tag {'a (drop 1) '_ (9)} case 9 expect
 'fact [int] [int] effect (dup 1 le (drop 1) (dup dec fact mul) if) 'fact let 5 fact 120 expect  0 fact 1 expect
 'odd? [int] [bool] effect 'even? [int] [bool] effect (dup 0 eq (drop false) (dec even?) if) 'odd? let (dup 0 eq (drop true) (dec odd?) if) 'even? let 101 odd? assert  100 odd? not assert
 
+-- ===== numbers of either kind =====
+(add) =sum-of  1 2 sum-of 3 expect  1.5 2.5 sum-of 4.0 expect  (=b =a a b lt) =before?  1 2 before? assert  2.0 1.0 before? not assert
+2.5 1.5 max 2.5 expect  2.5 1.5 min 1.5 expect  7.5 0.0 5.0 clamp 5.0 expect  2.5 neg -2.5 expect  0.0 neg float-bits LOW expect  0.0 abs float-bits 0 expect  -7 abs 7 expect
+1.0 1.0 ge assert  1.0 1.0 le assert  1.0 2.0 ge not assert  2.0 1.0 le not assert  nan 1.0 ge not assert  nan 1.0 le not assert  1.0 nan ge not assert  nan abs nan eq not assert
+
+-- ===== choosing and looping =====
+0 true (inc) when false (inc) when 1 expect  0 5 (add) for 10 expect  7 0 (drop inc) for 7 expect  7 -3 (drop inc) for 7 expect
+"x" ok (len 1 expect "y") else "x" expect  "why" no ("why" expect "y") else "y" expect
+"" ["a" "b" "c"] (=i =x x cat i int-str cat) each-at "a0b1c2" expect  ["a" "b" "c"] ", " join "a, b, c" expect  [] list ", " join "" expect  ["" ""] "-" join "-" expect  "a,b,,c" dup "," split "," join expect
+
 -- ===== records =====
-{'x 1 'y 2} 'y at 2 expect  {'x 1 'y 2} (5 plus) 'x edit {'x 6 'y 2} expect  {'x 1} 'x of 1 expect {'x 1} expect
+{'x 1 'y 2} 'y at 2 expect  {'x 1 'y 2} (5 add) 'x edit {'x 6 'y 2} expect  {'x 1} 'x of 1 expect {'x 1} expect
+{'x 1 'y [1 2]} (count) 'y ask 2 expect {'x 1 'y [1 2]} expect  {'x 1 'y [1 2]} (5 1 put must drop 9) 'y ask 9 expect {'x 1 'y [1 5]} expect
 -- the new value may be of another type and width, wherever the field lies
-{'x 1 'y 2 'z 3} (drop [7 8 9]) 'x edit {'x [7 8 9] 'y 2 'z 3} expect  {'x 1 'y 2 'z 3} (drop [7 8 9]) 'y edit {'x 1 'y [7 8 9] 'z 3} expect  {'x 1 'y 2 'z [7 8 9]} (drop "") 'z edit {'x 1 'y 2 'z ""} expect
+{'x 1 'y 2 'z 3} [7 8 9] 'x set {'x [7 8 9] 'y 2 'z 3} expect  {'x 1 'y 2 'z 3} [7 8 9] 'y set {'x 1 'y [7 8 9] 'z 3} expect  {'x 1 'y 2 'z [7 8 9]} "" 'z set {'x 1 'y 2 'z ""} expect
 
 -- ===== slots, piles, stacks and lists =====
-[10 20 30] 1 get must 20 expect 99 1 put [10 99 30] expect
-[10 20 30] list 'l let l 3 get none expect l expect  l -1 get none expect drop  l 4294967296 get none expect drop  l len 3 expect l expect  l 2 nth 30 expect  l 0 nth 10 expect
-pile (7 push len 1 expect 0 get must 7 expect) build [7] list expect  stack (1 push 2 push pop must 2 expect pop must 1 expect pop none expect) build [] list expect
-2 slots 5 push 6 push [5 6] expect  [1 2 3] pop must 3 expect len 2 expect drop  [1 2] 9 5 set none expect [1 2] expect  [0 0 0] 7 1 set must drop [0 7 0] expect
+[10 20 30] 1 peek must 20 expect 99 1 put must drop [10 99 30] expect
+[10 20 30] list 'l let l 3 get {'of 3 'place 3} no expect  l 3 peek {'of 3 'place 3} no expect l expect  l -1 peek {'of 3 'place -1} no expect drop  l 4294967296 peek {'of 3 'place 4294967296} no expect drop  l count 3 expect l expect  l 2 get must 30 expect  l 0 get must 10 expect
+pile (7 push count 1 expect 0 peek must 7 expect) build [7] list expect  stack (1 push 2 push pop must 2 expect pop must 1 expect pop none expect) build [] list expect
+2 slots 5 push 6 push [5 6] expect  [1 2 3] pop must 3 expect count 2 expect drop  [1 2] 9 5 put {'of 2 'place 5} no expect [1 2] expect  [0 0 0] 7 1 put must drop [0 7 0] expect
 -- a name copies slots, and a change to the copy is not seen by the other
-[1 2] 'pair let pair 9 0 put [9 2] expect pair [1 2] expect  pair list (9 0 put) drop [1 2] list expect
-pile (5 add 'r let r load 5 expect 8 r store 0 get must 8 expect) build [8] list expect  [4 5] list 1 ref must load 5 expect drop  [4 5] list 2 ref {'ok (drop false) 'no (drop true)} case assert drop
+[1 2] 'pair let pair 9 0 put must drop [9 2] expect pair [1 2] expect  pair list (9 0 put must drop) drop [1 2] list expect
+pile (5 push count dec ref must 'r let r load 5 expect 8 r store 0 peek must 8 expect) build [8] list expect  [4 5] list 1 ref must load 5 expect drop  [4 5] list 2 ref {'ok (drop false) 'no ({'of 2 'place 2} eq)} case assert drop
 -- each leaves what its body leaves, so a fold needs no word of its own
-0 [1 2 3] (plus) each 6 expect  [1 2 3] sum 6 expect  [] list sum 0 expect  [1 2 3] (2 mul) map [2 4 6] list expect  [] list (inc) map [] list expect  [1 2 3 4 5] (2 mod 1 eq) filter [1 3 5] list expect
+0 [1 2 3] (add) each 6 expect  [1 2 3] sum 6 expect  [] list sum 0 expect  [1 2 3] (2 mul) map [2 4 6] list expect  [] list (inc) map [] list expect  [1 2 3 4 5] (2 mod 1 eq) filter [1 3 5] list expect
 [1 2] [3 4] cat [1 2 3 4] list expect  "ab" "" cat "ab" expect  [1 2 3] reverse [3 2 1] list expect  [] list reverse [] list expect  0 5 range [0 1 2 3 4] list expect  5 5 range [] list expect  6 5 range [] list expect
-[1 2 3] list 1 3 slice [2 3] list expect  [1 2 3] list 1 1 slice [] list expect  [1 2 3] list 2 take-n [1 2] list expect  [1 2 3] list 9 take-n [1 2 3] list expect  [1 2 3] list 2 drop-n [3] list expect  [1 2 3] list 9 drop-n [] list expect
+[1 2 3] list 1 3 slice [2 3] list expect  [1 2 3] list 1 1 slice [] list expect  [1 2 3] list 2 take [1 2] list expect  [1 2 3] list 9 take [1 2 3] list expect  [1 2 3] list 2 skip [3] list expect  [1 2 3] list 9 skip [] list expect
 [2 3 4] (dup mul) update [4 9 16] expect  pile (1 push 2 push 3 push 1 3 copy-out swap) build [1 2 3] list expect [2 3] list expect  stack (1 push 2 push empty 3 push) build [3] list expect
 [3 1 2] list (lt) sort [1 2 3] list expect  [3 1 2] list (gt) sort [3 2 1] list expect  [] list (lt) sort [] list expect
 -- equal elements keep their order
-[[1 0] [0 1] [1 2] [0 3] [1 4]] list ('b let 'a let a 0 nth b 0 nth lt) sort [[0 1] [0 3] [1 0] [1 2] [1 4]] list expect
+[[1 0] [0 1] [1 2] [0 3] [1 4]] list ('b let 'a let a 0 get must b 0 get must lt) sort [[0 1] [0 3] [1 0] [1 2] [1 4]] list expect
 -- a long list, and one that lies inside another
-0 300000 range 'long let long len nip 300000 expect  long 299999 nth 299999 expect  long reverse 0 nth 299999 expect  [long long] list 1 nth len nip 300000 expect
+0 300000 range 'long let long len 300000 expect  long 299999 get must 299999 expect  long reverse 0 get must 299999 expect  [long long] list 1 get must len 300000 expect
 
 -- ===== texts are lists of bytes =====
-"hello" len nip 5 expect  "hello" 1 nth btoi 101 expect  104 itob "h" 0 nth expect  "a\tb\r\n\"\\" (btoi) map [97 9 98 13 10 34 92] list expect  "é" (btoi) map [195 169] list expect
+"hello" len 5 expect  "hello" 1 get must btoi 101 expect  104 itob "h" 0 get must expect  "a\tb\r\n\"\\" (btoi) map [97 9 98 13 10 34 92] list expect  "é" (btoi) map [195 169] list expect
 "key: value" ": " find must 3 expect  "abc" "" find must 0 expect  "" "" find must 0 expect  "ab" "abc" find none expect  "aab" "ab" find must 1 expect  [1 2 3] list [2 3] list find must 1 expect
 "abc" "bc" has assert  "abc" "cb" has not assert  "abc" "ab" starts-with assert  "abc" "bc" starts-with not assert  "abc" "bc" ends-with assert  "c" "bc" ends-with not assert  "abc" "" ends-with assert  "abc" "abc" ends-with assert
 "a,b,,c" "," split ["a" "b" "" "c"] list expect  "" "," split [""] list expect  ",," "," split ["" "" ""] list expect  "a--b---c" "--" split ["a" "b" "-c"] list expect
 -- UTF-8, or the place of the first byte that is not: a cut one, a surrogate, a long form and one past U+10FFFF
-["" "a" "é日😀"] (=text text str-utf8 text ok expect) each  [[97 195] list [97 237 160 128] list [97 192 128] list [97 244 144 128 128] list [97 128] list] ((itob) map str-utf8 1 'no tag expect) each
-["" "a~" "\t"] (=text text str-ascii text ok expect) each  "abé" str-ascii 2 'no tag expect  "é" str-ascii 0 'no tag expect
+["" "a" "é日😀"] (=text text str-utf8 text ok expect) each  [[97 195] list [97 237 160 128] list [97 192 128] list [97 244 144 128 128] list [97 128] list] ((itob) map str-utf8 1 no expect) each
 
 -- ===== files =====
-args [] list neq assert  args 0 nth "hello" expect  args 1 nth "world" expect  args 2 nth 'file let
+args [] list neq assert  args 0 get must "hello" expect  args 1 get must "world" expect  args 2 get must 'file let
 0 256 range (itob) map 'every let file every write must drop  file read must every expect  file "" write must drop  file read must "" expect
 file "/x" cat read {'ok (drop false) 'no (file "/x" cat is-missing)} case assert  "/" read {'ok (drop false) 'no ("/" is-missing not)} case assert  "/" ls must ["etc"] list has assert  "/no-such" ls {'ok (drop false) 'no ("/no-such" is-missing)} case assert
 
 -- ===== time =====
 -- a day past its month is in a later one, and a month past December in a later year
-('n let 'd let 'm let 'y let y m d n plus calendar 'c let [c 'year at c 'month at c 'day at c 'weekday at c 'yearday at]) 'days-on let
+('n let 'd let 'm let 'y let y m d n add calendar 'c let [c 'year at c 'month at c 'day at c 'weekday at c 'yearday at]) 'days-on let
 2026 0 1 0 days-on [2026 0 1 4 0] expect  2024 1 28 1 days-on [2024 1 29 4 59] expect  2023 1 28 1 days-on [2023 2 1 3 59] expect  1999 11 31 1 days-on [2000 0 1 6 0] expect  2026 14 1 0 days-on [2027 2 1 1 59] expect  1970 0 1 -1 days-on [1969 11 31 3 364] expect
 millis 'then-ms let millis then-ms ge assert  datetime 'now let now 'year at 2025 gt assert  now 'month at dup 0 11 clamp expect
 
 -- ===== chance =====
 -- splitmix64 gives 6457827717110365317 first for the seed 1234567, and a draw below 2^63 - 1 is its upper 63 bits
-1234567 HIGH random nip 3228913858555182658 expect
+1234567 HIGH random swap drop 3228913858555182658 expect
 -- a seed gives the same numbers each time, all below the bound
-('seed let pile seed 1000 (10 random swap (push) dip) repeat drop () build) 'draws let
-1 draws 1 draws expect  1 draws 2 draws eq not assert  1 draws (0 9 clamp) map 1 draws expect  0 10 range ('d let 1 draws (d eq) filter len nip 50 gt assert) each  1 1 random nip 0 expect
+('seed let pile seed 1000 (drop 10 random swap (push) dip) for drop () build) 'draws let
+1 draws 1 draws expect  1 draws 2 draws eq not assert  1 draws (0 9 clamp) map 1 draws expect  0 10 range ('d let 1 draws (d eq) filter len 50 gt assert) each  1 1 random swap drop 0 expect
 "expect-ok" print

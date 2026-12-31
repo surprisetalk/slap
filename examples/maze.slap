@@ -3,26 +3,26 @@
 15 =COLS 11 =ROWS COLS ROWS mul =CELLS
 COLS 2 mul inc =W ROWS 2 mul inc =H                 -- the map, with a wall between two cells and around them all
 
-(=cell cell COLS div 2 mul inc W mul cell COLS mod 2 mul inc plus) =spot                   -- [cell] [int]: its place on the map
-(=b =a a spot b spot plus 2 div) =between                                              -- [cell cell] [int]: the place between neighbours
+(=cell cell COLS div 2 mul inc W mul cell COLS mod 2 mul inc add) =spot                   -- [cell] [int]: its place on the map
+(=b =a a spot b spot add 2 div) =between                                              -- [cell cell] [int]: the place between neighbours
 
 -- The stack holds the seed, then the state. 'map has a 1 for a wall, 0 for a way and 2 for the way out, row by row, and 'from
 -- has the cell from which each cell was first reached.
 -- NOTE: Aldous-Broder: walk at random, and open the wall at each step into a new cell. Alternative: a depth-first walk, which is
 -- faster and makes long corridors. This one gives every maze the same chance, and 'from is then the way back to the start.
-((empty W H mul (1 push) repeat 0 0 spot put) 'map edit
+((empty W H mul (drop 1 push) for 0 0 spot put must drop) 'map edit
  0 1 (dup CELLS lt) (=seen =cell (4 random) dip swap =side
   -- the cell above, below, right or left
-  cell COLS mod [0 0 1 -1] side nth plus =x cell COLS div [-1 1 0 0] side nth plus =y y COLS mul x plus =next
-  x 0 lt x COLS ge or y 0 lt or y ROWS ge or (cell seen) ((next spot get must swap) 'map edit swap =new
-   new 1 eq ((0 next spot put 0 cell next between put) 'map edit (cell next put) 'from edit) () if next seen new plus) if) while drop drop
- CELLS dec (dup 0 neq) (=cell (cell get must swap) 'from edit swap =back
-  (2 cell spot put 2 cell back between put) 'map edit back) while spot =start (2 start put) 'map edit) =dig
+  cell COLS mod [0 0 1 -1] side get must add =x cell COLS div [-1 1 0 0] side get must add =y y COLS mul x add =next
+  x 0 lt x COLS ge or y 0 lt or y ROWS ge or (cell seen) ((next spot peek must) 'map ask =new
+   new 1 eq ((0 next spot put must drop 0 cell next between put must drop) 'map edit (cell next put must drop) 'from edit) when next seen new add) if) while drop drop
+ CELLS dec (dup 0 neq) (=cell (cell peek must) 'from ask =back
+  (2 cell spot put must drop 2 cell back between put must drop) 'map edit back) while spot =start (2 start put must drop) 'map edit) =dig
 
 -- [state] [state]: as large as fits the window with whole pixels, in its middle
 ('w of =w 'h of =h w W div h H div min =S w W S mul sub 2 div =left h H S mul sub 2 div =top 0 clear
- (0 (dup W H mul lt) (=i i get must =kind i W mod S mul left plus i W div S mul top plus S S [1 0 3] kind nth fill-rect i inc) while drop) 'map edit) =draw
+ (W H mul (=i i peek must =kind i W mod S mul left add i W div S mul top add S S [1 0 3] kind get must rect) for) 'map edit) =draw
 
-({'resize (=size (drop size .w) 'w edit (drop size .h) 'h edit) 'keydown (drop dig) 'tick (drop draw) '_ ()} case) =react
+({'resize (=size size .w 'w set size .h 'h set) 'keydown (drop dig) 'tick (drop draw) '_ ()} case) =react
 
-millis {'w 0 'h 0 'map stack 'from pile CELLS (0 push) repeat} (dig (react) events) build drop drop
+millis {'w 0 'h 0 'map stack 'from pile CELLS (drop 0 push) for} (dig (react) events) build drop drop

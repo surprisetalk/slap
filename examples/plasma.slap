@@ -1,32 +1,32 @@
 -- plasma.slap: renders a plasma and writes it as a 24-bit TGA.
 --   cat examples/lib/strings.slap examples/lib/formats.slap examples/plasma.slap | ./slap [OUT.tga] [SIZE]      as in: plasma.tga 64
 -- A TGA holds blue, green and red in that order, and its first row is the bottom one.
-args 0 get nip {'ok () 'no (drop "plasma.tga")} case =OUT
-args 1 get nip {'ok (=text text to-int {'ok () 'no (drop "plasma: expected a whole number as the size, got " text cat fail)} case) 'no (drop 64)} case =N
-N 1 lt ("plasma: size must be at least 1" fail) () if
+args 0 get (drop "plasma.tga") else =OUT
+args 1 get {'ok (=text text to-int (drop "plasma: expected a whole number as the size, got " text cat fail) else) 'no (drop 64)} case =N
+N 1 lt ("plasma: size must be at least 1" fail) when
 
 3.141592653589793 =PI  6.283185307179586 =TAU
 -- Bhaskara I's sine, from about the year 650: sin t ~ 16 t (pi - t) / (5 pi^2 - 4 t (pi - t)) for t from 0 to pi. It is
 -- off by 0.0016 at most, less than one step of a colour's 256
 'fsin [float] [float] effect
-(=t t t TAU fdiv ffloor TAU fmul fsub =turn PI turn flt =low
- low (turn PI fsub) (turn) if =u u PI u fsub fmul =q
- 16.0 q fmul 5.0 PI PI fmul fmul 4.0 q fmul fsub fdiv low (0.0 swap fsub) () if) =fsin
+(=t t t TAU div floor TAU mul sub =turn PI turn lt =low
+ low (turn PI sub) (turn) if =u u PI u sub mul =q
+ 16.0 q mul 5.0 PI PI mul mul 4.0 q mul sub div low (0.0 swap sub) when) =fsin
 -- [float] [byte]: from 0.0 to 1.0, and what lies outside goes to the nearer end
-(=v {(v 1.0 flt not) (255) (0.0 v flt) (v 255.0 fmul fround ftoi) (0)} if itob) =chan
+(=v {(v 1.0 lt not) (255) (0.0 v lt) (v 255.0 mul round ftoi) (0)} if itob) =chan
 
 -- [float float] [float]: waves in x, in y and in both, a ripple, and a spiral, whose arms curl since it adds the log of the
 -- radius to the angle. The sum lies between about -5 and 5
-(=ny =nx nx nx fmul ny ny fmul fplus fsqrt =r
- 6.0 nx fmul fsin  6.0 ny fmul fsin fplus  5.0 nx ny fplus fmul fsin fplus  8.0 r fmul fsin fplus
- ny nx fatan2 3.0 fmul r 1.0 fplus flog 6.0 fmul fplus fsin fplus) =field
+(=ny =nx nx nx mul ny ny mul add sqrt =r
+ 6.0 nx mul fsin  6.0 ny mul fsin add  5.0 nx ny add mul fsin add  8.0 r mul fsin add
+ ny nx atan2 3.0 mul r 1.0 add log 6.0 mul add fsin add) =field
 
-N itof 2.0 fdiv =HALF
-(itof HALF fsub HALF fdiv) =unit                                                            -- a pixel's place, from -1.0 to 1.0
+N itof 2.0 div =HALF
+(itof HALF sub HALF div) =unit                                                            -- a pixel's place, from -1.0 to 1.0
 pile (0 N range (unit =y 0 N range (unit =x
-  0.0 x x fmul y y fmul fplus fsqrt dup fmul fsub fexp =light                                -- dark at the edges
-  x y field 5.0 fdiv PI fmul =v
-  [TAU 2.0 fmul 3.0 fdiv TAU 3.0 fdiv 0.0] (=phase 0.5 0.5 v phase fplus fsin fmul fplus light fmul chan push) each) each) each) build =PIXELS
+  0.0 x x mul y y mul add sqrt dup mul sub exp =light                                -- dark at the edges
+  x y field 5.0 div PI mul =v
+  [TAU 2.0 mul 3.0 div TAU 3.0 div 0.0] (=phase 0.5 0.5 v phase add fsin mul add light mul chan push) each) each) each) build =PIXELS
 {'width N 'height N 'depth 24 'pixels PIXELS} =IMAGE
 OUT IMAGE tga-encode write {'ok (drop) 'no ("plasma: cannot write " swap cat fail)} case
 OUT read must tga-decode must IMAGE expect

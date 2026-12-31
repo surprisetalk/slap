@@ -6,31 +6,30 @@
  "sans10-regular.uf2" "sans10-bold.uf2" "sans12-regular.uf2" "sans12-bold.uf2" "sans14-regular.uf2" "sans14-bold.uf2" "msx816.uf2" "irisdot.uf3"
  "atari8.uf1" "acorn8-regular.uf1" "acorn8-italic.uf1" "bbcmicro8.uf1" "orca8.uf1" "specter8.uf1" "left8.uf1" "816.uf1"] list =FILES
 FILES (load-font) map =FONTS
-(FILES swap nth len 4 sub take-n) =font-name                                                   -- [int] [str]: a file's name without its .uf2
+(FILES swap get must count 4 sub take) =font-name                                                   -- [int] [str]: a file's name without its .uf2
 180 =LEFT                                               -- the width of the list
-LEFT 8 plus =MARGIN
+LEFT 8 add =MARGIN
 
 -- [state] [state]: the list, scrolled so that the chosen font is in view
 ('h of =h 'sel of =sel sel 16 mul h 2 div 10 sub sub 0 max =top
- 0 0 LEFT 14 1 fill-rect FONT "Fonts" 4 0 3 label
- 0 FILES len nip range (=i i 16 mul 16 plus top sub =y y 14 ge y 16 plus h le and (
-  i sel eq (0 y LEFT 16 0 fill-rect 3) (0) if =colour FONT i font-name 4 y inc colour label) () if) each) =draw-list
+ 0 0 LEFT 14 1 rect FONT "Fonts" 4 0 3 label
+ 0 FILES len range (=i i 16 mul 16 add top sub =y y 14 ge y 16 add h le and (
+  i sel eq (0 y LEFT 16 0 rect 3) (0) if =colour FONT i font-name 4 y inc colour label) when) each) =draw-list
 -- [state tick] [state]: the chosen font's name, the text with its cursor, and the glyphs from 32 to 127 in 16 columns
-(=t 'w of =w 'h of =h 'sel of =sel FONTS sel nth =font font .n 8 mul =high w LEFT sub 16 sub =wide
- LEFT inc 0 w LEFT sub dec 14 1 fill-rect LEFT 0 1 h 1 fill-rect FONT sel font-name MARGIN 0 3 label
- (len =n MARGIN 22 0 (dup n lt) (=i =y =x i get must =c font c char-width =cw
-   {(cw 0 eq) (x y) (x cw plus MARGIN wide plus gt) (MARGIN y high plus 2 plus) (x y)} if =y1 =x1
-   cw 0 gt y1 h lt and (font c x1 y1 1 0 draw-char) () if cw 0 gt (x1 cw plus inc) (x1) if y1 i inc) while drop =y =x x swap y swap) 'text edit
- swap =y swap =x
- t 30 div 2 mod 1 eq (x y 1 high 0 fill-rect) () if LEFT 2 plus y high plus 8 plus wide 1 1 fill-rect
- 0 96 range (=i i 16 mod high 2 plus mul MARGIN plus =gx i 16 div high 2 plus mul y plus high plus 16 plus =gy
-  gy high plus h le (font i 32 plus itob gx gy 1 0 draw-char) () if) each) =draw-font
+(=t 'w of =w 'h of =h 'sel of =sel FONTS sel get must =font font .n 8 mul =high w LEFT sub 16 sub =wide
+ LEFT inc 0 w LEFT sub dec 14 1 rect LEFT 0 1 h 1 rect FONT sel font-name MARGIN 0 3 label
+ (count =n MARGIN 22 n (=i =y =x i peek must =c font c char-width =cw
+   {(cw 0 eq) (x y) (x cw add MARGIN wide add gt) (MARGIN y high add 2 add) (x y)} if =y1 =x1
+   cw 0 gt y1 h lt and (font c x1 y1 1 0 draw-char) when cw 0 gt (x1 cw add inc) (x1) if y1) for =y =x x swap y) 'text ask =y swap =x
+ t 30 div 2 mod 1 eq (x y 1 high 0 rect) when LEFT 2 add y high add 8 add wide 1 1 rect
+ 0 96 range (=i i 16 mod high 2 add mul MARGIN add =gx i 16 div high 2 add mul y add high add 16 add =gy
+  gy high add h le (font i 32 add itob gx gy 1 0 draw-char) when) each) =draw-font
 
-({'resize (=size (drop size .w) 'w edit (drop size .h) 'h edit)
- 'keydown (=key {(key 1073741906 eq) ((dec 0 max) 'sel edit) (key 1073741905 eq) ((inc FILES len nip dec min) 'sel edit)
+({'resize (=size size .w 'w set size .h 'h set)
+ 'keydown (=key {(key 1073741906 eq) ((dec 0 max) 'sel edit) (key 1073741905 eq) ((inc FILES len dec min) 'sel edit)
   (key 8 eq key 127 eq or) ((pop drop) 'text edit) ()} if)
- 'text (=typed (typed (=c c btoi 32 ge c btoi 126 le and (c push) () if) each) 'text edit)
+ 'text (=typed (typed (=c c btoi 32 ge c btoi 126 le and (c push) when) each) 'text edit)
  'tick (=t 3 clear draw-list t draw-font)
  '_ ()} case) =react
 
-{'w 0 'h 0 'sel 0 'text stack "The quick brown fox jumps over the lazy dog" (push) each} ((react) events) build drop
+{'w 0 'h 0 'sel 0 'text stack "The quick brown fox jumps over the lazy dog" append} ((react) events) build drop

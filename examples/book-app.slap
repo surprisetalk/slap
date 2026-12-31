@@ -7,26 +7,26 @@
 -- A paragraph is a line of the file. A place is {'p int 'w int}: paragraph p, word w, the first word on a page
 'place [{'p int 'w int}] type
 -- [str] [str list]: a tab or a carriage return counts as a space, and the newline that ends the file ends its last paragraph
-((btoi =c c 9 eq c 13 eq or (32) (c) if itob) map =text text "\n" ends-with (text text len nip dec take-n) (text) if "\n" split) =paragraphs
-(" " split (len nip 0 gt) filter) =words                                                       -- [str] [str list]
+((btoi =c c 9 eq c 13 eq or (32) (c) if itob) map =text text "\n" ends-with (text text len dec take) (text) if "\n" split) =paragraphs
+(" " split (len 0 gt) filter) =words                                                       -- [str] [str list]
 " " text-width =SPACE
 -- [words int] [int]: how many of the words fit on a line, and at least one if there is one
-(=most =all 0 0 SPACE sub (=wide =n n all len nip ge (n wide false) (
-  wide SPACE plus all n nth text-width plus =next n 0 eq next most le or (n inc next true) (n wide false) if) if) () while drop) =fitting
-(=all pile (0 all (=word 0 gt (" " append) () if word append 1) each drop) build) =joined
+(=most =all 0 0 SPACE sub (=wide =n n all len ge (n wide false) (
+  wide SPACE add all n get must text-width add =next n 0 eq next most le or (n inc next true) (n wide false) if) if) () while drop) =fitting
+(=all pile (0 all (=word 0 gt (" " append) when word append 1) each drop) build) =joined
 
 -- [paragraphs place int int] [{'lines str list 'next place}]: up to so many rows from a place, and the place after them
 (=most =rows =here =paras
- pile (here .p here .w 0 (=row =w =p p w row row rows lt p paras len nip lt and) (=row =w =p paras p nth words =all
-   w row (=i =from all from drop-n =rest rest most fitting =n rest n take-n joined push from n plus =to to i inc i inc rows lt to all len nip lt and) () while
-   =i =to to all len nip ge (p inc 0) (p to) if i) while drop =w =p {'p p 'w w} swap) build =lines =next {'lines lines 'next next}) =page
+ pile (here .p here .w 0 (=row =w =p p w row row rows lt p paras len lt and) (=row =w =p paras p get must words =all
+   w row (=i =from all from skip =rest rest most fitting =n rest n take joined push from n add =to to i inc i inc rows lt to all len lt and) () while
+   =i =to to all len ge (p inc 0) (p to) if i) while drop =w =p {'p p 'w w} swap) build =lines =next {'lines lines 'next next}) =page
 -- [paragraphs place int int] [place]: where the page before a place starts: so many rows before it, each paragraph wrapped from its
 -- start. Each has a row or more, so it looks at no more of them than there are rows
 'page-back [str list place int int] [place] effect
 (=most =rows =here =paras here .p 0 eq here .w 0 eq and (here) (
-  here .w 0 gt (here .p paras here .p nth words here .w take-n) (here .p dec paras here .p dec nth words) if =all =p
-  pile (0 (=from from push all from drop-n most fitting from plus =to to to all len nip lt) () while drop) build =starts starts len nip =n
-  n rows ge ({'p p 'w starts n rows sub nth}) (paras {'p p 'w 0} rows n sub most page-back) if) if) =page-back
+  here .w 0 gt (here .p paras here .p get must words here .w take) (here .p dec paras here .p dec get must words) if =all =p
+  pile (0 (=from from push all from skip most fitting from add =to to to all len lt) () while drop) build =starts starts len =n
+  n rows ge ({'p p 'w starts n rows sub get must}) (paras {'p p 'w 0} rows n sub most page-back) if) if) =page-back
 
 -- ===== the state file =====
 -- {"last": path, "books": [{"path": str, "p": int, "w": int}, ...]}: the book read last, and the place in each book read
@@ -36,22 +36,22 @@
   v "books" (=b b "path" jd-str jd-field apply (=path b "p" jd-int jd-field apply (=p b "w" jd-int jd-field apply (=w {'path path 'p p 'w w} ok) then) then) then) jd-list jd-field apply
   (=books {'last last 'books books} ok) then) then)) =state-in
 -- [state str] [place]: its start, for a book never read
-(=path .books (.path path eq) filter 0 get nip {'ok (=b {'p b .p 'w b .w}) 'no (drop {'p 0 'w 0})} case) =place-of
+(=path .books (.path path eq) filter 0 get {'ok (=b {'p b .p 'w b .w}) 'no (drop {'p 0 'w 0})} case) =place-of
 -- [state str place] [state]: the book as the one read last, at a place
 (=here =path .books (.path path neq) filter =others {'last path 'books others [{'path path 'p here .p 'w here .w}] list cat}) =with-place
 
-args len nip 1 lt args len nip 2 gt or ("book: usage: STATE.cbor [BOOK.txt]" fail) () if
-args 0 nth =STATE
+args len 1 lt args len 2 gt or ("book: usage: STATE.cbor [BOOK.txt]" fail) when
+args 0 get must =STATE
 "book" STATE {'last "" 'books [] list} state-in load-state =STATE0
-STATE0 .books (=b STATE0 .books (.path b .path eq) filter len nip 1 gt ("book: " STATE cat " has two entries for " cat b .path cat ". Delete one." cat fail) () if) each
-args 1 get nip {'ok () 'no (drop STATE0 .last)} case =BOOK
-BOOK len nip 0 eq ("book: no book named, and " STATE cat " names none read before. Usage: STATE.cbor [BOOK.txt]" cat fail) () if
-BOOK read {'ok () 'no (=why args len nip 2 eq ("book: " why cat) ("book: " STATE cat " names " cat BOOK cat " as read last, relative to the directory it ran in: " cat why cat) if fail)} case paragraphs =PARAS
+STATE0 .books (=b STATE0 .books (.path b .path eq) filter len 1 gt ("book: " STATE cat " has two entries for " cat b .path cat ". Delete one." cat fail) when) each
+args 1 get (drop STATE0 .last) else =BOOK
+BOOK len 0 eq ("book: no book named, and " STATE cat " names none read before. Usage: STATE.cbor [BOOK.txt]" cat fail) when
+BOOK read (=why args len 2 eq ("book: " why cat) ("book: " STATE cat " names " cat BOOK cat " as read last, relative to the directory it ran in: " cat why cat) if fail) else paragraphs =PARAS
 STATE0 BOOK place-of =START
 ("book: " STATE cat " places " cat BOOK cat " at paragraph " cat START .p int-str cat ", word " cat START .w int-str cat) =start-text
-START .p 0 lt START .w 0 lt or (start-text ", but a place counts from 0. Fix or delete the state file." cat fail) () if
-START .p PARAS len nip ge (true) (START .w 0 gt START .w PARAS START .p nth words len nip ge and) if
- (start-text ", past its end, so the book changed. Remove its entry from the state file to start over." cat fail) () if
+START .p 0 lt START .w 0 lt or (start-text ", but a place counts from 0. Fix or delete the state file." cat fail) when
+START .p PARAS len ge (true) (START .w 0 gt START .w PARAS START .p get must words len ge and) if
+ (start-text ", past its end, so the book changed. Remove its entry from the state file to start over." cat fail) when
 
 -- ===== the window =====
 -- [state] [state]: the place goes into what the file holds now, so a window on another book keeps its place too
@@ -62,19 +62,19 @@ START .p PARAS len nip ge (true) (START .w 0 gt START .w PARAS START .p nth word
 -- [state] [state]
 (layout =l 'at of =here 'w of =w 'h of =h 0 clear
  l .line PARAS here l .rows l .wide l .scale div page .lines (=text =y
-  text l .left y 3 l .scale l .left l .wide plus draw-text y l .line plus) each drop
- here .p 100 mul PARAS len nip div int-str "%" cat 0 w h l .line 2 mul sub 1 l .scale centred) =draw
+  text l .left y 3 l .scale l .left l .wide add draw-text y l .line add) each drop
+ here .p 100 mul PARAS len div int-str "%" cat 0 w h l .line 2 mul sub 1 l .scale centred) =draw
 -- [state place] [state]
-(=to (drop to) 'at edit (drop true) 'changed edit save) =turn
+(=to to 'at set true 'changed set save) =turn
 
-({'resize (=size (drop size .w) 'w edit (drop size .h) 'h edit (drop true) 'changed edit)
+({'resize (=size size .w 'w set size .h 'h set true 'changed set)
  'keydown (=key layout =l 'at of =here l .wide l .scale div =most
   {(key 32 eq key 108 eq or key 106 eq or key 1073741903 eq or key 1073741905 eq or key 1073741902 eq or)
-    (PARAS here l .rows most page .next =next next .p PARAS len nip lt (next turn) () if)          -- the last page stays
+    (PARAS here l .rows most page .next =next next .p PARAS len lt (next turn) when)          -- the last page stays
    (key 98 eq key 104 eq or key 107 eq or key 1073741904 eq or key 1073741906 eq or key 1073741899 eq or) (PARAS here l .rows most page-back turn)
    (key 103 eq) ({'p 0 'w 0} turn) ()} if)
  -- the canvas keeps what was drawn
- 'tick (drop 'changed of (draw (drop false) 'changed edit) () if) '_ ()} case) =react
+ 'tick (drop 'changed of (draw false 'changed set) when) '_ ()} case) =react
 
 -- the file is written now too, so a path that can't be written stops the app before the first turn
 {'w 0 'h 0 'at START 'changed true} save (react) events drop

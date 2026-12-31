@@ -24,94 +24,94 @@
 
 -- the leading zero bits of a byte, and the tables of the two CRCs
 0 256 range (=b 8 b (dup 0 gt) (1 shr swap dec swap) while drop) map =ZEROS
-0 256 range (8 (dup 128 band 0 neq (1 shl 7 bxor) (1 shl) if 255 band) repeat) map =CRC8
-0 256 range (8 shl 8 (dup 32768 band 0 neq (1 shl 32773 bxor) (1 shl) if 65535 band) repeat) map =CRC16
+0 256 range (8 (drop dup 128 band 0 neq (1 shl 7 bxor) (1 shl) if 255 band) for) map =CRC8
+0 256 range (8 shl 8 (drop dup 32768 band 0 neq (1 shl 32773 bxor) (1 shl) if 65535 band) for) map =CRC16
 
 -- [str int] [int]: a byte of the file, and 0 past its end, so that no read of a cut file needs a test
-(get nip {'ok (btoi) 'no (drop 0)} case) =flac-byte
+(get {'ok (btoi) 'no (drop 0)} case) =flac-byte
 -- [str int int] [int]: so many bytes from there, big-endian
-(=n =i =f 0 0 (dup n lt) (=j 8 shl f i j plus flac-byte bor j inc) while drop) =flac-number
+(=n =i =f 0 n (=j 8 shl f i j add flac-byte bor) for) =flac-number
 -- [str int (int -- bool)] [int]: the first 0xFF from there on whose next byte passes the test, or -1
-(=ok? =p =f f len nip dec =last
+(=ok? =p =f f len dec =last
  p (=i i last lt (f i flac-byte 255 eq (f i inc flac-byte ok? apply not) (true) if) (false) if i swap) (inc) while
  =i i last lt (i) (-1) if) =sync-from
 
 -- ===== opening a file =====
 'flac-open [str] [{'ok flac 'no str} either] effect
-(=file file len nip =end
- (file swap flac-byte) =u8  (file rot rot flac-number) =number
+(=file file len =end
+ (file swap flac-byte) =u8  (file (swap) dip swap (swap) dip swap flac-number) =number
  (int-str cat) =&
  -- past the ID3v2 tags. A tag's length is four bytes of 7 bits
- 0 (=p p 4 plus end le (file p p 3 plus slice "ID3" eq) (false) if p swap) (=p
-   p 10 plus dup end gt () (
-     p 6 plus 4 number =n n 3 shr 266338304 band n 2 shr 2080768 band bor n 1 shr 16256 band bor n 127 band bor plus
-     p 5 plus u8 16 band 0 eq (0) (10) if plus) if) while =p
- p 4 plus end le (file p p 4 plus slice) ("") if =magic p 4 plus u8 127 band =kind p 5 plus 3 number =size
- p 18 plus 8 number =info info 41 shr 7 band inc =channels
- {(p end gt) ("flac: an ID3v2 tag ends at byte " p & ", but the file holds " cat end & " bytes" cat #no)
-  (p 4 plus end gt) ("flac: the file holds " end & " bytes, but fLaC starts at byte " cat p & #no)
-  (magic "OggS" eq) ("flac: an Ogg FLAC file; flac-decode reads native FLAC" #no)
-  (magic "fLaC" eq not) ("flac: not a FLAC file: it starts " magic cat ", not fLaC" cat #no)
-  (p 8 plus end gt) ("flac: the file ends at byte " end & ", before the STREAMINFO block header at byte " cat p 4 plus & #no)
+ 0 (=p p 4 add end le (file p p 3 add slice "ID3" eq) (false) if p swap) (=p
+   p 10 add dup end gt () (
+     p 6 add 4 number =n n 3 shr 266338304 band n 2 shr 2080768 band bor n 1 shr 16256 band bor n 127 band bor add
+     p 5 add u8 16 band 0 eq (0) (10) if add) if) while =p
+ p 4 add end le (file p p 4 add slice) ("") if =magic p 4 add u8 127 band =kind p 5 add 3 number =size
+ p 18 add 8 number =info info 41 shr 7 band inc =channels
+ {(p end gt) ("flac: an ID3v2 tag ends at byte " p & ", but the file holds " cat end & " bytes" cat no)
+  (p 4 add end gt) ("flac: the file holds " end & " bytes, but fLaC starts at byte " cat p & no)
+  (magic "OggS" eq) ("flac: an Ogg FLAC file; flac-decode reads native FLAC" no)
+  (magic "fLaC" eq not) ("flac: not a FLAC file: it starts " magic cat ", not fLaC" cat no)
+  (p 8 add end gt) ("flac: the file ends at byte " end & ", before the STREAMINFO block header at byte " cat p 4 add & no)
   (kind 0 neq size 34 neq or)
-    ("flac: the first metadata block is type " kind & " of " cat size & " bytes; a FLAC file starts with STREAMINFO, type 0 of 34 bytes" cat #no)
-  (p 42 plus end gt) ("flac: STREAMINFO holds 34 bytes, but " end p 8 plus sub & " remain" cat #no)
+    ("flac: the first metadata block is type " kind & " of " cat size & " bytes; a FLAC file starts with STREAMINFO, type 0 of 34 bytes" cat no)
+  (p 42 add end gt) ("flac: STREAMINFO holds 34 bytes, but " end p 8 add sub & " remain" cat no)
   (channels 2 gt)
-    ("flac: " channels & " channels; flac-decode reads mono or stereo" cat #no)
+    ("flac: " channels & " channels; flac-decode reads mono or stereo" cat no)
   (-- The metadata blocks: the next block's byte, the byte that dr_flac takes it for (it counts from 42 even after a
    -- tag), and 1 to go on, 0 when done, 2 when a block is bad, 3 when the file ends in a block's header.
-   p 42 plus 42 1 p 4 plus u8 7 shr sub
+   p 42 add 42 1 p 4 add u8 7 shr sub
    (dup 1 eq) (drop =theirs =b
-     b 4 plus end gt (b theirs 3) (
-     b u8 =head head 127 band =block-type b inc 3 number =long theirs 4 plus =data
-     b 4 plus long plus data long plus
+     b 4 add end gt (b theirs 3) (
+     b u8 =head head 127 band =block-type b inc 3 number =long theirs 4 add =data
+     b 4 add long add data long add
      {(data end gt long end data sub gt or block-type 127 eq or) (2)
       (block-type 2 eq long 4 lt and block-type 3 eq long 18 mod 0 neq and or) (2)
       (block-type 5 eq long 396 lt and block-type 6 eq long 32 lt and or) (2)
       (1 head 7 shr sub)} if) if) while =how drop =b
-   how 3 eq ("flac: the file ends inside a metadata block header, where 4 bytes were expected, at byte " b & #no) (
-   p 10 plus 2 number =most
+   how 3 eq ("flac: the file ends inside a metadata block header, where 4 bytes were expected, at byte " b & no) (
+   p 10 add 2 number =most
    -- a bad block sends dr_flac to byte 42 to look for the first frame
    how 2 eq (42) (b) if end min =first
    -- the first sync code says how the frames number themselves: 0xFFF8 by block, 0xFFF9 by sample
    file first (254 band 248 eq) sync-from =sync sync 0 lt (0) (sync inc u8 248 eq (most) (0) if) if =block
    {'rate info 44 shr 'channels channels 'bits info 36 shr 31 band inc 'total info 68719476735 band
-    'first first 'block block 'most most 'next first 'ask 0 'at 0 'skip 0} #ok) if)} if) =flac-open
+    'first first 'block block 'most most 'next first 'ask 0 'at 0 'skip 0} ok) if)} if) =flac-open
 
 -- [flac] [{'ok str 'no str}]: "" at the end of a whole file, or why the file is refused
 'flac-end [flac] [{'ok str 'no str} either] effect
 (=d
- {(d .next -2 eq) ("flac: decodes to more than " FLAC-MAX int-str cat " bytes of audio, the most that flac-decode gives" cat #no)
-  (d .total 0 neq d .at d .total lt and) ("flac: cut short: " d .at int-str cat " of " cat d .total int-str cat " frames" cat #no)
-  (d .at 0 eq) ("flac: holds no audio" #no)
+ {(d .next -2 eq) ("flac: decodes to more than " FLAC-MAX int-str cat " bytes of audio, the most that flac-decode gives" cat no)
+  (d .total 0 neq d .at d .total lt and) ("flac: cut short: " d .at int-str cat " of " cat d .total int-str cat " frames" cat no)
+  (d .at 0 eq) ("flac: holds no audio" no)
   ("" ok)} if) =flac-end
 
 -- ===== a frame's header =====
 -- 'good: where the data starts, the block's size, the channel layout and the bits of a sample. 'bad: the scan for a
 -- sync code goes on from there. 'cut: dr_flac gives up on the frame, and may go on from there.
 'flac-header [str int int] [{'good {'data int 'size int 'layout int 'bits int} 'bad int 'cut int} either] effect
-(=s =bits =file file len nip =end (file swap flac-byte) =u8
- s inc u8 =b1 s 2 plus u8 =b2 s 3 plus u8 =b3 s 4 plus u8 =b4
+(=s =bits =file file len =end (file swap flac-byte) =u8
+ s inc u8 =b1 s 2 add u8 =b2 s 3 add u8 =b3 s 4 add u8 =b4
  b2 4 shr =size-code b2 15 band =rate-code b3 4 shr =layout b3 1 shr 7 band =bits-code
- ZEROS b4 255 bxor nth =ones s 4 plus ones 1 max plus =p
- {(b1 2 band 0 gt) (s 2 plus #bad)
-  (s 2 plus end ge) (end #cut)
-  (size-code 0 eq) (s 3 plus #bad)
-  (s 3 plus end ge) (end #cut)
-  (layout 10 gt bits-code 3 eq or b3 1 band 0 neq or) (s 4 plus #bad)
-  (s 4 plus end ge) (end #cut)
-  (ones 1 eq ones 8 eq or) (s 5 plus #bad)
+ ZEROS b4 255 bxor get must =ones s 4 add ones 1 max add =p
+ {(b1 2 band 0 gt) (s 2 add #bad)
+  (s 2 add end ge) (end #cut)
+  (size-code 0 eq) (s 3 add #bad)
+  (s 3 add end ge) (end #cut)
+  (layout 10 gt bits-code 3 eq or b3 1 band 0 neq or) (s 4 add #bad)
+  (s 4 add end ge) (end #cut)
+  (ones 1 eq ones 8 eq or) (s 5 add #bad)
   (p end gt) (end #cut)
   (-- a size or a rate that has no code of its own lies in the next bytes
-   {(size-code 6 eq) (p u8 inc p inc) (size-code 7 eq) (file p 2 flac-number inc p 2 plus)
+   {(size-code 6 eq) (p u8 inc p inc) (size-code 7 eq) (file p 2 flac-number inc p 2 add)
     (size-code 1 eq) (192 p) (size-code 6 lt) (576 size-code 2 sub shl p) (256 size-code 8 sub shl p)} if =q =size
-   q {(rate-code 12 eq) (1) (rate-code 13 eq rate-code 14 eq or) (2) (0)} if plus =r
-   [0 8 12 0 16 20 24 32] bits-code nth =own own 0 eq (bits) (own) if =wide
+   q {(rate-code 12 eq) (1) (rate-code 13 eq rate-code 14 eq or) (2) (0)} if add =r
+   [0 8 12 0 16 20 24 32] bits-code get must =own own 0 eq (bits) (own) if =wide
    {(size 65536 eq q end gt or) (q #cut)
     (rate-code 15 eq) (q #bad)
     (r end ge) (end #cut)
     (bits 32 eq wide 32 eq neq) (r #cut)
-    (0 file s r slice (btoi bxor CRC8 swap nth) each r u8 neq) (r inc #bad)
+    (0 file s r slice (btoi bxor CRC8 swap get must) each r u8 neq) (r inc #bad)
     ({'data r inc 'size size 'layout layout 'bits wide} #good)} if)} if) =flac-header
 
 -- ===== a subframe =====
@@ -120,56 +120,56 @@
 -- a and s are the bit reader's state: a holds the bits of the bytes read so far, and s is the next byte's place times
 -- 64 plus the count of bits in a that are still unread, 63 at most.
 'subframe [int int str int int int] [int int {'ok int list 'no {}} either] effect
-(=stream =size =bits =file file len nip =end
- ((dup 63 band 40 lt) (=s =a file s 6 shr flac-byte a 8 shl bor s 72 plus) while) =fill           -- at least 40 bits are unread
- (=k fill =s =a a s k sub a s 63 band k sub shr 1 k shl dec band) =take                     -- [a s int] [a s int]: 0 to 40 bits
- (=w w take =v v 1 w dec shl lt (v) (v 1 w shl sub) if) =take-signed
- (63 band =n =a ZEROS a n 8 sub shr 255 band nth) =zeros                               -- [a s] [int]: of the next 8 bits
+(=stream =size =bits =file file len =end
+ ((dup 63 band 40 lt) (=s =a file s 6 shr flac-byte a 8 shl bor s 72 add) while) =fill           -- at least 40 bits are unread
+ (=k fill =s =a a s k sub a s 63 band k sub shr 1 k shl dec band) =take-bits                     -- [a s int] [a s int]: 0 to 40 bits
+ (=w w take-bits =v v 1 w dec shl lt (v) (v 1 w shl sub) if) =take-signed
+ (63 band =n =a ZEROS a n 8 sub shr 255 band get must) =zeros                               -- [a s] [int]: of the next 8 bits
  -- [a s] [a s int]: counts zero bits, and reads the one bit that ends them. Past the file's end it gives up
- (0 (=n fill =s =a a s n a s zeros 8 eq s 6 shr end 8 plus lt and) (8 plus swap 8 sub swap) while
-  =n =s =a a s zeros =z a s z inc sub n z plus) =take-zeros
+ (0 (=n fill =s =a a s n a s zeros 8 eq s 6 shr end 8 add lt and) (8 add swap 8 sub swap) while
+  =n =s =a a s zeros =z a s z inc sub n z add) =take-zeros
 
- 8 take =head head 1 shr 63 band =kind
+ 8 take-bits =head head 1 shr 63 band =kind
  -- constant, verbatim, fixed, LPC, or -1. The order is how many samples come before the first residual
  {(head 128 band 0 gt) (-1 0) (kind 0 eq) (0 0) (kind 1 eq) (1 0) (kind 32 band 0 gt) (3 kind 31 band inc)
   (kind 8 band 0 gt kind 7 band 4 le and) (2 kind 7 band) (-1 0)} if =order =way
  way 0 lt (0) (head 1 band 0 neq (take-zeros inc) (0) if) if =waste bits waste sub =wide
  way 0 lt wide 1 lt or wide stream 32 eq (33) (32) if gt or size order lt or (none) (
- pile (rot rot
-   (wide take-signed =v rot v push rot rot) =plain                                                  -- [out a s] [out a s]
-   {(way 0 eq) (wide take-signed =v rot size (v push) repeat rot rot true) (way 1 eq) (size (plain) repeat true)
-    (order (plain) repeat
-     way 2 eq ([[] list [1] list [2 -1] list [3 -3 1] list [4 -6 4 -1] list] order nth 0) (
-       4 take inc =fine fine 16 eq (16) (5 take) if =by
-       by 15 gt ([] list -1) (pile (rot rot order (fine take-signed =v rot v push rot rot) repeat rot) build by) if) if =shift =taps
+ pile ((swap) dip swap (swap) dip swap
+   (wide take-signed =v (swap) dip swap v push (swap) dip swap (swap) dip swap) =plain                                                  -- [out a s] [out a s]
+   {(way 0 eq) (wide take-signed =v (swap) dip swap size (drop v push) for (swap) dip swap (swap) dip swap true) (way 1 eq) (size (drop plain) for true)
+    (order (drop plain) for
+     way 2 eq ([[] list [1] list [2 -1] list [3 -3 1] list [4 -6 4 -1] list] order get must 0) (
+       4 take-bits inc =fine fine 16 eq (16) (5 take-bits) if =by
+       by 15 gt ([] list -1) (pile ((swap) dip swap (swap) dip swap order (drop fine take-signed =v (swap) dip swap v push (swap) dip swap (swap) dip swap) for (swap) dip swap) build by) if) if =shift =taps
      -- the residual comes in 2^part parts, each with a Rice parameter of 4 or 5 bits, or with plain numbers
-     shift 0 lt (2) (2 take) if =code code 1 gt (0) (4 take) if =part 1 part shl =parts size part shr =each-size
+     shift 0 lt (2) (2 take-bits) if =code code 1 gt (0) (4 take-bits) if =part 1 part shl =parts size part shr =each-size
      code 1 gt size parts dec band 0 neq or each-size order lt or (false) (
      code 0 eq (4) (5) if =rice-bits code 0 eq (15) (31) if =plain-mark
      -- shr fills with zeros, so a prediction is made positive before the shift
      1 58 shl =up up shift shr =down
      -- [out a s residual] [out a s]: the next sample is the residual more than what the samples before it foretell
      (=e =s =a
-      len 0 taps (=c =so-far dec =j j get must c mul so-far plus j swap) each nip up plus shift shr down sub e plus push a s) =predict
-     0 (dup parts lt) (=n
-       rice-bits take =k each-size n 0 eq (order) (0) if sub =count
-       k plain-mark eq (5 take =w count (w 0 eq (0) (w take-signed) if predict) repeat) (
+      count 0 taps (=c =so-far dec =j j peek must c mul so-far add j swap) each swap drop up add shift shr down sub e add push a s) =predict
+     parts (=n
+       rice-bits take-bits =k each-size n 0 eq (order) (0) if sub =n-rices
+       k plain-mark eq (5 take-bits =w n-rices (drop w 0 eq (0) (w take-signed) if predict) for) (
        k 24 gt =long k inc =k1
-       count (
+       n-rices (drop
          -- 32 bits or more are unread: four bytes come at once
          =s =a
          s 63 band 32 lt (s 6 shr =b
-           a 32 shl file b flac-byte 24 shl bor file b inc flac-byte 16 shl bor file b 2 plus flac-byte 8 shl bor file b 3 plus flac-byte bor s 288 plus) (a s) if
+           a 32 shl file b flac-byte 24 shl bor file b inc flac-byte 16 shl bor file b 2 add flac-byte 8 shl bor file b 3 add flac-byte bor s 288 add) (a s) if
          =s2 =a2 a2 s2 zeros =q
          q 8 eq long or (
-           a2 s2 take-zeros =q2 k take =low
+           a2 s2 take-zeros =q2 k take-bits =low
            -- NOTE: A 32-bit stream's code past 32 bits becomes the value 2^32 - 1, and that value the sample 2^62, which the
            -- scan at the end finds. Alternative: a flag beside the reader's state. It costs a test in each sample of every file.
            stream 32 eq q2 4294967295 k shr gt and (4294967295) (q2 k shl low bor 4294967295 band) if) (
-           q k1 plus =u a2 s2 u sub a2 s2 63 band u sub shr 1 u shl dec band q dec k shl plus) if =v
-         stream 32 eq v 4294967295 eq and (1 62 shl) (v 1 shr v 1 band neg bxor) if predict) repeat) if n inc) while drop true) if)} if
+           q k1 add =u a2 s2 u sub a2 s2 63 band u sub shr 1 u shl dec band q dec k shl add) if =v
+         stream 32 eq v 4294967295 eq and (1 62 shl) (v 1 shr v 1 band neg bxor) if predict) for) if) for true) if)} if
    -- the last one says whether the audio went on to the block's end
-   =whole rot whole swap) build =samples =whole
+   =whole (swap) dip swap whole swap) build =samples =whole
  1 wide dec shl =top
  {(whole not) (none)
   -- dr_flac refuses a frame of a 32-bit stream with a sample outside its width
@@ -181,51 +181,51 @@
 -- the sample frames it gave, 0 when its CRC-16 was bad. 'cut: dr_flac gives up on it, and may go on from there.
 -- 'full: the audio would pass FLAC-MAX.
 'flac-frame [byte pile str int {'data int 'size int 'layout int 'bits int} int int] [byte pile {'audio {'next int 'count int} 'cut int 'full {}} either] effect
-(=channels =stream =h =start =file file len nip =end
+(=channels =stream =h =start =file file len =end
  h .size =size h .layout =layout h .bits =bits
  {(layout 0 eq) (1) (layout 8 lt) (layout inc) (2)} if channels neq (h .data #cut) (
- 0 h .data 64 mul file bits layout 9 eq (inc) () if size stream subframe =one
+ 0 h .data 64 mul file bits layout 9 eq (inc) when size stream subframe =one
  one {'ok (drop 1) 'no (drop 0)} case =good
  {(good 0 eq) (none) (channels 1 eq) (one)
-  (file bits layout 8 eq layout 10 eq or (inc) () if size stream subframe)} if =two
+  (file bits layout 8 eq layout 10 eq or (inc) when size stream subframe)} if =two
  -- the first byte of which no bit was read
  =s drop s 6 shr s 63 band 3 shr sub =q
- [] list =nothing one {'ok () 'no (drop nothing)} case =left two {'ok () 'no (drop nothing)} case =right
- {(right len nip size neq q 2 plus end gt or) (q end min #cut)
-  (0 file start q slice (=b =c CRC16 c 8 shr b btoi bxor nth c 8 shl 65535 band bxor) each file q 2 flac-number neq) ({'next q 2 plus 'count 0} #audio)
-  (len size 4 mul plus FLAC-MAX gt) ({} #full)
+ [] list =nothing one (drop nothing) else =left two (drop nothing) else =right
+ {(right len size neq q 2 add end gt or) (q end min #cut)
+  (0 file start q slice (=b =c CRC16 c 8 shr b btoi bxor get must c 8 shl 65535 band bxor) each file q 2 flac-number neq) ({'next q 2 add 'count 0} #audio)
+  (count size 4 mul add FLAC-MAX gt) ({} #full)
   (-- one body for each way to tell left from right, and for whether the samples are 16 bits wide already
-   (dup 255 band itob rot swap push swap 8 shr 255 band itob push) =low-high                            -- [out int] [out]
-   (=tell =fit 0 (dup size lt) (=i left i nth right i nth tell apply =r fit apply low-high r fit apply low-high i inc) while drop) =each-pair
+   (dup 255 band itob (swap) dip swap swap push swap 8 shr 255 band itob push) =low-high                            -- [out int] [out]
+   (=tell =fit size (=i left i get must right i get must tell apply =r fit apply low-high r fit apply low-high) for) =each-pair
    (=tell bits 16 eq (() tell each-pair) ((16 shl bits shr) tell each-pair) if) =write-pairs
    {(layout 8 lt) (() write-pairs) (layout 8 eq) ((=side dup side sub) write-pairs)
-    (layout 9 eq) ((=r r plus r) write-pairs) ((=side side 2 div sub dup side plus swap) write-pairs)} if
-   {'next q 2 plus 'count size} #audio)} if) if) =flac-frame
+    (layout 9 eq) ((=r r add r) write-pairs) ((=side side 2 div sub dup side add swap) write-pairs)} if
+   {'next q 2 add 'count size} #audio)} if) if) =flac-frame
 
 -- ===== chunks =====
 -- [str flac int] [flac str]: whole frames until the chunk holds so many sample frames after those to skip, or the file ends
 'flac-read [str flac int] [flac str] effect
-(=want =d =file d .skip =skip want skip plus 4 mul =limit
+(=want =d =file d .skip =unheard want unheard add 4 mul =limit
  pile (d .ask d .next
-   (=next =ask len limit lt next 0 ge and =more ask next more) (=next =ask
+   (=next =wanted count limit lt next 0 ge and =more wanted next more) (=next =wanted
      file next (254 band 248 eq) sync-from =s
-     s 0 lt (file len nip #cut) (
+     s 0 lt (file len #cut) (
        file d .bits s flac-header {
          'good (=h file s h d .bits d .channels flac-frame)
          'bad (=b {'next b 'count 0} #audio)
          'cut (#cut)} case) if
      -- dr_flac's reader asks for 4096 sample frames at a time and stops when one ask gives none. A frame that it gives up
      -- on ends an ask that holds some, and the next ask scans on from there: one retry, then the end
-     {'audio (=a ask a .count plus 4096 mod a .next) 'cut (=b ask 0 eq (0 -1) (0 b) if) 'full (drop ask -2)} case) while
-   rot) build =pcm =next =ask
- skip 4 mul pcm len nip min =gone
- d (drop next) 'next edit (drop ask) 'ask edit (pcm len nip gone sub 4 div plus) 'at edit (gone 4 div sub) 'skip edit
- pcm gone drop-n) =flac-read
+     {'audio (=a wanted a .count add 4096 mod a .next) 'cut (=b wanted 0 eq (0 -1) (0 b) if) 'full (drop wanted -2)} case) while
+   (swap) dip swap) build =pcm =next =wanted
+ unheard 4 mul pcm len min =gone
+ d next 'next set wanted 'ask set (pcm len gone sub 4 div add) 'at edit (gone 4 div sub) 'skip edit
+ pcm gone skip) =flac-read
 
 'flac-decode [str] [{'ok {'rate int 'pcm str} 'no str} either] effect
-(=file file flac-open {'ok (file swap 1 40 shl flac-read =pcm =d d flac-end {'ok (drop {'rate d .rate 'pcm pcm} #ok) 'no (#no)} case) 'no (#no)} case) =flac-decode
+(=file file flac-open {'ok (file swap 1 40 shl flac-read =pcm =d d flac-end {'ok (drop {'rate d .rate 'pcm pcm} ok) 'no (no)} case) 'no (no)} case) =flac-decode
 'flac-next [str flac] [flac {'ok str 'no str} either] effect
-(=d =file d .next 0 lt (d d flac-end) (file d 8192 flac-read =pcm pcm len nip 0 eq (dup flac-end) (pcm ok) if) if) =flac-next
+(=d =file d .next 0 lt (d d flac-end) (file d 8192 flac-read =pcm pcm len 0 eq (dup flac-end) (pcm ok) if) if) =flac-next
 
 -- ===== seeking =====
 -- NOTE: A seek bisects the file's bytes: it scans for a sync code and keeps the last header whose sample number is at most the
@@ -237,13 +237,13 @@
 (=s =d =file
  file d .bits s flac-header {
   'good (=h h .layout =layout
-   file s 2 plus flac-byte 15 band =rate-code
-   file s 4 plus flac-byte =lead ZEROS lead 255 bxor nth =ones
-   ones 0 eq (lead) (lead 1 7 ones sub shl dec band 1 (dup ones lt) (=i 6 shl file s 4 plus i plus flac-byte 63 band bor i inc) while drop) if
+   file s 2 add flac-byte 15 band =rate-code
+   file s 4 add flac-byte =lead ZEROS lead 255 bxor get must =ones
+   ones 0 eq (lead) (lead 1 7 ones sub shl dec band 1 (dup ones lt) (=i 6 shl file s 4 add i add flac-byte 63 band bor i inc) while drop) if
    d .block =block block 0 eq () (block mul) if =n
    {({(layout 0 eq) (1) (layout 8 lt) (layout inc) (2)} if d .channels neq) (-1)
     (h .size d .most gt) (-1)
-    (rate-code 0 eq rate-code 11 gt or (false) ([0 88200 176400 192000 8000 16000 22050 24000 32000 44100 48000 96000] rate-code nth d .rate neq) if) (-1)
+    (rate-code 0 eq rate-code 11 gt or (false) ([0 88200 176400 192000 8000 16000 22050 24000 32000 44100 48000 96000] rate-code get must d .rate neq) if) (-1)
     (d .total 0 neq n d .total ge and) (-1)
     (n)} if)
   '_ (-1)} case) =sample-at
@@ -253,21 +253,21 @@
 (=hi =from =d =file d .block 0 eq (249) (248) if =second
  from -1 0 (=tries =n =p p n tries n 0 lt p hi lt and tries 4096 lt and) (=tries drop =p
    file p (second eq) sync-from =s s 0 lt s hi ge or (hi -1 tries) (s inc file d s sample-at tries inc) if) while =tries =n =p
- n 0 lt p hi lt and ("flac: seek: " tries int-str cat " sync codes in a row from byte " cat from int-str cat " are no frame header; expected one within 4096 of them" cat fail) () if
+ n 0 lt p hi lt and ("flac: seek: " tries int-str cat " sync codes in a row from byte " cat from int-str cat " are no frame header; expected one within 4096 of them" cat fail) when
  n 0 lt (-1 -1) (p dec n) if) =header-from
 
 'flac-seek [str flac int] [flac] effect
 -- 2^60 is past the end of any file, and four times a larger number would wrap
 (1 60 shl min =to =d =file d .total =total
  -- [flac next pos skip] [flac]
- (=skip =pos =next (drop next) 'next edit (drop 0) 'ask edit (drop pos) 'at edit (drop skip) 'skip edit) =aim
+ (=unheard =pos =next next 'next set 0 'ask set pos 'at set unheard 'skip set) =aim
  {(to 0 le) (d d .first 0 0 aim)
   (total 0 neq to total ge and) (d -1 total 0 aim)
-  (file d d .first file len nip header-from =n0 =s0
+  (file d d .first file len header-from =n0 =s0
    s0 0 lt (d -1 to 0 aim) (
    -- the header at s holds a sample at most to, and each header from hi on lies past it
-   s0 n0 file len nip 0 (=c =hi =n =s s n hi c s inc hi lt c 64 lt and) (=c =hi =n =s
-     s hi plus 2 div =mid file d mid hi header-from =n2 =s2
+   s0 n0 file len 0 (=c =hi =n =s s n hi c s inc hi lt c 64 lt and) (=c =hi =n =s
+     s hi add 2 div =mid file d mid hi header-from =n2 =s2
      s2 0 lt (s n mid) (n2 to gt (s n s2) (s2 n2 hi) if) if c inc) while =c =hi =n =s
-   s inc hi lt ("flac: seek: " c int-str cat " halvings did not find the frame of sample " cat to int-str cat "; expected at most 64" cat fail) () if
-   to n sub 0 max =skip d s n skip plus skip aim) if)} if) =flac-seek
+   s inc hi lt ("flac: seek: " c int-str cat " halvings did not find the frame of sample " cat to int-str cat "; expected at most 64" cat fail) when
+   to n sub 0 max =unheard d s n unheard add unheard aim) if)} if) =flac-seek

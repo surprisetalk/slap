@@ -3,12 +3,12 @@
 -- Answer: -59231
 
 -- [int] [bool list]: true at each prime below n
-(=n pile (false push false push n 2 sub (true push) repeat
-  2 (dup dup mul n lt) (=p p get must (p p mul (dup n lt) (=k false k put k p plus) while drop) () if p inc) while drop) build) =sieve
+(=n pile (false push false push n 2 sub (drop true push) for
+  2 (dup dup mul n lt) (=p p peek must (p p mul (dup n lt) (=k false k put must drop k p add) while drop) when p inc) while drop) build) =sieve
 100000 sieve =marks                                                 -- a run that got past it would stop the program at nth
-(=n n 0 lt (false) (marks n nth) if) =prime?
+(=n n 0 lt (false) (marks n get must) if) =prime?
 -- b is the value at n = 0, so it is a prime. b = 2 gives an even value at n = 2, a short run. For an odd b the value at n = 1
 -- is odd only when a is, so a steps by 2. A longer run needs a prime at n = most, so nearly every pair ends at one test
 0 0 3 1001 range (prime?) filter (=b -999 (dup 1000 lt) (=a =best =most
-  (=n n a plus n mul b plus prime?) =at?
-  most at? (0 (dup at?) (inc) while) (0) if =n n most gt (n a b mul) (most best) if a 2 plus) while drop) each nip print
+  (=n n a add n mul b add prime?) =at?
+  most at? (0 (dup at?) (inc) while) (0) if =n n most gt (n a b mul) (most best) if a 2 add) while drop) each swap drop print

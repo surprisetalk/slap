@@ -3,5 +3,5 @@
 -- Answer: 73682
 
 -- the ways to make each sum, with one more kind of coin each time
-pile (1 push 200 (0 push) repeat
-  [1 2 5 10 20 50 100 200] (=coin coin 201 range (=n n coin sub get must =more n get must more plus n put) each) each) build 200 nth print
+pile (1 push 200 (drop 0 push) for
+  [1 2 5 10 20 50 100 200] (=coin coin 201 range (=n n coin sub peek must =more n peek must more add n put must drop) each) each) build 200 get must print

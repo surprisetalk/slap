@@ -4,5 +4,5 @@
 
 -- a number is a list of its digits, the last one first
 (=n n 10 mod push n 10 div) =digit                                 -- [int pile int] [int pile int]: a digit, and the carry
-(=k =digits pile (0 digits (k mul plus digit) each (dup 0 neq) (digit) while drop) build) =times
-[1] list 100 (1024 times) repeat sum print
+(=k =digits pile (0 digits (k mul add digit) each (dup 0 neq) (digit) while drop) build) =times
+[1] list 100 (drop 1024 times) for sum print

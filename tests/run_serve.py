@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory() as d:
     BIG = 256 << 20
     with open(os.path.join(root, "big.bin"), "wb") as f:
         f.truncate(BIG)
-    # NULs and high bytes: the body must survive read -> tcp-send -> tcp-recv
+    # NULs and high bytes: the body must survive read -> send -> recv
     BINARY = bytes(range(256))
     with open(os.path.join(root, "b.bin"), "wb") as f:
         f.write(BINARY)
@@ -67,7 +67,7 @@ with tempfile.TemporaryDirectory() as d:
         check("html-type", b"text/html; charset=utf-8" in get(b"/index.html"))
 
         # the body is byte-transparent, which is the point of keeping it a byte
-        # list from `read` all the way to `tcp-send`
+        # list from `read` all the way to `send`
         r = get(b"/b.bin")
         check("binary-length", b"Content-Length: 256\r\n" in r, repr(r[:120]))
         check("binary-body", r.split(b"\r\n\r\n", 1)[1] == BINARY, "all 256 bytes")
@@ -330,7 +330,7 @@ with tempfile.TemporaryDirectory() as d:
         bad.close()
         check("fetch-junk", r.returncode == 1 and b"/x did not send an HTTP response: status line has no 3-digit code" in r.stderr,
               r.stderr.decode()[-600:])
-        # tls-connect against a local server whose certificate a test CA signed. Without the CA the
+        # connect-tls against a local server whose certificate a test CA signed. Without the CA the
         # certificate is refused; with SSL_CERT_FILE naming it, which OpenSSL honours, it is trusted.
         def openssl(*argv):
             subprocess.run(["openssl", *argv], capture_output=True, check=True, timeout=20, cwd=d)
@@ -354,25 +354,25 @@ with tempfile.TemporaryDirectory() as d:
                     socket.create_connection(("127.0.0.1", tls_port), timeout=1).close(); break
                 except OSError:
                     time.sleep(0.05)
-            probe = f"{{'ok (tcp-close \"connected\") 'no ()}} case print"
-            r = tls(f"\"localhost\" {tls_port} tls-connect " + probe, ca=False)
+            probe = f"{{'ok (close \"connected\") 'no ()}} case print"
+            r = tls(f"\"localhost\" {tls_port} connect-tls " + probe, ca=False)
             check("tls-untrusted", b"certificate verify failed: unable to get local issuer certificate" in r.stdout, repr(r.stdout + r.stderr))
-            r = tls(f"\"localhost\" {tls_port} tls-connect must \"abc\\n\" tcp-send must drop 100 tcp-recv must print tcp-close", ca=True)
+            r = tls(f"\"localhost\" {tls_port} connect-tls must \"abc\\n\" send must drop 100 recv must print close", ca=True)
             check("tls-roundtrip", r.returncode == 0 and r.stdout == b"[99 98 97 10]\n", repr(r.stdout + r.stderr))
-            r = tls(f"\"127.0.0.1\" {tls_port} tls-connect " + probe, ca=True)
+            r = tls(f"\"127.0.0.1\" {tls_port} connect-tls " + probe, ca=True)
             check("tls-ip", r.stdout == "connected\n".encode(), repr(r.stdout + r.stderr))
             # both reach the same server, whose certificate the CA vouches for, but under names that it does not hold:
-            # getaddrinfo reads 127.1 as an address, and tls-connect takes it for a host name
+            # getaddrinfo reads 127.1 as an address, and connect-tls takes it for a host name
             for host, why in (("127.1", b"hostname mismatch"), ("0.0.0.0", b"IP address mismatch")):
-                r = tls(f"\"{host}\" {tls_port} tls-connect " + probe, ca=True)
+                r = tls(f"\"{host}\" {tls_port} connect-tls " + probe, ca=True)
                 check(f"tls-other-name-{host}", b"certificate verify failed: " + why in r.stdout, repr(r.stdout + r.stderr))
             # a TLS session, a plain connection and a refused certificate take turns on the same few descriptors: a close
             # that keeps the old session would talk TLS to the plain server, and a failure that keeps its descriptor runs out
             code = '"\\r\\n" \'CRLF let ' + f"""0 (dup 40 lt) ('i let
-              "localhost" {tls_port} tls-connect must "ab\\n" tcp-send must drop 9 tcp-recv must "ba\\n" eq assert tcp-close
-              "127.0.0.1" {port} tcp-connect must "GET /a.txt HTTP/1.0" CRLF CRLF cat cat tcp-send must drop 8 tcp-recv must "HTTP/1.0" eq assert tcp-close
-              "127.1" {tls_port} tls-connect {{'ok (tcp-close false) 'no (drop true)}} case assert
-              i 1 plus) while print"""
+              "localhost" {tls_port} connect-tls must "ab\\n" send must drop 9 recv must "ba\\n" expect close
+              "127.0.0.1" {port} connect must "GET /a.txt HTTP/1.0" CRLF CRLF cat cat send must drop 8 recv must "HTTP/1.0" expect close
+              "127.1" {tls_port} connect-tls {{'ok (close false) 'no (drop true)}} case assert
+              i 1 add) while print"""
             r = subprocess.run(["sh", "-c", 'ulimit -n 16; exec "$0"', os.path.abspath(harness.BIN)], input=code.encode(), capture_output=True, timeout=20, cwd=d,
                                env=dict(os.environ, SSL_CERT_FILE=os.path.join(d, "ca.pem")))
             check("tls-reused-descriptors", r.stdout == b"40\n", repr(r.stdout + r.stderr))

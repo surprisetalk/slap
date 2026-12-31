@@ -2,48 +2,48 @@
 -- as a program of its own, after the libraries that its first line names, and after the first section.
 
 -- nodes: the words that make a long text: a part so many times over, and what a body gives for each number
-('n let 'part let pile n (part (push) each) repeat () build) 'times let                            -- [str int] [str]
-('f let 'n let pile 0 (dup n lt) ('i let i f apply (push) each i inc) while drop () build) 'each-of let
+('n let 'part let pile n (drop part append) for () build) 'times let                            -- [str int] [str]
+('f let 'n let pile n ('i let i f apply append) for () build) 'each-of let
 
 -- nodes json: a text and an array
-"\"" "x" 250000 times cat "\"" cat dup jd-str jd-run must dup len nip 250000 expect je-str json-render expect
-"[" "1," 250000 times cat "1]" cat jd-int jd-list jd-run must len nip 250001 expect
+"\"" "x" 250000 times cat "\"" cat dup jd-str jd-run must dup len 250000 expect je-str json-render expect
+"[" "1," 250000 times cat "1]" cat jd-int jd-list jd-run must len 250001 expect
 
 -- nodes json: distinct keys, each checked against the ones before it
 "{" 40000 ('k let "\"k" k int-str cat "\":1," cat) each-of cat "\"z\":1}" cat dup json-parse must json-render expect
 
 -- nodes json: blanks, escapes, small arrays and deep ones
-"[" " " 250000 times cat "\"" cat "\\u0041" 25000 times cat "\"" cat ",[1]" 25000 times cat "]" cat json-parse must json-render len nip 125004 expect
+"[" " " 250000 times cat "\"" cat "\\u0041" 25000 times cat "\"" cat ",[1]" 25000 times cat "]" cat json-parse must json-render len 125004 expect
 "[" 100000 times json-parse {'ok (drop "") 'no ()} case "json: nested deeper than 256 at byte 256" expect
 
 -- nodes xml: children, and texts between them
-"<a>" "<b/>" 25000 times cat "</a>" cat "b" xd-tag xd-children xd-run must len nip 25000 expect
-"<a>" "t<b>x</b>&#65;" 25000 times cat "</a>" cat xml-parse must len nip 75002 expect
+"<a>" "<b/>" 25000 times cat "</a>" cat "b" xd-tag xd-children xd-run must len 25000 expect
+"<a>" "t<b>x</b>&#65;" 25000 times cat "</a>" cat xml-parse must len 75002 expect
 
 -- nodes xml: distinct attributes, each checked against the ones before it, blanks, entities and long names
-"<a" 40000 ('k let " b" k int-str cat "=\"1\"" cat) each-of cat " " 250000 times cat ">" cat "</a>" cat xml-parse must len nip 40001 expect
-"&amp;" 250000 times xml-unescape must len nip 250000 expect
-"<" "a" 250000 times cat "/>" cat xml-parse must len nip 1 expect  "<a " "b" 250000 times cat "=\"1\"/>" cat xml-parse must len nip 2 expect
+"<a" 40000 ('k let " b" k int-str cat "=\"1\"" cat) each-of cat " " 250000 times cat ">" cat "</a>" cat xml-parse must len 40001 expect
+"&amp;" 250000 times xml-unescape must len 250000 expect
+"<" "a" 250000 times cat "/>" cat xml-parse must len 1 expect  "<a " "b" 250000 times cat "=\"1\"/>" cat xml-parse must len 2 expect
 
 -- nodes xml rss: items
 "<rss><channel><title>t</title><link>l</link><description>d</description>" "<item><title>a</title><link>b</link></item>" 12500 times cat "</channel></rss>" cat
-rss-parse must 'items at len nip 12500 expect
+rss-parse must 'items at len 12500 expect
 
 -- http: headers, and blanks before a value
 "HTTP/1.1 200 OK\r\n" "Header-Name: some-value\r\n" 60000 times cat "A:" cat " " 250000 times cat "v\r\n\r\n" cat parse-http must 'headers at 'h let
-h len nip 60001 expect h 60000 nth 'value at "v" expect
+h len 60001 expect h 60000 get must 'value at "v" expect
 
 -- nodes json cbor: an array, a text and a map, there and back
 0 250000 range (je-int) map je-list cbor-render 'bytes let bytes cbor-parse must cbor-render bytes expect
-"x" 750000 times je-str cbor-render jd-str cbor-run must len nip 750000 expect
+"x" 750000 times je-str cbor-render jd-str cbor-run must len 750000 expect
 0 40000 range ('k let {'key "k" k int-str cat 'value k je-int}) map je-obj cbor-render 'more let more cbor-parse must cbor-render more expect
 
 -- midi: events
-{'format 0 'division 96 'tracks [0 100000 range ('i let {'tick i 'status 144 'type 0 'data [60 100] list (itob) map}) map] list} midi-encode midi-decode must 'events at len nip 100000 expect
+{'format 0 'division 96 'tracks [0 100000 range ('i let {'tick i 'status 144 'type 0 'data [60 100] list (itob) map}) map] list} midi-encode midi-decode must 'events at len 100000 expect
 
 -- formats: literal runs
-[127] list (itob) map 0 128 range (itob) map cat 12000 times ulz-decode must len nip 1536000 expect
+[127] list (itob) map 0 128 range (itob) map cat 12000 times ulz-decode must len 1536000 expect
 
 -- nodes: sort and split
-pile (0 250000 range (7919 mul 1000003 mod push) each) build (lt) sort 'xs let 1 249999 range ('i let xs i dec nth xs i nth lt assert) each
-"a,b," 125000 times "," split len nip 250001 expect
+pile (0 250000 range (7919 mul 1000003 mod push) each) build (lt) sort 'xs let 1 249999 range ('i let xs i dec get must xs i get must lt assert) each
+"a,b," 125000 times "," split len 250001 expect

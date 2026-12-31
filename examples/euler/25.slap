@@ -3,4 +3,4 @@
 -- Answer: 4782
 
 -- the nth Fibonacci number is phi^n / sqrt 5, rounded, so it has 1000 digits from n = (999 log 10 + log (sqrt 5)) / log phi on
-999.0 10.0 flog fmul 5.0 fsqrt flog fplus 5.0 fsqrt 1.0 fplus 2.0 fdiv flog fdiv ftoi inc print
+999.0 10.0 log mul 5.0 sqrt log add 5.0 sqrt 1.0 add 2.0 div log div ftoi inc print

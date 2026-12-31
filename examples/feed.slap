@@ -1,22 +1,22 @@
 -- feed.slap: prints a digest of a feed.
 --   cat examples/lib/nodes.slap examples/lib/xml.slap examples/lib/rss.slap examples/feed.slap | ./slap [feed.xml]
-args 0 get nip {'ok () 'no (drop "examples/feeds/sample.xml")} case =SRC
+args 0 get (drop "examples/feeds/sample.xml") else =SRC
 64 =SUMMARY-MAX  512 =TEXT-MAX
 
 -- [str int] [str]: at most n bytes. A cut inside a UTF-8 character moves back to its first byte, at most 3 back. A later byte of
 -- a character (10xxxxxx) with no first byte that close is part of none, and the cut stays
-(=n =u u len nip n gt (
-  n (dup n 3 sub gt over 0 gt and (dup u swap rd-byte 192 band 128 eq) (false) if) (dec) while =k u k rd-byte =b
-  u {(b 128 lt) (1) (b 224 band 192 eq) (2) (b 240 band 224 eq) (3) (b 248 band 240 eq) (4) (0)} if k plus n gt (k) (n) if take-n) (u) if) =cut
+(=n =u u len n gt (
+  n (dup n 3 sub gt (dup) dip swap 0 gt and (dup u swap rd-byte 192 band 128 eq) (false) if) (dec) while =k u k rd-byte =b
+  u {(b 128 lt) (1) (b 224 band 192 eq) (2) (b 240 band 224 eq) (3) (b 248 band 240 eq) (4) (0)} if k add n gt (k) (n) if take) (u) if) =cut
 -- [str] [str]: each run of blanks and control characters as one blank, and none at either end
-(=u pile (false u (btoi =c =gap c 33 lt (len 0 gt) (gap (32 itob push) () if c itob push false) if) each drop) build) =squeezed
+(=u pile (false u (btoi =c =gap c 33 lt (count 0 gt) (gap (32 itob push) when c itob push false) if) each drop) build) =squeezed
 (TEXT-MAX cut squeezed) =short                                                                 -- [str] [str]
 (xml-unescape must) =plain                                                                     -- [str] [str]: markup as a text. What xml-render wrote has only entities it knows
 -- [byte pile {'ok str 'no {}} (str -- str)] [byte pile]: a line, unless nothing is left of the field
-(=change {'ok (change apply =line line len nip 0 gt ("    " append line append "\n" append) () if) 'no (drop)} case) =field-line
+(=change {'ok (change apply =line line len 0 gt ("    " append line append "\n" append) when) 'no (drop)} case) =field-line
 
-SRC read {'ok () 'no (fail)} case rss-parse {'ok () 'no (=why "feed: " SRC cat " is not a feed -- " cat why cat fail)} case =FEED
-FEED .items len nip =count
+SRC read (fail) else rss-parse (=why "feed: " SRC cat " is not a feed -- " cat why cat fail) else =FEED
+FEED .items len =n-items
 -- the digest goes out in one write
 pile (
  "== " append FEED .title plain short append FEED .kind {'rss (drop " (rss)\n") 'atom (drop " (atom)\n")} case append
@@ -24,6 +24,6 @@ pile (
  1 FEED .items (=item =n
   n 10 lt ("\n ") ("\n") if append n int-str append ". " append item .title {'ok (plain short append) 'no (drop)} case "\n" append
   item .published (short) field-line  item .link (squeezed) field-line
-  item .summary (plain short =text text len nip SUMMARY-MAX gt (text SUMMARY-MAX cut "..." cat) (text) if) field-line
+  item .summary (plain short =text text len SUMMARY-MAX gt (text SUMMARY-MAX cut "..." cat) (text) if) field-line
   n inc) each drop
- "\n" append count int-str append count 1 eq (" item\n") (" items\n") if append) build out
+ "\n" append n-items int-str append n-items 1 eq (" item\n") (" items\n") if append) build out
