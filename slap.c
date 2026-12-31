@@ -77,7 +77,7 @@ static void point(int at) { if (!at) return; const char *s = text + at - 1, *a =
 static void err(const char *f, ...) { va_list a; va_start(a, f); head(user_at); vfprintf(stderr, f, a); if (later) fputs("\n   The first turn of the loop is fine. A later turn may meet this, when the piles and names of the first are gone", stderr); fputc('\n', stderr); va_end(a); point(user_at); exit(1); }
 
 /* ---- reading ---- */
-enum { N_INT, N_FLT, N_STR, N_SYM, N_WORD, N_BODY, N_LIST, N_REC, N_LET, N_DEF, N_AT, N_EDIT, N_TAG, N_CASE, N_SIG, N_TYPE, N_GEN, N_SLOTS };
+enum { N_INT, N_FLT, N_STR, N_SYM, N_WORD, N_BODY, N_LIST, N_REC, N_LET, N_DEF, N_AT, N_EDIT, N_TAG, N_CASE, N_SIG, N_TYPE, N_SLOTS };
 typedef struct Node Node; typedef struct { Node *v; int n, c; } Nodes;
 struct Node { int k, at, sym, prelude, learned; I i; char *w; Nodes x, y; };
 static Node *addn(Nodes *l, Node n) { if (l->n == l->c) l->v = realloc(l->v, (size_t)(l->c = l->c ? 2*l->c : 8) * sizeof *l->v); l->v[l->n] = n; return &l->v[l->n++]; }
@@ -120,15 +120,14 @@ static Nodes parse(int close) {
             if (!*e) { if (errno) err("%s does not fit in 64 bits", b); n.k = N_INT; n.i = iv; } else { double d; char to[128]; if (!text_float(b, (I)strlen(b), to, &d)) err("'%s' is not a number, or lies outside of what a float holds", b); n.k = N_FLT; memcpy(&n.i, &d, 8); }
             addn(&l, n); continue; }
         if (b[0] == '\'') { n.k = N_SYM; n.sym = sym(b+1); addn(&l, n); continue; }
+        if (b[0] == '.' && b[1] && !(b[1] >= '0' && b[1] <= '9')) { n.k = N_AT; n.sym = sym(b+1); addn(&l, n); continue; } /* .x is 'x at */
         n.k = N_WORD; n.sym = sym(b); Node *p = l.n ? &l.v[l.n-1] : NULL;
         int k = !strcmp(b, "let") ? N_LET : !strcmp(b, "at") ? N_AT : !strcmp(b, "edit") ? N_EDIT : !strcmp(b, "tag") ? N_TAG : -1;
         if (k >= 0) { if (!p || p->k != N_SYM) err("%s needs a 'name right before it", b);
-            n.k = k; n.sym = p->sym; l.n--; if (k == N_TAG && (!strcmp(syms[n.sym], "list") || !strcmp(syms[n.sym], "pile") || !strcmp(syms[n.sym], "stack") || !strcmp(syms[n.sym], "slots"))) err("'%s names a built-in container in generic, so it can't be a tag", syms[n.sym]); if (k == N_LET && l.n && l.v[l.n-1].k == N_GEN) { Node g = l.v[--l.n]; g.sym = n.sym; n.k = N_DEF; addn(&n.x, g); } else if (k == N_LET && l.n && l.v[l.n-1].k == N_BODY) { n.k = N_DEF; n.x = l.v[--l.n].x; } }
+            n.k = k; n.sym = p->sym; l.n--; if (k == N_LET && l.n && l.v[l.n-1].k == N_BODY) { n.k = N_DEF; n.x = l.v[--l.n].x; } }
         else if (!strcmp(b, "case")) { if (!p || p->k != N_REC) err("%s needs its {'name (body) ...} right before it", b); n.k = N_CASE; n.x = p->x; l.n--;
             if (!n.x.n || n.x.n % 2) err("case takes pairs of a 'tag and a (body)");
             for (int i = 0; i < n.x.n; i += 2) if (n.x.v[i].k != N_SYM || n.x.v[i+1].k != N_BODY) err("case takes pairs of a 'tag and a (body)"); }
-        else if (!strcmp(b, "generic")) { if (l.n < 3 || p->k != N_LIST || p[-1].k != N_LIST || p[-2].k != N_REC) err("generic needs {'kind (body) ...} [takes] [gives] before it"); n.k = N_GEN; n.x = p[-2].x; addn(&n.y, p[-1]); addn(&n.y, *p); l.n -= 3;
-            if (!n.x.n || n.x.n % 2) err("generic takes pairs of a 'kind and a (body)"); for (int i = 0; i < n.x.n; i += 2) if (n.x.v[i].k != N_SYM || n.x.v[i+1].k != N_BODY) err("generic takes pairs of a 'kind and a (body)"); }
         else if (!strcmp(b, "slots")) { if (!p || p->k != N_INT || p->i < 0 || p->i > 4096) err("slots needs a written number right before it, 0 to 4096, as in: 4 slots. How many is part of the type"); n.k = N_SLOTS; n.i = p->i; l.n--; }
         else if (!strcmp(b, "effect")) { if (l.n < 3 || p->k != N_LIST || p[-1].k != N_LIST || p[-2].k != N_SYM) err("effect needs 'name [takes] [gives] before it");
             n.k = N_SIG; n.sym = p[-2].sym; n.x = p[-1].x; n.y = p->x; l.n -= 3; }
@@ -316,10 +315,6 @@ static int region(int t, int pile) { if (in_type) return self_; const char *k = 
     if (pile >= 0) { if (reg[i].pile >= 0 && find(reg[i].pile) != find(pile)) reg[i].many = 1; reg[i].pile = pile; return pile; } if (reg[i].id < 0) reg[i].id = var(); return reg[i].id; }
 static void regions(void) { for (int i = 0; i < nreg; i++) { int v = reg[i].id, p = reg[i].pile; if (v >= 0) { if (reg[i].many) err("this word takes two piles of %s, so which one a ref points into isn't known. Take one of them", reg[i].of); if (p >= 0) ty[v].to = p; else if (rigid_) { p = mk(T_RIGID, 0, 0); ty[p].sym = sym(reg[i].of); ty[v].to = p; } else ty[v].lvl = GEN; } free(reg[i].of); } nreg = 0; }
 static Bind *tenv, *lookup(Bind *e, int s); static int tnamed(int s);
-static int gkind, gfrom[8], gat[8], ngat; /* gkind: what 't stands for now. 'a 't kind is the same type wherever 'a and 't are */
-static int kapply(int e) { for (int i = 0; i < ngat; i++) if (find(gfrom[i]) == find(e)) return gat[i]; if (ngat == 8) err("more than 8 kinds in one generic"); const char *k = syms[gkind];
-    gfrom[ngat] = e; return gat[ngat++] = !strcmp(k, "pile") ? seq(e, region(e, sigpile(0))) : !strcmp(k, "stack") ? seq(e, sigpile(STACK)) : !strcmp(k, "slots") ? seq(e, var_f(NOLIST|NOGROW|NOSTACK)) : !strcmp(k, "list") ? seq(e, done) : mk(T_TAG, rext(gkind, var(), rnil), 0); }
-static int kname(int t) { t = find(t); if (ty[t].k != T_SEQ || ty[find(ty[t].b)].k == T_VAR) return -1; Ty id = ty[find(ty[t].b)]; return sym(id.k == ID_DONE ? "list" : id.k == ID_FIX ? "slots" : id.sym & STACK ? "stack" : "pile"); }
 static int field_in(int s, int t, int r) { return ty[r].k == R_EXT && strcmp(syms[ty[r].sym], syms[s]) > 0 ? rext(ty[r].sym, ty[r].a, field_in(s, t, ty[r].b)) : rext(s, t, r); } /* by name, however written, since region compares types as text */
 static int trow(Nodes *l) { int r = rnil; for (int i = 0; i < l->n; ) { if (l->v[i].k != N_SYM) err("a record type is {'name type ...}"); int s = l->v[i++].sym; for (int q = r; q != rnil; q = ty[q].b) if (ty[q].sym == s) err("'%s is in this type twice", syms[s]); int t = tparse(l, &i); r = field_in(s, t, r); } return r; }
 static int tparse(Nodes *l, int *i) { /* one type: an atom, then list, pile or either after it */
@@ -331,8 +326,7 @@ static int tparse(Nodes *l, int *i) { /* one type: an atom, then list, pile or e
     else if (n->k == N_WORD) { const char *w = syms[n->sym]; t = !strcmp(w, "int") ? tint : !strcmp(w, "float") ? tflt : !strcmp(w, "sym") ? tsym : !strcmp(w, "byte") ? tbyte : !strcmp(w, "str") ? tstr() : !strcmp(w, "socket") ? tsock : !strcmp(w, "listener") ? tlisten : tnamed(n->sym); if (t < 0) err("'%s' is not a type", w); }
     else err("a type is int, float, sym, byte, str, 'a, {'name type}, or one of these with list, pile, stack, 4 slots, ref or either after it");
     int piled = *i < l->n && l->v[*i].k == N_WORD && !strcmp(syms[l->v[*i].sym], "pile"); if (own(t) && ty[t].b && !piled) t = own_at(t, region(t, -1));
-    for (; *i < l->n && (l->v[*i].k == N_WORD || (*i + 1 < l->n && l->v[*i+1].k == N_WORD && ((l->v[*i].k == N_SYM && !strcmp(syms[l->v[*i+1].sym], "kind")))) || l->v[*i].k == N_SLOTS); ++*i) {
-        if (l->v[*i].k == N_SYM) { ++*i; if (!gkind) err("a 't kind belongs in generic's [takes] [gives]"); t = kapply(t); continue; }
+    for (; *i < l->n && (l->v[*i].k == N_WORD || l->v[*i].k == N_SLOTS); ++*i) {
         if (l->v[*i].k == N_SLOTS) { t = seq(t, mk(ID_FIX, (int)l->v[*i].i, 0)); continue; } const char *w = syms[l->v[*i].sym];
         if (!strcmp(w, "list")) t = seq(t, done); else if (!strcmp(w, "pile")) { int p = sigpile(0); region(t, p); t = seq(own(t) ? own_at(t, p) : t, p); } else if (!strcmp(w, "stack")) t = seq(t, sigpile(STACK)); else if (!strcmp(w, "ref")) { only(t, NOPILE|NOFN, "ref"); t = mk(T_REF, t, region(t, -1)); }
         else if (!strcmp(w, "either") && rec) t = mk(T_TAG, ty[t].a, 0); else break; rec = 0; }
@@ -345,7 +339,7 @@ static int tsig(Node *n, int rigid) { nnm = npids = nshown = 0; rigid_ = rigid; 
 
 /* ---- names ---- */
 typedef struct { int t, slot, inst, stamp; } Var;
-struct Bind { int *self, sym, at; Nodes *body, *type; Bind *env; int scheme; Node *sig; Var *var; Bind *next; int prelude, stamp, open; Nodes *in; /* the brackets that hold its effect */ };
+struct Bind { int *self, sym, at; Nodes *body, *type; Bind *env; int scheme; Node *sig; Var *var; Bind *next; int prelude, stamp; Nodes *in; /* the brackets that hold its effect */ };
 static Nodes *brackets;
 static int stamps; static Bind *planning;
 static Bind *lookup(Bind *e, int s) { for (; e; e = e->next) if (e->sym == s) return e; return NULL; }
@@ -357,7 +351,7 @@ static int has_self(int t) { t = find(t); Ty x = ty[t]; if (own(t)) return x.b; 
 static int says(Nodes *l, int s) { for (int i = 0; i < l->n; i++) if ((l->v[i].k == N_WORD && l->v[i].sym == s) || says(&l->v[i].x, s)) return 1; return 0; }
 static int tnamed(int s) { Bind *b = lookup(tenv, s), *o = tenv; if (!b || !b->type) return -1; if (*b->self) return *b->self; int self = says(b->type, s), i = 0, t; if (self) *b->self = var(); tenv = self ? b : b->next; int was = in_type; if (self) in_type = 1; t = tparse(b->type, &i); in_type = was; if (i != b->type->n) err("'%s stands for more than one type", syms[s]); tenv = o;
     if (self) { t = find(t); if (ty[t].k != T_REC && ty[t].k != T_TAG) err("'%s names itself, so it must be a record or an either", syms[s]); ty[*b->self].to = t; if (endless(t, ty[t].a)) err("'%s lies inside itself, so it would have no end. Put it in a list: %s list", syms[s], syms[s]); ty[t].sym = s; ty[t].def = t; ty[t].b = has_self(ty[t].a) ? self_ : 0; only(ty[t].a, NOPILE|NOFN, syms[s]); *b->self = t; } return t; }
-static Bind *bind_(Bind **e, int s) { Bind *o = lookup(*e, s); const char *w = syms[s]; int form = !strcmp(w, "let") || !strcmp(w, "at") || !strcmp(w, "edit") || !strcmp(w, "tag") || !strcmp(w, "case") || !strcmp(w, "generic") || !strcmp(w, "slots") ||  !strcmp(w, "effect") || !strcmp(w, "type"); if (o || form || is_prim(s)) err("'%s' is already defined%s. Names are never rebound; pick another", syms[s], !o || o->prelude ? " by the language" : "");
+static Bind *bind_(Bind **e, int s) { Bind *o = lookup(*e, s); const char *w = syms[s]; int form = (w[0] == '.' && w[1]) || !strcmp(w, "let") || !strcmp(w, "at") || !strcmp(w, "edit") || !strcmp(w, "tag") || !strcmp(w, "case") || !strcmp(w, "slots") ||  !strcmp(w, "effect") || !strcmp(w, "type"); if (o || form || is_prim(s)) err("'%s' is already defined%s. Names are never rebound; pick another", syms[s], !o || o->prelude ? " by the language" : "");
     Bind *b = calloc(1, sizeof *b); b->sym = s; b->at = user_at; b->scheme = -1; b->prelude = prelude_on; b->stamp = ++stamps; b->next = *e; *e = b; return b; }
 
 /* ---- the plan: what the second pass leaves for the code writer ---- */
@@ -365,7 +359,7 @@ enum { IR_CONST, IR_STR, IR_NAME, IR_LET, IR_SWAP, IR_BIN, IR_UN, IR_EQ, IR_IF, 
 typedef struct IR IR; typedef struct { IR **v; int n, c; } IRs;
 struct IR { int k, s0, s1, a, b, nres, at, t, who; I i; char *w; Var *var; IRs x, y; Bind *f; IRs *cl; int ncl; int *cs; };
 static IRs *out; static int cur, low, dead; static U used;
-static int show_, inword, shell_; /* shell_: names lie at one place from line to line */
+static int show_, shell_; /* shell_: names lie at one place from line to line */
 static int who; /* the word that the walk is at */
 static IR *emit(int k, int s0) { IR *r = calloc(1, sizeof *r); r->k = k; r->s0 = s0; r->s1 = cur; r->at = user_at; r->who = who; if (!elab) return r;
     if (out->n == out->c) out->v = realloc(out->v, sizeof(IR*) * (size_t)(out->c = out->c ? 2*out->c : 8)); out->v[out->n++] = r; return r; }
@@ -378,7 +372,6 @@ static int pop(const char *who) { cur = find(cur); if (ty[cur].k == T_VAR) { int
 static void push(int t) { cur = mk(S_EXT, cur, t); }
 static void walk(Nodes *l, Bind *env); static void walk1(Node *n, Bind **env);
 /* Runs a body's own plan into its own list, and says how many cells at the top it left or touched. */
-static int opens(Nodes *l, Bind *env) { for (int i = 0; i < l->n; i++) { Node *n = &l->v[i]; Bind *b; if (n->k == N_GEN || (n->k == N_WORD && (b = lookup(env, n->sym)) && b->open)) return 1; if (n->x.n && opens(&n->x, env)) return 1; } return 0; }
 static int since; /* the serial when the body being walked began */
 static int first; /* in the first walk of a loop, whose plan is dropped */
 /* Refuses a pile made after since in t, and any socket when since is 0. from is how many types there were at since: a
@@ -387,7 +380,7 @@ static void own_piles(int t, int since, int from, const char *who) { step(); t =
     if (x.k == T_SEQ || x.k == R_EXT || x.k == S_EXT) { own_piles(x.a, since, from, who); own_piles(x.b, since, from, who); } else if (x.k == T_REC || x.k == T_TAG) own_piles(x.a, since, from, who); }
 static int plan(Nodes *l, Bind *env, IRs *to) { IRs *o = out; int l0 = low, b0 = since; since = ++serial; low = count(cur); out = to; walk(l, env); out = o; since = b0; int res = count(cur) - low; if (low > l0) low = l0; return res < 0 ? 0 : res; }
 static int run(int f, IRs *to, const char *who) { f = find(f); int s = serial, from = nty;
-    if (ty[f].k == T_FN && ty[f].body) { int n = 0; if (elab) n = plan(ty[f].body, ty[f].env, to); else { inword++; walk(ty[f].body, ty[f].env); inword--; } own_piles(cur, s, from, "this body"); return n; }
+    if (ty[f].k == T_FN && ty[f].body) { int n = plan(ty[f].body, ty[f].env, to); own_piles(cur, s, from, "this body"); return n; }
     if (elab) err("%s: which body runs here isn't known before the program starts", who);
     int o = var(), w = mk(T_FN, cur, o); if (ty[f].k == T_FN) { nshown = 0; viol = NULL; if (!unify(ty[f].a, cur)) { const char *v = viol; err("%s: its body takes %s, but the stack is %s%s%s", who, str_of(ty[f].a), str_of(cur), v ? ".\n   " : "", v ? v : ""); } cur = find(ty[f].b); } else { want(f, w, who); cur = find(o); } return 0; }
 static int infer(Nodes *l, Bind *env, int lit) { int d0 = dead, c = cur, in = var(), s = serial, from = nty; cur = in; walk(l, env); int f = mk(T_FN, in, cur); if (lit) { own_piles(in, s, from, "this body"); own_piles(cur, s, from, "this body"); } cur = c; dead = d0; return f; }
@@ -480,17 +473,6 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
     default: { int b = p - P_BIN; if (b >= U_ITOF) { want(pop(w), b == U_ITOF || b == U_ITOB || b == U_BITSF ? tint : b == U_BTOI ? tbyte : tflt, w); push(b == U_FTOI || b == U_BTOI || b == U_FBITS ? tint : b == U_ITOB ? tbyte : tflt); r = emit(IR_UN, s0); r->a = b; break; }
         int t = b >= B_FPLUS ? tflt : tint; want(pop(w), t, w); want(pop(w), t, w); push(b == B_FLT ? tint : t); r = emit(IR_BIN, s0); r->a = b; } } }
 
-static Nodes words(const char *t) { const char *k = src; int p = prelude_on; prelude_on = 1; src = t; Nodes l = parse(0); src = k; prelude_on = p; return l; }
-static void check_generic(Node *g, Bind *env) { char q[300]; for (int c = 0; c < g->x.n; c += 2) { Nodes *b = &g->x.v[c+1].x; int cell = -1, n = 0, below, c0 = cur, s = serial; gkind = g->x.v[c].sym; tenv = env; ngat = nnm = npile = npids = 0; rigid_ = 1; snprintf(q, 300, "%s, for '%s", syms[g->sym], syms[gkind]); user_at = g->x.v[c+1].at;
-        lvl++; int rest = mk(T_RIGID, 0, 0), in = rest, give = rest; ty[rest].sym = sym("rest"); Nodes *l = &g->y.v[0].x; for (int i = 0; i < l->n; n++) { int k = ngat, t = tparse(l, &i); if (ngat > k) { if (cell >= 0) err("generic picks by one kind; [takes] has two"); cell = n; if (ty[t].k == T_TAG) t = ty[ty[t].a].a; } in = mk(S_EXT, in, t); }
-        if (cell < 0) err("generic needs one 'a 't kind in its [takes]"); g->i = n - 1 - cell; npile = 0; l = &g->y.v[1].x; for (int i = 0; i < l->n; ) { int t = tparse(l, &i); give = mk(S_EXT, give, t); } gkind = 0; regions();
-        if (opens(b, env)) { lvl--; continue; } /* it uses a generic itself: checked at each call */
-        lvl++; below = infer(b, env, 0); lvl--; gen(below); g->x.v[c].learned = below; int f = inst(below); want(in, ty[f].a, q); want(ty[f].b, give, q); own_piles(ty[f].b, s, 0, q); cur = c0; lvl--; } }
-/* Runs the clause for one kind on its payload, with the values that lay above it. */
-static void clause(Node *g, int K, int v, int pay, int *above, Bind *env) { int na = (int)g->i, c = -1; const char *q = syms[g->sym]; char have[400] = ""; int at = 0; for (int i = 0; i < g->x.n && c < 0; i += 2) { if (g->x.v[i].sym == K) c = i; else if (at < 300) at += snprintf(have + at, 99, " '%.90s", syms[g->x.v[i].sym]); }
-    if (c < 0) err("%s: it has clauses for%s, but found %s", q, have, str_of(v)); push(pay); for (int i = 0; i < na; i++) push(above[i]);
-    int f = g->x.v[c].learned; if (!f || elab) { inword++; walk(&g->x.v[c+1].x, env); inword--; return; }
-    f = inst(f); int s = find(ty[f].a), cell[17]; for (int i = na; i >= 0; i--) { cell[i] = ty[s].k == S_EXT ? ty[s].b : var(); if (ty[s].k == S_EXT) s = find(ty[s].a); } want(pay, cell[0], q); for (int i = 0; i < na; i++) want(above[i], cell[i+1], q); want(cur, ty[f].a, q); cur = find(ty[f].b); }
 static int walked; /* words, in this pass */
 static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; int s0 = cur; IR *r;
     if (++walked > WORDS_MAX) too_long(WORDS_MAX, "words");
@@ -499,7 +481,7 @@ static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; i
     case N_FLT: push(tflt); r = emit(IR_CONST, s0); r->i = n->i; break;
     case N_SYM: push(tsym); r = emit(IR_CONST, s0); r->i = n->sym; break;
     case N_STR: push(tstr()); r = emit(IR_STR, s0); r->i = n->i; r->w = n->w; break;
-    case N_BODY: { int f; if (elab) { f = mk(T_FN, 0, 0); ty[f].body = &n->x; ty[f].env = *env; } else if (opens(&n->x, *env)) { f = mk(T_FN, var(), var()); ty[f].body = &n->x; ty[f].env = *env; } else f = infer(&n->x, *env, 1); push(f); break; }
+    case N_BODY: { int f; if (elab) { f = mk(T_FN, 0, 0); ty[f].body = &n->x; ty[f].env = *env; } else f = infer(&n->x, *env, 1); push(f); break; }
     case N_LIST: case N_REC: { Nodes *outer = brackets; brackets = &n->x; int c = cur, e = var_f(NOPILE|NOFN), row = rnil, m = 0, k = 0, *lab = NULL; Bind *en = *env; if (!elab) cur = snil; int h0 = count(cur), d0 = dead;
         if (n->k == N_LIST) { for (int i = 0; i < n->x.n; i++) walk1(&n->x.v[i], &en); if (!dead && ty[find(cur)].k == T_VAR) err("a literal can't hold code that fails"); m = count(cur) - h0; int s = find(cur); for (int i = 0; i < m; i++, s = find(ty[s].a)) want(ty[s].b, e, "an element"); }
         else { lab = calloc((size_t)n->x.n + 1, sizeof *lab); for (int i = 0; i < n->x.n; m++) { if (n->x.v[i].k != N_SYM) err("a record is {'name value ...}"); int s = n->x.v[i++].sym; for (int q = 0; q < m; q++) if (lab[q] == s) err("'%s is in this record twice", syms[s]); lab[m] = s;
@@ -509,11 +491,11 @@ static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; i
         if (n->k == N_LIST) t = seq(e, mk(ID_FIX, m, 0)); else { int s = find(cur); for (int i = m; i--; s = find(ty[s].a)) row = rext(lab[i], ty[s].b, row); t = mk(T_REC, row, 0); }
         cur = c; push(t); r = emit(n->k == N_LIST ? IR_LIST : IR_REC, s0); r->a = top; r->b = m; r->cs = lab; r->t = e; brackets = outer; break; }
     case N_SLOTS: push(seq(var_f(NOPILE|NOFN), mk(ID_FIX, (int)n->i, 0))); emit(IR_SLOTS, s0); break;
-    case N_LET: { int t = pop("let"); char q[160]; snprintf(q, 160, "'%s let", syms[n->sym]); only(t, NOPILE, q); if (!elab && !lvl && !inword) n->learned = t; else if (elab && n->learned && !learn(t, n->learned)) err("%s: its type differs between the two passes: a bug in slap", q); Bind *b = bind_(env, n->sym); b->var = calloc(1, sizeof(Var)); b->var->t = t; b->var->slot = -1; b->var->inst = instn; b->var->stamp = b->stamp; r = emit(IR_LET, s0); r->var = b->var; r->t = t; break; }
+    case N_LET: { int t = pop("let"); char q[160]; snprintf(q, 160, "'%s let", syms[n->sym]); only(t, NOPILE, q); if (!elab && !lvl) n->learned = t; else if (elab && n->learned && !learn(t, n->learned)) err("%s: its type differs between the two passes: a bug in slap", q); Bind *b = bind_(env, n->sym); b->var = calloc(1, sizeof(Var)); b->var->t = t; b->var->slot = -1; b->var->inst = instn; b->var->stamp = b->stamp; r = emit(IR_LET, s0); r->var = b->var; r->t = t; break; }
     case N_DEF: { Bind *o = lookup(*env, n->sym), *b; int s = serial;
         if (o && o->sig && !o->body && o->in != brackets) err("'%s has its effect outside of these brackets, so its body goes there too", syms[n->sym]);
         if (o && o->sig && !o->body) { if (!elab) { lvl++; tenv = *env; int sg = tsig(o->sig, 1); int c = cur; cur = ty[sg].a; char q[160]; walk(&n->x, *env); snprintf(q, 160, "'%s", syms[n->sym]); want(cur, ty[sg].b, q); own_piles(cur, s, 0, q); cur = c; lvl--; } o->body = &n->x; o->env = *env; break; }
-        int f = -1, op = opens(&n->x, *env); if (!elab && n->x.n == 1 && n->x.v[0].k == N_GEN) check_generic(&n->x.v[0], *env); if (!elab && !op) { lvl++; f = infer(&n->x, *env, 0); lvl--; gen(f); } b = bind_(env, n->sym); b->body = &n->x; b->env = b->next; b->scheme = f; b->open = op; if (op) break; 
+        int f = -1; if (!elab) { lvl++; f = infer(&n->x, *env, 0); lvl--; gen(f); } b = bind_(env, n->sym); b->body = &n->x; b->env = b->next; b->scheme = f;
         if (show_ && !elab && !n->prelude) { nshown = 0; hide_rest = same_rest(ty[f].a, ty[f].b); const char *i = str_of(ty[f].a), *o = str_of(ty[f].b); hide_rest = 0; printf("'%s %s %s effect\n", syms[n->sym], i, o); } break; }
     case N_TYPE: { static const char *own[] = { "int", "float", "sym", "byte", "str", "list", "pile", "stack", "slots", "ref", "either", "socket", "listener" }; for (int i = 0; i < 13; i++) if (!strcmp(own[i], syms[n->sym])) err("'%s is already a type", own[i]); Bind *b = bind_(env, n->sym); b->type = &n->x; b->self = &n->learned; /* one type for both passes */ if (!n->x.n) err("'%s stands for no type", syms[n->sym]); break; }
     case N_SIG: { tenv = *env; Bind *b = bind_(env, n->sym); b->sig = n; b->in = brackets; b->scheme = tsig(n, 0); break; }
@@ -526,15 +508,6 @@ static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; i
         for (int i = 0; i < m; i++) { cur = c; dead = d0; used = u0; r->cs[2*i] = n->x.v[2*i].sym; if (n->x.v[2*i].sym != any) push(pt[i]); r->cs[2*i+1] = cur; Nodes *b = &n->x.v[2*i+1].x; int f; if (elab) { f = mk(T_FN, 0, 0); ty[f].body = b; ty[f].env = *env; } else f = infer(b, *env, 1);
             run(f, &r->cl[i], "case"); if (!dead) { alld = 0; ur = used; } if (res < 0) res = cur; else { nshown = 0; viol = NULL; if (!unify(res, cur)) { const char *vv = viol; err("case: '%s leaves %s, but the clauses before it leave %s%s%s", syms[n->x.v[2*i].sym], str_of(cur), str_of(res), vv ? ".\n   " : "", vv ? vv : ""); } } }
         dead = alld; used = ur; cur = find(res); r->s1 = cur; break; }
-    case N_GEN: { int above[16], na = (int)n->i, c, res = -1; const char *q = syms[n->sym]; if (na > 2) err("generic: the trial takes at most two values above the kind"); for (int i = na; i--; ) above[i] = pop(q); int v = find(pop(q)), row; c = cur;
-        if (ty[v].k == T_VAR || (ty[v].k == T_SEQ && kname(v) < 0)) { if (elab) err("%s: which kind of value this is isn't known yet: %s. In a loop, start with a value of the type that its turns leave", q, str_of(v)); cur = var(); break; }
-        if (ty[v].k != T_TAG) { clause(n, kname(v), v, v, above, *env); break; }
-        row = find(ty[v].a); while (ty[row].k == R_EXT) row = find(ty[row].b); unify(row, rnil); /* which alternatives there are is settled here */
-        if (!elab) { for (row = find(ty[v].a); ty[row].k == R_EXT; row = find(ty[row].b)) { cur = c; clause(n, ty[row].sym, v, ty[row].a, above, *env); if (res < 0) res = cur; else want(cur, res, q); } cur = find(res); break; }
-        if (lone(v)) { row = find(ty[v].a); clause(n, ty[row].sym, v, ty[row].a, above, *env); break; } /* one alternative: its payload is already in place */
-        Node cs = *n; cs.k = N_CASE; cs.x = (Nodes){0}; Nodes pre = words(na == 0 ? "" : na == 1 ? "swap" : "(swap) dip swap"); for (row = find(ty[v].a); ty[row].k == R_EXT; row = find(ty[row].b)) { int k = -1; for (int i = 0; i < n->x.n; i += 2) if (n->x.v[i].sym == ty[row].sym) k = i; if (k < 0) clause(n, ty[row].sym, v, ty[row].a, above, *env);
-            Node b = n->x.v[k+1]; b.x = words(na == 0 ? "" : na == 1 ? "swap" : "swap (swap) dip"); for (int i = 0; i < n->x.v[k+1].x.n; i++) addn(&b.x, n->x.v[k+1].x.v[i]); addn(&cs.x, n->x.v[k]); addn(&cs.x, b); }
-        push(v); for (int i = 0; i < na; i++) push(above[i]); walk(&pre, *env); walk1(&cs, env); break; }
     case N_WORD: { Bind *b = lookup(*env, n->sym); const char *w = syms[n->sym]; int p = is_prim(n->sym);
         if (p) { prim(p, n->sym); break; }
         if (!b) { const char *lib = library_of(w); if (lib) err("'%s' is not defined. examples/lib/%s defines it: put that file before this one", w, lib); }
@@ -545,7 +518,6 @@ static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; i
                 if (b->var->stamp > planning->stamp) err("'%s must have its value before '%s's effect, since '%s can be called from there on", w, syms[planning->sym], syms[planning->sym]); }
             push(b->var->t); r = emit(IR_NAME, s0); r->var = b->var; break; }
         if (elab && b->sig && !b->body && !instn) err("'%s is called before its body", w);
-        if (b->open && !elab) { inword++; walk(b->body, b->env); inword--; break; }
         if (!elab || b->sig) { int f = inst(b->scheme); nshown = 0; viol = NULL; int nin = b->sig ? count(ty[f].a) : 0, nout = b->sig ? count(ty[f].b) : 0, sigin = ty[f].a;
             if (elab) for (int i = 0; i < nin; i++) pop(w);
             tie(s0, sigin); viol = NULL; if (!unify(s0, sigin)) { const char *v = viol; err("%s: it takes %s, but the stack is %s%s%s", w, str_of(sigin), str_of(s0), v ? ".\n   " : "", v ? v : ""); }

@@ -143,11 +143,12 @@ Both branches must leave the same types.
 
 ### records
 
-`{'key value ...}` is a record. `'key at` takes a field out, `'key of` copies one and leaves the record, and `(body) 'key edit` runs a body on one in place. The checker knows each record's keys.
+`{'key value ...}` is a record. `'key at` takes a field out, and `.key` is short for it. `'key of` copies one and leaves the record, and `(body) 'key edit` runs a body on one in place. The checker knows each record's keys.
 
 ```slap
 {'name "Ann" 'age 41} 'ann let
 ann 'age at print                          --> 41
+ann .age print                             --> 41
 ann (1 plus) 'age edit print               --> {'age 42 'name "Ann"}
 ```
 
@@ -250,18 +251,6 @@ A word that calls itself says first what it takes and gives, in the same bracket
 ```
 
 The types in an effect are `int`, `float`, `byte`, `sym`, `str`, `{}`, records `{'x int 'y int}`, tags `{'ok int 'no str} either`, `T list`, `T pile`, `T stack`, `T 4 slots`, `T ref`, `socket`, `listener`, a type variable `'a`, and the names that `type` makes.
-
-### one word for many containers
-
-`generic` picks a body by the kind of a value, when the program is compiled:
-
-```slap
-{'pile (push) 'latest (nip 'latest tag)} ['a 't kind 'a] ['a 't kind] generic 'put-in let
-pile (1 put-in 2 put-in) build print       --> [1 2]
-0 'latest tag 1 put-in 2 put-in print      --> 2 'latest
-```
-
-The kind is the value's tag, or `'pile`, `'stack`, `'slots` or `'list`.
 
 ## errors
 
@@ -416,11 +405,10 @@ These take a list, so they work on a text too. The first three of them share it,
 | Form | |
 |---|---|
 | `let` | `x 'name let` |
-| `at` `of` `edit` | `r 'key at`, `r 'key of` and `r (body) 'key edit` |
+| `at` `of` `edit` | `r 'key at` or `r .key`, `r 'key of` and `r (body) 'key edit` |
 | `tag` | `x 'kind tag` |
 | `effect` | `'name [takes] [gives] effect`, before a word that calls itself |
 | `type` | `'name [T] type` |
-| `generic` | `{'kind (body) ...} [takes] [gives] generic 'name let` |
 | `slots` | `4 slots` takes a written number |
 
 ### text and bytes
@@ -631,7 +619,7 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - A word with an effect can read only names that are bound before the effect line, so its constants stand above it.
 - A decoder that is built and then named works in one place only, since its types are settled there: write `("a" jd-int jd-field) 'a-of let`, a body that builds it at each use.
 - Each open pile or stack takes one of 32 stacks, and a call takes those of the word that it calls.
-- `generic` stores no tag for a value that has only one possible tag.
+- `NOTE:` No word runs different code for a pile and for a container of your own. Alternative: clauses by the kind of a value, as `generic` had. A word that used one was checked only where it was called, and no program wanted it. Pass the word that differs as a body.
 
 ### words of the prelude
 

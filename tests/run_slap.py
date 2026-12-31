@@ -22,7 +22,6 @@ S=('L','y'); LI=('L','i')
 R1=('R',(('a','i'),('b',S))); R2=('R',(('o',S),)); R3=('R',(('v','y'),('w',R1),('k','u')))
 R0=('R',(('z','u'),)); 
 WORD={'P':'pile','K':'stack'}
-IDS="{'pile () 'stack () 'slots () 'list ()} ['a 't kind] ['a 't kind] generic 'id let "
 REFS=[('F','i',1),('F',('L','y'),1),('F',('L','i'),1)]
 def opt(t): return ('T',(('ok',t),('no','u')))
 V6=('T',(('t1','i'),('t2',S),('t3','u'),('t4','y'),('t5',R1),('t6',LI),('t7',('S','i',3))))
@@ -120,8 +119,7 @@ class G:
             elif k==5: o.append(use("'%s let %s%s %s store"%(q,'%s %s eq drop '%(q,r.choice(refs)) if refs else '',lit(),q)))
             elif k==6 and e!=LI: o.append(use(lit()+(' put-ref' if e=='i' else ' put-str')))
             elif k==7: o.append(use('load print'))
-            elif k==8: o.append('view print')
-            elif k==9: o.append('id')
+            elif k in(8,9): o.append('view print')
             elif k==10 and refs: o.append('%s %s store'%(lit(),r.choice(refs)))
             elif k==11 and r.random()<.3: o.append('() build print pile')
             elif k>=12 and refs: o.append(r.choice(["%s {'ok () 'no (drop %s)} case %s","%s {'no (drop %s) 'ok ()} case %s"])%(old,r.choice(refs),'load print' if r.random()<.6 else lit()+' swap store'))
@@ -273,7 +271,7 @@ class G:
             o.append("'%s (%s)"%(n,b))
         st[:]=w; return pre+'{'+' '.join(o)+'} case'
     def program(s):
-        r=s.r; o=["('v let 'r let v \"!\" cat r store) 'keep-str let 'read-ref [int ref] [int] effect (load) 'read-ref let 'put-ref [int pile int ref int] [int pile] effect (swap store) 'put-ref let 'put-str [str pile str ref str] [str pile] effect ('v let 'r let v \"!\" cat r store) 'put-str let"]+[IDS]*s.loose
+        r=s.r; o=["('v let 'r let v \"!\" cat r store) 'keep-str let 'read-ref [int ref] [int] effect (load) 'read-ref let 'put-ref [int pile int ref int] [int pile] effect (swap store) 'put-ref let 'put-str [str pile str ref str] [str pile] effect ('v let 'r let v \"!\" cat r store) 'put-str let"]
         for i in range(r.randint(0,3)):
             tin=[r.choice(s.fin) for _ in range(r.randint(0,3))]; tout=[r.choice(s.fin) for _ in range(r.randint(0,2))]; nm='w%d'%i
             b=s.bal(tin,[],3,5,tout)
@@ -424,7 +422,7 @@ def sh(v,inn):
     if isinstance(v,V) and len(v) and isinstance(v[0],Y) and all(32<=b<127 for b in v): return bytes(v).decode() if not inn else '"'+bytes(v).decode()+'"'
     return '['+' '.join(sh(x,1) for x in v)+']'
 def oracle(code):
-    t=toks(PRE)+toks(code.replace(IDS,"() 'id let ")); out=[]; run(parse(t,0,None)[0],[],Env(None),out,[200000]); return '\n'.join(out)+('\n' if out else '')
+    t=toks(PRE)+toks(code); out=[]; run(parse(t,0,None)[0],[],Env(None),out,[200000]); return '\n'.join(out)+('\n' if out else '')
 def one(seed,loose=0):
     code=G(seed,loose).program()
     if len(code)>40000: return 'skip'
@@ -448,10 +446,6 @@ def one(seed,loose=0):
 # ---- refusals: a program and what its message holds, or None for one that runs
 DEEP = "'g [int] [int] effect (" + "pile (" * 20 + ") build drop" * 20 + ") 'g let "
 NODE="'node [{'key int 'next {'ok node ref 'no {}} either}] type 'new [node pile int] [node pile node ref] effect ('k let {'key k 'next none} add) 'new let "
-GENERIC="""('cap let {'cap cap 'xs pile} 'array tag) 'array let
-{ 'pile (push) 'stack (push) 'slots (push)
-  'array ('v let 'cap of 'c let (len c lt (v push) ("array: full" fail) if) 'xs edit 'array tag)
-} ['a 't kind 'a] ['a 't kind] generic 'lay let """
 C=[ # (program, text the refusal must hold)
 # each word of the syntax wants its parts written right before it
 ("1 ) print", "a stray )"), ('"abc', "the text ends inside a string"), ('"a\\qb"', "unknown escape"), ("a" * 128, "longer than 127"), ("12ab print", "'12ab' is not a number"),
@@ -473,13 +467,11 @@ C=[ # (program, text the refusal must hold)
 
 *((t, "needs a 'name right before it") for t in ("1 let", "{'a 1} at", "{'a 1} edit", "1 tag")), ("1 of", "of needs 'name before it"), ("(1) (2) (drop) case", "case needs its {'name (body) ...}"),
 *((t, "case takes pairs of a 'tag and a (body)") for t in ("1 {} case", "1 {'a} case", "1 {'a 1} case")), *((t, "if takes pairs of a (test) and a (body), then an (else)") for t in ("{(1)} if", "{(1) (2)} if", "{(1) 2 (3)} if")),
-("(1) ['a] ['a] generic 'f let", "generic needs {'kind (body) ...}"), *((t, "generic takes pairs of a 'kind and a (body)") for t in ("{} ['a] ['a] generic 'f let", "{'pile} ['a] ['a] generic 'f let", "{'pile 1} ['a] ['a] generic 'f let")),
 ("[int] [int] effect", "effect needs 'name [takes] [gives]"), ("[int] type", "type needs 'name [what it stands for]"),
 ("{1 2}", "a record is {'name value ...}"), ("{'a 1 'a 2}", "'a is in this record twice"), ("{'a}", "'a has no value in this record"), ("{'a 1 2}", "'a has 2 values in this record"),
 ('["x" fail]', "a literal can't hold code that fails"), ("{'a [\"x\" fail]}", "a literal can't hold code that fails"), ("1 ok {'_ (drop) 'ok (drop)} case", "'_ must be case's last clause"), ("1 ok {'ok (drop) 'ok (drop)} case", "case has two 'ok clauses"),
 ("pile (1 push) 5 (drop build) apply print", "build needs its starting value right before it"), ("0 0 plus plus", "plus needs another value, but the stack is empty"),
 ("'f [zork] [] effect (drop) 'f let", "'zork' is not a type"), ("'f [{int}] [] effect (drop) 'f let", "a record type is {'name type ...}"), ("'f [{'a}] [] effect (drop) 'f let", "a type is missing"), ("'t [] type 1 print", "'t stands for no type"),
-("'f ['a 't kind] [] effect (drop) 'f let", "a 't kind belongs in generic's"), ("{'pile (push)} [int] [int] generic 'f let", "needs one 'a 't kind in its [takes]"), ("{'pile (push)} ['a 't kind 'b 'u kind] ['a 't kind] generic 'f let", "[takes] has two"),
 ("(dup apply) dup apply", "the type would contain itself"), ("(1) print", "a body can't be put in a container, compared or printed"), ("pile stack eq", "one is a pile and the other a stack"),
 # a word with an effect gets its body, wherever it is
 *((t, "'f has an effect but no body") for t in ("'f [int] [int] effect 1 print", "('f [int] [int] effect 1) apply print", "'f [int] [int] effect 'g [int] [int] effect (f) 'g let 1 g print")),
@@ -530,7 +522,7 @@ C=[ # (program, text the refusal must hold)
 ("[1 2 3] 0 ref","Use a pile, or a finished list"),("[1 2 3] 0 1 slice","slots are not a list"),("stack 's let","one owner"),("pile (1 push (print) each) build","Loop over its view"),
 ("4 'n let n slots","written number"),("1 slots 1 push 2 push","all 1 slots are full"),("1 ([1 2]) ([1 2 3]) if print","how many slots is part of the type"),("[[1 2] [3]]","how many slots is part of the type"),
 ("'f [int stack] [int stack] effect (pop must drop) 'f let pile (1 push f) build","Use a stack"),("'f [int pile int stack] [int stack int pile] effect (swap) 'f let","stands for a"),
-("5 'pile tag","built-in container"),
+
 # a list never changes, so what is viewed is never changed
 ("pile (3 push view 'r let 9 0 put r print) build","viewed as a list and changed"),("pile (3 add 'r let view print 9 r store) build","viewed as a list and changed"),
 ("'f [int pile] [int pile] effect (view print) 'f let 'g [int pile] [int pile] effect (f) 'g let pile (1 push g 9 0 set drop) build","viewed as a list and changed"),
@@ -549,11 +541,10 @@ C=[ # (program, text the refusal must hold)
 ("stack 0 (dup 3 lt) (inc 'i let pop 'old let pile (i add 'r let old {'ok ('q let q r eq drop 100 q store) 'no (drop)} case swap r push swap) build print i) while drop () build drop","A later turn may meet this"),
 ("'lay [int pile int ref int] [int pile] effect (swap store) 'lay let stack 0 (dup 3 lt) (inc 'i let pop 'old let pile (i add 'r let old {'ok (100 lay) 'no (drop)} case swap r push swap) build print i) while drop () build drop","stands in one place with a ref into a finished list"),
 (NODE+"none [1 2 3] ('i let 'old let pile (i new 'r let old {'ok ('q let q load (drop none) 'next edit q store) 'no (drop)} case r ok swap) build drop) each drop","in 'ok: a finished list never changes"),
-# a body that uses a generic word can't finish a pile it was given, and a kind must be known
-(IDS+"pile (1 push id () build pile (2 push) build swap) build","made in the same"),(IDS+"pile 1 push pile 2 push swap 0 (id () build) (id) if swap () build print pile (7 push 8 push) build print () build print","made in the same"),
-(IDS+"pile 1 push 0 (dup 3 lt) (swap id 5 push () build pile (7 push) build print swap inc) while drop () build print","made in the same"),
-("{'list (len) 'pile (len 100 plus) 'slots (len 1000 plus)} ['a 't kind] ['a 't kind int] generic 'g let none 0 (dup 2 lt) (inc 'i let {'ok (len drop g print drop) 'no (drop)} case [1 2 3] list ok i) while drop drop","isn't known"),
-(IDS+"([1] list id drop f) 'f let f","'f' is not defined"),
+# a body can't finish a pile it was given
+("{'x 1} .y","only one of them has 'y"), ("1 .x","at: expected {'x"), ("1 '.x let","'.x' is already defined by the language"), (".5 print","'.5' is not defined"),
+("pile (1 push () build pile (2 push) build swap) build","made in the same"),("pile 1 push 0 (dup 3 lt) (swap 5 push () build pile (7 push) build print swap inc) while drop () build print","made in the same"),
+("([1] list drop f) 'f let f","'f' is not defined"),
 # 'colour let lies inside a word of a library, where no program can reach it
 ('"a" jd-int',"'jd-int' is not defined. examples/lib/json.slap defines it: put that file before this one"),
 ("1 colour","'colour' is not defined. A word that calls itself"),
@@ -567,7 +558,6 @@ C=[ # (program, text the refusal must hold)
 ("none [1 2 3] ('i let {'ok (ok) 'no (drop (i print) ok)} case) each {'ok (apply) 'no (drop)} case","two different bodies meet, and which one runs must be known before the program starts"),
 ("none [] list [0 1] ('i let 'prev let 'old let pile (i push i 0 eq (0 ref must 'r let (r load inc r store) ok) (old) if 'c let prev print c {'ok (apply) 'no (drop)} case prev print c swap) build) each print drop","two different bodies meet, and which one runs must be known before the program starts"),
 ("{'f none 'n 0} 3 (dup 0 gt) ('k let (drop (k print) ok) 'f edit (k plus) 'n edit k dec) while drop drop","two different bodies meet, and which one runs must be known before the program starts"),
-("{'slots (len nip)} ['a 't kind] [int] generic 'size let {} 'no tag {} 'no tag [10 20] ('i let [1] size drop {'no (drop) 'ok (\"two\" fail)} case pile i push 'ok tag swap) each {'no (drop) 'ok (0 get must print \"a\" fail)} case {'no (drop) 'ok (\"b\" fail)} case","ends with a pile it made still open"),
 # a word with an effect and a ref from outside it
 ("pile (1 add 'r let 'f [int] [int] effect (9 r store) 'f let 5 f drop) build print","Pass in both the ref and its pile"),
 ("pile (1 add 'r let 'f [int pile] [int pile] effect (9 r store) 'f let f) build print","Pass in both the ref and its pile"),
@@ -587,9 +577,6 @@ C=[ # (program, text the refusal must hold)
 ("'pick [int pile int list int] [int pile int ref] effect ('c let 'l let 0 ref must 'r let c (r) (l 0 ref must nip) if) 'pick let pile (1 push [3] list 0 pick 5 swap store) build print","stands in one place with a ref into a finished list"),
 ("'lay [int pile int ref int] [int pile] effect (swap store) 'lay let [3] list 'xs let pile (1 add 'r let 0 (xs 0 ref must nip) (r) if 'm let m 5 lay) build print","stands in one place with a ref into a finished list"),
 ("'lay [int pile int ref int] [int pile] effect (swap store) 'lay let [3] list 'xs let pile (1 add drop xs 0 ref must nip 5 lay) build print","stands in one place with a ref into a finished list"),
-# generic
-(GENERIC+"2 array (1 lay 2 lay 3 lay) build","array: full"),(GENERIC+"[1] list 2 lay","found int list"),(GENERIC+"5 'box tag 2 lay","found"),
-("{'pile (drop 5 push)} ['a 't kind 'a] ['a 't kind] generic 'g let","for 'pile"),
 ]
 
 # programs that once went wrong, and what they print
@@ -602,16 +589,15 @@ RUNS = [
 ("pile (1 add 'r let [3] list 0 ref must nip r eq print r r eq print 5 r store) build print", "0\n1\n[5]\n"),
 ("'pick [int pile int list int] [int pile int ref] effect ('c let 'l let 0 ref must 'r let c (l 0 ref must nip) (r) if) 'pick let pile (1 push [3] list 'l let l 1 pick load print l 0 pick load print) build print", "3\n1\n[1]\n"),
 ("[3] list 'xs let pile (1 add 'r let 1 (r) (xs 0 ref must nip) if load print 0 (r) (xs 0 ref must nip) if load print) build print", "1\n3\n[1]\n"),
-("{'list (len nip) 'slots (len nip)} ['a 't kind] [int] generic 'size let ('x let x size print) () apply 'f let [1 2] f apply [1 2 3] f apply", "2\n3\n"),
-("'pt [{'x int}] type {'pile (push)} [pt 't kind pt] [pt 't kind] generic 'g let pile ({'x 1} g) build print", "[{'x 1}]\n"),
 ("none [1 2] ('i let 'old let pile (i add 'r let 5 r store r swap) build print ok) each {'ok (load print) 'no (drop)} case", "[5]\n[5]\n5\n"),
 ("none [1 2] ('i let drop pile (i add 'r let 5 r store r swap) build print ok) each {'ok (load print) 'no (drop)} case", "[5]\n[5]\n5\n"),
 ("none [1 2] (drop {'ok (ok) 'no (drop (8 print) ok)} case) each {'ok (apply) 'no (drop)} case", "8\n"),
 ("(9 print) ok 3 (dup 0 gt) (dec) while drop {'ok (apply) 'no (drop)} case", "9\n"),
 ("[1 2] ('i let (i print) ok [5 6] ('k let k print) each {'ok (apply) 'no (drop)} case) each", "5\n6\n1\n5\n6\n2\n"),
-("{'pile (swap store) 'stack (drop drop)} [int 't kind int ref int] [int 't kind] generic 'g let pile (1 add 5 g) build print", "[5]\n"),
 ("'f [{'a int 'b int} pile {'b int 'a int} ref] [{'a int 'b int} pile] effect ({'a 1 'b 2} swap store) 'f let pile ({'a 5 'b 6} add f) build print", "[{'a 1 'b 2}]\n"),
 ("pile (1 add 'r let 'f [int] [int] effect (r load plus) 'f let 5 f print) build print", "6\n[1]\n"),
+("{'name \"Ann\" 'in {'x 5}} 'ann let ann .name print ann .in .x print ann (.x) 'in edit print", "Ann\n5\n{'in 5 'name \"Ann\"}\n"),
+("5 'pile tag {'pile (print)} case 5 'list tag print", "5\n5 'list\n"),
 ("5 (drop [1 2] 0) (drop 3) while [7 8 9] drop print", "[1 2]\n"),
 ("5 (drop [1 2] 0) (drop 3) while print", "[1 2]\n"),
 ("[none none] list 'g let 'second ['a list] ['a] effect (1 get must nip) 'second let 'f [int] [int] effect (g ({'ok (plus) 'no (drop)} case) each) 'f let g second print 1 f print", "{} 'no\n1\n"),
@@ -640,7 +626,6 @@ RUNS += [
 ("pile (3 push view 'r let 4 push r print) build print pile (7 push 0 ref must 'r let 8 push 9 r store) build print", "[3]\n[3 4]\n[9 8]\n"),
 ("pile (1 add 'a let 0 ref must a eq print 2 add a eq print a print) build print \"abc\" 1 ref must load btoi print 3 ref print print", "1\n0\nref\n[1 2]\n98\n{} 'no\nabc\n"),
 ("-7 2 div print -7 2 mod print 7 -2 div print 7 -2 mod print -7 -2 div print -7 -2 mod print", "-4\n1\n-3\n1\n4\n1\n"),
-(GENERIC+"2 array (1 lay 2 lay) build print pile (1 lay) build print stack (1.5 lay) build print 3 slots 7 lay print", "{'cap 2 'xs [1 2]} 'array\n[1]\n[1.5]\n[7]\n"),
 ("'tree [{'leaf int 'branch tree list} either] type 'total [tree] [int] effect ({'leaf () 'branch (0 swap (total plus) each)} case) 'total let 'grow [int] [tree] effect ('n let n 0 eq (1 'leaf tag) ([n 1 sub grow n 1 sub grow] list 'branch tag) if) 'grow let 1 grow dup print total print 10 grow total print", "[1 'leaf 1 'leaf] 'branch\n2\n1024\n"),
 # a list stored through a ref outlives the turn, the word and the call that made it
 ("pile ([1] list add 'r let 0 (dup 300 lt) ('i let pile (i push i push) build r store i 1 plus) while drop [1 2 3] (drop pile (5 push 6 push 7 push) build drop) each) build print", "[[299 299]]\n"),
@@ -649,7 +634,6 @@ RUNS += [
 # a ref kept from turn to turn: it loads what finished lists hold, and stores while its pile stays open
 ("stack 0 (dup 3 lt) (inc 'i let pop {'ok (load print) 'no (drop)} case pile (i push 0 ref must 'r let swap r push swap) build print i) while drop () build drop", "[1]\n1\n[2]\n2\n[3]\n"),
 ("none pile (0 (dup 3 lt) ('i let i add 'r let swap {'ok (100 swap store) 'no (drop)} case r ok swap i inc) while drop) build print drop", "[100 100 2]\n"),
-(IDS+"pile (1 push id 2 push) build id print [1 2] id print stack (3 push id pop drop) build print", "[1 2]\n[1 2]\n[]\n"),
 (f'"{TMP}/w" "hi" write print "{TMP}/w" "ho" write print "{TMP}/w" read print "{TMP}/none/w" "a" write {{\'ok (drop) \'no (len nip 0 gt print)}} case', "{} 'ok\n{} 'ok\n\"ho\" 'ok\n1\n"),
 # C's division, and the smallest int, whose opposite is no int
 ("[-7 7 -8 8 0] list 'l let l (2 quot) map print l (-2 quot) map print [-7 7] list (-3 quot) map print -9223372036854775808 10 quot print -9223372036854775808 1 quot print", "[-3 3 -4 4 0]\n[3 -3 4 -4 0]\n[2 -2]\n-922337203685477580\n-9223372036854775808\n"),
@@ -977,7 +961,6 @@ def options(_):
     for o in (["--show", "--headless"], ["--headless", "--show"]):
         if "\n1\nstack 0 held at most" not in (got := go(*o, "a", code="args len print drop"))[1]: return f"{o}: {got}"
     for args, code, want in ((["--check"], '"ran" print event drop', (0, "", "type check passed\n")), (["--check"], '"a" 1 plus drop', (1, "", "-- line 1: plus: expected int, got str\n")), (["a", "--check"], "args print", (0, '["a" "--check"]\n', "")),
-        ([], "{'a ('d let 'n let n d plus 'a tag) 'b (drop 'b tag)} ['x 't kind int] ['x 't kind] generic 'bump let (0 eq (1 'a tag) (2 'b tag) if 10 bump {'a (print) 'b (print)} case) 'try let 0 try 1 try", (0, "11\n2\n", "")),
         (["--headless"], "event drop -1 -1 4 pixel", (1, "", "-- line 1: fill-rect: colour 4 is not 0 to 3\n")), (["--headless"], "event drop 0 0 1 1 -1 fill-rect", (1, "", "-- line 1: fill-rect: colour -1 is not 0 to 3\n")),
         # it is clipped before it draws, or this takes minutes
         (["--headless"], "event drop -9223372036854775807 0 9223372036854775807 1000000000 3 fill-rect 0 0 1000000000 1000000000 3 fill-rect 1 print", (0, "1\n", "")),
