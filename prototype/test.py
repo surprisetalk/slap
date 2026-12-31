@@ -845,6 +845,9 @@ WINDOWS = [
 ("nodes json cbor state ui wav flac mp3 audio-app", ["new.cbor", "songs"], [], 14, [(1, "keydown", 106), (1, "keydown", 106), (2, "keydown", 13)], "22b5803a639012c8"),
 ("nodes json cbor state ui midi midi-app", ["song.cbor", "song.mid", "pz.sf2"], [], 8, [(1, "keydown", 97), (2, "keydown", 98), (4, "resize", 1300, 800), (6, "resize", 90, 40)], "e64d570cda05d763"),
 ("nodes json cbor state ui midi midi-app", ["kept.cbor"], [], 4, [(2, "keydown", 98)], "d9acb2a9565ff037"),
+("nodes json cbor xml rss state http ui feed-app", ["feeds.cbor", "a.com", "sample.xml", "b.org", "atom.xml", "c.net", "sample.xml"], [("host path https-get", "{'status 200 'headers [] list 'body path read must 'whole 1} 'ok tag")], 16,
+ [(1, "keydown", DOWN), (1, "keydown", 106), (2, "keydown", 13), (3, "resize", 200, 100), (4, "keydown", 106), (4, "keydown", 106), (5, "keydown", UP), (6, "keydown", 27), *[(7, "keydown", 106)] * 9, (8, "keydown", 107), *[(9, "keydown", UP)] * 20, (10, "keydown", 1073741912), (11, "keydown", 107), *[(12, "keydown", 106)] * 40, (13, "resize", 90, 300), (14, "resize", 900, 300), (15, "keydown", 27)], "4514840cb4a41f05"),
+("nodes json cbor xml rss state http ui feed-app", ["none.cbor", "a.com", "none.xml"], [("host path https-get", "{'status 200 'headers [] list 'body path read must 'whole 1} 'ok tag")], 3, [(1, "keydown", DOWN), (1, "keydown", 13)], "91c576f5f392ab39"),
 ("ui clock-app", [], [], 12, [(2, "keydown", 32), (4, "keydown", 114), (6, "keydown", 65), (8, "resize", 0, 0), (10, "resize", 200, 90)], "6b5b97e6645de7bc"),
 ]
 def window(c):
@@ -928,6 +931,8 @@ STATES = [
 ("cal", {"events": [day(2026, 2, 28, ""), day(2026, 2, 29, "")]}, ["s.cbor"], "cal: s.cbor: $.events[1]: expected a day in the years 1900 to 9999, got 2026-2-29. Fix or delete it."),
 ("midi", None, [], "midi: usage: STATE.cbor [FILE.mid [FONT.sf2]]"), ("midi", None, ["s.cbor", "a.mid", "b.sf2", "c"], "midi: usage: STATE.cbor [FILE.mid [FONT.sf2]]"), ("midi", None, ["s.cbor"], "midi: no file named, and s.cbor names none opened before."),
 ("midi", None, ["no/s.cbor", "a.mid"], "midi: no/s.cbor: No such file or directory"), ("midi", {"mid": "a.mid"}, ["s.cbor"], 'midi: s.cbor: $: missing field "font". Fix or delete it.'),
+*(("feed", None, args, "feed: usage: STATE.cbor HOST PATH [HOST PATH ...]") for args in ([], ["s.cbor"], ["s.cbor", "a.com"], ["s.cbor", "a.com", "/", "b.org"])), ("feed", {"seen": []}, ["s.cbor", "a.com", "/"], 'feed: s.cbor: $: missing field "read". Fix or delete it.'),
+("feed", None, ["no/s.cbor", "a.com", "/"], "feed: no/s.cbor: No such file or directory"), ("feed", None, ["s.cbor", "a.com", "/a\nb"], "feed: a.com/a\nb: https-get: the host or the path contains CR or LF"),
 ("audio", None, [], "audio: usage: STATE.cbor [DIR]"), ("audio", None, ["s.cbor", "songs", "songs"], "audio: usage: STATE.cbor [DIR]"), ("audio", None, ["s.cbor"], "audio: no directory named, and s.cbor names none played before."), ("audio", None, ["no/s.cbor", "songs"], "audio: no/s.cbor: No such file or directory"),
 ("audio", None, ["s.cbor", "gone"], "audio: gone: No such file or directory"), ("audio", None, ["s.cbor", "dir"], "audio: dir holds no .mp3, .flac or .wav file"), ("audio", {"dir": "songs"}, ["s.cbor"], 'audio: s.cbor: $: missing field "track". Fix or delete it.'),
 ("audio", {"dir": "songs", "track": "z.wav", "ms": 0}, ["s.cbor"], "audio: s.cbor places z.wav, which songs no longer holds. Delete s.cbor to start from the first track."),
@@ -946,7 +951,7 @@ def stated(c):
     if state:
         with open(d + "/s.cbor", "wb") as f: f.write(raw)
     loop = "(session 'again of) () while" if app == "audio" else "(react) events"
-    text = "".join(open(f"{HERE}/{n}.slap").read() for n in f"nodes json cbor state ui { {'audio': 'wav flac mp3 ', 'midi': 'midi '}.get(app, '')}{app}-app".split()); assert text.count(loop) == 1
+    text = "".join(open(f"{HERE}/{n}.slap").read() for n in f"nodes json cbor state ui { {'audio': 'wav flac mp3 ', 'midi': 'midi ', 'feed': 'xml rss http '}.get(app, '')}{app}-app".split()); assert text.count(loop) == 1
     r = subprocess.run([BINS[0], "--headless", *args], input=text.replace(loop, '"it started" fail'), cwd=d, capture_output=True, text=True, timeout=10)
     if r.returncode != 1 or want not in r.stderr or state and open(d + "/s.cbor", "rb").read() != raw: return f"{app} {args}: wanted {want!r}, got exit {r.returncode} {r.stderr[:400]!r}"
 # no name of one library is a name inside another, so a program can hold them all
@@ -969,12 +974,14 @@ def main():
     os.makedirs(TMP + "/dir/a b"); os.symlink(os.path.abspath("fonts"), TMP + "/fonts")
     with open(TMP + "/ok.json", "w") as f: f.write(DOC)
     with open(TMP + "/beep.ch8", "wb") as f: f.write(bytes.fromhex("601ef018a050c01fc10fd015120c"))
+    with open(TMP + "/none.xml", "w") as f: f.write("<feed><title>None</title></feed>")
     with open(TMP + "/bad.ch8", "wb") as f: f.write(b"\x8a\xb9")
-    for name, state in (("kept", {"mid": "gone.mid", "font": "pz.sf2"}), ("audio", {"dir": "songs", "track": "a.flac", "ms": 30}), ("cal", {"events": [day(2026, 10, 24, "Tea"), day(2026, 10, 23, "one"), day(2026, 9, 30, "\u00e9"), day(2025, 10, 23, "old")]}), ("book", books(("x", 1, 2), ("book.txt", 3, 2)))):
+    for name, state in (("kept", {"mid": "gone.mid", "font": "pz.sf2"}), ("feeds", {"read": ["http://example.com/old", "http://example.com/slap/slices"]}), ("audio", {"dir": "songs", "track": "a.flac", "ms": 30}), ("cal", {"events": [day(2026, 10, 24, "Tea"), day(2026, 10, 23, "one"), day(2026, 9, 30, "\u00e9"), day(2025, 10, 23, "old")]}), ("book", books(("x", 1, 2), ("book.txt", 3, 2)))):
         with open(f"{TMP}/{name}.cbor", "wb") as f: f.write(cbor(state))
     with open(TMP + "/book.txt", "w", newline="") as f: f.write("A book\tof words\r\n\n\n" + " ".join("word" * (i % 5) + "\u00e9" * (i % 3) + str(i) for i in range(300)) + "\n" + "x" * 90 + " end\n\nlast  words\n" * 3)
     # two channels with a note of 2.5 seconds each, for the pizzicato font, which holds program 45 alone
-    os.symlink(os.path.abspath("tests/audio/pizzicato.sf2"), TMP + "/pz.sf2"); track = bytes([0, 255, 81, 3, 38, 37, 160, 0, 192, 45, 0, 195, 45, 0, 144, 60, 100, 0, 147, 64, 90, 131, 96, 128, 60, 64, 0, 147, 64, 0, 0, 255, 47, 0])
+    for name, to in (("sample.xml", "examples/feeds/sample.xml"), ("atom.xml", "examples/feeds/sample-atom.xml"), ("pz.sf2", "tests/audio/pizzicato.sf2")): os.symlink(os.path.abspath(to), f"{TMP}/{name}")
+    track = bytes([0, 255, 81, 3, 38, 37, 160, 0, 192, 45, 0, 195, 45, 0, 144, 60, 100, 0, 147, 64, 90, 131, 96, 128, 60, 64, 0, 147, 64, 0, 0, 255, 47, 0])
     for name in ("song", "tune"):
         with open(f"{TMP}/{name}.mid", "wb") as f: f.write(b"MThd" + bytes([0, 0, 0, 6, 0, 0, 0, 1, 1, 224]) + b"MTrk" + len(track).to_bytes(4, "big") + track)
     # one track whose rate play refuses, one of 12 s whose chunks last a second each, and one that is damaged near its end

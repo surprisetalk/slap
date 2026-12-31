@@ -1,0 +1,76 @@
+-- feed-app.slap: a feed reader. It fetches feeds over https, lists their items and remembers which ones were read.
+--   cat prototype/{nodes,json,cbor,xml,rss,state,http,ui,feed-app}.slap | /tmp/pile-sdl state.cbor HOST PATH [HOST PATH ...]
+--   as in: state.cbor github.com /surprisetalk/slap/commits/main.atom
+-- j, k and the arrows move and scroll. Enter opens an item and marks it read, and escape goes back to the list. A feed that can't be
+-- read stops the app at the start, since it would look like an empty one.
+
+-- ===== items =====
+'entry [{'feed str 'title str 'id str 'summary str}] type
+4096 'SUMMARY-MAX let                                                         -- bytes of a summary that the item view wraps
+18 'LINE let
+-- [str] [str]: markup as a text. What xml-render wrote has only entities it knows. Tags in a summary stay: taking them out means reading HTML
+(xml-unescape must) 'plain let
+-- [feed str str] [entry list]: a feed's items, with its name and its url. An item is known by its id, or else by its link
+('url let 'name let 'items at ('item let
+ item 'id at {'ok () 'no (drop item 'link at {'ok () 'no (drop "feed: " url cat ": an item has no id and no link, so it cannot be marked read" cat fail)} case)} case 'id let
+ {'feed name 'title item 'title at {'ok (plain) 'no (drop "(no title)")} case 'id id 'summary item 'summary at {'ok (plain SUMMARY-MAX take-n) 'no (drop "")} case}) map) 'entries let
+('id let 0 swap (id eq bor) each) 'has-id let                                                      -- [str list str] [bool]
+
+-- ===== the state file =====
+-- {"read": [id, ...]}
+('ids let [{'key "read" 'value ids (je-str) map je-list}] list je-obj) 'ids-out let                -- [str list] [cbor]
+("read" jd-str jd-list jd-field) 'ids-in let
+
+args len nip 3 lt args len nip 2 mod 0 eq bor ("feed: usage: STATE.cbor HOST PATH [HOST PATH ...]" fail) () if
+args 0 nth 'STATE let
+"feed" STATE [] list ids-in load-state 'READ let
+-- the file is written now too, so a path that can't be written stops the app before the fetch
+"feed" STATE READ ids-out save-state
+pile (0 args len nip dec 2 div range ('i let args i 2 mul inc nth 'host let args i 2 mul 2 plus nth 'path let host path cat 'url let
+ host path https-get {'ok () 'no ('why let "feed: " url cat ": " cat why cat fail)} case 'reply let
+ reply 'status at 200 neq ("feed: " url cat ": status " cat reply 'status at int-str cat fail) () if
+ -- a body that nothing vouched for counts only when it parses, since one that was cut lost its last end tag
+ reply 'body at rss-parse {'ok () 'no ('why let "feed: " url cat ": " cat
+  reply 'whole at 0 eq ("the reply may be cut (no close_notify, no Content-Length), and it does not parse: ") ("") if cat why cat fail)} case 'found let
+ found found 'title at plain url entries (push) each) each) build 'ITEMS let
+ITEMS len nip 'COUNT let
+
+-- ===== the list and an item =====
+-- The state: 'at is the chosen row and 'top the first one on the screen. 'open is 1 while the item is shown, from its line 'scroll on.
+-- 'marks holds a 1 for each item that was read
+((0 COUNT copy-out swap) 'marks edit swap) 'marks-of let                                           -- [state] [state int list]
+(LINE div 1 max) 'rows let                                                                         -- [int] [int]: of a window so many pixels high
+('at of 'here let 'h of rows 'n let ('top let {(here top lt) (here) (here top n plus ge) (here n sub inc) (top)} if) 'top edit) 'in-view let   -- [state] [state]
+('at of 'here let 'w of 'w let ITEMS here nth 'summary at w 16 sub wrap-text) 'summary-of let          -- [state] [state str list]
+-- [state int] [state]: the item from another line on, and no further than its last
+('by let summary-of len nip 'n let (by plus n dec min 0 max) 'scroll edit) 'scroll-by let
+-- [state] [state]: the ids of the marked items join what the file holds now, so a second window on it keeps its marks too
+(marks-of 'marks let "feed" STATE [] list ids-in load-state 'old let
+ pile (old (push) each 0 COUNT range ('i let marks i nth 1 eq (ITEMS i nth 'id at 'id let view id has-id () (id push) if) () if) each) build 'ids let
+ "feed" STATE ids ids-out save-state) 'save let
+-- [state] [state]: every item with the same id is read too
+('at of 'here let ITEMS here nth 'id at 'id let (0 COUNT range ('i let ITEMS i nth 'id at id eq (1 i set drop) () if) each) 'marks edit
+ (drop 1) 'open edit (drop 0) 'scroll edit save) 'open-item let
+
+-- [int str list colour int] [int]: rows of text from a y on, and the y below them
+('wide let 'colour let 'lines let lines ('line let 'y let line 8 y colour 1 wide draw-text y LINE plus) each) 'draw-lines let
+('w of 'w let 'h of 'h let 'at of 'here let 'top of 'top let marks-of 'marks let
+ COUNT 0 eq ("no items" 8 4 3 1 w draw-text) (
+  0 ITEMS top drop-n h rows take-n ('item let 'row let row top plus 'i let row LINE mul 'y let
+   i here eq (0 y w LINE 3 fill-rect 0) (marks i nth 1 eq (1) (3) if) if 'colour let
+   item 'feed at ": " cat item 'title at cat 8 y inc colour 1 w 8 sub draw-text row inc) each drop) if) 'draw-list let
+(summary-of 'lines let 'w of 'w let 'h of 'h let 'at of 'here let 'scroll of 'scroll let
+ 4 ITEMS here nth 'title at w 16 sub wrap-text 3 w 8 sub draw-lines LINE plus 'y let
+ y lines scroll drop-n h y sub LINE quot 0 max take-n 2 w 8 sub draw-lines drop) 'draw-item let
+
+({'resize ('size let (drop size 'w at) 'w edit (drop size 'h at) 'h edit (drop 1) 'changed edit in-view 'open of (0 scroll-by) () if)
+ 'keydown ('key let 'open of 'open let key 106 eq key 1073741905 eq bor 'down let key 107 eq key 1073741906 eq bor 'up let
+  {(COUNT 0 eq) ()
+   (open key 27 eq band) ((drop 0) 'open edit)
+   (open) ({(down) (1 scroll-by) (up) (-1 scroll-by) ()} if)
+   (key 13 eq key 1073741912 eq bor) (open-item)
+   ({(down) ((inc COUNT dec min) 'at edit) (up) ((dec 0 max) 'at edit) ()} if in-view)} if (drop 1) 'changed edit)
+ -- the canvas keeps what was drawn
+ 'tick (drop 'changed of (0 clear 'open of (draw-item) (draw-list) if (drop 0) 'changed edit) () if) '_ ()} case) 'react let
+
+{'w 0 'h 0 'at 0 'top 0 'open 0 'scroll 0 'changed 1 'marks pile} (ITEMS ('id at 'id let READ id has-id push) each) 'marks edit ((react) events) build drop
