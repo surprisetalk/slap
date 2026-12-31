@@ -7,8 +7,8 @@
 # The core is compiled by hand: the CMake build wants every script language.
 set -eu
 cd "$(dirname "$0")"
-scp -q dump.c taylor@100.97.122.7:tic80-ref/dump.c
-ssh taylor@100.97.122.7 'sh -s' <<'REMOTE'
+scp -q dump.c pc:tic80-ref/dump.c
+ssh pc 'sh -s' <<'REMOTE'
 set -eu
 cd ~/tic80-ref
 [ "$(git -C src describe --tags)" = v1.1.2837 ] || { echo "src is not v1.1.2837" >&2; exit 1; }

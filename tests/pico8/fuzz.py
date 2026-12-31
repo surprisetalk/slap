@@ -13,12 +13,13 @@ then the screen. Differing carts stay in the scratch directory it prints."""
 
 import concurrent.futures, os, random, subprocess, sys, tempfile
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import harness
+
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 20
 SEED = int(sys.argv[2]) if len(sys.argv) > 2 else 1
-PC = "taylor@100.97.122.7"
-SRC = b"".join(
-    open(f, "rb").read() for f in ["examples/lib/lua.slap", "examples/lua-run.slap"]
-)
+PC = "pc"
+SRC = harness.source("lua-run").encode()
 
 OPERANDS = [
     "0",
