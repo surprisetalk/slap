@@ -6,7 +6,7 @@
 "a.mid" wav-path "a.wav" expect  "a.MID" wav-path "a.wav" expect  "d/x.y.mid" wav-path "d/x.y.wav" expect  "a.midi" wav-path "a.midi.wav" expect  "mid" wav-path "mid.wav" expect
 0 clock "0:00" expect  61999 clock "1:01" expect  600000 clock "10:00" expect
 (=tick =status =meta =data {'tick tick 'status status 'type meta 'data data}) =ev
-{'format 0 'division 96 'tracks [["Duo" 3 255 0 ev  "x" 9 255 0 ev  [40] list (itob) map 0 192 0 ev  "<d" 0 144 10 ev  "0d" 0 145 10 ev] list] list} midi-split =duo
+{'other "" 'format 0 'division 96 'tracks [["Duo" 3 255 0 ev  "x" 9 255 0 ev  [40] list (itob) map 0 192 0 ev  "<d" 0 144 10 ev  "0d" 0 145 10 ev] list] list} midi-split =duo
 duo part-places [1 2] list expect
 duo "a.sf2" part-lines ["ch   0  preset   0: 40  gain 127  pan  64  reverb  40  track 1  a.sf2" "ch   1  preset   0:  0  gain 127  pan  64  reverb  40  track 2  a.sf2"] list expect
 -- the fonts beside the default one go round, both ways, and an unknown one leads to the first

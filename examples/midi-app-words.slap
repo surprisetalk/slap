@@ -12,7 +12,7 @@
 (=v v 100 lt (" ") ("") if v 10 lt (" ") ("") if cat v int-str cat) =wide  -- in three columns
 -- a line for each part. One without a font of its own plays on the font given, which own names
 [midi-song str] [str list]
-(=own =song pile (song part-places (=k song .tracks k get (fail) else =track track midi-part-of =p
+(=own =song pile (song part-places (=k song .tracks k get (fail) else =track song k midi-part-of =p
   "ch " track midi-channels 0 get (fail) else wide cat "  preset " cat p .bank wide cat ":" cat p .program wide cat "  gain " cat p .gain wide cat "  pan " cat p .pan wide cat "  reverb " cat p .reverb wide cat
   "  " cat track k track-title cat "  " cat p .font "" eq (own) (p .font) if cat push) each) build) effect =part-lines
 -- song.mid becomes song.wav, and any other name gets .wav after it
@@ -60,7 +60,7 @@ DIR "" eq (".") (DIR) if ls {'ok ((".sf2" ends-with) filter (str-lt) sort) 'no (
 (=body read-song {'no (tell) 'ok (body apply midi-encode MID swap write {'ok (drop true 'changed set) 'no (tell)} case)} case) =change-song
 -- the same for the chosen part
 (=change 'row of =row read-song {'no (tell) 'ok (=song song part-places row get {'no (drop "no part to change" tell) 'ok (=k
-  MID song k song .tracks k get (fail) else midi-part-of change apply midi-set-part midi-encode write {'ok (drop true 'changed set) 'no (tell)} case)} case)} case) =change-part
+  MID song k song k midi-part-of change apply midi-set-part midi-encode write {'ok (drop true 'changed set) 'no (tell)} case)} case)} case) =change-part
 (=by by add 0 max 127 min) =nudge
 -- the font a place away from this one, around the end. A part that names none, or one that is not there, starts from the first
 (=by =font FONTS len 0 eq (font) (-1 FONTS (=i =f f font "" eq (OWN) (font) if eq (drop i) when) each-at =now

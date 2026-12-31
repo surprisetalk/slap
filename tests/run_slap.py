@@ -859,7 +859,7 @@ REFUSED = [
 ("json", "0.0 0.0 div je-float json-render", "json: json-render: nan is not a JSON number"),
 ("json", "0.0 1.0 0.0 div sub je-float json-render", "json: json-render: -inf is not a JSON number"),
 ("json", "[{'key \"a\" 'value je-null} {'key \"a\" 'value 1 je-int}] list je-obj", 'json: je-obj: duplicate key "a"; the parser refuses it'),
-*(("midi", f"{{'format 0 'division 96 'tracks [[{{'tick 0 'status 255 'type 81 'data \"abc\"}}] list] list}} {ratio} midi-stretch drop", "midi-stretch: num and den must be 1-1000000; received") for ratio in ("288230376151711745 1", "1 288230376151711745")),
+*(("midi", f"{{'other \"\" 'format 0 'division 96 'tracks [[{{'tick 0 'status 255 'type 81 'data \"abc\"}}] list] list}} {ratio} midi-stretch drop", "midi-stretch: num and den must be 1-1000000; received") for ratio in ("288230376151711745 1", "1 288230376151711745")),
 ("cbor", "[97 128] list (itob) map je-str cbor-render", "cbor: cbor-render: a text is not UTF-8 at byte 1"),
 ("xml", "\"1a\" [] list [] list xe-elem", 'xml: element name "1a" is not an XML name'),
 ("xml", "\"a\" [{'name \"b c\" 'value \"\"}] list [] list xe-elem", 'xml: attribute name "b c" in <a> is not an XML name'),
@@ -867,16 +867,16 @@ REFUSED = [
 ("formats", "{'width 2 'height 2 'pixels pile 4 (drop 0 itob push) for} () build gly-encode", "gly: gly-encode: the height is not a multiple of 4"),
 ("formats", "{'width 65536 'height 0 'depth 24 'pixels \"\"} tga-encode", "tga: tga-encode: a side is longer than 65535 pixels"),
 ("formats", "{'width 0 'height 65536 'depth 24 'pixels \"\"} tga-encode", "tga: tga-encode: a side is longer than 65535 pixels"),
-*(("midi", "{'format 0 'division 96 'tracks pile (pile (" + " push ".join(f"{{'tick {t} 'status {s} 'type {y} 'data {d}}}" for t, s, y, d in es) + " push) build push) build} midi-encode", "midi-encode: track 0, event " + why) for es, why in (
+*(("midi", "{'other \"\" 'format 0 'division 96 'tracks pile (pile (" + " push ".join(f"{{'tick {t} 'status {s} 'type {y} 'data {d}}}" for t, s, y, d in es) + " push) build push) build} midi-encode", "midi-encode: track 0, event " + why) for es, why in (
     ([(5, 144, 0, '"a"')], "0: 'data holds 1 bytes; status 144 takes 2"), ([(5, 144, 0, "[60 200] list (itob) map")], "0: 'data holds a byte outside 0-127"), ([(5, 192, 0, '"a"'), (3, 192, 0, '"a"')], "1: 'tick 3 is before the previous tick 5"),
     ([(0, 255, 47, '""'), (0, 192, 0, '"a"')], "1: an event follows the end-of-track event"), ([(1 << 28, 192, 0, '"a"')], "0: 'tick 268435456 is over 268435455 ticks after the previous tick 0"), ([(0, 241, 0, '""')], "0: 'status 241 is not a channel message"),
     ([(0, 127, 0, '"a"')], "0: 'status 127 is not a channel message"), ([(0, 240, 3, '"a"')], "0: 'type 3 must be 0 unless 'status is 255"), ([(0, 255, 256, '"a"')], "0: 'type 256 is outside 0-255"), ([(0, 255, 81, '"ab"')], "0: a tempo's 'data holds 2 bytes, not 3"),
     ([(0, 255, 81, "[0 0 0] list (itob) map")], "0: a tempo's 'data is 0"))),
-*(("midi", f"{{'format {f} 'division {d} 'tracks {t}}} midi-encode", "midi-encode: " + why) for f, d, t, why in ((2, 96, "[] list", "'format 2 is not 0 or 1"), (1, 0, "[] list", "'division 0 is outside 1-32767"), (0, 96, "[] list", "'format 0 holds one track, but 'tracks holds 0"))),
+*(("midi", f"{{'other \"\" 'format {f} 'division {d} 'tracks {t}}} midi-encode", "midi-encode: " + why) for f, d, t, why in ((2, 96, "[] list", "'format 2 is not 0 or 1"), (1, 0, "[] list", "'division 0 is outside 1-32767"), (0, 96, "[] list", "'format 0 holds one track, but 'tracks holds 0"))),
 # 2^58 + 1 times 500000 wraps to 500000
-*(("midi", f"{{'format 1 'division 96 'tracks [[{{'tick {t} 'status 255 'type 81 'data {d}}}] list] list}} {ratio} midi-stretch", "midi-stretch: " + why) for t, d, ratio, why in ((0, '"abc"', "288230376151711745 1", "num and den must be 1-1000000"), (0, '"abc"', "1 0", "num and den must be 1-1000000"),
+*(("midi", f"{{'other \"\" 'format 1 'division 96 'tracks [[{{'tick {t} 'status 255 'type 81 'data {d}}}] list] list}} {ratio} midi-stretch", "midi-stretch: " + why) for t, d, ratio, why in ((0, '"abc"', "288230376151711745 1", "num and den must be 1-1000000"), (0, '"abc"', "1 0", "num and den must be 1-1000000"),
     (7, '"abc"', "3 1", "track 0, tick 7: tempo 6382179 times 3/1 is 19146537, outside 1-16777215"), (0, '"ab"', "3 1", "track 0, tick 0: a tempo holds 2 bytes, not 3"))),
-("midi", "{'format 1 'division 96 'tracks [] list} 3 1 midi-stretch", "midi-stretch: 'tracks is empty"),
+("midi", "{'other \"\" 'format 1 'division 96 'tracks [] list} 3 1 midi-stretch", "midi-stretch: 'tracks is empty"),
 *(("", f"{{'division {d} 'events [{{'tick {t} 'status {s} 'channel {c} 'a {a} 'b {b}}}] list}} {f} render-midi", "render-midi: " + why) for d, t, s, c, a, b, f, why in (
     (0, 0, 144, 0, 1, 1, "[] list", "expected a division of 1 to 32767 ticks a quarter note, got 0"), (32768, 0, 144, 0, 1, 1, "[] list", "expected a division of"), (96, 0, 144, 0, 1, 1, "pile (17 (drop \"\" push) for) build", "expected a font for each channel, 16 at most, got 17"),
     *((96, *cue, "[] list", "event 0 is tick " + str(cue[0])) for cue in ((-1, 144, 0, 1, 1), (1 << 32, 144, 0, 1, 1), (0, 160, 0, 1, 1), (0, 144, 16, 1, 1), (0, 144, -1, 1, 1), (0, 144, 0, 128, 1), (0, 144, 0, 1, 128), (0, 144, 0, -1, 1), (0, 144, 0, 1, -1), (0, 192, 0, 1, 1), (0, 224, 0, 16384, 0), (0, 81, 1, 1, 0), (0, 81, 0, 0, 0), (0, 81, 0, 1 << 24, 0))))),

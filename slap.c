@@ -981,7 +981,7 @@ static double loudness(const float *pcm, I n) { double k = tan(M_PI * 1681.97445
 static void limited(const float *pcm, I n, float gain, char *to) { static float held[LOOK+1]; static I low[LOOK+1]; I head = 0, tail = 0, seen = 0; float top = powf(10, PEAK_DB / 20.0f), g = 1, back = 1 - expf(-1 / (RELEASE * RATE)); double sum = LOOK + 1; for (int i = 0; i <= LOOK; i++) held[i] = 1;
 #define LOUD(i) (fmaxf(fabsf(pcm[2*(i)]), fabsf(pcm[2*(i)+1])) * gain)
     /* low[head..tail) are the frames from here to LOOK ahead that no later one there is louder than, loudest first */
-    for (I i = -LOOK; i < n; i++) { for (; seen < n && seen <= i + LOOK; seen++) { while (tail > head && LOUD(low[(tail-1) % (LOOK+1)]) <= LOUD(seen)) tail--; low[tail++ % (LOOK+1)] = seen; } while (head < tail && low[head % (LOOK+1)] < i) head++;
+    for (I i = -LOOK; i < n; i++) { while (head < tail && low[head % (LOOK+1)] < i) head++; for (; seen < n && seen <= i + LOOK; seen++) { while (tail > head && LOUD(low[(tail-1) % (LOOK+1)]) <= LOUD(seen)) tail--; low[tail++ % (LOOK+1)] = seen; }
         float need = head < tail ? fminf(1, top / fmaxf(LOUD(low[head % (LOOK+1)]), 1e-9f)) : 1; g = fminf(need, g + (1 - g) * back); int k = (int)((i + LOOK) % (LOOK+1)); sum += g - held[k]; held[k] = g; if (i < 0) continue;
         float by = gain * (float)(sum / (LOOK+1)) * 32767; for (int side = 0; side < 2; side++) { uint16_t v = (uint16_t)(int16_t)lrintf(fmaxf(-32767, fminf(32767, pcm[2*i+side] * by))); to[4*i+2*side] = (char)(v & 255); to[4*i+2*side+1] = (char)(v >> 8); } } }
 typedef struct { I tick, frame; int place, status, channel, a, b; } Cue;

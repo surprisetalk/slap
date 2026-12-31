@@ -4,8 +4,8 @@
 --   midi-decode  [str] [{'ok {'division int 'events cue list} 'no str}]     what render-midi plays, track after track
 --   midi-stretch [midi-song int int] [midi-song]                each tempo times num/den, so 3 2 plays 1.5 times as long
 --   midi-split   [midi-song] [midi-song]                   format 1, with a track for each channel, so that each track is one part
---   midi-part-of [midi-event list] [midi-part]             the font, preset, gain, pan and reverb that a part starts with
---   midi-set-part [midi-song int midi-part] [midi-song]    the same for one track and all others on its channel, as events that every player reads
+--   midi-part-of [midi-song int] [midi-part]               the font, preset, gain, pan and reverb that the channel of a track starts with
+--   midi-set-part [midi-song int midi-part] [midi-song]    the same, set in each track of that channel, as events that every player reads
 --   midi-seat    [midi-song] [midi-song]                   the parts from left to right, in their order in the file
 --   midi-human   [midi-song int] [midi-song]               each note a little late, softer or louder. A seed gives the same each time
 --   midi-seed    [midi-song] [int]                         the seed that a file asks for, or 0. midi-set-seed writes it
@@ -15,7 +15,7 @@
 "./strings.slap" import
 
 'midi-event [{'tick int 'status int 'type int 'data str}] type
-'midi-song [{'format int 'division int 'tracks midi-event list list}] type
+'midi-song [{'format int 'division int 'tracks midi-event list list 'other str}] type  -- 'other: the chunks that are not tracks, as the file has them
 -- A cue's 'status is 128 note off or 144 note on ('a the key, 'b the velocity), 176 control change ('a the controller, 'b the value),
 -- 192 program change ('a the program), 224 pitch bend ('a the 14-bit value) or 81 tempo ('a the microseconds in a quarter note).
 'cue [{'tick int 'status int 'channel int 'a int 'b int}] type
@@ -67,7 +67,6 @@
    'ok (=got got .event =e e push got .next e .tick got .run "" e .type 47 neq)
    'no (=why i tick run why false)} case) () while =why drop drop drop why swap) build =all =why why "" eq (all ok) (why no) if) =track-at
 
--- chunks other than tracks are passed over
 'midi-tracks [str] [{'ok midi-song 'no str} either] effect
 (=file file len =size
  {(size 14 lt) ("midi: shorter than the 14-byte header" no)
@@ -84,9 +83,11 @@
          {(next size gt) (n i "midi: the chunk at byte " i int-str cat " says " cat long int-str cat " bytes, but " cat size from sub int-str cat " remain" cat)
           (file i i 4 add slice "MTrk" eq) (file from next n track-at {'ok (push n inc next "") 'no (=why n i why)} case)
           (n next "")} if)} if) while =why drop drop why swap) build =tracks =why
+     -- the chunks after the header that are not tracks
+     pile (head 8 add (dup 8 add size le) (=i i 4 add i 8 add =from =len-at file len-at from slice big-endian from add =next file i i 4 add slice "MTrk" eq () (file i next size min slice append) if next) while drop) build =other
      {(why "" neq) (why no)
       (tracks len n-tracks neq) ("midi: the header says " n-tracks int-str cat " tracks, but the file holds " cat tracks len int-str cat no)
-      ({'format format 'division division 'tracks tracks} ok)} if)} if)} if) =midi-tracks
+      ({'format format 'division division 'tracks tracks 'other other} ok)} if)} if)} if) =midi-tracks
 
 -- NOTE: midi-decode walks what midi-tracks read. Alternative: a reader of its own that keeps cues only. It is all of the checks above
 -- a second time, to save the 40 bytes that an event takes.
@@ -130,7 +131,7 @@
  n-tracks 65535 gt ("midi-encode: 'tracks holds " n-tracks int-str cat " tracks; a file holds at most 65535" cat fail) when
  format 0 eq n-tracks 1 neq and ("midi-encode: 'format 0 holds one track, but 'tracks holds " n-tracks int-str cat fail) when
  pile ("MThd" append 6 be32 0 itob push format itob push n-tracks 16 shl division bor be32
-  0 tracks (=track =k track k track-bytes =body "MTrk" append body len be32 body append k inc) each drop) build) =midi-encode
+  0 tracks (=track =k track k track-bytes =body "MTrk" append body len be32 body append k inc) each drop song .other append) build) =midi-encode
 
 -- ===== tempo =====
 -- NOTE: It scales the tempos and leaves each tick alone. Alternative: scale the ticks. Each note's time is then rounded, where a tempo
@@ -172,38 +173,51 @@
 -- what sets a part up: the events of these kinds before its first note
 [midi-event] [bool]
 (=e e .status 240 band =kind kind 192 eq e names-font or kind 176 eq (e .data 0 get (fail) else btoi =a a 0 eq a 32 eq or a 7 eq or a 10 eq or a 91 eq or) (false) if or) effect =sets-part
--- where the first note of a track is, or its length
-[midi-event list] [int] (=track track (=e e .status 240 band 144 eq) map [true] list find (drop track len) else) effect =first-note
--- NOTE: Each track on the same channel gets the same events. Alternative: the one track. A channel has one preset at a time, so the last
--- track would then decide, and a change to the first would do nothing.
--- NOTE: Bank select is controller 0 alone. Alternative: 32 as well. render-midi and most synths take 0 for the bank by itself, and
--- with 32 after it they read one number of 14 bits, so bank 8 would be 1024.
-[midi-event list] [midi-part]
-(=track {'font "" 'bank 0 'program 0 'gain 127 'pan 64 'reverb 40} track track first-note take (sets-part) filter (=e
-  e names-font (0) (e .data 0 get (fail) else btoi) if =a e .data 1 get (btoi ok) then (drop 0) else =b
-  {(e names-font) (e .data 'font set) (e .status 240 band 192 eq) (a 'program set) (a 0 eq) (b 'bank set) (a 32 eq) ((7 shl b bor) 'bank edit)
-   (a 7 eq) (b 'gain set) (a 10 eq) (b 'pan set) (b 'reverb set)} if) each) effect =midi-part-of
+-- what puts a channel back to how it began: controller 121, and any sysex, such as GM reset
+[midi-event] [bool] (=e e .status 240 eq e .status 240 band 176 eq (e .data 0 get (fail) else btoi 121 eq) (false) if or) effect =resets
+-- the tick of a channel's first note, or 0 when it has none
+[midi-song int] [int]
+(=c =song -1 song .tracks ((=e =first e .status 144 c bor eq (e .data 1 get (fail) else btoi 0 gt first 0 lt e .tick first lt or and) (false) if (e .tick) (first) if) each) each 0 max) effect =note-from
+-- NOTE: A part is a channel, read from all its tracks up to its first note, and each of its tracks gets the same events. Alternative: the one track. A channel has one preset at a
+-- time, so the last track would then decide, and a change to the first would do nothing.
+-- NOTE: Bank select is controller 0 alone up to bank 127. Alternative: always 32 as well. render-midi and most synths take 0 for the bank by itself, and
+-- with 32 after it they read one number of 14 bits, so bank 8 would be 1024. A file's 0 0 and 32 5 becomes 0 5: the same bank here, and another on an XG synth.
+{'font "" 'bank 0 'program 0 'gain 127 'pan 64 'reverb 40} =PLAIN
+[midi-song int] [midi-part]
+(=k =song song .tracks k get (fail) else midi-channels 0 get (drop -1) else =c song c note-from =first
+ PLAIN pile (song .tracks (=track track midi-channels [c] list eq (track (=e e .tick first le e sets-part e resets or and) filter append) when) each) build (=b =a a .tick b .tick lt) sort (=e
+  e names-font e .status 240 eq or (0) (e .data 0 get (fail) else btoi) if =a e .data 1 get (btoi ok) then (drop 0) else =b
+  {(e names-font) (e .data 'font set) (e .status 240 eq) () (e .status 240 band 192 eq) (a 'program set) (a 0 eq) (b 'bank set) (a 32 eq) ((7 shl b bor) 'bank edit)
+   (a 7 eq) (b 'gain set) (a 10 eq) (b 'pan set) (a 91 eq) (b 'reverb set) (0 'bank set 127 'gain set 64 'pan set)} if) each) effect =midi-part-of
 'midi-set-part [midi-song int midi-part] [midi-song] effect
 (=part =k =song song .tracks k get ("midi-set-part: 'tracks holds no track " k int-str cat fail) else midi-channels =channels channels len 1 neq ("midi-set-part: track " k int-str cat " plays on " cat channels len int-str cat " channels, and a part is one. midi-split makes parts of a file" cat fail) when
- channels 0 get (fail) else =c
- (=b =a =kind {'tick 0 'status kind c bor 'type 0 'data [a b] list (itob) map}) =two
- (=track track first-note =first pile (part .font "" neq ({'tick 0 'status 255 'type 9 'data part .font} push) when
-  176 0 part .bank two push {'tick 0 'status 192 c bor 'type 0 'data [part .program itob] list} push
-  176 7 part .gain two push 176 10 part .pan two push 176 91 part .reverb two push
-  track (=i =e i first lt e sets-part and () (e push) if) each-at) build) =set-up
+ channels 0 get (fail) else =c song c note-from =first
+ 0 song .tracks ((=e =last e .status 240 eq e .tick first le and (last e .tick max) (last) if) each) each =sysex-from
+ [int] [midi-event list]
+ (=tick (=b =a =kind {'tick tick 'status kind c bor 'type 0 'data [a b] list (itob) map}) =two
+  pile (part .font "" neq ({'tick tick 'status 255 'type 9 'data part .font} push) when
+   part .bank 127 gt (176 0 part .bank 7 shr two push 176 32 part .bank 127 band two push) (176 0 part .bank two push) if
+   {'tick tick 'status 192 c bor 'type 0 'data [part .program itob] list} push
+   176 7 part .gain two push 176 10 part .pan two push 176 91 part .reverb two push) build) effect =settings
+ -- the settings follow the track's last reset, and other tracks' sysex, and come before its first note and its end
+ (=track -1 track (=i =e =last e resets e .tick first le and (i) (last) if) each-at =last-reset
+  sysex-from last-reset 0 lt (0) (track last-reset get (fail) else .tick) if max =from
+  track len track (=i =e =place place track len eq i last-reset gt and e .tick from gt e .status 240 band 144 eq e .type 47 eq or e .tick from eq and or e .type 47 eq or and (i) (place) if) each-at =place
+  track place get (.tick ok) then (drop from) else from min settings =mine
+  pile (track (=i =e i place eq (mine append) when e .tick first le e sets-part and () (e push) if) each-at place track len eq (mine append) when) build) =set-up
  song song .tracks (=track track midi-channels [c] list eq (track set-up) (track) if) map 'tracks set) =midi-set-part
 
 -- NOTE: Channels sit from pan 32 to pan 96, as a score lists them from top to bottom, and one alone in the middle. Alternative: a plan for each kind of group, such as an
 -- orchestra's. It needs to know what each part is, and a track's name says so in many languages. Second alternative: delays and filters for headphones. They sound wrong on speakers.
 'midi-seat [midi-song] [midi-song] effect
-(=song 0 16 range (=c false song .tracks (midi-channels [c] list eq or) each) filter =seats seats len =n
+(=song pile (song .tracks (midi-channels append) each) build =all pile (all (=i =c false all i take (c eq or) each () (c push) if) each-at) build =seats seats len =n
  song seats (=i =c (=s s .tracks (midi-channels [c] list eq) map [true] list find (fail) else =k
-  s k s .tracks k get (fail) else midi-part-of n 1 eq (64) (32 i 64 mul n dec div add) if 'pan set midi-set-part) apply) each-at) =midi-seat
+  s k s k midi-part-of n 1 eq (64) (32 i 64 mul n dec div add) if 'pan set midi-set-part) apply) each-at) =midi-seat
 
 -- the seed that a file asks for, in a text event (meta event 1) at the start of its first track, or 0 for notes as written
 "slap human " =SEED-MARK
 [midi-event] [bool] (=e e .type 1 eq e .data SEED-MARK starts-with and) effect =names-seed
-[midi-song] [int] (=song 0 song .tracks ((names-seed) filter (.data SEED-MARK len skip to-int {'ok (swap drop) 'no (drop)} case) each) each) effect =midi-seed
+[midi-song] [int] (=song 0 song .tracks ((names-seed) filter (.data SEED-MARK len skip to-int {'ok (swap drop) 'no (drop)} case) each) each 0 max) effect =midi-seed
 'midi-set-seed [midi-song int] [midi-song] effect
 (=seed =song song pile (song .tracks (=i =track
  pile (i 0 eq seed 0 neq and ({'tick 0 'status 255 'type 1 'data SEED-MARK seed int-str cat} push) when track (names-seed not) filter append) build push) each-at) build 'tracks set) =midi-set-seed
@@ -214,14 +228,14 @@
 -- one track, with notes at most so many ticks late, and the seed for the next
 [midi-event list int int] [midi-event list int]
 (=seed =most =track 128 slots 128 (drop 0 push) for =zeros
- pile ({'seed seed 'late zeros 'ends zeros} track (=e =now  -- for each key, how late its note is and where its last one ended
+ pile ({'seed seed 'late zeros 'ends zeros 'open zeros} track (=e =now  -- for each key, how late its note is, where its last one ended, and how many sound
   e .status 240 band =kind kind 144 eq kind 128 eq or =is-note
   is-note (e .data 0 get (fail) else btoi e .data 1 get (fail) else btoi) (0 0) if =loud =key
-  {(kind 144 eq loud 0 gt and) (now .seed most inc random =late =seed1 seed1 13 random =up =seed2
+  {(kind 144 eq loud 0 gt and) (now .seed most inc random =new-late =seed1 now .open key get (fail) else 0 gt (now .late key get (fail) else) (new-late) if =late seed1 13 random =up =seed2
      e .tick late add now .ends key get (fail) else max =start
      e start 'tick set [key loud up add 6 sub 1 max 127 min] list (itob) map 'data set push
-     now seed2 'seed set ((drop start e .tick sub) key edit-at) 'late edit)
-   (is-note) (e .tick now .late key get (fail) else add =end  e end 'tick set push  now ((drop end) key edit-at) 'ends edit)
+     now seed2 'seed set ((drop start e .tick sub) key edit-at) 'late edit ((inc) key edit-at) 'open edit)
+   (is-note) (e .tick now .late key get (fail) else add =end  e end 'tick set push  now ((drop end) key edit-at) 'ends edit ((dec 0 max) key edit-at) 'open edit)
    (e .type 47 eq) (e (most add) 'tick edit push now) (e push now)} if) each .seed swap) build =all =next
  all (=b =a a .tick b .tick lt) sort next) effect =human-track
 'midi-human [midi-song int] [midi-song] effect
@@ -231,10 +245,12 @@
  song pile (seed song .tracks (swap most swap human-track =next push next) each drop) build 'tracks set) =midi-human
 -- a track as a message names it: by its place, and by its name (meta event 3) when it has one
 [midi-event list int] [str] (=k =track track (.type 3 eq) filter 0 get (.data =name " \"" name cat "\"" cat ok) then (drop "") else =name "track " k int-str cat name cat) effect =track-title
+-- the place of a track's first note, or its length
+[midi-event list] [int] (=track track (=e e .status 240 band 144 eq) map [true] list find (drop track len) else) effect =note-place
 'midi-fonts [midi-song str] [{'ok str list 'no str} either] effect
 (=default =song default "/" split =parts parts parts len dec get (fail) else =own  default 0 default len own len sub slice =dir
  pile ("" 16 (=c =why
-   pile (song .tracks (=k =track track midi-channels [c] list has (track midi-part-of .font =font {'title track k track-title 'font font "" eq (own) (font) if} push) when) each-at) build =who
+   pile (song .tracks (=k =track track midi-channels [c] list has ("" track track note-place take (names-font) filter (.data swap drop) each =font {'title track k track-title 'font font "" eq (own) (font) if} push) when) each-at) build =who
    who 0 get (.font ok) then (drop own) else =font
    who (.font font neq) filter 0 get {'no (drop why) 'ok (=other
     "midi: " who 0 get (fail) else .title cat " plays on " cat font cat " and " cat other .title cat " on " cat other .font cat ", but both use channel " cat c int-str cat ", which has one font" cat)} case
