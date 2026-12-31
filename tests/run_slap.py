@@ -554,7 +554,11 @@ C=[ # (program, text the refusal must hold)
 ("[number] [number] (sqrt) effect =f", "'f says that it takes [number], but it takes [float]"), ("[number number] [number] (add) effect =f 1 2.0 f", "an int is not a float"), ("['a list (['a] ['b])] ['a list] (map) effect =f", "'f says that it gives ['a list]"),
 ("['a] ['a 'a] (dup) effect =f pile f", "one owner"), ("[int] (inc) effect =f", "effect needs [takes] [gives] (body)"), ("[int] [int] (1 'g let g) effect =g", "already defined"), ("[int] [int str] (inc) effect 5 swap apply", "this body says that it gives"),
 ("[(['a] ['a]) int] [int] (=n =f n 0 eq (0) (n f apply 1 sub go) if) effect =go", "can't take or give a body"), ("[int pile] [int pile] (drop pile) effect =f", "one owner"),
-("[int list-or-slots] [int] (=n n 0 eq (0) (n 1 sub f) if) effect =f", "names more than one"), ("[int list-or-pie] [int] (len) effect =f", "'list-or-pie' is not a type"), ("[{'x int 'x int}] [] (drop) effect =f", "twice"), ("'n [{'k int 'next n list 'r}] type [n] [int] (.k) effect =f", "has no type here"),
+("[int list-or-slots] [int] (=n n 0 eq (0) (n 1 sub f) if) effect =f", "names more than one"),
+# a claim about a kind of container holds for each that it names
+("['a container] [int] (len) effect =f", "'f says that it takes ['a container], but it takes ['a list-or-slots]"), ("[int list-or-slots] [int list-or-slots {'ok int 'no {}} either] (pop) effect =f", "'f says that it takes [int list-or-slots], but it takes"),
+("[int list-or-slots] [int list] (0 1 slice) effect =f", "'f says that it takes [int list-or-slots], but it takes [int list]"), ("[int list] [int list-or-slots] () effect =f", "'f says that it gives [int list-or-slots], but it gives [int list]"),
+("[int container] [int list-or-slots] () effect =f", "'f says that it"), ("{'a 1} (=x x x) 'a 5 (drop) apply ask", "ask needs its (body) and a 'name right before it"), ("[int list-or-pie] [int] (len) effect =f", "'list-or-pie' is not a type"), ("[{'x int 'x int}] [] (drop) effect =f", "twice"), ("'n [{'k int 'next n list 'r}] type [n] [int] (.k) effect =f", "has no type here"),
 # set and ask take a name, and ask its body
 ("1 set", "needs a 'name before it"), ("1 'a ask", "ask needs its (body)"), ("{'a 1} 2 'b set", "only one of them has 'b"), ("{'a pile} (1 'a set) build", "one owner"), ("5 =set", "already defined by the language"), ("5 =ask", "already defined by the language"),
 # a stop shows what the program got
@@ -635,6 +639,11 @@ C=[ # (program, text the refusal must hold)
 
 # programs that once went wrong, and what they print
 RUNS = [
+# a body with an effect under ask, and as the last of several ifs
+("{'xs pile} ((3 push) 'xs edit [int pile] [int pile int] (count) effect 'xs ask print) build print {'a 1} [int] [int int] (dup 1 add) effect 'a ask print print", "1\n{'xs [3]}\n2\n{'a 1}\n"),
+("7 {(false) (drop 1) (true) (inc) [] [] () effect} if print 7 {(false) (inc) (false) (dec) [int] [int] (2 mul) effect} if print", "8\n14\n"),
+("-1 -9223372036854775808 mod print 5 -9223372036854775808 mod print -9223372036854775808 -9223372036854775808 mod print -7 -9223372036854775807 mod print", "9223372036854775807\n5\n0\n9223372036854775800\n"),
+("[int container] [int container int] (count) effect =n [int list-or-slots] [int] (len) effect =m [1 2] n print print [1] list m print pile (3 push n print) build print", "2\n[1 2]\n1\n1\n[3]\n"),
 # a name from the stack, and a field more
 ("'a =k {'a 1} k at print {'a 1 'b 2} 'b =j j at print 'a {'a 7} swap at print {'a 1} (inc) k edit print {'a 1} 5 k set print {'a 1} k of print print 3 k tag print pile (1 push) build =xs {'a xs} (dup len) k ask print print", "1\n2\n7\n{'a 2}\n{'a 5}\n1\n{'a 1}\n3 'a\n1\n{'a [1]}\n"),
 ("5 'y =n n let y print 'x 5 swap let x print true ('a) ('a) if =k {'a 1 'b 2} k at print", "5\n5\n1\n"),
@@ -1042,6 +1051,8 @@ def options(_):
     for o in (["--show", "--headless"], ["--headless", "--show"]):
         if (got := go(*o, code="(add) =g (=x x .a not) =h (drop) =k"))[1].split("\n")[:3] != ["[number number] [number] (...) effect 'g let", "[{'a bool 'a}] [bool] (...) effect 'h let", "['a] [] (...) effect 'k let"]: return f"{o}: {got}"
         if "\n1\nstack 0 held at most" not in (got := go(*o, "a", code="args count print drop"))[1]: return f"{o}: {got}"
+    # a word that stops the program has no effect to paste
+    if (got := go("--show", code='("bye" fail) =usage (1) =one'))[1].split("\n")[:2] != ["'usage never comes back, so it has no effect", "[] [int] (...) effect 'one let"]: return f"--show: {got}"
     for args, code, want in ((["--check"], '"ran" print event drop', (0, "", "type check passed\n")), (["--check"], '"a" 1 add drop', (1, "", "-- line 1: add: expected int, got str\n")), (["a", "--check"], "args print", (0, '["a" "--check"]\n', "")),
         (["--headless"], "event drop -1 -1 1 1 4 rect", (1, "", "-- line 1: rect: colour 4 is not 0 to 3\n")), (["--headless"], "event drop 0 0 1 1 -1 rect", (1, "", "-- line 1: rect: colour -1 is not 0 to 3\n")),
         # it is clipped before it draws, or this takes minutes
@@ -1063,7 +1074,9 @@ BY_LINE = [("1 2 add", "3"), ("dup", "3 3"), ("add 'x let", "(empty)"), ("x 1 ad
     ("[1 2 3] list 'xs let pile 4 push", "[4]"), ("xs append () build", "[4 1 2 3]"), ("'sq [int] [int] effect (dup mul) 'sq let (sq) map", "[16 1 4 9]"), ("drop xs (sq) map 'ys let xs ys", "[1 2 3] [1 4 9]"), ("drop drop 7 (1 add)", "7 (...)"), ("apply 'k let 'g [int] [int] effect (k add) 'g let 2 g", "10"),
     # what a line leaves is settled there: this tag has no other alternative
     ("drop none", "{} 'no"), ("1 'ok tag", "{} 'no 1 'ok"), ("must", "-- line 22: must: it takes .*\n   only one of them has 'no\n{} 'no 1 'ok"), ("drop drop event", "-- line 23: 'event' needs a window, and the shell has none.*\n{} 'no 1 'ok"), ("(1 2", "-- line 24: the text ends before the closing \\) of this\n{} 'no 1 'ok"),
-    ('drop drop 1 print "a" 2', '1\n"a" 2'), ("'t [{'leaf int 'node t list} either] type 'id2 [t] [t] effect () 'id2 let drop drop 1 'leaf tag id2", "1 'leaf"), ("200000 (drop 'v let [v] list 'node tag id2) for", "\\[+-- line 27: this is nested too deep.*\n1 'leaf"), ("drop", "(empty)")]
+    ('drop drop 1 print "a" 2', '1\n"a" 2'), ("'t [{'leaf int 'node t list} either] type 'id2 [t] [t] effect () 'id2 let drop drop 1 'leaf tag id2", "1 'leaf"), ("200000 (drop 'v let [v] list 'node tag id2) for", "\\[+-- line 27: this is nested too deep.*\n1 'leaf"), ("drop", "(empty)"),
+    # the line after an import is the shell's own
+    ('"./examples/lib/strings.slap" import', "(empty)"), ("zork", "-- line 30: 'zork' is not defined.*\n\\(empty\\)"), ("(1) 'only let 2 'only let", "-- line 31: 'only' is already defined\\. Names.*\n\\(empty\\)"), ("1 drop", "(empty)")]
 # each step waits for a text and sends another, or None for ^C, which reaches every process of the shell
 def talk(b, steps, *args):
     up, down = pty.openpty(); p = subprocess.Popen(["sh", "-c", 'ulimit -n 32; exec "$0" "$@"', b, *args], stdin=down, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True); os.close(down)
@@ -1192,6 +1205,7 @@ IMPORTS = [
 ({"a.slap": '"./b.slap" import', "b.slap": "1 =x\n2 \0"}, "-- b.slap, line 2: the program holds a NUL byte"),
 ({"a.slap": '("./b.slap" import) =f', "b.slap": ""}, "import stands outside of all brackets"), ({"a.slap": '"b.slap" import', "b.slap": ""}, "import takes a path that starts with ./ or ../"), ({"a.slap": "import"}, "import needs a written path"),
 ({"a.slap": '"./b.slap" import'}, "No such file or directory"), ({"a.slap": '"./b" import', "b/c": ""}, "Is a directory"), ({"a.slap": "1 =import"}, "already defined by the language"),
+({f"f{i}.slap": f'"./f{i+1}.slap" import' if i < 150 else "" for i in range(151)}, "imports that lead to imports, more than 100 deep"),
 ]
 def imports(c):
     files, want = c; d = tempfile.mkdtemp(dir=TMP)
@@ -1202,7 +1216,9 @@ def imports(c):
     for b in BINS:
         with open(f"{d}/{main}") as f: whole = subprocess.run([os.path.abspath(b)], stdin=f, cwd=d, capture_output=True, text=True, timeout=60)
         piped = subprocess.run([os.path.abspath(b)], input=files[main], cwd=home, capture_output=True, text=True, timeout=60)
-        for r in [whole] + [piped] * (not cyclic and home == d):
+        # a heredoc: some shells put it in a file that has no name any more
+        with tempfile.TemporaryFile("w+", dir=TMP) as f: f.write(files[main]); f.seek(0); here = subprocess.run([os.path.abspath(b)], stdin=f, cwd=home, capture_output=True, text=True, timeout=60)
+        for r in [whole] + [piped, here] * (not cyclic and home == d):
             if r.returncode != bad or want not in r.stderr if bad else (r.returncode, r.stdout, r.stderr) != (0, want, ""): return f"{files}: wanted {want!r}, got exit {r.returncode} {(r.stdout + r.stderr)[-500:]!r}"
 # a player reads chunk after chunk: each turn must let go of its own, 32 KiB of pcm a time here, and what the decoder made on the way
 def plays(_):

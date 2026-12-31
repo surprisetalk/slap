@@ -134,7 +134,7 @@ with tempfile.TemporaryDirectory() as d:
     # The vignette is exp(-r^2), so the middle is bright and the corners are
     # dark. Scrambled row order, swapped channels or a broken field would not
     # keep that gradient, and it holds without pinning any exact pixel -- which
-    # matters because fexp/flog/fatan2 are libm and may differ in the last bits.
+    # matters because exp/log/atan2 are libm and may differ in the last bits.
     n = 48
     centre = sum(lum(y * n + x) for y in range(20, 28) for x in range(20, 28)) / 64
     corners = (

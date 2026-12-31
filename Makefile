@@ -19,7 +19,7 @@ slap-wasm: $(NEEDS) shell.html
 	@if [ ! -f "$(FILE)" ]; then echo 'usage: make slap-wasm FILE=program.slap, one file. It imports the others. Received: "$(FILE)"' >&2; exit 1; fi
 	@command -v emcc > /dev/null || { echo "slap-wasm: expected emcc on PATH, and it is not there. Install it with: brew install emscripten" >&2; exit 1; }
 	@NAME=$(basename $(notdir $(FILE))); trap 'rm -f .wasm_$$NAME.*' EXIT; \
-	FILES=$$(python3 -c 'import os,re,sys; q = [os.path.relpath(sys.argv[1])]; [q.append(p) for f in q for m in re.findall(r"\"(\.\.?/[^\"\n]*)\" import", open(f).read()) for p in [os.path.relpath(os.path.join(os.path.dirname(f), m))] if p not in q]; print(*("--embed-file " + f + "@" + f for f in q))' $(FILE)) && \
+	FILES=$$(python3 -c 'import os,re,sys; q = [os.path.relpath(sys.argv[1])]; [q.append(p) for f in q for m, i in re.findall(r"--[^\n]*|\"((?:\\.|[^\"\\])*)\"((?:\s|--[^\n]*)+import(?![^\s()\[\]{}\"]))?", open(f).read()) if i for p in [os.path.relpath(os.path.join(os.path.dirname(f), m))] if p not in q]; print(*("--embed-file " + f + "@" + f for f in q))' $(FILE)) && \
 	sed "s/SLAP_NAME/$$NAME/g" shell.html > .wasm_$$NAME.html && \
 	emcc -std=gnu99 -Wall -Wextra -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -O3 -DSLAP_SDL -DPROGRAM_FILE='"$(FILE)"' -sUSE_SDL=2 -sEXIT_RUNTIME=1 \
 	    -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB -sSTACK_SIZE=4194304 -sGROWABLE_ARRAYBUFFERS=0 \

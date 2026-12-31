@@ -8,7 +8,7 @@
 'response [{'status int 'headers header list 'body str}] type
 'fetched [{'status int 'headers header list 'body str 'whole bool}] type      -- 'whole: true when close_notify or a matching Content-Length vouches for the body, false when it may be cut
 16777216 =HTTPS-MAX                                                       -- bytes of a response that https-get holds
--- NOTE: A client gives a server this long for the whole reply. Alternative: tcp-recv's 30 s alone. It starts again with each byte, so
+-- NOTE: A client gives a server this long for the whole reply. Alternative: recv's 30 s alone. It starts again with each byte, so
 -- a server that sends one now and then holds the client for days
 120000 =REPLY-MS
 (=start millis start sub REPLY-MS gt) =too-long
@@ -63,7 +63,7 @@
 -- a host as Host names it: an IPv6 address stands in brackets, since a colon ends the name there
 [str] [str] (=name name ":" has ("[" name cat "]" cat) (name) if) effect =in-brackets
 (=text "https-get: " text cat no) =refuse
--- a GET over tls-connect, as HTTP/1.0 with Connection: close, so the server sends no
+-- a GET over connect-tls, as HTTP/1.0 with Connection: close, so the server sends no
 -- chunked body and closes when it is done. One that closes without close_notify may have cut the body
 'fetch-once [str int str] [{'ok fetched 'no str} either] effect
 (=path =port =host

@@ -67,7 +67,7 @@ W H add =P P W H mul add =SIZE                    -- a keyframe's columns' and r
 -- thresholds for four levels of grey, from 0 to 1
 [0 32 8 40 2 34 10 42  48 16 56 24 50 18 58 26  12 44 4 36 14 46 6 38  60 28 52 20 62 30 54 22
  3 35 11 43 1 33 9 41  51 19 59 27 49 17 57 25  15 47 7 39 13 45 5 37  63 31 55 23 61 29 53 21] list (itof 0.5 add 64.0 div) map =BAYER
--- the finished keyframe, enlarged to the view's depth. Pixels side by side with one colour are one fill-rect
+-- the finished keyframe, enlarged to the view's depth. Pixels side by side with one colour are one rect
 [state int] [state]
 (=t 'w of =w 'h of =h 'at of P add =from w H mul h W mul lt (w w H mul W div) (h W mul H div h) if =high =wide
  w wide sub 2 div =left h high sub 2 div =top (=x x wide mul W div left add) =across (=y y high mul H div top add) =down

@@ -248,7 +248,7 @@ A ref's type holds the pile it points into, so a ref can't outlive its pile, rea
 
 ### effects
 
-`[takes] [gives] (body) effect` says what a body takes and gives, the last of each at the top. The checker proves it, and that it holds for every type that a caller may pick. No word needs one, but it says what the word is for, and an error then stands where the mistake is.
+`[takes] [gives] (body) effect` says what a body takes and gives, the last of each at the top. The checker proves it, and that it holds for every type that a caller may pick. A `'a` may be a pile, a stack or a body only where the body can take one. No word needs one, but it says what the word is for, and an error then stands where the mistake is.
 
 ```slap
 [int int] [int] (mul) effect 'area let
@@ -274,7 +274,7 @@ The types are:
 | `T list-or-slots` | either of the two, and so for each such row of the four containers. `T container` is any of them |
 | `(['a] ['b])` | a body |
 
-`'point [{'x int 'y int}] type` gives a type a name. `slap --show` prints the effect of each word that has none, to paste around its body.
+`'point [{'x int 'y int}] type` gives a type a name. `slap --show` prints the effect of each word, to paste around its body. A word that always stops the program has none.
 
 A word that calls itself needs an effect, since its type can't be found otherwise. It is compiled once for each set of types, and not written out at each call. So it can't take a body, make a pile and hand it back, or call itself inside an open `build`.
 
@@ -461,7 +461,7 @@ These take a list, so they work on a text too. The first three of them share it,
 | `import` | `"./file.slap" import` |
 | `slots` | `4 slots` takes a written number |
 
-Each of these words takes its name from the stack, as `swap` takes a value. So `'key` can stand elsewhere, as long as what it is can be known before the program runs: through a `swap`, or through a name of its own.
+`let`, `at`, `of`, `set`, `with`, `edit`, `ask` and `tag` take their name from the stack, as `swap` takes a value. So `'key` can stand elsewhere, as long as what it is can be known before the program runs: through a `swap`, or through a name of its own. `ask` needs its body and then `'key`, or a name that holds it, right before it. A body that gets its name this way is a value, so `apply` runs it.
 
 ```slap
 'age =field
