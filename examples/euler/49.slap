@@ -2,9 +2,10 @@
 -- 4-digit primes forming an arithmetic triple that are digit-permutations.
 -- Answer: 296962999629 (not the 1487,4817,8147 sequence).
 
--- [int] [bool list]: true at each prime below n
+-- true at each prime below n
+[int] [bool list]
 (=n pile (false push false push n 2 sub (drop true push) for
-  2 (dup dup mul n lt) (=p p peek must (p p mul (dup n lt) (=k false k put must drop k p add) while drop) when p inc) while drop) build) =sieve
+  2 (dup dup mul n lt) (=p p peek must (p p mul (dup n lt) (=k false k put must drop k p add) while drop) when p inc) while drop) build) effect =sieve
 -- 16^d for each digit d of n: two numbers with the same digits have the same sum
 (int-str 0 swap (btoi 48 sub 4 mul 1 swap shl add) each) =digits
 10000 sieve =prime

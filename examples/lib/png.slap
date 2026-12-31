@@ -6,8 +6,8 @@
 -- file then fills a stack, which ends the program.
 67108864 =PNG-MAX
 'png [{'width int 'height int 'pixels str}] type
--- [str int] [int]: the 4 bytes from a place on, the high one first
-(=i =text 0 text i i 4 add slice (btoi swap 8 shl bor) each) =long-at
+-- the 4 bytes from a place on, the high one first
+[str int] [int] (=i =text 0 text i i 4 add slice (btoi swap 8 shl bor) each) effect =long-at
 
 -- ===== deflate, RFC 1951 =====
 -- A canonical Huffman code, from the length of each symbol's code: 0 for none, 15 at most. For the lengths from 1 on, 'ends holds where
@@ -22,13 +22,13 @@
    (code n-codes add 15 size sub shl push) 'ends edit (place code sub push) 'shifts edit
    code n-codes add 1 shl place n-codes add size inc) while drop drop drop) build =made
  {'ends made .ends 'shifts made .shifts 'symbols symbols 'used made .ends 14 get must}) =to-huffman
--- [huffman] [bool]: as zlib has it, a code may leave texts out only when it has no symbol, or one with 1 bit
-(=h h .symbols len =n h .used 32768 eq n 0 eq or n 1 eq h .used 16384 eq and or) =is-usable
+-- as zlib has it, a code may leave texts out only when it has no symbol, or one with 1 bit
+[huffman] [bool] (=h h .symbols len =n h .used 32768 eq n 0 eq or n 1 eq h .used 16384 eq and or) effect =is-usable
 0 288 range (=s {(s 144 lt) (8) (s 256 lt) (9) (s 280 lt) (7) (8)} if) map to-huffman =FIXED-SYMBOLS
 0 32 range (drop 5) map to-huffman =FIXED-DISTANCES
--- [int int list] [code-span list]: the lengths and the distances. Each starts where the one before it ends, 2 to its extra bits further on
+-- the lengths and the distances. Each starts where the one before it ends, 2 to its extra bits further on
 'code-span [{'base int 'extra int}] type
-(=extras =first pile (first extras (=extra =base {'base base 'extra extra} push base 1 extra shl add) each drop) build) =to-spans
+[int int list] [code-span list] (=extras =first pile (first extras (=extra =base {'base base 'extra extra} push base 1 extra shl add) each drop) build) effect =to-spans
 3 0 28 range (2 shr dec 0 max) map to-spans [{'base 258 'extra 0}] list cat =LENGTHS
 1 0 30 range (1 shr dec 0 max) map to-spans =DISTANCES
 0 256 range (=b 0 0 8 range (=i 1 shl b i shr 1 band bor) each) map =MIRRORED                                 -- each byte's bits, backwards
@@ -41,12 +41,13 @@
  -- zeros behind the end, so that a block's header or a symbol can be read first and checked against the end afterwards
  in pile (16 (drop 0 itob push) for) build cat =padded
  (padded swap get must btoi) =padded-at
- (=bit bit 3 shr =k k padded-at k 1 add padded-at 8 shl bor k 2 add padded-at 16 shl bor bit 7 band shr) =bits-at   -- [bit] [int]: 17 bits or more
- (=n bits-at 1 n shl dec band) =bits                                                                               -- [bit n] [int], for n up to 17
- -- [bit huffman] [bit symbol]: the next symbol, or -1. A code's first bit is its high one, so the bits are mirrored
+ [int] [int] (=bit bit 3 shr =k k padded-at k 1 add padded-at 8 shl bor k 2 add padded-at 16 shl bor bit 7 band shr) effect =bits-at  -- 17 bits or more
+ [int int] [int] (=n bits-at 1 n shl dec band) effect =bits  -- for n up to 17
+ -- the next symbol, or -1. A code's first bit is its high one, so the bits are mirrored
+ [int {'ends int list 'shifts int list 'symbols int list 'a}] [int int]
  (=h =bit bit bits-at =b MIRRORED b 255 band get must 7 shl MIRRORED b 8 shr 127 band get must 1 shr bor =v h .ends =ends
   0 (dup 15 lt (dup ends swap get must v le) (false) if) (inc) while =n
-  n 15 eq (bit -1) (bit n add 1 add h .symbols v 14 n sub shr h .shifts n get must add get must) if) =symbol
+  n 15 eq (bit -1) (bit n add 1 add h .symbols v 14 n sub shr h .shifts n get must add get must) if) effect =symbol
 
  -- each of these three takes the pile and a place, and gives the pile and the place after a block
  (=distances =symbols 1 (dup 0 neq) (drop symbols symbol =s =a
@@ -90,17 +91,19 @@
 [137 80 78 71 13 10 26 10 0 0 0 13 73 72 68 82] (itob) map =PNG-START
 ["the file ends too early" "a chunk's checksum does not match" "a chunk of a kind that this reader does not know is marked as needed"
  "one colour is marked as transparent (tRNS), which this reader does not know" "it has a second header"] list =PNG-FAULTS
--- [left up corner] [int]: of the three neighbours, the one closest to left + up - corner
+-- of the three neighbours, the one closest to left + up - corner
+[int int int] [int]
 (=c =b =a b c sub abs =to-a a c sub abs =to-b a b add c 2 mul sub abs =to-c
- {(to-a to-b le to-a to-c le and) (a) (to-b to-c le) (b) (c)} if) =paeth
--- [str int int int] [str]: the bytes of each row, whose first byte says what was taken away from the others
+ {(to-a to-b le to-a to-c le and) (a) (to-b to-c le) (b) (c)} if) effect =paeth
+-- the bytes of each row, whose first byte says what was taken away from the others
+[str int int int] [str]
 (=n =height =stride =rows
  pile (0 height range (=y y stride 1 add mul =from rows from get must btoi =method
    0 stride range (=x
      x n lt (0) (count n sub peek must btoi) if =left   y 0 eq (0) (count stride sub peek must btoi) if =up
      {(method 0 eq) (0) (method 1 eq) (left) (method 2 eq) (up) (method 3 eq) (left up add 1 shr)
       (x n lt y 0 eq or (0) (count stride sub n sub peek must btoi) if =corner left up corner paeth)} if
-     rows from x add 1 add get must btoi add 255 band itob push) each) each) build) =unfilter
+     rows from x add 1 add get must btoi add 255 band itob push) each) each) build) effect =unfilter
 
 'png-decode [str] [{'ok png 'no str} either] effect
 (=file file len =size (=why "png: " why cat no) =refuse-png

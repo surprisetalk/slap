@@ -1,17 +1,20 @@
 -- a dict with string keys: open addressing; a slot holds an entry's index plus one, or 0
+'dict [{'keys str pile 'vals 'v pile 'slots int pile}] type
 ({'keys pile 'vals pile 'slots pile}) =dict-new
 (5381 swap (=c 33 mul c btoi bxor 1073741823 band) each) =hash
 
--- [dict key] [dict slot]: the key's slot, or the free one where it would go
+-- the key's slot, or the free one where it would go
+[dict str] [dict int]
 (=key
  (count) 'slots ask 1 sub =mask
  key hash mask band
  (=i (i peek must) 'slots ask =e
   e 0 eq (false) ((e 1 sub peek must) 'keys ask key eq not) if
   i swap)
- (1 add mask band) while) =slot-of
+ (1 add mask band) while) effect =slot-of
 
--- [dict] [dict]: keeps at least half the slots free
+-- keeps at least half the slots free
+[dict] [dict]
 ((count) 'slots ask =cap
  (count) 'keys ask =n
  n 1 add 2 mul cap gt
@@ -20,7 +23,7 @@
   n
     (=j (j peek must) 'keys ask
      slot-of =i (j 1 add i put must drop) 'slots edit) for)
- when) =room
+ when) effect =room
 
 (=v =k room
  k slot-of =i (i peek must) 'slots ask =e
@@ -29,9 +32,9 @@
   (count) 'keys ask =n (n i put must drop) 'slots edit)
  ((v e 1 sub put must drop) 'vals edit) if) =dict-put
 
--- [dict key] [dict {'ok value 'no {}} either]
+[dict str] [dict {'ok 'v 'no {}} either]
 (=k k slot-of =i (i peek must) 'slots ask =e
- e 0 eq (none) ((e 1 sub peek must) 'vals ask ok) if) =dict-get
+ e 0 eq (none) ((e 1 sub peek must) 'vals ask ok) if) effect =dict-get
 
 
 -- 10,000 different keys in, then all read back

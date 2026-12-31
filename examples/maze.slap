@@ -1,10 +1,11 @@
 -- maze.slap: a random maze, with the way from the top left to the bottom right. Any key makes another.
 --   ./slap-sdl < examples/maze.slap
+'state [{'w int 'h int 'map int stack 'from int pile}] type
 15 =COLS 11 =ROWS COLS ROWS mul =CELLS
 COLS 2 mul inc =W ROWS 2 mul inc =H                 -- the map, with a wall between two cells and around them all
 
-(=cell cell COLS div 2 mul inc W mul cell COLS mod 2 mul inc add) =spot                   -- [cell] [int]: its place on the map
-(=b =a a spot b spot add 2 div) =between                                              -- [cell cell] [int]: the place between neighbours
+[int] [int] (=cell cell COLS div 2 mul inc W mul cell COLS mod 2 mul inc add) effect =spot  -- its place on the map
+[int int] [int] (=b =a a spot b spot add 2 div) effect =between  -- the place between neighbours
 
 -- The stack holds the seed, then the state. 'map has a 1 for a wall, 0 for a way and 2 for the way out, row by row, and 'from
 -- has the cell from which each cell was first reached.
@@ -19,9 +20,10 @@ COLS 2 mul inc =W ROWS 2 mul inc =H                 -- the map, with a wall betw
  CELLS dec (dup 0 neq) (=cell (cell peek must) 'from ask =back
   (2 cell spot put must drop 2 cell back between put must drop) 'map edit back) while spot =start (2 start put must drop) 'map edit) =dig
 
--- [state] [state]: as large as fits the window with whole pixels, in its middle
+-- as large as fits the window with whole pixels, in its middle
+[state] [state]
 ('w of =w 'h of =h w W div h H div min =S w W S mul sub 2 div =left h H S mul sub 2 div =top 0 clear
- (W H mul (=i i peek must =kind i W mod S mul left add i W div S mul top add S S [1 0 3] kind get must rect) for) 'map edit) =draw
+ (W H mul (=i i peek must =kind i W mod S mul left add i W div S mul top add S S [1 0 3] kind get must rect) for) 'map edit) effect =draw
 
 ({'resize (=size size .w 'w set size .h 'h set) 'keydown (drop dig) 'tick (drop draw) '_ ()} case) =react
 

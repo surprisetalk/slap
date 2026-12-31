@@ -4,8 +4,8 @@
 (=p p 0 get must p 1 get must p 2 get must) =three
 [[1900 0 1] [9999 11 31] [2024 1 29] [2026 1 28] [2026 0 31]] (three reads {'ok (0 get must .y 1899 gt) 'no (drop false)} case assert) each
 [[1899 11 31] [10000 0 1] [2026 1 29] [2026 -1 1] [2026 12 1] [2026 0 0] [2026 0 32] [2026 0 -1]] (three reads {'ok (drop true) 'no (drop false)} case not assert) each
--- [int int int ({'y 'm 'd} -- {'y 'm 'd})] [int 3 slots]
-(=move =d =m =y {'y y 'm m 'd d} move apply =to [to .y to .m to .d]) =moved
+[int int int ([{'y int 'm int 'd int}] [{'y int 'm int 'd int}])] [int 3 slots]
+(=move =d =m =y {'y y 'm m 'd d} move apply =to [to .y to .m to .d]) effect =moved
 2026 9 31 (1 by-days) moved [2026 10 1] expect  2026 10 1 (-1 by-days) moved [2026 9 31] expect  2026 11 28 (7 by-days) moved [2027 0 4] expect
 -- the same day of another month, or its last
 2026 0 31 (1 by-months) moved [2026 1 28] expect  2024 2 31 (-1 by-months) moved [2024 1 29] expect  2026 0 15 (-1 by-months) moved [2025 11 15] expect

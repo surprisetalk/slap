@@ -2,11 +2,12 @@
 --   cat examples/lib/nodes.slap examples/lib/json.slap examples/lib/cbor.slap examples/cbor-run.slap | ./slap
 ({'ok (drop "") 'no ()} case) =why
 ((itob) map) =bytes
-(=text =n pile (n (drop text append) for) build) =times                             -- [int str] [str]
+[int str] [str] (=text =n pile (n (drop text append) for) build) effect =times
 (=c c 58 lt (c 48 sub) (c 87 sub) if) =digit
 (=hex pile (0 hex len 2 div range (2 mul =i hex i get must btoi digit 16 mul hex i inc get must btoi digit add itob push) each) build) =hx
--- [str cbor] []: what reads as the value, what the value is written as, and both
-(=v hx cbor-parse must cbor-render v cbor-render expect) =reads  (=v hx v cbor-render expect) =writes  (=v =hex hex v reads hex v writes) =row
+-- what reads as the value, what the value is written as, and both
+[str cbor] []
+(=v hx cbor-parse must cbor-render v cbor-render expect) effect =reads  (=v hx v cbor-render expect) =writes  (=v =hex hex v reads hex v writes) =row
 (=want hx cbor-parse why want expect) =refused
 
 "00" 0 je-int row  "01" 1 je-int row  "0a" 10 je-int row  "17" 23 je-int row  "1818" 24 je-int row  "1819" 25 je-int row  "1864" 100 je-int row

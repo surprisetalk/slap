@@ -1,13 +1,15 @@
 -- strings.slap: what programs that read a file share.
--- [int str] []: stops a program that did not get so many arguments
-(=usage =n args len n eq () ("expected " n int-str cat " argument(s): " cat usage cat fail) if) =arg-count
--- [int] [str]: the bytes of the file that an argument names
+-- stops a program that did not get so many arguments
+[int str] [] (=usage =n args len n eq () ("expected " n int-str cat " argument(s): " cat usage cat fail) if) effect =arg-count
+-- the bytes of the file that an argument names
+[int] [str]
 (=i args i get {'ok (read ("cannot read " swap cat fail) else)
-  'no (drop "expected a file name as argument " i int-str cat ", got " cat args len int-str cat " argument(s)" cat fail)} case) =arg-bytes
--- [str] [str list]: a final newline ends the last line; it does not start another
-("\n" split =all all all len dec get must len 0 eq (all all len dec take) (all) if) =lines
--- [str list] []: each on a line of its own, in one write
-(=all pile (all (append 10 itob push) each) build out) =say-all
--- [str] [{'ok int 'no {}}]: a whole number of up to 18 digits, with a minus or without
+  'no (drop "expected a file name as argument " i int-str cat ", got " cat args len int-str cat " argument(s)" cat fail)} case) effect =arg-bytes
+-- a final newline ends the last line; it does not start another
+[str] [str list] ("\n" split =all all all len dec get must len 0 eq (all all len dec take) (all) if) effect =lines
+-- each on a line of its own, in one write
+[str list] [] (=all pile (all (append 10 itob push) each) build out) effect =say-all
+-- a whole number of up to 18 digits, with a minus or without
+[str] [{'ok int 'no {}} either]
 (=text text "-" starts-with =minus text minus (1) (0) if skip =digits digits len =n
- false digits (btoi =c c 48 lt c 57 gt or or) each n 0 eq n 18 gt or or (none) (0 digits (btoi 48 sub swap 10 mul add) each minus (neg) when ok) if) =to-int
+ false digits (btoi =c c 48 lt c 57 gt or or) each n 0 eq n 18 gt or or (none) (0 digits (btoi 48 sub swap 10 mul add) each minus (neg) when ok) if) effect =to-int

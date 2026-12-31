@@ -1,6 +1,7 @@
 -- lua-sdl.slap: a window for the pico8 carts of lua.slap. The arrows, z and x are the buttons. A cart runs a frame each tick, or each
 -- second one when it has no _update60, since pico8 then runs at 30 frames a second.
 --   cat examples/lib/lua.slap examples/lua-sdl.slap | ./slap-sdl cart.p8
+'shell [{'w int 'h int 'm mach}] type
 IS-CART FRAMES 0 eq and () ("lua-sdl: give a .p8 cart and no frame count" fail) if
 
 -- pico8's colours as the canvas's 4 greys, by rank of luminance: the darkest quarter of the first 16 is 0 and the lightest 3. They are
@@ -12,17 +13,18 @@ LUMAS (=luma 0 LUMAS 16 take (luma lt (inc) when) each 4 mul 16 div 3 min) map =
 
 -- left right up down, z = O, x = X: the bits of the buttons, from the lowest
 [1073741904 1073741903 1073741906 1073741905 122 120] list =KEYS
--- [shell key bool] [shell]
-(=down =key (0 KEYS (=k =i k key eq ((1 i shl -1 bxor band down (1 i shl bor) when) 'buttons edit) when i inc) each drop) 'm edit) =press
+[shell int bool] [shell]
+(=down =key (0 KEYS (=k =i k key eq ((1 i shl -1 bxor band down (1 i shl bor) when) 'buttons edit) when i inc) each drop) 'm edit) effect =press
 
--- [shell] [shell]: each run of one grey in a row is a rectangle, scaled by the largest whole number that fits the window
+-- each run of one grey in a row is a rectangle, scaled by the largest whole number that fits the window
+[shell] [shell]
 ('w of =w 'h of =h w h min SCR-W div 1 max =s w SCR-W s mul sub 2 quot =left h SCR-H s mul sub 2 quot =top
  ((0 SCR-N copy-out swap) 'px edit (SCREEN-PAL dup 16 add copy-out swap) 'mem edit) 'm edit swap =pal swap =px
  pal (btoi =c GREYS c 15 band c 128 band 0 eq (0) (16) if add get must) map =greys
  0 clear
  0 SCR-H range (=y px y SCR-W mul skip SCR-W take (btoi greys swap get must) map =cells
   0 (dup SCR-W lt) (=x cells x get must =grey x inc (dup SCR-W lt (dup cells swap get must grey eq) (false) if) (inc) while =end
-   left x s mul add top y s mul add end x sub s mul s grey rect end) while drop) each) =draw
+   left x s mul add top y s mul add end x sub s mul s grey rect end) while drop) each) effect =draw
 
 ({'resize (=size size .w 'w set size .h 'h set) 'keydown (true press) 'keyup (false press)
   'tick (1 band 1 eq =odd ('dt of 2 eq odd and () (frame) if) 'm edit draw) '_ ()} case) =react

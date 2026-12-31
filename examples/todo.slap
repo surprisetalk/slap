@@ -17,14 +17,16 @@ FILE read (=why why FILE ": No such file or directory" cat eq ("{\"items\":[]}")
 ("items" "text" jd-str jd-field jd-list jd-field) =texts-in  ("items" "done" jd-bool jd-field jd-list jd-field) =dones-in
 texts-in decoded =TEXTS  dones-in decoded =DONES  "items" (ok) jd-list jd-field decoded =ITEMS  (ok) decoded =DOC
 
--- [json str json] [json]: the object with another value under a key that it has
+-- the object with another value under a key that it has
+[json str json] [json]
 (=new =key =obj {} #obj pile (obj (=part
-  part node-is key #key eq ([new] list key #key node-over) (part) if push) each-part) build swap node-over) =with-value
--- [] [int]: the place of the item that the argument numbers from 1
+  part node-is key #key eq ([new] list key #key node-over) (part) if push) each-part) build swap node-over) effect =with-value
+-- the place of the item that the argument numbers from 1
+[] [int]
 (REST len 1 neq ("todo: " CMD cat " needs exactly one item number -- try: " cat CMD cat " 1" cat fail) when
  REST 0 get must =text text "-" starts-with (none) (text to-int) if (drop "todo: " CMD cat ": \"" cat text cat "\" is not an item number" cat fail) else =n
  TEXTS len =all n 1 lt n all gt or ("todo: no item " n int-str cat "; the list holds " cat all int-str cat all 1 eq (" item") (" items") if cat fail) when
- n dec) =item-named
+ n dec) effect =item-named
 (=flag item-named =n ITEMS n take [ITEMS n get must "done" flag je-bool with-value] list cat ITEMS n inc skip cat) =marked
 {(CMD "list" eq) (REST len 0 neq ("todo: list takes no argument" fail) when ITEMS)
  (CMD "add" eq) (REST len 0 eq ("todo: add needs some text -- try: add buy milk" fail) when

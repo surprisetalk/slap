@@ -2,7 +2,7 @@
 -- as a program of its own, after the libraries that its first line names, and after the first section.
 
 -- nodes: the words that make a long text: a part so many times over, and what a body gives for each number
-('n let 'part let pile n (drop part append) for () build) 'times let                            -- [str int] [str]
+[str int] [str] ('n let 'part let pile n (drop part append) for () build) effect 'times let
 ('f let 'n let pile n ('i let i f apply append) for () build) 'each-of let
 
 -- nodes json: a text and an array

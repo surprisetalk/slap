@@ -28,8 +28,8 @@ two .headers len 2 expect  two .headers 1 get must .value "2: x" expect  two .bo
 "HTTP/1.1 404 Not Found\r\nTransfer-Encoding: chunked\r\n\r\n9" unframed "" expect
 "HTTP/1.1 404 Not Found\r\nContent-Length: 100\r\n\r\nab" parsed wrong-lengths len 1 expect
 "HTTP/1.1 404 Not Found\r\nContent-Length: 2\r\n\r\nab" parsed wrong-lengths len 0 expect
--- [location host port] [str]: where a redirect leads, as one text, or why it is not followed
-(redirect {'ok (=to to .host " " cat to .port int-str cat " " cat to .path cat) 'no ()} case) =leads
+-- where a redirect leads, as one text, or why it is not followed
+[str str int] [str] (redirect {'ok (=to to .host " " cat to .port int-str cat " " cat to .path cat) 'no ()} case) effect =leads
 "https://e.com:8443/a" "x" 443 leads "e.com 8443 /a" expect
 "https://e.com" "x" 443 leads "e.com 443 /" expect
 "HTTPS://e.com/a?q=1#frag" "x" 443 leads "e.com 443 /a?q=1" expect

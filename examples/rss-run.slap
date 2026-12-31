@@ -1,7 +1,7 @@
 -- rss-run.slap: tests rss.slap. With a file, prints its feed as XML again, or the reason that it is none.
 --   cat examples/lib/nodes.slap examples/lib/xml.slap examples/lib/rss.slap examples/rss-run.slap | ./slap [FILE]
 ({'ok (drop "") 'no ()} case) =why
-(rss-parse must) =feed-of  (feed-of .items swap get must) =item-of                           -- [str] [feed], [int str] [rss-item]
+(rss-parse must) =feed-of  [int str] [rss-item] (feed-of .items swap get must) effect =item-of  -- [int str] [rss-item]
 (=want rss-parse why want expect) =refused
 
 "<?xml version=\"1.0\"?>

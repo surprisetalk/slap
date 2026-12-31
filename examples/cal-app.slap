@@ -3,6 +3,9 @@
 --   cat examples/lib/{nodes,json,cbor,state,ui}.slap examples/cal-app.slap | ./slap-sdl events.cbor
 -- h l or left right move a day, j k or down up a week, n p a month, t goes back to today. Enter starts an event on the chosen day:
 -- enter then adds it and escape drops it. x deletes the day's last event. Each change writes the file at once.
+'day-event [{'y int 'm int 'd int 'text str}] type
+'placed [{'y int 'm int 'd int 'from int 'to int}] type
+'state [{'w int 'h int 'y int 'm int 'd int 'typing bool 'draft byte stack 'texts byte stack 'events placed stack}] type
 args len 1 eq () ("cal: usage: EVENTS.cbor" fail) if args 0 get must =EVENTS
 ["January" "February" "March" "April" "May" "June" "July" "August" "September" "October" "November" "December"] list =MONTHS
 ["Su" "Mo" "Tu" "We" "Th" "Fr" "Sa"] list =WEEKDAYS
@@ -10,8 +13,9 @@ args len 1 eq () ("cal: usage: EVENTS.cbor" fail) if args 0 get must =EVENTS
 -- ===== the events file =====
 -- {"events": [{"y": 2026, "m": 10, "d": 23, "text": "..."}, ...]}. It counts months from 1. An event in the app is
 -- {'y int 'm int 'd int 'text str} and counts them from 0, as `datetime` does
+[day-event list] [cbor]
 ((=e [{'key "y" 'value e .y je-int} {'key "m" 'value e .m inc je-int} {'key "d" 'value e .d je-int} {'key "text" 'value e .text je-str}] list je-obj) map je-list =all
- [{'key "events" 'value all}] list je-obj) =events-out                                        -- [event list] [cbor]
+ [{'key "events" 'value all}] list je-obj) effect =events-out
 -- a day that no month has is refused. No other key is kept, so a save drops any
 ("events" (=v v "y" jd-int jd-field apply (=y v "m" jd-int jd-field apply (=m v "d" jd-int jd-field apply (=d v "text" jd-str jd-field apply (=text
   y 1900 lt y 9999 gt or m 1 lt or m 12 gt or d 1 lt or (false) (y m 0 calendar .day d ge) if ({'y y 'm m dec 'd d 'text text} ok)
@@ -20,31 +24,36 @@ args len 1 eq () ("cal: usage: EVENTS.cbor" fail) if args 0 get must =EVENTS
 -- ===== the state =====
 -- 'y 'm 'd is the chosen day. While 'typing, 'draft holds the new event's text. The events lie in a stack, since one can go,
 -- each with the place of its text in 'texts
--- [state event] [state]
-(=e (count swap e .text append) 'texts edit swap =from ({'y e .y 'm e .m 'd e .d 'from from 'to from e .text len add} push) 'events edit) =add-event
+[{'texts byte stack 'events placed stack 'r} day-event] [{'texts byte stack 'events placed stack 'r}]
+(=e (count swap e .text append) 'texts edit swap =from ({'y e .y 'm e .m 'd e .d 'from from 'to from e .text len add} push) 'events edit) effect =add-event
+[state] [state day-event list]
 ((count 0 swap copy-out) 'texts ask =texts (count 0 swap copy-out) 'events ask
- (=e {'y e .y 'm e .m 'd e .d 'text texts e .from e .to slice}) map) =all-events                                            -- [state] [state event list]
--- [state ([event list] [event list])] [state]: makes a change to what the file holds now, so a second window on it keeps its events too
+ (=e {'y e .y 'm e .m 'd e .d 'text texts e .from e .to slice}) map) effect =all-events
+-- makes a change to what the file holds now, so a second window on it keeps its events too
 -- NOTE: Two saves in the same instant can still lose one. Alternative: a lock file. A crash leaves it behind, and the app then waits for no one
+[state ([day-event list] [day-event list])] [state]
 (=change all-events =mine "cal" EVENTS mine events-in load-state change apply =all "cal" EVENTS all events-out save-state
- (empty) 'texts edit (empty) 'events edit all (add-event) each) =save
+ (empty) 'texts edit (empty) 'events edit all (add-event) each) effect =save
 
--- [state int int int] [state]: chooses a day. One past the end of its month is in the next
-(calendar =c c .year 'y set c .month 'm set c .day 'd set) =go
--- [state int] [state]: some days or months on, or back. A move past the years 1900 to 9999 stays put
-(=n 'y of =y 'm of =m 'd of n add =d y 1900 eq m 0 eq and d 1 lt and y 9999 eq m 11 eq and d 31 gt and or () (y m d go) if) =by-days
+-- chooses a day. One past the end of its month is in the next
+[{'y int 'm int 'd int 'r} int int int] [{'y int 'm int 'd int 'r}] (calendar =c c .year 'y set c .month 'm set c .day 'd set) effect =go
+-- some days or months on, or back. A move past the years 1900 to 9999 stays put
+[{'y int 'm int 'd int 'r} int] [{'y int 'm int 'd int 'r}]
+(=n 'y of =y 'm of =m 'd of n add =d y 1900 eq m 0 eq and d 1 lt and y 9999 eq m 11 eq and d 31 gt and or () (y m d go) if) effect =by-days
 (=n 'y of =y0 'm of =m0 y0 12 mul m0 add n add =k k 1900 12 mul lt k 9999 12 mul 11 add gt or () (
  k 12 div =y k 12 mod =m 'd of y m inc 0 calendar .day min =d y m d go) if) =by-months          -- the same day, or the month's last
--- [state] [state]: the chosen day's last event goes
+-- the chosen day's last event goes
+[state] [state]
 ('y of =y 'm of =m 'd of =d all-events =all
  all (=e e .y y eq e .m m eq and e .d d eq and) filter reverse 1 take =gone
- gone len 0 eq () ((reverse =back back gone find {'ok (=i back i take back i inc skip cat) 'no (drop back)} case reverse) save) if) =drop-event
-((count 0 swap copy-out) 'draft ask) =typed                                           -- [state] [state str]
+ gone len 0 eq () ((reverse =back back gone find {'ok (=i back i take back i inc skip cat) 'no (drop back)} case reverse) save) if) effect =drop-event
+[state] [state str] ((count 0 swap copy-out) 'draft ask) effect =typed
 ((empty) 'draft edit false 'typing set) =end-typing
 
--- [state] [state]: eight rows, the month, the weekdays and six weeks. The scale fits the month's name and a cell 24 pixels wide. The
+-- eight rows, the month, the weekdays and six weeks. The scale fits the month's name and a cell 24 pixels wide. The
 -- chosen day's events and the one being typed take the bottom quarter, the last ones that fit. A wide one being typed runs out on
 -- the left, so that its end shows
+[state] [state]
 ('w of =w 'h of =h 'y of =y 'm of =m 'd of =d 0 clear
  all-events (=e e .y y eq e .m m eq and) filter =here here (.d) map =marks
  here (.d d eq) filter (.text) map =items typed =draft 'typing of (items ["> " draft cat "_" cat] list cat) (items) if =lines
@@ -61,7 +70,7 @@ args len 1 eq () ("cal: usage: EVENTS.cbor" fail) if args 0 get must =EVENTS
   marks [day] list has (x cw 3 div add top ch add ch 6 div sub cw 3 div scale day d eq (0) (3) if rect) when) each
  lines len h high sub 18 scale mul div 1 max sub 0 max =hidden
  hidden lines hidden skip (=line =i i items len lt =added line left cw 4 div add added () (w left sub line text-width scale mul sub min) if
-  high i hidden sub 18 mul scale mul add added (2) (3) if scale w left sub draw-text i inc) each drop) =draw
+  high i hidden sub 18 mul scale mul add added (2) (3) if scale w left sub draw-text i inc) each drop) effect =draw
 
 ({'resize (=size size .w 'w set size .h 'h set)
  'keydown (=key 'typing of ({

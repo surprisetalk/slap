@@ -1,10 +1,10 @@
 -- the self-test of midi.slap and render-midi. It runs from the repo root, after midi.slap
-((itob) map) =bytes                                                                           -- [int list] [str]
+[int list] [str] ((itob) map) effect =bytes
 'chunk [str str] [str] effect
-(=body =name pile (name append body len be32 body append) build) =chunk                                 -- [str str] [str]
+(=body =name pile (name append body len be32 body append) build) =chunk
 ([0 255 47 0] list bytes) =END
--- [int list] [str]: a file of format 0 with one track, 480 ticks a quarter note
-(=head "MThd" head list bytes chunk) =header
+-- a file of format 0 with one track, 480 ticks a quarter note
+[int list-or-slots] [str] (=head "MThd" head list bytes chunk) effect =header
 'smf [int list] [str] effect
 (=all [0 0 0 1 1 224] header "MTrk" all bytes END cat chunk cat) =smf
 (=tick =channel =status =b =a {'tick tick 'status status 'channel channel 'a a 'b b}) =cue-of

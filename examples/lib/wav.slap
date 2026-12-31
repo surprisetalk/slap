@@ -12,16 +12,17 @@
 'wav [{'rate int 'start int 'width int 'format int 'channels int 'frames int 'at int}] type  -- 'start: where the data starts. 'width: the bytes of a sample. 'format: 1 for PCM, 3 for float
 268435456 =WAV-MAX               -- the most bytes that wav-decode gives: half of what a stack holds. wav-next has no such limit
 
--- [str int int] [int]: so many bytes at a place, little-endian. The caller checked that they are there
-(=n =i =f 0 n (dup 0 gt) (dec =j 8 shl f i j add get must btoi bor j) while drop) =wav-number
--- [int int int] [int]: a float's bits as a 16-bit sample, in integers: x times 32768 is the mantissa shifted by the exponent.
+-- so many bytes at a place, little-endian. The caller checked that they are there
+[str int int] [int] (=n =i =f 0 n (dup 0 gt) (dec =j 8 shl f i j add get must btoi bor j) while drop) effect =wav-number
+-- a float's bits as a 16-bit sample, in integers: x times 32768 is the mantissa shifted by the exponent.
 -- cut and bias are the mantissa's bits and the exponent's bias, 23 and 127 or 52 and 1023
+[int int int] [int]
 (=bias =cut =x
  x cut shr bias 2 mul inc band =e x 1 cut shl dec band =m
  x cut shr bias inc 2 mul band 0 neq =below
  {(e bias 2 mul inc eq m 0 neq and) (0)
   (e bias ge) (below (-32768) (32767) if)
-  (cut bias add 15 sub e sub =by by cut gt (0) (m 1 cut shl bor by shr) if below (neg) when)} if) =float-sample
+  (cut bias add 15 sub e sub =by by cut gt (0) (m 1 cut shl bor by shr) if below (neg) when)} if) effect =float-sample
 
 'wav-open [str] [{'ok wav 'no str} either] effect
 (=file file len =end
@@ -70,7 +71,7 @@
      {(frames 0 eq) ("wav: holds no audio" no)
       ({'rate rate 'start data 'width width 'format format 'channels channels 'frames frames 'at 0} ok)} if)} if) if)} if) if) if) =wav-open
 
--- [str wav int] [wav str]: the next so many sample frames, or fewer
+-- the next so many sample frames, or fewer
 'wav-take [str wav int] [wav str] effect
 (=want =d =file d .width =width width d .channels mul =step
  d .at want add d .frames min =to d .start d .at step mul add =from d .start to step mul add =end

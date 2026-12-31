@@ -2,10 +2,10 @@
 --   cat examples/lib/nodes.slap examples/lib/xml.slap examples/xml-run.slap | ./slap [FILE]
 ({'ok (drop "") 'no ()} case) =why
 ((itob) map) =bytes
-(=text =n pile (n (drop text append) for) build) =times                             -- [int str] [str]
+[int str] [str] (=text =n pile (n (drop text append) for) build) effect =times
 (=want xml-parse why want expect) =refused
-(xml-parse must xml-render) =again                                                             -- [str] [str]
-(=s s again s expect) =as-is                                                            -- [str] []: is written as it was
+[str] [str] (xml-parse must xml-render) effect =again
+[str] [] (=s s again s expect) effect =as-is  -- is written as it was
 (xd-text xd-run must) =text-of
 
 ["<a/>" "<a>hi</a>" "<a><b>1</b><c>2</c></a>" "<a id=\"1\"><b>hi &amp; bye</b><c/></a>" "<a>1 &lt; 2 &amp; 3 &gt; 0</a>" "<a x=\"a &amp; &quot;b&quot;\"/>" "<a k=\"x&#10;y&#9;z&#13;\"/>"] (as-is) each

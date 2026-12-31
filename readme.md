@@ -164,8 +164,8 @@ ann 50 'age set print                      --> {'age 50 'name "Ann"}
 
 ```slap
 'shape [{'circle float 'rect {'w float 'h float}} either] type
-'area [shape] [float] effect
-({'circle ('r let r r mul 3.14159 mul) 'rect ('s let s 'w at s 'h at mul)} case) 'area let
+[shape] [float]
+({'circle ('r let r r mul 3.14159 mul) 'rect ('s let s 'w at s 'h at mul)} case) effect 'area let
 2.0 'circle tag area print                 --> 12.56636
 {'w 2.0 'h 3.0} 'rect tag area print       --> 6.0
 ```
@@ -239,24 +239,58 @@ A ref's type holds the pile it points into, so a ref can't outlive its pile, rea
 
 ```slap
 'tree [{'leaf int 'node tree list} either] type
-'total [tree] [int] effect ({'leaf () 'node (0 swap (total add) each)} case) 'total let
-'wrap [tree] [tree] effect () 'wrap let
+[tree] [int] ({'leaf () 'node (0 swap (total add) each)} case) effect 'total let
+[tree] [tree] () effect 'wrap let
 [1 'leaf tag wrap [2 'leaf tag wrap 3 'leaf tag wrap] list 'node tag wrap] list 'node tag total print       --> 6
 ```
 
 `examples/tree.slap` is a search tree with refs, and `examples/dict.slap` a hash table.
 
-### words that call themselves
+### effects
 
-A word that calls itself says first what it takes and gives, in the same brackets as its body. Such a word is compiled once for each set of types. It can't take a body, make a pile and hand it back, or call itself inside an open `build`.
+`[takes] [gives] (body) effect` says what a body takes and gives, the last of each at the top. The checker proves it, and that it holds for every type that a caller may pick. No word needs one, but it says what the word is for, and an error then stands where the mistake is.
 
 ```slap
-'fact [int] [int] effect
-('n let n 1 le (1) (n 1 sub fact n mul) if) 'fact let
+[int int] [int] (mul) effect 'area let
+3 4 area print                              --> 12
+[number] [number] (dup mul) effect 'square let
+1.5 square print                            --> 2.25
+[{'age int 'r}] [{'age int 'r}] ((inc) 'age edit) effect 'older let
+{'name "Ann" 'age 41} older print           --> {'age 42 'name "Ann"}
+['a list 'b (['b 'a] ['b])] ['b] ('f let swap (f apply) each) effect 'fold let
+[1 2 3] list 0 (add) fold print             --> 6
+```
+
+The types are:
+
+| Type | |
+|---|---|
+| `int` `float` `byte` `bool` `sym` `str` `socket` `listener` | |
+| `number` | an int or a float, and the same one in all of the effect |
+| `'a` | any type, and the same one in all of the effect |
+| `{'x int 'y int}` | a record. With a name at its end, as in `{'x int 'r}`, it may have more fields |
+| `{'ok int 'no str} either` | a value with one of these tags. It too may end in a name |
+| `T list` `T pile` `T stack` `T 4 slots` `T ref` | |
+| `T list-or-slots` | either of the two, and so for each such row of the four containers. `T container` is any of them |
+| `(['a] ['b])` | a body |
+
+`'point [{'x int 'y int}] type` gives a type a name. `slap --show` prints the effect of each word that has none, to paste around its body.
+
+A word that calls itself needs an effect, since its type can't be found otherwise. It is compiled once for each set of types, and not written out at each call. So it can't take a body, make a pile and hand it back, or call itself inside an open `build`.
+
+```slap
+[int] [int] ('n let n 1 le (1) (n 1 sub fact n mul) if) effect 'fact let
 20 fact print                              --> 2432902008176640000
 ```
 
-The types in an effect are `int`, `float`, `number` for either of the two and the same one each time, `byte`, `bool`, `sym`, `str`, `{}`, records `{'x int 'y int}`, tags `{'ok int 'no str} either`, `T list`, `T pile`, `T stack`, `T 4 slots`, `T ref`, `socket`, `listener`, a type variable `'a`, and the names that `type` makes.
+For two words that call each other, `'name [takes] [gives] effect` stands before both and says it for the one that comes later. It also has its word compiled once, which makes less code of a long word with many calls:
+
+```slap
+'odd? [int] [bool] effect
+[int] [bool] ('n let n 0 eq (true) (n 1 sub odd?) if) effect 'even? let
+('n let n 0 eq (false) (n 1 sub even?) if) 'odd? let
+10 even? print                             --> true
+```
 
 ## errors
 
@@ -281,7 +315,7 @@ Everything in this list is refused before the program runs:
 
 ```slap
 {'x 1} 'y at print
--- line 1: at: expected {'y 'a 'x int | 'b}, got {'x int}.
+-- line 1: at: expected {'x int 'y 'a 'b}, got {'x int}.
    only one of them has 'y
 
     {'x 1} 'y at print
@@ -420,7 +454,7 @@ These take a list, so they work on a text too. The first three of them share it,
 | `set` | `r value 'key set`. The new value may have another type |
 | `edit` `ask` | `r (body) 'key edit` and `r (body) 'key ask` |
 | `tag` | `x 'kind tag` or `x #kind` |
-| `effect` | `'name [takes] [gives] effect`, before a word that calls itself |
+| `effect` | `[takes] [gives] (body) effect`, or `'name [takes] [gives] effect` before two words that call each other |
 | `type` | `'name [T] type` |
 | `slots` | `4 slots` takes a written number |
 
@@ -635,6 +669,10 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - `NOTE:` `=x`, `.x` and `#x` are read as `'x let`, `'x at` and `'x tag`, so nothing past the parser knows of them. Alternative: only the long forms. It costs a token in fourteen of the programs here.
 - `NOTE:` A `bool` is a type of its own, one word that is 0 or 1 inside. Alternative: 0 is false and every other int is true. It saves a `0 neq` at each test of a bit, but `n 2 band 1 eq m lt` then means something, and a record's `'open` says nothing of what it holds.
 - `NOTE:` No word runs different code for a pile and for a container of your own. Alternative: clauses by the kind of a value, as `generic` had. A word that used one was checked only where it was called, and no program wanted it. Pass the word that differs as a body.
+
+- `NOTE:` An effect on a body is a claim that the checker proves, and only a word that calls itself is compiled apart for it. Alternative: every word with an effect is. A word could then not say what it does and take a body, or hand back a pile.
+- `NOTE:` An effect names no arguments. Alternative: `['x int 'y int]`, which would bind them too. The body then depends on its type, and a record looks the same.
+- `NOTE:` A claim says of piles and refs which kind they are, and the body says which pile. Alternative: names for piles. No word here needed one to be read.
 
 ### words of the prelude
 

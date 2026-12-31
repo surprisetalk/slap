@@ -76,5 +76,5 @@ A new primitive needs its name in `prim_names`, its `P_` in the same place of th
 - Finish a list and give it a name, then read it by name: that copies two words. State that changes stays on the stack in one record, and `edit` works on a field in place.
 - A value above the state hides it. Name what you read before you read more.
 - A loop whose state holds a list, a ref or a body keeps what every turn makes. `--show` names such loops. Keep numbers in the state instead, such as a place in a pile.
-- A word with an effect sees only the names bound before its effect line.
+- A word that calls itself sees only the names bound before its effect.
 - A program that runs for months keeps what changes in a `stack`, since a pile never shrinks.

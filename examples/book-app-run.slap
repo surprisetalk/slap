@@ -2,8 +2,8 @@
 "a\tb\r\n\n c  d \n" paragraphs (words) map [["a" "b"] list [] list ["c" "d"] list] list expect  "" paragraphs [""] list expect  "\n\n" paragraphs ["" ""] list expect
 "one two" text-width =two ["one two three" "" "four five"] list =paras
 (=w =p {'p p 'w w}) =spot
--- [int int int int] [lines place]: the page of so many rows and so wide, from a place
-(=most =rows spot =from paras from rows most page =made made .lines made .next) =paged
+-- the page of so many rows and so wide, from a place
+[int int int int] [str list place] (=most =rows spot =from paras from rows most page =made made .lines made .next) effect =paged
 0 0 2 two paged 1 0 spot expect ["one two" "three"] list expect  0 0 2 two dec paged 0 2 spot expect ["one" "two"] list expect  0 2 1 two paged 1 0 spot expect ["three"] list expect
 1 0 2 10000 paged 3 0 spot expect ["" "four five"] list expect  1 0 9 1 paged 3 0 spot expect ["" "four" "five"] list expect
 -- back from a place is the start of the page that ends there

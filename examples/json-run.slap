@@ -2,7 +2,7 @@
 --   cat examples/lib/nodes.slap examples/lib/json.slap examples/json-run.slap | ./slap [FILE]
 ({'ok (drop "") 'no ()} case) =why
 ((itob) map) =bytes
-(=text =n pile (n (drop text append) for) build) =times                             -- [int str] [str]
+[int str] [str] (=text =n pile (n (drop text append) for) build) effect =times
 
 "42" jd-int jd-run 42 ok expect  "-7" jd-int jd-run -7 ok expect  "0" jd-int jd-run 0 ok expect  "-0" jd-int jd-run 0 ok expect  "  42 \t\r\n" jd-int jd-run 42 ok expect
 "true" jd-bool jd-run true ok expect  "false" jd-bool jd-run false ok expect  "null" jd-null jd-run {} ok expect

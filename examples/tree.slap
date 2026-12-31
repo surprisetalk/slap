@@ -5,20 +5,20 @@
 
 (=k {'key k 'left none 'right none} push count dec ref must) =leaf
 
-'insert [node pile  node ref  int] [node pile] effect
+[node pile  node ref  int] [node pile]
 (=k =here  here load =n
  k n .key lt
   (n .left {'ok (k insert)
                 'no (drop k leaf =kid  n kid ok 'left set here store)} case)
   (n .right {'ok (k insert)
                 'no (drop k leaf =kid  n kid ok 'right set here store)} case)
- if) =insert
+ if) effect =insert
 
-'keys [int pile  node ref] [int pile] effect
+[int pile  node ref] [int pile]
 (load =n
  n .left {'ok (keys) 'no (drop)} case
  n .key push
- n .right {'ok (keys) 'no (drop)} case) =keys
+ n .right {'ok (keys) 'no (drop)} case) effect =keys
 
 pile (50 leaf =root  [30 70 20 40] (=k root k insert) each) build =nodes
 pile (nodes 0 ref must swap drop keys) build print

@@ -4,15 +4,16 @@
 -- The shell is one record: 'm is the machine, 'w and 'h the window's size, 'btn, 'x, 'y and 'ms the buttons and the
 -- mouse now. 'queue holds the events that came, and 'head says which one is next.
 
-(((dup) 'run edit) 'm edit swap not) =idle                                           -- [shell] [shell bool]: no vector is unfinished
-((dup) 'head edit swap =i (count) 'queue ask i gt) =waits                -- [shell] [shell bool]: an event waits
+'shell [{'w int 'h int 'm mach 'head int 'queue {'btn int 'key int 'x int 'y int 'ms int 'port int 'move bool} stack 'btn int 'x int 'y int 'ms int}] type
+[shell] [shell bool] (((dup) 'run edit) 'm edit swap not) effect =idle  -- no vector is unfinished
+[shell] [shell bool] ((dup) 'head edit swap =i (count) 'queue ask i gt) effect =waits  -- an event waits
 
 -- [shell ox oy dw dh]: the largest centred fit of the screen in the window
 ((dup) 'w edit swap =w (dup) 'h edit swap =h
  w SCR-H mul h SCR-W mul le (w w SCR-H mul SCR-W div) (h SCR-W mul SCR-H div h) if =dh =dw
  w dw sub 2 div h dh sub 2 div dw dh) =fit
--- [v o d n] [int]: the pixel of n under the window's point v, when they are drawn from o on, d wide
-(=n =d =o =v d 0 eq (0) (v o sub n mul d div) if 0 max n 1 sub min) =unmap
+-- the pixel of n under the window's point v, when they are drawn from o on, d wide
+[int int int int] [int] (=n =d =o =v d 0 eq (0) (v o sub n mul d div) if 0 max n 1 sub min) effect =unmap
 
 -- ===== input =====
 -- NOTE: An event that comes while a vector is unfinished waits in a queue, since a Varvara vector runs to its end.
@@ -50,10 +51,11 @@
  ((count 1 sub =i i peek must x 'x set y 'y set i put must drop) 'queue edit) (144 0 true input) if) =move-to
 
 -- ===== drawing =====
--- [shell x y] [shell int]: a pixel's place in the palette
+-- a pixel's place in the palette
+[shell int int] [shell int]
 (=y =x y SCR-W mul x add =k
  ((SCR-N k add peek must btoi swap) 'px edit) 'm edit swap =f
- f 0 eq (((k peek must btoi swap) 'px edit) 'm edit swap) (f) if) =pixel-of
+ f 0 eq (((k peek must btoi swap) 'px edit) 'm edit swap) (f) if) effect =pixel-of
 -- The canvas keeps what it shows, so only the part that changed is drawn: a run of one colour is one rectangle.
 (((dup) 'shade edit) 'm edit swap =greys
  ((dup) 'x0 edit) 'm edit swap =x0 ((dup) 'y0 edit) 'm edit swap =y0

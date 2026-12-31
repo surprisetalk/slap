@@ -6,19 +6,21 @@
 
 -- ===== items =====
 'entry [{'feed str 'title str 'id str 'summary str}] type
+'state [{'w int 'h int 'at int 'top int 'open bool 'scroll int 'changed bool 'marks bool pile}] type
 4096 =SUMMARY-MAX                                                         -- bytes of a summary that the item view wraps
 18 =LINE
--- [str] [str]: markup as a text. What xml-render wrote has only entities it knows. Tags in a summary stay: taking them out means reading HTML
-(xml-unescape must) =plain
--- [feed str str] [entry list]: a feed's items, with its name and its url. An item is known by its id, or else by its link
+-- markup as a text. What xml-render wrote has only entities it knows. Tags in a summary stay: taking them out means reading HTML
+[str] [str] (xml-unescape must) effect =plain
+-- a feed's items, with its name and its url. An item is known by its id, or else by its link
+[feed str str] [entry list]
 (=url =name .items (=item
  item .id (drop item .link (drop "feed: " url cat ": an item has no id and no link, so it cannot be marked read" cat fail) else) else =id
- {'feed name 'title item .title {'ok (plain) 'no (drop "(no title)")} case 'id id 'summary item .summary {'ok (plain SUMMARY-MAX take) 'no (drop "")} case}) map) =entries
-(=id false swap (id eq or) each) =has-id                                                      -- [str list str] [bool]
+ {'feed name 'title item .title {'ok (plain) 'no (drop "(no title)")} case 'id id 'summary item .summary {'ok (plain SUMMARY-MAX take) 'no (drop "")} case}) map) effect =entries
+[str list str] [bool] (=id false swap (id eq or) each) effect =has-id
 
 -- ===== the state file =====
 -- {"read": [id, ...]}
-(=ids [{'key "read" 'value ids (je-str) map je-list}] list je-obj) =ids-out                -- [str list] [cbor]
+[str list] [cbor] (=ids [{'key "read" 'value ids (je-str) map je-list}] list je-obj) effect =ids-out
 ("read" jd-str jd-list jd-field) =ids-in
 
 args len 3 lt args len 2 mod 0 eq or ("feed: usage: STATE.cbor HOST PATH [HOST PATH ...]" fail) when
@@ -38,22 +40,25 @@ ITEMS len =COUNT
 -- ===== the list and an item =====
 -- The state: 'at is the chosen row and 'top the first one on the screen. 'open is true while the item is shown, from its line 'scroll on.
 -- 'marks holds true for each item that was read
-((0 COUNT copy-out) 'marks ask) =marks-of                                           -- [state] [state bool list]
-(LINE div 1 max) =rows                                                                         -- [int] [int]: of a window so many pixels high
-('at of =here 'h of rows =n (=top {(here top lt) (here) (here top n add ge) (here n sub inc) (top)} if) 'top edit) =in-view   -- [state] [state]
-('at of =here 'w of =w ITEMS here get must .summary w 16 sub wrap-text) =summary-of          -- [state] [state str list]
--- [state int] [state]: the item from another line on, and no further than its last
-(=by summary-of len =n (by add n dec min 0 max) 'scroll edit) =scroll-by
--- [state] [state]: the ids of the marked items join what the file holds now, so a second window on it keeps its marks too
+[state] [state bool list] ((0 COUNT copy-out) 'marks ask) effect =marks-of
+[int] [int] (LINE div 1 max) effect =rows  -- of a window so many pixels high
+[state] [state]
+('at of =here 'h of rows =n (=top {(here top lt) (here) (here top n add ge) (here n sub inc) (top)} if) 'top edit) effect =in-view
+[state] [state str list] ('at of =here 'w of =w ITEMS here get must .summary w 16 sub wrap-text) effect =summary-of
+-- the item from another line on, and no further than its last
+[state int] [state] (=by summary-of len =n (by add n dec min 0 max) 'scroll edit) effect =scroll-by
+-- the ids of the marked items join what the file holds now, so a second window on it keeps its marks too
+[state] [state]
 (marks-of =marks "feed" STATE [] list ids-in load-state =old
  pile (old append 0 COUNT range (=i marks i get must (ITEMS i get must .id =id view id has-id () (id push) if) when) each) build =ids
- "feed" STATE ids ids-out save-state) =save
--- [state] [state]: every item with the same id is read too
+ "feed" STATE ids ids-out save-state) effect =save
+-- every item with the same id is read too
+[state] [state]
 ('at of =here ITEMS here get must .id =id (0 COUNT range (=i ITEMS i get must .id id eq (true i put drop) when) each) 'marks edit
- true 'open set 0 'scroll set save) =open-item
+ true 'open set 0 'scroll set save) effect =open-item
 
--- [int str list colour int] [int]: rows of text from a y on, and the y below them
-(=wide =colour =lines lines (=line =y line 8 y colour 1 wide draw-text y LINE add) each) =draw-lines
+-- rows of text from a y on, and the y below them
+[int str list int int] [int] (=wide =colour =lines lines (=line =y line 8 y colour 1 wide draw-text y LINE add) each) effect =draw-lines
 ('w of =w 'h of =h 'at of =here 'top of =top marks-of =marks
  COUNT 0 eq ("no items" 8 4 3 1 w draw-text) (
   0 ITEMS top skip h rows take (=item =row row top add =i row LINE mul =y

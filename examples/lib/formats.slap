@@ -11,16 +11,17 @@
 -- NOTE: A few bytes of gly or ulz can stand for a gigabyte, so both stop at 16 MiB, 256 times what a uxn can address. Alternative:
 -- no limit. A small file then fills a stack, which ends the program.
 16777216 =FORMATS-MAX
-(=text =i text i get must btoi) =fmt-byte                                       -- [int str] [int]
-(=text =i i text fmt-byte i 1 add text fmt-byte 8 shl bor) =fmt-short    -- [int str] [int]: 2 bytes, the low one first
--- [int int] [int]: every n-th place from 0 up to an end, for a body that takes the place
-(=step =end pile (0 (dup end lt) (=i i push i step add) while drop) build) =every
+[int str] [int] (=text =i text i get must btoi) effect =fmt-byte
+[int str] [int] (=text =i i text fmt-byte i 1 add text fmt-byte 8 shl bor) effect =fmt-short  -- 2 bytes, the low one first
+-- every n-th place from 0 up to an end, for a body that takes the place
+[int int] [int list] (=step =end pile (0 (dup end lt) (=i i push i step add) while drop) build) effect =every
 
 -- ===== tiles =====
 'icn-decode [str] [str] effect
 (=tiles pile (tiles (btoi =row 0 8 range (=x row 7 x sub shr 1 band itob push) each) each) build) =icn-decode
--- [str] [str]: a byte for each 8 pixels, from one bit of each pixel. The pixels are whole rows of 8
-(=bit =pixels pile (pixels len 8 every (=o 0 pixels o o 8 add slice (btoi bit shr 1 band swap 1 shl bor) each itob push) each) build) =plane
+-- a byte for each 8 pixels, from one bit of each pixel. The pixels are whole rows of 8
+[str int] [str]
+(=bit =pixels pile (pixels len 8 every (=o 0 pixels o o 8 add slice (btoi bit shr 1 band swap 1 shl bor) each itob push) each) build) effect =plane
 'icn-encode [str] [str] effect
 (0 plane) =icn-encode
 

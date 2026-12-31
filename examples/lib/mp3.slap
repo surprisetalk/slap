@@ -37,9 +37,10 @@
 
 (-1.0 mul) =fneg
 -- ===== tables =====
--- [str width bias] [int list]: every so many hex digits are a number, less the bias
+-- every so many hex digits are a number, less the bias
+[str int int] [int list]
 (=bias =w =s pile (0 (dup s len lt) (=i
-  0 s i i w add slice (btoi =c 4 shl c c 58 lt (48) (87) if sub bor) each bias sub push i w add) while drop) build) =hex
+  0 s i i w add slice (btoi =c 4 shl c c 58 lt (48) (87) if sub bor) each bias sub push i w add) while drop) build) effect =hex
 -- minimp3's tables: the Huffman codes, then the band widths of long, short and mixed blocks by sample rate, and half the bitrates
 "10001000100010001000100010001000100010001000100010001000100010001000100010001000100010001000100010001000100010001000100010001000131113111311131113101310131013101201120112011201120112011201120111001100110011001100110011001100110011001100110011001100110011000f011521151215021311131113111311131013101310131013011301130113011100110011001100110011001100110011001100110011001100110011001100112211200f011521151215021301130113011301121112111211121112111211121112111210121012101210121012101210121012001200120012001200120012001200112211200f030ec20ea10e91131113111311131113101310131013101301130113011301110011001100110011001100110011001100110011001100110011001100110013331332122312231113111311131113123112301203122211211112112011020f020ee11531151315221520142114211412141214021402131013101310131012111211121112111211121112111211130113011301130113001300130013001233123011321132112311030f040e630e230de215120dc1141114111310131013101310130113011301130111001100110011001100110011001100110011001100110011001100110011000e810e7114531444145214251351135113151315145014431305130514341433115511541145113513421324124112411214121412041204134013321323133012311231121312131203122211211121112011020f040e530e130dd114211421141214121211121112111211121112111211121113101310131013101301130113011301120012001200120012001200120012000e8214350e6114521425145013511351131513151443143414051433134213421255124511541154115311441324134112141214134013041332132313311313133013031122112211221122112011020f030ea30e620e410e31153115130e211522152014211421141214121402140213111311131113111310131013101310130113011301130113001300130013000ec1135313350eb1134413521325135111551154114511501215121512431243123412341305134012421224123312041141111411321123113011030f050dc40d230cc20ca10c91141114111310131013101310130113011301130111001100110011001100110011001100110011001100110011001100110011000e010df10de115741547156515561573153715640dd11536147214721427142715461570140714071426142615541553146014601535154413711371137113711177117611671175115711661155114513171317146314620d41145114150d311361136113161316130613061450140511521125114311340ce10cd11341131413041332132313301142112411331140123112131203122211211112112011020f050df30da30d530d030cc10cb2151214211421152015021311131113111311131013101310131013011301130113011200120012001200120012001200120015771576156715571566157415470e011565155614731473143714371464146415541545155315351372137213721372132713271327132714461446147014701175115512171217137113071363133613060db1114411520d61135112261226136213601261126111251150121612161315134313050d111342132411341133134113141340130412321232122312231131111312301203112211220f040e730e230dd30d920d730d310d210d12153115131522142114211412141215201502140014001311131113111311131013101310131013011301130113010e8114671475145714661474144714561365136513731373143714551372137211771176132713641346137113170e3113631336117011071354134513440de112621262122612261160115012161216136113061353133513521325125112151243123413051340124212421224122412411241113311141132112312041230110311030f0607c50635053404a30462044104311411141114101410130113011301130111001100110011001100110011001100110011001100110011001100110011000d010be40b430b030ab20a830a430a0109f209d209b209910982096209420921091208f108e208c208a2161d088108710861085116c316c2162c16b5084116c1161c0831160c0821081116b3163b080116b207f1164a07e1164907d1152b152b15b115b1151b151b16b0160b166916a416a3163a1695165915a215a2152a152a0cf40c330c7214ff14fe14fd14ee14fc14ed14fb14bf14ec14cd0c4113ce13ce13dd13dd0c5112df11de11de11ef11cf11fa119e0bf113eb13be13f9139f13ae13db13bd11af11dc14f8148f14cc0b6114e80b51137f137f13ad13ad14da14cb14bc146f13f613f611ea11e911f711e7138e13f513d9139d135f137e13ca13bb13f4134f0ac1133f12f312f313d8138d11ac116e12f2122f0a9112f011e611c9139c13e512ba12ba13d7137d12e412e4138c136d12e312e3129b129b13b913aa11f1111f110f110f12ab125e124e12c812d6123e112e112e12e212e011e1111e120e12d5125d12c7127c12d412b8128b124d12a9129a12c6116c11d3123d12b711d211d2112d11d1117b117b12c5125c129912a7113c113c127a127911b411b411d0110d11a8118a11c4114c11b6116b115b1198118911c0114b11a6116a1197118811a5115a1196118711781177116715a1151a06c1150a06b1153906a1069115921529068115831538067106610651149114911419141915901509158415481527064114821482142814281481148111a0118611681194119311851158117611751157116611741147116511561137116411461573157214711471141714171555157015071563153615541545156215261553131813181318131814801480140814081461146114161416146014601406140604b11452142514501351135113151315144314341405144214241433134113411135114412141214134013041332132312311231121312301203122211211112112011020f060b6509d508d4083407b4073306e306930653061205f205d105c205a1152215211512152015021311131113111311141014101401140113001300130013000d020ce20cc20ca20c810c710c610c510c410c310c210c110c010bf10be10bd216bc166f0bb10ba1165f16e7167e16ca16ac16bb0b9116f4164f16f3163f168d166e16f2162f0b8116f1161f16c9169c16e516ba16ab165e16d7167d16e4164e16c8168c16e316d6166d163e16b9169b16e216aa162e16e1161e0b7116d5165d12ff12fe12ef12fd11ee11ee12df12fc12cf12ed12de12fb11bf11bf12ec12ce11dd11fa11af11eb11be11dc11cd11f9119f11ae11db11bd11f8118f11cc11e9119e11f7117f11da11ad11cb11f611f612ea12f011e8118e11f511d9119d11d811e6110f11e0110e0a610a51154d0a410a310a21153d152d0a1115d115b7157b151d0a01155c15a8158a15c4154c15b6156b09f115c3153c15a7157a156a09e1142c142c15c215b511c7117c11d411b8118b11a9119a11c6116c11d311d211d011c5110d119911c0110c11b0155b15c115981589151c15b4154b15a615b31597143b143b1579158815b215a5142b142b155a15b1141b141b150b1596156915a4154a1587157815a3143a143a1495145914a2142a14a1141a085114861468149414491493143908411485145811a0110a117711901492147614671429131913191491140914841448147514571483143814661474138213821328132813811381131813181447148014081465145614731437146413721327134613711355131706f113631170110713361354134513621326136106a1135311601106121612161335134412521252122512251251125112151215135013051243124312341242122412331114111412411240113211231204123011311131111311030f050c8407f605c404f40473043104211411141114101410130113011301130111001100110011001100110011001100110011001100110011001100110011000e010df10de10dd115fa0dc10db115f815f7157f15f6156f13ff13ff13ff13ff15f5155f14f414f4144f144f143f143f140f140f15f30da4132f132f132f132f11fe11ef11fd11df11fc11cf11fb11bf11af11f9119f118f0d220cf214ee0cd114eb14dc0cc114ea14cc0cb10ca114ac0c9114e513db13db12ec0d0111ed11ed11ce11dd119e119e12ae129d11de11be11cd11bd11da11ad11e711ca119c11d714f214f013f113f1131f131f0c050b040a5409d30973092308e308a20873083314e914e915cb15bc15e8158e15d9157e15bb15d8158d15e6146e146e14c914c915ba15ab155e157d14e414e4154e15c8148c148c14e314e314d614d6156d15b90a81141e144d0a7114b70a61133e133e14e0140e14d5145d14c7147c14d414b8119b11aa118b119a117b110d14a914c6146c14d314c5145c13d013d014a8148a149914c4146b14a713c313c3099113c1130c0981122e122e13e213e111b5119811891197133d13d2132d131d13b3093112d112d111791188134c13b6133c137a12c212c2132c135b131c13c013b4134b13a6136a123b123b088112b2122b12b111a5115a121b121b13b0130b1396136913a4134a13871378123a123a13a3139512a212a205f1161a05e1164905d11676152a152a15a115a116a0160a16931639168516581592159215291529166716901591159115191519160916841648165716831638166616821528152816741647158115811518151815081508168016651573157315371537165616641572157215271527164616551570157014711471147114711159118611681177119411751417054105310521142614611416051114350501145214251315131514511450110711631136115411451162116011061153114414431434140514421424143313411341131413141440140413321332132313231231123112131213133013031222122211211112112011020f030ec30e830e420e220e0314ff14ff0cd50b650a550924089408140773073306e306920673063106221521151206011411141114101410140114011400140013fe13ef13fd13df13fc13cf13fb13bf12af12af13fa13f9129f129f128f128f13f813f7127f127f12f612f6126f126f12f5125f12f4124f12f3123f12f2122f121f121f13f1130f0dc10d930d530d1311f00db212ee12ed12de12ec13ce13dd13eb13be13dc13cd13ea13ae13db13bd13cc13e9139e13da13ad13cb13bc13e8138e13d9139d13e7137e13ca0bd10bc10bb2156e0b91159c15e515ab155e0b81157d154e15c8158c0b7115e315d6156d153e15b9159b15aa152e15e1151e15d5155d15c7157c15d415b8158b11ac11bb11d8118d12e0120e11d011d011e611c911ba11d711e411e2154d15a9159a15c6156c15d3153d15d2152d15d115b7157b151d15c5155c15a8158a159915c4154c15b6156b0a6115c3153c15a7157a15c2152c15b5155b15c1110d11c015981589151c15b4095115b3094115a1144b144b15a6156a1597157909311509143b143b1488148815b215a5142b142b155a15b1151b159614691469144a144a110c11b0110b11a0110a119008a1147814a3143a1495145914a2142a141a148614681477149414491493143911a4118714851458149214761467142914911419148414481475145714831438146614821428148114741447141807911465145614710781133713371473147213271327118011081170110713641346135513171363133613541345136213261361131606f11353133513441160110613521325135106a112151215134313341150110512421224123312411214121413401304123212321223122311311113123012031122112211201102" 4 4096 hex =CODES
 "060606060606080a0c0e1014181c20262e343c443a36000c0c0c0c0c0c1014181c20283038404c5a020202020200060606060606080a0c0e1014181c20262e343c443a3600060606060606080a0c0e1012161a20262e363e464c2400060606060606080a0c0e1014181c20262e343c443a3600040404040404060608080a0c1014181c222a32364c9e00040404040404060606080a0c1012161c22282e3636c0000404040404040606080a0c1014181e262e384454661a00" 2 0 hex =LONG
@@ -90,43 +91,46 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
   4 (dup 1024 lt) (=q q 4 sub peek must 0.5 mul push q inc) while drop) build =GAIN
 -- x^(4/3) for x from 0 to 128, by Newton's steps to the cube root
 0 129 range (itof =x x 0.0 gt (x 40 (drop =y y 2.0 mul x y y mul div add 3.0 div) for x mul) (0.0) if) map =POW43
--- [int] [float]: past 128, minimp3's interpolation
+-- past 128, minimp3's interpolation
+[int] [float]
 (=x x 129 lt (POW43 x get must) (
   x 1024 lt (x 3 shl 16.0) (x 256.0) if =m =y
   y y add 64 band =s y 63 band s sub itof y y 63 band sub s add itof div =f
-  POW43 y s add 6 shr get must f 0.2222222222222222 mul 1.3333333333333333 add f mul 1.0 add mul m mul) if) =pow43
+  POW43 y s add 6 shr get must f 0.2222222222222222 mul 1.3333333333333333 add f mul 1.0 add mul m mul) if) effect =pow43
 
 -- ===== headers =====
-(get {'ok (btoi) 'no (drop 0)} case) =mp3-byte                                                        -- [str int] [int]: 0 past the end
-(=n =i =f 0 n (=j 8 shl f i j add mp3-byte bor) for) =mp3-number  -- [str int int] [int]: big-endian
-(=i =f f i inc mp3-byte 1 shr 3 band) =layer-at                                                   -- [str int] [int]: 1 is layer III
+[str int] [int] (get {'ok (btoi) 'no (drop 0)} case) effect =mp3-byte  -- 0 past the end
+[str int int] [int] (=n =i =f 0 n (=j 8 shl f i j add mp3-byte bor) for) effect =mp3-number  -- big-endian
+[str int] [int] (=i =f f i inc mp3-byte 1 shr 3 band) effect =layer-at  -- 1 is layer III
 (=i =f f i 3 add mp3-byte 192 band 192 eq (1) (2) if) =channels-at
 (=i =f f i inc mp3-byte 8 band 0 neq) =v1-at
 (=i =f f i v1-at (1152) (576) if) =per-at
 (=i =f f i inc mp3-byte =b RATES f i 2 add mp3-byte 2 shr 3 band get must 2 b 3 shr 1 band sub b 4 shr 1 band sub shr) =rate-at
--- [str int] [bool]: whether a valid header starts there
+-- whether a valid header starts there
+[str int] [bool]
 (=i =f f i inc mp3-byte =b f i 2 add mp3-byte =c
- f i mp3-byte 255 eq b 240 band 240 eq b 254 band 226 eq or and b 6 band 0 neq and c 4 shr 15 neq and c 12 band 12 neq and) =header?
--- [str a b] [bool]: whether a valid header of the stream of the frame at a starts at b
+ f i mp3-byte 255 eq b 240 band 240 eq b 254 band 226 eq or and b 6 band 0 neq and c 4 shr 15 neq and c 12 band 12 neq and) effect =header?
+-- whether a valid header of the stream of the frame at a starts at b
+[str int int] [bool]
 (=b =a =f f b header? (f a inc mp3-byte f b inc mp3-byte bxor 254 band 0 eq f a 2 add mp3-byte =x f b 2 add mp3-byte =y
-  x y bxor 12 band 0 eq and x 240 band 0 eq y 240 band 0 eq eq and) (false) if) =same?
+  x y bxor 12 band 0 eq and x 240 band 0 eq y 240 band 0 eq eq and) (false) if) effect =same?
 (=i =f f i 2 add mp3-byte 2 band 0 neq (f i layer-at 3 eq (4) (1) if) (0) if) =padding-at
--- [str int int] [int]: a frame's bytes without its padding; the last argument is what a free bitrate gives
+-- a frame's bytes without its padding; the last argument is what a free bitrate gives
 'size-at [str int int] [int] effect
 (=free =i =f f i inc mp3-byte =b f i 2 add mp3-byte =c b 1 shr 3 band =layer
  {(layer 3 eq) (384) (b 14 band 2 eq) (576) (1152)} if
  HALF-RATES b 8 band 0 neq (45) (0) if layer dec 15 mul add c 4 shr add get must 2 mul mul 125 mul f i rate-at div
  layer 3 eq (dup 3 band sub) when =n n 0 eq (free) (n) if) =size-at
-(=i =free =f f i free size-at f i padding-at add) =whole-at                                  -- [str free int] [int]
+[str int int] [int] (=i =free =f f i free size-at f i padding-at add) effect =whole-at
 
--- [str int int int] [bool]: whether up to 10 more headers follow the one at p, a frame apart. room is the bytes from p on
+-- whether up to 10 more headers follow the one at p, a frame apart. room is the bytes from p on
 'followed [str int int int] [bool] effect
 (=free =room =p =f
  0 0 -1 (dup -1 eq) (drop =n =i
    i f free p i add whole-at add =j j n inc
    {(j 4 add room gt) (n sign) (f p p j add same? not) (0) (n 9 ge) (1) (-1)} if) while
  swap drop swap drop 1 eq) =followed
--- [str int int] [int int int]: the next header a frame away, for a header with a free bitrate: the bytes of a frame without
+-- the next header a frame away, for a header with a free bitrate: the bytes of a frame without
 -- padding (0 when there is none), with it, and the free size
 'free-size [str int int] [int int int] effect
 (=room =p =f f p padding-at =pad
@@ -135,7 +139,7 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
      k pad sub =n f p k add padding-at n add =m
      f p p k add same? (f p p k add m add same? k m add 4 add room gt not and n 0 neq and) (false) if (n k n) (free k inc 0) if) if) while
  =n =k =free n -1 eq (0 pad free) (n k free) if) =free-size
--- [str int int] [int int int]: the first frame from p on that the headers after it confirm: how far off, its bytes (0 when
+-- the first frame from p on that the headers after it confirm: how far off, its bytes (0 when
 -- there is none) and the free size
 'mp3-find [str int int] [int int int] effect
 (=room =p =f
@@ -148,7 +152,7 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
        n2 0 neq i all add room le and (f q room i sub n2 followed) (false) if i 0 eq all room eq and or
          (i free2 all) (i inc 0 0) if) (i inc free 0) if) if) while
  =all =free =i all -1 eq (room 0 0) (i all free) if) =mp3-find
--- [str end p last free] [i size free again]: the next frame at or after p. A frame right after the last one needs only a header
+-- the next frame at or after p. A frame right after the last one needs only a header
 -- that fits the last and one that follows it. Anything else starts the decoder again.
 'mp3-sync [str int int int int] [int int int bool] effect
 (=free =last =p =end =f end p sub =room
@@ -159,15 +163,15 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
    all 0 eq i all add room gt or (room 0 0 true) (i all free2 true) if) if) =mp3-sync
 
 -- ===== the side information =====
--- [int list p n] [int]: n bits at bit p, 17 at most. The list holds, for each byte, that byte and the two after it
-(=n =p =w w p 3 shr get (drop 0) else 24 p 7 band sub n sub shr 1 n shl dec band) =bits-of
+-- n bits at bit p, 17 at most. The list holds, for each byte, that byte and the two after it
+[int list int int] [int] (=n =p =w w p 3 shr get (drop 0) else 24 p 7 band sub n sub shr 1 n shl dec band) effect =bits-of
 (=i =f f i 2 add mp3-byte 2 shr 3 band f i inc mp3-byte =b b 3 shr 1 band b 4 shr 1 band add 3 mul add) =rate-row-at
--- [str int] [{'back 'granules 'length}]: of the frame at p: how far back its main data starts (-1 when the frame is refused),
+-- of the frame at p: how far back its main data starts (-1 when the frame is refused),
 -- its granules, a channel at a time, and the bits from the header to the end of the side information
 'mp3-side [str int] [{'back int 'granules granule list 'length int}] effect
 (=p =f f p v1-at =v1 f p channels-at =channels f p rate-row-at (dup 0 neq (dec) when) apply 7 min =row   -- info also reads the bytes before a first frame, whose rate can be anything
  pile (44 (=j f p j add 3 mp3-number push) for) build =w
- (=n =here here n add w here n bits-of) =next-bits                                                          -- [at n] [at int]
+ [int int] [int int] (=n =here here n add w here n bits-of) effect =next-bits
  channels v1 (2 mul) when =n-of
  f p inc mp3-byte 1 band 0 eq (48) (32) if v1 (9 next-bits =x n-of 7 add next-bits x swap) (8 n-of add next-bits n-of shr 0) if
  =shared0 =back =at0
@@ -188,7 +192,7 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
  {'back bad (-1) (back) if 'granules granules 'length stop 32 sub}) =mp3-side
 
 -- ===== scale factors =====
--- [w limit at granule head channel spots] [at gains spots]: one channel's scale factors, as the gain of each band, and
+-- one channel's scale factors, as the gain of each band, and
 -- its 39 intensity positions
 'scales [int list int int granule mp3-head int int 39 slots] [int float list int 39 slots] effect
 (=spots =channel =h =g =here =limit =w
@@ -223,27 +227,31 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
  39 slots 39 (=j fields .new j get (drop spots j get must) else push) for) =scales
 
 -- ===== the Huffman codes =====
--- [w at granule gains limit] [float list]: one channel's 576 values from one bit to another
+-- one channel's 576 values from one bit to another
 'values [int list int granule float list int] [float list] effect
 (=limit =gains =g =here =w
  g .widths =widths g .tables =tables g .runs =runs g .quads 28 mul =quads
  runs 0 get must inc =run0 run0 runs 1 get must inc add =run1
- (=n =p w p n bits-of) =bits-at                                                                      -- [p n] [int]
- -- [out p v linbits one] [out p]: one value of a pair, its long bits and its sign
+ [int int] [int] (=n =p w p n bits-of) effect =bits-at
+ -- one value of a pair, its long bits and its sign
+ [float pile int int int float] [float pile int]
  (=one =long =v =p
    v 0 eq (0.0 push p) (
      v 15 eq long 0 neq and (p long bits-at 15 add pow43 p long add) (POW43 v get must p) if =q =x
-     x one mul q 1 bits-at 1 eq (fneg) when push q inc) if) =value
+     x one mul q 1 bits-at 1 eq (fneg) when push q inc) if) effect =value
+ [float pile int int int float] [float pile int]
  (=one =long =tree =p
    p 5 CODES tree p 5 bits-at add get must (dup 0 lt) (=l =n =q
      q n add =q2 l 7 band =n2 q2 n2 CODES tree q2 n2 bits-at add 7 l sub 3 shr add get must) while
    =leaf drop =q
-   q leaf 8 shr add leaf 15 band long one value leaf 4 shr 15 band long one value) =pair                 -- [out p tree linbits one] [out p]
+   q leaf 8 shr add leaf 15 band long one value leaf 4 shr 15 band long one value) effect =pair
+ [float pile int int int float] [float pile int]
  (=one =bit =leaf =p
-   leaf bit band 0 neq (p 1 bits-at 1 eq (one fneg) (one) if push p inc) (0.0 push p) if) =quad                   -- [out p leaf bit one] [out p]
- -- [left band one] [left band one stop]: two more values take the next band's gain when the band is used up
+   leaf bit band 0 neq (p 1 bits-at 1 eq (one fneg) (one) if push p inc) (0.0 push p) if) effect =quad
+ -- two more values take the next band's gain when the band is used up
+ [int int float] [int int float bool]
  (=one =b dec =n
-   n 0 eq (widths b get must 2 div =m m 0 eq (0 b one true) (m b inc gains b get must false) if) (n b one false) if) =step
+   n 0 eq (widths b get must 2 div =m m 0 eq (0 b one true) (m b inc gains b get must false) if) (n b one false) if) effect =step
  pile (
    here 0.0 0 g .big (dup 0 gt) (=left =b =one0 =p
      widths b get must 2 div =n
@@ -267,11 +275,12 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
    (count 576 lt) (0.0 push) while) build 0 576 slice) =values
 
 -- ===== stereo =====
--- [{'l 'r} l r lo hi (l r -- l r)] [{'l 'r}]: one body over a run of both channels
+-- one body over a run of both channels
+[{'l 'a pile 'r 'b pile 'c} 'd list 'e list int int ([{'l 'a pile 'r 'b pile 'c} 'd 'e] [{'l 'a pile 'r 'b pile 'c} 'a 'b])] [{'l 'a pile 'r 'b pile 'c}]
 (=f =hi =lo =r =l
- lo (dup hi lt) (=j l j get must r j get must f apply =y =x (x push) 'l edit (y push) 'r edit j inc) while drop) =mix
+ lo (dup hi lt) (=j l j get must r j get must f apply =y =x (x push) 'l edit (y push) 'r edit j inc) while drop) effect =mix
 (=y =x x y add x y sub) =mid-side
--- [l r spots granule head shift] [{'l 'r} spots]: intensity stereo in the bands above the last one with a value on the
+-- intensity stereo in the bands above the last one with a value on the
 -- right, and mid/side, when the header sets it, in the others
 'intensity [float list float list int 39 slots granule mp3-head int] [{'l float list 'r float list} int 39 slots] effect
 (=shift =h =g =spots0 =r =l
@@ -296,21 +305,24 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
      b inc end) while =o drop l r o 576 () mix) build spots) =intensity
 
 -- ===== from the spectrum to subbands =====
--- [float list int granule] [float list]: short blocks hold their 3 windows in runs. From x[off] on, put the 3 values of a frequency side by side
+-- short blocks hold their 3 windows in runs. From x[off] on, put the 3 values of a frequency side by side
+[float list int {'long int 'widths int list 'a}] [float list]
 (=g =off =x g .widths =widths
  pile (x 0 off slice append off g .long (dup widths swap get must 0 neq) (=b =o
    widths b get must =n
    (=i x o i add get (drop 0.0) else push) =lay
    n (=i i lay i n add lay i n 2 mul add lay) for
    o n 3 mul add b 3 add) while drop =o
-   x o 576 min 576 slice append) build 0 576 slice) =reorder
--- [float list int] [float list]: butterflies across the edges of the first bands
+   x o 576 min 576 slice append) build 0 576 slice) effect =reorder
+-- butterflies across the edges of the first bands
+[float list int] [float list]
 (=edges =x pile (x append edges (=e e inc 18 mul =top
    8 (=i
      top i add peek must =u top dec i sub peek must =d EDGE-C i get must =c EDGE-S i get must =s
-     u c mul d s mul sub top i add put must drop u s mul d c mul add top dec i sub put must drop) for) for) build) =antialias
+     u c mul d s mul sub top i add put must drop u s mul d c mul add top dec i sub put must drop) for) for) build) effect =antialias
 
--- [9 floats] [float 9 slots]: minimp3's 9-point DCT-III
+-- minimp3's 9-point DCT-III
+[float float float float float float float float float] [float 9 slots]
 (=x8 =x7 =x6 =x5 =x4 =x3 =x2 =x1 =x0
  x0 x6 0.5 mul add =t0 x0 x6 sub =s0
  x4 x2 add 0.93969262 mul =t4 x8 x2 add 0.76604444 mul =t2 x4 x8 sub 0.17364818 mul =s6
@@ -319,9 +331,10 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
  x3 0.86602540 mul =s3 x5 x1 add 0.98480775 mul =u0 x5 x7 sub 0.34202014 mul =u4
  x1 x7 add 0.64278761 mul =u2 x1 x5 sub x7 sub 0.86602540 mul =s1
  u0 s3 sub u2 sub =s5 u4 s3 sub u0 sub =s7 u4 s3 add u2 sub =o3
- [e4 s7 sub s2 s1 add e0 o3 sub e8 s5 add s4 s0 add e8 s5 sub e0 o3 add s2 s1 sub e4 s7 add]) =dct9
+ [e4 s7 sub s2 s1 add e0 o3 sub e8 s5 add s4 s0 add e8 s5 sub e0 o3 add s2 s1 sub e4 s7 add]) effect =dct9
 (=x2 =x1 =x0 x0 x2 0.5 mul sub =a x1 0.86602540 mul =m [a m add x0 x2 add a m sub]) =dct3
--- [6 floats, 3 saved] [float 9 slots]: one short window: 6 samples, then 3 to save
+-- one short window: 6 samples, then 3 to save
+[float float float float float float float list-or-slots] [float 9 slots]
 (=o =t5 =t4 =t3 =t2 =t1 =t0
  t0 fneg t2 t1 add t4 t3 add dct3 =c t5 t4 t3 sub t2 t1 sub dct3 =s0
  [s0 0 get must s0 1 get must fneg s0 2 get must] =s
@@ -329,9 +342,9 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
  (=i 2 i sub =j o i get must SHORT-LO j get must mul i turn SHORT-HI j get must mul sub) =lead
  (=i 2 i sub =j o i get must SHORT-HI j get must mul i turn SHORT-LO j get must mul add) =tail
  (=i c i get must SHORT-LO i get must mul s i get must SHORT-HI i get must mul sub) =save
- [0 lead 1 lead 2 lead 2 tail 1 tail 0 tail 0 save 1 save 2 save]) =short-window
+ [0 lead 1 lead 2 lead 2 tail 1 tail 0 tail 0 save 1 save 2 save]) effect =short-window
 
--- [spectrum overlap granule rate-row] [samples overlap]: one channel of a granule: 32 bands of 18 samples
+-- one channel of a granule: 32 bands of 18 samples
 'subbands [float list float 288 slots granule int] [float list float 288 slots] effect
 (=row =g =lap =spectrum
  g .mixed (2) (0) if row 2 eq (1 shl) when =plain
@@ -372,7 +385,8 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
  x h6 sub =k0 x h6 add =k1
  g0 g1 add push k1 h7 add 0.50979561 mul push f4 h3 add 0.54119611 mul push k0 h5 sub 0.60134488 mul push
  g0 g1 sub 0.70710677 mul push k0 h5 add 0.89997619 mul push f4 h3 sub 1.30656302 mul push k1 h7 sub 2.56291556 mul push) =dct8
--- [out x t] [out]: minimp3's 32-point DCT-II over the subbands of time slot t
+-- minimp3's 32-point DCT-II over the subbands of time slot t
+[float pile float list int] [float pile]
 (=t =x (=k x k 18 mul t add get must) =in
  pile (8 (=i
    31 i sub =j 15 i sub =k 16 i add =l i in j in add =a k in l in add =b
@@ -382,12 +396,12 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
  0 (dup 7 lt) (=k
    k inc =k1 r k 24 add get must =z0 r k1 24 add get must =z1
    r k get must push r k 16 add get must z0 add z1 add push r k 8 add get must r k1 8 add get must add push r k1 16 add get must z0 add z1 add push k1) while drop
- r 7 get must push r 23 get must r 31 get must add push r 15 get must push r 31 get must push) =dct32
+ r 7 get must push r 23 get must r 31 get must add push r 15 get must push r 31 get must push) effect =dct32
 -- a sample as 16 bits. minimp3 (ARM) cuts x + 1/2 toward zero, then takes 1 more when the sum is below 0. The two samples of
 -- a slot that it converts one by one take the 1 when the cut result is below 0
 (0.5 add =x {(x 32767.0 gt) (32767) (x -32768.0 lt) (-32768) (x ftoi x 0.0 lt (dec) when)} if) =to-pcm
 (=x {(x 32766.5 gt) (32767) (x -32767.5 lt) (-32768) (x 0.5 add ftoi (dup 0 lt (dec) when) apply)} if) =to-pcm-alone
--- [samples rows] [pcm rows]: the polyphase filter for one channel of a granule
+-- the polyphase filter for one channel of a granule
 'filter-bank [float list float 480 slots] [int list float 480 slots] effect
 (=rows =x
  pile (18 (=t x t dct32) for 32 (drop 0.0 push) for) build =y
@@ -412,26 +426,28 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
 
 -- ===== a frame =====
 pile (576 (drop 0.0 push) for) build =SILENCE
--- [out w limit granules head number at sound] [out at sound]: one granule of both channels, as audio
+-- one granule of both channels, as audio
 'granule-audio [byte pile int list int granule list mp3-head int int sound] [byte pile int sound] effect
 (=s =here =number =h =granules =limit =w
  h .channels =channels number channels mul =base
+ [int int 39 slots int] [int float list int 39 slots]
  (=start =spots =channel granules base channel add get must =g
    w limit start g h channel spots scales =spots2 =gains =data
-   start g .bits add =end end w data g gains end values spots2) =spectrum                              -- [channel spots at] [at values spots]
+   start g .bits add =end end w data g gains end values spots2) effect =spectrum
  0 s .left .spots here spectrum =spots0 =l =at1
  channels 2 eq (1 s .right .spots at1 spectrum) (at1 SILENCE s .right .spots) if =spots1 =r =at2
  granules base get must =g0 granules base channels dec add get must =g1
  {(h .spots) (l r spots1 g0 h g1 .comp 1 band intensity)
   (h .ms) ({'l pile 'r pile} (l r 0 576 (mid-side) mix) build spots1)
   ({'l l 'r r} spots1)} if =spots2 =both
- (=c =g c .over g h .rate-row subbands =lap c .rows filter-bank =rows =pcm pcm lap rows) =sounds   -- [values granule chan] [pcm over rows]
+ [float list granule chan] [int list float 288 slots float 480 slots]
+ (=c =g c .over g h .rate-row subbands =lap c .rows filter-bank =rows =pcm pcm lap rows) effect =sounds
  both .l g0 s .left sounds =rows0 =over0 =pcm0
  s .right =c1 channels 2 eq (both .r g1 c1 sounds) (pcm0 c1 .over c1 .rows) if =rows1 =over1 =pcm1
- (dup 255 band itob (swap) dip swap swap push swap 8 shr 255 band itob push) =low-high                                -- [out int] [out]
+ [byte pile int] [byte pile] (dup 255 band itob (swap) dip swap swap push swap 8 shr 255 band itob push) effect =low-high
  576 (=i pcm0 i get must low-high pcm1 i get must low-high) for
  at2 {'left {'over over0 'rows rows0 'spots spots0} 'right {'over over1 'rows rows1 'spots spots2} 'held s .held}) =granule-audio
--- [str mp3 p size] [mp3 {'ok str 'no {}}]: the frame at p, as whole frames of audio. 'no when it is refused, or when the
+-- the frame at p, as whole frames of audio. 'no when it is refused, or when the
 -- reservoir does not reach back to where its main data starts
 'mp3-frame [str mp3 int int] [mp3 {'ok str 'no {}} either] effect
 (=size =p =d =f
@@ -454,13 +470,13 @@ pile (576 (drop 0.0 push) for) build =SILENCE
    d kept 'sound set p 'last set whole (audio ok) (none) if) if) =mp3-frame
 
 -- ===== opening a file =====
--- [str mp3 int int] [mp3 bool]: whether the first frame, which the last int says ends so many bytes on, is an Info frame:
+-- whether the first frame, which the last int says ends so many bytes on, is an Info frame:
 -- a tag names the frames, and the encoder's delay and padding. A tag that is cut short is none, but its frame count stays
 'mp3-info [str mp3 int int] [mp3 bool] effect
 (=size =p =d =f
  f p mp3-side .length 8 div 4 add =id-at
  (=i f p i add mp3-byte) =u8
- (=n =i i 0 ge i n add size le and (i n add) (-1) if) =past-field                                    -- [i n] [i]: past a field, or -1 when the frame does not hold it
+ [int int] [int] (=n =i i 0 ge i n add size le and (i n add) (-1) if) effect =past-field  -- past a field, or -1 when the frame does not hold it
  id-at 8 add size gt (d false) (
    f p id-at add dup 4 add slice
    =id id "Xing" eq id "Info" eq or not (d false) (
@@ -504,13 +520,13 @@ pile (576 (drop 0.0 push) for) build =SILENCE
    (dup) 'next edit swap =first first 'start set ok)} if) =mp3-open
 
 -- ===== chunks =====
--- [out mp3 str] [out mp3]: adds a frame's audio to out, but for what lies in the delay, in the padding or before 'from
+-- adds a frame's audio to out, but for what lies in the delay, in the padding or before 'from
 'give [byte pile mp3 str] [byte pile mp3] effect
 (=pcm =d d .at =a a pcm len 4 div add =b
  a d .delay max d .from max =lo
  d .frames d .per mul =all d .frames 0 ge all d .pad gt and (all d .pad sub b min) (b) if =hi
  lo hi lt (pcm lo a sub 4 mul hi a sub 4 mul slice append) when d b 'at set) =give
--- [out str mp3 want upto] [out mp3 go]: the next frame, and whether the call goes on: while out holds fewer bytes than want and
+-- the next frame, and whether the call goes on: while out holds fewer bytes than want and
 -- the next frame starts before sample upto (-1: anywhere)
 'one-frame [byte pile str mp3 int int] [byte pile mp3 bool] effect
 (=upto =want =d =f
@@ -531,7 +547,8 @@ pile (576 (drop 0.0 push) for) build =SILENCE
    (d3 go held want lt and upto 0 lt d3 .at upto lt or and) if) =one-frame
 'read-on [str mp3 int int] [mp3 str] effect
 (=upto =want =d =f pile (d true () (f swap want upto one-frame) while swap) build) =read-on
--- [str mp3 str] [{'ok str 'no str}]: the audio of a call, or why the stream fails
+-- the audio of a call, or why the stream fails
+[str mp3 str] [{'ok str 'no str} either]
 (=pcm =d =f
  d .fault {
   'none (drop d .played not (d no-frames no) (
@@ -541,7 +558,7 @@ pile (576 (drop 0.0 push) for) build =SILENCE
   'layer (=p f p wrong-layer no)
   'channels (=c c .count =n "mp3: the frame at byte " c .byte int-str cat " has " cat n int-str cat " channel" cat n 1 neq ("s") ("") if cat
     "; the first frame has " cat d .channels int-str cat " and a stream keeps its channel count" cat no)
-  'long (drop "mp3: decodes to more than " MP3-MAX int-str cat " bytes of audio, the most that mp3-decode gives" cat no)} case) =verdict
+  'long (drop "mp3: decodes to more than " MP3-MAX int-str cat " bytes of audio, the most that mp3-decode gives" cat no)} case) effect =verdict
 
 'mp3-next [str mp3] [mp3 {'ok str 'no str} either] effect
 (=d =f f d 8192 4 mul -1 read-on =pcm =d2 d2 f d2 pcm verdict) =mp3-next

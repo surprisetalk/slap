@@ -1,5 +1,6 @@
 -- life.slap: Conway's Game of Life. The mouse draws cells while its button is down.
 --   ./slap-sdl < examples/life.slap
+'state [{'w int 'h int 'side int 'cells int stack 'now int 'drawing bool 'mx int 'my int 'changed bool 'seed int}] type
 3 =EVERY                                                -- a generation every third tick, 20 a second
 
 -- The state: a grid of 'w by 'h cells of 'side pixels, row by row. 'cells holds two grids, and 'now says where the present one
@@ -12,24 +13,26 @@
    around 3 eq around 2 eq live 1 eq and or (1) (0) if y w mul x add next add put must drop) for) for) 'cells edit
  next 'now set true 'changed set) =step
 
--- [state] [state]
+[state] [state]
 (0 clear 'now of =now 'w of =w 'h of =h 'side of =s
  (w h mul (=i now i add peek must 1 eq (i w mod s mul i w div s mul s s 3 rect) when) for) 'cells edit
  'drawing of =drawing 'mx of =x 'my of =y drawing x 0 ge and (x s mul y s mul s s 2 rect) when
- false 'changed set) =draw
+ false 'changed set) effect =draw
 
--- [state w h] [state]: a random grid for a canvas of that size
+-- a random grid for a canvas of that size
 -- NOTE: The smallest side from 4 that keeps the grid at 30000 cells or fewer. Alternative: always 4 pixels. A generation of a
 -- full screen then takes longer than three ticks.
+[state int int] [state]
 (=high =wide 4 (dup =s wide s div 1 max high s div 1 max mul 30000 gt) (inc) while =s
  wide s div 1 max =w high s div 1 max =h
  w 'w set h 'h set s 'side set false 'drawing set -1 'mx set -1 'my set 0 'now set true 'changed set
  (empty) 'cells edit
- w h mul (drop (2 random) 'seed ask =cell (cell push) 'cells edit) for (w h mul (drop 0 push) for) 'cells edit) =fresh
+ w h mul (drop (2 random) 'seed ask =cell (cell push) 'cells edit) for (w h mul (drop 0 push) for) 'cells edit) effect =fresh
 
--- [state point] [state bool]: whether the point is on the grid, which then holds it as the mouse's cell
+-- whether the point is on the grid, which then holds it as the mouse's cell
+[state {'x int 'y int 'b}] [state bool]
 (=p 'side of =s 'w of =w 'h of =h p .x s div =x p .y s div =y
- x 0 ge x w lt and y 0 ge and y h lt and =inside inside (x 'mx set y 'my set) when inside) =on-grid
+ x 0 ge x w lt and y 0 ge and y h lt and =inside inside (x 'mx set y 'my set) when inside) effect =on-grid
 ('w of =w 'mx of =x 'my of =y 'now of =now (1 now y w mul add x add put must drop) 'cells edit true 'changed set) =born
 
 ({

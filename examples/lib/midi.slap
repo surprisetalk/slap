@@ -12,11 +12,12 @@
 'cue [{'tick int 'status int 'channel int 'a int 'b int}] type
 
 -- ===== reading =====
-(0 swap (btoi swap 8 shl bor) each) =big-endian                                                 -- [str] [int]
--- [str int int] [int int]: a number from a byte on, 7 bits a byte, each but the last with its high bit set, and the byte after it.
+[str] [int] (0 swap (btoi swap 8 shl bor) each) effect =big-endian
+-- a number from a byte on, 7 bits a byte, each but the last with its high bit set, and the byte after it.
 -- It is -1 when it runs past the end or past 4 bytes
-(=end =from =file 0 from (=i =n i end ge i from sub 4 ge or (-1 i false) (file i get must btoi =b n 7 shl b 127 band bor i inc b 128 ge) if) () while) =var-int
--- [str int int int int] [{'ok {'event midi-event 'next int 'run int} 'no str}]: the event at a byte and a tick. 'run is the status that
+[str int int] [int int]
+(=end =from =file 0 from (=i =n i end ge i from sub 4 ge or (-1 i false) (file i get must btoi =b n 7 shl b 127 band bor i inc b 128 ge) if) () while) effect =var-int
+-- the event at a byte and a tick. 'run is the status that
 -- a data byte there would stand under, or 0
 'event-at [str int int int int] [{'ok {'event midi-event 'next int 'run int} 'no str} either] effect
 (=run =end =tick =i =file
@@ -40,7 +41,7 @@
         (meta 81 eq data big-endian 0 eq and) (" is 0; a tempo is 1 to 16777215 microseconds a quarter note" no-tempo)
         -- sysex and meta events cancel running status
         ({'event {'tick tick 'status status 'type meta 'data data} 'next from size add 'run 0} ok)} if)} if)} if)} if) =event-at
--- [str int int int int int] [{'ok ... 'no str}]: the same, after the delta time at a byte
+-- the same, after the delta time at a byte
 'delta-at [str int int int int int] [{'ok {'event midi-event 'next int 'run int} 'no str} either] effect
 (=track =run =end =tick =i =file
  {(i end ge) ("midi: track " track int-str cat " ends at byte " cat end int-str cat " without an end-of-track event" cat no)
@@ -50,7 +51,7 @@
     (now 1 32 shl ge) ("midi: track " track int-str cat " runs past 2^32 ticks at byte " cat i int-str cat no)
     (here end ge) ("midi: track " track int-str cat " ends at byte " cat end int-str cat " inside an event" cat no)
     (file here now end run event-at)} if)} if) =delta-at
--- [str int int int] [{'ok midi-event list 'no str}]: a track, from one byte up to another
+-- a track, from one byte up to another
 'track-at [str int int int] [{'ok midi-event list 'no str} either] effect
 (=track =end =start =file
  pile (start 0 0 "" (drop =run =tick =i file i tick end run track delta-at {
@@ -90,9 +91,11 @@
    (kind 224 eq) (plain (drop 1 byte 7 shl 0 byte bor) 'a edit push) ()} if) each) each) build =all {'division song .division 'events all} ok)} case) =midi-decode
 
 -- ===== writing =====
-(=n n 24 shr 255 band itob push n 16 shr 255 band itob push n 8 shr 255 band itob push n 255 band itob push) =be32      -- [byte pile int] [byte pile]
-(=n [21 14 7] (=by n by shr 0 gt (n by shr 127 band 128 bor itob push) when) each n 127 band itob push) =add-var     -- [byte pile int] [byte pile]
--- [midi-event list int] [str]: a track's chunk, without its header. An event that no file can hold stops the program
+[byte pile int] [byte pile]
+(=n n 24 shr 255 band itob push n 16 shr 255 band itob push n 8 shr 255 band itob push n 255 band itob push) effect =be32
+[byte pile int] [byte pile]
+(=n [21 14 7] (=by n by shr 0 gt (n by shr 127 band 128 bor itob push) when) each n 127 band itob push) effect =add-var
+-- a track's chunk, without its header. An event that no file can hold stops the program
 'track-bytes [midi-event list int] [str] effect
 (=k =all pile (0 0 false all (=e =done =n =last
   e .tick =tick e .status =status e .type =meta e .data =data data len =size
@@ -128,10 +131,11 @@
  -- twice the largest tempo times num must fit 64 bits
  num 1 lt den 1 lt or num 1000000 gt or den 1000000 gt or ("midi-stretch: num and den must be 1-1000000; received " num int-str cat "/" cat den int-str cat fail) when
  tracks len 0 eq ("midi-stretch: 'tracks is empty; a file with no track has no tempo to scale" fail) when
- -- [int int int] [midi-event]: a track's tempo at a tick, scaled and rounded to nearest
+ -- a track's tempo at a tick, scaled and rounded to nearest
+ [int int int] [midi-event]
  (=tick =k =tempo tempo num mul 2 mul den add den 2 mul div =new
   new 1 lt new 16777215 gt or ("midi-stretch: track " k int-str cat ", tick " cat tick int-str cat ": tempo " cat tempo int-str cat " times " cat num int-str cat "/" cat den int-str cat " is " cat new int-str cat ", outside 1-16777215" cat fail) when
-  {'tick tick 'status 255 'type 81 'data pile (new be32) build 1 skip}) =scaled
+  {'tick tick 'status 255 'type 81 'data pile (new be32) build 1 skip}) effect =scaled
  false tracks (=track track (=e e .type 81 eq e .tick 0 eq and or) each) each =has-tempo
  pile (0 tracks (=track =k
   pile (k 0 eq has-tempo not and (500000 0 0 scaled push) when

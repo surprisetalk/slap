@@ -1,5 +1,6 @@
 -- scratch.slap: a note pad that fills the window. Each change to the text is saved in the file.
 --   cat examples/lib/ui.slap examples/scratch.slap | ./slap-sdl [file.txt]
+'state [{'w int 'h int 'before byte stack 'after byte stack}] type
 "geneva12.uf2" load-font =BODY 18 =LINE             -- the text's font, 16 pixels high, and a line's height
 20 =BAR 26 =TOP 16 =SIDE                        -- the title bar's height, the first line's place, and the margins
 
@@ -12,20 +13,23 @@ FILE {'ok (=name name read ("scratch: cannot read " swap cat fail) else =str
  'no (drop "")} case =START
 
 -- The state: 'before holds the text before the cursor, and 'after the rest, from its end back to the cursor
--- [state] [state str]: the whole text
-((count 0 swap copy-out) 'before ask =left (count 0 swap copy-out) 'after ask =right left right reverse cat) =whole
+-- the whole text
+[state] [state str]
+((count 0 swap copy-out) 'before ask =left (count 0 swap copy-out) 'after ask =right left right reverse cat) effect =whole
 (whole =str FILE {'ok (str write {'ok (drop) 'no ("scratch: cannot save " swap cat print)} case) 'no (drop)} case) =save
--- [int int byte int] [int int]: where the next character goes in a window of this width
-(=w =c =y =x x BODY c char-width add inc =x1 c btoi 10 eq x1 w SIDE sub gt or (SIDE y LINE add) (x1 y) if) =after-char
+-- where the next character goes in a window of this width
+[int int byte int] [int int]
+(=w =c =y =x x BODY c char-width add inc =x1 c btoi 10 eq x1 w SIDE sub gt or (SIDE y LINE add) (x1 y) if) effect =after-char
 
--- [state point] [state]: the cursor goes to the start of the nearest character, or to the end
+-- the cursor goes to the start of the nearest character, or to the end
+[state {'x int 'y int 'b}] [state]
 (=p 'w of =w whole =str
  (dup mul) =square (=y =x x p .x sub square y p .y sub square add) =far
  SIDE TOP (dup) dip swap (dup) dip swap far 0 0 str (=c =i =best =least =y =x x y c w after-char =y1 =x1 x1 y1 far =d
    x1 y1 d least lt (d i inc) (least best) if i inc) each drop =best drop drop drop
- (empty str best take append) 'before edit (empty str best skip reverse append) 'after edit) =click
+ (empty str best take append) 'before edit (empty str best skip reverse append) 'after edit) effect =click
 
--- [state tick] [state]
+[state int] [state]
 (=t 'w of =w 'h of =h 3 clear
  -- the title bar: stripes, a box to close, which does nothing, and the name
  0 0 w BAR 1 rect 2 (dup BAR 2 sub lt) (=y 0 y w 1 2 rect y 2 add) while drop
@@ -37,7 +41,7 @@ FILE {'ok (=name name read ("scratch: cannot read " swap cat fail) else =str
  (=i =y =x i peek must =c c btoi 10 neq y h lt and (BODY c x y 1 0 draw-char) when x y c w after-char) =shown
  (count =n SIDE TOP 0 (dup n lt) (dup =k shown k inc) while drop =y =x x swap y) 'before ask =y swap =x
  t 30 div 2 mod 1 eq (x y 1 16 0 rect) when
- (count =n x y n dec (dup 0 ge) (dup =k shown k dec) while drop drop drop) 'after edit) =draw
+ (count =n x y n dec (dup 0 ge) (dup =k shown k dec) while drop drop drop) 'after edit) effect =draw
 
 ({'resize (=size size .w 'w set size .h 'h set)
  'mousedown (=p p .y BAR 4 add ge (p click) when)

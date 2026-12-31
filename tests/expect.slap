@@ -44,7 +44,7 @@ LOW int-str "-9223372036854775808" expect  HIGH int-str "9223372036854775807" ex
 5 ok must 5 expect  5 ok (1 add ok) then must 6 expect  none (1 add ok) then none expect  5 ok (drop none) then none expect
 ('v let v (drop -1) else) 'or-less let 3 ok or-less 3 expect  none or-less -1 expect
 2 'b tag {'a (drop 1) '_ (9)} case 9 expect
-'fact [int] [int] effect (dup 1 le (drop 1) (dup dec fact mul) if) 'fact let 5 fact 120 expect  0 fact 1 expect
+[int] [int] (dup 1 le (drop 1) (dup dec fact mul) if) effect 'fact let 5 fact 120 expect  0 fact 1 expect
 'odd? [int] [bool] effect 'even? [int] [bool] effect (dup 0 eq (drop false) (dec even?) if) 'odd? let (dup 0 eq (drop true) (dec odd?) if) 'even? let 101 odd? assert  100 odd? not assert
 
 -- ===== numbers of either kind =====

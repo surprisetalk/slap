@@ -1,11 +1,12 @@
 -- the self-test of chip8.slap: what each opcode does. It runs after chip8.slap without its last paragraph
--- [(machine -- machine) str int (machine -- machine int)] []: a machine that is prepared, runs a code so many steps, and must then answer 1
-(=answer =steps =code =prepare blank (prepare apply code 512 load-at steps (drop cycle) for answer apply assert) build drop) =check
+-- a machine that is prepared, runs a code so many steps, and must then answer 1
+[([machine] [machine]) str int ([machine] [machine bool])] []
+(=answer =steps =code =prepare blank (prepare apply code 512 load-at steps (drop cycle) for answer apply assert) build drop) effect =check
 (list (itob) map) =code
-(=n =want 'v of n get must want eq) =holds                                                  -- [machine int int] [machine bool]: whether a register holds that
-(=want 'pc of want eq) =at-pc                                                              -- [machine int] [machine bool]
-(=n 'v of 15 get must n eq) =flag                                                               -- [machine int] [machine bool]
-(=want =n (n peek must) 'pixels ask want eq) =pixel-is                       -- [machine int int] [machine bool]
+[machine int int] [machine bool] (=n =want 'v of n get must want eq) effect =holds  -- whether a register holds that
+[machine int] [machine bool] (=want 'pc of want eq) effect =at-pc
+[machine int] [machine bool] (=n 'v of 15 get must n eq) effect =flag
+[machine int int] [machine bool] (=want =n (n peek must) 'pixels ask want eq) effect =pixel-is
 (=k (1 k put must drop) 'keys edit) =down
 (=want =at0 at0 mem-at want eq) =byte-is
 

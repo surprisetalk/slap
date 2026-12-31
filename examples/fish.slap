@@ -1,11 +1,13 @@
 -- fish.slap: a koi pond. The fish swim in curves and scatter from the mouse, which leaves ripples.
 --   ./slap-sdl < examples/fish.slap
-(=n (n random) dip swap) =dice                      -- [seed x int] [seed x int]: a number below n
+'one-fish [{'i int 'x int 'y int 'x0 int 'y0 int 'vx int 'vy int 'bx int 'by int 'size int}] type
+'state [{'w int 'h int 'mx int 'my int 't int 'turn int 'fish one-fish pile 'ripples {'x int 'y int 'age int} 8 slots}] type
+[int 'a int] [int 'a int] (=n (n random) dip swap) effect =dice  -- a number below n
 
 -- The stack holds the seed, then the state: the fish, the ripples, and the mouse, -1 -1 until it moves. 'x0 and 'y0 are a
 -- fish's place at the start of the tick, and 'bx and 'by its drift when idle. A ripple of age -1 is free, and the mouse makes
 -- 'turn next
--- [state] [state]
+[int state] [int state]
 ('t of =t 'w of =w 'h of =h 'mx of =mx 'my of =my
  (=f f .x =x f .y =y f .i t add 3 mod dec =turn
   x mx sub =dx y my sub =dy dx abs dy abs add =far mx -1 neq far 80 lt and far 0 gt and =scared
@@ -35,7 +37,7 @@
  ((dup .age -1 neq ((inc) 'age edit) when) update) 'ripples edit
  t 12 mod 0 eq mx -1 neq and ('turn of =k ({'x mx 'y my 'age 0} k put must drop) 'ripples edit (inc 8 mod) 'turn edit) when
  ((dup draw-ripple) update) 'ripples edit
- ((=f f f .x 'x0 set f .y 'y0 set) update (swim dup draw-fish) update) 'fish edit) =frame
+ ((=f f f .x 'x0 set f .y 'y0 set) update (swim dup draw-fish) update) 'fish edit) effect =frame
 
 ({'resize (=size size .w 1 max =w size .h 1 max =h w 'w set h 'h set
    -- [seed fish-pile fish]: a fish lies above the pile, and that above the seed

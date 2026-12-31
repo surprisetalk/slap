@@ -19,12 +19,13 @@ args 1 get (drop ".") else =ROOT
   ("application/octet-stream")} if) =type-of
 
 -- ===== pages =====
--- [int str str] [reply]: a page under a title
+-- a page under a title
+[int str str] [reply]
 (=title =inside =code {'code code 'headers "Content-Type: text/html; charset=utf-8\r\n" 'body
  "<!doctype html><meta charset=utf-8><title>" title cat
  "</title><style>body{font-family:sans-serif;max-width:40em;margin:2em auto;padding:0 1em}a{text-decoration:none}li{margin:.2em 0}</style><h1>" cat
- title cat "</h1>" cat inside cat}) =page
--- [str str str] [reply]: reading a path failed. The log gets the reason with the path; the client gets it under the name
+ title cat "</h1>" cat inside cat}) effect =page
+-- reading a path failed. The log gets the reason with the path; the client gets it under the name
 -- that it asked for, since where the root lies is the server's own business
 'unread [str str str] [reply] effect
 (=shown =path =why

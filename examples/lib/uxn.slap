@@ -22,20 +22,21 @@ SCR-N 2 mul 65280 max zeros =ZEROS                          -- as many as the la
 'mach [{'mem byte pile 'stk byte pile 'dev byte pile 'px byte pile 'ptr int 3 slots 'shade int 4 slots
   'pc int 'run bool 'halt int 'steps int 'short bool 'src int 'from int 'con-open bool 'x0 int 'y0 int 'x1 int 'y1 int}] type
 
--- [str] [mach]: a machine with this ROM in its memory
+-- a machine with this ROM in its memory
+[str] [mach]
 (=rom rom len =n
  n 65280 gt ("uxn: expected a ROM of at most 65280 bytes, got a longer one" fail) when
  {'mem pile 'stk pile 'dev pile 'px pile 'ptr [0 0 0] 'shade [0 0 0 0]
   'pc 0 'run false 'halt 0 'steps 0 'short false 'src 0 'from 0 'con-open false 'x0 SCR-W 'y0 SCR-H 'x1 -1 'y1 -1}
  (ZEROS 0 256 slice append rom append ZEROS 0 65280 n sub slice append) 'mem edit
- (ZEROS 0 512 slice append) 'stk edit (ZEROS 0 256 slice append) 'dev edit (ZEROS append) 'px edit) =boot
+ (ZEROS 0 512 slice append) 'stk edit (ZEROS 0 256 slice append) 'dev edit (ZEROS append) 'px edit) effect =boot
 
 -- ===== memory, devices and stacks =====
-(=a (a 65535 band peek must) 'mem ask btoi) =mrd                        -- [mach a] [mach byte]
-(=v =a (v 255 band itob a 65535 band put must drop) 'mem edit) =mwr           -- [mach a v] [mach]
+[mach int] [mach int] (=a (a 65535 band peek must) 'mem ask btoi) effect =mrd
+[mach int int] [mach] (=v =a (v 255 band itob a 65535 band put must drop) 'mem edit) effect =mwr
 (=a a mrd =h a 1 add mrd h 8 shl bor) =mrd2
 (=v =a a v 8 shr mwr a 1 add v mwr) =mwr2
-(=p (p 255 band peek must) 'dev ask btoi) =dev-at                       -- [mach port] [mach byte]
+[mach int] [mach int] (=p (p 255 band peek must) 'dev ask btoi) effect =dev-at
 (=v =p (v 255 band itob p 255 band put must drop) 'dev edit) =dev!
 (=p p dev-at =h p 1 add dev-at h 8 shl bor) =dev-at2
 (=v =p p v 8 shr dev! p 1 add v dev!) =dev2!
@@ -43,8 +44,9 @@ SCR-N 2 mul 65280 max zeros =ZEROS                          -- as many as the la
 ((dup) 'short edit swap) =is-short   ((dup) 'src edit swap) =src-now
 (=i (i peek must) 'ptr ask) =ptr-at   (=v =i (v i put must drop) 'ptr edit) =ptr!
 
+[mach] [mach int]
 ((dup) 'from edit swap =i i ptr-at 1 sub 255 band =q i q ptr!
- src-now 8 shl q bor =k (k peek must) 'stk ask btoi) =pop1              -- [mach] [mach byte]
+ src-now 8 shl q bor =k (k peek must) 'stk ask btoi) effect =pop1
 (pop1 =lo pop1 8 shl lo bor) =pop2
 (is-short (pop2) (pop1) if) =popx
 (=s =v s ptr-at =q (v 255 band itob s 8 shl q bor put must drop) 'stk edit s q 1 add 255 band ptr!) =push-on
@@ -65,8 +67,8 @@ SCR-N 2 mul 65280 max zeros =ZEROS                          -- as many as the la
  2 3 1 2 2 3 1 2 2 3 1 2 2 3 1 2] list =BLEND
 
 (=y =x (x min) 'x0 edit (y min) 'y0 edit (x max) 'x1 edit (y max) 'y1 edit) =mark
--- [mach layer x y colour] [mach]: a layer is 0 or SCR-N
-(=c =y =x =lay (c itob lay y SCR-W mul add x add put must drop) 'px edit) =dot
+-- a layer is 0 or SCR-N
+[mach int int int int] [mach] (=c =y =x =lay (c itob lay y SCR-W mul add x add put must drop) 'px edit) effect =dot
 
 -- Screen/pixel: colour in the low 2 bits, 0x40 layer, 0x80 fill, 0x10 and 0x20 flips. A flipped fill stops before x and y.
 'screen-pixel [mach int] [mach] effect
@@ -203,11 +205,11 @@ SCR-N 2 mul 65280 max zeros =ZEROS                          -- as many as the la
   'eor (drop popx =q popx q bxor pushx)
   'sft (drop pop1 =q popx q 15 band shr q 4 shr shl pushx)} case) =step
 
--- [mach lim] [mach]: goes on from where the machine is, for at most lim steps, until BRK
+-- goes on from where the machine is, for at most lim steps, until BRK
 'run-more [mach int] [mach] effect
 (=lim (dup) 'steps edit swap lim add =end
  ((dup) 'run edit swap =r (dup) 'steps edit swap end lt r and) ((inc) 'steps edit step) while) =run-more
--- [mach a lim] [mach]: runs the vector at a
+-- runs the vector at a
 'run-at [mach int int] [mach] effect
 (=lim =a (dup) 'halt edit swap 0 neq a 0 eq or () (a jump true 'run set lim run-more) if) =run-at
 
@@ -258,14 +260,15 @@ SCR-N 2 mul 65280 max zeros =ZEROS                          -- as many as the la
   23   0  24  60 126 255 255 126  60  24   0   0   0   0   0   0
    0   0] (itob) map =DEMO
 
--- [mach] [mach]: what raven's harness does before it draws: it runs the reset vector, puts the mouse in the middle, presses its button,
+-- what raven's harness does before it draws: it runs the reset vector, puts the mouse in the middle, presses its button,
 -- then right and a. Some ROMs draw nothing without it. Only the steps after it are counted
+[mach] [mach]
 (256 2000000 run-at
  60 (drop 2000000 run-more) for                                   -- mandelbrot draws for long before its first BRK. For a machine that stopped, this does nothing
  146 SCR-W 2 div dev2! 148 SCR-H 2 div dev2! 150 1 dev! 144 dev-at2 2000000 run-at
  130 128 dev! 128 dev-at2 2000000 run-at
  131 97 dev! 128 dev-at2 2000000 run-at 131 0 dev!
- 0 'steps set) =raven-start
+ 0 'steps set) effect =raven-start
 
 -- [str]: the ROM that the first argument names, or the demo
 (args 0 get {'no (drop DEMO) 'ok (=path

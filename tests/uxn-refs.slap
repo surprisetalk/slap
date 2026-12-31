@@ -13,20 +13,22 @@ args 2 get must 'motion let motion "still" eq motion "moves" eq or () ("expected
 -- The name of each cached file starts with the commit, so another commit is never checked against old files.
 "14dbcbeb38cf15fa941f35095f6acf944252f4b3" 'RAVEN let
 ('file let "tests/.uxn-refs/" RAVEN 8 take cat "-" cat file cat) 'cached let
--- [str str] [str]: a file of raven's, by its directory there and its name
+-- a file of raven's, by its directory there and its name
+[str str] [str]
 ('file let 'there let file cached 'path let path read ('why let
   why path is-missing () ("cannot read " why cat stop-with) if
   "raw.githubusercontent.com" "/mkeeter/raven/" RAVEN cat "/" cat there cat file cat https-get ("cannot download " file cat ": " cat swap cat stop-with) else 'got let
   got 'status at 200 eq got 'whole at and got 'body at len 0 gt and () ("the download of " file cat " has status " cat got 'status at int-str cat ", or it was cut or empty" cat stop-with) if
-  path got 'body at write {'ok (drop) 'no ('reason let "cannot write " reason cat stop-with)} case got 'body at) else) 'raven-file let
+  path got 'body at write {'ok (drop) 'no ('reason let "cannot write " reason cat stop-with)} case got 'body at) else) effect 'raven-file let
 "roms/" name ".rom" cat raven-file 'rom let
 "raven-varvara/tests/" name ".png" cat raven-file png-decode (" in " name ".png" cat cached cat ". Delete that file to download it again" cat cat stop-with) else 'want let
 want 'width at SCR-W eq want 'height at SCR-H eq and () (
   "the canvas is " SCR-W int-str cat " by " cat SCR-H int-str cat ", and the picture " cat want 'width at int-str cat " by " cat want 'height at int-str cat ". Fix the size in the Makefile, or the line of uxn.slap that its sed rewrites" cat stop-with) if
 
 ("" swap (btoi int-str " " swap cat cat) each) 'in-numbers let
--- [mach] [mach str]: the colour of each pixel, 0 to 3. The foreground hides the background where it is not 0
-((0 SCR-N 2 mul copy-out) 'px ask 'px let 0 SCR-N range ('k let px SCR-N k add get must 'front let front btoi 0 eq (px k get must) (front) if) map) 'shown let
+-- the colour of each pixel, 0 to 3. The foreground hides the background where it is not 0
+[mach] [mach str]
+((0 SCR-N 2 mul copy-out) 'px ask 'px let 0 SCR-N range ('k let px SCR-N k add get must 'front let front btoi 0 eq (px k get must) (front) if) map) effect 'shown let
 ((drop 32 dev-at2 2000000 run-at) for) 'frames let
 rom boot (raven-start millis 'start let
   -- raven draws 60 frames before it takes its picture. A ROM that moves may look different after another number

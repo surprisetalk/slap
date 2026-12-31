@@ -2,12 +2,13 @@
 (wav-decode {'ok (drop "") 'no ()} case) =why
 (wav-decode must .pcm) =pcm-of
 ((itob) map) =bytes  (=f pile (f apply) build) =made
-(=k =n pile (k (=i n i 8 mul shr 255 band itob push) for) build) =little                 -- [int int] [str]: so many bytes, little-endian
--- [format channels bits data] [str]: a 44.1 kHz WAV: a fmt chunk, then the data
+[int int] [str] (=k =n pile (k (=i n i 8 mul shr 255 band itob push) for) build) effect =little  -- so many bytes, little-endian
+-- a 44.1 kHz WAV: a fmt chunk, then the data
+[int int int str] [str]
 (=data =bits =channels =format
  "RIFF" data len 36 add 4 little cat "WAVEfmt " cat 16 4 little cat format 2 little cat channels 2 little cat
  44100 4 little cat 44100 channels mul bits mul 8 div 4 little cat channels bits mul 8 div 2 little cat bits 2 little cat
- "data" cat data len 4 little cat data cat) =wave
+ "data" cat data len 4 little cat data cat) effect =wave
 -- the file stays under its wav: [str] [str wav], [str wav] [str wav str], [str wav int] [str wav]
 (=f f f wav-open must) =opened  ((dup) dip swap swap wav-next must) =next-chunk  (=k (dup) dip swap swap k wav-seek) =seek-to
 'self-test [] [] effect

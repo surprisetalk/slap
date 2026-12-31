@@ -2,10 +2,11 @@
 "a" "b" str-lt assert  "b" "a" str-lt not assert  "a" "ab" str-lt assert  "ab" "a" str-lt not assert  "ab" "ab" str-lt not assert  "" "a" str-lt assert  "a" "" str-lt not assert
 ["b.mp3" "notes.txt" "A.FLAC" "a.wav" "mp3" "c.Mp3" "cover.jpg"] list audio-tracks ["A.FLAC" "a.wav" "b.mp3" "c.Mp3"] list expect
 "x.tar.gz" track-ext "gz" expect  "README" track-ext "" expect  "a@Z[z.@AZ[" track-ext "@az[" expect
--- [str] [track]: a track of tests/audio, open
-("tests/audio/" swap cat open-track (fail) else) =opened
--- [track ms] [str {'ok str 'no str} decoder]: its audio from a place, a chunk and the one after it
-(=ms =track track .file =file file track .dec track .rate ms seek-frame seek-dec file swap next-dec must =one file swap next-dec =two drop one two) =chunks
+-- a track of tests/audio, open
+[str] [audio-file] ("tests/audio/" swap cat open-track (fail) else) effect =opened
+-- its audio from a place, a chunk and the one after it
+[audio-file int] [str {'ok str 'no str} either]
+(=ms =track track .file =file file track .dec track .rate ms seek-frame seek-dec file swap next-dec must =one file swap next-dec =two drop one two) effect =chunks
 "tone.wav" opened =wav-track wav-track .rate 44100 expect wav-track .total 4410 expect wav-track 0 chunks must "" expect =tone tone len 17640 expect
 -- the FLAC and the WAV hold the same tone. 50 ms in is frame 2205, and the rest follows
 "tone.flac" opened =flac-track flac-track .total 4410 expect flac-track 0 chunks must "" expect tone expect

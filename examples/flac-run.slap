@@ -1,8 +1,8 @@
 -- flac-run.slap: writes the audio of a FLAC file to stdout. Without a file it tests flac.slap.
 (flac-decode {'ok (drop "") 'no ()} case) =why
 (flac-decode must .pcm) =pcm-of
--- [str int int] [str]: a copy with another byte at a place
-(=i =v pile swap append v itob i put must drop () build) =with
+-- a copy with another byte at a place
+[str int int] [str] (=i =v pile swap append v itob i put must drop () build) effect =with
 ((itob) map) =bytes
 -- the STREAMINFO length becomes 0, which means unknown
 (=f f 22 take [0 0 0 0] bytes cat f 26 skip cat) =no-length

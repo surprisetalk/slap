@@ -12,14 +12,15 @@ N 1 lt ("plasma: size must be at least 1" fail) when
 (=t t t TAU div floor TAU mul sub =turn PI turn lt =low
  low (turn PI sub) (turn) if =u u PI u sub mul =q
  16.0 q mul 5.0 PI PI mul mul 4.0 q mul sub div low (0.0 swap sub) when) =fsin
--- [float] [byte]: from 0.0 to 1.0, and what lies outside goes to the nearer end
-(=v {(v 1.0 lt not) (255) (0.0 v lt) (v 255.0 mul round ftoi) (0)} if itob) =chan
+-- from 0.0 to 1.0, and what lies outside goes to the nearer end
+[float] [byte] (=v {(v 1.0 lt not) (255) (0.0 v lt) (v 255.0 mul round ftoi) (0)} if itob) effect =chan
 
--- [float float] [float]: waves in x, in y and in both, a ripple, and a spiral, whose arms curl since it adds the log of the
+-- waves in x, in y and in both, a ripple, and a spiral, whose arms curl since it adds the log of the
 -- radius to the angle. The sum lies between about -5 and 5
+[float float] [float]
 (=ny =nx nx nx mul ny ny mul add sqrt =r
  6.0 nx mul fsin  6.0 ny mul fsin add  5.0 nx ny add mul fsin add  8.0 r mul fsin add
- ny nx atan2 3.0 mul r 1.0 add log 6.0 mul add fsin add) =field
+ ny nx atan2 3.0 mul r 1.0 add log 6.0 mul add fsin add) effect =field
 
 N itof 2.0 div =HALF
 (itof HALF sub HALF div) =unit                                                            -- a pixel's place, from -1.0 to 1.0

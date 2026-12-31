@@ -286,14 +286,16 @@ class G:
             tin=[r.choice(s.fin) for _ in range(r.randint(0,3))]; tout=[r.choice(s.fin) for _ in range(r.randint(0,2))]; nm='w%d'%i
             b=s.bal(tin,[],3,5,tout)
             if b is None: continue
-            if r.random()<.6: o.append("'ty%d [%s] type '%s [%s] [%s] effect"%(i,tstr(tin[0]) if tin else 'int',nm,' '.join(['ty%d'%i]*(len(tin)>0)+[tstr(x) for x in tin[1:]]),' '.join(map(tstr,tout))))
-            o.append("(%s) '%s let"%(b,nm)); s.words.append((nm,tin,tout))
+            # half without an effect, and the others with one before the name or after the body
+            how=r.randrange(4); e='[%s] [%s]'%(' '.join(['ty%d'%i]*(len(tin)>0)+[tstr(x) for x in tin[1:]]),' '.join(map(tstr,tout)))
+            if how<2: o.append("'ty%d [%s] type"%(i,tstr(tin[0]) if tin else 'int'))
+            o.append(["'%s %s effect (%s) '%s let"%(nm,e,b,nm),"%s (%s) effect '%s let"%(e,b,nm),"(%s) '%s let"%(b,nm),"(%s) '%s let"%(b,nm)][how]); s.words.append((nm,tin,tout))
         # a word on a state with piles, that calls itself
         T,l=s.state(1)
         if haspile(T) and r.random()<.7:
             b=s.bal(['i',T],[('m','i')],3,4,['i',T]); b2=s.bal(['i',T],[('m','i')],3,3,['i',T])
             if b and b2:
-                o.append("'st [%s] type 'rec [int st int] [int st] effect ('m let %s m 0 gt (m 1 sub rec) when %s) 'rec let"%(tstr(T),b,b2))
+                o.append(("'st [%s] type 'rec [int st int] [int st] effect ('m let %s m 0 gt (m 1 sub rec) when %s) 'rec let" if r.random()<.5 else "'st [%s] type [int st int] [int st] ('m let %s m 0 gt (m 1 sub rec) when %s) effect 'rec let")%(tstr(T),b,b2))
                 o.append("5 %s (%d rec) build print print"%(l,r.randint(0,3)))
         st=[]; env=[]; o.append(s.g(st,env,4,9)); o.append(' '.join('print' for _ in st)); o.append(' '.join(x+' print' for x,_ in env))
         return '\n'.join(o)
@@ -338,10 +340,13 @@ def run(code,st,env,out,fuel):
         if fuel[0]<0: raise TimeoutError
         if isinstance(c,tuple):
             if c[0]=='(':
+                if i<n and code[i]=='effect': i+=1
                 if i+1<n and code[i+1]=='let' and isinstance(code[i],str) and code[i][0]=="'": env.v[code[i][1:]]=('W',c[1],env); i+=2; continue
                 st.append((c[1],env))
             elif c[0]=='[':
-                if i+1<n and isinstance(code[i],tuple) and code[i+1]=='effect': i+=2; st.pop(); continue
+                if i+1<n and isinstance(code[i],tuple) and 'effect' in code[i+1:i+3]: i+=1; continue # what it takes, with what it gives after it
+                if i<n and code[i]=='effect': i+=1; st.pop(); continue
+                if i+1<n and isinstance(code[i],tuple) and code[i][0]=='(' and code[i+1]=='effect': continue
                 if i<n and code[i]=='type': i+=1; st.pop(); continue
                 s=[]; run(c[1],s,env,out,fuel); st.append(Q(s))
             elif i<n and code[i]=='case':
@@ -490,11 +495,11 @@ C=[ # (program, text the refusal must hold)
 
 *((t, "needs a 'name right before it") for t in ("1 let", "{'a 1} at", "{'a 1} edit", "1 tag")), ("1 of", "of needs 'name before it"), ("(1) (2) (drop) case", "case needs its {'name (body) ...}"),
 *((t, "case takes pairs of a 'tag and a (body)") for t in ("1 {} case", "1 {'a} case", "1 {'a 1} case")), *((t, "if takes pairs of a (test) and a (body), then an (else)") for t in ("{(1)} if", "{(1) (2)} if", "{(1) 2 (3)} if")),
-("[int] [int] effect", "effect needs 'name [takes] [gives]"), ("[int] type", "type needs 'name [what it stands for]"),
+("[int] [int] effect", "effect needs [takes] [gives] (body)"), ("[int] type", "type needs 'name [what it stands for]"),
 ("{1 2}", "a record is {'name value ...}"), ("{'a 1 'a 2}", "'a is in this record twice"), ("{'a}", "'a has no value in this record"), ("{'a 1 2}", "'a has 2 values in this record"),
 ('["x" fail]', "a literal can't hold code that fails"), ("{'a [\"x\" fail]}", "a literal can't hold code that fails"), ("1 ok {'_ (drop) 'ok (drop)} case", "'_ must be case's last clause"), ("1 ok {'ok (drop) 'ok (drop)} case", "case has two 'ok clauses"),
 ("pile (1 push) 5 (drop build) apply print", "build needs its starting value right before it"), ("0 0 add add", "add needs another value, but the stack is empty"),
-("'f [zork] [] effect (drop) 'f let", "'zork' is not a type"), ("'f [{int}] [] effect (drop) 'f let", "a record type is {'name type ...}"), ("'f [{'a}] [] effect (drop) 'f let", "a type is missing"), ("'t [] type 1 print", "'t stands for no type"),
+("'f [zork] [] effect (drop) 'f let", "'zork' is not a type"), ("'f [{int}] [] effect (drop) 'f let", "a record type is {'name type ...}"), ("'f [{'a int 'r}] [] effect (.b) 'f let", "at: expected {'a int 'b 'a 'b}, got {'a int 'r}"), ("'t [] type 1 print", "'t stands for no type"),
 ("(dup apply) dup apply", "the type would contain itself"), ("(1) print", "a body can't be put in a container, compared or printed"), ("pile stack eq", "one is a pile and the other a stack"),
 # a word with an effect gets its body, wherever it is
 *((t, "'f has an effect but no body") for t in ("'f [int] [int] effect 1 print", "('f [int] [int] effect 1) apply print", "'f [int] [int] effect 'g [int] [int] effect (f) 'g let 1 g print")),
@@ -533,6 +538,13 @@ C=[ # (program, text the refusal must hold)
 ("1 2.5 add", "itof makes a float of an int"), ("2.5 1 lt", "ftoi an int of a float"), ("\"a\" 1 add", "expected int, got str"), ("{'a {'m 1}} (.m) 'a ask", "ask: its body takes"), ("true neg", "it is neither an int nor a float"), ("(add) =f \"a\" \"b\" f", "it is neither an int nor a float"), ("2.5 1.5 mod", "expected int, got float"),
 ("'t [{'v int 'k t list}] type 'f [t] [t] effect (neg) 'f let", "it is neither an int nor a float"), ("(=a =b a b add) =f {'x 1} dup f", "it is neither an int nor a float"),
 ("'f [number] [int] effect (1 add) =f", "expected"), ("'f ['a] ['a] effect (dup add) =f", "it is neither an int nor a float"), ("'f [number number] [number] effect (add) =f 1 2.0 f", "an int is not a float"),
+# an effect on a body is a claim, which holds for any type that its caller picks
+("[int] [str] (inc) effect =f", "'f says that it gives [str], but it gives [int]"), ("['a] ['a] (inc) effect =f", "'f says that it takes ['a], but it takes [int]"), ("['a 'b] ['b 'a] () effect =f", "'f says that it gives ['b 'a], but it gives ['a 'b]"),
+("[{'x int}] [int] (.x) effect =f {'x 1 'y 2} f", "only one of them has 'y"), ("[{'x int 'r} {'x int 'q}] [bool] (eq) effect =f", "'f says that it takes"), ("[{'x int 'r}] [int] (.y) effect =f", "only one of them has 'y"),
+("[number] [number] (sqrt) effect =f", "'f says that it takes [number], but it takes [float]"), ("[number number] [number] (add) effect =f 1 2.0 f", "an int is not a float"), ("['a list (['a] ['b])] ['a list] (map) effect =f", "'f says that it gives ['a list]"),
+("['a] ['a 'a] (dup) effect =f pile f", "one owner"), ("[int] (inc) effect =f", "effect needs [takes] [gives] (body)"), ("[int] [int] (1 'g let g) effect =g", "already defined"), ("[int] [int str] (inc) effect 5 swap apply", "this body says that it gives"),
+("[(['a] ['a]) int] [int] (=n =f n 0 eq (0) (n f apply 1 sub go) if) effect =go", "can't take or give a body"), ("[int pile] [int pile] (drop pile) effect =f", "one owner"),
+("[int list-or-slots] [int] (=n n 0 eq (0) (n 1 sub f) if) effect =f", "names more than one"), ("[int list-or-pie] [int] (len) effect =f", "'list-or-pie' is not a type"), ("[{'x int 'x int}] [] (drop) effect =f", "twice"), ("'n [{'k int 'next n list 'r}] type [n] [int] (.k) effect =f", "has no type here"),
 # set and ask take a name, and ask its body
 ("1 set", "needs a 'name right before it"), ("1 'a ask", "ask needs its (body)"), ("{'a 1} 2 'b set", "only one of them has 'b"), ("{'a pile} (1 'a set) build", "one owner"), ("5 =set", "already defined by the language"), ("5 =ask", "already defined by the language"),
 # a stop shows what the program got
@@ -613,6 +625,12 @@ C=[ # (program, text the refusal must hold)
 
 # programs that once went wrong, and what they print
 RUNS = [
+# effects as claims: they change nothing that a word does, and a word that calls itself knows its own
+("[int int] [int] (mul) effect 'area let 3 4 area print [number] [number] (dup mul) effect =square 3 square print 1.5 square print [{'age int 'r}] [{'age int 'r}] ((inc) 'age edit) effect =older {'age 3 'name \"x\"} older print", "12\n9\n2.25\n{'age 4 'name \"x\"}\n"),
+("[int] [int] (=n n 1 le (1) (n 1 sub fact n mul) if) effect =fact 5 fact print 'odd? [int] [bool] effect [int] [bool] (=n n 0 eq (true) (n 1 sub odd? ) if) effect =even? (=n n 0 eq (false) (n 1 sub even?) if) =odd? 7 odd? print", "120\ntrue\n"),
+("['a list 'b (['b 'a] ['b])] ['b] (=f swap (f apply) each) effect =fold [1 2 3] list 0 (add) fold print [1.5] list \"\" (float-str cat) fold print [{'x int 'r}] [int {'x int 'r}] (=r r .x r) effect =both {'x 1 'y [2 3]} both print print", "6\n1.5\n{'x 1 'y [2 3]}\n1\n"),
+("[int pile int ref int] [int pile] (swap store) effect =lay pile (1 push 0 ref must 5 lay) build print [int pile-or-stack int] [int pile-or-stack] (push) effect =put-in pile (1 put-in) build print stack (2 put-in) build print 4 [int] [int] (inc) effect apply print", "[5]\n[1]\n[2]\n5\n"),
+("'pair [{'a 'k 'b 'v}] type [pair] ['k 'v] (=p p .a p .b) effect =apart {'a 1 'b 2.5} apart print print [{'ok 'a 'r} either 'a] ['a] (=other {'ok () '_ (other)} case) effect =or-else 3 ok 4 or-else print \"no\" no 4 or-else print", "2.5\n1\n3\n4\n"),
 # a field may take a value from below the record, through edit or set, and of another width
 ("{'a 1 'b 2} 5 swap (drop) 'a edit print 1 {'a 5 'b 2} (add) 'a edit print {'a 1 'b pile} (5 'a set (1 push count) 'b ask print) build print", "{'a 5 'b 2}\n{'a 6 'b 2}\n1\n{'a 5 'b [1]}\n"),
 ("{'a 1 'b 2 'c \"x\"} \"abc\" 'b set 7 'c set print {'x 1 'y [1 2 3]} [4 5 6] 'y set {} 'x set print {'a 1 'n {'m 1}} ((inc) 'm edit) 'n edit ('m of) 'n ask print print", "{'a 1 'b \"abc\" 'c 7}\n{'x {} 'y [4 5 6]}\n2\n{'a 1 'n {'m 2}}\n"),
@@ -1008,7 +1026,7 @@ def closed(_):
 def options(_):
     def go(*args, code): r = subprocess.run([BINS[0], *args], input=code, capture_output=True, text=True, timeout=60); return r.returncode, r.stdout, said(r.stderr)
     for o in (["--show", "--headless"], ["--headless", "--show"]):
-        if (got := go(*o, code="(add) =g (=x x .a not) =h (drop) =k"))[1].split("\n")[:3] != ["'g [number number] [number] effect", "'h [{'a bool | 'a}] [bool] effect", "'k ['a] [] effect"]: return f"{o}: {got}"
+        if (got := go(*o, code="(add) =g (=x x .a not) =h (drop) =k"))[1].split("\n")[:3] != ["[number number] [number] (...) effect 'g let", "[{'a bool 'a}] [bool] (...) effect 'h let", "['a] [] (...) effect 'k let"]: return f"{o}: {got}"
         if "\n1\nstack 0 held at most" not in (got := go(*o, "a", code="args count print drop"))[1]: return f"{o}: {got}"
     for args, code, want in ((["--check"], '"ran" print event drop', (0, "", "type check passed\n")), (["--check"], '"a" 1 add drop', (1, "", "-- line 1: add: expected int, got str\n")), (["a", "--check"], "args print", (0, '["a" "--check"]\n', "")),
         (["--headless"], "event drop -1 -1 1 1 4 rect", (1, "", "-- line 1: rect: colour 4 is not 0 to 3\n")), (["--headless"], "event drop 0 0 1 1 -1 rect", (1, "", "-- line 1: rect: colour -1 is not 0 to 3\n")),

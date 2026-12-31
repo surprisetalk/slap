@@ -1,5 +1,6 @@
 -- snake.slap: the snake game. An arrow starts it and turns the snake.
 --   ./slap-sdl < examples/snake.slap
+'state [{'w int 'h int 't int 'mode int 'died int 'dir int 'moved int 'food int 'body int pile 'tail int}] type
 20 =S                                                   -- a cell's side in pixels
 
 -- The stack holds the seed, then the state: a board of 'w by 'h cells, numbered row by row. 'body holds each cell that a head
@@ -11,8 +12,8 @@
 ('w of =w 'h of =h w 2 div 2 max w dec min =x h 2 div w mul x add =head
  (count swap head x 2 min sub head inc range append) 'body edit swap =tail tail 'tail set
  0 'mode set 1 'dir set 1 'moved set feed) =reset
--- [state] [state str]: the snake, from its tail to its head
-('tail of =tail (view tail skip) 'body ask) =snake-of
+-- the snake, from its tail to its head
+[state] [state int list] ('tail of =tail (view tail skip) 'body ask) effect =snake-of
 
 -- one step on
 (snake-of =snake 'w of =w 'h of =h 'dir of =dir dir 'moved set snake count dec get must =head
@@ -22,7 +23,7 @@
   (next push) 'body edit 'food of next eq (feed) ((inc) 'tail edit) if) if) =step
 
 (snake-of =snake 'w of =w 't of =t 'mode of =mode 'died of =died 'food of =food 0 clear
- (=size =c =n S size sub 2 div =gap n w mod S mul gap add n w div S mul gap add size size c rect) =cell   -- [cell colour size] []
+ [int int int] [] (=size =c =n S size sub 2 div =gap n w mod S mul gap add n w div S mul gap add size size c rect) effect =cell
  mode 2 eq (snake (t died sub 4 div 2 mod 1 eq (3) (1) if 20 cell) each) (
   snake (2 16 cell) each snake count dec get must 3 16 cell
   mode 0 eq t 20 div 2 mod 0 eq and (food 3 20 cell) (food 1 16 cell) if) if

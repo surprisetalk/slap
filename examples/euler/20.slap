@@ -3,6 +3,6 @@
 -- Answer: 648
 
 -- a number is a list of its digits, the last one first
-(=n n 10 mod push n 10 div) =digit                                 -- [int pile int] [int pile int]: a digit, and the carry
+[int pile int] [int pile int] (=n n 10 mod push n 10 div) effect =digit  -- a digit, and the carry
 (=k =digits pile (0 digits (k mul add digit) each (dup 0 neq) (digit) while drop) build) =times
 [1] list 2 101 range (times) each sum print

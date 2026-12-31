@@ -3,17 +3,20 @@
 
 -- A machine has 4096 bytes of 'mem, the registers 'v and 'i, the next instruction's place 'pc, the return places in 'calls,
 -- the timers 'dt and 'st, the 16 'keys, and 64 by 32 'pixels row by row
+'machine [{'mem byte pile 'v int 16 slots 'i int 'pc int 'calls int stack 'dt int 'st int 'keys int 16 slots 'pixels int pile 'seed int}] type
+'state [{'w int 'h int 'chip machine}] type
 ({'mem pile 4096 (drop 0 itob push) for 'v [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] 'i 0 'pc 512 'calls stack 'dt 0 'st 0
   'keys [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] 'pixels pile 2048 (drop 0 push) for 'seed millis}) =blank
-(=n n 4095 gt ("chip8: address " n int-str cat " is past the end of memory, 4095" cat fail) when) =in-memory   -- [int] []
-(=n n in-memory (n peek must btoi) 'mem ask) =mem-at                               -- [machine place] [machine int]
-(=n =b n in-memory (b itob n put must drop) 'mem edit) =poke                           -- [machine int place] [machine]
-(=place =bytes place bytes (=b =n b btoi n poke n inc) each drop) =load-at     -- [machine str place] [machine]
-(=r =n (n r put must drop) 'v edit) =to-v                                              -- [machine int register] [machine]
+[int] [] (=n n 4095 gt ("chip8: address " n int-str cat " is past the end of memory, 4095" cat fail) when) effect =in-memory
+[machine int] [machine int] (=n n in-memory (n peek must btoi) 'mem ask) effect =mem-at
+[machine int int] [machine] (=n =b n in-memory (b itob n put must drop) 'mem edit) effect =poke
+[machine str int] [machine] (=place =bytes place bytes (=b =n b btoi n poke n inc) each drop) effect =load-at
+[machine int int] [machine] (=r =n (n r put must drop) 'v edit) effect =to-v
 ((2 add) 'pc edit) =skip-next
-(=n [12 8 4 0] list (=s "0123456789abcdef" n s shr 15 band get must) map) =hex              -- [int] [str]
+[int] [str] (=n [12 8 4 0] list (=s "0123456789abcdef" n s shr 15 band get must) map) effect =hex
 
--- [machine] [machine]: one instruction
+-- one instruction
+[machine] [machine]
 ('pc of =pc pc mem-at pc 1 add swap 8 shl =high mem-at high bor =op
  op 12 shr =kind op 8 shr 15 band =x op 4 shr 15 band =y op 15 band =n op 255 band =nn op 4095 band =nnn
  'v of =v v x get must =vx v y get must =vy 'i of =i
@@ -55,8 +58,8 @@
     (nn 85 eq) (0 (dup x le) (=k v k get must i k add poke k inc) while drop i x add inc 'i set)
     (nn 101 eq) (0 (dup x le) (=k i k add mem-at k to-v k inc) while drop i x add inc 'i set)
     (unknown)} if)
-  (unknown)} if) =cycle
-((dec 0 max) 'dt edit (dec 0 max) 'st edit) =count-down                                        -- [machine] [machine]
+  (unknown)} if) effect =cycle
+[machine] [machine] ((dec 0 max) 'dt edit (dec 0 max) 'st edit) effect =count-down
 
 -- 16 characters of 5 rows, at 80
 [240 144 144 144 240  32 96 32 32 112  240 16 240 128 240  240 16 240 16 240  144 144 240 16 16  240 128 240 16 240  240 128 240 144 240  240 16 32 64 64
@@ -64,13 +67,15 @@
 -- a game that waits for a key, and draws it in the middle: FX0A 00E0 FX29 6128 620E D125 1200
 [240 10 0 224 240 41 97 28 98 14 209 37 18 0] list (itob) map =DEMO
 [1 2 3 12 4 5 6 13 7 8 9 14 10 0 11 15] =PAD                                                   -- the key of the pad for each of 1234qwerasdfzxcv
-(=down =key (0 16 range (=k "1234qwerasdfzxcv" k get must btoi key eq (down PAD k get must put must drop) when) each) 'keys edit) =press   -- [machine key int] [machine]
+[machine int int] [machine]
+(=down =key (0 16 range (=k "1234qwerasdfzxcv" k get must btoi key eq (down PAD k get must put must drop) when) each) 'keys edit) effect =press
 
--- [state] [state]: the largest centred fit of the pixels in the window
+-- the largest centred fit of the pixels in the window
+[state] [state]
 ('w of =w 'h of =h w 32 mul h 64 mul le (w w 2 div) (h 2 mul h) if =high =wide w wide sub 2 div =left h high sub 2 div =top 0 clear
  ((2048 (=k k peek must 1 eq (k 64 mod =x k 64 div =y (=n left n wide mul 64 div add) =across (=n top n high mul 32 div add) =down
    x across y down x inc across x across sub y inc down y down sub 3 rect) when) for) 'pixels edit
-  'st of 0 gt (high 79 add 80 div =bar left top wide bar 2 rect left top high add bar sub wide bar 2 rect) when) 'chip edit) =draw
+  'st of 0 gt (high 79 add 80 div =bar left top wide bar 2 rect left top high add bar sub wide bar 2 rect) when) 'chip edit) effect =draw
 ({'resize (=size size .w 'w set size .h 'h set)
  'keydown (=key (key 1 press) 'chip edit) 'keyup (=key (key 0 press) 'chip edit)
  'tick (drop (count-down 10 (drop cycle) for) 'chip edit draw)

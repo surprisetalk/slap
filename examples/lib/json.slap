@@ -8,11 +8,14 @@
 
 -- ===== the reader =====
 'json-reader [{'src str 'pos int 'nodes node pile 'keys node-key pile 'why str}] type
+'json-like [{'is {'null {} 'bool bool 'int int 'float float 'str str 'arr {} 'obj {} 'key str 'more} either 'size int} list] type  -- what CBOR reads and writes too, so there may be more kinds of nodes
 ((=c c 48 ge c 57 le and) rd-skip) =json-digits
--- [str int] [int]: the four hex digits at an index, or -1
+-- the four hex digits at an index, or -1
+[str int] [int]
 (=i =s 0 i i 4 add range (=k =n s k rd-byte =c
- {(n 0 lt) (-1) (c 48 ge c 57 le and) (n 16 mul c add 48 sub) (c 97 ge c 102 le and) (n 16 mul c add 87 sub) (c 65 ge c 70 le and) (n 16 mul c add 55 sub) (-1)} if) each) =json-hex4
--- [reader] [reader str]: from the opening quote. Without an escape it is a slice of the text
+ {(n 0 lt) (-1) (c 48 ge c 57 le and) (n 16 mul c add 48 sub) (c 97 ge c 102 le and) (n 16 mul c add 87 sub) (c 65 ge c 70 le and) (n 16 mul c add 55 sub) (-1)} if) each) effect =json-hex4
+-- from the opening quote. Without an escape it is a slice of the text
+[json-reader] [json-reader str]
 ('src of =src rd-next 'pos of =from (dup 34 neq (dup) dip swap 92 neq and swap 31 gt and) rd-skip 'pos of =to
  rd-here 34 eq (rd-next src from to slice) (
   pile (src from to slice append
@@ -26,14 +29,15 @@
      (c 92 eq) ({(e 110 eq) (10) (e 116 eq) (9) (e 114 eq) (13) (e 98 eq) (8) (e 102 eq) (12) (e 34 eq e 92 eq or e 47 eq or) (e) (-1)} if =b
        b 0 lt (i "json: unknown escape in string") (b itob push i 2 add "") if)
      (c 32 lt) (i "json: control byte in a string; escape it as \\u00XX") (c itob push i inc "")} if) while (swap) dip swap) build =text =why =end
-  end 'pos set {(why "" eq) (rd-next) (src end rd-byte =c c 0 ge c 32 lt and) (why end rd-found) (why end rd-stop)} if text) if) =json-string
+  end 'pos set {(why "" eq) (rd-next) (src end rd-byte =c c 0 ge c 32 lt and) (why end rd-found) (why end rd-stop)} if text) if) effect =json-string
 
--- [reader str] [reader]
+[json-reader str] [json-reader]
 (=word 'src of =src 'pos of =from
  0 (dup word len lt (dup from add src swap rd-byte (dup) dip swap word swap get must btoi eq) (false) if) (inc) while =n from n add 'pos set
- n word len eq () ("json: expected " word cat from n add rd-found) if) =json-word
--- [reader] [reader]: an int, or a float if a fraction or an exponent follows. The digits wrap past 64 bits, so a long
+ n word len eq () ("json: expected " word cat from n add rd-found) if) effect =json-word
+-- an int, or a float if a fraction or an exponent follows. The digits wrap past 64 bits, so a long
 -- number is compared with its own text
+[json-reader] [json-reader]
 ('src of =src 'pos of =from rd-here 45 eq =minus minus (rd-next) when 'pos of =first json-digits 'pos of =to rd-here =c
  {(to first eq) ("json: expected a digit" to rd-found)
   (to first sub 1 gt src first rd-byte 48 eq and) ("json: leading zero in a number" first rd-stop)
@@ -43,13 +47,14 @@
       'pos of e eq ("json: expected a digit in the exponent" e rd-found) when) when
     'pos of =end src from end slice str-float {'ok (#float rd-leaf) 'no (drop "json: number past the float range" from rd-stop)} case)
   (0 src first to slice (btoi 48 sub swap 10 mul add) each minus (neg) when =n
-   to first sub 18 gt n int-str src from to slice neq and ("json: the number does not fit in 64 bits" from rd-stop) (n #int rd-leaf) if)} if) =json-number
+   to first sub 18 gt n int-str src from to slice neq and ("json: the number does not fit in 64 bits" from rd-stop) (n #int rd-leaf) if)} if) effect =json-number
 
--- [reader int str str] [reader more]: what follows a part, a comma or the byte that ends them all
+-- what follows a part, a comma or the byte that ends them all
+[json-reader int str str] [json-reader bool]
 (=want =ended =closer rd-spaces rd-here =c 'pos of =i
- {(c 44 eq) (rd-next true) (c closer eq) (rd-next false) (c 0 lt) (ended i rd-found false) (want i rd-found false)} if) =json-more
--- [reader int int] [reader]: one value, so many arrays and objects deep
-'json-value [json-reader int] [json-reader] effect
+ {(c 44 eq) (rd-next true) (c closer eq) (rd-next false) (c 0 lt) (ended i rd-found false) (want i rd-found false)} if) effect =json-more
+-- one value, so many arrays and objects deep
+[json-reader int] [json-reader]
 (=d rd-spaces rd-here =c 'pos of =i
  {(d 255 gt c 91 eq c 123 eq or and) ("json: nested deeper than 256" i rd-stop)
   (c 0 lt) ("json: unexpected end of input; expected a value" i rd-found)
@@ -63,7 +68,7 @@
        ("json: expected \" to start an object key" at-key rd-found) if
       125 "json: unexpected end of input in an object" "json: expected , or } in an object" json-more) while) if n rd-close)
   (c 116 eq) ("true" json-word true #bool rd-leaf) (c 102 eq) ("false" json-word false #bool rd-leaf) (c 110 eq) ("null" json-word {} #null rd-leaf)
-  (c 45 eq c 48 ge c 57 le and or) (json-number) ("json: expected a value: { [ \" - a digit true false or null" i rd-found)} if) =json-value
+  (c 45 eq c 48 ge c 57 le and or) (json-number) ("json: expected a value: { [ \" - a digit true false or null" i rd-found)} if) effect =json-value
 
 'json-parse [str] [{'ok json 'no str} either] effect
 ("json: duplicate key" (0 json-value rd-spaces 'pos of =end 'src of len end gt ("json: expected the end of input after the value" end rd-found) when) rd-whole) =json-parse
@@ -76,40 +81,43 @@
 ((=v v node-is {'str (ok) '_ (v "string" jd-not)} case)) =jd-str
 ((=v v node-is {'bool (ok) '_ (v "bool" jd-not)} case)) =jd-bool
 ((=v v node-is {'null (ok) '_ (v "null" jd-not)} case)) =jd-null
--- [decoder] [decoder]: every item, up to the first that fails
+-- every item, up to the first that fails
+[([json-like] [{'ok 'a 'no str list} either])] [([json-like] [{'ok 'a list 'no str list} either])]
 (=d (=v v node-is {'arr (drop
    pile (1 0 none (=why =n =i i n why  why {'ok (drop false) 'no (drop i v len lt)} case) (drop =n =i v i node-part =part
      part d apply {'ok (push i part len add n inc none) 'no (=why i n why ("[" n int-str cat "]" cat swap cat) map ok)} case) while swap drop swap drop swap) build =items
    {'ok (no) 'no (drop items ok)} case)
-  '_ (v "array" jd-not)} case)) =jd-list
--- [json str] [{'ok json 'no {}}]: the value under a key
+  '_ (v "array" jd-not)} case)) effect =jd-list
+-- the value under a key
+[json-like str] [{'ok json-like 'no {}} either]
 (=k =v 1 (dup v len lt (dup v swap get must .is k #key neq) (false) if) (dup v swap get must .size add) while =i
- i v len lt (v i inc node-part ok) (none) if) =json-find
--- [str decoder] [decoder]
+ i v len lt (v i inc node-part ok) (none) if) effect =json-find
+[str ([json-like] [{'ok 'a 'no str list} either])] [([json-like] [{'ok 'a 'no str list} either])]
 (=d =k (=v v node-is {'obj (drop v k json-find {'ok (d apply {'ok (ok) 'no (=why why "." k cat d-under)} case) 'no (drop ": missing field \"" k cat "\"" cat d-no)} case)
-  '_ (v "object" jd-not)} case)) =jd-field
--- [str decoder] [decoder]: 'no when the object lacks the field. One that is there must still pass its decoder
-(=d =k (=v v node-is {'obj (drop v k json-find {'ok (d apply {'ok (ok ok) 'no (=why why "." k cat d-under)} case) 'no (drop none ok)} case) '_ (v "object" jd-not)} case)) =jd-maybe
+  '_ (v "object" jd-not)} case)) effect =jd-field
+-- 'no when the object lacks the field. One that is there must still pass its decoder
+[str ([json-like] [{'ok 'a 'no str list} either])] [([json-like] [{'ok {'ok 'a 'no {}} either 'no str list} either])]
+(=d =k (=v v node-is {'obj (drop v k json-find {'ok (d apply {'ok (ok ok) 'no (=why why "." k cat d-under)} case) 'no (drop none ok)} case) '_ (v "object" jd-not)} case)) effect =jd-maybe
 (=d {'ok (d apply {'ok (ok) 'no ("$" d-top)} case) 'no (no)} case) =jd-from   -- [{'ok json 'no str} decoder]: runs it on what was read
 (=d json-parse d jd-from) =jd-run
 
 -- ===== the writer =====
 ({} #null node-one) =je-null
 (#bool node-one) =je-bool  (#int node-one) =je-int  (#float node-one) =je-float  (#str node-one) =je-str
-({} #arr node-over) =je-list                                                               -- [json list] [json]
--- [{'key str 'value json} list] [json]
+[json-like list] [json-like] ({} #arr node-over) effect =je-list
+[{'key str 'value json-like} list] [json-like]
 (=pairs pairs (=p {'in 0 'pos 0 'key p .key}) map node-twice {'ok (=k "json: je-obj: duplicate key \"" k .key cat "\"; the parser refuses it" cat fail) 'no (drop)} case
- pairs (=p [p .value] list p .key #key node-over) map {} #obj node-over) =je-obj
+ pairs (=p [p .value] list p .key #key node-over) map {} #obj node-over) effect =je-obj
 
 (dup 10 lt (48) (87) if add itob push) =json-hex
 (=text "\"" append text (btoi =c
  {(c 92 eq) ("\\\\" append) (c 34 eq) ("\\\"" append) (c 10 eq) ("\\n" append) (c 13 eq) ("\\r" append) (c 9 eq) ("\\t" append)
   (c 32 lt) ("\\u00" append c 16 div json-hex c 16 mod json-hex) (c itob push)} if) each "\"" append) =json-quote
-'json-write [byte pile json] [byte pile] effect
+[byte pile json] [byte pile]
 (=v (v (=part count dec peek must btoi =last last 91 eq last 123 eq or () ("," append) if part json-write) each-part) =parts     -- no value ends in [ or {
  v node-is {'null (drop "null" append) 'bool (("true") ("false") if append) 'int (int-str append) 'str (json-quote)
   'float (=f f f sub 0.0 eq (f float-str append) ("json: json-render: " f float-str cat " is not a JSON number" cat fail) if)
   'key (json-quote ":" append v 1 node-part json-write)
-  'arr (drop "[" append parts "]" append) 'obj (drop "{" append parts "}" append)} case) =json-write
+  'arr (drop "[" append parts "]" append) 'obj (drop "{" append parts "}" append)} case) effect =json-write
 'json-render [json] [str] effect
 (=v pile (v json-write) build) =json-render

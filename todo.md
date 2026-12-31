@@ -101,34 +101,25 @@
   4. Show tic80 carts in lua-sdl.slap.
   5. Then duskos and decker.
 
-- [ ] You write slap in its second vocabulary: an effect on any
-      word, and files that import files.
+- [ ] You write slap in its second vocabulary: a file imports
+      the files that it needs.
       Decided: every symbol but the brackets and the quotes is optional, and
       short for a word on a symbol, as `.x` is for `'x at`.
-  1. `[int int] [int] (mul) effect 'area let` is a claim that the checker
-     proves. It changes nothing else: only a word that calls itself gets a
-     frame. The form without a body stays, for two words that call each other.
-  2. In an effect, `(['a] ['b])` is a body, and `{'x int 'r}` a record that
-     may have more fields. `--show` prints both, and its effects are refused
-     when pasted until then.
-  3. Turn the type comments into effects. Those of `plane` in formats.slap
-     and `key-text` in kv-server.slap are wrong. Names that are no types,
-     as in `[mach v a]`, become types.
-  4. `"./nodes.slap" import`: relative to the file that says it, loaded once,
+  1. `"./nodes.slap" import`: relative to the file that says it, loaded once,
      no cycles. All top-level names come along. A file sees only what it
      imports itself, and an error names its file.
-  5. A program on stdin imports relative to its own file, from F_GETPATH or
+  2. A program on stdin imports relative to its own file, from F_GETPATH or
      /proc/self/fd/0, and one from a pipe relative to the working directory.
-  6. An imported file only defines, so each app with a `-run` test splits
+  3. An imported file only defines, so each app with a `-run` test splits
      into its words and its `events` line.
-  7. The brackets reduce to words too. A prototype ran `record 1 'a with` for
+  4. The brackets reduce to words too. A prototype ran `record 1 'a with` for
      `{'a 1}` and `1 slots 65 push text` for `"A"`. `with` is worth having: it
      adds a field to any record.
-  8. `let`, `at`, `edit` and `tag` take their name from the stack. Decided: a
+  5. `let`, `at`, `edit` and `tag` take their name from the stack. Decided: a
      name that is not known before the program starts is an error, as a body
      is. A literal is known, also through `swap` and through a name:
      `'a =k {'a 1} k at`. No type for each symbol.
-  9. A word can't take a name, `(=k k at) =field`, since its type is found
+  6. A word can't take a name, `(=k k at) =field`, since its type is found
      before any call. So `'k set` and `'k ask` are read as longer forms, as
      `of` is. Alternative: check such a word only where it is called, as
      `generic` did.
