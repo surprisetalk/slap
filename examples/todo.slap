@@ -23,7 +23,7 @@ texts-in decoded =TEXTS  dones-in decoded =DONES  "items" (ok) jd-list jd-field 
 -- [] [int]: the place of the item that the argument numbers from 1
 (REST len nip 1 neq ("todo: " CMD cat " needs exactly one item number -- try: " cat CMD cat " 1" cat fail) () if
  REST 0 nth =text text "-" starts-with (none) (text to-int) if {'ok () 'no (drop "todo: " CMD cat ": \"" cat text cat "\" is not an item number" cat fail)} case =n
- TEXTS len nip =all n 1 lt n all gt or ("todo: no item " n str cat "; the list holds " cat all str cat all 1 eq (" item") (" items") if cat fail) () if
+ TEXTS len nip =all n 1 lt n all gt or ("todo: no item " n int-str cat "; the list holds " cat all int-str cat all 1 eq (" item") (" items") if cat fail) () if
  n dec) =item-named
 (=flag item-named =n ITEMS n take-n [ITEMS n nth "done" flag je-bool with-value] list cat ITEMS n inc drop-n cat) =marked
 {(CMD "list" eq) (REST len nip 0 neq ("todo: list takes no argument" fail) () if ITEMS)
@@ -38,4 +38,4 @@ texts-in decoded =TEXTS  dones-in decoded =DONES  "items" (ok) jd-list jd-field 
 CMD "list" eq (TEXTS DONES) (DOC "items" NEW je-list with-value json-render =TEXT
   FILE TEXT write {'ok (drop) 'no ("todo: cannot write " swap cat fail)} case TEXT texts-in jd-run must TEXT dones-in jd-run must) if =flags =texts
 texts len nip 0 eq ("todo: nothing to do -- try: add buy milk" say) (
- pile (0 texts (=text =i i inc str (push) each flags i nth (". [x] ") (". [ ] ") if (push) each text (push) each 10 itob push i inc) each drop) build out) if
+ pile (0 texts (=text =i i inc int-str (push) each flags i nth (". [x] ") (". [ ] ") if (push) each text (push) each 10 itob push i inc) each drop) build out) if

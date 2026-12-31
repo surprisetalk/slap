@@ -26,7 +26,7 @@
 'wav-open [str] [{'ok wav 'no str} either] effect
 (=file file len nip =end
  (=i file i i 4 plus slice) =id-at  (file rot rot wav-number) =number
- (str cat) =&
+ (int-str cat) =&
  end 12 lt ("wav: " end & " bytes; the RIFF header alone holds 12" cat #no) (
  0 id-at =riff 8 id-at =wave
  riff "RIFF" eq wave "WAVE" eq and not ("wav: not a WAV file: it starts " riff cat " ... " cat wave cat ", not RIFF ... WAVE" cat #no) (
@@ -89,4 +89,4 @@
 (8192 wav-take ok) =wav-next
 (=to =d drop d (drop to 0 max d .frames min) 'at edit) =wav-seek
 'wav-decode [str] [{'ok {'rate int 'pcm str} 'no str} either] effect
-(=file file wav-open {'ok (=d d .frames 4 mul =size size WAV-MAX gt ("wav: decodes to " size str cat " bytes of audio; wav-decode gives at most " cat WAV-MAX str cat #no) (file d d .frames wav-take =pcm .rate =rate {'rate rate 'pcm pcm} #ok) if) 'no (#no)} case) =wav-decode
+(=file file wav-open {'ok (=d d .frames 4 mul =size size WAV-MAX gt ("wav: decodes to " size int-str cat " bytes of audio; wav-decode gives at most " cat WAV-MAX int-str cat #no) (file d d .frames wav-take =pcm .rate =rate {'rate rate 'pcm pcm} #ok) if) 'no (#no)} case) =wav-decode

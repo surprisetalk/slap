@@ -12,7 +12,7 @@
 -- a server that sends one now and then holds the client for days
 120000 =REPLY-MS
 (=start millis start sub REPLY-MS gt) =too-long
-"no whole reply within " REPLY-MS 1000 div str cat " s" cat =TOO-LONG
+"no whole reply within " REPLY-MS 1000 div int-str cat " s" cat =TOO-LONG
 "\r\n" =CRLF
 (nth btoi) =http-byte
 (=test 0 swap (btoi test apply (inc) () if) each) =count-bytes                            -- [str body] [int]: the bytes that pass a test
@@ -47,13 +47,13 @@
 -- [header list str] [str list]: the values of a header, by its name in lower case
 (=name =all pile (all (=h h .key lower name eq (h .value push) () if) each) build) =values-of
 -- [response] [str list]: the Content-Length headers that do not name the body's length in plain digits
-(=r r .body len nip str =length r .headers "content-length" values-of (length neq) filter) =wrong-lengths
+(=r r .body len nip int-str =length r .headers "content-length" values-of (length neq) filter) =wrong-lengths
 -- HTTP/1.0 asked for no chunked body, so Transfer-Encoding is refused rather than handed over as framing
 'framed [response] [{'ok response 'no str} either] effect
 (=r r .headers =headers
  {(0 headers (.key (ows?) count-bytes plus) each 0 gt) ("a header name contains a space or a tab, so its meaning is unclear" #no)
   (headers "transfer-encoding" values-of len nip 0 gt) ("the server sent Transfer-Encoding, which a reply to HTTP/1.0 may not use" #no)
-  (r wrong-lengths 0 get {'ok (=wrong "Content-Length is \"" wrong cat "\", which does not name the body's " cat r .body len nip str cat " bytes" cat #no) 'no (drop r #ok)} case nip)} if) =framed
+  (r wrong-lengths 0 get {'ok (=wrong "Content-Length is \"" wrong cat "\", which does not name the body's " cat r .body len nip int-str cat " bytes" cat #no) 'no (drop r #ok)} case nip)} if) =framed
 -- a reply outside 2xx passes as it is, so https-get's caller reports its status rather than its framing
 (=r r .status 200 lt r .status 299 gt or (r #ok) (r framed) if) =framed-if-good
 
@@ -68,7 +68,7 @@
  host path cat breaks-word ("the host or the path has a space or a control byte" refuse) (
  millis =start host port tls-connect {
   'no (#no)
-  'ok ("GET " path cat " HTTP/1.0\r\nHost: " cat host in-brackets cat port 443 eq ("") (":" port str cat) if cat "\r\nUser-Agent: slap\r\nConnection: close\r\n\r\n" cat tcp-send {
+  'ok ("GET " path cat " HTTP/1.0\r\nHost: " cat host in-brackets cat port 443 eq ("") (":" port int-str cat) if cat "\r\nUser-Agent: slap\r\nConnection: close\r\n\r\n" cat tcp-send {
     'no (=why tcp-close why refuse)
     'ok (drop
       -- [socket pile size end]: end is 1 to read on, 0 for a clean end, 2 for one without close_notify, and -1 for a failure,
@@ -112,7 +112,7 @@
  host port path fetch-once {'no (#no) 'ok (=r r .status =status
    false [301 302 303 307 308] (status eq or) each not (r #ok) (
    r .headers "location" values-of 0 get nip {
-    'no (drop host path cat " sent status " cat status str cat " with no Location" cat refuse)
+    'no (drop host path cat " sent status " cat status int-str cat " with no Location" cat refuse)
     'ok (=to hops 5 eq ("more than 5 redirects; the last went to " to cat refuse) (
       to host port redirect {'no (#no) 'ok (=place place .host place .port place .path hops inc follow)} case) if)} case) if)} case) =follow
 (0 follow) =https-fetch
@@ -146,8 +146,8 @@
 -- [socket str reply bool] [socket]: HEAD names the length that the body would have had, so only the body itself is left out
 'respond [socket str reply bool] [socket] effect
 (=bare =r =name
- "HTTP/1.0 " r .code str cat " " cat STATUSES (.code r .code eq) filter 0 nth .text cat CRLF cat r .headers cat
- "Content-Length: " cat r .body len nip str cat "\r\nConnection: close\r\n\r\n" cat
+ "HTTP/1.0 " r .code int-str cat " " cat STATUSES (.code r .code eq) filter 0 nth .text cat CRLF cat r .headers cat
+ "Content-Length: " cat r .body len nip int-str cat "\r\nConnection: close\r\n\r\n" cat
  -- the body goes on its own: a copy of a large file behind its header would not fit
  tcp-send {'ok (drop bare ({} ok) (r .body tcp-send) if) 'no (#no)} case {'ok (drop) 'no (=why name "send failed: " why cat log-line)} case) =respond
 -- [listener str (socket --)] [listener]: hands each client to the body. A failure to accept is a fault of the host, such as no free file

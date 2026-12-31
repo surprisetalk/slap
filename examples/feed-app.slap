@@ -28,7 +28,7 @@ args 0 nth =STATE
 "feed" STATE READ ids-out save-state
 pile (0 args len nip dec 2 div range (=i args i 2 mul inc nth =host args i 2 mul 2 plus nth =path host path cat =url
  host path https-get {'ok () 'no (=why "feed: " url cat ": " cat why cat fail)} case =page
- page .status 200 neq ("feed: " url cat ": status " cat page .status str cat fail) () if
+ page .status 200 neq ("feed: " url cat ": status " cat page .status int-str cat fail) () if
  -- a body that nothing vouched for counts only when it parses, since one that was cut lost its last end tag
  page .body rss-parse {'ok () 'no (=why "feed: " url cat ": " cat
   page .whole not ("the reply may be cut (no close_notify, no Content-Length), and it does not parse: ") ("") if cat why cat fail)} case =found

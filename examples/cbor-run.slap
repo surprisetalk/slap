@@ -64,6 +64,6 @@
 "f5" hx jd-bool cbor-run true ok expect  "f6" hx jd-null cbor-run {} ok expect  "a26161016162820203" hx "b" jd-int jd-list jd-field cbor-run must [2 3] list expect
 "a0" hx "a" jd-int jd-maybe cbor-run none ok expect  "a161616161" hx "a" jd-int jd-field cbor-run why "$.a: expected int, got string" expect
 "4161" hx jd-str cbor-run why "$: expected string, got bytes" expect  "6161" hx cd-bytes cbor-run why "$: expected bytes, got string" expect
-"8301f402" hx jd-int jd-list cbor-run why "$[1]: expected int, got bool" expect  "00" hx cd-bytes jd-int (str) d-map d-or cbor-run "0" ok expect
+"8301f402" hx jd-int jd-list cbor-run why "$[1]: expected int, got bool" expect  "00" hx cd-bytes jd-int (int-str) d-map d-or cbor-run "0" ok expect
 0 256 range bytes =all-bytes all-bytes ce-bytes cbor-render cd-bytes cbor-run must all-bytes expect  0 128 range bytes je-str cbor-render jd-str cbor-run must 0 128 range bytes expect
 "cbor-selftest-ok" print

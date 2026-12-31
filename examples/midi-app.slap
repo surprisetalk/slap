@@ -8,14 +8,14 @@
 (=cues pile (0 16 range (=c cues (=e e .channel c eq e .status 81 neq and) filter =own own len nip 0 gt (
   own (.status 192 eq) filter 0 get nip {'ok (.a) 'no (drop 0)} case =program
   own (=e e .status 144 eq e .b 0 gt and) filter len nip =notes
-  "ch " c str cat "  program " cat program str cat "  notes " cat notes str cat push) () if) each) build) =channel-lines
+  "ch " c int-str cat "  program " cat program int-str cat "  notes " cat notes int-str cat push) () if) each) build) =channel-lines
 -- [str] [str]: song.mid becomes song.wav, and any other name gets .wav after it
 (=path path ".mid" ends-with path ".MID" ends-with or (path path len nip 4 sub take-n) (path) if ".wav" cat) =wav-path
 -- [str] [str]: 44.1 kHz 16-bit stereo, as render-midi gives it, in a WAV file
 (=pcm pcm len nip =size (=k =n 0 k range (8 mul n swap shr 255 band itob push) each) =add-little
  pile ("RIFF" append size 36 plus 4 add-little "WAVEfmt " append 16 4 add-little 1 2 add-little 2 2 add-little 44100 4 add-little
   176400 4 add-little 4 2 add-little 16 2 add-little "data" append size 4 add-little pcm append) build) =wav-bytes
-(1000 div =s s 60 div str ":" cat s 60 mod 10 lt ("0") ("") if cat s 60 mod str cat) =clock                     -- [int] [str]: ms as m:ss
+(1000 div =s s 60 div int-str ":" cat s 60 mod 10 lt ("0") ("") if cat s 60 mod int-str cat) =clock                     -- [int] [str]: ms as m:ss
 -- [str str] [str]: writes the WAV of a MIDI file, and says what came of it
 (=font =path (path ": " cat swap cat) =about
  font "" eq ("midi: no font named. Run once with STATE.cbor FILE.mid FONT.sf2; the font is then kept") (path read {'no () 'ok (midi-decode {'no (about) 'ok (=music

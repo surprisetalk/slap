@@ -21,7 +21,7 @@
  {(ext "mp3" eq) (file mp3-open {'ok (=d {'file file 'dec d #mp3 'rate d .rate 'total 0} ok) 'no (#no)} case)
   (ext "flac" eq) (file flac-open {'ok (=d {'file file 'dec d #flac 'rate d .rate 'total d .total} ok) 'no (#no)} case)
   (file wav-open {'ok (=d {'file file 'dec d #wav 'rate d .rate 'total d .frames} ok) 'no (#no)} case)} if
- {'ok (=track track .rate =rate rate 8000 lt rate 384000 gt or (path ": " cat rate str cat " Hz; play takes 8000 to 384000" cat #no) (track ok) if)
+ {'ok (=track track .rate =rate rate 8000 lt rate 384000 gt or (path ": " cat rate int-str cat " Hz; play takes 8000 to 384000" cat #no) (track ok) if)
   'no (=why path ": " cat why cat #no)} case)} case) =open-track
 'seek-dec [str decoder int] [decoder] effect
 (=to =was =file was {'wav (file swap to wav-seek #wav) 'flac (file swap to flac-seek #flac) 'mp3 (file swap to mp3-seek #mp3) 'none (#none)} case) =seek-dec
@@ -37,7 +37,7 @@
 (=s [{'key "dir" 'value s .dir je-str} {'key "track" 'value s .track je-str} {'key "ms" 'value s .ms je-int}] list je-obj) =state-out
 ((=v v "dir" jd-str jd-field apply (=dir v "track" jd-str jd-field apply (=track v "ms" jd-int jd-field apply (=ms
   {'dir dir 'track track 'ms ms} ok) then) then) then)) =state-in
-(1000 div =s s 60 div str ":" cat s 60 mod 10 lt ("0") ("") if cat s 60 mod str cat) =clock           -- [int] [str]: ms as m:ss
+(1000 div =s s 60 div int-str ":" cat s 60 mod 10 lt ("0") ("") if cat s 60 mod int-str cat) =clock           -- [int] [str]: ms as m:ss
 
 args len nip 1 lt args len nip 2 gt or ("audio: usage: STATE.cbor [DIR]" fail) () if
 args 0 nth =STATE
@@ -51,7 +51,7 @@ STATE0 .dir DIR eq (
  0 (dup TRACKS len nip lt (dup TRACKS swap nth STATE0 .track neq) (false) if) (inc) while =i
  i TRACKS len nip eq ("audio: " STATE cat " places " cat STATE0 .track cat ", which " cat DIR cat " no longer holds. Delete " cat STATE cat " to start from the first track." cat fail) () if
  i STATE0 .ms) (0 0) if =START-MS =START-AT
-START-MS 0 lt ("audio: " STATE cat " places " cat STATE0 .track cat " at " cat START-MS str cat " ms, but a place counts from 0. Fix or delete the state file." cat fail) () if
+START-MS 0 lt ("audio: " STATE cat " places " cat STATE0 .track cat " at " cat START-MS int-str cat " ms, but a place counts from 0. Fix or delete the state file." cat fail) () if
 
 -- ===== the player =====
 -- 'sel is the highlighted row and 'at the track. 'ms is where the track last started or paused, and 'saved the place in the state

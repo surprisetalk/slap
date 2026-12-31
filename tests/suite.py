@@ -419,7 +419,7 @@ def steps(slow):
 def audio_in_time():
     probe = (
         "('ev let 'at of 'a let 'playing of 'p let 'done of 'd let ev {'tick ('f let"
-        ' f str " " cat a str cat " " cat p ("1") ("0") if cat " " cat queued str cat " " cat d ("1") ("0") if cat print'
+        ' f int-str " " cat a int-str cat " " cat p ("1") ("0") if cat " " cat queued int-str cat " " cat d ("1") ("0") if cat print'
         " f 2 gt p not and (\"probe-done\" fail) () if f 2 eq (13 'keydown tag) (f 'tick tag) if) '_ (ev)} case) 'probe let\n"
     )
     src = harness.source("nodes json cbor state ui wav flac mp3 audio-app")

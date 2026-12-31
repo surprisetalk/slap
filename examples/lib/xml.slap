@@ -37,7 +37,7 @@
 (=n (n plus) 'pos edit) =rd-ahead
 -- [reader int str] [reader int]: past so many bytes and the next of a text. Gives where that text starts
 (=lit =skip skip rd-ahead 'src of =src 'pos of =from
- src from drop-n lit find {'ok (from plus =at-lit (drop at-lit lit len nip plus) 'pos edit at-lit) 'no (drop "xml: expected " lit cat " not found after byte " cat from str cat rd-fail from)} case) =xml-past
+ src from drop-n lit find {'ok (from plus =at-lit (drop at-lit lit len nip plus) 'pos edit at-lit) 'no (drop "xml: expected " lit cat " not found after byte " cat from int-str cat rd-fail from)} case) =xml-past
 -- [reader] [reader str]
 ('pos of =from rd-here name-start? ((name-more?) rd-skip) ("xml: expected a name" from rd-found) if 'pos of =to 'src of from to slice) =xml-name
 -- [reader int int (str -- str)] [reader str]: the text between two places, after a first change, with its entities as characters
@@ -140,6 +140,6 @@
 -- [str decoder] [decoder]: each child element with a name, up to the first that fails
 (=d =name (=v
  pile (0 none v (=part =why =n part node-is name #elem eq why {'ok (drop false) 'no (drop true)} case and (
-   part d apply {'ok (push n inc none) 'no (=reasons n reasons ("/" name cat "[" cat n str cat "]" cat swap cat) map ok)} case) (n why) if) each-part nip swap) build =items
+   part d apply {'ok (push n inc none) 'no (=reasons n reasons ("/" name cat "[" cat n int-str cat "]" cat swap cat) map ok)} case) (n why) if) each-part nip swap) build =items
  {'ok (#no) 'no (drop items #ok)} case)) =xd-children
 (=d xml-parse {'ok (=v v d apply {'ok (ok) 'no ("/" v xml-tag cat d-top)} case) 'no (#no)} case) =xd-run

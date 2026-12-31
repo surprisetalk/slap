@@ -480,12 +480,12 @@ pile (576 (0.0 push) repeat) build =SILENCE
 {'over 288 slots 288 (0.0 push) repeat 'rows 480 slots 480 (0.0 push) repeat 'spots 39 slots 39 (0 push) repeat} =QUIET
 {'left QUIET 'right QUIET 'held 511 slots} =NEW-SOUND
 -- why a file has no frames, and why it holds no audio
-(=d "mp3: not an MP3 stream: no header repeats at its frame length in the " d .end d .start sub 0 max str cat " bytes from byte " cat d .start str cat) =no-frames
-(=i =f "mp3: layer " 4 f i inc mp3-byte 1 shr 3 band sub str cat " frame at byte " cat i str cat "; mp3-decode reads layer 3" cat) =wrong-layer
+(=d "mp3: not an MP3 stream: no header repeats at its frame length in the " d .end d .start sub 0 max int-str cat " bytes from byte " cat d .start int-str cat) =no-frames
+(=i =f "mp3: layer " 4 f i inc mp3-byte 1 shr 3 band sub int-str cat " frame at byte " cat i int-str cat "; mp3-decode reads layer 3" cat) =wrong-layer
 (=d d .frames =n
- n 0 lt ("mp3: holds no audio: expected more than " d .delay str cat " samples per channel (the delay that is cut) in the frames that decode, received " cat d .at str cat) (
- "mp3: holds no audio: expected at least 1 sample after the delay and padding are cut, received 0 of " n d .per mul str cat " samples per channel (delay " cat
- d .delay str cat ", padding " cat d .pad str cat "); the stream holds only an Info frame or its LAME tag cuts all of it" cat) if) =no-audio
+ n 0 lt ("mp3: holds no audio: expected more than " d .delay int-str cat " samples per channel (the delay that is cut) in the frames that decode, received " cat d .at int-str cat) (
+ "mp3: holds no audio: expected at least 1 sample after the delay and padding are cut, received 0 of " n d .per mul int-str cat " samples per channel (delay " cat
+ d .delay int-str cat ", padding " cat d .pad int-str cat "); the stream holds only an Info frame or its LAME tag cuts all of it" cat) if) =no-audio
 
 'mp3-open [str] [{'ok mp3 'no str} either] effect
 (=f f len nip =size
@@ -500,7 +500,7 @@ pile (576 (0.0 push) repeat) build =SILENCE
  {} #none =fine f end start -1 0 mp3-sync drop =free =n =i start i plus =p
  {'rate 0 'channels 0 'per 0 'delay 0 'pad 0 'frames -1 'start start 'end end 'next start 'last -1 'free 0
   'played false 'at 0 'from 0 'fault fine 'sound NEW-SOUND} =new
- {(size 10 lt) ("mp3: not an MP3 stream: " size str cat " bytes; the ID3 check alone reads 10" cat #no)
+ {(size 10 lt) ("mp3: not an MP3 stream: " size int-str cat " bytes; the ID3 check alone reads 10" cat #no)
   (n 0 eq) (new no-frames #no)
   (f p layer-at 1 neq) (f p wrong-layer #no)
   (f new (drop f p channels-at) 'channels edit (drop f p rate-at) 'rate edit (drop f p per-at) 'per edit start i n plus mp3-info
@@ -543,9 +543,9 @@ pile (576 (0.0 push) repeat) build =SILENCE
     d .frames d .per mul d .pad sub =all d .frames 0 ge all 0 gt and (all d .at min) (d .at) if =e
     pcm len nip 0 eq e d .delay le and (d no-audio #no) (pcm ok) if) if)
   'layer (=p f p wrong-layer #no)
-  'channels (=c c .count =n "mp3: the frame at byte " c .byte str cat " has " cat n str cat " channel" cat n 1 neq ("s") ("") if cat
-    "; the first frame has " cat d .channels str cat " and a stream keeps its channel count" cat #no)
-  'long (drop "mp3: decodes to more than " MP3-MAX str cat " bytes of audio, the most that mp3-decode gives" cat #no)} case) =verdict
+  'channels (=c c .count =n "mp3: the frame at byte " c .byte int-str cat " has " cat n int-str cat " channel" cat n 1 neq ("s") ("") if cat
+    "; the first frame has " cat d .channels int-str cat " and a stream keeps its channel count" cat #no)
+  'long (drop "mp3: decodes to more than " MP3-MAX int-str cat " bytes of audio, the most that mp3-decode gives" cat #no)} case) =verdict
 
 'mp3-next [str mp3] [mp3 {'ok str 'no str} either] effect
 (=d =f f d 8192 4 mul -1 read-on =pcm =d2 d2 f d2 pcm verdict) =mp3-next

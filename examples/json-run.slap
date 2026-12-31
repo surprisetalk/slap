@@ -22,7 +22,7 @@ people "data" "name" jd-str jd-field jd-list jd-field jd-run must ["alice" "bob"
 (jd-int (=n n 0 gt (n ok) ("must be positive" #no) if) d-and-then) =positive-int
 "5" positive-int jd-run 5 ok expect  "-1" positive-int jd-run why "$: must be positive" expect  "{\"v\": -1}" "v" positive-int jd-field jd-run why "$.v: must be positive" expect
 "\"x\"" positive-int jd-run why "$: expected int, got string" expect
-(jd-str jd-int (str) d-map d-or) =int-or-str
+(jd-str jd-int (int-str) d-map d-or) =int-or-str
 "\"hi\"" int-or-str jd-run "hi" ok expect  "42" int-or-str jd-run "42" ok expect  "[]" int-or-str jd-run why "$: expected string, got array; or $: expected int, got array" expect
 "{\"a\":\"s\",\"b\":true}" "a" jd-int jd-field "b" jd-int jd-field d-or jd-run why "$.a: expected int, got string; or $.b: expected int, got bool" expect
 "[{\"v\":true}]" "v" jd-int jd-str (len nip) d-map d-or jd-float (ffloor ftoi) d-map d-or jd-field jd-list jd-run why "$[0].v: expected int, got bool; or $[0].v: expected string, got bool; or $[0].v: expected float, got bool" expect
@@ -60,7 +60,7 @@ people "data" "name" jd-str jd-field jd-list jd-field jd-run must ["alice" "bob"
 "tru" "json: expected true at byte 3" refused  "trux" "json: expected true at byte 3, found 'x'" refused  [91 127] bytes "json: expected a value: { [ \" - a digit true false or null at byte 1, found byte 127" refused  "nul " "json: expected null at byte 3, found byte 32" refused
 "1 2" "json: expected the end of input after the value at byte 2, found '2'" refused  "-" "json: expected a digit at byte 1" refused  "-x" "json: expected a digit at byte 1, found 'x'" refused
 "1." "json: expected a digit after . at byte 2" refused  "1e" "json: expected a digit in the exponent at byte 2" refused  "1e+" "json: expected a digit in the exponent at byte 3" refused
-["9223372036854775807" "-9223372036854775808" "1000000000000000000"] (=n n jd-int jd-run must str n expect) each  "12345678901234567890.5" jd-float jd-run must 12345678901234567890.5 expect
+["9223372036854775807" "-9223372036854775808" "1000000000000000000"] (=n n jd-int jd-run must int-str n expect) each  "12345678901234567890.5" jd-float jd-run must 12345678901234567890.5 expect
 ["9223372036854775808" "-9223372036854775809" "18446744073709551617" "99999999999999999999999999"] ("json: the number does not fit in 64 bits at byte 0" refused) each  "0123" "json: leading zero in a number at byte 0" refused  "-01" "json: leading zero in a number at byte 1" refused
 257 "[" times "json: nested deeper than 256 at byte 256" refused  257 "{\"a\":" times "json: nested deeper than 256 at byte 1280" refused
 256 "[" times 256 "]" times cat jd-int jd-run why "$: expected int, got array" expect

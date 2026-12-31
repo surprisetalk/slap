@@ -330,6 +330,7 @@ These stop a running program, with a message. Ints wrap at 64 bits.
 | `band` `bor` `bxor` | `[int int] [int]` | bitwise |
 | `shl` `shr` | `[int int] [int]` | `shr` brings in zeros. A shift by 64 or more stops the program |
 | `random` | `[int int] [int int]` | `seed n random` gives the next seed and a number from 0 to n - 1. No source of secrets |
+| `int-str` | `[int] [str]` | |
 
 | Word | Type | |
 |---|---|---|
@@ -339,6 +340,7 @@ These stop a running program, with a message. Ints wrap at 64 bits.
 | `fatan2` | `[float float] [float]` | `y x fatan2` |
 | `itof` | `[int] [float]` | |
 | `ftoi` | `[float] [int]` | cuts toward 0 |
+| `float-str` | `[float] [str]` | a text of 17 digits at most that reads back as the same float |
 | `str-float` | `[str] [{'ok float 'no {}} either]` | a decimal number, and `'no` for any other text |
 | `float-bits` | `[float] [int]` | the 64 bits of a float |
 | `bits-float` | `[int] [float]` | |
@@ -420,9 +422,9 @@ These take a list, so they work on a text too. The first three of them share it,
 |---|---|---|
 | `itob` | `[int] [byte]` | 0 to 255 |
 | `btoi` | `[byte] [int]` | |
-| `utf8-check` | `[str] [{'ok {} 'no int} either]` | `'no` holds the place of the first bad byte |
-| `str` | `['a] [str]` | the text of any value. A text is itself when each byte is printable ASCII, and its numbers otherwise, so a stranger's text can't forge a line of a log. A float takes 17 digits at most, and reads back as the same float |
-| `print` | `['a] []` | `str say` |
+| `str-utf8` `str-ascii` | `[str] [{'ok str 'no int} either]` | the text itself when all of it is UTF-8, or ASCII. `'no` holds the place of the first byte that is not |
+| `show` | `['a] [str]` | the text of any value, for a message. A text is itself when each byte is printable ASCII, and its numbers otherwise, so a stranger's text can't forge a line of a log. |
+| `print` | `['a] []` | `show say` |
 | `say` | `[str] []` | the bytes as they are, and a new line |
 | `out` | `[str] []` | the bytes as they are |
 
@@ -630,7 +632,8 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 ### words of the prelude
 
 - `NOTE:` A dict is a file of slap over piles, `examples/dict.slap`, and no word of the language. The key/value server and Lua each hold their own, since one deletes and one keeps an order. Alternative: one dict in the prelude. It would carry both, and every program would compile it.
-- `NOTE:` `str` and `str-float` are C's. Alternative: slap over `fexp` and `flog`. It is off in the last digits.
+- `NOTE:` `float-str` and `str-float` are C's. Alternative: slap over `fexp` and `flog`. It is off in the last digits.
+- `NOTE:` Each conversion has a word of its own, named from its source to its result, and `show` gives the text of any value for a message. Alternative: one `str` that takes any value. A program then prints a text of bytes in one way or another, as its bytes fall.
 - `NOTE:` `calendar` is C's `timegm`. Alternative: days from a date in slap, for any year. It costs date arithmetic written by hand, where `timegm` is the established routine.
 - `NOTE:` `random` keeps its seed in the program, `(6 random swap) 'seed edit`, and starts from `millis`. Alternative: a primitive that hides it. A run could then not be repeated in a test.
 

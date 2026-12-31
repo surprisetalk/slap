@@ -5,10 +5,10 @@ args 0 get nip {'ok () 'no (drop "SLAP")} case =TEXT
 args 1 get nip {'ok () 'no (drop "fonts/atari8.uf1")} case =FONT
 FONT read {'ok () 'no ("banner: cannot read " swap cat fail)} case =RAW
 RAW len nip =SIZE
-SIZE 256 le ("banner: " FONT cat " is " cat SIZE str cat " bytes\n  a bitmap font is 256 width bytes followed by the glyphs" cat fail) () if
-SIZE 256 mod 0 neq ("banner: " FONT cat " does not hold 256 equal-sized glyphs\n  " cat SIZE str cat " bytes is not 256 + 256*n" cat fail) () if
+SIZE 256 le ("banner: " FONT cat " is " cat SIZE int-str cat " bytes\n  a bitmap font is 256 width bytes followed by the glyphs" cat fail) () if
+SIZE 256 mod 0 neq ("banner: " FONT cat " does not hold 256 equal-sized glyphs\n  " cat SIZE int-str cat " bytes is not 256 + 256*n" cat fail) () if
 SIZE 256 div dec =STRIDE
-STRIDE 8 neq ("banner: " FONT cat " has " cat STRIDE str cat " bytes per glyph\n  this reads .uf1 only, which is 8 (8x8). .uf2 is 32 and .uf3 is 72." cat fail) () if
+STRIDE 8 neq ("banner: " FONT cat " has " cat STRIDE int-str cat " bytes per glyph\n  this reads .uf1 only, which is 8 (8x8). .uf2 is 32 and .uf3 is 72." cat fail) () if
 
 RAW ufx-decode {'ok () 'no (fail)} case =GLYPHS
 -- A width is how far to go on, and some are 0 or wider than the tile: keep each line rectangular

@@ -19,10 +19,10 @@
 ((inc) 'pos edit) =rd-next
 -- [reader str] [reader]: the first reason stands. The reading goes on at the end of the text, where each loop stops
 (=text 'why of "" eq ((drop text) 'why edit) () if 'src of len nip =end (drop end) 'pos edit) =rd-fail
-(str " at byte " swap cat cat rd-fail) =rd-stop                                            -- [reader str int] [reader]
+(int-str " at byte " swap cat cat rd-fail) =rd-stop                                            -- [reader str int] [reader]
 -- [reader str int] [reader]: the reason names the byte found there too
-(=i =text 'src of =src src i rd-byte =c text " at byte " cat i str cat
- {(c 0 lt) ("") (c 32 gt c 127 lt and) (", found '" src i i inc slice cat "'" cat) (", found byte " c str cat)} if cat rd-fail) =rd-found
+(=i =text 'src of =src src i rd-byte =c text " at byte " cat i int-str cat
+ {(c 0 lt) ("") (c 32 gt c 127 lt and) (", found '" src i i inc slice cat "'" cat) (", found byte " c int-str cat)} if cat rd-fail) =rd-found
 -- [reader (int -- bool)] [reader]: goes past the bytes that pass
 (=ok? 'src of =src ((dup src len nip lt (dup src swap nth btoi ok? apply) (false) if) (inc) while) 'pos edit) =rd-skip
 (dup 32 eq over 10 eq or over 13 eq or swap 9 eq or) =blank?                                 -- [int] [bool]
@@ -46,7 +46,7 @@
 -- [str str (reader -- reader)] [{'ok nodes 'no str}]: what the body reads, from the first byte to the last. The second text says
 -- what a name found twice is
 (=reader =twice =text {'src text 'pos 0 'nodes pile 'keys pile 'why ""} (reader apply) build =r
- r .why "" eq (r .keys node-twice {'ok (=k twice " \"" cat k .key cat "\" at byte " cat k .pos str cat #no) 'no (drop r .nodes #ok)} case)
+ r .why "" eq (r .keys node-twice {'ok (=k twice " \"" cat k .key cat "\" at byte " cat k .pos int-str cat #no) 'no (drop r .nodes #ok)} case)
   (r .why #no) if) =rd-whole
 
 -- ===== decoders =====

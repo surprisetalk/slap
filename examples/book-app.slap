@@ -48,7 +48,7 @@ args 1 get nip {'ok () 'no (drop STATE0 .last)} case =BOOK
 BOOK len nip 0 eq ("book: no book named, and " STATE cat " names none read before. Usage: STATE.cbor [BOOK.txt]" cat fail) () if
 BOOK read {'ok () 'no (=why args len nip 2 eq ("book: " why cat) ("book: " STATE cat " names " cat BOOK cat " as read last, relative to the directory it ran in: " cat why cat) if fail)} case paragraphs =PARAS
 STATE0 BOOK place-of =START
-("book: " STATE cat " places " cat BOOK cat " at paragraph " cat START .p str cat ", word " cat START .w str cat) =start-text
+("book: " STATE cat " places " cat BOOK cat " at paragraph " cat START .p int-str cat ", word " cat START .w int-str cat) =start-text
 START .p 0 lt START .w 0 lt or (start-text ", but a place counts from 0. Fix or delete the state file." cat fail) () if
 START .p PARAS len nip ge (true) (START .w 0 gt START .w PARAS START .p nth words len nip ge and) if
  (start-text ", past its end, so the book changed. Remove its entry from the state file to start over." cat fail) () if
@@ -63,7 +63,7 @@ START .p PARAS len nip ge (true) (START .w 0 gt START .w PARAS START .p nth word
 (layout =l 'at of =here 'w of =w 'h of =h 0 clear
  l .line PARAS here l .rows l .wide l .scale div page .lines (=text =y
   text l .left y 3 l .scale l .left l .wide plus draw-text y l .line plus) each drop
- here .p 100 mul PARAS len nip div str "%" cat 0 w h l .line 2 mul sub 1 l .scale centred) =draw
+ here .p 100 mul PARAS len nip div int-str "%" cat 0 w h l .line 2 mul sub 1 l .scale centred) =draw
 -- [state place] [state]
 (=to (drop to) 'at edit (drop true) 'changed edit save) =turn
 

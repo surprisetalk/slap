@@ -29,7 +29,7 @@ two .headers len nip 2 expect  two .headers 1 nth .value "2: x" expect  two .bod
 "HTTP/1.1 404 Not Found\r\nContent-Length: 100\r\n\r\nab" parsed wrong-lengths len nip 1 expect
 "HTTP/1.1 404 Not Found\r\nContent-Length: 2\r\n\r\nab" parsed wrong-lengths len nip 0 expect
 -- [location host port] [str]: where a redirect leads, as one text, or why it is not followed
-(redirect {'ok (=to to .host " " cat to .port str cat " " cat to .path cat) 'no ()} case) =leads
+(redirect {'ok (=to to .host " " cat to .port int-str cat " " cat to .path cat) 'no ()} case) =leads
 "https://e.com:8443/a" "x" 443 leads "e.com 8443 /a" expect
 "https://e.com" "x" 443 leads "e.com 443 /" expect
 "HTTPS://e.com/a?q=1#frag" "x" 443 leads "e.com 443 /a?q=1" expect

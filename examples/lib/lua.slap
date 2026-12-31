@@ -90,7 +90,7 @@ SY len nip =SY-LEN
 'at-line [str int] [str] effect
 (=l =m "lua: "
  {(l LOOP-LINE ge) ("the frame loop's line " l LOOP-LINE sub) (l PRELUDE-LINE ge) ("pico8's prelude line " l PRELUDE-LINE sub) ("line " l)} if =n
- cat n str cat ": " cat m cat) =at-line
+ cat n int-str cat ": " cat m cat) =at-line
 
 -- ===== carts =====
 -- A .p8 cart is text: a header line, then sections that each start with a line such as __lua__. __gfx__ is up to
@@ -105,11 +105,11 @@ FILE "\n" split (=l l "\r" ends-with (l 0 l len nip 1 sub slice) (l) if) map =LI
 -- [name rows width digits] [bytes]: rows of hex, that many digits a value. Empty rows at the end do not count.
 'hex-rows [str int int int] [str] effect
 (=digits =width =rows =name name section =found =line0
- (=r =m "lua: cart line " line0 r plus str cat ": " cat m cat fail) =bad
+ (=r =m "lua: cart line " line0 r plus int-str cat ": " cat m cat fail) =bad
  found len nip (=n n 0 gt (found n 1 sub nth len nip 0 eq) (false) if n swap) (1 sub) while =n
- n rows gt (name " has more than " cat rows str cat " rows" cat rows bad) () if
+ n rows gt (name " has more than " cat rows int-str cat " rows" cat rows bad) () if
  pile (0 (dup n lt) (=r found r nth =row
-   row len nip =got got width eq () ("a " name cat " row has " cat got str cat " digits, not " cat width str cat r bad) if
+   row len nip =got got width eq () ("a " name cat " row has " cat got int-str cat " digits, not " cat width int-str cat r bad) if
    0 (dup width lt) (=i 0 row i i digits plus slice (btoi hex-digit =d d 0 lt (name " has a digit that is not hex" cat r bad) () if 16 mul d plus) each
      itob push i digits plus) while drop r 1 plus) while drop
   rows n sub width mul digits div (0 itob push) repeat) build) =hex-rows
@@ -188,7 +188,7 @@ args 1 get nip {'ok () 'no (drop "0")} case =COUNT
          (=m =j j byte =z j m z 32 eq z 9 ge z 13 le and or)
          (=m =j j byte =z z 10 eq z 13 eq or (j newline m 1 plus) (j 1 plus m) if) while)
        (e 120 eq) (0 i 2 plus 16 2 digits =n =j =v n 2 eq (v add-byte) ("\\x needs two hex digits" l0 refuse) if j l)
-       (e digit) (0 i 1 plus 10 3 digits drop =j =v v 255 gt ("escape \\" v str cat " is past 255" cat l0 refuse) (v add-byte) if j l)
+       (e digit) (0 i 1 plus 10 3 digits drop =j =v v 255 gt ("escape \\" v int-str cat " is past 255" cat l0 refuse) (v add-byte) if j l)
        ({(e 110 eq) (10) (e 116 eq) (9) (e 114 eq) (13) (e 97 eq) (7) (e 98 eq) (8) (e 102 eq) (12) (e 118 eq) (11)
          (e 92 eq e 34 eq or e 39 eq or) (e) ("unknown escape \\" pile (e itob push) build cat l0 refuse)} if add-byte i 2 plus l)} if 0)
     (c l ascii c add-byte i 1 plus l 0)} if) while drop) =quoted
@@ -198,7 +198,7 @@ args 1 get nip {'ok () 'no (drop "0")} case =COUNT
   (=k k k SY-LEN lt (SY k nth =s s 0 nth btoi c eq
      (0 (=j j j s len nip lt (s j nth btoi i j plus byte eq) (false) if) (1 plus) while s len nip eq not) (false) if) (false) if) (1 plus) while =k
   k SY-LEN lt (SY k nth 0 nth btoi c eq) (false) if (i SY k nth len nip plus k 40 plus)
-    ("unexpected character " c str cat l refuse) if) =symbol
+    ("unexpected character " c int-str cat l refuse) if) =symbol
 
  0 line0
  (over end lt)
@@ -647,7 +647,7 @@ PROGRAM .code (=x
 (=s 'pc of 1 sub =p s p 0 lt (0) (CODE p nth .line) if at-line fail) =die
 -- Nothing a program makes is given back, so each kind has a limit. The largest are 32 bytes, and a stack has room for 16,777,216.
 16000000 =MAX-MADE
-(=what =n n MAX-MADE gt ("more than " MAX-MADE str cat " " cat what cat " made" cat die) () if) =in-bounds   -- [mach int str] [mach]
+(=what =n n MAX-MADE gt ("more than " MAX-MADE int-str cat " " cat what cat " made" cat die) () if) =in-bounds   -- [mach int str] [mach]
 (=v (v push) 'vals edit) =vpush                                                     -- [mach val] [mach]
 ((pop must swap) 'vals edit swap) =vpop                                                 -- [mach] [mach val]
 (=i (i get must swap) 'vals edit swap) =val-at                                      -- [mach int] [mach val]
@@ -664,12 +664,12 @@ PROGRAM .code (=x
  a 65535 band 10000 mul =m m 65536 div =q m 65536 mod =rest
  rest 32768 gt rest 32768 eq q 2 mod 1 eq and or (q 1 plus) (q) if =f
  a 65536 div f 10000 eq (1 plus 0) (f) if =frac =whole
- r 0 lt ("-") ("") if whole str cat
- frac 0 eq () (frac 10000 plus str =d 5 (=n d n 1 sub nth btoi 48 eq n swap) (1 sub) while =n "." cat d 1 n slice cat) if) =num-str
+ r 0 lt ("-") ("") if whole int-str cat
+ frac 0 eq () (frac 10000 plus int-str =d 5 (=n d n 1 sub nth btoi 48 eq n swap) (1 sub) while =n "." cat d 1 n slice cat) if) =num-str
 -- [mach val] [mach str]: a value's text
 ({'nil (drop "nil") 'bool (("true") ("false") if) 'num (num-str) 'str (text-of)
-  'tab (str =i "table: " i cat) 'fn (str =i "function: " i cat)
-  'prim (str =i "function: builtin " i cat) 'cell (str =i "cell: " i cat)} case) =str-of
+  'tab (int-str =i "table: " i cat) 'fn (int-str =i "function: " i cat)
+  'prim (int-str =i "function: builtin " i cat) 'cell (int-str =i "cell: " i cat)} case) =str-of
 -- the same, as pico8 shows it
 (=v v {'nil (drop "[nil]") 'bool (drop v str-of) 'num (drop v str-of) 'str (drop v str-of) '_ ("[" v type-name cat "]" cat)} case) =str-p8
 'new-str [mach str] [mach val] effect
@@ -1150,7 +1150,7 @@ SCREEN-PAL 16 plus =TIC-PAL
  (dup s len nip lt)
  (=i =h =y =x s i nth btoi =ch
   {(ch 10 eq) (x0 y 6 plus 6) (ch 13 eq) (x0 y h) (ch 9 eq) (x 16 plus x 16 crem sub y h)
-   (ch 16 lt) ("print's control code " ch str cat " is not supported" cat die)
+   (ch 16 lt) ("print's control code " ch int-str cat " is not supported" cat die)
    (y 122 sub =over-by at? over-by 0 gt not or (y) (over-by scroll y over-by sub) if =y1
     x y1 to-screen =gy =gx
     ch 128 lt (ch gx gy c glyph 4) (2 ch mul 128 sub =k k gx gy c glyph k 1 plus gx 4 plus gy c glyph 8) if =wide x wide plus y1 6)} if i 1 plus) while drop
@@ -1249,15 +1249,15 @@ SCREEN-PAL 16 plus =TIC-PAL
    (0 0 (dup 8 lt) (=i =mask i pressed (1 i shl mask bor) (mask) if i 1 plus) while drop push-int) if) =button
  -- tic80's: a wrong count of arguments dies as TIC-80's does, and an argument is a number or a text that reads as one
  (=usage () ("invalid parameters, " usage cat die) if) =takes
- (=i i arg =v ("tic80: argument " i 1 plus str cat " must be a number, got " cat v type-name cat die) =refuse-it
+ (=i i arg =v ("tic80: argument " i 1 plus int-str cat " must be a number, got " cat v type-name cat die) =refuse-it
   v {'num () 'str (text-of to-num {'ok () 'no (drop refuse-it)} case) '_ (refuse-it)} case) =tic-arg
  (tic-arg 65536 quot) =tic-int   (tic-int 15 band) =tic-color   (tic-arg itof 65536.0 fdiv f32) =tic-float
  (0 tic-int =x 1 tic-int =y 2 tic-int =w 3 tic-int =h 4 tic-color =c x y w h c) =tic-box-args
  (=solid 0 tic-int =x 1 tic-int =y 2 tic-int =r 3 tic-color =c x y r c solid zingl-circle) =tic-circle
  (=i i tic-float =x i 1 plus tic-float =y {'x x 'y y}) =tic-point
- (=does =i n i gt (i tic-int =bits bits 8 eq () ("tic80's " does cat " only 8 bits, not " cat bits str cat die) if) () if) =whole-byte
+ (=does =i n i gt (i tic-int =bits bits 8 eq () ("tic80's " does cat " only 8 bits, not " cat bits int-str cat die) if) () if) =whole-byte
  -- tic80's RAM holds only the palette here
- (=does =a a 16320 ge a 16368 lt and () ("tic80's " does cat " only the palette, 16320 to 16367 (0x3FC0 to 0x3FEF), not " cat a str cat die) if
+ (=does =a a 16320 ge a 16368 lt and () ("tic80's " does cat " only the palette, 16320 to 16367 (0x3FC0 to 0x3FEF), not " cat a int-str cat die) if
   a 16320 sub TIC-PAL plus) =palette-at
  prim .do {
   'print (drop 0 (dup n lt) (=i i 0 gt ("\t" out) () if i arg str-of out i 1 plus) while drop "\n" out)
@@ -1275,7 +1275,7 @@ SCREEN-PAL 16 plus =TIC-PAL
     v {'num (drop flags 0 gt) '_ (false)} case
     (0 arg as-num 4294967295 band =b
      {(flags 3 band 3 eq) ("0x" b 16 shr hex4 cat b 65535 band hex4 cat)
-      (flags 2 band 2 eq) (b wrap32 str)
+      (flags 2 band 2 eq) (b wrap32 int-str)
       ("0x" b 16 shr hex4 cat "." cat b 65535 band hex4 cat)} if)
     (v str-p8) if) if new-str vpush)
   'tonum (drop 0 arg =v 1 int-arg =flags v {
@@ -1405,7 +1405,7 @@ SCREEN-PAL 16 plus =TIC-PAL
 20000000 =MAX-STEPS
 -- [mach] [mach]: one instruction
 ('pc of =pc CODE pc nth .op =o (1 plus) 'pc edit
- 'steps of MAX-STEPS lt () ("ran more than " MAX-STEPS str cat " instructions" cat die) if (1 plus) 'steps edit
+ 'steps of MAX-STEPS lt () ("ran more than " MAX-STEPS int-str cat " instructions" cat die) if (1 plus) 'steps edit
  o {
   'nop (drop) 'pushk (vpush) 'pop (=n (len n sub cut) 'vals edit) 'nils ((NIL vpush) repeat)
   'getl (slot-at val-at vpush)
