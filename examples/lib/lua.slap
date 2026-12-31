@@ -750,7 +750,7 @@ PROGRAM .code (=x
 'index [mach int int int val] [mach] effect
 (=k =n =cap =a cap 2 mul 1 sub =mask
  (k hash-of mask band (=i a 2 mul i add lua-peek =e i e 0 eq not) (1 add mask band) while =i n 1 add a 2 mul i add lua-put) 'idx edit) =index
--- NOTE: A key set to nil keeps its entry, so a loop over pairs may no-draw keys while the table grows. Alternative: drop it here. The loop then loses its place.
+-- NOTE: A key set to nil keeps its entry, so a loop over pairs may clear keys while the table grows. Alternative: drop it here. The loop then loses its place.
 -- NOTE: The old run is never used again. Alternative: a list of free runs. The old runs of a table add up to less than its present one.
 'grow [mach int] [mach] effect
 (=t (t lua-peek) 'tabs ask =r r .at =a r .n =n
