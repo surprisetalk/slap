@@ -13,11 +13,15 @@ A stack language with static types and memory that you can see. There is no garb
 ## install
 
 ```bash
+brew install surprisetalk/tap/slap
+```
+
+The examples need the repo. It also builds from source:
+
+```bash
 git clone https://github.com/surprisetalk/slap && cd slap
 make slap                            # needs OpenSSL
 ```
-
-`brew install surprisetalk/tap/slap` gives an older release, from before piles and stacks. It can't run most of what follows.
 
 ## quick start
 

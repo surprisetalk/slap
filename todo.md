@@ -116,19 +116,6 @@
 
 ## Blocked on you
 
-- [ ] You install slap with brew and get the language that the readme
-      describes.
-      Blocked: a release is yours to make. The tap still builds v1.1, the
-      language before piles and stacks.
-  1. Tag v2.0 and publish the release.
-  2. In surprisetalk/homebrew-tap, `Formula/slap.rb`: set `url` and
-     `sha256` to the new tag. Add `depends_on "openssl@3"` and
-     `depends_on "pkgconf" => :build`. Build with
-     `system "make", "slap-sdl"` and `bin.install "slap-sdl" => "slap"`,
-     since the old compiler line has no OpenSSL.
-  3. Put `brew install surprisetalk/tap/slap` first again in readme.md,
-     and drop the sentence about the older language.
-
 - [ ] You read a post series on slap: 001 why I built it; 002 API,
       patterns and idioms (DSLs, Elm-like decoders); 003 tags, 'ok/'no,
       batteries; 004 a charm-like UI framework; 005 a graphics stack
