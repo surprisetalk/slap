@@ -271,10 +271,10 @@ The types are:
 | `{'x int 'y int}` | a record. With a name at its end, as in `{'x int 'r}`, it may have more fields |
 | `{'ok int 'no str} either` | a value with one of these tags. It too may end in a name |
 | `T list` `T pile` `T stack` `T 4 slots` `T ref` | |
-| `T list-or-slots` | either of the two, and so for each such row of the four containers. `T container` is any of them |
+| `T list-or-slots` | either of the two, and so for each such row of the four containers. `T container` is any of them. The body must take each, and two of them may differ in kind |
 | `(['a] ['b])` | a body |
 
-`'point [{'x int 'y int}] type` gives a type a name. `slap --show` prints the effect of each word, to paste around its body. A word that always stops the program has none.
+`'point [{'x int 'y int}] type` gives a type a name. `slap --show` prints the effect of each word that does not call itself, to paste around its body. A word that always stops the program has none.
 
 A word that calls itself needs an effect, since its type can't be found otherwise. It is compiled once for each set of types, and not written out at each call. So it can't take a body, make a pile and hand it back, or call itself inside an open `build`.
 

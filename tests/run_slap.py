@@ -558,7 +558,8 @@ C=[ # (program, text the refusal must hold)
 # a claim about a kind of container holds for each that it names
 ("['a container] [int] (len) effect =f", "'f says that it takes ['a container], but it takes ['a list-or-slots]"), ("[int list-or-slots] [int list-or-slots {'ok int 'no {}} either] (pop) effect =f", "'f says that it takes [int list-or-slots], but it takes"),
 ("[int list-or-slots] [int list] (0 1 slice) effect =f", "'f says that it takes [int list-or-slots], but it takes [int list]"), ("[int list] [int list-or-slots] () effect =f", "'f says that it gives [int list-or-slots], but it gives [int list]"),
-("[int container] [int list-or-slots] () effect =f", "'f says that it"), ("{'a 1} (=x x x) 'a 5 (drop) apply ask", "ask needs its (body) and a 'name right before it"), ("[int list-or-pie] [int] (len) effect =f", "'list-or-pie' is not a type"), ("[{'x int 'x int}] [] (drop) effect =f", "twice"), ("'n [{'k int 'next n list 'r}] type [n] [int] (.k) effect =f", "has no type here"),
+("[int container] [int list-or-slots] () effect =f", "'f says that it"), ("[int container] [] ((drop) each) effect =f", "'f says that it takes [int container], but it takes [int list-or-slots]"),
+("[int list-or-slots int list-or-slots] [bool] (eq) effect =f", "both of these containers must be of one kind here"), ("'tree [{'v int 'kids tree list-or-slots}] type [tree] [int] (.v) effect =f", "a type that names itself can't have list-or-slots"), ("{'a 1} (=x x x) 'a 5 (drop) apply ask", "ask needs its (body) and a 'name right before it"), ("[int list-or-pie] [int] (len) effect =f", "'list-or-pie' is not a type"), ("[{'x int 'x int}] [] (drop) effect =f", "twice"), ("'n [{'k int 'next n list 'r}] type [n] [int] (.k) effect =f", "has no type here"),
 # set and ask take a name, and ask its body
 ("1 set", "needs a 'name before it"), ("1 'a ask", "ask needs its (body)"), ("{'a 1} 2 'b set", "only one of them has 'b"), ("{'a pile} (1 'a set) build", "one owner"), ("5 =set", "already defined by the language"), ("5 =ask", "already defined by the language"),
 # a stop shows what the program got
@@ -1052,7 +1053,7 @@ def options(_):
         if (got := go(*o, code="(add) =g (=x x .a not) =h (drop) =k"))[1].split("\n")[:3] != ["[number number] [number] (...) effect 'g let", "[{'a bool 'a}] [bool] (...) effect 'h let", "['a] [] (...) effect 'k let"]: return f"{o}: {got}"
         if "\n1\nstack 0 held at most" not in (got := go(*o, "a", code="args count print drop"))[1]: return f"{o}: {got}"
     # a word that stops the program has no effect to paste
-    if (got := go("--show", code='("bye" fail) =usage (1) =one'))[1].split("\n")[:2] != ["'usage never comes back, so it has no effect", "[] [int] (...) effect 'one let"]: return f"--show: {got}"
+    if (got := go("--show", code='("bye" fail) =usage (1) =one (apply) =h (=f pile (f apply) build) =made'))[1].split("\n")[:4] != ["'usage never comes back, so it has no effect", "[] [int] (...) effect 'one let", "['a (['a] ['b])] ['b] (...) effect 'h let", "['a (['a 'b pile] ['c 'b pile])] ['c 'b list] (...) effect 'made let"]: return f"--show: {got}"
     for args, code, want in ((["--check"], '"ran" print event drop', (0, "", "type check passed\n")), (["--check"], '"a" 1 add drop', (1, "", "-- line 1: add: expected int, got str\n")), (["a", "--check"], "args print", (0, '["a" "--check"]\n', "")),
         (["--headless"], "event drop -1 -1 1 1 4 rect", (1, "", "-- line 1: rect: colour 4 is not 0 to 3\n")), (["--headless"], "event drop 0 0 1 1 -1 rect", (1, "", "-- line 1: rect: colour -1 is not 0 to 3\n")),
         # it is clipped before it draws, or this takes minutes
@@ -1206,6 +1207,7 @@ IMPORTS = [
 ({"a.slap": '("./b.slap" import) =f', "b.slap": ""}, "import stands outside of all brackets"), ({"a.slap": '"b.slap" import', "b.slap": ""}, "import takes a path that starts with ./ or ../"), ({"a.slap": "import"}, "import needs a written path"),
 ({"a.slap": '"./b.slap" import'}, "No such file or directory"), ({"a.slap": '"./b" import', "b/c": ""}, "Is a directory"), ({"a.slap": "1 =import"}, "already defined by the language"),
 ({f"f{i}.slap": f'"./f{i+1}.slap" import' if i < 150 else "" for i in range(151)}, "imports that lead to imports, more than 100 deep"),
+({f"f{i}.slap": f'"./f{(i + 1) % 101}.slap" import' for i in range(101)}, "leads here by its own imports"),
 ]
 def imports(c):
     files, want = c; d = tempfile.mkdtemp(dir=TMP)

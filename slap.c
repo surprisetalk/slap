@@ -167,10 +167,11 @@ static void slurp(FILE *f, const char *what) { char b[65536]; size_t n; while ((
 static void no_nul(size_t from) { nul = memchr(text + from, 0, ntext - from); if (nul) { user_at = (int)(nul - text) + 1; err("the program holds a NUL byte"); } }
 /* A path starts from the directory of the file that says it. What is no file, such as a pipe or a terminal, says it from the working directory.
    NOTE: A file is known by where it really is, so it is read once, whichever paths lead there. Alternative: by the path as written. Two links to one file would then define each of its words twice. */
-static int import(const char *rel) { static int open; if (open == 100) err("imports that lead to imports, more than 100 deep"); char dir[PATH_MAX] = ".", full[2*PATH_MAX], real[PATH_MAX]; if (strncmp(rel, "./", 2) && strncmp(rel, "../", 3)) err("import takes a path that starts with ./ or ../, from the directory of this file, and this is \"%s\"", rel);
+static int import(const char *rel) { static int open; char dir[PATH_MAX] = ".", full[2*PATH_MAX], real[PATH_MAX]; if (strncmp(rel, "./", 2) && strncmp(rel, "../", 3)) err("import takes a path that starts with ./ or ../, from the directory of this file, and this is \"%s\"", rel);
     int by = file_at(user_at), at = user_at, d = depth; if (files[by].path) { snprintf(dir, sizeof dir, "%s", files[by].path); *strrchr(dir, '/') = 0; } snprintf(full, sizeof full, "%s/%s", dir, rel);
     FILE *f = realpath(full, real) ? fopen(real, "rb") : NULL; if (!f) err("can't import \"%s\" from %s: %s", rel, *dir ? dir : "/", strerror(errno));
     for (int i = 0; i < nfiles; i++) if (files[i].path && !strcmp(files[i].path, real)) { if (files[i].open) err("\"%s\" is a file that leads here by its own imports, so neither can be first. Move what both need to a third file", rel); fclose(f); return i; }
+    if (open == 100) err("imports that lead to imports, more than 100 deep");
     size_t back = (size_t)(src - text); add_text("", 1); files = realloc(files, (size_t)(nfiles + 1) * sizeof *files); int me = nfiles++; files[me] = (File){ .from = (int)ntext, .to = INT_MAX - 1, .open = 1, .path = strdup(real) };
     slurp(f, rel); fclose(f); files[me].to = (int)ntext; no_nul((size_t)files[me].from); add_text("", 1); src = text + files[me].from; depth = 0; open++; Nodes l = parse(0); open--; files[me].nodes = l; files[me].open = 0; depth = d; src = text + back; user_at = at; return me; }
 
@@ -223,6 +224,8 @@ static int same_rest(int a, int b) { return rest_of(a) == rest_of(b); }
 static void showstack(char *o, int s) { int hr = hide_rest; hide_rest = 0; int c[256], n = 0; for (s = find(s); ty[s].k == S_EXT && n < 256; s = find(ty[s].a)) c[n++] = ty[s].b; put(o, "["); if (ty[s].k == T_VAR && !hr) { showvar(o, s); if (n) put(o, " "); }
     while (n--) { show(o, c[n]); if (n) put(o, " "); } put(o, "]"); hide_rest = hr; }
 static int own(int t) { return (ty[t].k == T_REC || ty[t].k == T_TAG) && ty[t].sym; }
+/* whether v lies in t, bodies included */
+static int leads(int t, int v) { t = find(t); Ty x = ty[t]; if (t == v) return 1; if (own(t)) return 0; int two = x.k == T_SEQ || x.k == T_FN || x.k == R_EXT || x.k == S_EXT; return (two || x.k == T_REC || x.k == T_TAG || x.k == T_REF) && (leads(x.a, v) || (two && leads(x.b, v))); }
 static void showid(char *o, int id) { Ty x = ty[id]; int f = x.flags, st = x.sym & STACK; if (x.k == ID_FIX) { char z[32]; snprintf(z, 32, " %d slots", x.a); put(o, z); return; } if (x.k != T_VAR) { put(o, x.k == ID_DONE ? " list" : st ? " stack" : " pile"); return; } if (!f) { put(o, " container"); return; }
     const char *sep = " "; int can[4] = { !(f & NOLIST), !(f & (NOPILE|NOEACH|NOGROW)), !(f & (NOPILE|NOEACH|NOSTACK)), !(f & NOSLOTS) }; for (int i = 0; i < 4; i++) if (can[i]) { put(o, sep); put(o, (const char *[]){ "list", "pile", "stack", "slots" }[i]); sep = "-or-"; } }
 static void show(char *o, int t) { if (strlen(o) > 4000) { put(o, "..."); return; } t = find(t); Ty x = ty[t]; if (own(t)) { put(o, syms[x.sym]); return; }
@@ -364,7 +367,7 @@ static int trow(Nodes *l) { int r = rnil, more = -1; for (int i = 0; i < l->n; )
     if (more < 0) return r; if (r == rnil) return more; int q = r; while (ty[q].b != rnil) q = ty[q].b; ty[q].b = more; return r; }
 /* What a container may be, as an error or --show names it: list-or-slots. 0 when w names none */
 typedef struct { int t, flags, side; } Kind; static Kind kinds_[64]; static int nkinds, side_; /* those of an effect, to see that a body takes each of them */
-static int which(int f) { if (f & NOPILE) f |= NOGROW|NOSTACK; return f & (NOLIST|NOSLOTS|NOGROW|NOSTACK); }
+static int which(int f) { if (f & (NOPILE|NOEACH)) f |= NOGROW|NOSTACK; return f & (NOLIST|NOSLOTS|NOGROW|NOSTACK); }
 static int kind(int flags) { int t = var_f(flags); if (nkinds == 64) err("more than 64 kinds of container in one effect"); kinds_[nkinds++] = (Kind){ t, which(flags), side_ }; return t; }
 static int kinds(const char *w) { static const char *k[] = { "list", "pile", "stack", "slots" }; int is[4] = {0}, n = 0; if (!strcmp(w, "container")) return kind(0);
     for (;; w += 4) { int i = 0; while (i < 4 && strncmp(w, k[i], strlen(k[i]))) i++; if (i == 4) return 0; is[i] = 1; n++; w += strlen(k[i]); if (!*w) break; if (strncmp(w, "-or-", 4)) return 0; }
@@ -384,7 +387,7 @@ static int tparse(Nodes *l, int *i) { /* one type: an atom, then list, pile or e
     for (; *i < l->n && (l->v[*i].k == N_WORD || l->v[*i].k == N_SLOTS); ++*i) {
         if (l->v[*i].k == N_SLOTS) { t = seq(t, mk(ID_FIX, (int)l->v[*i].i, 0)); continue; } const char *w = syms[l->v[*i].sym];
         if (!strcmp(w, "list")) t = seq(t, done); else if (!strcmp(w, "pile")) { int p = sigpile(0); region(t, p); t = seq(own(t) ? own_at(t, p) : t, p); } else if (!strcmp(w, "stack")) t = seq(t, sigpile(STACK)); else if (!strcmp(w, "ref")) { only(t, NOPILE|NOFN, "ref"); t = mk(T_REF, t, region(t, -1)); }
-        else if (!strcmp(w, "either") && rec) t = mk(T_TAG, ty[t].a, 0); else { int k = kinds(w); if (!k) break; if (!claiming) err("a word that calls itself says which container it takes, and %s names more than one", w); if (!rigid_) ty[k].lvl = GEN; t = seq(t, k); } rec = 0; }
+        else if (!strcmp(w, "either") && rec) t = mk(T_TAG, ty[t].a, 0); else { int k = kinds(w); if (!k) break; if (!claiming || in_type) err(in_type ? "a type that names itself can't have %s, a choice of its user: every use of the name is the same type" : "a word that calls itself says which container it takes, and %s names more than one", w); if (!rigid_) ty[k].lvl = GEN; t = seq(t, k); } rec = 0; }
     return t; }
 /* The nth pile a word gives back is the nth it took. */
 static int tsig(Node *n, int rigid) { nnm = npids = nshown = nkinds = 0; rigid_ = rigid; int rest = rigid ? mk(T_RIGID, 0, 0) : var(); if (rigid) ty[rest].sym = sym("rest"); else ty[rest].lvl = GEN;
@@ -539,7 +542,8 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
    NOTE: A claim is checked and changes nothing else: only a word that calls itself gets a frame. Alternative: a frame for each effect. A word could then take no body, and make no pile. */
 static int claim(Node *n, int f, Bind *env, int who_) { Node q = *n; q.x = n->y.v[0].x; q.y = n->y.v[1].x; q.sym = who_; claiming = 1; char w[160] = "this body"; if (who_) snprintf(w, 160, "'%s", syms[who_]);
     for (int rigid = 1; ; rigid = 0) { tenv = env; lvl++; int g = inst(f), t = tsig(&q, rigid); if (!rigid) t = inst(t); viol = NULL; int side = 0; for (int k = 0; k < 2; k++) if (!side && !unify(k ? ty[g].b : ty[g].a, k ? ty[t].b : ty[t].a)) side = k + 1; lvl--;
-        int less = 0; for (int i = 0; rigid && !side && i < nkinds; i++) { Ty x = ty[find(kinds_[i].t)]; if (x.k != T_VAR || which(x.flags) != kinds_[i].flags) { less = 1; side = kinds_[i].side + 1; viol = NULL; } }
+        int less = 0; for (int i = 0; rigid && !side && i < nkinds; i++) { Ty x = ty[find(kinds_[i].t)]; if (x.k != T_VAR || which(x.flags) != kinds_[i].flags) { less = 1; side = kinds_[i].side + 1; viol = NULL; }
+            for (int j = 0; !side && j < i && !kinds_[i].side; j++) if (find(kinds_[j].t) == find(kinds_[i].t)) { less = side = 1; viol = "both of these containers must be of one kind here, and the claim lets each be any that it names"; } }
         if (side) { const char *v = viol, *what = side == 1 ? "takes" : "gives"; nshown = 0; t = tsig(&q, 1); if (!less) g = inst(f); if (side == 2 && !less) unify(ty[g].a, ty[t].a); hide_rest = 1; const char *says_ = str_of(side == 1 ? ty[t].a : ty[t].b); hide_rest = 1; const char *is = str_of(side == 1 ? ty[g].a : ty[g].b); hide_rest = 0; err("%s says that it %s %s, but it %s %s%s%s", w, what, says_, what, is, v ? ".\n   " : "", v ? v : ""); }
         if (!rigid) { claiming = 0; gen(g); return g; } } }
 static int walked; /* words, in this pass */
@@ -572,7 +576,7 @@ static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; i
         if (o && o->sig && !o->body && o->in != brackets) err("'%s has its effect outside of these brackets, so its body goes there too", syms[n->sym]);
         if (o && o->sig && !o->body) { if (!elab) { lvl++; tenv = *env; int sg = tsig(o->sig, 1); int c = cur; cur = ty[sg].a; char q[160]; walk(&n->x, *env); snprintf(q, 160, "'%s", syms[n->sym]); want(cur, ty[sg].b, q); own_piles(cur, s, 0, q); cur = c; lvl--; } o->body = &n->x; o->env = *env; break; }
         int f = -1; if (!elab) { lvl++; f = infer(&n->x, *env, 0); lvl--; gen(f); if (n->y.n) f = claim(n, f, *env, n->sym); } b = bind_(env, n->sym); b->body = &n->x; b->env = b->next; b->scheme = f;
-        if (show_ && !elab && !n->prelude && !file_at(n->at)) { nshown = 0; hide_rest = same_rest(ty[f].a, ty[f].b); char i[4096] = "", o[4096] = ""; if (!hide_rest) { printf("'%s never comes back, so it has no effect\n", syms[n->sym]); break; } showstack(i, ty[f].a); showstack(o, ty[f].b); hide_rest = 0; printf("%s %s (...) effect '%s let\n", i, o, syms[n->sym]); } break; }
+        if (show_ && !elab && !n->prelude && !file_at(n->at)) { nshown = 0; hide_rest = same_rest(ty[f].a, ty[f].b); char i[4096] = "", o[4096] = ""; if (!hide_rest && ty[rest_of(ty[f].b)].lvl == GEN && !leads(ty[f].a, rest_of(ty[f].b))) { /* not even a body from outside says what is left */ printf("'%s never comes back, so it has no effect\n", syms[n->sym]); break; } showstack(i, ty[f].a); showstack(o, ty[f].b); hide_rest = 0; printf("%s %s (...) effect '%s let\n", i, o, syms[n->sym]); } break; }
     case N_TYPE: { static const char *own[] = { "int", "bool", "float", "sym", "byte", "str", "list", "pile", "stack", "slots", "ref", "either", "socket", "listener" }; for (int i = 0; i < 14; i++) if (!strcmp(own[i], syms[n->sym])) err("'%s is already a type", own[i]); Bind *b = bind_(env, n->sym); b->type = &n->x; b->self = &n->learned; /* one type for both passes */ if (!n->x.n) err("'%s stands for no type", syms[n->sym]); break; }
     case N_SIG: { tenv = *env; Bind *b = bind_(env, n->sym); b->sig = n; b->in = brackets; b->scheme = tsig(n, 0); break; }
     case N_IMPORT: { File *f = &files[n->i]; char q[160]; snprintf(q, sizeof q, "%s", shown_path((int)n->i)); if (ty[find(cur)].k != S_NIL) err("import needs an empty stack, and it holds %s", str_of(cur));
