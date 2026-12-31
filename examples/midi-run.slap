@@ -66,6 +66,10 @@ kept midi-encode midi-tracks kept ok expect
 [[0 144 0 "<d" event-of] list] list first-track [0 255 81 [11 113 176] list bytes event-of  0 144 0 "<d" event-of] list expect
 [[0 255 3 "a" event-of] list  [0 255 81 [7 161 32] list bytes event-of] list] list first-track len 1 expect  [[5 255 81 [7 161 32] list bytes event-of] list] list first-track len 2 expect
 
+-- a scanned piano roll marks its start and its end with keys 1 and 0 at velocity 1, and they are no music. Louder, they are notes
+[0 144 1 1  5 60 100  5 1 0  5 0 1  5 0 2] list smf midi-decode (fail) else .events (=c [c .status c .a c .b] list) map
+ [[144 60 100] list [144 1 0] list [144 0 2] list] list expect
+
 -- ===== render-midi =====
 "tests/audio/pizzicato.sf2" =PZ                                                                -- a font that holds preset 45 alone
 ([PZ] list render-midi) =on-pz  ({'ok (drop "it played") 'no ()} case) =refusal

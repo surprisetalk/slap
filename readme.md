@@ -621,7 +621,7 @@ END
 ```bash
 ./slap-sdl game.rom < examples/uxn-sdl.slap
 ./slap game.rom 60 < examples/uxn-run.slap        # the screen after 60 frames, as text
-./slap-sdl cart.p8 < examples/lua-sdl.slap
+./slap-sdl cart.p8 < examples/lua-sdl.slap       # or a tic80 cart, cart.lua
 ./slap cart.p8 60 < examples/lua-run.slap
 ```
 

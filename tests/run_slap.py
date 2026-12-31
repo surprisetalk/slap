@@ -833,6 +833,7 @@ def lua_cases():
     files = joined("all", [open(f).read() for f in sorted(glob.glob("tests/lua/*.lua"))])
     cases = [(files, [], subprocess.run(["lua", files], capture_output=True, check=True).stdout, 0, BINS[1]), (joined("pico8", [t for _, t, _ in pico8]), [], "".join(f"#{i}\n{w}" for i, (_, _, w) in enumerate(pico8)).encode(), 0, BINS[1])]
     for f in sorted(glob.glob("tests/pico8/*.p8") + glob.glob("tests/tic80/*.lua")):
+        if f == "tests/tic80/pads.lua": continue      # it needs a window
         cases.append((f, [re.search(r"^-- frames: (\d+)$", open(f).read(), re.M).group(1)], open(os.path.splitext(f)[0] + ".ref", "rb").read(), 0, BINS[1]))
     return cases + [(write(name, text), [], want.encode(), code, BINS[0]) for name, text, want, code in LUA]
 # no window sets 'buttons yet, so this holds button 0 from the start: btnp is true at the first frame, then after half a second 7.5 times a second
@@ -1016,6 +1017,31 @@ def drawn(w, h):
         want = [shade[int(px[76800 + sy * 320 + sx]) or int(px[sy * 320 + sx])] for sx in cols]
         if window[oy + j][ox:ox + dw] != want: return f"uxn-sdl in {w} by {h}: row {oy + j} shows something else than the machine's row {sy} {r.stderr[-300:]}"
     if len(set(px)) < 2 or len(rects) < 500: return f"uxn-sdl in {w} by {h}: drew nothing"
+# a tic80 cart in a window: its rectangles rebuild TIC-80's own render, each colour as the grey of its palette's
+SWEETIE = "1a1c2c5d275db13e53ef7d57ffcd75a7f07038b76425717929366f3b5dc941a6f673eff7f4f4f494b0c2566c86333c57"
+def cart_drawn(c):
+    name, w, h, scale = c; text = harness.source("lua-sdl"); last = "((react) events) build drop"; path = f"tests/tic80/{name}.lua"; cart = open(path).read()
+    if text.count(last) != 1 or text.count(" grey rect end") != 1: return "lua-sdl.slap: expected one rect and one loop"
+    head, tail = text.replace(last, f"(event (fail) else drop {re.search('^-- frames: ([0-9]+)$', cart, re.M)[1]} (drop (frame) 'm edit) for draw) build drop").replace(" grey rect end", " grey paint end").rsplit("-- each run of one grey", 1)
+    r = subprocess.run([BINS[0], "--headless", path], input=head + "(=c =rh =rw =y =x [x y rw rh c] list print) =paint\n--" + tail.replace("'w 0 'h 0", f"'w {w} 'h {h}"), capture_output=True, text=True, timeout=60)
+    if r.returncode: return f"lua-sdl {name} in {w} by {h}: {r.stderr[-400:]}"
+    window = [[None] * w for _ in range(h)]
+    for q in re.findall(r"^\[(\d+) (\d+) (\d+) (\d+) (\d)\]$", r.stdout, re.M):
+        x, y, rw, rh, c = map(int, q)
+        for j in range(y, y + rh): window[j][x:x + rw] = [c] * rw
+    own = re.search(r"^-- <PALETTE>\n-- 000:(\w{96})", cart, re.M); rgb = bytes.fromhex(own[1] if own else SWEETIE)
+    luma = [299 * rgb[i] + 587 * rgb[i + 1] + 114 * rgb[i + 2] for i in range(0, 48, 3)]; grey = [min(3, sum(m < l for m in luma) * 4 // 16) for l in luma]
+    px = [[grey[int(d, 16)] for d in row] for row in open(f"tests/tic80/{name}.ref").read().split("\n")[-137:-1]]; left, top = (w - 240 * scale) // 2, (h - 136 * scale) // 2
+    want = [[px[(y - top) // scale][(x - left) // scale] if 0 <= x - left < 240 * scale and 0 <= y - top < 136 * scale else None for x in range(w)] for y in range(h)]
+    if window != want: return f"lua-sdl {name} in {w} by {h}: {sum(a != b for p, q in zip(window, want) for a, b in zip(p, q))} pixels differ from TIC-80's {r.stderr[-300:]}"
+# btn and btnp in a window say what they say in TIC-80 when the same buttons go down in the same frames
+def pads(_):
+    text = open("tests/tic80/pads.lua").read(); script, before = [], 0
+    for at, now in re.findall(r"(\d+):(\d+)", re.search("^-- pads: (.*)$", text, re.M)[1]):
+        script += [f"{int(at) - 1} {'keydown' if int(now) >> i & 1 else 'keyup'} {k}\n" for i, k in enumerate((UP, DOWN, LEFT, RIGHT, 122, 120, 97, 115)) if (int(now) ^ before) >> i & 1]; before = int(now)
+    r = subprocess.run([BINS[1], "--headless", "tests/tic80/pads.lua"], input=harness.source("lua-sdl"), env=dict(os.environ, SHOTS=re.search("^-- frames: ([0-9]+)$", text, re.M)[1], EVENTS="".join(script)), capture_output=True, text=True, timeout=60)
+    got = re.sub("^shot .*\n", "", r.stdout, flags=re.M); want = "".join(open("tests/tic80/pads.ref").read().splitlines(True)[:-136])
+    if r.returncode or got != want: return f"pads.lua: exit {r.returncode}, first difference {next((p for p in zip(got.split(chr(10)), want.split(chr(10))) if p[0] != p[1]), 'none')} {r.stderr[-300:]}"
 # what chip8.slap refuses: a machine that leaves its memory or its call stack, and an opcode that no CHIP-8 has
 ROMS = [("2200", "chip8: 2NNN with a full call stack, 16 calls deep"), ("00ee", "chip8: 00EE with an empty call stack"), *((a, "chip8: address 4096 is past the end of memory, 4095") for a in ("afff" + b for b in ("f155", "f033", "f165", "d002"))),
     ("1fff", "chip8: address 4096 is past"), ("07" * 3585, "chip8: address 4096 is past"), *((op, f"chip8: unknown opcode 0x{op} at address 0x0200") for op in ("00ff", "01e0", "5011", "8008", "8ab9", "9011", "e000", "f0ff"))]
@@ -1275,12 +1301,12 @@ def main():
     first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 30)
     progs = [("expect", ["hello", "world", TMP + "/expect"], "expect-ok", 0), ("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("json-run", [], "json-selftest-ok", 0), ("cbor-run", [], "cbor-selftest-ok", 0), ("xml-run", [], "xml-selftest-ok", 0), ("rss-run", [], "rss-selftest-ok", 0), ("json-run", [TMP + "/ok.json"], DOC.replace("-3e2", "-300.0").replace("\\u20ac\\ud83d\\ude00", "€😀") + "\n", 0),
         ("flac-run", [], "flac-selftest-ok", 0), ("mp3-run", [], "mp3-selftest-ok", 0), ("wav-run", [], "wav-selftest-ok", 0), ("http-run", [], "http-selftest-ok", 0), ("formats-run", [], "formats-selftest-ok", 0), ("png-run", [], "png-selftest-ok", 0), ("uxn-run", [], "uxn-selftest-ok", 0), ("ui-run", [], "ui-selftest-ok", 0), ("clock-app-run", [], "clock-selftest-ok", 0), ("cal-app-run", ["x"], "cal-selftest-ok", 0), ("book-app-run", ["no.cbor", "readme.md"], "book-selftest-ok", 0), ("midi-run", [], "midi-selftest-ok", 0), ("midi-app-run", [TMP + "/tune.cbor", TMP + "/tune.mid", TMP + "/fonts-of-midi/pz.sf2"], "midi-app-selftest-ok", 0), ("audio-app-run", ["no.cbor", "tests/audio"], "audio-selftest-ok", 0), ("chip8-run", [], "chip8-selftest-ok", 0), ("uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
-        ("uxn-run", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn-run", [TMP + "/no.rom"], "uxn: cannot read ", 1), ("lua-sdl", ["tests/tic80/draw.lua"], "lua-sdl: give a .p8 cart and no frame count", 1), ("lua-sdl", ["tests/pico8/draw.p8", "2"], "lua-sdl: give a .p8 cart and no frame count", 1)]
+        ("uxn-run", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn-run", [TMP + "/no.rom"], "uxn: cannot read ", 1), ("lua-sdl", ["tests/lua/closure.lua"], "lua-sdl: give a .p8 cart or a tic80 cart (a .lua file with a line `-- script: lua`), and no frame count", 1), ("lua-sdl", ["tests/tic80/draw.lua", "2"], "lua-sdl: give a .p8 cart or a tic80 cart", 1)]
     luas = lua_cases()
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         # the slowest cases go first
         lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, small_stack, deep_words, options, limits, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(scale, SCALE), ex.map(imports, IMPORTS)]
-        bad = [b for m in [lines, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(refusal, C), ex.map(marked, MARKS), ex.map(runs, RUNS)] for b in m if b]
+        bad = [b for m in [lines, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(cart_drawn, [("draw", 251, 300, 1), ("data", 500, 280, 2)]), ex.map(pads, [0]), ex.map(refusal, C), ex.map(marked, MARKS), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):
             done += r == 'checked'

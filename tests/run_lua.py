@@ -229,7 +229,7 @@ RETURN_RUNS = [
 ]
 COUNT_RUNS = [(arg, slap(scroll, arg)) for arg in ["abc", "-1", "", "123456"]]
 CARTS_P8 = sorted(glob.glob("tests/pico8/*.p8"))
-CARTS_TIC = sorted(glob.glob("tests/tic80/*.lua"))
+CARTS_TIC = sorted(set(glob.glob("tests/tic80/*.lua")) - {"tests/tic80/pads.lua"})  # run_slap.py runs that one in a window
 CART_DIFFS = {path: slap(path, frames(path)) for path in CARTS_P8 + CARTS_TIC}
 TIC_RUNS = [slap(write("tic-" + name.replace(" ", "-") + ".lua", "-- title: t\n-- script: lua\n" + text + "\n"), "1") for name, text, _ in TIC_ERRORS]
 TIC_RAM_RUN = slap(write("tic-ram.lua", "-- script: lua\nfunction TIC() poke(16320, 7) trace(peek(16320)) trace(peek(16321)) trace(time()) trace(nil) end trace(time())\n"), "3")

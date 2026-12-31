@@ -1,28 +1,31 @@
--- lua-sdl.slap: a window for the pico8 carts of lua.slap. The arrows, z and x are the buttons. A cart runs a frame each tick, or each
--- second one when it has no _update60, since pico8 then runs at 30 frames a second.
+-- lua-sdl.slap: a window for the pico8 and tic80 carts of lua.slap. The arrows, z and x are the buttons, and in tic80 also a and s. A cart
+-- runs a frame each tick, or each second one when it is pico8's and has no _update60, since pico8 then runs at 30 frames a second.
 --   ./slap-sdl cart.p8 < examples/lua-sdl.slap
 "./lib/lua.slap" import
 
 'shell [{'w int 'h int 'm mach}] type
-IS-CART FRAMES 0 eq and () ("lua-sdl: give a .p8 cart and no frame count" fail) if
+IS-CART IS-TIC or args len 1 eq and () ("lua-sdl: give a .p8 cart or a tic80 cart (a .lua file with a line `-- script: lua`), and no frame count" fail) if
 
 -- pico8's colours as the canvas's 4 greys, by rank of luminance: the darkest quarter of the first 16 is 0 and the lightest 3. They are
 -- pico8's RGB values, 0x1d2b53 and so on. The last 16 are the secret colours 128 to 143, which only the screen palette reaches
 [0 1977171 8267091 34641 11227702 6248271 12764103 16773608 16711757 16753408 16772135 58422 2731519 8615580 16742312 16764074
  2693140 1121589 4333878 1200985 7614249 4797243 10651769 15986557 12456528 16739364 11069230 46403 416437 7685733 16739929 16752001] list
- (=c c 16 shr 299 mul c 8 shr 255 band 587 mul add c 255 band 114 mul add) map =LUMAS
-LUMAS (=luma 0 LUMAS 16 take (luma lt (inc) when) each 4 mul 16 div 3 min) map =GREYS
+ =COLOURS
+(=c c 16 shr 299 mul c 8 shr 255 band 587 mul add c 255 band 114 mul add) =luma-of
+(=lumas lumas (=luma 0 lumas 16 take (luma lt (inc) when) each 4 mul 16 div 3 min) map) =ranks
+COLOURS (luma-of) map ranks =GREYS
 
--- left right up down, z = O, x = X: the bits of the buttons, from the lowest
-[1073741904 1073741903 1073741906 1073741905 122 120] list =KEYS
+-- the bits of the buttons, from the lowest: left right up down, z = O, x = X, and in tic80 up down left right, z = A, x = B, a = X, s = Y
+IS-TIC ([1073741906 1073741905 1073741904 1073741903 122 120 97 115] list) ([1073741904 1073741903 1073741906 1073741905 122 120] list) if =KEYS
 [shell int bool] [shell]
 (=down =key (0 KEYS (=k =i k key eq ((1 i shl -1 bxor band down (1 i shl bor) when) 'buttons edit) when i inc) each drop) 'm edit) effect =press
 
 -- each run of one grey in a row is a rectangle, scaled by the largest whole number that fits the window
 [shell] [shell]
-('w of =w 'h of =h w h min SCR-W div 1 max =s w SCR-W s mul sub 2 quot =left h SCR-H s mul sub 2 quot =top
- ((0 SCR-N copy-out swap) 'px edit (SCREEN-PAL dup 16 add copy-out swap) 'mem edit) 'm edit swap =pal swap =px
- pal (btoi =c GREYS c 15 band c 128 band 0 eq (0) (16) if add get (fail) else) map =greys
+('w of =w 'h of =h w SCR-W div h SCR-H div min 1 max =s w SCR-W s mul sub 2 quot =left h SCR-H s mul sub 2 quot =top
+ IS-TIC (TIC-PAL 48) (SCREEN-PAL 16) if =pal-n =pal-at
+ ((0 SCR-N copy-out swap) 'px edit (pal-at dup pal-n add copy-out swap) 'mem edit) 'm edit swap =pal swap =px
+ IS-TIC (0 16 range (3 mul =i 0 i i 3 add range (=k 8 shl pal k get (fail) else btoi bor) each luma-of) map ranks) (pal (btoi =c GREYS c 15 band c 128 band 0 eq (0) (16) if add get (fail) else) map) if =greys
  0 clear
  0 SCR-H range (=y px y SCR-W mul skip SCR-W take (btoi greys swap get (fail) else) map =cells
   0 (dup SCR-W lt) (=x cells x get (fail) else =grey x inc (dup SCR-W lt (dup cells swap get (fail) else grey eq) (false) if) (inc) while =end

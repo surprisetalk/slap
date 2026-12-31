@@ -2,7 +2,8 @@
 // Output: one line per trace() call, then 136 lines of 240 hex digits, one per
 // pixel, read from VRAM. Its tiles, sprites, map, flags and palette come from the
 // text sections at its end, as TIC-80's studio reads them, and the palette is
-// sweetie16 (chunk DEFAULT) when it has none. Built by tests/tic80/build.sh.
+// sweetie16 (chunk DEFAULT) when it has none. A line "-- pads: 3:1 4:0" holds the
+// first player's button 0 in frame 3 alone. Built by tests/tic80/build.sh.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,8 +40,12 @@ int main(int argc, char **argv) {
   tic80_input in;
   memset(&in, 0, sizeof in);
   int frames = atoi(argv[2]);
+  const char *pads = strstr((const char *)buf + 8, "\n-- pads:");
+  if (pads) pads += 9;
+  int from, mask, used;
   for (int i = 0; i < frames; i++) {
     now = (u64)i * 1000; // freq 60000: one tick is 1/60 s
+    if (pads && sscanf(pads, " %d:%d%n", &from, &mask, &used) == 2 && from == i + 1) { in.gamepads.data = (u32)mask; pads += used; }
     tic80_tick(t, in, counter, freq);
   }
   tic_mem *m = (tic_mem *)t;

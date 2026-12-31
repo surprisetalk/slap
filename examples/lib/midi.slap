@@ -91,11 +91,14 @@
 
 -- NOTE: midi-decode walks what midi-tracks read. Alternative: a reader of its own that keeps cues only. It is all of the checks above
 -- a second time, to save the 40 bytes that an event takes.
+-- NOTE: It leaves out a note on key 0 or 1 at velocity 1. Scans of piano rolls mark their start and end so. Alternative: play it. No piano has
+-- the key, so render-midi refuses the whole roll.
 'midi-decode [str] [{'ok {'division int 'events cue list} 'no str} either] effect
 (midi-tracks {'no (no) 'ok (=song
  pile (song .tracks (=track track (=e e .tick =tick e .status =status e .data =data
   status 240 band =kind {'tick tick 'status kind 'channel status 15 band 'a 0 'b 0} =plain (data swap get (fail) else btoi) =byte
   {(e .type 81 eq) ({'tick tick 'status 81 'channel 0 'a data big-endian 'b 0} push)
+   (kind 144 eq (0 byte 2 lt 1 byte 1 eq and) (false) if) ()
    (kind 128 eq kind 144 eq or kind 176 eq or) (plain (drop 0 byte) 'a edit (drop 1 byte) 'b edit push)
    (kind 192 eq) (plain (drop 0 byte) 'a edit push)
    (kind 224 eq) (plain (drop 1 byte 7 shl 0 byte bor) 'a edit push) ()} if) each) each) build =all {'division song .division 'events all} ok)} case) =midi-decode

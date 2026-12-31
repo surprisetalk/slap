@@ -30,39 +30,20 @@
   5. Move the blog and all projects into sauce. taylor.town serves its
      pages (indexed) and assets (not indexed) from sauce.
 
-- [ ] You open a scanned piano roll in midi, and it plays with the dynamics
-      and the pedal of its pianist. Rolls lie in kunstderfuge's
-      "(nc)smythe", ~/Music/midi/kunstderfuge/piano-rolls, and encode both as
-      notes outside the keyboard; 9 play key 1, which render-midi refuses.
-  1. Identify each roll's system (Ampico, Duo-Art, Welte) and map its codes
-     to velocity and CC64.
-
 - [ ] You see the name of each part's preset in midi, beside its number.
   1. A font's names lie at the end of its file, in the phdr chunk, and
      `read` takes a whole file: 1.2 GB for the Salamander piano. Find a way
      to read a part of a file first.
 
-- [ ] You play a render and it moves at a tempo a pianist would take.
-      Done: 255 piano-midi.de works and the nine flat Mutopia Bach files
-      play from a `.tempo.mid` beside the source (midi-stretch, or tempo
-      marks from the LilyPond score), fitted to the median MusicBrainz
-      recording. ~/Music/renders/tempo-audit holds the scripts and tables.
-  1. Match the 47 works in tempo-audit/unmatched.txt by hand (arrangements,
-     joined movements, too few recordings), add their rows to lengths.tsv,
-     and rerun tempo-audit/stretch.py.
-  2. Mutopia's other single-tempo files (tempo.tsv, one event, not 60) set
-     a tempo on purpose; check the slowest (BWV 622 and 646 at 20 bpm)
-     against their recordings before you leave them.
-
 - [ ] You run a tic80 cart with lua.slap, and its screen matches tic80's.
       Done: lua.slap reads a `.lua` cart with `-- script: lua`, draws with
       cls, pix, rect, rectb, line, circ, circb, tri, print, spr and map, and
-      reads the cart's tiles, sprites, map and palette. A cart has Lua 5.3's
+      reads the cart's tiles, sprites, map and palette. lua-sdl.slap
+      shows one, with btn and btnp. A cart has Lua 5.3's
       ints, floats, `math`, `string` and `table`. The carts of tests/tic80
       match TIC-80 v1.1.2837 (refs from pc's ~/tic80-ref), as do random
       carts (tests/tic80/fuzz.py). Fuzz each new word there too.
-  1. Show tic80 carts in lua-sdl.slap.
-  2. Then duskos and decker.
+  1. Then duskos and decker.
 
 - [ ] You name a field by a text that is known before the run, as in
       `r "a" symbol at`. On hold, so build none of it, nor a number of slots

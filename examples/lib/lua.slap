@@ -1,5 +1,5 @@
 -- lua.slap: runs a Lua program in pico8's dialect, a pico8 cart, or a tic80 cart that is Lua text. lua-run.slap runs one in the
--- terminal, and lua-sdl.slap a pico8 cart in a window.
+-- terminal, and lua-sdl.slap a cart in a window.
 -- A number of pico8 is signed 16.16 fixed point. A tic80 cart has Lua 5.3's: 64-bit ints and doubles. The words of pico8 follow zepto8 (github.com/samhocevar/zepto8), which matches
 -- pico8 pixel for pixel, and the words of tic80 follow its core (src/core/draw.c). sfx and music do nothing.
 -- NOTE: No garbage collector, so strings, tables, closures and cells each have a bound. Alternative: mark and sweep. It must find
@@ -420,7 +420,7 @@ IS-TIC
    "mget" {} #tic-mget named  "mset" {} #tic-mset named
    "cls" {} #tic-cls named  "pix" {} #pix named  "rect" {} #tic-rect named  "rectb" {} #rectb named
    "circ" {} #tic-circ named  "circb" {} #circb named  "line" {} #tic-line named  "tri" {} #tri named
-   "time" {} #tic-time named  "trace" {} #trace named  "btn" {} #tic-btn named  "btnp" {} #tic-btn named
+   "time" {} #tic-time named  "trace" {} #trace named  "btn" {} #tic-btn named  "btnp" {} #tic-btnp named
    "peek" {} #peek named  "poke" {} #poke named
    "assert" {} #assert named  "error" {} #error named  "select" {} #select named  "tonumber" {} #tonumber named
    "__byte" {} #byte-of named  "__char" {} #char-of named  "__find" true #find named  "__match" false #find named  "__scan" {} #scan named  "__format" {} #format named
@@ -799,7 +799,7 @@ PROGRAM .code (=x
 -- many places from twice 'at in 'idx, which hash a key to its entry. A table that fills up moves to a run twice as long.
 -- 'clip holds the pixels from x0 to x1 and from y0 to y1, without the ends. 'tick counts 60ths of a second since the
 -- first frame, and 'dt is a frame's: 1 with _update60, else 2. 'buttons has a bit for each button that is down, and
--- 'held says for how many frames each has been. Only a window will set 'buttons, so here every button is up.
+-- 'held says for how many frames each has been. Only a window sets 'buttons, so here every button is up.
 'mach [{'strs strs 'loop val 'vals val stack 'calls {'pc int 'base int 'top int 'up int 'at int 'want int} stack 'globals val pile
         'tabs {'at int 'cap int 'n int 'high int} pile 'ents {'k val 'v val} pile 'idx int pile
         'fns {'at int 'params int 'slots int 'ups int} pile 'ups int pile 'cells val pile
@@ -1788,6 +1788,8 @@ SCREEN-PAL 16 add =TIC-PAL
  (=does =i n i gt (i tic-int =bits bits 8 eq () ("tic80's " does cat " only 8 bits, not " cat bits int-str cat die) if) when) =whole-byte
  -- an argument that may be left out, and two that count only together
  (=other =i i given (i tic-int) (other) if) =tic-or   (=b =a =i i 1 add given (i tic-int =one i 1 add tic-int =two one two) (a b) if) =tic-pair
+ -- for how many frames the button of argument 0 has been down. 8 to 31 are the other players', and no window has those
+ (0 tic-int 31 band =i i 8 lt ((i lua-peek) 'held ask) (0) if) =tic-held
  -- the colours to leave out, a bit each: a number, or a table's numbers up to the first gap
  (=i i arg {'nil (drop 0)
    'tab (=t 0 1 (=k =bits k 17 lt (t k #num table-get {'num (true) 'float (s32 true) '_ (0 false)} case =is-num 255 band =key
@@ -1930,7 +1932,12 @@ SCREEN-PAL 16 add =TIC-PAL
   -- in milliseconds, 1000/60 a frame, from the first frame, and 0 before it
   'tic-time (drop 'tick of 1 sub 0 max itof 1000000.0 mul 60000.0 div push-float)
   'trace (drop 0 arg str-of =text text [0] (itob) map find (drop text len) else text swap take say)      -- a text of C ends at its first 0
-  'tic-btn (drop n 0 eq (0 push-int) (false push-bool) if)                                      -- no input reaches a tic80 cart
+  'tic-btn (drop {(n 0 eq) ((0 gt) button) (n 1 eq) (tic-held 0 gt push-bool) ("invalid params, btn [ id ]" die)} if)
+  -- a button held for longer than the hold fires each time its frames divide by the period, or in each frame when that is 0
+  'tic-btnp (drop {(n 0 eq) ((1 eq) button) (n 1 eq) (tic-held 1 eq push-bool)
+    (n 3 eq) (tic-held =frames 1 tic-int =hold 2 tic-int =period frames 1 sub =after
+     frames 1 eq (true) (after 0 gt hold 0 ge and period 0 ge and after hold ge and (period 0 eq (true) (after period mod 0 eq) if) (false) if) if push-bool)
+    ("invalid params, btnp [ id [ hold period ] ]" die)} if)
   'peek (drop n 0 gt "peek(addr [bits])" takes 1 "peek reads" whole-byte 0 tic-int =a a "peek reads" palette-at =at-a at-a mem-at push-int)
   'poke (drop n 1 gt "poke(addr value [bits])" takes 2 "poke writes" whole-byte 0 tic-int =a 1 tic-int 255 band =v a "poke writes" palette-at =at-a v at-a mem!)
   -- Lua 5.3's library
