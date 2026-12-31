@@ -65,7 +65,7 @@
  pile (n (=i swap i entry-at =e swap e push) for) build =all
  (pile (all (=e e .at (dup e .at e .size add lt) (=i swap i peek must =c swap c push i inc) while drop) each) build
   =kept empty kept append) 'text edit
- 0 n (=i =to (i peek must to 'at set i put must drop) 'entries edit to all i get must .size add) for drop) =pack
+ 0 n (=i =to ((to 'at set) i edit-at) 'entries edit to all i get must .size add) for drop) =pack
 ((dup) 'live edit swap 2 mul 4096 add =most (count) 'text ask most gt (pack) when) =tidy
 
 'dict-get [dict str] [dict {'ok str 'no {}} either] effect

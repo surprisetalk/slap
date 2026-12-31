@@ -397,7 +397,7 @@ PRIM-0 =PRINT
  v 0 lt (nm #getg) (
   (v peek must) 'vars ask .level =lv 'level of =me
   lv me eq (v #getl) (
-   (v peek must true 'cell set v put must drop) 'vars edit
+   ((true 'cell set) v edit-at) 'vars edit
    lv 1 add (dup me lt) (=k k v up-of drop k 1 add) while drop me v up-of #getu) if) if) =get-var
 -- a new local
 [comp int] [comp int]
@@ -729,9 +729,9 @@ PROGRAM .code (=x
 (=v =k =t
  k NIL eq ("table index is nil" die) when
  v NIL eq (0) (k {'num (=n n 65535 band 0 eq (n 65536 div) (0) if) '_ (0)} case) if =whole
- whole 0 gt ((t peek must (whole max) 'high edit t put must drop) 'tabs edit) when
+ whole 0 gt ((((whole max) 'high edit) t edit-at) 'tabs edit) when
  t k entry-of =e
- e 0 ge ((e peek must v 'v set e put must drop) 'ents edit) (
+ e 0 ge (((v 'v set) e edit-at) 'ents edit) (
  v NIL eq () (
   (t peek must) 'tabs ask =r r .n r .cap eq (t grow) when
   (t peek must) 'tabs ask =q q .n =n
@@ -748,7 +748,7 @@ PROGRAM .code (=x
 'table-len [mach int] [mach int] effect
 (=t (t peek must) 'tabs ask .high
  (=n n 0 gt (t n 65536 mul #num table-get NIL eq) (false) if n swap) (1 sub) while =n
- (t peek must n 'high set t put must drop) 'tabs edit n) =table-len
+ ((n 'high set) t edit-at) 'tabs edit n) =table-len
 
 -- arithmetic
 'number-in [mach val] [mach int] effect
@@ -1499,7 +1499,7 @@ SCREEN-PAL 16 add =TIC-PAL
 -- one frame of a cart, a call of the function in 'loop
 'frame [mach] [mach] effect
 ('loop of =loop IS-TIC (1) ((UPDATE60 peek must) 'globals ask NIL eq (2) (1) if) if =d d 'dt set (d add) 'tick edit
- 'buttons of =b (8 (=i i peek must =h b i shr 1 band 0 eq (0) (h 1 add) if i put must drop) for) 'held edit
+ 'buttons of =b (8 (=i (b i shr 1 band 0 eq (drop 0) (1 add) if) i edit-at) for) 'held edit
  (count) 'vals ask =f loop vpush 0 f 0 invoke run) =frame
 
 PROGRAM .slots =MAIN

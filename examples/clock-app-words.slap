@@ -32,7 +32,7 @@
  most 0 wide div h 32 div min 1 max =big big 3 div 1 lines len range (=n most n wide div min) each 1 max =small
  h 16 big mul sub 20 small mul lines len dec mul sub 2 div =top
  lines 0 get must 0 w top 3 big centred
- 1 lines len range (=n lines n get must 0 w top 16 big mul add 4 small mul add n dec 20 small mul mul add 2 small centred) each) effect =draw
+ lines 1 skip (=n 0 w top 16 big mul add 4 small mul add n 20 small mul mul add 2 small centred) each-at) effect =draw
 
 ({'resize (=size size .w 'w set size .h 'h set)
  'keydown (=key {(key 32 eq) (millis start-stop) (key 114 eq) ((drop 0 #stopped) 'watch edit) ()} if)

@@ -66,7 +66,7 @@
 [240 10 0 224 240 41 97 28 98 14 209 37 18 0] list (itob) map =DEMO
 [1 2 3 12 4 5 6 13 7 8 9 14 10 0 11 15] =PAD                                                   -- the key of the pad for each of 1234qwerasdfzxcv
 [machine int int] [machine]
-(=down =key (0 16 range (=k "1234qwerasdfzxcv" k get must btoi key eq (down PAD k get must put must drop) when) each) 'keys edit) effect =press
+(=down =key ("1234qwerasdfzxcv" (=k btoi key eq (down PAD k get must put must drop) when) each-at) 'keys edit) effect =press
 
 -- the largest centred fit of the pixels in the window
 [state] [state]

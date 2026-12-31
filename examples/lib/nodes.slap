@@ -35,7 +35,7 @@
 (=v ({'is v 'size 1} push) 'nodes edit) =rd-leaf
 [{'nodes {'is 'a 'size int} pile 'b} 'a] [{'nodes {'is 'a 'size int} pile 'b} int]
 (=v (count swap {'is v 'size 0} push) 'nodes edit swap) effect =rd-open
-(=n (count n sub =size n peek must size 'size set n put must drop) 'nodes edit) =rd-close
+(=n (count n sub =size (size 'size set) n edit-at) 'nodes edit) =rd-close
 [byte pile int] [byte pile]
 (=cp
  {(cp 128 lt) (cp itob push) (cp 2048 lt) (cp 6 shr 192 bor itob push) (cp 65536 lt) (cp 12 shr 224 bor itob push) (cp 18 shr 240 bor itob push cp 12 shr 63 band 128 bor itob push)} if

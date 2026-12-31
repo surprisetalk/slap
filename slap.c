@@ -1471,8 +1471,8 @@ static const char *PRELUDE =
     /* ['a 'a]: what a program got, and what it should be */
     "(=want =got got want eq () (\"expect: \" {'expected want 'got got} show cat fail) if) =expect\n"
     "(=f =xs pile (xs (f apply push) each) build) =map  (=f =xs pile (xs (=x x f apply (x push) when) each) build) =filter\n"
-    /* ('i let 'x let ...) each-at: each element, and its place above it */
-    "(=f =xs 0 xs (swap =i i f apply i inc) each drop) =each-at  (=xs pile (xs append) build) =list  (0 swap (add) each) =sum\n"
+    /* ('i let 'x let ...) each-at: each element, and its place above it. xs (f) i edit-at: the element there, as edit for a field */
+    "(=f =xs 0 xs (swap =i i f apply i inc) each drop) =each-at  (=i =f i peek must f apply i put must drop) =edit-at  (=xs pile (xs append) build) =list  (0 swap (add) each) =sum\n"
     "(=xs xs len =n pile (n (=i xs n i sub dec get must push) for) build) =reverse\n"
     "(=b =a pile (a (dup b lt) (=i i push i inc) while drop) build) =range\n"
     /* at most n elements, as many as there are */

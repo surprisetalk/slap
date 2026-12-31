@@ -49,7 +49,7 @@
 (=p fit =dh =dw =oy =ox
  p .x ox dw SCR-W unmap =x p .y oy dh SCR-H unmap =y x 'x set y 'y set
  waits ((count 1 sub peek must) 'queue ask .move) (false) if
- ((count 1 sub =i i peek must x 'x set y 'y set i put must drop) 'queue edit) (144 0 true input) if) =move-to
+ ((count 1 sub =i (x 'x set y 'y set) i edit-at) 'queue edit) (144 0 true input) if) =move-to
 
 -- ===== drawing =====
 -- a pixel's place in the palette

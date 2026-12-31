@@ -411,6 +411,7 @@ An int never turns into a float by itself: `1 2.5 add` is refused, and its error
 | `len` `get` | of a list or slots: `xs len` and `xs i get` give the answer alone |
 | `each` | `xs (body) each`. A value under xs goes from turn to turn |
 | `each-at` | `xs (body) each-at` has the element's place above each element |
+| `edit-at` | `xs (body) i edit-at` runs the body on element i, in place. A pile, a stack or slots |
 | `update` | `xs (body) update` changes each element in place |
 | `empty` | pops all of a stack |
 | `ref` | `xs i ref` gives an optional ref |

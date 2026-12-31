@@ -57,11 +57,11 @@ ITEMS len =COUNT
 -- the ids of the marked items join what the file holds now, so a second window on it keeps its marks too
 [state] [state]
 (marks-of =marks "feed" STATE [] list ids-in load-state =old
- pile (old append 0 COUNT range (=i marks i get must (ITEMS i get must .id =id view id has-id () (id push) if) when) each) build =ids
+ pile (old append marks (=i (ITEMS i get must .id =id view id has-id () (id push) if) when) each-at) build =ids
  "feed" STATE ids ids-out save-state) effect =save
 -- every item with the same id is read too
 [state] [state]
-('at of =here ITEMS here get must .id =id (0 COUNT range (=i ITEMS i get must .id id eq (true i put drop) when) each) 'marks edit
+('at of =here ITEMS here get must .id =id (ITEMS (=i .id id eq (true i put drop) when) each-at) 'marks edit
  true 'open set 0 'scroll set save) effect =open-item
 
 -- rows of text from a y on, and the y below them

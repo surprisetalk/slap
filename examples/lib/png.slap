@@ -16,7 +16,7 @@
 'huffman [{'ends int list 'shifts int list 'symbols int list 'used int}] type
 'to-huffman [int list] [huffman] effect
 (=sizes
- pile (1 16 range (=size 0 sizes len range (=s sizes s get must size eq (s push) when) each) each) build =symbols
+ pile (1 16 range (=size sizes (=s size eq (s push) when) each-at) each) build =symbols
  {'ends pile 'shifts pile} (0 0 1 (dup 16 lt) (=size =place =code
    0 sizes (size eq (inc) when) each =n-codes
    (code n-codes add 15 size sub shl push) 'ends edit (place code sub push) 'shifts edit

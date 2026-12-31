@@ -4,7 +4,7 @@ args len 2 lt ("kv-client: expected PORT COMMAND [ARGS...], as in: 4321 get gree
 args 0 get must =s
 0 s (btoi =c c 48 ge c 57 le and (10 mul c add 48 sub 70000 min) (drop 70000) if) each =PORT
 PORT 0 gt PORT 65536 lt and () ("expected a port from 1 to 65535, got " s cat fail) if
-pile (0 (dup args len dec lt) (=i args i inc get must =word i 0 gt (32 itob push) when word append i inc) while drop) build =LINE
+args 1 skip " " join =LINE
 0 LINE (btoi 32 lt (inc) when) each 0 gt ("kv-client: an argument holds a control byte, and a command is one line, so a newline or tab would split it" fail) when
 
 "127.0.0.1" PORT connect (fail) else

@@ -407,7 +407,7 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
  pile (18 (=t x t dct32) for 32 (drop 0.0 push) for) build =y
  -- 33 rows of 32: 14 from the granule before, one half from it, and one for each slot
  (=c =r r 32 mul c 1 band 32 mul add =here {(c 31 eq) (r 32 mul) (r 1 band 0 eq) (here 31 add c 1 shr sub) (here inc c 1 shr add)} if) =from
- pile (448 (=i rows i get must push) for
+ pile (rows list 448 take append
    32 (=i i 1 band 1 eq i 30 lt and (y i 1 shr inc get must) (rows 448 i add get must) if push) for
    18 (=r 32 (=c y r c from get must push) for) for) build =h
  pile (18 (=slot
@@ -456,7 +456,7 @@ pile (576 (drop 0.0 push) for) build =SILENCE
  0 granules (.bits add) each =total
  back 0 lt length room gt or total length add room back 8 mul add gt or (d -1 'last set none) (
    d .sound =before before .held =held held len =have have back min =used
-   pile (have used sub (dup have lt) (=i held i get must push i inc) while drop
+   pile (held list have used sub skip append
      f p 4 add length 8 div add p size add slice append) build =main main len =main-len
    pile (main-len (=i main i 3 mp3-number push) for) build =w
    f p v1-at =v1 f p 3 add mp3-byte =mode
@@ -466,7 +466,7 @@ pile (576 (drop 0.0 push) for) build =SILENCE
        w main-len 8 mul granules h number bit s0 granule-audio number inc) while drop (swap) dip swap) build =audio =after =here
    -- the next frame's reservoir: what the last granule left unread, 511 bytes at most
    here 7 add 8 div main-len 511 sub max =from
-   {'left after .left 'right after .right 'held 511 slots from (dup main-len lt) (=i main i get must push i inc) while drop} =kept
+   {'left after .left 'right after .right 'held 511 slots main from skip append} =kept
    d kept 'sound set p 'last set whole (audio ok) (none) if) if) =mp3-frame
 
 -- ===== opening a file =====

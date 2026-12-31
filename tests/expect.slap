@@ -55,6 +55,7 @@ LOW int-str "-9223372036854775808" expect  HIGH int-str "9223372036854775807" ex
 -- ===== choosing and looping =====
 0 true (inc) when false (inc) when 1 expect  0 5 (add) for 10 expect  7 0 (drop inc) for 7 expect  7 -3 (drop inc) for 7 expect
 "x" ok (len 1 expect "y") else "x" expect  "why" no ("why" expect "y") else "y" expect
+[1 2 3] (inc) 1 edit-at [1 3 3] expect  pile (5 push 7 push (2 mul) 1 edit-at) build [5 14] list expect  1 stack (4 push (=x swap inc swap x) 0 edit-at) build [4] list expect 2 expect
 "" ["a" "b" "c"] (=i =x x cat i int-str cat) each-at "a0b1c2" expect  ["a" "b" "c"] ", " join "a, b, c" expect  [] list ", " join "" expect  ["" ""] "-" join "-" expect  "a,b,,c" dup "," split "," join expect
 
 -- ===== records =====
