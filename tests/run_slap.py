@@ -559,7 +559,7 @@ C=[ # (program, text the refusal must hold)
 ("['a container] [int] (len) effect =f", "'f says that it takes ['a container], but it takes ['a list-or-slots]"), ("[int list-or-slots] [int list-or-slots {'ok int 'no {}} either] (pop) effect =f", "'f says that it takes [int list-or-slots], but it takes"),
 ("[int list-or-slots] [int list] (0 1 slice) effect =f", "'f says that it takes [int list-or-slots], but it takes [int list]"), ("[int list] [int list-or-slots] () effect =f", "'f says that it gives [int list-or-slots], but it gives [int list]"),
 ("[int container] [int list-or-slots] () effect =f", "'f says that it"), ("[int container] [] ((drop) each) effect =f", "'f says that it takes [int container], but it takes [int list-or-slots]"),
-("[int list-or-slots int list-or-slots] [bool] (eq) effect =f", "both of these containers must be of one kind here"), ("'tree [{'v int 'kids tree list-or-slots}] type [tree] [int] (.v) effect =f", "a type that names itself can't have list-or-slots"), ("{'a 1} (=x x x) 'a 5 (drop) apply ask", "ask needs its (body) and a 'name right before it"), ("[int list-or-pie] [int] (len) effect =f", "'list-or-pie' is not a type"), ("[{'x int 'x int}] [] (drop) effect =f", "twice"), ("'n [{'k int 'next n list 'r}] type [n] [int] (.k) effect =f", "has no type here"),
+("'tree [{'v int 'kids tree list-or-slots}] type [tree] [int] (.v) effect =f", "a type that names itself can't have list-or-slots"), ("{'a 1} (=x x x) 'a 5 (drop) apply ask", "ask needs its (body) and a 'name right before it"), ("[int list-or-pie] [int] (len) effect =f", "'list-or-pie' is not a type"), ("[{'x int 'x int}] [] (drop) effect =f", "twice"), ("'n [{'k int 'next n list 'r}] type [n] [int] (.k) effect =f", "has no type here"),
 # set and ask take a name, and ask its body
 ("1 set", "needs a 'name before it"), ("1 'a ask", "ask needs its (body)"), ("{'a 1} 2 'b set", "only one of them has 'b"), ("{'a pile} (1 'a set) build", "one owner"), ("5 =set", "already defined by the language"), ("5 =ask", "already defined by the language"),
 # a stop shows what the program got
@@ -645,6 +645,8 @@ RUNS = [
 ("7 {(false) (drop 1) (true) (inc) [] [] () effect} if print 7 {(false) (inc) (false) (dec) [int] [int] (2 mul) effect} if print", "8\n14\n"),
 ("-1 -9223372036854775808 mod print 5 -9223372036854775808 mod print -9223372036854775808 -9223372036854775808 mod print -7 -9223372036854775807 mod print", "9223372036854775807\n5\n0\n9223372036854775800\n"),
 ("[int container] [int container int] (count) effect =n [int list-or-slots] [int] (len) effect =m [1 2] n print print [1] list m print pile (3 push n print) build print", "2\n[1 2]\n1\n1\n[3]\n"),
+# a body in the claim takes the same kinds of container as what lies beside it
+("[int container ([int container] [int])] [int] (apply) effect =f [1 2] (len) f print [1] list (len) f print [int list-or-slots int list-or-slots] [int] (len swap len add) effect =both [1 2] [3] list both print", "2\n1\n3\n"),
 # a name from the stack, and a field more
 ("'a =k {'a 1} k at print {'a 1 'b 2} 'b =j j at print 'a {'a 7} swap at print {'a 1} (inc) k edit print {'a 1} 5 k set print {'a 1} k of print print 3 k tag print pile (1 push) build =xs {'a xs} (dup len) k ask print print", "1\n2\n7\n{'a 2}\n{'a 5}\n1\n{'a 1}\n3 'a\n1\n{'a [1]}\n"),
 ("5 'y =n n let y print 'x 5 swap let x print true ('a) ('a) if =k {'a 1 'b 2} k at print", "5\n5\n1\n"),
@@ -1052,6 +1054,8 @@ def options(_):
     for o in (["--show", "--headless"], ["--headless", "--show"]):
         if (got := go(*o, code="(add) =g (=x x .a not) =h (drop) =k"))[1].split("\n")[:3] != ["[number number] [number] (...) effect 'g let", "[{'a bool 'a}] [bool] (...) effect 'h let", "['a] [] (...) effect 'k let"]: return f"{o}: {got}"
         if "\n1\nstack 0 held at most" not in (got := go(*o, "a", code="args count print drop"))[1]: return f"{o}: {got}"
+    # make slap-wasm embeds the files that --show names
+    if (got := go("--show", "--check", code='"./examples/lib/json.slap" import "a" -- "./no.slap" import\ndrop')) != (0, "stacks: 0\nimports examples/lib/json.slap\nimports examples/lib/nodes.slap\n", "type check passed\n"): return f"--show --check: {got}"
     # a word that stops the program has no effect to paste
     if (got := go("--show", code='("bye" fail) =usage (1) =one (apply) =h (=f pile (f apply) build) =made'))[1].split("\n")[:4] != ["'usage never comes back, so it has no effect", "[] [int] (...) effect 'one let", "['a (['a] ['b])] ['b] (...) effect 'h let", "['a (['a 'b pile] ['c 'b pile])] ['c 'b list] (...) effect 'made let"]: return f"--show: {got}"
     for args, code, want in ((["--check"], '"ran" print event drop', (0, "", "type check passed\n")), (["--check"], '"a" 1 add drop', (1, "", "-- line 1: add: expected int, got str\n")), (["a", "--check"], "args print", (0, '["a" "--check"]\n', "")),
@@ -1188,6 +1192,8 @@ NODES = "'node [{'size int}] type\n(=n {'size n}) =node-of\n0 =ZERO\n[node] [int
 JSON = '"./nodes.slap" import\n(node-of size-of) =via\n[int] [int] (=n n 0 eq (7) (n 1 sub down) if) effect =down\n(0 get must) =first\n'
 IMPORTS = [
 ({"a.slap": '"./lib/json.slap" import\n3 via print 5 down print', "lib/json.slap": JSON, "lib/nodes.slap": NODES}, "made 3\n7\n"),
+# text and comments that hold the words of an import, and one with nothing between
+({"a.slap": '"a" -- import\n=x -- "./no.slap" import ----------------------------------------------\n"./b.slap"import -- why\n"./c.slap" -- and\nimport y z add print', "b.slap": "1 =y", "c.slap": "2 =z"}, "3\n"),
 # a file is read and run once, whichever paths lead there, and its types are one type
 ({"a.slap": '"./lib/json.slap" import "./lib/nodes.slap" import "./lib/../lib/nodes.slap" import\n[node list] [int] (len) effect =many [3 node-of] list many ZERO add 3 via add print', "lib/json.slap": JSON, "lib/nodes.slap": NODES}, "made 4\n"),
 # a file may use a name that one of its imports keeps to itself

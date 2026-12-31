@@ -15,11 +15,12 @@ slap-asan: $(NEEDS)
 # One program as a web page. FILE is its file, and names the page, which holds what it imports and the fonts that ui.slap reads.
 # GROWABLE_ARRAYBUFFERS=0: with ALLOW_MEMORY_GROWTH, emscripten >=6 backs the heap with a *resizable* ArrayBuffer, and
 # TextDecoder.decode() refuses those. Startup throws before the main loop runs and the canvas stays blank.
-slap-wasm: $(NEEDS) shell.html
+slap-wasm: slap shell.html
 	@if [ ! -f "$(FILE)" ]; then echo 'usage: make slap-wasm FILE=program.slap, one file. It imports the others. Received: "$(FILE)"' >&2; exit 1; fi
 	@command -v emcc > /dev/null || { echo "slap-wasm: expected emcc on PATH, and it is not there. Install it with: brew install emscripten" >&2; exit 1; }
 	@NAME=$(basename $(notdir $(FILE))); trap 'rm -f .wasm_$$NAME.*' EXIT; \
-	FILES=$$(python3 -c 'import os,re,sys; q = [os.path.relpath(sys.argv[1])]; [q.append(p) for f in q for m, i in re.findall(r"--[^\n]*|\"((?:\\.|[^\"\\])*)\"((?:\s|--[^\n]*)*import(?![^\s()\[\]{}\"]))?|[^\s()\[\]{}\"]+", open(f).read()) if i for p in [os.path.relpath(os.path.join(os.path.dirname(f), m))] if p not in q]; print(*("--embed-file " + f + "@" + f for f in q))' $(FILE)) && \
+	SHOWN=$$(./slap --show --check < "$(FILE)") && \
+	FILES=$$(printf '%s\n' "$$SHOWN" | sed -n 's/^imports //p' | python3 -c 'import os,sys; print(*("--embed-file " + p + "@" + p for p in map(os.path.relpath, [sys.argv[1], *sys.stdin.read().splitlines()])))' "$(FILE)") && \
 	sed "s/SLAP_NAME/$$NAME/g" shell.html > .wasm_$$NAME.html && \
 	emcc -std=gnu99 -Wall -Wextra -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -O3 -DSLAP_SDL -DPROGRAM_FILE='"$(FILE)"' -sUSE_SDL=2 -sEXIT_RUNTIME=1 \
 	    -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB -sSTACK_SIZE=4194304 -sGROWABLE_ARRAYBUFFERS=0 \

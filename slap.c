@@ -542,8 +542,7 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
    NOTE: A claim is checked and changes nothing else: only a word that calls itself gets a frame. Alternative: a frame for each effect. A word could then take no body, and make no pile. */
 static int claim(Node *n, int f, Bind *env, int who_) { Node q = *n; q.x = n->y.v[0].x; q.y = n->y.v[1].x; q.sym = who_; claiming = 1; char w[160] = "this body"; if (who_) snprintf(w, 160, "'%s", syms[who_]);
     for (int rigid = 1; ; rigid = 0) { tenv = env; lvl++; int g = inst(f), t = tsig(&q, rigid); if (!rigid) t = inst(t); viol = NULL; int side = 0; for (int k = 0; k < 2; k++) if (!side && !unify(k ? ty[g].b : ty[g].a, k ? ty[t].b : ty[t].a)) side = k + 1; lvl--;
-        int less = 0; for (int i = 0; rigid && !side && i < nkinds; i++) { Ty x = ty[find(kinds_[i].t)]; if (x.k != T_VAR || which(x.flags) != kinds_[i].flags) { less = 1; side = kinds_[i].side + 1; viol = NULL; }
-            for (int j = 0; !side && j < i && !kinds_[i].side; j++) if (find(kinds_[j].t) == find(kinds_[i].t)) { less = side = 1; viol = "both of these containers must be of one kind here, and the claim lets each be any that it names"; } }
+        int less = 0; for (int i = 0; rigid && !side && i < nkinds; i++) { Ty x = ty[find(kinds_[i].t)]; if (x.k != T_VAR || which(x.flags) != kinds_[i].flags) { less = 1; side = kinds_[i].side + 1; viol = NULL; } }
         if (side) { const char *v = viol, *what = side == 1 ? "takes" : "gives"; nshown = 0; t = tsig(&q, 1); if (!less) g = inst(f); if (side == 2 && !less) unify(ty[g].a, ty[t].a); hide_rest = 1; const char *says_ = str_of(side == 1 ? ty[t].a : ty[t].b); hide_rest = 1; const char *is = str_of(side == 1 ? ty[g].a : ty[g].b); hide_rest = 0; err("%s says that it %s %s, but it %s %s%s%s", w, what, says_, what, is, v ? ".\n   " : "", v ? v : ""); }
         if (!rigid) { claiming = 0; gen(g); return g; } } }
 static int walked; /* words, in this pass */
@@ -1607,6 +1606,7 @@ int main(int argc, char **argv) {
     if (by_line) { make_stacks(); return shell(); }
 #endif
     add_text("", 0); slurp(PROGRAM, "the program"); plan_user(0); own_piles(cur, 0, 0, "the program"); write_text();
+    if (show_) for (int i = 1; i < nfiles; i++) printf("imports %s\n", shown_path(i));
     if (check) { fprintf(stderr, "type check passed\n"); return 0; }
     make_stacks(); if (profile) start_profile();
     start();

@@ -130,6 +130,17 @@
   5. The tests in the `-run` files use `must` on a whole answer. Compare with
      `#ok` through `expect` there.
 
+- [ ] You get the error at the word when its effect claims two containers of
+      any kind, and its body needs both of one kind. Now
+      `[int list-or-slots int list-or-slots] [bool] (eq) effect =f` is
+      accepted, and `[1 2] list [1 2] f` is refused at the call.
+  1. In the first pass of `claim`, make each kind of a container a type that
+     the caller picks, as `'a` is a `T_RIGID`. A word may take it where its
+     flags allow that, and never bind it. Then `kinds_` and `less` go.
+  2. `[int container ([int container] [int])] [int] (apply) effect` is true
+     and must stay accepted. Comparing the kinds two by two refused it.
+  3. Decide how an effect says that two containers are of one kind.
+
 ## Blocked on you
 
 - [ ] You read a post series on slap: 001 why I built it; 002 API,
