@@ -101,14 +101,51 @@
   4. Show tic80 carts in lua-sdl.slap.
   5. Then duskos and decker.
 
+- [ ] You write slap in its second vocabulary: a real `bool`, an effect on any
+      word, and files that import files.
+      Decided: every symbol but the brackets and the quotes is optional, and
+      short for a word on a symbol, as `.x` is for `'x at`.
+  1. `bool`: `lt`, `eq` and the like give one, and `if`, `while` and `assert`
+     take only that. `and`, `or`, `not`, `true` and `false` are for it, and
+     `band` and `bor` for ints. Today `4 2 band` is false.
+  2. `str` gives the text of any value, from the code of `print`, which
+     becomes `str say`. `must` prints the reason that it drops today, and
+     `a b expect` prints both sides.
+  3. `[int int] [int] (mul) effect 'area let` is a claim that the checker
+     proves. It changes nothing else: only a word that calls itself gets a
+     frame. The form without a body stays, for two words that call each other.
+  4. In an effect, `(['a] ['b])` is a body, and `{'x int 'r}` a record that
+     may have more fields. Fix `--show`, whose effects are refused when
+     pasted: it prints the rest of the stack on one side only.
+  5. Turn the type comments into effects. Those of `plane` in formats.slap
+     and `key-text` in kv-server.slap are wrong. Names that are no types,
+     as in `[mach v a]`, become types.
+  6. `"./nodes.slap" import`: relative to the file that says it, loaded once,
+     no cycles. All top-level names come along. A file sees only what it
+     imports itself, and an error names its file.
+  7. A program on stdin imports relative to its own file, from F_GETPATH or
+     /proc/self/fd/0, and one from a pipe relative to the working directory.
+  8. An imported file only defines, so each app with a `-run` test splits
+     into its words and its `events` line.
+  9. `add`, `sub`, `mul`, `div` and `lt` take ints or floats, through one
+     more limit on a type variable, and `fplus` and the like go. `ge` on
+     floats needs its own op, since `lt not` is true for NaN.
+ 10. Add `'k set`, `'k ask`, `when`, `for`, `else`, `no`, `append` and `join`.
+     `len` and `get` take a finished list. `count` and `peek` leave an open one.
+ 11. Delete `over`, `rot`, `nip`, `repeat`, `copy`, `pixel`, today's `add`,
+     and `is-missing`, for which `read` gives a tag of its own. Drop `tcp-`,
+     which TLS sockets share.
+ 12. Undecided: `=n` for `'n let`, and `:int` for a check of the top value.
+
 - [ ] You write a slap program with no `must`, and the word is gone.
-  1. `nth` and `put` stop the program as `must` does, so count all three:
-     `grep -ohE "[^ (]+ (must|nth|put)" -r examples | sort | uniq -c`.
-     lua.slap and mp3.slap hold most of them.
-  2. Turn reads that visit a list in order into `each`, `map` or `range`.
-  3. A read at a place that `band` or `mod` has just bounded, in slots of
-     that size, can't miss. Weigh an index type for it (`x 16 slots at`)
-     against leaving those.
+  1. Delete `nth` and the `put` that stops, for `get must` and an optional
+     `put`, so `grep -ow must -r examples | wc -l` counts every stop. `get`'s
+     `'no` holds the place and the length, so `must` can name them.
+  2. A loop that counts places becomes `xs ('i let 'x let ...) each-at`, a
+     line of prelude over `each`. It is faster than the `while`.
+  3. A place in a pile that is read and then written becomes one `ref must`,
+     then `load` and `store`. No index type, and no `[1 2] 1 at` that is
+     checked before the run: few sites need them, and each is a special case.
   4. Turn input checks into `then` chains that end in `'no tag`, and give
      each app one place that prints the message.
   5. A miss that is a bug still has to stop the program: `case` with `fail`
