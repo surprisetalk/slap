@@ -33,8 +33,8 @@
 (=s [{'key "mid" 'value s .mid je-str} {'key "font" 'value s .font je-str}] list je-obj) =state-out
 ((=v v "mid" jd-str jd-field apply (=mid v "font" jd-str jd-field apply (=font {'mid mid 'font font} ok) then) then)) =state-in
 
-args len 1 lt args len 3 gt or ("midi: usage: STATE.cbor [FILE.mid [FONT.sf2]]" fail) when
-args 0 get must =STATE
+("midi: usage: STATE.cbor [FILE.mid [FONT.sf2]]" fail) =usage
+args len 3 gt (usage) when args 0 get (drop usage) else =STATE
 "midi" STATE {'mid "" 'font ""} state-in load-state =STATE0
 args 1 get (drop STATE0 .mid) else =MID
 args 2 get (drop STATE0 .font) else =SF2

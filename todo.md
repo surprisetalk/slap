@@ -112,17 +112,19 @@
      before any call. Alternative: check such a word only where it is called,
      as `generic` did.
 
-- [ ] You write a slap program with no `must`, and the word is gone.
-     `grep -ow must -r examples | wc -l` counts the stops that are left.
-  1. A loop that counts places becomes `xs ('i let 'x let ...) each-at`, a
-     line of prelude over `each`. It is faster than the `while`.
-  2. A place in a pile that is read and then written becomes one `ref must`,
-     then `load` and `store`. No index type, and no `[1 2] 1 at` that is
-     checked before the run: few sites need them, and each is a special case.
-  3. Turn input checks into `then` chains that end in `'no tag`, and give
-     each app one place that prints the message.
-  4. A miss that is a bug still has to stop the program: `case` with `fail`
-     names what broke. Never a made-up default.
+- [ ] You: decide whether `must` stays. It is for a miss that is a bug.
+     `grep -ow must -r examples | wc -l` counts its uses. Input that a
+     stranger gives no longer meets one in the apps: `else` says what is
+     wrong with it. Loops over places are `each-at`, and a place that is read
+     and then written is `edit-at`.
+  1. Most of what is left is `i get must`, `i peek must` and `i put must`,
+     where the program made `i` itself. The rest is tests, and a `pop` of a
+     stack that the program filled.
+  2. Keeping it costs a word at each lookup. Without it, each becomes
+     `("why" fail) else`, which is longer and says less than what `must`
+     prints: the place and the length.
+  3. A checker that proves `i` in range needs a type for places, which is a
+     special case in the types. That was turned down.
 
 ## Blocked on you
 

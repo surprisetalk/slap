@@ -30,8 +30,8 @@
 [str list] [cbor] (=ids [{'key "read" 'value ids (je-str) map je-list}] list je-obj) effect =ids-out
 ("read" jd-str jd-list jd-field) =ids-in
 
-args len 3 lt args len 2 mod 0 eq or ("feed: usage: STATE.cbor HOST PATH [HOST PATH ...]" fail) when
-args 0 get must =STATE
+("feed: usage: STATE.cbor HOST PATH [HOST PATH ...]" fail) =usage
+args len 3 lt args len 2 mod 0 eq or (usage) when args 0 get (drop usage) else =STATE
 "feed" STATE [] list ids-in load-state =READ
 -- the file is written now too, so a path that can't be written stops the app before the fetch
 "feed" STATE READ ids-out save-state

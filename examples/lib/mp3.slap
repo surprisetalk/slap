@@ -361,7 +361,7 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
        6 (=i i old i give) for
        6 (=i r1 i get must i 6 add give) for
        6 (=i r2 i get must i 12 add give) for
-       9 (=i r3 i get must =v (v push) 'over edit) for) (
+       r3 (=v (v push) 'over edit) each) (
        b plain ge g .block 3 eq and (WIN1) (WIN0) if =win
        0 in fneg 1 in 2 in add 3 in 4 in add fneg 5 in 6 in add 7 in 8 in add fneg
        9 in 10 in add 11 in 12 in add fneg 13 in 14 in add 15 in 16 in add fneg dct9 =c

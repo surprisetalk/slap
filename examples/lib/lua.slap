@@ -72,7 +72,7 @@ IS-CART (false) ("\n" FILE cat "\n-- script: lua" has) if =IS-TIC
  "|=" "|" "&=" "&" "::" ":" "#" "(" ")" "{" "}" "[" "]" ";" "," "?"] list =SY
 -- where a word is in a list, or the list's length
 'index-of [str list str] [int] effect
-(=w =l 0 (=i i i l len lt (l i get must w eq not) (false) if) (1 add) while) =index-of
+(=w =l l [w] list find (drop l len) else) =index-of
 (KW swap index-of 10 add) =kw   (SY swap index-of 40 add) =sy
 1 =T-NAME  2 =T-NUM  3 =T-STR  4 =T-EOF
 0 128 range (=c 0 (=i i i SY len lt (SY i get must 0 get must btoi c eq not) (false) if) (1 add) while) map =SYS

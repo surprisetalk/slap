@@ -46,8 +46,8 @@
 [shelf str place] [shelf]
 (=here =path .books (.path path neq) filter =others {'last path 'books others [{'path path 'p here .p 'w here .w}] list cat}) effect =with-place
 
-args len 1 lt args len 2 gt or ("book: usage: STATE.cbor [BOOK.txt]" fail) when
-args 0 get must =STATE
+("book: usage: STATE.cbor [BOOK.txt]" fail) =usage
+args len 2 gt (usage) when args 0 get (drop usage) else =STATE
 "book" STATE {'last "" 'books [] list} state-in load-state =STATE0
 STATE0 .books (=b STATE0 .books (.path b .path eq) filter len 1 gt ("book: " STATE cat " has two entries for " cat b .path cat ". Delete one." cat fail) when) each
 args 1 get (drop STATE0 .last) else =BOOK

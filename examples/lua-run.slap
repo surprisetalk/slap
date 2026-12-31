@@ -4,4 +4,4 @@
 "./lib/lua.slap" import
 
 boot (FRAMES (drop frame) for) build .px =SCREEN
-FRAMES 0 gt (pile (0 (dup SCR-N lt) (=i "0123456789abcdef" SCREEN i get must btoi get must push i 1 add dup SCR-W mod 0 eq (swap 10 itob push swap) when) while drop) build out) when
+FRAMES 0 gt (pile (SCREEN (=i btoi "0123456789abcdef" swap get must push i 1 add SCR-W mod 0 eq (10 itob push) when) each-at) build out) when

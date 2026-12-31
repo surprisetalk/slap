@@ -148,7 +148,7 @@ SCR-N 2 mul 65280 max zeros =ZEROS                          -- as many as the la
   (q 15 eq) (w 0 neq (false 'run set w 'halt set) when)
   (q 4 eq) (0 w ptr!) (q 5 eq) (1 w ptr!)
   (q 7 gt q 14 lt and) (shades! 0 0 mark SCR-W 1 sub SCR-H 1 sub mark)
-  (q 24 eq) ("/dev/stdout" pile (w itob push) build write must drop w 10 neq 'con-open set)
+  (q 24 eq) (pile (w itob push) build out w 10 neq 'con-open set)
   (q 25 eq) ("/dev/stderr" pile (w itob push) build write must drop) ()} if) =deo
 
 -- ===== the opcodes =====

@@ -8,7 +8,8 @@
 'day-event [{'y int 'm int 'd int 'text str}] type
 'placed [{'y int 'm int 'd int 'from int 'to int}] type
 'state [{'w int 'h int 'y int 'm int 'd int 'typing bool 'draft byte stack 'texts byte stack 'events placed stack}] type
-args len 1 eq () ("cal: usage: EVENTS.cbor" fail) if args 0 get must =EVENTS
+("cal: usage: EVENTS.cbor" fail) =usage
+args len 1 gt (usage) when args 0 get (drop usage) else =EVENTS
 ["January" "February" "March" "April" "May" "June" "July" "August" "September" "October" "November" "December"] list =MONTHS
 ["Su" "Mo" "Tu" "We" "Th" "Fr" "Sa"] list =WEEKDAYS
 

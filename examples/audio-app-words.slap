@@ -44,8 +44,8 @@
   {'dir dir 'track track 'ms ms} ok) then) then) then)) =state-in
 [int] [str] (1000 div =s s 60 div int-str ":" cat s 60 mod 10 lt ("0") ("") if cat s 60 mod int-str cat) effect =clock  -- ms as m:ss
 
-args len 1 lt args len 2 gt or ("audio: usage: STATE.cbor [DIR]" fail) when
-args 0 get must =STATE
+("audio: usage: STATE.cbor [DIR]" fail) =usage
+args len 2 gt (usage) when args 0 get (drop usage) else =STATE
 "audio" STATE {'dir "" 'track "" 'ms 0} state-in load-state =STATE0
 args 1 get (drop STATE0 .dir) else =DIR
 DIR len 0 eq ("audio: no directory named, and " STATE cat " names none played before. Usage: STATE.cbor [DIR]" cat fail) when
@@ -53,9 +53,7 @@ DIR ls ("audio: " swap cat fail) else audio-tracks =TRACKS
 TRACKS len 0 eq ("audio: " DIR cat " holds no .mp3, .flac or .wav file" cat fail) when
 -- the state's place, in the directory that it names. Another directory starts at its first track
 STATE0 .dir DIR eq (
- 0 (dup TRACKS len lt (dup TRACKS swap get must STATE0 .track neq) (false) if) (inc) while =i
- i TRACKS len eq ("audio: " STATE cat " places " cat STATE0 .track cat ", which " cat DIR cat " no longer holds. Delete " cat STATE cat " to start from the first track." cat fail) when
- i STATE0 .ms) (0 0) if =START-MS =START-AT
+ TRACKS [STATE0 .track] list find (drop "audio: " STATE cat " places " cat STATE0 .track cat ", which " cat DIR cat " no longer holds. Delete " cat STATE cat " to start from the first track." cat fail) else STATE0 .ms) (0 0) if =START-MS =START-AT
 START-MS 0 lt ("audio: " STATE cat " places " cat STATE0 .track cat " at " cat START-MS int-str cat " ms, but a place counts from 0. Fix or delete the state file." cat fail) when
 
 -- ===== the player =====
