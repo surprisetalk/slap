@@ -1,13 +1,13 @@
 -- cbor-run.slap: tests cbor.slap. The rows are from RFC 8949's Appendix A.
 --   cat examples/lib/nodes.slap examples/lib/json.slap examples/lib/cbor.slap examples/cbor-run.slap | ./slap
-({'ok (drop "") 'no ()} case) 'why let
-((itob) map) 'bytes let
-('text let 'n let pile (n (text (push) each) repeat) build) 'times let                             -- [int str] [str]
-('c let c 58 lt (c 48 sub) (c 87 sub) if) 'digit let
-('hex let pile (0 hex len nip 2 div range (2 mul 'i let hex i nth btoi digit 16 mul hex i inc nth btoi digit plus itob push) each) build) 'hx let
+({'ok (drop "") 'no ()} case) =why
+((itob) map) =bytes
+(=text =n pile (n (text (push) each) repeat) build) =times                             -- [int str] [str]
+(=c c 58 lt (c 48 sub) (c 87 sub) if) =digit
+(=hex pile (0 hex len nip 2 div range (2 mul =i hex i nth btoi digit 16 mul hex i inc nth btoi digit plus itob push) each) build) =hx
 -- [str cbor] []: what reads as the value, what the value is written as, and both
-('v let hx cbor-parse must cbor-render v cbor-render eq assert) 'reads let  ('v let hx v cbor-render eq assert) 'writes let  ('v let 'hex let hex v reads hex v writes) 'row let
-('want let hx cbor-parse why want eq assert) 'refused let
+(=v hx cbor-parse must cbor-render v cbor-render eq assert) =reads  (=v hx v cbor-render eq assert) =writes  (=v =hex hex v reads hex v writes) =row
+(=want hx cbor-parse why want eq assert) =refused
 
 "00" 0 je-int row  "01" 1 je-int row  "0a" 10 je-int row  "17" 23 je-int row  "1818" 24 je-int row  "1819" 25 je-int row  "1864" 100 je-int row
 "1903e8" 1000 je-int row  "1a000f4240" 1000000 je-int row  "1b000000e8d4a51000" 1000000000000 je-int row  "20" -1 je-int row  "29" -10 je-int row
@@ -28,7 +28,7 @@
 "98190102030405060708090a0b0c0d0e0f101112131415161718181819" 1 26 range (je-int) map je-list row
 "a26161016162820203" [{'key "a" 'value 1 je-int} {'key "b" 'value [2 je-int 3 je-int] list je-list}] list je-obj row
 "826161a161626163" ["a" je-str [{'key "b" 'value "c" je-str}] list je-obj] list je-list row
-"a56161614161626142616361436164614461656145" ["a" "b" "c" "d" "e"] list ('k let {'key k 'value pile (k (btoi 32 sub itob push) each) build je-str}) map je-obj row
+"a56161614161626142616361436164614461656145" ["a" "b" "c" "d" "e"] list (=k {'key k 'value pile (k (btoi 32 sub itob push) each) build je-str}) map je-obj row
 -- -0.0 is 0.0 to eq, and a nan is not itself, so their bits tell
 ["f98000" "fa80000000" "fb8000000000000000"] (hx jd-float cbor-run must float-bits -0.0 float-bits eq assert) each
 ["f97e00" "fa7fc00000" "fb7ff8000000000000"] (hx jd-float cbor-run must dup eq not assert) each
@@ -65,5 +65,5 @@
 "a0" hx "a" jd-int jd-maybe cbor-run none ok eq assert  "a161616161" hx "a" jd-int jd-field cbor-run why "$.a: expected int, got string" eq assert
 "4161" hx jd-str cbor-run why "$: expected string, got bytes" eq assert  "6161" hx cd-bytes cbor-run why "$: expected bytes, got string" eq assert
 "8301f402" hx jd-int jd-list cbor-run why "$[1]: expected int, got bool" eq assert  "00" hx cd-bytes jd-int (int-str) d-map d-or cbor-run "0" ok eq assert
-0 256 range bytes 'all-bytes let all-bytes ce-bytes cbor-render cd-bytes cbor-run must all-bytes eq assert  0 128 range bytes je-str cbor-render jd-str cbor-run must 0 128 range bytes eq assert
+0 256 range bytes =all-bytes all-bytes ce-bytes cbor-render cd-bytes cbor-run must all-bytes eq assert  0 128 range bytes je-str cbor-render jd-str cbor-run must 0 128 range bytes eq assert
 "cbor-selftest-ok" print

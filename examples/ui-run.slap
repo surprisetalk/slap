@@ -1,5 +1,5 @@
 -- the self-test of ui.slap
-FONT 'raw at len nip 256 256 32 mul plus eq assert                                       -- the widths, and 4 tiles for each byte
+FONT .raw len nip 256 256 32 mul plus eq assert                                       -- the widths, and 4 tiles for each byte
 "" text-width 0 eq assert
 "ab" text-width FONT 97 itob char-width FONT 98 itob char-width plus eq assert
 [104 195 169 1 105] list (itob) map ascii "h? i" eq assert

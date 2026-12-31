@@ -2,7 +2,7 @@
 -- Smallest odd composite not writable as prime + 2*square
 -- Answer: 5777
 
-('n let 2 (dup dup mul n le (dup n swap mod) (0) if) (inc) while dup mul n gt n 1 gt band) 'prime? let
+(=n 2 (dup dup mul n le (dup n swap mod) (0) if) (inc) while dup mul n gt n 1 gt band) =prime?
 -- whether n is a prime plus twice a square, 0 too, so a prime is one
-('n let 0 ('k let n 2 k mul k mul sub 'rest let rest 0 gt (rest prime? not) (0) if k swap) (inc) while dup mul 2 mul n lt) 'written? let
+(=n 0 (=k n 2 k mul k mul sub =rest rest 0 gt (rest prime? not) (0) if k swap) (inc) while dup mul 2 mul n lt) =written?
 3 (dup written?) (2 plus) while print

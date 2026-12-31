@@ -2,5 +2,5 @@
 -- Smallest positive number evenly divisible by all numbers 1-20.
 -- Answer: 232792560
 
-((dup) (swap over mod) while drop) 'gcd let
-1 1 21 range ('n let dup n gcd div n mul) each print
+((dup) (swap over mod) while drop) =gcd
+1 1 21 range (=n dup n gcd div n mul) each print

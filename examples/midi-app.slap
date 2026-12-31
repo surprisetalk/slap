@@ -5,48 +5,48 @@
 
 -- ===== channels and the WAV =====
 -- [cue list] [str list]: a line for each channel that has a cue. Its program is the first that it asks for, or 0, where a channel starts
-('cues let pile (0 16 range ('c let cues ('e let e 'channel at c eq e 'status at 81 neq band) filter 'own let own len nip 0 gt (
-  own ('status at 192 eq) filter 0 get nip {'ok ('a at) 'no (drop 0)} case 'program let
-  own ('e let e 'status at 144 eq e 'b at 0 gt band) filter len nip 'notes let
-  "ch " c int-str cat "  program " cat program int-str cat "  notes " cat notes int-str cat push) () if) each) build) 'channel-lines let
+(=cues pile (0 16 range (=c cues (=e e .channel c eq e .status 81 neq band) filter =own own len nip 0 gt (
+  own (.status 192 eq) filter 0 get nip {'ok (.a) 'no (drop 0)} case =program
+  own (=e e .status 144 eq e .b 0 gt band) filter len nip =notes
+  "ch " c int-str cat "  program " cat program int-str cat "  notes " cat notes int-str cat push) () if) each) build) =channel-lines
 -- [str] [str]: song.mid becomes song.wav, and any other name gets .wav after it
-('path let path ".mid" ends-with path ".MID" ends-with bor (path path len nip 4 sub take-n) (path) if ".wav" cat) 'wav-path let
+(=path path ".mid" ends-with path ".MID" ends-with bor (path path len nip 4 sub take-n) (path) if ".wav" cat) =wav-path
 -- [str] [str]: 44.1 kHz 16-bit stereo, as render-midi gives it, in a WAV file
-('pcm let pcm len nip 'size let ('k let 'n let 0 k range (8 mul n swap shr 255 band itob push) each) 'add-little let
+(=pcm pcm len nip =size (=k =n 0 k range (8 mul n swap shr 255 band itob push) each) =add-little
  pile ("RIFF" append size 36 plus 4 add-little "WAVEfmt " append 16 4 add-little 1 2 add-little 2 2 add-little 44100 4 add-little
-  176400 4 add-little 4 2 add-little 16 2 add-little "data" append size 4 add-little pcm append) build) 'wav-bytes let
-(1000 div 's let s 60 div int-str ":" cat s 60 mod 10 lt ("0") ("") if cat s 60 mod int-str cat) 'clock let                     -- [int] [str]: ms as m:ss
+  176400 4 add-little 4 2 add-little 16 2 add-little "data" append size 4 add-little pcm append) build) =wav-bytes
+(1000 div =s s 60 div int-str ":" cat s 60 mod 10 lt ("0") ("") if cat s 60 mod int-str cat) =clock                     -- [int] [str]: ms as m:ss
 -- [str str] [str]: writes the WAV of a MIDI file, and says what came of it
-('font let 'path let (path ": " cat swap cat) 'about let
- font "" eq ("midi: no font named. Run once with STATE.cbor FILE.mid FONT.sf2; the font is then kept") (path read {'no () 'ok (midi-decode {'no (about) 'ok ('music let
-  music pile (16 (font push) repeat) build render-midi {'no (about) 'ok ('pcm let path wav-path 'to let
-   to pcm wav-bytes write {'no () 'ok (drop to " | " cat pcm len nip 1000 mul 176400 div clock cat)} case)} case)} case)} case) if) 'bounce let
+(=font =path (path ": " cat swap cat) =about
+ font "" eq ("midi: no font named. Run once with STATE.cbor FILE.mid FONT.sf2; the font is then kept") (path read {'no () 'ok (midi-decode {'no (about) 'ok (=music
+  music pile (16 (font push) repeat) build render-midi {'no (about) 'ok (=pcm path wav-path =to
+   to pcm wav-bytes write {'no () 'ok (drop to " | " cat pcm len nip 1000 mul 176400 div clock cat)} case)} case)} case)} case) if) =bounce
 
 -- ===== the state file =====
 -- {"mid": path, "font": path}: the file opened last, and the font. NOTE: The font comes from the command line. Alternative: a key that
 -- types its path in the window. It needs a text field with keys of its own, and the shell already completes a path.
-('s let [{'key "mid" 'value s 'mid at je-str} {'key "font" 'value s 'font at je-str}] list je-obj) 'state-out let
-(('v let v "mid" jd-str jd-field apply ('mid let v "font" jd-str jd-field apply ('font let {'mid mid 'font font} ok) then) then)) 'state-in let
+(=s [{'key "mid" 'value s .mid je-str} {'key "font" 'value s .font je-str}] list je-obj) =state-out
+((=v v "mid" jd-str jd-field apply (=mid v "font" jd-str jd-field apply (=font {'mid mid 'font font} ok) then) then)) =state-in
 
 args len nip 1 lt args len nip 3 gt bor ("midi: usage: STATE.cbor [FILE.mid [FONT.sf2]]" fail) () if
-args 0 nth 'STATE let
-"midi" STATE {'mid "" 'font ""} state-in load-state 'STATE0 let
-args 1 get nip {'ok () 'no (drop STATE0 'mid at)} case 'MID let
-args 2 get nip {'ok () 'no (drop STATE0 'font at)} case 'SF2 let
+args 0 nth =STATE
+"midi" STATE {'mid "" 'font ""} state-in load-state =STATE0
+args 1 get nip {'ok () 'no (drop STATE0 .mid)} case =MID
+args 2 get nip {'ok () 'no (drop STATE0 .font)} case =SF2
 MID "" eq ("midi: no file named, and " STATE cat " names none opened before. Usage: STATE.cbor [FILE.mid [FONT.sf2]]" cat fail) () if
 "midi" STATE {'mid MID 'font SF2} state-out save-state
 -- a file that can't be read says so where its channels would be
-MID read {'ok (midi-decode {'ok ('events at channel-lines "b writes a WAV") 'no ('why let [] list MID ": " cat why cat)} case) 'no ('why let [] list why)} case 'STATUS let 'LINES let
+MID read {'ok (midi-decode {'ok (.events channel-lines "b writes a WAV") 'no (=why [] list MID ": " cat why cat)} case) 'no (=why [] list why)} case =STATUS =LINES
 
 -- ===== the window =====
-('text let (empty text (push) each) 'status edit (drop 1) 'changed edit) 'tell let                                              -- [state str] [state]
-((drop 0) 'changed edit 'w of 'w let 'h of 'h let (len 0 swap copy-out swap) 'status edit swap 'status let
- w h text-scale 'scale let 18 scale mul 'line let w line sub 'end let 0 clear
- line pile (MID push LINES append) build ('text let 'y let text line y scale plus 3 scale end draw-text y line plus) each drop
- status line h line 2 mul sub 2 scale end draw-text) 'draw let                                                                  -- [state] [state]
+(=text (empty text (push) each) 'status edit (drop 1) 'changed edit) =tell                                              -- [state str] [state]
+((drop 0) 'changed edit 'w of =w 'h of =h (len 0 swap copy-out swap) 'status edit swap =status
+ w h text-scale =scale 18 scale mul =line w line sub =end 0 clear
+ line pile (MID push LINES append) build (=text =y text line y scale plus 3 scale end draw-text y line plus) each drop
+ status line h line 2 mul sub 2 scale end draw-text) =draw                                                                  -- [state] [state]
 
-({'resize ('size let (drop size 'w at) 'w edit (drop size 'h at) 'h edit (drop 1) 'changed edit)
+({'resize (=size (drop size .w) 'w edit (drop size .h) 'h edit (drop 1) 'changed edit)
  'keydown (98 eq (MID SF2 bounce tell) () if)
- 'tick (drop 'changed of (draw) () if) '_ ()} case) 'react let
+ 'tick (drop 'changed of (draw) () if) '_ ()} case) =react
 
 {'w 0 'h 0 'changed 1 'status stack} (STATUS tell (react) events) build drop

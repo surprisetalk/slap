@@ -135,7 +135,11 @@
  11. Delete `over`, `rot`, `nip`, `repeat`, `copy`, `pixel`, today's `add`,
      and `is-missing`, for which `read` gives a tag of its own. Drop `tcp-`,
      which TLS sockets share.
- 12. Undecided: `=n` for `'n let`, and `:int` for a check of the top value.
+ 12. The brackets reduce to words too. A prototype ran `record 1 'a with` for
+     `{'a 1}`, `1 slots 65 push text` for `"A"`, and `symbol` on that for `'A`.
+     `with` is worth having: it adds a field to any record. `symbol` interns
+     while the program runs, so it can't name what `at` or `let` needs: that
+     takes a type for each symbol, and one more that holds them all.
 
 - [ ] You write a slap program with no `must`, and the word is gone.
   1. Delete `nth` and the `put` that stops, for `get must` and an optional

@@ -79,15 +79,16 @@ A program is a row of words, read from left to right. A number or a text goes on
                                  --> 2
 ```
 
-`--` starts a comment. There is no other punctuation to learn than `[]`, `{}`, `()`, `'` and `"`.
+`--` starts a comment. The rest of the punctuation is `[]`, `{}`, `()`, `'` and `"`, and three marks that only shorten: `=x` is `'x let`, `.x` is `'x at` and `#x` is `'x tag`.
 
 ### names
 
-`'x let` takes the top of the stack and gives it a name. A name is never given twice where it can be seen, and it lasts to the end of the brackets around it.
+`'x let` takes the top of the stack and gives it a name, and `=x` is short for it. A name is never given twice where it can be seen, and it lasts to the end of the brackets around it.
 
 ```slap
 3 'width let 4 'height let
 width height mul print           --> 12
+5 =depth depth print             --> 5
 ```
 
 ### bodies and words
@@ -156,7 +157,7 @@ Values that an `edit` leaves under its result end up under the record: `(dup) 'a
 
 ### tags
 
-`'x tag` marks a value as one of several kinds, and `case` picks a body by the mark. A `case` that forgets one does not compile. `'_` takes the rest.
+`'x tag` marks a value as one of several kinds, and `#x` is short for it. `case` picks a body by the mark. A `case` that forgets one does not compile. `'_` takes the rest.
 
 ```slap
 'shape [{'circle float 'rect {'w float 'h float}} either] type
@@ -404,9 +405,9 @@ These take a list, so they work on a text too. The first three of them share it,
 
 | Form | |
 |---|---|
-| `let` | `x 'name let` |
+| `let` | `x 'name let` or `x =name` |
 | `at` `of` `edit` | `r 'key at` or `r .key`, `r 'key of` and `r (body) 'key edit` |
-| `tag` | `x 'kind tag` |
+| `tag` | `x 'kind tag` or `x #kind` |
 | `effect` | `'name [takes] [gives] effect`, before a word that calls itself |
 | `type` | `'name [T] type` |
 | `slots` | `4 slots` takes a written number |
@@ -619,6 +620,7 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - A word with an effect can read only names that are bound before the effect line, so its constants stand above it.
 - A decoder that is built and then named works in one place only, since its types are settled there: write `("a" jd-int jd-field) 'a-of let`, a body that builds it at each use.
 - Each open pile or stack takes one of 32 stacks, and a call takes those of the word that it calls.
+- `NOTE:` `=x`, `.x` and `#x` are read as `'x let`, `'x at` and `'x tag`, so nothing past the parser knows of them. Alternative: only the long forms. It costs a token in fourteen of the programs here.
 - `NOTE:` No word runs different code for a pile and for a container of your own. Alternative: clauses by the kind of a value, as `generic` had. A word that used one was checked only where it was called, and no program wanted it. Pass the word that differs as a body.
 
 ### words of the prelude

@@ -1,16 +1,16 @@
 -- mp3-run.slap: writes the audio of an MP3 file to stdout. Without a file it tests mp3.slap.
-(mp3-decode {'ok (drop "") 'no ()} case) 'why let
-(mp3-decode must 'pcm at) 'pcm-of let
-('i let 'v let copy v itob i put () build) 'with let                         -- [str int int] [str]: a copy with another byte at a place
-('i let 'f let f i mp3-byte) 'nth-byte let
-((itob) map) 'bytes let  ('f let pile (f apply) build) 'made let  ('n let pile (n (0 itob push) repeat) build) 'zeros let
-('text let pile (text (btoi 'c let c 32 gt (c itob push) () if) each) build 2 0 hex bytes) 'bytes-of let                       -- [str] [str]: hex text, on as many lines as it takes
-(0 swap (btoi swap 31 mul plus 4294967295 band) each) 'print-of let                    -- [str] [int]: h = h * 31 + byte, modulo 2^32
+(mp3-decode {'ok (drop "") 'no ()} case) =why
+(mp3-decode must .pcm) =pcm-of
+(=i =v copy v itob i put () build) =with                         -- [str int int] [str]: a copy with another byte at a place
+(=i =f f i mp3-byte) =nth-byte
+((itob) map) =bytes  (=f pile (f apply) build) =made  (=n pile (n (0 itob push) repeat) build) =zeros
+(=text pile (text (btoi =c c 32 gt (c itob push) () if) each) build 2 0 hex bytes) =bytes-of                       -- [str] [str]: hex text, on as many lines as it takes
+(0 swap (btoi swap 31 mul plus 4294967295 band) each) =print-of                    -- [str] [int]: h = h * 31 + byte, modulo 2^32
 -- [str rate frames print] [pcm]: the file decodes to what minimp3 gave for it
-('hash let 'n let 'rate let mp3-decode must 'd let d 'rate at rate eq assert d 'pcm at 'pcm let pcm len nip 4 div n eq assert pcm print-of hash eq assert pcm) 'gives let
-(swap why eq assert) 'refused-as let
+(=hash =n =rate mp3-decode must =d d .rate rate eq assert d .pcm =pcm pcm len nip 4 div n eq assert pcm print-of hash eq assert pcm) =gives
+(swap why eq assert) =refused-as
 -- the file stays under its mp3: [str] [str mp3], [str mp3] [str mp3 result], [str mp3 int] [str mp3]
-('f let f f mp3-open must) 'opened let  (over swap mp3-next) 'next-chunk let  ('k let over swap k mp3-seek) 'seek-to let
+(=f f f mp3-open must) =opened  (over swap mp3-next) =next-chunk  (=k over swap k mp3-seek) =seek-to
 'self-test [] [] effect
 (
 -- The streams are cut from LAME and ffmpeg output; every expected frame count and hash is what minimp3 gave.
@@ -33,7 +33,7 @@ fffb58440f8112281d5269f86a1c48842a3d3f0d6587987532cc6a4570f49069b4f6a9e673413b16
 11c45361fa6c2e23bb4d94217d8d20a623be13959673a060afe3416fd85e67ec99a6f6be709b5c95a8d8864808272830
 7a392888362ce500d4808566db102b1bb115e16de2bed19365653d99e751b1b2eeb1bc6a0c82d3965eb19330222da846
 07fe3e062a293544688303586d5bc5d80213056eed49aa73d97d3836504fd5e4a7591a04d40ec2a37cb0827d8970e418
-02a5aadc1545467d412429745421125a4d12809ce22f2aeda3b23f5d158003f0002c05957d765826d419048c458a0149" bytes-of 'A let
+02a5aadc1545467d412429745421125a4d12809ce22f2aeda3b23f5d158003f0002c05957d765826d419048c458a0149" bytes-of =A
 -- MPEG-1 mono, 32 kHz: 4 frames of 144 bytes, the last cut short at 388
 "
 fffb18c40000468c4f2a4c3d2880ee0eaab4c7a13e07000c9f46189506271c8842d3ccc0cf2de190c84801c868887b4d
@@ -44,21 +44,21 @@ fffb18c405824848772ced664720e68ea4c5bcb59a0be70bef0e694f5802d3994e3080daa4065361
 6481001c3a2a713016f740f0911967bcaebf2582e4c23b33da60bc4c2ef50490a5f1602dbf3d0c31b0013e5dafa75701
 fffb18c4050347b4692a6d65a780ff0ca50ab78000bf4c05d1f81490608208a5521a022b5de8b3ddd67a148e1de5a62e
 c280c5dac77dc3226437d85b143d42a14bafb7ffffeab3ff4b00a531e6f5d80619196a498ab29c20106023e0050b6ace
-80e0e00a" bytes-of 'B let
+80e0e00a" bytes-of =B
 -- MPEG-2 stereo, 22.05 kHz
 "
 fff3406400055415607ca18c0105f8468801460001c4bf76ee888889ee00080625c31587f04010f07c1c0401004383e0
 f810e6a07c1f07fa810fc4008021977c4447f77ed8c0400104303001c1e3fff800061e1e1e1ec0856b52cfe7c0d100ac
 b803012c08ca453afff342441005885f5400c7b4000ae8f6a801985000b53aa385dc82e0c29c4f45facb6b5651c9af51
 31f2f35d654fd1dcaa2bcc5f832dc7972a4eb594012ba124bff4b0f75cce083670649e483b42a6c76a991f2cf8cb437a
-3f97afeed071020cadcd404a2eea55a595" bytes-of 'C let
+3f97afeed071020cadcd404a2eea55a595" bytes-of =C
 -- MPEG-2.5 mono, 11.025 kHz
 "
 ffe320c40014695a74054f4000c01e3c78f1e3c78f1e3f57abd5ecf1e017c16c033819c1ce21e42ceb67df4ae5c5c5c3
 b06e028028000014058648b8b8a0a0a2222577feeeee8889ffffc256e8282828808060f83f583808063fd4087fe0fa57
 b2b952da6187e0edffe322c40916726a94018f9800b871093110b09d7417020a5842803b81b10b1021d073042a3e48a9
 74c89acc88ae8037b96d68c30012fc3d62436c9c5f926af2a2fa8e8ef451e60411bdca3f51aff9bff5abf5fd487bfe8f
-feb3fffdffa271c4" bytes-of 'D let
+feb3fffdffa271c4" bytes-of =D
 -- a free bitrate: the frame length comes from the next header
 "
 fffb08440000000000000000000000000000000000000000000000000000000000000000496e666f0000000f00000004
@@ -84,7 +84,7 @@ fffb08640981120920ccb35869bc3ee3ba4d3d6d8387ec754b54f68030f58ee9b6b0d0064e5525c0
 5402551914b0cf81b2d44c14507e0b3454fd8d4440218d1bac27470c7acdcf7c882feacc04a507cf13ad08631a25ccc5
 29e026e94da93d91c5e1d84ac738788981f6ea86604d867b8fa858099a751a0f013f09120d74dc4ed3326d61c95f5202
 a328d0c750ca36e22e9aba814b241e493000caae276eadda7ff952056c8c56212f6b5aae9de8d00223049c547d0a4283
-20602f38dcfba8c04a58b5f89ea7e6020822d3ade440bf9b9eb5fd5ecfa596123a0456ead6840169a0a329b4a6ad89c8" bytes-of 'E let
+20602f38dcfba8c04a58b5f89ea7e6020822d3ade440bf9b9eb5fd5ecfa596123a0456ead6840169a0a329b4a6ad89c8" bytes-of =E
 -- frames with a CRC
 "
 fffa586480e9000000000000000000000000000000000000000000000000000000000000496e666f0000000f00000004
@@ -98,15 +98,15 @@ fffa58641ca30000022007d19d2460042220ca49a30c000a007d3e19b78000da0f288332b00104a7
 e5c1f78c040107560f9f000240bb0022222221cf001041c6ca03f83e0e02008063e51d280803e1f583e1eff424e98120
 a678e172e221133424a3080335a5903249ce8318b0218f144f18c810d040c20c367ba70a9218be2b301068a61014663e
 41171d4eaedb51b2b1a7152a5719aaf3d85ab6517a93fee1bc4eb2b6382143b148f9e68c2662d9094d9e161a62e84891
-22b420a80d298032400d22c2312413e8901e33e097aab74837b305fbd0e1bf7c7e8f2a7000422ca53580000a33765743" bytes-of 'G let
+22b420a80d298032400d22c2312413e8901e33e097aab74837b305fbd0e1bf7c7e8f2a7000422ca53580000a33765743" bytes-of =G
 A 32000 896 1430588079 gives drop
-B 288 take-n 32000 2304 3350373602 gives 'B1 let
+B 288 take-n 32000 2304 3350373602 gives =B1
 C 104 take-n 22050 576 3223048303 gives drop
 D 11025 576 1473678006 gives drop
 E 32000 2351 1506881008 gives drop
 G 32000 2304 388419004 gives drop
 -- the mode extension 3, intensity and mid/side stereo, set in the frame after the Info frame
-A 576 take-n 'info-one let info-one info-one 291 nth-byte 207 band 48 bor 291 with 32000 47 2957104693 gives drop
+A 576 take-n =info-one info-one info-one 291 nth-byte 207 band 48 bor 291 with 32000 47 2957104693 gives drop
 -- tags around the stream do not change it: ID3v2 in front, APE and ID3v1 behind
 "ID3" [3 0 0 0 0 2 44] bytes cat 300 zeros cat B 288 take-n cat 64 zeros cat "APETAGEX" cat [208 7 0 0 64 0 0 0 1 0 0 0 0 0 0 160 0 0 0 0 0 0 0 0] bytes cat "TAG" cat 125 zeros cat pcm-of B1 eq assert
 -- bytes before the first header are skipped, and the Info frame behind them plays as audio
@@ -130,13 +130,13 @@ A 288 take-n "mp3: holds no audio: expected at least 1 sample after the delay an
 -- the same frame with its frame count flagged absent names the samples that decoded
 A 288 take-n 14 43 with "mp3: holds no audio: expected more than 0 samples per channel (the delay that is cut) in the frames that decode, received 0" refused-as
 -- the stream and its Info frame cut after the Info frame: mp3-open succeeds, and the first chunk and a seek then refuse it as mp3-decode does
-A 288 take-n 'I let
-I why 'message let
+A 288 take-n =I
+I why =message
 I opened next-chunk {'ok (drop "") 'no ()} case message eq assert drop drop
 I opened 5 seek-to next-chunk {'ok (drop "") 'no ()} case message eq assert drop drop
 -- chunks: 4 frames of 576 samples come as one chunk, then "". A seek starts the next chunk at its sample, one frame after the 2 that rebuild the filter; a seek past the end gives "".
-D 104 take-n 'D1 let
-D1 D1 cat dup cat 'D4 let
+D 104 take-n =D1
+D1 D1 cat dup cat =D4
 D4 opened next-chunk must dup len nip 9216 eq assert print-of 1398251394 eq assert next-chunk must "" eq assert drop drop
 D4 opened 1828 seek-to next-chunk must dup len nip 1904 eq assert print-of 3787455122 eq assert drop drop
 D4 opened 99999 seek-to next-chunk must "" eq assert drop drop
@@ -144,8 +144,8 @@ D4 opened 99999 seek-to next-chunk must "" eq assert drop drop
 0.4 to-pcm 0 eq assert -0.3 to-pcm 0 eq assert -0.7 to-pcm -1 eq assert -1.5 to-pcm -2 eq assert 40000.0 to-pcm 32767 eq assert -40000.0 to-pcm -32768 eq assert
 -0.7 to-pcm-alone 0 eq assert -1.7 to-pcm-alone -2 eq assert 32767.0 to-pcm-alone 32767 eq assert -40000.0 to-pcm-alone -32768 eq assert
 -- the tables: x^(4/3), by interpolation past 128, and a power of two by quarter steps
-('far let 'b let 'a let a b fsub 'd let d far flt far fneg d flt band assert) 'near let
+(=far =b =a a b fsub =d d far flt far fneg d flt band assert) =near
 8 pow43 16.0 0.000001 near 1000 pow43 10000.0 0.02 near 8206 pow43 165516.775 1.0 near 4096 pow43 65536.0 0.01 near
 GAIN 4 nth 0.5 0.0000001 near GAIN 1021 nth GAIN 1017 nth 0.5 fmul 0.0 fsub fdiv 1.0 0.0000001 near
-"mp3-selftest-ok" print) 'self-test let
-args len nip 0 eq (self-test) (args 0 nth read must mp3-decode {'ok ('pcm at out) 'no (fail)} case) if
+"mp3-selftest-ok" print) =self-test
+args len nip 0 eq (self-test) (args 0 nth read must mp3-decode {'ok (.pcm out) 'no (fail)} case) if

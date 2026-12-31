@@ -1,16 +1,16 @@
 -- http-run.slap: tests http.slap. What needs a server is in tests/run_serve.py.
-'why [str] [str] effect (parse-http {'ok (drop "") 'no ()} case) 'why let
-'parsed [str] [response] effect (parse-http must) 'parsed let
+'why [str] [str] effect (parse-http {'ok (drop "") 'no ()} case) =why
+'parsed [str] [response] effect (parse-http must) =parsed
 'self-test [] [] effect
 (
-"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\nhello body" parsed 'one let
-one 'status at 200 eq assert  one 'headers at len nip 1 eq assert  one 'body at "hello body" eq assert
-one 'headers at 0 nth 'key at "Content-Type" eq assert  one 'headers at 0 nth 'value at "text/html" eq assert
-"HTTP/1.1 200 OK\r\nA: 1\r\nB:\t 2: x\r\n\r\n" parsed 'two let
-two 'headers at len nip 2 eq assert  two 'headers at 1 nth 'value at "2: x" eq assert  two 'body at "" eq assert
-"HTTP/1.1 200 OK\r\nContent-Length:5\r\n\r\n" parsed 'headers at 0 nth 'value at "5" eq assert
-"HTTP/1.1 404\r\n\r\n" parsed 'status at 404 eq assert
-"HTTP/1.1 200 OK\r\n\r\n" parsed 'headers at len nip 0 eq assert
+"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\nhello body" parsed =one
+one .status 200 eq assert  one .headers len nip 1 eq assert  one .body "hello body" eq assert
+one .headers 0 nth .key "Content-Type" eq assert  one .headers 0 nth .value "text/html" eq assert
+"HTTP/1.1 200 OK\r\nA: 1\r\nB:\t 2: x\r\n\r\n" parsed =two
+two .headers len nip 2 eq assert  two .headers 1 nth .value "2: x" eq assert  two .body "" eq assert
+"HTTP/1.1 200 OK\r\nContent-Length:5\r\n\r\n" parsed .headers 0 nth .value "5" eq assert
+"HTTP/1.1 404\r\n\r\n" parsed .status 404 eq assert
+"HTTP/1.1 200 OK\r\n\r\n" parsed .headers len nip 0 eq assert
 "HTTP/1.1 200 OK" why "no header/body separator" eq assert  "" why "no header/body separator" eq assert
 ["HTTP/1.1 OK\r\n\r\n" "HTTP/1.1 20\r\n\r\n" "HTTP/1.1 2000 OK\r\n\r\n" "HTTP/1.1 2x0 OK\r\n\r\n" "\r\n\r\n" "HTTP/1.1 2/0 OK\r\n\r\n" "HTTP/1.1 2:0 OK\r\n\r\n"]
   (why "status line has no 3-digit code" eq assert) each
@@ -18,7 +18,7 @@ two 'headers at len nip 2 eq assert  two 'headers at 1 nth 'value at "2: x" eq a
 "x" "/\r\n" https-get {'ok (drop "") 'no ()} case "https-get: the host or the path has a space or a control byte" eq assert
 "x\r" "/" https-get {'ok (drop "") 'no ()} case "https-get: the host or the path has a space or a control byte" eq assert
 -- a body is whole when it matches each Content-Length. A reply outside 2xx passes as it is
-(parsed framed-if-good {'ok (drop "") 'no ()} case) 'unframed let
+(parsed framed-if-good {'ok (drop "") 'no ()} case) =unframed
 "HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nab" unframed "Content-Length is \"3\", which does not name the body's 2 bytes" eq assert
 "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Length: 3\r\n\r\nab" unframed "Content-Length is \"3\", which does not name the body's 2 bytes" eq assert
 "HTTP/1.1 200 OK\r\nContent-Length: +2\r\n\r\nab" unframed "Content-Length is \"+2\", which does not name the body's 2 bytes" eq assert
@@ -29,14 +29,14 @@ two 'headers at len nip 2 eq assert  two 'headers at 1 nth 'value at "2: x" eq a
 "HTTP/1.1 404 Not Found\r\nContent-Length: 100\r\n\r\nab" parsed wrong-lengths len nip 1 eq assert
 "HTTP/1.1 404 Not Found\r\nContent-Length: 2\r\n\r\nab" parsed wrong-lengths len nip 0 eq assert
 -- [location host port] [str]: where a redirect leads, as one text, or why it is not followed
-(redirect {'ok ('to let to 'host at " " cat to 'port at int-str cat " " cat to 'path at cat) 'no ()} case) 'leads let
+(redirect {'ok (=to to .host " " cat to .port int-str cat " " cat to .path cat) 'no ()} case) =leads
 "https://e.com:8443/a" "x" 443 leads "e.com 8443 /a" eq assert
 "https://e.com" "x" 443 leads "e.com 443 /" eq assert
 "HTTPS://e.com/a?q=1#frag" "x" 443 leads "e.com 443 /a?q=1" eq assert
 "https://e.com?x=1" "x" 443 leads "e.com 443 /?x=1" eq assert
 "https://e.com/a:9" "x" 443 leads "e.com 443 /a:9" eq assert
 "/b" "x" 9 leads "x 9 /b" eq assert
-"HTTP/1.1 301 Moved\r\nLocation: \t https://e.com/a  \t\r\n\r\n" parsed 'headers at "location" values-of 0 nth "x" 443 leads "e.com 443 /a" eq assert
+"HTTP/1.1 301 Moved\r\nLocation: \t https://e.com/a  \t\r\n\r\n" parsed .headers "location" values-of 0 nth "x" 443 leads "e.com 443 /a" eq assert
 "" "x" 443 leads "https-get: x sent a redirect with an empty Location" eq assert
 "http://e.com/a" "x" 443 leads "https-get: x redirects to http://e.com/a, which drops TLS" eq assert
 "feed.xml" "x" 443 leads "https-get: x redirects to feed.xml, which is not an https URL or an absolute path" eq assert
@@ -48,6 +48,6 @@ two 'headers at len nip 2 eq assert  two 'headers at 1 nth 'value at "2: x" eq a
 "https://e.com/a\tb" "x" 443 leads "https-get: the redirect to https://e.com/a\tb has a space or a control byte in its path" eq assert
 "https://u@e.com/" "x" 443 leads "https-get: the redirect to https://u@e.com/ names a user or an IPv6 address, which https-get does not follow" eq assert
 "65535" parse-port must 65535 eq assert
-["0" "65536" "" "8a" "-1" "99999999999"] ('s let s parse-port {'ok (drop "") 'no ()} case "expected a port from 1 to 65535, got " s cat eq assert) each
-"http-selftest-ok" print) 'self-test let
+["0" "65536" "" "8a" "-1" "99999999999"] (=s s parse-port {'ok (drop "") 'no ()} case "expected a port from 1 to 65535, got " s cat eq assert) each
+"http-selftest-ok" print) =self-test
 self-test

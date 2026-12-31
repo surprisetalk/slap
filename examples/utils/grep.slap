@@ -1,5 +1,5 @@
 -- grep.slap: print the lines of a file that contain a fixed string, like grep -F.
 --   cat examples/lib/strings.slap examples/utils/grep.slap | ./slap PATTERN FILE
 2 "PATTERN FILE" arg-count
-args 0 nth 'pattern let
+args 0 nth =pattern
 1 arg-bytes lines (pattern has) filter say-all

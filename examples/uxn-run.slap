@@ -3,16 +3,16 @@
 --   cat examples/lib/uxn.slap examples/uxn-run.slap | ./slap game.rom [frames]    prints the palette and the screen
 
 -- ===== self-test: each case is a ROM and what holds after it ran =====
-('ok? let 'rom let rom boot (256 20000 run-at ok? apply) build drop) 'try-rom let
-('ok? let (itob) map ok? try-rom) 'try let
-(0 ptr-at) 'wn let   (1 ptr-at) 'rn let
-('i let 'r let r ptr-at 1 sub i sub 255 band r 8 shl bor 'k let (k get must swap) 'stk edit swap btoi) 'under let
-('i let 0 i under) 'wat let   ('i let 1 i under) 'rat let
-(1 wat 'hi let 0 wat hi 8 shl bor) 'ws2 let
-('y let 'x let 'lay let (lay y SCR-W mul plus x plus get must swap) 'px edit swap btoi) 'dot-at let
-0 'BG let  SCR-N 'FG let
-('v let v eq assert) 'is let
-('i let (i get must swap) 'shade edit swap) 'shade-at let
+(=ok? =rom rom boot (256 20000 run-at ok? apply) build drop) =try-rom
+(=ok? (itob) map ok? try-rom) =try
+(0 ptr-at) =wn   (1 ptr-at) =rn
+(=i =r r ptr-at 1 sub i sub 255 band r 8 shl bor =k (k get must swap) 'stk edit swap btoi) =under
+(=i 0 i under) =wat   (=i 1 i under) =rat
+(1 wat =hi 0 wat hi 8 shl bor) =ws2
+(=y =x =lay (lay y SCR-W mul plus x plus get must swap) 'px edit swap btoi) =dot-at
+0 =BG  SCR-N =FG
+(=v v eq assert) =is
+(=i (i get must swap) 'shade edit swap) =shade-at
 
 args len nip 0 eq (
   [128 3 128 5 24 0] (wn 1 is 0 wat 8 is) try
@@ -113,43 +113,43 @@ args len nip 0 eq (
   -- Console: the newline ends the line
   [128 104 128 24 23 128 105 128 24 23 128 10 128 24 23 0] ((dup) 'con-open edit swap 0 is) try
   -- Datetime. The time of day may move during the test, so only its range is checked
-  datetime 'now let
-  [128 192 54 0] (ws2 now 'year at is) try
-  [128 194 22 0] (0 wat now 'month at is) try
-  [128 195 22 0] (0 wat now 'day at is) try
-  [128 199 22 0] (0 wat now 'weekday at is) try
-  [128 200 54 0] (ws2 now 'yearday at is) try
-  [128 202 22 0] (0 wat now 'dst at is) try
+  datetime =now
+  [128 192 54 0] (ws2 now .year is) try
+  [128 194 22 0] (0 wat now .month is) try
+  [128 195 22 0] (0 wat now .day is) try
+  [128 199 22 0] (0 wat now .weekday is) try
+  [128 200 54 0] (ws2 now .yearday is) try
+  [128 202 22 0] (0 wat now .dst is) try
   [128 196 22 0] (0 wat 24 lt assert) try
   [128 197 22 0] (0 wat 60 lt assert) try
   [128 198 22 0] (0 wat 61 lt assert) try
   [128 191 22 0] (0 wat 0 is) try
   [128 203 22 0] (0 wat 0 is) try
-  [128 99 128 194 23 128 194 22 0] (0 wat now 'month at is 194 dev-at 99 is) try   -- a write does not set the clock
+  [128 99 128 194 23 128 194 22 0] (0 wat now .month is 194 dev-at 99 is) try   -- a write does not set the clock
   -- the demo ROM boots, and the arrow keys move its blob
   DEMO (0 shade-at 0 is 32 dev-at2 0 neq assert BG 0 0 dot-at 1 is 8 mrd 80 is 9 mrd 60 is
-    ('b let 130 b dev! 32 dev-at2 60000 run-at) 'press let
+    (=b 130 b dev! 32 dev-at2 60000 run-at) =press
     128 press 8 mrd 81 is  64 press 8 mrd 80 is  0 press 8 mrd 80 is  32 press 9 mrd 61 is) try-rom
   "uxn-selftest-ok" print
 ) (
   -- ===== a ROM from the command line =====
   args 1 get nip {'no (drop 60)
-    'ok ('s let 0 s len nip 0 gt s ('b let b btoi 'c let swap 10 mul c 48 sub plus swap c 48 ge c 58 lt band band) each
-         () (drop "uxn: expected a frame count of digits as argument 2, got " s cat fail) if)} case 'FRAMES let
-  ('n let n 10 lt (n 48 plus) (n 87 plus) if itob) 'hex let
+    'ok (=s 0 s len nip 0 gt s (=b b btoi =c swap 10 mul c 48 sub plus swap c 48 ge c 58 lt band band) each
+         () (drop "uxn: expected a frame count of digits as argument 2, got " s cat fail) if)} case =FRAMES
+  (=n n 10 lt (n 48 plus) (n 87 plus) if itob) =hex
   rom-arg boot (
     raven-start FRAMES (32 dev-at2 2000000 run-at) repeat
-  ) build 'end let
-  end 'con-open at ("" print) () if
-  "INS " end 'steps at int-str cat print
-  ('p let ('i let end 'dev at i nth btoi) 'byte-of let p byte-of 8 shl p 1 plus byte-of bor) 'port let
-  8 port 'r let 10 port 'g let 12 port 'b let
-  pile ("PAL " (push) each 0 (dup 4 lt) ('i let 12 i 4 mul sub 'sh let
+  ) build =end
+  end .con-open ("" print) () if
+  "INS " end .steps int-str cat print
+  (=p (=i end .dev i nth btoi) =byte-of p byte-of 8 shl p 1 plus byte-of bor) =port
+  8 port =r 10 port =g 12 port =b
+  pile ("PAL " (push) each 0 (dup 4 lt) (=i 12 i 4 mul sub =sh
     r sh shr 15 band hex push g sh shr 15 band hex push b sh shr 15 band hex push i 1 plus) while drop) build print
   "UXNDUMP" print
-  end 'px at 'px let
-  0 (dup SCR-H lt) ('y let
-    pile (y SCR-W mul (dup y 1 plus SCR-W mul lt) ('k let
-      px SCR-N k plus nth btoi 'f let
+  end .px =px
+  0 (dup SCR-H lt) (=y
+    pile (y SCR-W mul (dup y 1 plus SCR-W mul lt) (=k
+      px SCR-N k plus nth btoi =f
       f 0 eq (px k nth btoi) (f) if 48 plus itob push k 1 plus) while drop) build print y 1 plus) while drop
 ) if

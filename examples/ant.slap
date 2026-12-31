@@ -1,21 +1,21 @@
 -- ant.slap: Langton's ant. On a black cell it turns right, on a white one left; it flips the cell and steps on.
 --   ./slap-sdl < examples/ant.slap
-4 'S let                                                    -- a cell's side in pixels
-('c let 'y let 'x let x S mul y S mul S S c fill-rect) 'block let           -- [x y colour] []
+4 =S                                                    -- a cell's side in pixels
+(=c =y =x x S mul y S mul S S c fill-rect) =block           -- [x y colour] []
 
 -- The state is the grid row by row, 0 black and 1 white, and the ant's place, direction and steps
-('w of 'w let 'h of 'h let 'x of 'x let 'y of 'y let y w mul x plus 'i let
- (i get must swap) 'cells edit swap 'cell let
+('w of =w 'h of =h 'x of =x 'y of =y y w mul x plus =i
+ (i get must swap) 'cells edit swap =cell
  (1 cell sub i put) 'cells edit  x y cell 0 eq (3) (0) if block
- (cell 0 eq (1) (3) if plus 4 mod) 'dir edit 'dir of 'd let
- ([0 1 0 -1] d nth plus w mod) 'x edit  ([-1 0 1 0] d nth plus h mod) 'y edit  (inc) 'steps edit) 'step let
+ (cell 0 eq (1) (3) if plus 4 mod) 'dir edit 'dir of =d
+ ([0 1 0 -1] d nth plus w mod) 'x edit  ([-1 0 1 0] d nth plus h mod) 'y edit  (inc) 'steps edit) =step
 
 ({
  -- the canvas starts black, and so does a new grid, with the ant in the middle
- 'resize ('size let size 'w at S div 1 max 'w let size 'h at S div 1 max 'h let
+ 'resize (=size size .w S div 1 max =w size .h S div 1 max =h
   (drop w) 'w edit (drop h) 'h edit (drop w 2 div) 'x edit (drop h 2 div) 'y edit (drop 0) 'dir edit (drop 0) 'steps edit
   (empty w h mul (0 push) repeat) 'cells edit)
- 'tick (drop 40 (step) repeat 'x of 'x let 'y of 'y let 'steps of 'n let x y n 10 div 2 mod inc block)
- '_ ()} case) 'react let
+ 'tick (drop 40 (step) repeat 'x of =x 'y of =y 'steps of =n x y n 10 div 2 mod inc block)
+ '_ ()} case) =react
 
 {'w 1 'h 1 'x 0 'y 0 'dir 0 'steps 0 'cells stack} ((react) events) build drop

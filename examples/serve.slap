@@ -1,66 +1,66 @@
 -- serve.slap: a static file server for HTTP/1.0, one connection at a time, on this machine only.
 --   cat examples/lib/http.slap examples/serve.slap | ./slap [port] [root]      as in: 8080 .
 -- A path that ends in "/" lists that directory. Anything else is a file, with a type guessed from its name. GET and HEAD only.
-args 0 get nip {'ok (parse-port {'ok () 'no (fail)} case) 'no (drop 8080)} case 'PORT let
-args 1 get nip {'ok () 'no (drop ".")} case 'ROOT let
-8192 'REQUEST-MAX let
-("serve" swap log-line) 'log let
+args 0 get nip {'ok (parse-port {'ok () 'no (fail)} case) 'no (drop 8080)} case =PORT
+args 1 get nip {'ok () 'no (drop ".")} case =ROOT
+8192 =REQUEST-MAX
+("serve" swap log-line) =log
 
 -- ===== paths =====
 -- The whole rule for a safe path. It runs after percent-decoding, so %2e%2e and .. are the same text by then. It names the
 -- bytes that are allowed, not those that are not, so a NUL, a backslash or a newline is out from the start
-('c let c 65 ge c 90 le band c 97 ge c 122 le band bor c 45 ge c 57 le band bor c 95 eq bor) 'path-byte? let                -- 45 to 57 is - . / and the digits
-('p let p len nip 512 le p "/" starts-with band p (path-byte? not) count-bytes 0 eq band p ".." has not band) 'safe-path let
-('name let name lower 'low let
- (low swap ends-with) 'is let
+(=c c 65 ge c 90 le band c 97 ge c 122 le band bor c 45 ge c 57 le band bor c 95 eq bor) =path-byte?                -- 45 to 57 is - . / and the digits
+(=p p len nip 512 le p "/" starts-with band p (path-byte? not) count-bytes 0 eq band p ".." has not band) =safe-path
+(=name name lower =low
+ (low swap ends-with) =is
  {(".html" is ".htm" is bor) ("text/html; charset=utf-8") (".css" is) ("text/css; charset=utf-8") (".js" is) ("text/javascript; charset=utf-8")
   (".json" is) ("application/json") (".xml" is) ("application/xml") (".svg" is) ("image/svg+xml") (".png" is) ("image/png") (".gif" is) ("image/gif")
   (".jpg" is) ("image/jpeg") (".tga" is) ("image/x-targa") (".txt" is ".md" is ".slap" is bor bor) ("text/plain; charset=utf-8")
-  ("application/octet-stream")} if) 'type-of let
+  ("application/octet-stream")} if) =type-of
 
 -- ===== pages =====
 -- [int str str] [reply]: a page under a title
-('title let 'inside let 'code let {'code code 'headers "Content-Type: text/html; charset=utf-8\r\n" 'body
+(=title =inside =code {'code code 'headers "Content-Type: text/html; charset=utf-8\r\n" 'body
  "<!doctype html><meta charset=utf-8><title>" title cat
  "</title><style>body{font-family:sans-serif;max-width:40em;margin:2em auto;padding:0 1em}a{text-decoration:none}li{margin:.2em 0}</style><h1>" cat
- title cat "</h1>" cat inside cat}) 'page let
+ title cat "</h1>" cat inside cat}) =page
 -- [str str str] [reply]: reading a path failed. The log gets the reason with the path; the client gets it under the name
 -- that it asked for, since where the root lies is the server's own business
 'unread [str str str] [reply] effect
-('shown let 'path let 'why let
+(=shown =path =why
  why path is-missing (404 "<p>No such file or directory.</p>" "404" page) (
- why log 500 "<p>Cannot read " shown why path len nip drop-n cat escape cat ".</p>" cat "500" page) if) 'unread let
+ why log 500 "<p>Cannot read " shown why path len nip drop-n cat escape cat ".</p>" cat "500" page) if) =unread
 -- Links are whole paths. A relative one would lead elsewhere from /sub than from /sub/, and one that starts with two
 -- slashes would name another host. A name that safe-path refuses gets no link, since a GET of it is a 403
 'listing [str] [reply] effect
-('path let 0 (path over drop-n "//" starts-with) (inc) while 'cut let path cut drop-n 'one let
- one "/" ends-with (one) (one "/" cat) if 'base let
+(=path 0 (path over drop-n "//" starts-with) (inc) while =cut path cut drop-n =one
+ one "/" ends-with (one) (one "/" cat) if =base
  ROOT base cat ls {
    'no (ROOT base cat base unread)
-   'ok ('names let 200
-     pile ("<ul>" (push) each names ('name let
+   'ok (=names 200
+     pile ("<ul>" (push) each names (=name
        base name cat safe-path ("<li><a href=\"" base escape cat name escape cat "\">" cat name escape cat "</a></li>" cat) ("<li>" name escape cat "</li>" cat) if (push) each) each
-       "</ul>" (push) each) build "index of " base cat page)} case) 'listing let
+       "</ul>" (push) each) build "index of " base cat page)} case) =listing
 -- NOTE: A symlink under the root is followed, wherever it leads. Alternative: resolve each path and refuse what lies outside.
 -- Who can make a link there can as well put the file itself there.
 -- The file comes first: reading a directory fails with "Is a directory", and only then does the path get a listing
 'serve-path [str] [reply] effect
-(url-decode 'path let path safe-path not
+(url-decode =path path safe-path not
   (403 "<p>Refused: a path may hold letters, digits, dot, dash, underscore and slash, and may not contain \"..\".</p>" "403" page) (
-  ROOT path cat 'file let file read {
-    'ok ('bytes let {'code 200 'headers "Content-Type: " path type-of cat CRLF cat 'body bytes})
-    'no ('why let why file ": Is a directory" cat eq (path listing) (why file path unread) if)} case) if) 'serve-path let
+  ROOT path cat =file file read {
+    'ok (=bytes {'code 200 'headers "Content-Type: " path type-of cat CRLF cat 'body bytes})
+    'no (=why why file ": Is a directory" cat eq (path listing) (why file path unread) if)} case) if) =serve-path
 
 -- ===== requests =====
-("\r\n\r\n" has) 'whole-request let                                      -- no body comes with GET or HEAD
+("\r\n\r\n" has) =whole-request                                      -- no body comes with GET or HEAD
 'client [socket] [] effect
-("serve" REQUEST-MAX (whole-request) recv-until 'text let ('bare let 'r let "serve" r bare respond) 'send let
+("serve" REQUEST-MAX (whole-request) recv-until =text (=bare =r "serve" r bare respond) =send
  {(text whole-request) (text parse-request {
-    'no ('why let 400 "<p>" why cat "</p>" cat "400" page 0 send)
-    'ok ('r let r 'method at " " cat r 'path at cat print r 'method at "HEAD" eq 'bare let
-      r 'method at "GET" eq bare bor (r 'path at serve-path bare send) (405 "<p>Only GET and HEAD are served.</p>" "405" page 0 send) if)} case)
+    'no (=why 400 "<p>" why cat "</p>" cat "400" page 0 send)
+    'ok (=r r .method " " cat r .path cat print r .method "HEAD" eq =bare
+      r .method "GET" eq bare bor (r .path serve-path bare send) (405 "<p>Only GET and HEAD are served.</p>" "405" page 0 send) if)} case)
   (text len nip REQUEST-MAX ge) (413 "<p>Request too large: 8192 byte cap.</p>" "413" page 0 send)
-  ()} if tcp-close) 'client let
+  ()} if tcp-close) =client
 
 'self-test [] [] effect
 (
@@ -70,14 +70,14 @@ args 1 get nip {'ok () 'no (drop ".")} case 'ROOT let
 "/../etc/passwd" safe-path not assert  "/a/../../etc" safe-path not assert
 "/a/..%2fb" url-decode safe-path not assert  "/%2e%2e/etc/passwd" url-decode safe-path not assert    -- decoded first, then tested
 "/a b" safe-path not assert  "/a\\b" safe-path not assert  "/a?b" safe-path not assert  "/%00" url-decode safe-path not assert
-pile (47 itob push 512 (97 itob push) repeat) build 'long let long safe-path not assert  long 512 take-n safe-path assert
+pile (47 itob push 512 (97 itob push) repeat) build =long long safe-path not assert  long 512 take-n safe-path assert
 "%41%4a%4Az%2%zz%" url-decode "AJJz%2%zz%" eq assert
 "x.HTML" type-of "text/html; charset=utf-8" eq assert  "x.png" type-of "image/png" eq assert  "x" type-of "application/octet-stream" eq assert
 "a<b" escape "a&lt;b" eq assert
-"GET /a?q=1 HTTP/1.1\r\n\r\n" parse-request must 'one let one 'method at "GET" eq assert one 'path at "/a" eq assert       -- the query goes
-"HEAD /x HTTP/1.0\r\n\r\n" parse-request must 'two let two 'method at "HEAD" eq assert two 'path at "/x" eq assert
+"GET /a?q=1 HTTP/1.1\r\n\r\n" parse-request must =one one .method "GET" eq assert one .path "/a" eq assert       -- the query goes
+"HEAD /x HTTP/1.0\r\n\r\n" parse-request must =two two .method "HEAD" eq assert two .path "/x" eq assert
 "junk\r\n\r\n" parse-request {'ok (drop 0) 'no (drop 1)} case assert  "nolinebreak" parse-request {'ok (drop 0) 'no (drop 1)} case assert
-"GET / HTTP/1.0\r\n\r\n" whole-request assert  "GET / HTTP/1.0\r\n" whole-request not assert) 'self-test let
+"GET / HTTP/1.0\r\n\r\n" whole-request assert  "GET / HTTP/1.0\r\n" whole-request not assert) =self-test
 self-test
 
 ROOT ls {'ok (drop) 'no (fail)} case              -- a root that can't be read stops the start, not each request

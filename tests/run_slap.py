@@ -746,13 +746,13 @@ def held(_):
         if r.returncode or not r.stdout.startswith(want + "0" * 128): return f"btnp with {update}: wanted {want!r}, got {r.stdout[:60]!r} {r.stderr[-300:]!r}"
 # each limit of a Lua program, made small: what it makes, and then the steps of one frame, which start again at the next
 def limits(_):
-    if LUA_RUN.count("16000000 'MAX-MADE") != 1 or LUA_RUN.count("20000000 'MAX-STEPS") != 1: return "lua.slap: expected one MAX-MADE and one MAX-STEPS"
+    if LUA_RUN.count("16000000 =MAX-MADE") != 1 or LUA_RUN.count("20000000 =MAX-STEPS") != 1: return "lua.slap: expected one MAX-MADE and one MAX-STEPS"
     for what, code in (("tables", "local a = {}"), ("table slots", "t[i] = i"), ("closures", "local f = function() end"), ("cells", "local a, b = i, i f = function() return a, b end"), ("captured names", "f = function() return u, v, w end"), ("strings", "local s = 'a' .. i")):
         with open(TMP + "/limit.lua", "w") as f: f.write(f"t = {{}}\nlocal u, v, w = 1, 2, 3\nfor i = 1, 2000 do {code} end")
-        r = subprocess.run([BINS[0], TMP + "/limit.lua"], input=LUA_RUN.replace("16000000 'MAX-MADE", "1000 'MAX-MADE"), capture_output=True, text=True, timeout=60)
+        r = subprocess.run([BINS[0], TMP + "/limit.lua"], input=LUA_RUN.replace("16000000 =MAX-MADE", "1000 =MAX-MADE"), capture_output=True, text=True, timeout=60)
         if r.returncode != 1 or f"lua: line 3: more than 1000 {what} made" not in r.stderr: return f"a limit of 1000 {what}: exit {r.returncode} {(r.stdout + r.stderr)[-300:]!r}"
     with open(TMP + "/steps.p8", "w") as f: f.write("pico-8 cartridge\n__lua__\nfunction _draw() for i = 1, 100 do end end")
-    r = subprocess.run([BINS[0], TMP + "/steps.p8", "60"], input=LUA_RUN.replace("20000000 'MAX-STEPS", "1000 'MAX-STEPS"), capture_output=True, text=True, timeout=60)
+    r = subprocess.run([BINS[0], TMP + "/steps.p8", "60"], input=LUA_RUN.replace("20000000 =MAX-STEPS", "1000 =MAX-STEPS"), capture_output=True, text=True, timeout=60)
     if r.returncode or r.stderr: return f"60 frames of under 1000 steps each: exit {r.returncode} {r.stderr[-300:]!r}"
 # what the writers of the libraries refuse: the libraries, a program, and the error
 REFUSED = [
@@ -864,7 +864,7 @@ WINDOWS = [
 ("maze", [], [], 6, [(2, "keydown", 65), (3, "resize", 200, 100), (4, "resize", 0, 0)], "659ad0034690ffc5"),
 ("raycast", [], [], 90, [(1, "keydown", UP), (7, "keyup", UP), (8, "keydown", 100), (14, "keyup", 100), (15, "keydown", LEFT), (22, "keyup", LEFT), (23, "keydown", DOWN), (29, "keyup", DOWN), (30, "keydown", 97), (36, "keyup", 97), (37, "keydown", RIGHT),
  (50, "keyup", RIGHT), (51, "keydown", 115), (57, "keyup", 115), (58, "keydown", 119), (76, "resize", 0, 0), (80, "resize", 1920, 1080)], "3c34adb28e9741e7"),
-("zoom", [], [("640 'W let", "64 'W let"), ("120 'DEEP let", "3 'DEEP let")], 32, [(26, "resize", 0, 0), (28, "resize", 300, 100)], "12f49a0bd0a39ea4"),
+("zoom", [], [("640 =W", "64 =W"), ("120 =DEEP", "3 =DEEP")], 32, [(26, "resize", 0, 0), (28, "resize", 300, 100)], "12f49a0bd0a39ea4"),
 ("chip8", [], [], 12, [(3, "keydown", 119), (6, "keyup", 119), (7, "keydown", 97), (9, "resize", 0, 0), (10, "resize", 1920, 1080)], "1314a8ea2634d03c"),
 # it draws a 0 at a random place, and beeps for half a second
 ("chip8", ["beep.ch8"], [], 35, [(20, "resize", 300, 100)], "4d51eaa493e42215"),

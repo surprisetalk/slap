@@ -1,28 +1,28 @@
 -- the self-test of midi.slap and render-midi. It runs from the repo root, after midi.slap
-((itob) map) 'bytes let                                                                           -- [int list] [str]
+((itob) map) =bytes                                                                           -- [int list] [str]
 'chunk [str str] [str] effect
-('body let 'name let pile (name (push) each body len nip be32 body (push) each) build) 'chunk let                                 -- [str str] [str]
-([0 255 47 0] list bytes) 'END let
+(=body =name pile (name (push) each body len nip be32 body (push) each) build) =chunk                                 -- [str str] [str]
+([0 255 47 0] list bytes) =END
 -- [int list] [str]: a file of format 0 with one track, 480 ticks a quarter note
-('head let "MThd" head list bytes chunk) 'header let
+(=head "MThd" head list bytes chunk) =header
 'smf [int list] [str] effect
-('all let [0 0 0 1 1 224] header "MTrk" all bytes END cat chunk cat) 'smf let
-('tick let 'channel let 'status let 'b let 'a let {'tick tick 'status status 'channel channel 'a a 'b b}) 'cue-of let
-(midi-decode {'ok (drop "") 'no ()} case) 'why-not let
+(=all [0 0 0 1 1 224] header "MTrk" all bytes END cat chunk cat) =smf
+(=tick =channel =status =b =a {'tick tick 'status status 'channel channel 'a a 'b b}) =cue-of
+(midi-decode {'ok (drop "") 'no ()} case) =why-not
 
 -- ===== reading =====
-[0 192 45  0 144 60 100  131 96 60 0] list smf midi-decode must 'one let one 'division at 480 eq assert
-one 'events at [45 0 192 0 0 cue-of  60 100 144 0 0 cue-of  60 0 144 0 480 cue-of] list eq assert                                 -- a running status, and velocity 0 as a note off
+[0 192 45  0 144 60 100  131 96 60 0] list smf midi-decode must =one one .division 480 eq assert
+one .events [45 0 192 0 0 cue-of  60 100 144 0 0 cue-of  60 0 144 0 480 cue-of] list eq assert                                 -- a running status, and velocity 0 as a note off
 -- a tempo, a control change, a pitch bend and a note off on channel 3. Key and channel pressure and sysex are passed over
-[0 255 81 3 7 161 32  0 179 7 100  10 227 127 127  0 163 60 50  0 211 9  0 131 60 64  0 240 2 1 247] list smf midi-decode must 'events at
+[0 255 81 3 7 161 32  0 179 7 100  10 227 127 127  0 163 60 50  0 211 9  0 131 60 64  0 240 2 1 247] list smf midi-decode must .events
  [500000 0 81 0 0 cue-of  7 100 176 3 0 cue-of  16383 0 224 3 10 cue-of  60 64 128 3 10 cue-of] list eq assert
 -- two tracks, with an unknown chunk before the second and an empty one after it
-[0 1 0 2 0 96] header "MTrk" [0 144 60 1 0 255 47 0] list bytes chunk cat "XFIH" "x" chunk cat "MTrk" [5 145 61 2 0 255 47 0] list bytes chunk cat "XFIH" "" chunk cat midi-decode must 'two let
-two 'division at 96 eq assert  two 'events at [60 1 144 0 0 cue-of  61 2 144 1 5 cue-of] list eq assert
+[0 1 0 2 0 96] header "MTrk" [0 144 60 1 0 255 47 0] list bytes chunk cat "XFIH" "x" chunk cat "MTrk" [5 145 61 2 0 255 47 0] list bytes chunk cat "XFIH" "" chunk cat midi-decode must =two
+two .division 96 eq assert  two .events [60 1 144 0 0 cue-of  61 2 144 1 5 cue-of] list eq assert
 "MThd" why-not "midi: shorter than the 14-byte header" eq assert  "MThx" [0 0 0 6 0 0 0 1 1 224] list bytes cat why-not "midi: not a MIDI file: it does not start with MThd" eq assert
 -- a header may hold more than 6 bytes, and a meta event ends a running status
-"MThd" [0 0 0 8 0 0 0 1 1 224 9 9] list bytes cat "MTrk" END chunk cat midi-decode must 'division at 480 eq assert
-('size let "MThd" [0 0 0 size 0 0 0 1 1 224] list bytes cat why-not) 'header-refusal let
+"MThd" [0 0 0 8 0 0 0 1 1 224 9 9] list bytes cat "MTrk" END chunk cat midi-decode must .division 480 eq assert
+(=size "MThd" [0 0 0 size 0 0 0 1 1 224] list bytes cat why-not) =header-refusal
 5 header-refusal "midi: the header says 5 bytes; it holds 6 or more, within the file" eq assert  7 header-refusal "midi: the header says 7 bytes; it holds 6 or more, within the file" eq assert
 [0 144 60 1  0 255 1 0  0 60 1] list smf why-not "midi: a data byte at byte 31 has no running status" eq assert
 [60 100] list smf why-not "midi: a data byte at byte 23 has no running status" eq assert  [0 144 60 128] list smf why-not "midi: the event at byte 23 holds a data byte past 127" eq assert
@@ -32,11 +32,11 @@ two 'division at 96 eq assert  two 'events at [60 1 144 0 0 cue-of  61 2 144 1 5
 [0 255 1 9 65] list smf why-not "midi: the event at byte 23 says 9 bytes, but 5 remain in its track" eq assert  [0 255 1 255 255 255 255] list smf why-not "midi: the length at byte 25 runs past its track or past 4 bytes" eq assert
 [0 255 47 0  0 144 60 1] list smf why-not "midi: the track goes on after its end-of-track event at byte 23" eq assert
 pile (17 ([255 255 255 127 144 60 1] (push) each) repeat) build smf why-not "midi: track 0 runs past 2^32 ticks at byte 134" eq assert
-('body let [0 0 0 1 1 224] header "MTrk" body list bytes chunk cat) 'alone let
+(=body [0 0 0 1 1 224] header "MTrk" body list bytes chunk cat) =alone
 [0 144 60 1] alone why-not "midi: track 0 ends at byte 26 without an end-of-track event" eq assert  [0] alone why-not "midi: track 0 ends at byte 23 inside an event" eq assert
 [0 144 60 1 129] alone why-not "midi: the delta time at byte 26 runs past its track or past 4 bytes" eq assert  [0 240] alone why-not "midi: the event at byte 23 runs past its track" eq assert
 [0 1 0 2 1 224] header "MTrk" END chunk cat "MTrk" "" chunk cat why-not "midi: track 1 ends at byte 34 without an end-of-track event" eq assert
-[0 144 60 1 0 255 47 0] alone 'whole let whole whole len nip dec take-n why-not "midi: the chunk at byte 14 says 8 bytes, but 7 remain" eq assert  whole "x" cat why-not "midi: the 1 bytes at byte 30 are too few for a chunk header" eq assert
+[0 144 60 1 0 255 47 0] alone =whole whole whole len nip dec take-n why-not "midi: the chunk at byte 14 says 8 bytes, but 7 remain" eq assert  whole "x" cat why-not "midi: the 1 bytes at byte 30 are too few for a chunk header" eq assert
 [0 2 0 1 1 224] header why-not "midi: format 2 holds independent songs; render-midi plays format 0 and 1" eq assert  [0 0 0 1 231 40] header why-not "midi: SMPTE time division is not supported" eq assert
 [0 0 0 1 0 0] header why-not "midi: the time division is 0 ticks a quarter note" eq assert  [0 0 0 2 1 224] header why-not "midi: format 0 holds one track, but the header says 2" eq assert
 [0 1 0 2 1 224] header "MTrk" END chunk cat why-not "midi: the header says 2 tracks, but the file holds 1" eq assert
@@ -44,41 +44,41 @@ pile (17 ([255 255 255 127 144 60 1] (push) each) repeat) build smf why-not "mid
 -- ===== the whole file, and back =====
 -- a name, a device name, a tempo and a sysex. Then a running status, key pressure and a program change
 [0 1 0 2 1 224] header "MTrk" [0 255 3 4] list bytes "Song" cat [0 255 9 3] list bytes cat "Pno" cat [0 255 81 3 7 161 32  0 240 3 1 2 247  0 255 47 0] list bytes cat chunk cat
- "MTrk" [0 144 60 100  10 62 100  10 128 60 0  0 160 60 50  0 192 5  0 255 47 0] list bytes chunk cat midi-tracks must 'kept let
-kept 'format at 1 eq assert  kept 'division at 480 eq assert  kept 'tracks at len nip 2 eq assert
-('data let 'kind let 'status let 'tick let {'tick tick 'status status 'type kind 'data data}) 'event-of let
-kept 'tracks at 0 nth [0 255 3 "Song" event-of  0 255 9 "Pno" event-of  0 255 81 [7 161 32] list bytes event-of  0 240 0 [1 2 247] list bytes event-of  0 255 47 "" event-of] list eq assert
-kept 'tracks at 1 nth [0 144 0 "<d" event-of  10 144 0 ">d" event-of  20 128 0 [60 0] list bytes event-of  20 160 0 "<2" event-of  20 192 0 [5] list bytes event-of  20 255 47 "" event-of] list eq assert
+ "MTrk" [0 144 60 100  10 62 100  10 128 60 0  0 160 60 50  0 192 5  0 255 47 0] list bytes chunk cat midi-tracks must =kept
+kept .format 1 eq assert  kept .division 480 eq assert  kept .tracks len nip 2 eq assert
+(=data =kind =status =tick {'tick tick 'status status 'type kind 'data data}) =event-of
+kept .tracks 0 nth [0 255 3 "Song" event-of  0 255 9 "Pno" event-of  0 255 81 [7 161 32] list bytes event-of  0 240 0 [1 2 247] list bytes event-of  0 255 47 "" event-of] list eq assert
+kept .tracks 1 nth [0 144 0 "<d" event-of  10 144 0 ">d" event-of  20 128 0 [60 0] list bytes event-of  20 160 0 "<2" event-of  20 192 0 [5] list bytes event-of  20 255 47 "" event-of] list eq assert
 kept midi-encode midi-tracks must kept eq assert
 -- a sysex in two packets, the first without its 247, and a meta type past 127 come back as they were
-('body let body list smf dup midi-tracks must midi-encode eq assert) 'same let [0 240 2 67 18  10 247 2 0 247  0 255 200 1 9] same
+(=body body list smf dup midi-tracks must midi-encode eq assert) =same [0 240 2 67 18  10 247 2 0 247  0 255 200 1 9] same
 -- delta times of 2, 3 and 4 bytes, and a track gets the end that it lacks
 {'format 0 'division 96 'tracks [[5 192 0 "a" event-of  205 192 0 "b" event-of  20205 192 0 "c" event-of  3020205 192 0 "d" event-of] list] list} midi-encode
  [0 0 0 1 0 96] header "MTrk" [5 192 97  129 72 192 98  129 156 32 192 99  129 183 141 64 192 100  0 255 47 0] list bytes chunk cat eq assert
 -- 500000 times 3/2 is 750000, and times 1/3 it is 166667, rounded to nearest
-('den let 'num let kept num den midi-stretch 'tracks at) 'stretched let
-3 2 stretched 'slow let slow 0 nth 2 nth 'data at [11 113 176] list bytes eq assert  slow 0 nth 0 nth 'data at "Song" eq assert  slow 1 nth kept 'tracks at 1 nth eq assert
-1 3 stretched 0 nth 2 nth 'data at [2 139 11] list bytes eq assert
+(=den =num kept num den midi-stretch .tracks) =stretched
+3 2 stretched =slow slow 0 nth 2 nth .data [11 113 176] list bytes eq assert  slow 0 nth 0 nth .data "Song" eq assert  slow 1 nth kept .tracks 1 nth eq assert
+1 3 stretched 0 nth 2 nth .data [2 139 11] list bytes eq assert
 -- track 0 gets a tempo at tick 0 when no track has one there
-('tracks let {'format 1 'division 96 'tracks tracks} 3 2 midi-stretch 'tracks at 0 nth) 'first-track let
+(=tracks {'format 1 'division 96 'tracks tracks} 3 2 midi-stretch .tracks 0 nth) =first-track
 [[0 144 0 "<d" event-of] list] list first-track [0 255 81 [11 113 176] list bytes event-of  0 144 0 "<d" event-of] list eq assert
 [[0 255 3 "a" event-of] list  [0 255 81 [7 161 32] list bytes event-of] list] list first-track len nip 1 eq assert  [[5 255 81 [7 161 32] list bytes event-of] list] list first-track len nip 2 eq assert
 
 -- ===== render-midi =====
-"tests/audio/pizzicato.sf2" 'PZ let                                                                -- a font that holds preset 45 alone
-([PZ] list render-midi) 'on-pz let  ({'ok (drop "it played") 'no ()} case) 'refusal let
-('all let {'division 480 'events all list}) 'play-of let
+"tests/audio/pizzicato.sf2" =PZ                                                                -- a font that holds preset 45 alone
+([PZ] list render-midi) =on-pz  ({'ok (drop "it played") 'no ()} case) =refusal
+(=all {'division 480 'events all list}) =play-of
 -- half a second of middle C, then its release until a block is silent, in whole blocks of 64 frames
-45 0 192 0 0 cue-of 'program let  60 100 144 0 0 cue-of 'on let  60 64 128 0 480 cue-of 'off let
-[program on off] play-of on-pz must 'note let note len nip 94208 eq assert
+45 0 192 0 0 cue-of =program  60 100 144 0 0 cue-of =on  60 64 128 0 480 cue-of =off
+[program on off] play-of on-pz must =note note len nip 94208 eq assert
 [0 0 224 0 0 cue-of program on off] play-of on-pz must note neq assert  [8192 0 224 0 0 cue-of program on off] play-of on-pz must note eq assert       -- a bend, and none
 -- the sound that dies away after the last event needs room too: this one is 5 s before the end of the room
 [16777215 0 81 0 0 cue-of 60 100 144 0 86900 cue-of] play-of on-pz refusal "lasts past 50:" starts-with assert
 -- each render peaks 1 dB below full scale, soft or loud: 8 keys at full velocity sum past it
 'loudest [str] [int] effect
-('pcm let 0 0 pcm len nip 2 div range ('i let pcm i 2 mul nth btoi pcm i 2 mul inc nth btoi 8 shl bor dup 32767 gt (65536 sub) () if abs max) each) 'loudest let
+(=pcm 0 0 pcm len nip 2 div range (=i pcm i 2 mul nth btoi pcm i 2 mul inc nth btoi 8 shl bor dup 32767 gt (65536 sub) () if abs max) each) =loudest
 note loudest 29204 eq assert
-pile (program push [48 52 55 60 64 67 72 76] ('key let key 127 144 0 0 cue-of push key 64 128 0 480 cue-of push) each) build 'chord let {'division 480 'events chord} on-pz must loudest 29204 eq assert
+pile (program push [48 52 55 60 64 67 72 76] (=key key 127 144 0 0 cue-of push key 64 128 0 480 cue-of push) each) build =chord {'division 480 'events chord} on-pz must loudest 29204 eq assert
 -- a note off lies before its note on in the list, and a tempo of 1000000 makes the note 1 s. A program change that comes after the note at its tick still leads
 [1000000 0 81 0 0 cue-of program off on] play-of on-pz must len nip 176384 eq assert  [on off program] play-of on-pz must note eq assert
 -- a note that ends at the tick where it starts, and one released later: the first must end too
@@ -89,14 +89,14 @@ pile (program push [48 52 55 60 64 67 72 76] ('key let key 127 144 0 0 cue-of pu
 [on off] play-of on-pz refusal "channel 0 plays a note at 0:00 before any program change, and tests/audio/pizzicato.sf2 has no preset 0" eq assert
 [19 0 192 0 0 cue-of on off] play-of on-pz refusal "channel 0 asks for preset 19 in bank 0 at 0:00, which tests/audio/pizzicato.sf2 lacks" eq assert
 [0 1 176 0 0 cue-of program on off] play-of on-pz refusal "channel 0 asks for preset 45 in bank 1 at 0:00, which tests/audio/pizzicato.sf2 lacks" eq assert              -- tsf alone falls back to bank 0
-["" "" "" "" "" "" "" "" "" PZ] list 'drums let [45 0 192 9 0 cue-of 60 100 144 9 0 cue-of] play-of drums render-midi refusal "channel 9 asks for preset 45 in bank 128 at 0:00, which tests/audio/pizzicato.sf2 lacks" eq assert
+["" "" "" "" "" "" "" "" "" PZ] list =drums [45 0 192 9 0 cue-of 60 100 144 9 0 cue-of] play-of drums render-midi refusal "channel 9 asks for preset 45 in bank 128 at 0:00, which tests/audio/pizzicato.sf2 lacks" eq assert
 [60 100 144 9 0 cue-of] play-of drums render-midi refusal "channel 9 plays a note at 0:00 before any program change, and tests/audio/pizzicato.sf2 has no preset 0 in bank 128" eq assert
 [45 0 192 1 0 cue-of 60 100 144 1 960 cue-of] play-of on-pz refusal "channel 1 plays a note at 0:01, but it has no font" eq assert  [on] play-of [""] list render-midi refusal "channel 0 plays a note at 0:00, but it has no font" eq assert
 [program] play-of on-pz refusal "holds no notes" eq assert
 [16777215 0 81 0 0 cue-of 60 100 144 0 1 32 shl dec cue-of] play-of on-pz refusal "lasts past 50:" starts-with assert
-('name let [on] play-of [name] list render-midi refusal) 'font-refusal let
+(=name [on] play-of [name] list render-midi refusal) =font-refusal
 "no.sf2" font-refusal "no.sf2: No such file or directory" eq assert  "readme.md" font-refusal "readme.md: not a SoundFont" eq assert  [97 0 98] list bytes font-refusal "the path holds a NUL byte" eq assert
-pile (5000 (97 itob push) repeat) build 'far-name let far-name font-refusal far-name ": File name too long" cat eq assert
+pile (5000 (97 itob push) repeat) build =far-name far-name font-refusal far-name ": File name too long" cat eq assert
 -- a long file
-pile (200000 ([0 144 60 100] (itob push) each) repeat) build 'long let pile ([0 0 0 1 0 96] header (push) each "MTrk" long END cat chunk (push) each) build midi-decode must 'events at len nip 200000 eq assert
+pile (200000 ([0 144 60 100] (itob push) each) repeat) build =long pile ([0 0 0 1 0 96] header (push) each "MTrk" long END cat chunk (push) each) build midi-decode must .events len nip 200000 eq assert
 "midi-selftest-ok" print

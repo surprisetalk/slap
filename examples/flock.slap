@@ -1,66 +1,66 @@
 -- flock.slap: 60 boids swirl around the mouse, and flee from a predator that comes by now and then.
 --   ./slap-sdl < examples/flock.slap
-60 'N let
-('n let (n random) dip swap) 'dice let                      -- [seed x int] [seed x int]: a number below n
+60 =N
+(=n (n random) dip swap) =dice                      -- [seed x int] [seed x int]: a number below n
 
 -- The stack holds the seed, then the state: the boids, each with its place, speed and last three places; the predator's place
 -- 'px 'py and its last one, and the ticks that it still stays; and the mouse's place, once it has moved
 -- [state] [state x y]: where the boids swirl, which is the mouse, or the middle of the window until it moves
-('w of 'w let 'h of 'h let 'mx of 'mx let 'my of 'my let 'moved of (mx 0 w dec clamp my 0 h dec clamp) (w 2 div h 2 div) if) 'middle let
-('f let 0 swap ('b let (b f apply plus) dip b) update swap N quot) 'mean let                       -- [boid pile (boid -- int)] [boid pile int]
+('w of =w 'h of =h 'mx of =mx 'my of =my 'moved of (mx 0 w dec clamp my 0 h dec clamp) (w 2 div h 2 div) if) =middle
+(=f 0 swap (=b (b f apply plus) dip b) update swap N quot) =mean                       -- [boid pile (boid -- int)] [boid pile int]
 
 -- [state] [state]: the predator goes for the middle of the flock, or comes in from a side on every 500th tick
-('w of 'w let 'h of 'h let 't of 't let 'px of 'px let 'py of 'py let 'time of 0 gt (
-  (('x at) mean swap) 'boids edit swap px sub 6 quot -8 8 clamp px plus 'x let
-  (('y at) mean swap) 'boids edit swap py sub 6 quot -8 8 clamp py plus 'y let
+('w of =w 'h of =h 't of =t 'px of =px 'py of =py 'time of 0 gt (
+  ((.x) mean swap) 'boids edit swap px sub 6 quot -8 8 clamp px plus =x
+  ((.y) mean swap) 'boids edit swap py sub 6 quot -8 8 clamp py plus =y
   (drop px) 'px1 edit (drop py) 'py1 edit (drop x) 'px edit (drop y) 'py edit (dec) 'time edit) (
-  t 500 mod 0 eq (4 dice 'side let side 2 lt (h) (w) if dice 'along let
-   {(side 0 eq) (-30 along) (side 1 eq) (w 30 plus along) (side 2 eq) (along -30) (along h 30 plus)} if 'y let 'x let
-   (drop x) 'px1 edit (drop y) 'py1 edit (drop x) 'px edit (drop y) 'py edit (drop 540) 'time edit) () if) if) 'hunt let
+  t 500 mod 0 eq (4 dice =side side 2 lt (h) (w) if dice =along
+   {(side 0 eq) (-30 along) (side 1 eq) (w 30 plus along) (side 2 eq) (along -30) (along h 30 plus)} if =y =x
+   (drop x) 'px1 edit (drop y) 'py1 edit (drop x) 'px edit (drop y) 'py edit (drop 540) 'time edit) () if) if) =hunt
 
 -- [state] [state]: every boid one step on
-('w of 'w let 'h of 'h let middle 'my let 'mx let 'px of 'px let 'py of 'py let 'time of 0 gt 'hunted let
- (('x at) mean 'cx let ('y at) mean 'cy let ('vx at) mean 'cvx let ('vy at) mean 'cvy let
-  ('b let b (drop b 'x at) 'x1 edit (drop b 'y at) 'y1 edit (drop b 'x1 at) 'x2 edit (drop b 'y1 at) 'y2 edit (drop b 'x2 at) 'x3 edit (drop b 'y2 at) 'y3 edit) update
-   ('b let b 'x at 'x let b 'y at 'y let b 'vx at 'vx let b 'vy at 'vy let
+('w of =w 'h of =h middle =my =mx 'px of =px 'py of =py 'time of 0 gt =hunted
+ ((.x) mean =cx (.y) mean =cy (.vx) mean =cvx (.vy) mean =cvy
+  (=b b (drop b .x) 'x1 edit (drop b .y) 'y1 edit (drop b .x1) 'x2 edit (drop b .y1) 'y2 edit (drop b .x2) 'x3 edit (drop b .y2) 'y3 edit) update
+   (=b b .x =x b .y =y b .vx =vx b .vy =vy
     -- away from each boid near this one. It is 0 away from itself
-    {'x 0 'y 0} swap 0 (dup N lt) ('j let j get must 'o let x o 'x1 at sub 'ox let y o 'y1 at sub 'oy let ox abs oy abs plus 'gap let
-     gap 25 lt gap 0 gt band (((ox plus) 'x edit (oy plus) 'y edit) dip) () if j inc) while drop swap 'away let
-    mx x sub 'dx let my y sub 'dy let x px sub 'fx let y py sub 'fy let fx abs fy abs plus 'far let
-    hunted far 140 lt band far 0 gt band 'flees let
+    {'x 0 'y 0} swap 0 (dup N lt) (=j j get must =o x o .x1 sub =ox y o .y1 sub =oy ox abs oy abs plus =gap
+     gap 25 lt gap 0 gt band (((ox plus) 'x edit (oy plus) 'y edit) dip) () if j inc) while drop swap =away
+    mx x sub =dx my y sub =dy x px sub =fx y py sub =fy fx abs fy abs plus =far
+    hunted far 140 lt band far 0 gt band =flees
     -- toward the middle of the flock, its speed and the mouse, and around the mouse
-    away 'x at cx x sub 6 quot plus cvx vx sub 3 quot plus dx 16 quot plus dy neg 12 quot plus flees (fx sign 50 mul plus) () if 'ax let
-    away 'y at cy y sub 6 quot plus cvy vy sub 3 quot plus dy 16 quot plus dx 12 quot plus flees (fy sign 50 mul plus) () if 'ay let
-    vx ax 3 quot plus 15 mul 16 quot -28 28 clamp 'vx1 let vy ay 3 quot plus 15 mul 16 quot -28 28 clamp 'vy1 let
-    b (drop vx1) 'vx edit (drop vy1) 'vy edit (vx1 4 quot plus w mod) 'x edit (vy1 4 quot plus h mod) 'y edit) update) 'boids edit) 'fly let
+    away .x cx x sub 6 quot plus cvx vx sub 3 quot plus dx 16 quot plus dy neg 12 quot plus flees (fx sign 50 mul plus) () if =ax
+    away .y cy y sub 6 quot plus cvy vy sub 3 quot plus dy 16 quot plus dx 12 quot plus flees (fy sign 50 mul plus) () if =ay
+    vx ax 3 quot plus 15 mul 16 quot -28 28 clamp =vx1 vy ay 3 quot plus 15 mul 16 quot -28 28 clamp =vy1
+    b (drop vx1) 'vx edit (drop vy1) 'vy edit (vx1 4 quot plus w mod) 'x edit (vy1 4 quot plus h mod) 'y edit) update) 'boids edit) =fly
 
-('c let 'r let 'y let 'x let 0 r sub (dup r le) ('dx let r dx abs sub 'dy let
- x dx plus y dy plus c pixel x dx plus y dy sub c pixel dx inc) while drop) 'diamond let           -- [x y radius colour] []
+(=c =r =y =x 0 r sub (dup r le) (=dx r dx abs sub =dy
+ x dx plus y dy plus c pixel x dx plus y dy sub c pixel dx inc) while drop) =diamond           -- [x y radius colour] []
 -- [state] [state]
-('t of 't let middle 'my let 'mx let 0 clear
+('t of =t middle =my =mx 0 clear
  mx my t 3 div 6 mod 3 plus 1 diamond mx my t 2 div 8 mod 5 plus 1 diamond
- 'time of 0 gt ('px of 'x let 'py of 'y let 'px1 of 'x1 let 'py1 of 'y1 let t 2 div 2 mod inc 'c let
+ 'time of 0 gt ('px of =x 'py of =y 'px1 of =x1 'py1 of =y1 t 2 div 2 mod inc =c
   x 3 sub y 7 2 c fill-rect x y 3 sub 2 7 c fill-rect x y t 4 div 10 mod 6 plus 1 diamond x1 y1 1 pixel) () if
  -- the trails, oldest first, and wider behind a larger boid
- (('b let b 'x3 at b 'y3 at 1 pixel b) update
-  ('b let b 'x2 at b 'y2 at b 'size at 2 gt (2) (1) if 1 1 fill-rect b) update
-  ('b let b 'x1 at b 'y1 at b 'size at 1 gt (2) (1) if 1 2 fill-rect b) update
+ ((=b b .x3 b .y3 1 pixel b) update
+  (=b b .x2 b .y2 b .size 2 gt (2) (1) if 1 1 fill-rect b) update
+  (=b b .x1 b .y1 b .size 1 gt (2) (1) if 1 2 fill-rect b) update
   -- a head and a body against the way it goes, brighter when it is fast, and wings on a large one
-  ('b let b 'vx at 'vx let b 'vy at 'vy let b 'x at 'x let b 'y at 'y let b 'size at 'size let vx sign 'sx let vy sign 'sy let
-   vx abs vy abs plus 'fast let {(fast 8 gt) (3) (fast 3 gt) (2) (1)} if 'c let
-   0 (dup size inc le) ('k let x sx k mul sub y sy k mul sub c pixel k inc) while drop
-   size 2 gt (x sy sub y sx plus c pixel x sy plus y sx sub c pixel) () if b) update) 'boids edit) 'draw let
+  (=b b .vx =vx b .vy =vy b .x =x b .y =y b .size =size vx sign =sx vy sign =sy
+   vx abs vy abs plus =fast {(fast 8 gt) (3) (fast 3 gt) (2) (1)} if =c
+   0 (dup size inc le) (=k x sx k mul sub y sy k mul sub c pixel k inc) while drop
+   size 2 gt (x sy sub y sx plus c pixel x sy plus y sx sub c pixel) () if b) update) 'boids edit) =draw
 
-({'resize ('size let size 'w at 1 max 'w let size 'h at 1 max 'h let (drop w) 'w edit (drop h) 'h edit
+({'resize (=size size .w 1 max =w size .h 1 max =h (drop w) 'w edit (drop h) 'h edit
   -- a wider window scatters the boids, and the predator goes
-  (('b let w dice 'x let h dice 'y let w dice 'x1 let h dice 'y1 let w dice 'x2 let h dice 'y2 let w dice 'x3 let h dice 'y3 let
+  ((=b w dice =x h dice =y w dice =x1 h dice =y1 w dice =x2 h dice =y2 w dice =x3 h dice =y3
     b (drop x) 'x edit (drop y) 'y edit (drop x1) 'x1 edit (drop y1) 'y1 edit (drop x2) 'x2 edit (drop y2) 'y2 edit (drop x3) 'x3 edit (drop y3) 'y3 edit) update) 'boids edit
   (drop -100) 'px edit (drop -100) 'py edit (drop 0) 'time edit)
- 'mousemove ('p let (drop p 'x at) 'mx edit (drop p 'y at) 'my edit (drop 1) 'moved edit)
+ 'mousemove (=p (drop p .x) 'mx edit (drop p .y) 'my edit (drop 1) 'moved edit)
  'tick (drop (inc) 't edit hunt fly draw)
- '_ ()} case) 'react let
+ '_ ()} case) =react
 
 millis {'w 1 'h 1 't 0 'boids pile 'px 0 'py 0 'px1 0 'py1 0 'time 0 'mx 0 'my 0 'moved 0} (
- (N ((3 random) dip swap inc 'size let 25 dice 12 sub 'vx let 25 dice 12 sub 'vy let
+ (N ((3 random) dip swap inc =size 25 dice 12 sub =vx 25 dice 12 sub =vy
   {'size size 'vx vx 'vy vy 'x 0 'y 0 'x1 0 'y1 0 'x2 0 'y2 0 'x3 0 'y3 0} push) repeat) 'boids edit
  (react) events) build drop drop

@@ -1,55 +1,55 @@
 -- scratch.slap: a note pad that fills the window. Each change to the text is saved in the file.
 --   cat examples/lib/ui.slap examples/scratch.slap | ./slap-sdl [file.txt]
-"geneva12.uf2" load-font 'BODY let 18 'LINE let             -- the text's font, 16 pixels high, and a line's height
-20 'BAR let 26 'TOP let 16 'SIDE let                        -- the title bar's height, the first line's place, and the margins
+"geneva12.uf2" load-font =BODY 18 =LINE             -- the text's font, 16 pixels high, and a line's height
+20 =BAR 26 =TOP 16 =SIDE                        -- the title bar's height, the first line's place, and the margins
 
 -- NOTE: The text is ASCII, since each key edits one byte: a save would split a longer character. Typed text past ASCII is left
 -- out, and shows nothing. Alternative: edit whole UTF-8 characters. It costs a scan for each key, click and drawing, and the
 -- fonts hold only 256 glyphs
-args 0 get nip 'FILE let
-FILE {'ok ('name let name read {'ok () 'no ("scratch: cannot read " swap cat fail)} case 'str let
+args 0 get nip =FILE
+FILE {'ok (=name name read {'ok () 'no ("scratch: cannot read " swap cat fail)} case =str
   str (btoi 127 gt) filter len nip 0 gt ("scratch: " name cat ": expected ASCII text, received a byte past 127. Fix: convert the file to ASCII, or edit it elsewhere." cat fail) () if str)
- 'no (drop "")} case 'START let
+ 'no (drop "")} case =START
 
 -- The state: 'before holds the text before the cursor, and 'after the rest, from its end back to the cursor
 -- [state] [state str]: the whole text
-((len 0 swap copy-out swap) 'before edit swap 'left let (len 0 swap copy-out swap) 'after edit swap 'right let left right reverse cat) 'whole let
-(whole 'str let FILE {'ok (str write {'ok (drop) 'no ("scratch: cannot save " swap cat print)} case) 'no (drop)} case) 'save let
+((len 0 swap copy-out swap) 'before edit swap =left (len 0 swap copy-out swap) 'after edit swap =right left right reverse cat) =whole
+(whole =str FILE {'ok (str write {'ok (drop) 'no ("scratch: cannot save " swap cat print)} case) 'no (drop)} case) =save
 -- [int int byte int] [int int]: where the next character goes in a window of this width
-('w let 'c let 'y let 'x let x BODY c char-width plus inc 'x1 let c btoi 10 eq x1 w SIDE sub gt bor (SIDE y LINE plus) (x1 y) if) 'after-char let
+(=w =c =y =x x BODY c char-width plus inc =x1 c btoi 10 eq x1 w SIDE sub gt bor (SIDE y LINE plus) (x1 y) if) =after-char
 
 -- [state point] [state]: the cursor goes to the start of the nearest character, or to the end
-('p let 'w of 'w let whole 'str let
- (dup mul) 'square let ('y let 'x let x p 'x at sub square y p 'y at sub square plus) 'far let
- SIDE TOP over over far 0 0 str ('c let 'i let 'best let 'least let 'y let 'x let x y c w after-char 'y1 let 'x1 let x1 y1 far 'd let
-   x1 y1 d least lt (d i inc) (least best) if i inc) each drop 'best let drop drop drop
- (empty str best take-n (push) each) 'before edit (empty str best drop-n reverse (push) each) 'after edit) 'click let
+(=p 'w of =w whole =str
+ (dup mul) =square (=y =x x p .x sub square y p .y sub square plus) =far
+ SIDE TOP over over far 0 0 str (=c =i =best =least =y =x x y c w after-char =y1 =x1 x1 y1 far =d
+   x1 y1 d least lt (d i inc) (least best) if i inc) each drop =best drop drop drop
+ (empty str best take-n (push) each) 'before edit (empty str best drop-n reverse (push) each) 'after edit) =click
 
 -- [state tick] [state]
-('t let 'w of 'w let 'h of 'h let 3 clear
+(=t 'w of =w 'h of =h 3 clear
  -- the title bar: stripes, a box to close, which does nothing, and the name
- 0 0 w BAR 1 fill-rect 2 (dup BAR 2 sub lt) ('y let 0 y w 1 2 fill-rect y 2 plus) while drop
+ 0 0 w BAR 1 fill-rect 2 (dup BAR 2 sub lt) (=y 0 y w 1 2 fill-rect y 2 plus) while drop
  4 4 12 12 0 fill-rect 5 5 10 10 3 fill-rect
- w 120 sub 2 quot 'left let left 2 120 16 3 fill-rect FONT "Note Pad" left 8 plus 3 0 label 0 BAR dec w 1 0 fill-rect
+ w 120 sub 2 quot =left left 2 120 16 3 fill-rect FONT "Note Pad" left 8 plus 3 0 label 0 BAR dec w 1 0 fill-rect
  -- the edge of a torn page, and a rule under each line
- 0 (dup w lt) ('x let x BAR 4 2 x 8 mod 0 eq (2) (3) if fill-rect x 4 plus) while drop 0 BAR 2 plus w 1 1 fill-rect
- TOP LINE plus 2 sub (dup h lt) ('y let 0 y w 1 2 fill-rect y LINE plus) while drop
- ('i let 'y let 'x let i get must 'c let c btoi 10 neq y h lt band (BODY c x y 1 0 draw-char) () if x y c w after-char) 'show let
- (len 'n let SIDE TOP 0 (dup n lt) (dup 'k let show k inc) while drop 'y let 'x let x swap y swap) 'before edit swap 'y let swap 'x let
+ 0 (dup w lt) (=x x BAR 4 2 x 8 mod 0 eq (2) (3) if fill-rect x 4 plus) while drop 0 BAR 2 plus w 1 1 fill-rect
+ TOP LINE plus 2 sub (dup h lt) (=y 0 y w 1 2 fill-rect y LINE plus) while drop
+ (=i =y =x i get must =c c btoi 10 neq y h lt band (BODY c x y 1 0 draw-char) () if x y c w after-char) =show
+ (len =n SIDE TOP 0 (dup n lt) (dup =k show k inc) while drop =y =x x swap y swap) 'before edit swap =y swap =x
  t 30 div 2 mod 1 eq (x y 1 16 0 fill-rect) () if
- (len 'n let x y n dec (dup 0 ge) (dup 'k let show k dec) while drop drop drop) 'after edit) 'draw let
+ (len =n x y n dec (dup 0 ge) (dup =k show k dec) while drop drop drop) 'after edit) =draw
 
-({'resize ('size let (drop size 'w at) 'w edit (drop size 'h at) 'h edit)
- 'mousedown ('p let p 'y at BAR 4 plus ge (p click) () if)
- 'keydown ('key let {
+({'resize (=size (drop size .w) 'w edit (drop size .h) 'h edit)
+ 'mousedown (=p p .y BAR 4 plus ge (p click) () if)
+ 'keydown (=key {
   (key 8 eq) ((pop swap) 'before edit swap {'ok (drop save) 'no (drop)} case)
   (key 13 eq) ((10 itob push) 'before edit save)
   (key 127 eq) ((pop swap) 'after edit swap {'ok (drop save) 'no (drop)} case)
   -- left and right
-  (key 1073741904 eq) ((pop swap) 'before edit swap {'ok ('c let (c push) 'after edit) 'no (drop)} case)
-  (key 1073741903 eq) ((pop swap) 'after edit swap {'ok ('c let (c push) 'before edit) 'no (drop)} case) ()} if)
+  (key 1073741904 eq) ((pop swap) 'before edit swap {'ok (=c (c push) 'after edit) 'no (drop)} case)
+  (key 1073741903 eq) ((pop swap) 'after edit swap {'ok (=c (c push) 'before edit) 'no (drop)} case) ()} if)
  -- typed text has shift and the layout applied, which key codes lack
- 'text ('typed let (typed ('c let c btoi 32 ge c btoi 126 le band (c push) () if) each) 'before edit save)
- 'tick (draw) '_ ()} case) 'react let
+ 'text (=typed (typed (=c c btoi 32 ge c btoi 126 le band (c push) () if) each) 'before edit save)
+ 'tick (draw) '_ ()} case) =react
 
 {'w 0 'h 0 'before stack START (push) each 'after stack} ((react) events) build drop

@@ -3,13 +3,13 @@
 -- Answer: 296962999629 (not the 1487,4817,8147 sequence).
 
 -- [int] [int list]: 1 at each prime below n, 0 at the rest
-('n let pile (0 push 0 push n 2 sub (1 push) repeat
-  2 (dup dup mul n lt) ('p let p get must (p p mul (dup n lt) ('k let 0 k put k p plus) while drop) () if p inc) while drop) build) 'sieve let
+(=n pile (0 push 0 push n 2 sub (1 push) repeat
+  2 (dup dup mul n lt) (=p p get must (p p mul (dup n lt) (=k 0 k put k p plus) while drop) () if p inc) while drop) build) =sieve
 -- 16^d for each digit d of n: two numbers with the same digits have the same sum
-(int-str 0 swap (btoi 48 sub 4 mul 1 swap shl plus) each) 'digits let
-10000 sieve 'prime let
+(int-str 0 swap (btoi 48 sub 4 mul 1 swap shl plus) each) =digits
+10000 sieve =prime
 -- the step between two odd numbers with the same digits is a multiple of 2 and 9. The problem gives the triple of 1487
-1000 10000 range ('n let prime n nth n 1487 neq band) filter ('p let
-  p 18 plus (dup 2 mul p sub 10000 lt) ('q let 2 q mul p sub 'r let
+1000 10000 range (=n prime n nth n 1487 neq band) filter (=p
+  p 18 plus (dup 2 mul p sub 10000 lt) (=q 2 q mul p sub =r
     prime q nth prime r nth band (p digits q digits eq p digits r digits eq band ([p q r] (int-str out) each "" say) () if) () if
     q 18 plus) while drop) each

@@ -4,5 +4,5 @@
 
 -- count weekday: the weekday of the first of the month, 0 for a Sunday. 1 Jan 1901 was a Tuesday.
 -- 2000 was a leap year, so every fourth year here is one
-0 2 1901 2001 range ('year let
-  [31 year 4 mod 0 eq (29) (28) if 31 30 31 30 31 31 30 31 30 31] ('days let 'day let day 0 eq (inc) () if day days plus 7 mod) each) each drop print
+0 2 1901 2001 range (=year
+  [31 year 4 mod 0 eq (29) (28) if 31 30 31 30 31 31 30 31 30 31] (=days =day day 0 eq (inc) () if day days plus 7 mod) each) each drop print

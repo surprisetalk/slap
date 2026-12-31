@@ -1,42 +1,42 @@
 -- a dict with string keys: open addressing; a slot holds an entry's index plus one, or 0
-({'keys pile 'vals pile 'slots pile}) 'dict-new let
-(5381 swap ('c let 33 mul c btoi bxor 1073741823 band) each) 'hash let
+({'keys pile 'vals pile 'slots pile}) =dict-new
+(5381 swap (=c 33 mul c btoi bxor 1073741823 band) each) =hash
 
 -- [dict key] [dict slot]: the key's slot, or the free one where it would go
-('key let
- (len swap) 'slots edit swap 1 sub 'mask let
+(=key
+ (len swap) 'slots edit swap 1 sub =mask
  key hash mask band
- ('i let (i get must swap) 'slots edit swap 'e let
+ (=i (i get must swap) 'slots edit swap =e
   e 0 eq (0) ((e 1 sub get must swap) 'keys edit swap key eq not) if
   i swap)
- (1 plus mask band) while) 'slot-of let
+ (1 plus mask band) while) =slot-of
 
 -- [dict] [dict]: keeps at least half the slots free
-((len swap) 'slots edit swap 'cap let
- (len swap) 'keys edit swap 'n let
+((len swap) 'slots edit swap =cap
+ (len swap) 'keys edit swap =n
  n 1 plus 2 mul cap gt
- ((0 (dup cap lt) ('j let 0 j put j 1 plus) while drop
+ ((0 (dup cap lt) (=j 0 j put j 1 plus) while drop
    cap 0 eq (8) (cap) if (0 push) repeat) 'slots edit
   0 (dup n lt)
-    ('j let (j get must swap) 'keys edit swap
-     slot-of 'i let (j 1 plus i put) 'slots edit j 1 plus) while drop)
- () if) 'room let
+    (=j (j get must swap) 'keys edit swap
+     slot-of =i (j 1 plus i put) 'slots edit j 1 plus) while drop)
+ () if) =room
 
-('v let 'k let room
- k slot-of 'i let (i get must swap) 'slots edit swap 'e let
+(=v =k room
+ k slot-of =i (i get must swap) 'slots edit swap =e
  e 0 eq
  ((k push) 'keys edit (v push) 'vals edit
-  (len swap) 'keys edit swap 'n let (n i put) 'slots edit)
- ((v e 1 sub put) 'vals edit) if) 'dict-put let
+  (len swap) 'keys edit swap =n (n i put) 'slots edit)
+ ((v e 1 sub put) 'vals edit) if) =dict-put
 
 -- [dict key] [dict {'ok value 'no {}} either]
-('k let k slot-of 'i let (i get must swap) 'slots edit swap 'e let
- e 0 eq (none) ((e 1 sub get must swap) 'vals edit swap ok) if) 'dict-get let
+(=k k slot-of =i (i get must swap) 'slots edit swap =e
+ e 0 eq (none) ((e 1 sub get must swap) 'vals edit swap ok) if) =dict-get
 
 
 -- 10,000 different keys in, then all read back
 dict-new
-(0 (dup 10000 lt) ('i let i int-str i dict-put i 1 plus) while drop
- 0 0 (dup 10000 lt) ('i let 'sum-so-far let i int-str dict-get must sum-so-far plus i 1 plus) while drop swap) build
+(0 (dup 10000 lt) (=i i int-str i dict-put i 1 plus) while drop
+ 0 0 (dup 10000 lt) (=i =sum-so-far i int-str dict-get must sum-so-far plus i 1 plus) while drop swap) build
 drop print
 dict-new ("ant" 1 dict-put "bee" 2 dict-put "ant" 3 dict-put "cat" dict-get print) build print

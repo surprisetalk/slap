@@ -4,4 +4,4 @@
 
 -- the ways to make each sum, with one more kind of coin each time
 pile (1 push 200 (0 push) repeat
-  [1 2 5 10 20 50 100 200] ('coin let coin 201 range ('n let n coin sub get must 'more let n get must more plus n put) each) each) build 200 nth print
+  [1 2 5 10 20 50 100 200] (=coin coin 201 range (=n n coin sub get must =more n get must more plus n put) each) each) build 200 nth print

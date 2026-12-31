@@ -6,52 +6,52 @@
 
 -- ===== tracks =====
 -- [str str] [int]: whether a text sorts before another, byte by byte
-('b let 'a let a len nip b len nip min 'n let 0 (dup n lt (dup a swap nth over b swap nth eq) (0) if) (inc) while 'i let
- i n lt (a i nth btoi b i nth btoi lt) (a len nip b len nip lt) if) 'str-lt let
+(=b =a a len nip b len nip min =n 0 (dup n lt (dup a swap nth over b swap nth eq) (0) if) (inc) while =i
+ i n lt (a i nth btoi b i nth btoi lt) (a len nip b len nip lt) if) =str-lt
 -- [str] [str]: what follows the last dot, in lower case, or "" for a name without one
-("." split 'parts let parts len nip 2 lt ("") (parts parts len nip dec nth (btoi 'c let c 65 ge c 90 le band (c 32 plus) (c) if itob) map) if) 'track-ext let
-((track-ext 'ext let ext "mp3" eq ext "flac" eq bor ext "wav" eq bor) filter (str-lt) sort) 'audio-tracks let     -- [str list] [str list]
+("." split =parts parts len nip 2 lt ("") (parts parts len nip dec nth (btoi =c c 65 ge c 90 le band (c 32 plus) (c) if itob) map) if) =track-ext
+((track-ext =ext ext "mp3" eq ext "flac" eq bor ext "wav" eq bor) filter (str-lt) sort) =audio-tracks     -- [str list] [str list]
 
 -- ===== decoders =====
 'decoder [{'wav wav 'flac flac 'mp3 mp3 'none {}} either] type
 -- [str] [{'ok {'file str 'dec decoder 'rate int 'total int} 'no str}]: a track's bytes, its decoder, and its length in frames, or 0
 -- when the file does not say. A rate that play refuses is refused here, so the player shows it and goes on
 'open-track [str] [{'ok {'file str 'dec decoder 'rate int 'total int} 'no str} either] effect
-('path let path track-ext 'ext let path read {'no ('no tag) 'ok ('file let
- {(ext "mp3" eq) (file mp3-open {'ok ('d let {'file file 'dec d 'mp3 tag 'rate d 'rate at 'total 0} ok) 'no ('no tag)} case)
-  (ext "flac" eq) (file flac-open {'ok ('d let {'file file 'dec d 'flac tag 'rate d 'rate at 'total d 'total at} ok) 'no ('no tag)} case)
-  (file wav-open {'ok ('d let {'file file 'dec d 'wav tag 'rate d 'rate at 'total d 'frames at} ok) 'no ('no tag)} case)} if
- {'ok ('track let track 'rate at 'rate let rate 8000 lt rate 384000 gt bor (path ": " cat rate int-str cat " Hz; play takes 8000 to 384000" cat 'no tag) (track ok) if)
-  'no ('why let path ": " cat why cat 'no tag)} case)} case) 'open-track let
+(=path path track-ext =ext path read {'no (#no) 'ok (=file
+ {(ext "mp3" eq) (file mp3-open {'ok (=d {'file file 'dec d #mp3 'rate d .rate 'total 0} ok) 'no (#no)} case)
+  (ext "flac" eq) (file flac-open {'ok (=d {'file file 'dec d #flac 'rate d .rate 'total d .total} ok) 'no (#no)} case)
+  (file wav-open {'ok (=d {'file file 'dec d #wav 'rate d .rate 'total d .frames} ok) 'no (#no)} case)} if
+ {'ok (=track track .rate =rate rate 8000 lt rate 384000 gt bor (path ": " cat rate int-str cat " Hz; play takes 8000 to 384000" cat #no) (track ok) if)
+  'no (=why path ": " cat why cat #no)} case)} case) =open-track
 'seek-dec [str decoder int] [decoder] effect
-('to let 'was let 'file let was {'wav (file swap to wav-seek 'wav tag) 'flac (file swap to flac-seek 'flac tag) 'mp3 (file swap to mp3-seek 'mp3 tag) 'none ('none tag)} case) 'seek-dec let
+(=to =was =file was {'wav (file swap to wav-seek #wav) 'flac (file swap to flac-seek #flac) 'mp3 (file swap to mp3-seek #mp3) 'none (#none)} case) =seek-dec
 -- [str decoder] [decoder {'ok str 'no str}]: the next audio, and "" after the last
 'next-dec [str decoder] [decoder {'ok str 'no str} either] effect
-('was let 'file let was {'wav (file swap wav-next swap 'wav tag swap) 'flac (file swap flac-next swap 'flac tag swap) 'mp3 (file swap mp3-next swap 'mp3 tag swap)
- 'none ('none tag "" ok)} case) 'next-dec let
+(=was =file was {'wav (file swap wav-next swap #wav swap) 'flac (file swap flac-next swap #flac swap) 'mp3 (file swap mp3-next swap #mp3 swap)
+ 'none (#none "" ok)} case) =next-dec
 -- [int int] [int]: the frame at a place in ms. A place past 10^12 ms lies past any file, and its product with the rate could wrap
-('ms let 'rate let ms 1000000000000 min rate mul 1000 div) 'seek-frame let
+(=ms =rate ms 1000000000000 min rate mul 1000 div) =seek-frame
 
 -- ===== the state file =====
 -- {"dir": path, "track": name, "ms": int}: the directory played last, its track, and the place in it
-('s let [{'key "dir" 'value s 'dir at je-str} {'key "track" 'value s 'track at je-str} {'key "ms" 'value s 'ms at je-int}] list je-obj) 'state-out let
-(('v let v "dir" jd-str jd-field apply ('dir let v "track" jd-str jd-field apply ('track let v "ms" jd-int jd-field apply ('ms let
-  {'dir dir 'track track 'ms ms} ok) then) then) then)) 'state-in let
-(1000 div 's let s 60 div int-str ":" cat s 60 mod 10 lt ("0") ("") if cat s 60 mod int-str cat) 'clock let           -- [int] [str]: ms as m:ss
+(=s [{'key "dir" 'value s .dir je-str} {'key "track" 'value s .track je-str} {'key "ms" 'value s .ms je-int}] list je-obj) =state-out
+((=v v "dir" jd-str jd-field apply (=dir v "track" jd-str jd-field apply (=track v "ms" jd-int jd-field apply (=ms
+  {'dir dir 'track track 'ms ms} ok) then) then) then)) =state-in
+(1000 div =s s 60 div int-str ":" cat s 60 mod 10 lt ("0") ("") if cat s 60 mod int-str cat) =clock           -- [int] [str]: ms as m:ss
 
 args len nip 1 lt args len nip 2 gt bor ("audio: usage: STATE.cbor [DIR]" fail) () if
-args 0 nth 'STATE let
-"audio" STATE {'dir "" 'track "" 'ms 0} state-in load-state 'STATE0 let
-args 1 get nip {'ok () 'no (drop STATE0 'dir at)} case 'DIR let
+args 0 nth =STATE
+"audio" STATE {'dir "" 'track "" 'ms 0} state-in load-state =STATE0
+args 1 get nip {'ok () 'no (drop STATE0 .dir)} case =DIR
 DIR len nip 0 eq ("audio: no directory named, and " STATE cat " names none played before. Usage: STATE.cbor [DIR]" cat fail) () if
-DIR ls {'ok () 'no ("audio: " swap cat fail)} case audio-tracks 'TRACKS let
+DIR ls {'ok () 'no ("audio: " swap cat fail)} case audio-tracks =TRACKS
 TRACKS len nip 0 eq ("audio: " DIR cat " holds no .mp3, .flac or .wav file" cat fail) () if
 -- the state's place, in the directory that it names. Another directory starts at its first track
-STATE0 'dir at DIR eq (
- 0 (dup TRACKS len nip lt (dup TRACKS swap nth STATE0 'track at neq) (0) if) (inc) while 'i let
- i TRACKS len nip eq ("audio: " STATE cat " places " cat STATE0 'track at cat ", which " cat DIR cat " no longer holds. Delete " cat STATE cat " to start from the first track." cat fail) () if
- i STATE0 'ms at) (0 0) if 'START-MS let 'START-AT let
-START-MS 0 lt ("audio: " STATE cat " places " cat STATE0 'track at cat " at " cat START-MS int-str cat " ms, but a place counts from 0. Fix or delete the state file." cat fail) () if
+STATE0 .dir DIR eq (
+ 0 (dup TRACKS len nip lt (dup TRACKS swap nth STATE0 .track neq) (0) if) (inc) while =i
+ i TRACKS len nip eq ("audio: " STATE cat " places " cat STATE0 .track cat ", which " cat DIR cat " no longer holds. Delete " cat STATE cat " to start from the first track." cat fail) () if
+ i STATE0 .ms) (0 0) if =START-MS =START-AT
+START-MS 0 lt ("audio: " STATE cat " places " cat STATE0 .track cat " at " cat START-MS int-str cat " ms, but a place counts from 0. Fix or delete the state file." cat fail) () if
 
 -- ===== the player =====
 -- 'sel is the highlighted row and 'at the track. 'ms is where the track last started or paused, and 'saved the place in the state
@@ -59,53 +59,53 @@ START-MS 0 lt ("audio: " STATE cat " places " cat STATE0 'track at cat " at " ca
 -- track's length in ms, or -1. 'err says why a track did not play. 'again ends the session, and 'second is the one on the clock
 'player [{'w int 'h int 'sel int 'at int 'ms int 'saved int 'playing int 'dec decoder 'rate int 'sent int 'done int 'total int 'again int 'second int 'changed int 'err byte stack}] type
 -- [player] [player int]: the place in ms. While a track plays, that is its start and the audio that the speakers took, at 4 bytes a frame
-('ms of 'ms let 'playing of ('sent of 'sent let 'rate of 'rate let sent queued sub 1000 mul rate 4 mul div) (0) if ms plus) 'place let
-('text let (empty text (push) each) 'err edit) 'tell let                                             -- [player str] [player]
-('ms let 'at of 'here let "audio" STATE {'dir DIR 'track TRACKS here nth 'ms ms} state-out save-state (drop ms) 'saved edit) 'save-at let   -- [player int] [player]
-((drop 1) 'again edit (drop 1) 'changed edit) 'leave let                                           -- [player] [player]: ends the session
-(place 'ms let (drop ms) 'ms edit ms save-at (drop 0) 'playing edit leave) 'pause let
+('ms of =ms 'playing of ('sent of =sent 'rate of =rate sent queued sub 1000 mul rate 4 mul div) (0) if ms plus) =place
+(=text (empty text (push) each) 'err edit) =tell                                             -- [player str] [player]
+(=ms 'at of =here "audio" STATE {'dir DIR 'track TRACKS here nth 'ms ms} state-out save-state (drop ms) 'saved edit) =save-at   -- [player int] [player]
+((drop 1) 'again edit (drop 1) 'changed edit) =leave                                           -- [player] [player]: ends the session
+(place =ms (drop ms) 'ms edit ms save-at (drop 0) 'playing edit leave) =pause
 -- [player] [player]: the next track, or the first one, paused, after the last. The highlight follows unless it was moved away
-('at of 'here let 'sel of here eq 'follow let here inc TRACKS len nip lt (here inc) (0) if 'next let
- (drop next) 'at edit (drop 0) 'ms edit (drop next 0 gt) 'playing edit (drop -1) 'total edit follow ((drop next) 'sel edit) () if 0 save-at leave) 'advance let
+('at of =here 'sel of here eq =follow here inc TRACKS len nip lt (here inc) (0) if =next
+ (drop next) 'at edit (drop 0) 'ms edit (drop next 0 gt) 'playing edit (drop -1) 'total edit follow ((drop next) 'sel edit) () if 0 save-at leave) =advance
 -- [player str] [player]: gives the speakers the track's next audio. A chunk that fails stops the track there and says why
-('file let (file swap next-dec swap) 'dec edit swap {
- 'ok ('pcm let pcm len nip 0 eq ((drop 1) 'done edit) ('rate of pcm play (pcm len nip plus) 'sent edit) if)
- 'no ('why let pause 'at of 'here let TRACKS here nth ": " cat why cat tell)} case) 'pump let
+(=file (file swap next-dec swap) 'dec edit swap {
+ 'ok (=pcm pcm len nip 0 eq ((drop 1) 'done edit) ('rate of pcm play (pcm len nip plus) 'sent edit) if)
+ 'no (=why pause 'at of =here TRACKS here nth ": " cat why cat tell)} case) =pump
 
 -- [player] [player]: the highlight is inverted, the track that plays lies on dark grey, and the last row holds the status
-(place 'ms let (drop ms 1000 div) 'second edit (drop 0) 'changed edit 'w of 'w let 'h of 'h let 'sel of 'sel let 'at of 'here let 'total of 'total let 'playing of 'playing let (len 0 swap copy-out swap) 'err edit swap 'err let
- w h text-scale 'scale let 18 scale mul 'line let h line 3 mul sub line div 1 max 'rows let sel rows div rows mul 'top let w line sub 'end let 0 clear
- top top rows plus TRACKS len nip min range ('i let i top sub inc line mul 'y let
-  ('back let line scale sub y w line 2 mul sub scale 2 mul plus line back fill-rect) 'bar let
-  {(i sel eq) (3 bar 0) (i here eq) (1 bar 3) (3)} if 'colour let TRACKS i nth line y scale plus colour scale end draw-text) each
- err len nip 0 gt (err) (playing ("playing ") ("paused ") if ms clock cat total 0 lt () (" / " cat total clock cat) if) if line h line 2 mul sub 2 scale end draw-text) 'draw let
+(place =ms (drop ms 1000 div) 'second edit (drop 0) 'changed edit 'w of =w 'h of =h 'sel of =sel 'at of =here 'total of =total 'playing of =playing (len 0 swap copy-out swap) 'err edit swap =err
+ w h text-scale =scale 18 scale mul =line h line 3 mul sub line div 1 max =rows sel rows div rows mul =top w line sub =end 0 clear
+ top top rows plus TRACKS len nip min range (=i i top sub inc line mul =y
+  (=back line scale sub y w line 2 mul sub scale 2 mul plus line back fill-rect) =bar
+  {(i sel eq) (3 bar 0) (i here eq) (1 bar 3) (3)} if =colour TRACKS i nth line y scale plus colour scale end draw-text) each
+ err len nip 0 gt (err) (playing ("playing ") ("paused ") if ms clock cat total 0 lt () (" / " cat total clock cat) if) if line h line 2 mul sub 2 scale end draw-text) =draw
 
 -- [player event str] [player]
-('file let {
- 'resize ('size let (drop size 'w at) 'w edit (drop size 'h at) 'h edit (drop 1) 'changed edit)
- 'keydown ('key let 'sel of 'sel let (drop 1) 'changed edit
+(=file {
+ 'resize (=size (drop size .w) 'w edit (drop size .h) 'h edit (drop 1) 'changed edit)
+ 'keydown (=key 'sel of =sel (drop 1) 'changed edit
   {(key 13 eq) ((drop sel) 'at edit (drop 0) 'ms edit (drop 1) 'playing edit 0 save-at leave)
    (key 32 eq) ('playing of (pause) ((drop 1) 'playing edit leave) if)
    (key 106 eq key 1073741905 eq bor) ((drop sel inc TRACKS len nip dec min) 'sel edit)
    (key 107 eq key 1073741906 eq bor) ((drop sel dec 0 max) 'sel edit) ()} if)
  -- a track ends when its decoder is done and the speakers took it all. Until then, they have a second of audio ahead
  'tick (drop 'playing of ('done of (queued 0 eq (advance) () if) ('rate of 4 mul queued gt (file pump) () if) if) () if
-  'again of () (place 'ms let 'saved of 'saved let ms saved sub 10000 ge (ms save-at) () if
-   ms 1000 div 'second let 'second of second neq ((drop 1) 'changed edit) () if) if)
- '_ ()} case) 'react let
+  'again of () (place =ms 'saved of =saved ms saved sub 10000 ge (ms save-at) () if
+   ms 1000 div =second 'second of second neq ((drop 1) 'changed edit) () if) if)
+ '_ ()} case) =react
 
 -- NOTE: A session runs from one start or pause to the next, and gives back the track's file and decoder at its end. Alternative: the
 -- file's bytes in the player. A loop that carries a list releases nothing, so it would keep each track that it has played.
 'session [player] [player] effect
 (0 "" play (drop 0) 'again edit 'playing of (
-  'at of 'here let DIR "/" cat TRACKS here nth cat open-track {
-   'ok ('track let track 'rate at 'rate let track 'total at 'total let 'ms of 'ms let
-    (drop track 'file at track 'dec at rate ms seek-frame seek-dec) 'dec edit (drop rate) 'rate edit (drop 0) 'sent edit (drop 0) 'done edit
-    (drop total 0 gt (total 1000 mul rate div) (-1) if) 'total edit "" tell track 'file at)
-   'no (tell (drop 0) 'playing edit (drop -1) 'total edit "")} case) ("") if 'file let
+  'at of =here DIR "/" cat TRACKS here nth cat open-track {
+   'ok (=track track .rate =rate track .total =total 'ms of =ms
+    (drop track .file track .dec rate ms seek-frame seek-dec) 'dec edit (drop rate) 'rate edit (drop 0) 'sent edit (drop 0) 'done edit
+    (drop total 0 gt (total 1000 mul rate div) (-1) if) 'total edit "" tell track .file)
+   'no (tell (drop 0) 'playing edit (drop -1) 'total edit "")} case) ("") if =file
  ('changed of (draw) () if
-  event {'ok (file react 'again of not) 'no (drop 0)} case) () while) 'session let
+  event {'ok (file react 'again of not) 'no (drop 0)} case) () while) =session
 
 -- the file is written now too, so a path that can't be written stops the app before the first track
-{'w 0 'h 0 'sel START-AT 'at START-AT 'ms START-MS 'saved 0 'playing 0 'dec {} 'none tag 'rate 0 'sent 0 'done 0 'total -1 'again 0 'second -1 'changed 0 'err stack}
+{'w 0 'h 0 'sel START-AT 'at START-AT 'ms START-MS 'saved 0 'playing 0 'dec {} #none 'rate 0 'sent 0 'done 0 'total -1 'again 0 'second -1 'changed 0 'err stack}
  (START-MS save-at (session 'again of) () while) build drop

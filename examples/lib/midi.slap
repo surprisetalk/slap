@@ -12,130 +12,130 @@
 'cue [{'tick int 'status int 'channel int 'a int 'b int}] type
 
 -- ===== reading =====
-(0 swap (btoi swap 8 shl bor) each) 'big-endian let                                                 -- [str] [int]
+(0 swap (btoi swap 8 shl bor) each) =big-endian                                                 -- [str] [int]
 -- [str int int] [int int]: a number from a byte on, 7 bits a byte, each but the last with its high bit set, and the byte after it.
 -- It is -1 when it runs past the end or past 4 bytes
-('end let 'from let 'file let 0 from ('i let 'n let i end ge i from sub 4 ge bor (-1 i 0) (file i nth btoi 'b let n 7 shl b 127 band bor i inc b 128 ge) if) () while) 'var-int let
+(=end =from =file 0 from (=i =n i end ge i from sub 4 ge bor (-1 i 0) (file i nth btoi =b n 7 shl b 127 band bor i inc b 128 ge) if) () while) =var-int
 -- [str int int int int] [{'ok {'event midi-event 'next int 'run int} 'no str}]: the event at a byte and a tick. 'run is the status that
 -- a data byte there would stand under, or 0
 'event-at [str int int int int] [{'ok {'event midi-event 'next int 'run int} 'no str} either] effect
-('run let 'end let 'tick let 'i let 'file let
- file i nth btoi 'first let first 128 lt (run i) (first i inc) if 'j let 'status let
- ("midi: the event at byte " i int-str cat swap cat 'no tag) 'no-event let
- {(status 0 eq) ("midi: a data byte at byte " i int-str cat " has no running status" cat 'no tag)
-  (status 240 lt) (status 240 band 'kind let j kind 192 eq kind 208 eq bor (1) (2) if plus 'next let            -- program change and channel pressure hold one byte
+(=run =end =tick =i =file
+ file i nth btoi =first first 128 lt (run i) (first i inc) if =j =status
+ ("midi: the event at byte " i int-str cat swap cat #no) =no-event
+ {(status 0 eq) ("midi: a data byte at byte " i int-str cat " has no running status" cat #no)
+  (status 240 lt) (status 240 band =kind j kind 192 eq kind 208 eq bor (1) (2) if plus =next            -- program change and channel pressure hold one byte
    {(next end gt) (" runs past its track" no-event)
     (0 file j next slice (btoi max) each 127 gt) (" holds a data byte past 127" no-event)
     ({'event {'tick tick 'status status 'type 0 'data file j next slice} 'next next 'run status} ok)} if)
-  (status 240 neq status 247 neq band status 255 neq band) ("midi: byte " i int-str cat " holds status " cat status int-str cat ", which starts no event in a MIDI file" cat 'no tag)
-  (status 255 eq (j inc) (j) if 'at-size let
+  (status 240 neq status 247 neq band status 255 neq band) ("midi: byte " i int-str cat " holds status " cat status int-str cat ", which starts no event in a MIDI file" cat #no)
+  (status 255 eq (j inc) (j) if =at-size
    {(at-size end ge) (" runs past its track" no-event)
-    (file at-size end var-int 'from let 'size let
-     {(size 0 lt) ("midi: the length at byte " at-size int-str cat " runs past its track or past 4 bytes" cat 'no tag)
+    (file at-size end var-int =from =size
+     {(size 0 lt) ("midi: the length at byte " at-size int-str cat " runs past its track or past 4 bytes" cat #no)
       (from size plus end gt) (" says " size int-str cat " bytes, but " cat end from sub int-str cat " remain in its track" cat no-event)
-      (status 255 eq (file j nth btoi) (0) if 'meta let file from from size plus slice 'data let
-       ("midi: the tempo at byte " i int-str cat swap cat 'no tag) 'no-tempo let
-       {(meta 47 eq from size plus end neq band) ("midi: the track goes on after its end-of-track event at byte " i int-str cat 'no tag)
+      (status 255 eq (file j nth btoi) (0) if =meta file from from size plus slice =data
+       ("midi: the tempo at byte " i int-str cat swap cat #no) =no-tempo
+       {(meta 47 eq from size plus end neq band) ("midi: the track goes on after its end-of-track event at byte " i int-str cat #no)
         (meta 81 eq size 3 neq band) (" holds " size int-str cat " bytes, not 3" cat no-tempo)
         (meta 81 eq data big-endian 0 eq band) (" is 0; a tempo is 1 to 16777215 microseconds a quarter note" no-tempo)
         -- sysex and meta events cancel running status
-        ({'event {'tick tick 'status status 'type meta 'data data} 'next from size plus 'run 0} ok)} if)} if)} if)} if) 'event-at let
+        ({'event {'tick tick 'status status 'type meta 'data data} 'next from size plus 'run 0} ok)} if)} if)} if)} if) =event-at
 -- [str int int int int int] [{'ok ... 'no str}]: the same, after the delta time at a byte
 'delta-at [str int int int int int] [{'ok {'event midi-event 'next int 'run int} 'no str} either] effect
-('track let 'run let 'end let 'tick let 'i let 'file let
- {(i end ge) ("midi: track " track int-str cat " ends at byte " cat end int-str cat " without an end-of-track event" cat 'no tag)
-  (file i end var-int 'here let 'delta let tick delta plus 'now let
-   {(delta 0 lt) ("midi: the delta time at byte " i int-str cat " runs past its track or past 4 bytes" cat 'no tag)
+(=track =run =end =tick =i =file
+ {(i end ge) ("midi: track " track int-str cat " ends at byte " cat end int-str cat " without an end-of-track event" cat #no)
+  (file i end var-int =here =delta tick delta plus =now
+   {(delta 0 lt) ("midi: the delta time at byte " i int-str cat " runs past its track or past 4 bytes" cat #no)
     -- render-midi counts 2^24 microseconds a tick at most, and past 2^32 ticks that leaves 64 bits
-    (now 1 32 shl ge) ("midi: track " track int-str cat " runs past 2^32 ticks at byte " cat i int-str cat 'no tag)
-    (here end ge) ("midi: track " track int-str cat " ends at byte " cat end int-str cat " inside an event" cat 'no tag)
-    (file here now end run event-at)} if)} if) 'delta-at let
+    (now 1 32 shl ge) ("midi: track " track int-str cat " runs past 2^32 ticks at byte " cat i int-str cat #no)
+    (here end ge) ("midi: track " track int-str cat " ends at byte " cat end int-str cat " inside an event" cat #no)
+    (file here now end run event-at)} if)} if) =delta-at
 -- [str int int int] [{'ok midi-event list 'no str}]: a track, from one byte up to another
 'track-at [str int int int] [{'ok midi-event list 'no str} either] effect
-('track let 'end let 'start let 'file let
- pile (start 0 0 "" (drop 'run let 'tick let 'i let file i tick end run track delta-at {
-   'ok ('got let got 'event at 'e let e push got 'next at e 'tick at got 'run at "" e 'type at 47 neq)
-   'no ('why let i tick run why 0)} case) () while 'why let drop drop drop why swap) build 'all let 'why let why "" eq (all ok) (why 'no tag) if) 'track-at let
+(=track =end =start =file
+ pile (start 0 0 "" (drop =run =tick =i file i tick end run track delta-at {
+   'ok (=got got .event =e e push got .next e .tick got .run "" e .type 47 neq)
+   'no (=why i tick run why 0)} case) () while =why drop drop drop why swap) build =all =why why "" eq (all ok) (why #no) if) =track-at
 
 -- chunks other than tracks are passed over
 'midi-tracks [str] [{'ok midi-song 'no str} either] effect
-('file let file len nip 'size let
- {(size 14 lt) ("midi: shorter than the 14-byte header" 'no tag)
-  (file 0 4 slice "MThd" neq) ("midi: not a MIDI file: it does not start with MThd" 'no tag)
-  (file 4 8 slice big-endian 'head let file 8 10 slice big-endian 'format let file 10 12 slice big-endian 'count let file 12 14 slice big-endian 'division let
-   {(head 6 lt head 8 plus size gt bor) ("midi: the header says " head int-str cat " bytes; it holds 6 or more, within the file" cat 'no tag)
-    (format 1 gt) ("midi: format " format int-str cat " holds independent songs; render-midi plays format 0 and 1" cat 'no tag)
-    (division 32768 ge) ("midi: SMPTE time division is not supported" 'no tag)
-    (division 0 eq) ("midi: the time division is 0 ticks a quarter note" 'no tag)
-    (format 0 eq count 1 neq band) ("midi: format 0 holds one track, but the header says " count int-str cat 'no tag)
-    (pile (0 head 8 plus "" ('why let 'i let 'n let n i why why "" eq i size lt band) (drop 'i let 'n let
+(=file file len nip =size
+ {(size 14 lt) ("midi: shorter than the 14-byte header" #no)
+  (file 0 4 slice "MThd" neq) ("midi: not a MIDI file: it does not start with MThd" #no)
+  (file 4 8 slice big-endian =head file 8 10 slice big-endian =format file 10 12 slice big-endian =count file 12 14 slice big-endian =division
+   {(head 6 lt head 8 plus size gt bor) ("midi: the header says " head int-str cat " bytes; it holds 6 or more, within the file" cat #no)
+    (format 1 gt) ("midi: format " format int-str cat " holds independent songs; render-midi plays format 0 and 1" cat #no)
+    (division 32768 ge) ("midi: SMPTE time division is not supported" #no)
+    (division 0 eq) ("midi: the time division is 0 ticks a quarter note" #no)
+    (format 0 eq count 1 neq band) ("midi: format 0 holds one track, but the header says " count int-str cat #no)
+    (pile (0 head 8 plus "" (=why =i =n n i why why "" eq i size lt band) (drop =i =n
        {(i 8 plus size gt) (n i "midi: the " size i sub int-str cat " bytes at byte " cat i int-str cat " are too few for a chunk header" cat)
-        (i 8 plus 'from let file i 4 plus from slice big-endian 'long let from long plus 'next let
+        (i 8 plus =from file i 4 plus from slice big-endian =long from long plus =next
          {(next size gt) (n i "midi: the chunk at byte " i int-str cat " says " cat long int-str cat " bytes, but " cat size from sub int-str cat " remain" cat)
-          (file i i 4 plus slice "MTrk" eq) (file from next n track-at {'ok (push n inc next "") 'no ('why let n i why)} case)
-          (n next "")} if)} if) while 'why let drop drop why swap) build 'tracks let 'why let
-     {(why "" neq) (why 'no tag)
-      (tracks len nip count neq) ("midi: the header says " count int-str cat " tracks, but the file holds " cat tracks len nip int-str cat 'no tag)
-      ({'format format 'division division 'tracks tracks} ok)} if)} if)} if) 'midi-tracks let
+          (file i i 4 plus slice "MTrk" eq) (file from next n track-at {'ok (push n inc next "") 'no (=why n i why)} case)
+          (n next "")} if)} if) while =why drop drop why swap) build =tracks =why
+     {(why "" neq) (why #no)
+      (tracks len nip count neq) ("midi: the header says " count int-str cat " tracks, but the file holds " cat tracks len nip int-str cat #no)
+      ({'format format 'division division 'tracks tracks} ok)} if)} if)} if) =midi-tracks
 
 -- NOTE: midi-decode walks what midi-tracks read. Alternative: a reader of its own that keeps cues only. It is all of the checks above
 -- a second time, to save the 40 bytes that an event takes.
 'midi-decode [str] [{'ok {'division int 'events cue list} 'no str} either] effect
-(midi-tracks {'no ('no tag) 'ok ('song let
- pile (song 'tracks at ('track let track ('e let e 'tick at 'tick let e 'status at 'status let e 'data at 'data let
-  status 240 band 'kind let {'tick tick 'status kind 'channel status 15 band 'a 0 'b 0} 'plain let (data swap nth btoi) 'byte let
-  {(e 'type at 81 eq) ({'tick tick 'status 81 'channel 0 'a data big-endian 'b 0} push)
+(midi-tracks {'no (#no) 'ok (=song
+ pile (song .tracks (=track track (=e e .tick =tick e .status =status e .data =data
+  status 240 band =kind {'tick tick 'status kind 'channel status 15 band 'a 0 'b 0} =plain (data swap nth btoi) =byte
+  {(e .type 81 eq) ({'tick tick 'status 81 'channel 0 'a data big-endian 'b 0} push)
    (kind 128 eq kind 144 eq bor kind 176 eq bor) (plain (drop 0 byte) 'a edit (drop 1 byte) 'b edit push)
    (kind 192 eq) (plain (drop 0 byte) 'a edit push)
-   (kind 224 eq) (plain (drop 1 byte 7 shl 0 byte bor) 'a edit push) ()} if) each) each) build 'all let {'division song 'division at 'events all} ok)} case) 'midi-decode let
+   (kind 224 eq) (plain (drop 1 byte 7 shl 0 byte bor) 'a edit push) ()} if) each) each) build =all {'division song .division 'events all} ok)} case) =midi-decode
 
 -- ===== writing =====
-('n let n 24 shr 255 band itob push n 16 shr 255 band itob push n 8 shr 255 band itob push n 255 band itob push) 'be32 let      -- [byte pile int] [byte pile]
-('n let [21 14 7] ('by let n by shr 0 gt (n by shr 127 band 128 bor itob push) () if) each n 127 band itob push) 'add-var let     -- [byte pile int] [byte pile]
+(=n n 24 shr 255 band itob push n 16 shr 255 band itob push n 8 shr 255 band itob push n 255 band itob push) =be32      -- [byte pile int] [byte pile]
+(=n [21 14 7] (=by n by shr 0 gt (n by shr 127 band 128 bor itob push) () if) each n 127 band itob push) =add-var     -- [byte pile int] [byte pile]
 -- [midi-event list int] [str]: a track's chunk, without its header. An event that no file can hold stops the program
 'track-bytes [midi-event list int] [str] effect
-('k let 'all let pile (0 0 0 all ('e let 'done let 'n let 'last let
-  e 'tick at 'tick let e 'status at 'status let e 'type at 'meta let e 'data at 'data let data len nip 'size let
-  ("midi-encode: track " k int-str cat ", event " cat n int-str cat ": " cat swap cat fail) 'bad let
-  status 255 eq 'is-meta let
+(=k =all pile (0 0 0 all (=e =done =n =last
+  e .tick =tick e .status =status e .type =meta e .data =data data len nip =size
+  ("midi-encode: track " k int-str cat ", event " cat n int-str cat ": " cat swap cat fail) =bad
+  status 255 eq =is-meta
   done ("an event follows the end-of-track event" bad) () if
   tick last lt ("'tick " tick int-str cat " is before the previous tick " cat last int-str cat bad) () if
   tick last sub 1 28 shl ge ("'tick " tick int-str cat " is over 268435455 ticks after the previous tick " cat last int-str cat bad) () if
   status 128 ge status 240 le band status 247 eq bor is-meta bor () ("'status " status int-str cat " is not a channel message (128-239), sysex (240, 247) or meta (255)" cat bad) if
   is-meta meta 0 eq bor () ("'type " meta int-str cat " must be 0 unless 'status is 255" cat bad) if
   meta 0 lt meta 255 gt bor ("'type " meta int-str cat " is outside 0-255" cat bad) () if
-  status 240 lt (status 240 band 'kind let kind 192 eq kind 208 eq bor (1) (2) if 'takes let
+  status 240 lt (status 240 band =kind kind 192 eq kind 208 eq bor (1) (2) if =takes
    size takes neq ("'data holds " size int-str cat " bytes; status " cat status int-str cat " takes " cat takes int-str cat bad) () if
    0 data (btoi max) each 127 gt ("'data holds a byte outside 0-127" bad) () if) () if
   meta 81 eq size 3 neq band ("a tempo's 'data holds " size int-str cat " bytes, not 3" cat bad) () if
   meta 81 eq data big-endian 0 eq band ("a tempo's 'data is 0; a tempo is 1 to 16777215 microseconds a quarter note" bad) () if
   tick last sub add-var status itob push is-meta (meta itob push) () if status 240 ge (size add-var) () if data (push) each
-  tick n inc meta 47 eq) each 'done let drop drop done () (0 itob push 255 itob push 47 itob push 0 itob push) if) build) 'track-bytes let
+  tick n inc meta 47 eq) each =done drop drop done () (0 itob push 255 itob push 47 itob push 0 itob push) if) build) =track-bytes
 'midi-encode [midi-song] [str] effect
-('song let song 'format at 'format let song 'division at 'division let song 'tracks at 'tracks let tracks len nip 'count let
+(=song song .format =format song .division =division song .tracks =tracks tracks len nip =count
  format 0 lt format 1 gt bor ("midi-encode: 'format " format int-str cat " is not 0 or 1" cat fail) () if
  division 1 lt division 32767 gt bor ("midi-encode: 'division " division int-str cat " is outside 1-32767 ticks a quarter note" cat fail) () if
  count 65535 gt ("midi-encode: 'tracks holds " count int-str cat " tracks; a file holds at most 65535" cat fail) () if
  format 0 eq count 1 neq band ("midi-encode: 'format 0 holds one track, but 'tracks holds " count int-str cat fail) () if
  pile ("MThd" (push) each 6 be32 0 itob push format itob push count 16 shl division bor be32
-  0 tracks ('track let 'k let track k track-bytes 'body let "MTrk" (push) each body len nip be32 body (push) each k inc) each drop) build) 'midi-encode let
+  0 tracks (=track =k track k track-bytes =body "MTrk" (push) each body len nip be32 body (push) each k inc) each drop) build) =midi-encode
 
 -- ===== tempo =====
 -- NOTE: It scales the tempos and leaves each tick alone. Alternative: scale the ticks. Each note's time is then rounded, where a tempo
 -- rounds once, and the division may leave its range. A file without a tempo at tick 0 plays at 500000 there, so track 0 gets that, scaled.
 'midi-stretch [midi-song int int] [midi-song] effect
-('den let 'num let 'song let song 'tracks at 'tracks let
+(=den =num =song song .tracks =tracks
  -- twice the largest tempo times num must fit 64 bits
  num 1 lt den 1 lt bor num 1000000 gt bor den 1000000 gt bor ("midi-stretch: num and den must be 1-1000000; received " num int-str cat "/" cat den int-str cat fail) () if
  tracks len nip 0 eq ("midi-stretch: 'tracks is empty; a file with no track has no tempo to scale" fail) () if
  -- [int int int] [midi-event]: a track's tempo at a tick, scaled and rounded to nearest
- ('tick let 'k let 'tempo let tempo num mul 2 mul den plus den 2 mul div 'new let
+ (=tick =k =tempo tempo num mul 2 mul den plus den 2 mul div =new
   new 1 lt new 16777215 gt bor ("midi-stretch: track " k int-str cat ", tick " cat tick int-str cat ": tempo " cat tempo int-str cat " times " cat num int-str cat "/" cat den int-str cat " is " cat new int-str cat ", outside 1-16777215" cat fail) () if
-  {'tick tick 'status 255 'type 81 'data pile (new be32) build 1 drop-n}) 'scaled let
- 0 tracks ('track let track ('e let e 'type at 81 eq e 'tick at 0 eq band bor) each) each 'has-tempo let
- pile (0 tracks ('track let 'k let
+  {'tick tick 'status 255 'type 81 'data pile (new be32) build 1 drop-n}) =scaled
+ 0 tracks (=track track (=e e .type 81 eq e .tick 0 eq band bor) each) each =has-tempo
+ pile (0 tracks (=track =k
   pile (k 0 eq has-tempo not band (500000 0 0 scaled push) () if
-   track ('e let e 'type at 81 eq (
-    e 'data at len nip 3 neq ("midi-stretch: track " k int-str cat ", tick " cat e 'tick at int-str cat ": a tempo holds " cat e 'data at len nip int-str cat " bytes, not 3" cat fail) () if
-    e 'data at big-endian k e 'tick at scaled) (e) if push) each) build push k inc) each drop) build 'new let
- {'format song 'format at 'division song 'division at 'tracks new}) 'midi-stretch let
+   track (=e e .type 81 eq (
+    e .data len nip 3 neq ("midi-stretch: track " k int-str cat ", tick " cat e .tick int-str cat ": a tempo holds " cat e .data len nip int-str cat " bytes, not 3" cat fail) () if
+    e .data big-endian k e .tick scaled) (e) if push) each) build push k inc) each drop) build =new
+ {'format song .format 'division song .division 'tracks new}) =midi-stretch

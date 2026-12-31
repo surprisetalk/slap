@@ -7,6 +7,6 @@
 -- Answer: 8
 -- The original problem uses words.txt (1786 words); the full-list answer is 162.
 
-('v let 0 1 (over v lt) ('n let n plus n inc) while drop v eq) 'triangle? let
+(=v 0 1 (over v lt) (=n n plus n inc) while drop v eq) =triangle?
 ["SKY" "RUG" "LOG" "A" "AT" "IS" "WE" "IF" "HAS" "FOG" "HELLO" "WORLD" "CODE" "MATH" "TEST"] list
 (0 swap (btoi 64 sub plus) each triangle?) filter len nip print

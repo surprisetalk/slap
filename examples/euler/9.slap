@@ -3,6 +3,6 @@
 -- Answer: 31875000
 
 -- a^2 + b^2 = c^2 and c = 1000 - a - b give b = 1000 - 500000 / (1000 - a), so 1000 - a must divide 500000
-1 (dup 1000 swap sub 500000 swap mod) (inc) while 'a let
-1000 500000 1000 a sub div sub 'b let
+1 (dup 1000 swap sub 500000 swap mod) (inc) while =a
+1000 500000 1000 a sub div sub =b
 a b mul 1000 a sub b sub mul print

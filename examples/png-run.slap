@@ -1,21 +1,21 @@
 -- png-run.slap: tests png.slap. zlib wrote each stream here that is whole.
 --   cat examples/lib/png.slap examples/png-run.slap | ./slap
-((itob) map) 'bytes let
-({'ok (drop "") 'no ()} case) 'why let
+((itob) map) =bytes
+({'ok (drop "") 'no ()} case) =why
 -- a stored block, one with the fixed codes, and one with codes of its own
-[120 1 1 13 0 242 255 65 66 67 65 66 67 65 66 67 65 66 67 65 23 122 3 90] bytes 'stored let stored 13 zlib-decode must "ABCABCABCABCA" eq assert
-[120 218 115 116 114 118 132 35 0 23 122 3 90] bytes 'fixed let fixed 13 zlib-decode must "ABCABCABCABCA" eq assert
-[120 218 85 198 183 1 0 48 8 3 176 128 11 164 252 127 111 102 52 105 5 183 0 109 198 26 61 38 125 148 145 154 85 93 35 225 91 154 45 130 245 218 238 55 251 1 95 228 2 35] bytes 'coded let
-0 100 range ('i let i i mul 11 mod i 25 div plus itob) map 'series let coded 100 zlib-decode must series eq assert
+[120 1 1 13 0 242 255 65 66 67 65 66 67 65 66 67 65 66 67 65 23 122 3 90] bytes =stored stored 13 zlib-decode must "ABCABCABCABCA" eq assert
+[120 218 115 116 114 118 132 35 0 23 122 3 90] bytes =fixed fixed 13 zlib-decode must "ABCABCABCABCA" eq assert
+[120 218 85 198 183 1 0 48 8 3 176 128 11 164 252 127 111 102 52 105 5 183 0 109 198 26 61 38 125 148 145 154 85 93 35 225 91 154 45 130 245 218 238 55 251 1 95 228 2 35] bytes =coded
+0 100 range (=i i i mul 11 mod i 25 div plus itob) map =series coded 100 zlib-decode must series eq assert
 [120 218 251 255 127 20 140 2 234 3 0 183 31 85 199] bytes 600 zlib-decode must pile (600 (255 itob push) repeat) build eq assert           -- the longest copy
 -- blocks that zlib reads and never writes: with no distance code, and with one of 1 bit
 [120 1 5 192 55 9 0 0 0 0 160 108 246 47 37 8 1 137 0 196] bytes 3 zlib-decode must "AAA" eq assert
 [120 1 13 192 1 9 0 0 0 128 160 109 254 63 85 90 2 142 1 5] bytes 4 zlib-decode must "AAAA" eq assert
-[stored fixed coded] list ('all let 0 all len nip range ('n let all n take-n 600 zlib-decode why n 2 lt ("shorter than its header") ("ends too early") if has assert) each all "more" cat 600 zlib-decode why "" eq assert) each
+[stored fixed coded] list (=all 0 all len nip range (=n all n take-n 600 zlib-decode why n 2 lt ("shorter than its header") ("ends too early") if has assert) each all "more" cat 600 zlib-decode why "" eq assert) each
 [{'in [120] bytes 'says "shorter than its header"} {'in [120 1 1] bytes 'says "ends too early"} {'in [121 1 1] bytes 'says "header is not one of zlib's"} {'in [136 28 1] bytes 'says "header is not one of zlib's"} {'in [120 187 1] bytes 'says "needs a dictionary"}
  {'in fixed 12 take-n "x" cat 'says "checksum does not match"} {'in [120 1 7 0 0 0 0 0] bytes 'says "unknown kind 3"} {'in [120 1 1 1 0 0 0 65 0 0 0 0] bytes 'says "length does not match its check"}
  {'in [120 1 3 2 0 0 0 0 0] bytes 'says "reaches back before the start"} {'in [120 1 27 3 0 0 0 0 0] bytes 'says "bits are no code"} {'in [120 1 5 0 0 0 0 0 0 0] bytes 'says "codes are damaged"}
-] list ('t let t 'in at 600 zlib-decode why t 'says at has assert) each
+] list (=t t .in 600 zlib-decode why t .says has assert) each
 -- no code for 256, 31 distance codes, lengths past the last symbol, a repeat of nothing, codes of lengths, of literals and of distances that
 -- leave bits without a meaning, and literals whose codes overlap
 [[120 1 5 192 55 9 0 0 0 0 160 108 218 191 20 0 0 0 0 1] [120 1 5 222 1 9 0 0 0 128 160 109 254 63 229 148 0 0 0 1]
@@ -32,26 +32,26 @@
 "123456789" crc32 3421780262 eq assert
 8 11 10 paeth 8 eq assert 11 8 10 paeth 8 eq assert                                         -- two neighbours that are as close: left goes before up, and up before the corner
 -- an image of 3 by 5 pixels, with another filter in each row
-[120 218 99 96 16 209 176 137 202 107 154 150 81 51 97 9 163 156 145 91 212 2 32 8 1 2 166 40 32 0 113 158 1 1 243 165 59 207 62 176 0 65 35 35 35 35 203 37 32 40 42 114 113 177 3 2 0 73 118 26 127] bytes 'rgba let
-[120 218 99 96 16 209 136 202 107 202 168 153 192 40 103 228 182 96 193 130 144 144 16 166 168 168 40 32 235 217 179 103 204 151 238 60 99 97 97 105 100 100 100 185 116 233 82 81 145 139 157 157 29 0 210 145 19 146] bytes 'rgb let
-('v let [24 16 8 0] list (v swap shr 255 band itob) map) 'long let
-('data let 'kind let data len nip long kind data cat cat kind data cat crc32 long cat) 'chunk let
-[137 80 78 71 13 10 26 10] bytes 'SIGNATURE let   "IEND" "" chunk 'END let
-('rest let 'height let 'width let SIGNATURE "IHDR" width long height long cat rest bytes cat chunk cat) 'header let
-('n let pile (0 5 range ('y let 0 3 range ('x let 0 4 range ('c let c n lt (x x mul 90 mul y y mul 30 mul plus c 20 mul plus x y mul 70 mul plus 256 mod) (255) if itob push) each) each) each) build) 'pixels-of let
-3 5 [8 6 0 0 0] header 'head let
+[120 218 99 96 16 209 176 137 202 107 154 150 81 51 97 9 163 156 145 91 212 2 32 8 1 2 166 40 32 0 113 158 1 1 243 165 59 207 62 176 0 65 35 35 35 35 203 37 32 40 42 114 113 177 3 2 0 73 118 26 127] bytes =rgba
+[120 218 99 96 16 209 136 202 107 202 168 153 192 40 103 228 182 96 193 130 144 144 16 166 168 168 40 32 235 217 179 103 204 151 238 60 99 97 97 105 100 100 100 185 116 233 82 81 145 139 157 157 29 0 210 145 19 146] bytes =rgb
+(=v [24 16 8 0] list (v swap shr 255 band itob) map) =long
+(=data =kind data len nip long kind data cat cat kind data cat crc32 long cat) =chunk
+[137 80 78 71 13 10 26 10] bytes =SIGNATURE   "IEND" "" chunk =END
+(=rest =height =width SIGNATURE "IHDR" width long height long cat rest bytes cat chunk cat) =header
+(=n pile (0 5 range (=y 0 3 range (=x 0 4 range (=c c n lt (x x mul 90 mul y y mul 30 mul plus c 20 mul plus x y mul 70 mul plus 256 mod) (255) if itob push) each) each) each) build) =pixels-of
+3 5 [8 6 0 0 0] header =head
 -- the data may lie in several chunks. A reader may skip a chunk with a small first letter, and PLTE
-head "tEXt" "a" chunk cat "PLTE" "abc" chunk cat "IDAT" rgba 9 take-n chunk cat "IDAT" rgba 9 drop-n chunk cat END cat 'whole let
+head "tEXt" "a" chunk cat "PLTE" "abc" chunk cat "IDAT" rgba 9 take-n chunk cat "IDAT" rgba 9 drop-n chunk cat END cat =whole
 whole png-decode must {'width 3 'height 5 'pixels 4 pixels-of} eq assert
-3 5 [8 2 0 0 0] header "IDAT" rgb chunk cat END cat png-decode must 'pixels at 3 pixels-of eq assert
-0 whole len nip range ('n let whole n take-n png-decode why "" neq assert) each
-"IDAT" rgba chunk END cat 'body let
-[{'in "GIF89a" 'says "does not start as a PNG"} {'in head body cat 'b let b 50 take-n "x" cat b 51 drop-n cat 'says "checksum does not match"}
+3 5 [8 2 0 0 0] header "IDAT" rgb chunk cat END cat png-decode must .pixels 3 pixels-of eq assert
+0 whole len nip range (=n whole n take-n png-decode why "" neq assert) each
+"IDAT" rgba chunk END cat =body
+[{'in "GIF89a" 'says "does not start as a PNG"} {'in head body cat =b b 50 take-n "x" cat b 51 drop-n cat 'says "checksum does not match"}
  {'in head "ABCD" "" chunk cat body cat 'says "marked as needed"} {'in 3 5 [8 2 0 0 0] header "tRNS" "" chunk cat body cat 'says "tRNS"} {'in 3 5 [8 3 0 0 0] header "tRNS" "" chunk cat body cat 'says "got 8 3 0 0 0"}
  {'in head END cat 'says "no image data"} {'in head "IDAT" "" chunk cat END cat 'says "no image data"} {'in head 3 5 [8 6 0 0 0] header 8 drop-n cat body cat 'says "second header"}
  {'in 3 5 [16 6 0 0 0] header body cat 'says "got 16 6 0 0 0"} {'in 3 5 [8 3 0 0 0] header body cat 'says "got 8 3 0 0 0"} {'in 3 5 [8 6 1 0 0] header body cat 'says "got 8 6 1 0 0"} {'in 3 5 [8 6 0 1 0] header body cat 'says "got 8 6 0 1 0"} {'in 3 5 [8 6 0 0 1] header body cat 'says "got 8 6 0 0 1"}
  {'in 0 5 [8 6 0 0 0] header body cat 'says "got 0 by 5"} {'in 4097 4096 [8 6 0 0 0] header body cat 'says "got 4097 by 4096"} {'in 4096 4096 [8 6 0 0 0] header body cat 'says "fewer rows"} {'in 4294967295 4294967295 [8 6 0 0 0] header body cat 'says "pixels, got"}
  {'in 3 6 [8 6 0 0 0] header body cat 'says "fewer rows"} {'in 3 4 [8 6 0 0 0] header body cat 'says "holds more"}
  {'in 1 1 [8 6 0 0 0] header "IDAT" [120 1 1 5 0 250 255 5 0 0 0 0 0 30 0 6] bytes chunk cat END cat 'says "filter is not one of 0 to 4"}
-] list ('t let t 'in at png-decode why t 'says at has assert) each
+] list (=t t .in png-decode why t .says has assert) each
 "png-selftest-ok" print

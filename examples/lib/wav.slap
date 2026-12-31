@@ -10,83 +10,83 @@
 -- NOTE: Refuse RF64, W64, RIFX, AIFF, ADPCM, a-law and mu-law, which dr_wav reads. Alternative: port them. It costs about 400
 -- lines for formats that no file under ~/Music uses.
 'wav [{'rate int 'start int 'width int 'format int 'channels int 'frames int 'at int}] type  -- 'start: where the data starts. 'width: the bytes of a sample. 'format: 1 for PCM, 3 for float
-268435456 'WAV-MAX let               -- the most bytes that wav-decode gives: half of what a stack holds. wav-next has no such limit
+268435456 =WAV-MAX               -- the most bytes that wav-decode gives: half of what a stack holds. wav-next has no such limit
 
 -- [str int int] [int]: so many bytes at a place, little-endian. The caller checked that they are there
-('n let 'i let 'f let 0 n (dup 0 gt) (dec 'j let 8 shl f i j plus nth btoi bor j) while drop) 'wav-number let
+(=n =i =f 0 n (dup 0 gt) (dec =j 8 shl f i j plus nth btoi bor j) while drop) =wav-number
 -- [int int int] [int]: a float's bits as a 16-bit sample, in integers: x times 32768 is the mantissa shifted by the exponent.
 -- cut and bias are the mantissa's bits and the exponent's bias, 23 and 127 or 52 and 1023
-('bias let 'cut let 'x let
- x cut shr bias 2 mul inc band 'e let x 1 cut shl dec band 'm let
- x cut shr bias inc 2 mul band 0 neq 'below let
+(=bias =cut =x
+ x cut shr bias 2 mul inc band =e x 1 cut shl dec band =m
+ x cut shr bias inc 2 mul band 0 neq =below
  {(e bias 2 mul inc eq m 0 neq band) (0)
   (e bias ge) (below (-32768) (32767) if)
-  (cut bias plus 15 sub e sub 'by let by cut gt (0) (m 1 cut shl bor by shr) if below (neg) () if)} if) 'float-sample let
+  (cut bias plus 15 sub e sub =by by cut gt (0) (m 1 cut shl bor by shr) if below (neg) () if)} if) =float-sample
 
 'wav-open [str] [{'ok wav 'no str} either] effect
-('file let file len nip 'end let
- ('i let file i i 4 plus slice) 'id-at let  (file rot rot wav-number) 'number let
- (int-str cat) '& let
- end 12 lt ("wav: " end & " bytes; the RIFF header alone holds 12" cat 'no tag) (
- 0 id-at 'riff let 8 id-at 'wave let
- riff "RIFF" eq wave "WAVE" eq band not ("wav: not a WAV file: it starts " riff cat " ... " cat wave cat ", not RIFF ... WAVE" cat 'no tag) (
+(=file file len nip =end
+ (=i file i i 4 plus slice) =id-at  (file rot rot wav-number) =number
+ (int-str cat) =&
+ end 12 lt ("wav: " end & " bytes; the RIFF header alone holds 12" cat #no) (
+ 0 id-at =riff 8 id-at =wave
+ riff "RIFF" eq wave "WAVE" eq band not ("wav: not a WAV file: it starts " riff cat " ... " cat wave cat ", not RIFF ... WAVE" cat #no) (
  -- The chunks: the next chunk, the last fmt chunk's data and length, and the data chunk's. The data is at -1 until the data
  -- chunk, which ends the walk, and at -2 for a bad fmt chunk, which ends it too. A chunk that claims too much ends it as well
  12 -1 0 -1 0
- ('dl let 'dp let 'fl let 'fp let 'p let p fp fl dp dl dp -1 eq p 8 plus end le band)
- ('dl let 'dp let 'fl let 'fp let 'p let
-  p id-at 'id let p 4 plus 4 number 'n let p 8 plus 'q let
-  q n plus n 1 band plus 'after let                                      -- a chunk's data is padded to an even length
+ (=dl =dp =fl =fp =p p fp fl dp dl dp -1 eq p 8 plus end le band)
+ (=dl =dp =fl =fp =p
+  p id-at =id p 4 plus 4 number =n p 8 plus =q
+  q n plus n 1 band plus =after                                      -- a chunk's data is padded to an even length
   {(id "data" eq) (p fp fl q n)
    (id "fmt " eq) (
      -- past 16 bytes, two hold the size of an extension that must fit after them
      {(n 16 lt q n plus end gt bor) (1) (n 16 eq) (0) (n 18 lt) (1) (q 16 plus 2 number n 18 sub gt)} if
        (p fp fl -2 p) (after q n dp dl) if)
    (after fp fl dp dl)} if) while
- 'data-size let 'data let 'fmt-size let 'fmt let drop
- {(data -1 eq) ("wav: no data chunk" 'no tag)
-  (data -2 eq) (data-size 'p let p 4 plus 4 number 'n let
+ =data-size =data =fmt-size =fmt drop
+ {(data -1 eq) ("wav: no data chunk" #no)
+  (data -2 eq) (data-size =p p 4 plus 4 number =n
     "wav: the fmt chunk at byte " p &
     {(n 16 lt) (" says " cat n & " bytes; it holds at least 16" cat)
      (p 8 plus n plus end gt) (" says " cat n & " bytes, but " cat end p 8 plus sub & " remain" cat)
      (n 18 lt) (" says 17 bytes; past 16 it holds at least 18, two naming its extension's size" cat)
-     (" says its extension holds " cat p 24 plus 2 number & " bytes, but " cat n 18 sub & " remain in it" cat)} if 'no tag)
-  (fmt 0 lt) ("wav: no fmt chunk before the data chunk" 'no tag)
-  (fmt 2 number 'kind let fmt 2 plus 2 number 'channels let fmt 4 plus 4 number 'rate let fmt 14 plus 2 number 'bits let
-   fmt-size 18 lt (0) (fmt 16 plus 2 number) if 'extension let
+     (" says its extension holds " cat p 24 plus 2 number & " bytes, but " cat n 18 sub & " remain in it" cat)} if #no)
+  (fmt 0 lt) ("wav: no fmt chunk before the data chunk" #no)
+  (fmt 2 number =kind fmt 2 plus 2 number =channels fmt 4 plus 4 number =rate fmt 14 plus 2 number =bits
+   fmt-size 18 lt (0) (fmt 16 plus 2 number) if =extension
    kind 65534 eq fmt-size 40 lt extension 22 neq bor band
      ("wav: a WAVE_FORMAT_EXTENSIBLE fmt chunk holds 40 bytes, 22 of them its extension, but this one holds " fmt-size &
-       fmt-size 18 lt () (", " cat extension & " of them its extension" cat) if 'no tag) (
+       fmt-size 18 lt () (", " cat extension & " of them its extension" cat) if #no) (
    -- an extensible format names its own in the first two bytes of its GUID
-   kind 65534 eq (fmt 24 plus 2 number) (kind) if 'format let
-   bits 8 div 'width let channels width mul 'step let
-   {(rate 0 eq rate 384000 gt bor) ("wav: " rate & " Hz; a WAV holds 1 to 384000" cat 'no tag)
-    (fmt 12 plus 2 number 0 eq) ("wav: block align 0; a frame holds at least one byte" 'no tag)
-    (channels 1 neq channels 2 neq band) ("wav: " channels & " channels; wav-decode reads mono or stereo" cat 'no tag)
-    (format 1 neq format 3 neq band) ("wav: format " format & " is not PCM (1) or float (3)" cat 'no tag)
+   kind 65534 eq (fmt 24 plus 2 number) (kind) if =format
+   bits 8 div =width channels width mul =step
+   {(rate 0 eq rate 384000 gt bor) ("wav: " rate & " Hz; a WAV holds 1 to 384000" cat #no)
+    (fmt 12 plus 2 number 0 eq) ("wav: block align 0; a frame holds at least one byte" #no)
+    (channels 1 neq channels 2 neq band) ("wav: " channels & " channels; wav-decode reads mono or stereo" cat #no)
+    (format 1 neq format 3 neq band) ("wav: format " format & " is not PCM (1) or float (3)" cat #no)
     (format 1 eq (bits 8 neq bits 16 neq band bits 24 neq band bits 32 neq band) (bits 32 neq bits 64 neq band) if)
-      ("wav: " bits & "-bit " cat format 1 eq ("PCM; wav-decode reads 8, 16, 24 or 32 bits") ("float; wav-decode reads 32 or 64 bits") if cat 'no tag)
-    (data-size end data sub min step div 'frames let
-     {(frames 0 eq) ("wav: holds no audio" 'no tag)
-      ({'rate rate 'start data 'width width 'format format 'channels channels 'frames frames 'at 0} 'ok tag)} if)} if) if)} if) if) if) 'wav-open let
+      ("wav: " bits & "-bit " cat format 1 eq ("PCM; wav-decode reads 8, 16, 24 or 32 bits") ("float; wav-decode reads 32 or 64 bits") if cat #no)
+    (data-size end data sub min step div =frames
+     {(frames 0 eq) ("wav: holds no audio" #no)
+      ({'rate rate 'start data 'width width 'format format 'channels channels 'frames frames 'at 0} #ok)} if)} if) if)} if) if) if) =wav-open
 
 -- [str wav int] [wav str]: the next so many sample frames, or fewer
 'wav-take [str wav int] [wav str] effect
-('want let 'd let 'file let d 'width at 'width let width d 'channels at mul 'step let
- d 'at at want plus d 'frames at min 'to let d 'start at d 'at at step mul plus 'from let d 'start at to step mul plus 'end let
+(=want =d =file d .width =width width d .channels mul =step
+ d .at want plus d .frames min =to d .start d .at step mul plus =from d .start to step mul plus =end
  -- the right channel's sample is so many bytes after the left's; mono plays it twice
- d 'channels at 2 eq (width) (0) if 'right let
- (file swap nth push) 'byte let  (dup 255 band itob rot swap push swap 8 shr 255 band itob push) 'low-high let
+ d .channels 2 eq (width) (0) if =right
+ (file swap nth push) =byte  (dup 255 band itob rot swap push swap 8 shr 255 band itob push) =low-high
  -- each frame of the chunk, by a body that adds one channel's sample at a byte: [out int] [out]
- ('does let from (dup end lt) ('i let i does apply i right plus does apply i step plus) while drop) 'each-frame let
+ (=does from (dup end lt) (=i i does apply i right plus does apply i step plus) while drop) =each-frame
  d (drop to) 'at edit
  pile (
-   {(width 1 eq) (('i let 0 itob push file i nth btoi 128 bxor itob push) each-frame)
-    (d 'format at 1 eq) (width 2 sub 'skip let (skip plus 'i let i byte i inc byte) each-frame)       -- wider PCM keeps its top 16 bits
+   {(width 1 eq) ((=i 0 itob push file i nth btoi 128 bxor itob push) each-frame)
+    (d .format 1 eq) (width 2 sub =skip (skip plus =i i byte i inc byte) each-frame)       -- wider PCM keeps its top 16 bits
     (width 4 eq) ((file swap 4 wav-number 23 127 float-sample low-high) each-frame)
-    ((file swap 8 wav-number 52 1023 float-sample low-high) each-frame)} if) build) 'wav-take let
+    ((file swap 8 wav-number 52 1023 float-sample low-high) each-frame)} if) build) =wav-take
 -- NOTE: Decode 8192 frames a chunk. Alternative: the whole file at once. The first sound then waits for all of it, where a chunk is 186 ms at 44.1 kHz.
-(8192 wav-take ok) 'wav-next let
-('to let 'd let drop d (drop to 0 max d 'frames at min) 'at edit) 'wav-seek let
+(8192 wav-take ok) =wav-next
+(=to =d drop d (drop to 0 max d .frames min) 'at edit) =wav-seek
 'wav-decode [str] [{'ok {'rate int 'pcm str} 'no str} either] effect
-('file let file wav-open {'ok ('d let d 'frames at 4 mul 'size let size WAV-MAX gt ("wav: decodes to " size int-str cat " bytes of audio; wav-decode gives at most " cat WAV-MAX int-str cat 'no tag) (file d d 'frames at wav-take 'pcm let 'rate at 'rate let {'rate rate 'pcm pcm} 'ok tag) if) 'no ('no tag)} case) 'wav-decode let
+(=file file wav-open {'ok (=d d .frames 4 mul =size size WAV-MAX gt ("wav: decodes to " size int-str cat " bytes of audio; wav-decode gives at most " cat WAV-MAX int-str cat #no) (file d d .frames wav-take =pcm .rate =rate {'rate rate 'pcm pcm} #ok) if) 'no (#no)} case) =wav-decode

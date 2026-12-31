@@ -8,34 +8,34 @@
 -- The file is {"items":[{"text":"...","done":false}, ...]}. A command changes the values that were read and writes them back, so
 -- the keys and fields that this program does not use stay. A missing file is an empty list. A file that can't be read, or that is
 -- no todo list, is refused and left alone: to start empty would write over it.
-args 0 get nip {'ok () 'no (drop "todo: usage: FILE [list | add TEXT... | done N | undone N | rm N]" fail)} case 'FILE let
-args 1 get nip {'ok () 'no (drop "list")} case 'CMD let
-args 2 drop-n 'REST let
+args 0 get nip {'ok () 'no (drop "todo: usage: FILE [list | add TEXT... | done N | undone N | rm N]" fail)} case =FILE
+args 1 get nip {'ok () 'no (drop "list")} case =CMD
+args 2 drop-n =REST
 
-FILE read {'ok () 'no ('why let why FILE ": No such file or directory" cat eq ("{\"items\":[]}") ("todo: cannot read " why cat fail) if)} case 'RAW let
-('decoder let RAW decoder jd-run {'ok () 'no ('why let "todo: " FILE cat " is not a todo file\n  " cat why cat "\n  expected {\"items\":[{\"text\":\"...\",\"done\":false}]}" cat fail)} case) 'decoded let
-("items" "text" jd-str jd-field jd-list jd-field) 'texts-in let  ("items" "done" jd-bool jd-field jd-list jd-field) 'dones-in let
-texts-in decoded 'TEXTS let  dones-in decoded 'DONES let  "items" (ok) jd-list jd-field decoded 'ITEMS let  (ok) decoded 'DOC let
+FILE read {'ok () 'no (=why why FILE ": No such file or directory" cat eq ("{\"items\":[]}") ("todo: cannot read " why cat fail) if)} case =RAW
+(=decoder RAW decoder jd-run {'ok () 'no (=why "todo: " FILE cat " is not a todo file\n  " cat why cat "\n  expected {\"items\":[{\"text\":\"...\",\"done\":false}]}" cat fail)} case) =decoded
+("items" "text" jd-str jd-field jd-list jd-field) =texts-in  ("items" "done" jd-bool jd-field jd-list jd-field) =dones-in
+texts-in decoded =TEXTS  dones-in decoded =DONES  "items" (ok) jd-list jd-field decoded =ITEMS  (ok) decoded =DOC
 
 -- [json str json] [json]: the object with another value under a key that it has
-('new let 'key let 'obj let {} 'obj tag pile (obj ('part let
-  part node-is key 'key tag eq ([new] list key 'key tag node-over) (part) if push) each-part) build swap node-over) 'with-value let
+(=new =key =obj {} #obj pile (obj (=part
+  part node-is key #key eq ([new] list key #key node-over) (part) if push) each-part) build swap node-over) =with-value
 -- [] [int]: the place of the item that the argument numbers from 1
 (REST len nip 1 neq ("todo: " CMD cat " needs exactly one item number -- try: " cat CMD cat " 1" cat fail) () if
- REST 0 nth 'text let text "-" starts-with (none) (text to-int) if {'ok () 'no (drop "todo: " CMD cat ": \"" cat text cat "\" is not an item number" cat fail)} case 'n let
- TEXTS len nip 'all let n 1 lt n all gt bor ("todo: no item " n int-str cat "; the list holds " cat all int-str cat all 1 eq (" item") (" items") if cat fail) () if
- n dec) 'item-named let
-('flag let item-named 'n let ITEMS n take-n [ITEMS n nth "done" flag je-bool with-value] list cat ITEMS n inc drop-n cat) 'marked let
+ REST 0 nth =text text "-" starts-with (none) (text to-int) if {'ok () 'no (drop "todo: " CMD cat ": \"" cat text cat "\" is not an item number" cat fail)} case =n
+ TEXTS len nip =all n 1 lt n all gt bor ("todo: no item " n int-str cat "; the list holds " cat all int-str cat all 1 eq (" item") (" items") if cat fail) () if
+ n dec) =item-named
+(=flag item-named =n ITEMS n take-n [ITEMS n nth "done" flag je-bool with-value] list cat ITEMS n inc drop-n cat) =marked
 {(CMD "list" eq) (REST len nip 0 neq ("todo: list takes no argument" fail) () if ITEMS)
  (CMD "add" eq) (REST len nip 0 eq ("todo: add needs some text -- try: add buy milk" fail) () if
-   pile (REST 0 nth (push) each REST 1 drop-n ('word let " " (push) each word (push) each) each) build 'text let
+   pile (REST 0 nth (push) each REST 1 drop-n (=word " " (push) each word (push) each) each) build =text
    ITEMS [[{'key "text" 'value text je-str} {'key "done" 'value 0 je-bool}] list je-obj] list cat)
  (CMD "done" eq) (1 marked) (CMD "undone" eq) (0 marked)
- (CMD "rm" eq) (item-named 'n let ITEMS n take-n ITEMS n inc drop-n cat)
- ("todo: unknown command " CMD cat "; try list, add, done, undone, rm" cat fail)} if 'NEW let
+ (CMD "rm" eq) (item-named =n ITEMS n take-n ITEMS n inc drop-n cat)
+ ("todo: unknown command " CMD cat "; try list, add, done, undone, rm" cat fail)} if =NEW
 
 -- the list is shown from what was written, not from what was meant
-CMD "list" eq (TEXTS DONES) (DOC "items" NEW je-list with-value json-render 'TEXT let
-  FILE TEXT write {'ok (drop) 'no ("todo: cannot write " swap cat fail)} case TEXT texts-in jd-run must TEXT dones-in jd-run must) if 'flags let 'texts let
+CMD "list" eq (TEXTS DONES) (DOC "items" NEW je-list with-value json-render =TEXT
+  FILE TEXT write {'ok (drop) 'no ("todo: cannot write " swap cat fail)} case TEXT texts-in jd-run must TEXT dones-in jd-run must) if =flags =texts
 texts len nip 0 eq ("todo: nothing to do -- try: add buy milk" say) (
- pile (0 texts ('text let 'i let i inc int-str (push) each flags i nth (". [x] ") (". [ ] ") if (push) each text (push) each 10 itob push i inc) each drop) build out) if
+ pile (0 texts (=text =i i inc int-str (push) each flags i nth (". [x] ") (". [ ] ") if (push) each text (push) each 10 itob push i inc) each drop) build out) if

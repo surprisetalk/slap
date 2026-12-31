@@ -292,7 +292,7 @@ with tempfile.TemporaryDirectory() as d:
             check("fetch-cut-body", r.returncode == 1 and r.stdout == b"" and b"does not name the body's 7 bytes" in r.stderr,
                   f"{status}: exit {r.returncode} {r.stdout!r} {r.stderr[-300:]!r}")
         # a server that sends a byte now and then holds the client for as long as a whole reply may take, made short here
-        limit = "120000 'REPLY-MS"
+        limit = "120000 =REPLY-MS"
         assert FETCH_SRC.count(limit) == 1 and harness.source("http").count(limit) == 1
         def dripped(wrap=lambda c: c):
             s = socket.socket(); s.bind(("127.0.0.1", 0)); s.listen(1)
@@ -308,7 +308,7 @@ with tempfile.TemporaryDirectory() as d:
             threading.Thread(target=drip, daemon=True).start()
             return s
         slow = dripped()
-        r = subprocess.run([harness.BIN, "127.0.0.1", str(slow.getsockname()[1]), "/"], input=FETCH_SRC.replace(limit, "500 'REPLY-MS").encode(), capture_output=True, timeout=20)
+        r = subprocess.run([harness.BIN, "127.0.0.1", str(slow.getsockname()[1]), "/"], input=FETCH_SRC.replace(limit, "500 =REPLY-MS").encode(), capture_output=True, timeout=20)
         slow.close()
         check("fetch-drip", r.returncode == 1 and b"fetch: no whole reply within 0 s" in r.stderr, repr(r))
         # a path is one word of the request line, so it can't end it and add a header
@@ -432,7 +432,7 @@ with tempfile.TemporaryDirectory() as d:
         check("https-user-agent", bool(seen) and all(b"User-Agent: slap\r\n" in q for q in seen), repr(seen[:1]))
         check("https-host-port", bool(seen) and all(f"Host: localhost:{hport}\r\n".encode() in q for q in seen), repr(seen[:1]))
         slow = dripped(lambda c: ctx.wrap_socket(c, server_side=True))
-        r = subprocess.run([harness.BIN], input=(harness.source("http").replace(limit, "500 'REPLY-MS") + f"\"localhost\" {slow.getsockname()[1]} \"/\" https-fetch {{'ok (drop \"whole\") 'no ()}} case print").encode(),
+        r = subprocess.run([harness.BIN], input=(harness.source("http").replace(limit, "500 =REPLY-MS") + f"\"localhost\" {slow.getsockname()[1]} \"/\" https-fetch {{'ok (drop \"whole\") 'no ()}} case print").encode(),
                            capture_output=True, timeout=20, env=dict(os.environ, SSL_CERT_FILE=os.path.join(d, "ca.pem")))
         slow.close()
         check("https-drip", r.stdout == b"https-get: no whole reply within 0 s\n", repr(r))

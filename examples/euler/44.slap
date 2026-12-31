@@ -2,9 +2,9 @@
 -- Find pair of pentagonal numbers whose sum and difference are pentagonal
 -- Answer: 5482660
 
-('n let 3 n mul dec n mul 2 div) 'pentagon let
-('x let 24 x mul inc itof fsqrt ftoi inc 6 div pentagon x eq) 'pentagon? let
+(=n 3 n mul dec n mul 2 div) =pentagon
+(=x 24 x mul inc itof fsqrt ftoi inc 6 div pentagon x eq) =pentagon?
 -- P(j + m) - P(j) = D gives 6j = 2D/m - 3m + 1. So for each D, the smallest first, each divisor m of 2D gives a j, if any
-('d let d pentagon 'diff let 0 1 d range ('m let 2 diff mul m mod 0 eq
-  (2 diff mul m div 3 m mul sub inc 'j6 let j6 6 mod 0 eq (j6 6 div pentagon 2 mul diff plus pentagon? bor) () if) () if) each) 'found? let
+(=d d pentagon =diff 0 1 d range (=m 2 diff mul m mod 0 eq
+  (2 diff mul m div 3 m mul sub inc =j6 j6 6 mod 0 eq (j6 6 div pentagon 2 mul diff plus pentagon? bor) () if) () if) each) =found?
 1 (dup found? not) (inc) while pentagon print

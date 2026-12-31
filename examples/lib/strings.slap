@@ -1,13 +1,13 @@
 -- strings.slap: what programs that read a file share.
 -- [int str] []: stops a program that did not get so many arguments
-('usage let 'n let args len nip n eq () ("expected " n int-str cat " argument(s): " cat usage cat fail) if) 'arg-count let
+(=usage =n args len nip n eq () ("expected " n int-str cat " argument(s): " cat usage cat fail) if) =arg-count
 -- [int] [str]: the bytes of the file that an argument names
-('i let args i get nip {'ok (read {'ok () 'no ("cannot read " swap cat fail)} case)
-  'no (drop "expected a file name as argument " i int-str cat ", got " cat args len nip int-str cat " argument(s)" cat fail)} case) 'arg-bytes let
+(=i args i get nip {'ok (read {'ok () 'no ("cannot read " swap cat fail)} case)
+  'no (drop "expected a file name as argument " i int-str cat ", got " cat args len nip int-str cat " argument(s)" cat fail)} case) =arg-bytes
 -- [str] [str list]: a final newline ends the last line; it does not start another
-("\n" split 'all let all all len nip dec nth len nip 0 eq (all all len nip dec take-n) (all) if) 'lines let
+("\n" split =all all all len nip dec nth len nip 0 eq (all all len nip dec take-n) (all) if) =lines
 -- [str list] []: each on a line of its own, in one write
-('all let pile (all ((push) each 10 itob push) each) build out) 'say-all let
+(=all pile (all ((push) each 10 itob push) each) build out) =say-all
 -- [str] [{'ok int 'no {}}]: a whole number of up to 18 digits, with a minus or without
-('text let text "-" starts-with 'minus let text minus drop-n 'digits let digits len nip 'n let
- 0 digits (btoi 'c let c 48 lt c 57 gt bor bor) each n 0 eq n 18 gt bor bor (none) (0 digits (btoi 48 sub swap 10 mul plus) each minus (neg) () if ok) if) 'to-int let
+(=text text "-" starts-with =minus text minus drop-n =digits digits len nip =n
+ 0 digits (btoi =c c 48 lt c 57 gt bor bor) each n 0 eq n 18 gt bor bor (none) (0 digits (btoi 48 sub swap 10 mul plus) each minus (neg) () if ok) if) =to-int

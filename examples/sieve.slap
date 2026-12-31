@@ -1,9 +1,9 @@
 -- primes below n, crossing out in place
-('n let
+(=n
  pile (0 (dup n lt) (swap 1 push swap 1 plus) while drop
        2 (dup dup mul n lt)
-         ('p let p get must 1 eq (p p mul (dup n lt) ('k let 0 k put k p plus) while drop) () if p 1 plus) while drop) build
- 'marks let
- pile (2 (dup n lt) ('i let marks i nth 1 eq (i push) () if i 1 plus) while drop) build) 'primes let
+         (=p p get must 1 eq (p p mul (dup n lt) (=k 0 k put k p plus) while drop) () if p 1 plus) while drop) build
+ =marks
+ pile (2 (dup n lt) (=i marks i nth 1 eq (i push) () if i 1 plus) while drop) build) =primes
 50 primes print
 500000 primes len print drop

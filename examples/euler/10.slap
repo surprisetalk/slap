@@ -3,7 +3,7 @@
 -- Answer: 142913828922
 
 -- [int] [int list]: 1 at each prime below n, 0 at the rest
-('n let pile (0 push 0 push n 2 sub (1 push) repeat
-  2 (dup dup mul n lt) ('p let p get must (p p mul (dup n lt) ('k let 0 k put k p plus) while drop) () if p inc) while drop) build) 'sieve let
-2000000 sieve 'prime let
-0 2 (dup 2000000 lt) ('n let prime n nth (n plus) () if n inc) while drop print
+(=n pile (0 push 0 push n 2 sub (1 push) repeat
+  2 (dup dup mul n lt) (=p p get must (p p mul (dup n lt) (=k 0 k put k p plus) while drop) () if p inc) while drop) build) =sieve
+2000000 sieve =prime
+0 2 (dup 2000000 lt) (=n prime n nth (n plus) () if n inc) while drop print

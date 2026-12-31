@@ -12,9 +12,9 @@
 -- uxn-run.slap tests it and prints a ROM's screen, and uxn-sdl.slap puts it in a window.
 -- The machine is one record of piles and numbers, and each word below takes it and gives it back.
 
-320 'SCR-W let  240 'SCR-H let  SCR-W SCR-H mul 'SCR-N let
-('n let pile (n (0 itob push) repeat) build) 'zeros let
-SCR-N 2 mul 65280 max zeros 'ZEROS let                          -- as many as the largest pile starts with
+320 =SCR-W  240 =SCR-H  SCR-W SCR-H mul =SCR-N
+(=n pile (n (0 itob push) repeat) build) =zeros
+SCR-N 2 mul 65280 max zeros =ZEROS                          -- as many as the largest pile starts with
 
 -- 'stk holds the working stack, then the return stack. 'ptr holds their two pointers, then the pointer that a
 -- pop moves in keep mode. 'src is the stack an instruction works on, 0 or 1, and 'from the pointer its pops move.
@@ -23,194 +23,194 @@ SCR-N 2 mul 65280 max zeros 'ZEROS let                          -- as many as th
   'pc int 'run int 'halt int 'steps int 'short int 'src int 'from int 'con-open int 'x0 int 'y0 int 'x1 int 'y1 int}] type
 
 -- [str] [mach]: a machine with this ROM in its memory
-('rom let rom len nip 'n let
+(=rom rom len nip =n
  n 65280 gt ("uxn: expected a ROM of at most 65280 bytes, got a longer one" fail) () if
  {'mem pile 'stk pile 'dev pile 'px pile 'ptr [0 0 0] 'shade [0 0 0 0]
   'pc 0 'run 0 'halt 0 'steps 0 'short 0 'src 0 'from 0 'con-open 0 'x0 SCR-W 'y0 SCR-H 'x1 -1 'y1 -1}
  (ZEROS 0 256 slice (push) each rom (push) each ZEROS 0 65280 n sub slice (push) each) 'mem edit
- (ZEROS 0 512 slice (push) each) 'stk edit (ZEROS 0 256 slice (push) each) 'dev edit (ZEROS (push) each) 'px edit) 'boot let
+ (ZEROS 0 512 slice (push) each) 'stk edit (ZEROS 0 256 slice (push) each) 'dev edit (ZEROS (push) each) 'px edit) =boot
 
 -- ===== memory, devices and stacks =====
-('a let (a 65535 band get must swap) 'mem edit swap btoi) 'mrd let                        -- [mach a] [mach byte]
-('v let 'a let (v 255 band itob a 65535 band put) 'mem edit) 'mwr let           -- [mach a v] [mach]
-('a let a mrd 'h let a 1 plus mrd h 8 shl bor) 'mrd2 let
-('v let 'a let a v 8 shr mwr a 1 plus v mwr) 'mwr2 let
-('p let (p 255 band get must swap) 'dev edit swap btoi) 'dev-at let                       -- [mach port] [mach byte]
-('v let 'p let (v 255 band itob p 255 band put) 'dev edit) 'dev! let
-('p let p dev-at 'h let p 1 plus dev-at h 8 shl bor) 'dev-at2 let
-('v let 'p let p v 8 shr dev! p 1 plus v dev!) 'dev2! let
-((dup) 'pc edit swap) 'pc-now let   ('p let (drop p 65535 band) 'pc edit) 'jump let
-((dup) 'short edit swap) 'is-short let   ((dup) 'src edit swap) 'src-now let
-('i let (i get must swap) 'ptr edit swap) 'ptr-at let   ('v let 'i let (v i put) 'ptr edit) 'ptr! let
+(=a (a 65535 band get must swap) 'mem edit swap btoi) =mrd                        -- [mach a] [mach byte]
+(=v =a (v 255 band itob a 65535 band put) 'mem edit) =mwr           -- [mach a v] [mach]
+(=a a mrd =h a 1 plus mrd h 8 shl bor) =mrd2
+(=v =a a v 8 shr mwr a 1 plus v mwr) =mwr2
+(=p (p 255 band get must swap) 'dev edit swap btoi) =dev-at                       -- [mach port] [mach byte]
+(=v =p (v 255 band itob p 255 band put) 'dev edit) =dev!
+(=p p dev-at =h p 1 plus dev-at h 8 shl bor) =dev-at2
+(=v =p p v 8 shr dev! p 1 plus v dev!) =dev2!
+((dup) 'pc edit swap) =pc-now   (=p (drop p 65535 band) 'pc edit) =jump
+((dup) 'short edit swap) =is-short   ((dup) 'src edit swap) =src-now
+(=i (i get must swap) 'ptr edit swap) =ptr-at   (=v =i (v i put) 'ptr edit) =ptr!
 
-((dup) 'from edit swap 'i let i ptr-at 1 sub 255 band 'q let i q ptr!
- src-now 8 shl q bor 'k let (k get must swap) 'stk edit swap btoi) 'pop1 let              -- [mach] [mach byte]
-(pop1 'lo let pop1 8 shl lo bor) 'pop2 let
-(is-short (pop2) (pop1) if) 'popx let
-('s let 'v let s ptr-at 'q let (v 255 band itob s 8 shl q bor put) 'stk edit s q 1 plus 255 band ptr!) 'push-on let
-('s let 'v let v 8 shr s push-on v s push-on) 'push2-on let
-('v let src-now 's let v s push-on) 'push1 let   ('v let src-now 's let v s push2-on) 'push2 let
-('v let is-short (v push2) (v push1) if) 'pushx let
-('v let v 128 ge (v 256 sub) (v) if) 'sign8 let
+((dup) 'from edit swap =i i ptr-at 1 sub 255 band =q i q ptr!
+ src-now 8 shl q bor =k (k get must swap) 'stk edit swap btoi) =pop1              -- [mach] [mach byte]
+(pop1 =lo pop1 8 shl lo bor) =pop2
+(is-short (pop2) (pop1) if) =popx
+(=s =v s ptr-at =q (v 255 band itob s 8 shl q bor put) 'stk edit s q 1 plus 255 band ptr!) =push-on
+(=s =v v 8 shr s push-on v s push-on) =push2-on
+(=v src-now =s v s push-on) =push1   (=v src-now =s v s push2-on) =push2
+(=v is-short (v push2) (v push1) if) =pushx
+(=v v 128 ge (v 256 sub) (v) if) =sign8
 -- where a jump goes: a byte is a signed hop, a short an address
-('q let is-short (q) (pc-now q sign8 plus) if) 'target let
-(pc-now 'p let p 1 plus jump p mrd) 'fetch1 let   (pc-now 'p let p 2 plus jump p mrd2) 'fetch2 let
+(=q is-short (q) (pc-now q sign8 plus) if) =target
+(pc-now =p p 1 plus jump p mrd) =fetch1   (pc-now =p p 2 plus jump p mrd2) =fetch2
 
 -- ===== screen =====
 -- uxn's blend table, by colour * 16 + mode. It is irregular, so nothing computes it.
 [0 0 0 0 1 0 1 1 2 2 0 2 3 3 3 0
  0 1 2 3 0 1 2 3 0 1 2 3 0 1 2 3
  1 2 3 1 1 2 3 1 1 2 3 1 1 2 3 1
- 2 3 1 2 2 3 1 2 2 3 1 2 2 3 1 2] list 'BLEND let
+ 2 3 1 2 2 3 1 2 2 3 1 2 2 3 1 2] list =BLEND
 
-('y let 'x let (x min) 'x0 edit (y min) 'y0 edit (x max) 'x1 edit (y max) 'y1 edit) 'mark let
+(=y =x (x min) 'x0 edit (y min) 'y0 edit (x max) 'x1 edit (y max) 'y1 edit) =mark
 -- [mach layer x y colour] [mach]: a layer is 0 or SCR-N
-('c let 'y let 'x let 'lay let (c itob lay y SCR-W mul plus x plus put) 'px edit) 'dot let
+(=c =y =x =lay (c itob lay y SCR-W mul plus x plus put) 'px edit) =dot
 
 -- Screen/pixel: colour in the low 2 bits, 0x40 layer, 0x80 fill, 0x10 and 0x20 flips. A flipped fill stops before x and y.
 'screen-pixel [mach int] [mach] effect
-('w let w 3 band 'c let w 64 band 0 gt (SCR-N) (0) if 'lay let
- 40 dev-at2 'x let 42 dev-at2 'y let
+(=w w 3 band =c w 64 band 0 gt (SCR-N) (0) if =lay
+ 40 dev-at2 =x 42 dev-at2 =y
  w 128 band 0 gt
- (w 16 band 0 gt (0 x SCR-W min) (x SCR-W) if 'x1 let 'x0 let
-  w 32 band 0 gt (0 y SCR-H min) (y SCR-H) if 'y1 let 'y0 let
+ (w 16 band 0 gt (0 x SCR-W min) (x SCR-W) if =x1 =x0
+  w 32 band 0 gt (0 y SCR-H min) (y SCR-H) if =y1 =y0
   x0 x1 lt y0 y1 lt band
-  (y0 (dup y1 lt) ('v let x0 (dup x1 lt) ('h let lay h v c dot h 1 plus) while drop v 1 plus) while drop
+  (y0 (dup y1 lt) (=v x0 (dup x1 lt) (=h lay h v c dot h 1 plus) while drop v 1 plus) while drop
    x0 y0 mark x1 1 sub y1 1 sub mark) () if)
  (x SCR-W lt y SCR-H lt band (lay x y c dot x y mark) () if
-  38 dev-at 'au let
+  38 dev-at =au
   au 1 band 0 gt (40 x 1 plus dev2!) () if
-  au 2 band 0 gt (42 y 1 plus dev2!) () if) if) 'screen-pixel let
+  au 2 band 0 gt (42 y 1 plus dev2!) () if) if) =screen-pixel
 
 -- one 8x8 sprite from an address at (x, y). A place past 65535 wraps, so x = 0xfffc shows the right half at the left edge.
 'blit [mach {'addr int 'x int 'y int 'lay int 'blend int 'fx int 'fy int 'two int}] [mach] effect
-('s let s 'addr at 'addr let s 'x at 'x let s 'y at 'y let s 'lay at 'lay let s 'blend at 'blend let
- s 'fx at 'fx let s 'fy at 'fy let s 'two at 'two let
- blend 5 mod 0 neq 'opaque let
- 0 (dup 8 lt) ('v let
-   y v plus 65535 band 'py let
+(=s s .addr =addr s .x =x s .y =y s .lay =lay s .blend =blend
+ s .fx =fx s .fy =fy s .two =two
+ blend 5 mod 0 neq =opaque
+ 0 (dup 8 lt) (=v
+   y v plus 65535 band =py
    py SCR-H lt
-   (addr fy (7 v sub) (v) if plus 'row let
-    row mrd 'p0 let two (row 8 plus mrd) (0) if 'p1 let
-    0 (dup 8 lt) ('h let
-      x h plus 65535 band 'px let
-      fx (h) (7 h sub) if 'bit let
-      p1 bit shr 1 band 1 shl p0 bit shr 1 band bor 'ch let
+   (addr fy (7 v sub) (v) if plus =row
+    row mrd =p0 two (row 8 plus mrd) (0) if =p1
+    0 (dup 8 lt) (=h
+      x h plus 65535 band =px
+      fx (h) (7 h sub) if =bit
+      p1 bit shr 1 band 1 shl p0 bit shr 1 band bor =ch
       px SCR-W lt opaque ch 0 neq bor band
       (lay px py BLEND ch 4 shl blend bor nth dot px py mark) () if
       h 1 plus) while drop) () if
-   v 1 plus) while drop) 'blit let
+   v 1 plus) while drop) =blit
 
 -- Screen/sprite: blend in the low nibble, 0x10 and 0x20 flips, 0x40 layer, 0x80 two bits a pixel.
 -- The length nibble draws more sprites, each a step along the other axis from its auto bit, as the C reference does.
 -- The ports then move by a single 8.
 'screen-sprite [mach int] [mach] effect
-('w let w 16 band 0 gt 'fx let w 32 band 0 gt 'fy let w 128 band 0 gt 'two let
- 38 dev-at 'au let
- fx (-8) (8) if 'dx let fy (-8) (8) if 'dy let
- au 2 band 0 gt (dx) (0) if 'step-x let au 1 band 0 gt (dy) (0) if 'step-y let
- au 4 band 0 gt (two (16) (8) if) (0) if 'step-a let
- 40 dev-at2 'x let 42 dev-at2 'y let 44 dev-at2 'a let
- 0 (dup au 4 shr gt not) ('k let
+(=w w 16 band 0 gt =fx w 32 band 0 gt =fy w 128 band 0 gt =two
+ 38 dev-at =au
+ fx (-8) (8) if =dx fy (-8) (8) if =dy
+ au 2 band 0 gt (dx) (0) if =step-x au 1 band 0 gt (dy) (0) if =step-y
+ au 4 band 0 gt (two (16) (8) if) (0) if =step-a
+ 40 dev-at2 =x 42 dev-at2 =y 44 dev-at2 =a
+ 0 (dup au 4 shr gt not) (=k
    {'addr a k step-a mul plus 'x x k step-x mul plus 'y y k step-y mul plus
-    'lay w 64 band 0 gt (SCR-N) (0) if 'blend w 15 band 'fx fx 'fy fy 'two two} blit k 1 plus) while 'n let
+    'lay w 64 band 0 gt (SCR-N) (0) if 'blend w 15 band 'fx fx 'fy fy 'two two} blit k 1 plus) while =n
  44 a n step-a mul plus dev2!
  40 x au 1 band 0 gt (dx) (0) if plus dev2!
- 42 y au 2 band 0 gt (dy) (0) if plus dev2!) 'screen-sprite let
+ 42 y au 2 band 0 gt (dy) (0) if plus dev2!) =screen-sprite
 
 -- The four palette entries become four greys by rank, so that no two entries of one hue look the same.
 'shades! [mach] [mach] effect
-(8 dev-at2 'r let 10 dev-at2 'g let 12 dev-at2 'b let
- ('i let 12 i 4 mul sub 'sh let r sh shr 15 band 77 mul g sh shr 15 band 150 mul plus b sh shr 15 band 29 mul plus) 'lum let
- [0 lum 1 lum 2 lum 3 lum] 'L let
- ('i let L i nth 'l let 0 L (l lt plus) each) 'rank let
- [0 rank 1 rank 2 rank 3 rank] 'R let  0 R (max) each 1 max 'top let
- ('i let R i nth 3 mul top div) 'grey let
- (drop [0 grey 1 grey 2 grey 3 grey]) 'shade edit) 'shades! let
+(8 dev-at2 =r 10 dev-at2 =g 12 dev-at2 =b
+ (=i 12 i 4 mul sub =sh r sh shr 15 band 77 mul g sh shr 15 band 150 mul plus b sh shr 15 band 29 mul plus) =lum
+ [0 lum 1 lum 2 lum 3 lum] =L
+ (=i L i nth =l 0 L (l lt plus) each) =rank
+ [0 rank 1 rank 2 rank 3 rank] =R  0 R (max) each 1 max =top
+ (=i R i nth 3 mul top div) =grey
+ (drop [0 grey 1 grey 2 grey 3 grey]) 'shade edit) =shades!
 
 -- ===== device ports =====
 -- The clock (0xc0 to 0xca) is read at each access. The year and the day of the year are shorts.
-('q let datetime 'dt let
- {(q 192 eq) (dt 'year at 8 shr) (q 193 eq) (dt 'year at 255 band) (q 194 eq) (dt 'month at) (q 195 eq) (dt 'day at)
-  (q 196 eq) (dt 'hour at) (q 197 eq) (dt 'minute at) (q 198 eq) (dt 'second at) (q 199 eq) (dt 'weekday at)
-  (q 200 eq) (dt 'yearday at 8 shr) (q 201 eq) (dt 'yearday at 255 band) (dt 'dst at)} if) 'clock let
+(=q datetime =dt
+ {(q 192 eq) (dt .year 8 shr) (q 193 eq) (dt .year 255 band) (q 194 eq) (dt .month) (q 195 eq) (dt .day)
+  (q 196 eq) (dt .hour) (q 197 eq) (dt .minute) (q 198 eq) (dt .second) (q 199 eq) (dt .weekday)
+  (q 200 eq) (dt .yearday 8 shr) (q 201 eq) (dt .yearday 255 band) (dt .dst)} if) =clock
 
 'dei [mach int] [mach int] effect
-(255 band 'q let
+(255 band =q
  {(q 4 eq) (0 ptr-at) (q 5 eq) (1 ptr-at)
   (q 34 eq) (SCR-W 8 shr) (q 35 eq) (SCR-W 255 band) (q 36 eq) (SCR-H 8 shr) (q 37 eq) (SCR-H 255 band)
-  (q 191 gt q 203 lt band) (q clock) (q dev-at)} if) 'dei let
+  (q 191 gt q 203 lt band) (q clock) (q dev-at)} if) =dei
 
 'deo [mach int int] [mach] effect
-(255 band 'w let 255 band 'q let q w dev!
+(255 band =w 255 band =q q w dev!
  {(q 47 eq) (w screen-sprite) (q 46 eq) (w screen-pixel)
   (q 15 eq) (w 0 neq ((drop 0) 'run edit (drop w) 'halt edit) () if)
   (q 4 eq) (0 w ptr!) (q 5 eq) (1 w ptr!)
   (q 7 gt q 14 lt band) (shades! 0 0 mark SCR-W 1 sub SCR-H 1 sub mark)
   (q 24 eq) ("/dev/stdout" pile (w itob push) build write must drop (drop w 10 neq) 'con-open edit)
-  (q 25 eq) ("/dev/stderr" pile (w itob push) build write must drop) ()} if) 'deo let
+  (q 25 eq) ("/dev/stderr" pile (w itob push) build write must drop) ()} if) =deo
 
 -- ===== the opcodes =====
 -- One body for each base opcode. Its short, keep and return forms come from popx, pushx and the pointers they use.
-[{} 'imm tag {} 'inc tag {} 'pop tag {} 'nip tag {} 'swp tag {} 'rot tag {} 'dup tag {} 'ovr tag
- {} 'equ tag {} 'neq tag {} 'gth tag {} 'lth tag {} 'jmp tag {} 'jcn tag {} 'jsr tag {} 'sth tag
- {} 'ldz tag {} 'stz tag {} 'ldr tag {} 'str tag {} 'lda tag {} 'sta tag {} 'dei tag {} 'deo tag
- {} 'add tag {} 'sub tag {} 'mul tag {} 'div tag {} 'and tag {} 'ora tag {} 'eor tag {} 'sft tag] list 'OPS let
+[{} #imm {} #inc {} #pop {} #nip {} #swp {} #rot {} #dup {} #ovr
+ {} #equ {} #neq {} #gth {} #lth {} #jmp {} #jcn {} #jsr {} #sth
+ {} #ldz {} #stz {} #ldr {} #str {} #lda {} #sta {} #dei {} #deo
+ {} #add {} #sub {} #mul {} #div {} #and {} #ora {} #eor {} #sft] list =OPS
 
 -- BRK, JCI, JMI, JSI and the LIT family. Here the mode bits pick the instruction.
-(pc-now 'p let p mrd2 p 2 plus plus jump) 'hop let
-('ins let
+(pc-now =p p mrd2 p 2 plus plus jump) =hop
+(=ins
  {(ins 128 band 0 gt) ((drop ins 6 shr 1 band) 'src edit ins 32 band 0 gt (fetch2 push2) (fetch1 push1) if)
   (ins 0 eq) ((drop 0) 'run edit)
   (ins 32 eq) ((drop 0) 'src edit (drop 0) 'from edit pop1 0 eq (pc-now 2 plus jump) (hop) if)
   (ins 64 eq) (hop)
-  (pc-now 2 plus 1 push2-on hop)} if) 'immediate let
+  (pc-now 2 plus 1 push2-on hop)} if) =immediate
 
-(pc-now 'pc let pc 1 plus jump pc mrd 'ins let
- ins 5 shr 1 band 'm let ins 6 shr 1 band 'r let
+(pc-now =pc pc 1 plus jump pc mrd =ins
+ ins 5 shr 1 band =m ins 6 shr 1 band =r
  (drop m) 'short edit (drop r) 'src edit
- ins 128 band 0 gt (r ptr-at 'p let 2 p ptr! (drop 2) 'from edit) ((drop r) 'from edit) if
+ ins 128 band 0 gt (r ptr-at =p 2 p ptr! (drop 2) 'from edit) ((drop r) 'from edit) if
  OPS ins 31 band nth {
   'imm (drop ins immediate)
   'inc (drop popx 1 plus pushx)
   'pop (drop popx drop)
-  'nip (drop popx 'q let popx drop q pushx)
-  'swp (drop popx 'q let popx 'p let q pushx p pushx)
-  'rot (drop popx 'r3 let popx 'q let popx 'p let q pushx r3 pushx p pushx)
-  'dup (drop popx 'q let q pushx q pushx)
-  'ovr (drop popx 'q let popx 'p let p pushx q pushx p pushx)
-  'equ (drop popx 'q let popx q eq push1)
-  'neq (drop popx 'q let popx q neq push1)
-  'gth (drop popx 'q let popx 'p let q p lt push1)
-  'lth (drop popx 'q let popx q lt push1)
+  'nip (drop popx =q popx drop q pushx)
+  'swp (drop popx =q popx =p q pushx p pushx)
+  'rot (drop popx =r3 popx =q popx =p q pushx r3 pushx p pushx)
+  'dup (drop popx =q q pushx q pushx)
+  'ovr (drop popx =q popx =p p pushx q pushx p pushx)
+  'equ (drop popx =q popx q eq push1)
+  'neq (drop popx =q popx q neq push1)
+  'gth (drop popx =q popx =p q p lt push1)
+  'lth (drop popx =q popx q lt push1)
   'jmp (drop popx target jump)
-  'jcn (drop popx 'q let pop1 0 neq (q target jump) () if)
-  'jsr (drop popx 'q let pc-now 1 r sub push2-on q target jump)
-  'sth (drop popx 'q let 1 r sub 's let m 0 gt (q s push2-on) (q s push-on) if)
-  'ldz (drop pop1 'q let m 0 gt (q mrd 'h let q 1 plus 255 band mrd h 8 shl bor) (q mrd) if pushx)
-  'stz (drop pop1 'q let popx 'v let m 0 gt (q v 8 shr mwr q 1 plus 255 band v mwr) (q v mwr) if)
-  'ldr (drop pop1 'q let pc-now q sign8 plus 'a let m 0 gt (a mrd2) (a mrd) if pushx)
-  'str (drop pop1 'q let popx 'v let pc-now q sign8 plus 'a let m 0 gt (a v mwr2) (a v mwr) if)
-  'lda (drop pop2 'a let m 0 gt (a mrd2) (a mrd) if pushx)
-  'sta (drop pop2 'a let popx 'v let m 0 gt (a v mwr2) (a v mwr) if)
-  'dei (drop pop1 'q let m 0 gt (q dei 'h let q 1 plus dei h 8 shl bor) (q dei) if pushx)
-  'deo (drop pop1 'q let popx 'v let m 0 gt (q v 8 shr deo q 1 plus v deo) (q v deo) if)
-  'add (drop popx 'q let popx q plus pushx)
-  'sub (drop popx 'q let popx q sub pushx)
-  'mul (drop popx 'q let popx q mul pushx)
-  'div (drop popx 'q let popx 'p let q 0 eq (0) (p q div) if pushx)
-  'and (drop popx 'q let popx q band pushx)
-  'ora (drop popx 'q let popx q bor pushx)
-  'eor (drop popx 'q let popx q bxor pushx)
-  'sft (drop pop1 'q let popx q 15 band shr q 4 shr shl pushx)} case) 'step let
+  'jcn (drop popx =q pop1 0 neq (q target jump) () if)
+  'jsr (drop popx =q pc-now 1 r sub push2-on q target jump)
+  'sth (drop popx =q 1 r sub =s m 0 gt (q s push2-on) (q s push-on) if)
+  'ldz (drop pop1 =q m 0 gt (q mrd =h q 1 plus 255 band mrd h 8 shl bor) (q mrd) if pushx)
+  'stz (drop pop1 =q popx =v m 0 gt (q v 8 shr mwr q 1 plus 255 band v mwr) (q v mwr) if)
+  'ldr (drop pop1 =q pc-now q sign8 plus =a m 0 gt (a mrd2) (a mrd) if pushx)
+  'str (drop pop1 =q popx =v pc-now q sign8 plus =a m 0 gt (a v mwr2) (a v mwr) if)
+  'lda (drop pop2 =a m 0 gt (a mrd2) (a mrd) if pushx)
+  'sta (drop pop2 =a popx =v m 0 gt (a v mwr2) (a v mwr) if)
+  'dei (drop pop1 =q m 0 gt (q dei =h q 1 plus dei h 8 shl bor) (q dei) if pushx)
+  'deo (drop pop1 =q popx =v m 0 gt (q v 8 shr deo q 1 plus v deo) (q v deo) if)
+  'add (drop popx =q popx q plus pushx)
+  'sub (drop popx =q popx q sub pushx)
+  'mul (drop popx =q popx q mul pushx)
+  'div (drop popx =q popx =p q 0 eq (0) (p q div) if pushx)
+  'and (drop popx =q popx q band pushx)
+  'ora (drop popx =q popx q bor pushx)
+  'eor (drop popx =q popx q bxor pushx)
+  'sft (drop pop1 =q popx q 15 band shr q 4 shr shl pushx)} case) =step
 
 -- [mach lim] [mach]: goes on from where the machine is, for at most lim steps, until BRK
 'run-more [mach int] [mach] effect
-('lim let (dup) 'steps edit swap lim plus 'end let
- ((dup) 'run edit swap 'r let (dup) 'steps edit swap end lt r band) ((inc) 'steps edit step) while) 'run-more let
+(=lim (dup) 'steps edit swap lim plus =end
+ ((dup) 'run edit swap =r (dup) 'steps edit swap end lt r band) ((inc) 'steps edit step) while) =run-more
 -- [mach a lim] [mach]: runs the vector at a
 'run-at [mach int int] [mach] effect
-('lim let 'a let (dup) 'halt edit swap 0 neq a 0 eq bor () (a jump (drop 1) 'run edit lim run-more) if) 'run-at let
+(=lim =a (dup) 'halt edit swap 0 neq a 0 eq bor () (a jump (drop 1) 'run edit lim run-more) if) =run-at
 
 -- ===== the demo ROM: a blob that the arrow keys move =====
 --   |0100 @reset                                              -- 0100
@@ -257,7 +257,7 @@ SCR-N 2 mul 65280 max zeros 'ZEROS let                          -- as many as th
  128   9  16 128  11  17 128   0 128   8  16 128  40  55 128   0
  128   9  16 128  42  55 160   1 178 128  44  55 128  65 128  47
   23   0  24  60 126 255 255 126  60  24   0   0   0   0   0   0
-   0   0] (itob) map 'DEMO let
+   0   0] (itob) map =DEMO
 
 -- [mach] [mach]: what raven's harness does before it draws: it runs the reset vector, puts the mouse in the middle, presses its button,
 -- then right and a. Some ROMs draw nothing without it. Only the steps after it are counted
@@ -266,8 +266,8 @@ SCR-N 2 mul 65280 max zeros 'ZEROS let                          -- as many as th
  146 SCR-W 2 div dev2! 148 SCR-H 2 div dev2! 150 1 dev! 144 dev-at2 2000000 run-at
  130 128 dev! 128 dev-at2 2000000 run-at
  131 97 dev! 128 dev-at2 2000000 run-at 131 0 dev!
- (drop 0) 'steps edit) 'raven-start let
+ (drop 0) 'steps edit) =raven-start
 
 -- [str]: the ROM that the first argument names, or the demo
-(args 0 get nip {'no (drop DEMO) 'ok ('path let
-  path read {'ok () 'no ('why let "uxn: cannot read " why cat fail)} case)} case) 'rom-arg let
+(args 0 get nip {'no (drop DEMO) 'ok (=path
+  path read {'ok () 'no (=why "uxn: cannot read " why cat fail)} case)} case) =rom-arg

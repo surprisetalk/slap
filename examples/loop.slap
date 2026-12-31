@@ -1,8 +1,8 @@
 -- an endless program in small: its text is new every turn, in a byte stack it empties and refills
-('n let 1 (dup 10 mul n gt not) (10 mul) while
- (dup 0 gt) ('d let n d div 10 mod 48 plus itob push d 10 div) while drop) 'push-int let
+(=n 1 (dup 10 mul n gt not) (10 mul) while
+ (dup 0 gt) (=d n d div 10 mod 48 plus itob push d 10 div) while drop) =push-int
 
 {'text stack 'frame 0}
 ( ((dup 50000 lt swap) 'frame edit swap)
-  ((dup 1 plus) 'frame edit swap 'now let
+  ((dup 1 plus) 'frame edit swap =now
    (empty "turn " (push) each now push-int) 'text edit) while ) build print

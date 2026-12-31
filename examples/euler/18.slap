@@ -16,8 +16,8 @@
 70 11 33 28 77 73 17 78 39 68 17 57
 91 71 52 38 17 14 91 43 58 50 27 29 48
 63 66 04 68 89 53 67 30 73 16 69 87 40 31
-04 62 98 27 23 09 70 98 73 93 38 53 60 04 23] 'triangle let
+04 62 98 27 23 09 70 98 73 93 38 53 60 04 23] =triangle
 -- from the last row up, each number becomes the best sum from there down; below the last row all are 0
 pile (16 (0 push) repeat) build
-0 15 range reverse ('r let 'below let
-  pile (0 r inc range ('c let below c nth below c inc nth max triangle r r inc mul 2 div c plus nth plus push) each) build) each 0 nth print
+0 15 range reverse (=r =below
+  pile (0 r inc range (=c below c nth below c inc nth max triangle r r inc mul 2 div c plus nth plus push) each) build) each 0 nth print

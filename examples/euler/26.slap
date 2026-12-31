@@ -3,6 +3,6 @@
 -- Answer: 983
 
 -- the turns of 10^k mod d until it is 1 again. A factor 2 or 5 in d only delays the cycle, so d without them suffices
-('d let 1 10 d mod (dup 1 neq) (10 mul d mod (inc) dip) while drop) 'cycle let
-0 0 3 1000 range ('d let 'best let 'most let
-  d 2 mod d 5 mod mul (d cycle) (0) if 'n let n most gt (n d) (most best) if) each nip print
+(=d 1 10 d mod (dup 1 neq) (10 mul d mod (inc) dip) while drop) =cycle
+0 0 3 1000 range (=d =best =most
+  d 2 mod d 5 mod mul (d cycle) (0) if =n n most gt (n d) (most best) if) each nip print

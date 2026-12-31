@@ -1,29 +1,29 @@
 -- feed.slap: prints a digest of a feed.
 --   cat examples/lib/nodes.slap examples/lib/xml.slap examples/lib/rss.slap examples/feed.slap | ./slap [feed.xml]
-args 0 get nip {'ok () 'no (drop "examples/feeds/sample.xml")} case 'SRC let
-64 'SUMMARY-MAX let  512 'TEXT-MAX let
+args 0 get nip {'ok () 'no (drop "examples/feeds/sample.xml")} case =SRC
+64 =SUMMARY-MAX  512 =TEXT-MAX
 
 -- [str int] [str]: at most n bytes. A cut inside a UTF-8 character moves back to its first byte, at most 3 back. A later byte of
 -- a character (10xxxxxx) with no first byte that close is part of none, and the cut stays
-('n let 'u let u len nip n gt (
-  n (dup n 3 sub gt over 0 gt band (dup u swap rd-byte 192 band 128 eq) (0) if) (dec) while 'k let u k rd-byte 'b let
-  u {(b 128 lt) (1) (b 224 band 192 eq) (2) (b 240 band 224 eq) (3) (b 248 band 240 eq) (4) (0)} if k plus n gt (k) (n) if take-n) (u) if) 'cut let
+(=n =u u len nip n gt (
+  n (dup n 3 sub gt over 0 gt band (dup u swap rd-byte 192 band 128 eq) (0) if) (dec) while =k u k rd-byte =b
+  u {(b 128 lt) (1) (b 224 band 192 eq) (2) (b 240 band 224 eq) (3) (b 248 band 240 eq) (4) (0)} if k plus n gt (k) (n) if take-n) (u) if) =cut
 -- [str] [str]: each run of blanks and control characters as one blank, and none at either end
-('u let pile (0 u (btoi 'c let 'gap let c 33 lt (len 0 gt) (gap (32 itob push) () if c itob push 0) if) each drop) build) 'squeezed let
-(TEXT-MAX cut squeezed) 'short let                                                                 -- [str] [str]
-(xml-unescape must) 'plain let                                                                     -- [str] [str]: markup as a text. What xml-render wrote has only entities it knows
+(=u pile (0 u (btoi =c =gap c 33 lt (len 0 gt) (gap (32 itob push) () if c itob push 0) if) each drop) build) =squeezed
+(TEXT-MAX cut squeezed) =short                                                                 -- [str] [str]
+(xml-unescape must) =plain                                                                     -- [str] [str]: markup as a text. What xml-render wrote has only entities it knows
 -- [byte pile {'ok str 'no {}} (str -- str)] [byte pile]: a line, unless nothing is left of the field
-('change let {'ok (change apply 'line let line len nip 0 gt ("    " append line append "\n" append) () if) 'no (drop)} case) 'field-line let
+(=change {'ok (change apply =line line len nip 0 gt ("    " append line append "\n" append) () if) 'no (drop)} case) =field-line
 
-SRC read {'ok () 'no (fail)} case rss-parse {'ok () 'no ('why let "feed: " SRC cat " is not a feed -- " cat why cat fail)} case 'FEED let
-FEED 'items at len nip 'count let
+SRC read {'ok () 'no (fail)} case rss-parse {'ok () 'no (=why "feed: " SRC cat " is not a feed -- " cat why cat fail)} case =FEED
+FEED .items len nip =count
 -- the digest goes out in one write
 pile (
- "== " append FEED 'title at plain short append FEED 'kind at {'rss (drop " (rss)\n") 'atom (drop " (atom)\n")} case append
- FEED 'link at (squeezed) field-line  FEED 'description at (plain short) field-line
- 1 FEED 'items at ('item let 'n let
-  n 10 lt ("\n ") ("\n") if append n int-str append ". " append item 'title at {'ok (plain short append) 'no (drop)} case "\n" append
-  item 'published at (short) field-line  item 'link at (squeezed) field-line
-  item 'summary at (plain short 'text let text len nip SUMMARY-MAX gt (text SUMMARY-MAX cut "..." cat) (text) if) field-line
+ "== " append FEED .title plain short append FEED .kind {'rss (drop " (rss)\n") 'atom (drop " (atom)\n")} case append
+ FEED .link (squeezed) field-line  FEED .description (plain short) field-line
+ 1 FEED .items (=item =n
+  n 10 lt ("\n ") ("\n") if append n int-str append ". " append item .title {'ok (plain short append) 'no (drop)} case "\n" append
+  item .published (short) field-line  item .link (squeezed) field-line
+  item .summary (plain short =text text len nip SUMMARY-MAX gt (text SUMMARY-MAX cut "..." cat) (text) if) field-line
   n inc) each drop
  "\n" append count int-str append count 1 eq (" item\n") (" items\n") if append) build out

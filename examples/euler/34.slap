@@ -2,8 +2,8 @@
 -- Sum of numbers equal to the sum of factorial of their digits
 -- Answer: 40730
 
-[1 1 2 6 24 120 720 5040 40320 362880] 'factorials let
+[1 1 2 6 24 120 720 5040 40320 362880] =factorials
 -- 8 digits give at most 8 * 9! = 2903040, so 7 digits are the most. The sum of n is that of n / 10 and one digit more
-pile (0 push 0 1 (dup 2540161 lt) ('n let 'total let
-  n 10 div get must factorials n 10 mod nth plus 'n-sum let n-sum push total n-sum n eq (n plus) () if n inc) while drop
+pile (0 push 0 1 (dup 2540161 lt) (=n =total
+  n 10 div get must factorials n 10 mod nth plus =n-sum n-sum push total n-sum n eq (n plus) () if n inc) while drop
   3 sub print) build drop                                               -- without 1 and 2, whose one factorial is no sum

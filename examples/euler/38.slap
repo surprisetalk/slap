@@ -2,8 +2,8 @@
 -- Largest 1-9 pandigital from concatenating n*1, n*2, ..., n*k
 -- Answer: 932718654
 
-('b let 1 (dup b le) (10 mul) while mul b plus) 'join let                                      -- [int int] [int]: 12 34 gives 1234
+(=b 1 (dup b le) (10 mul) while mul b plus) =join                                      -- [int int] [int]: 12 34 gives 1234
 -- a bit for each digit: 9 digits with the bits 1 to 9 set are each of them once
-(int-str 'digits let digits len nip 9 eq 0 digits (btoi 48 sub 1 swap shl bor) each 1022 eq band) 'pandigital? let
+(int-str =digits digits len nip 9 eq 0 digits (btoi 48 sub 1 swap shl bor) each 1022 eq band) =pandigital?
 -- n, 2n, 3n ... joined up to 9 digits: with at least two of them, n has at most 4
-0 1 10000 range ('n let 0 1 (over 100000000 lt) ('k let n k mul join k inc) while drop dup pandigital? (max) (drop) if) each print
+0 1 10000 range (=n 0 1 (over 100000000 lt) (=k n k mul join k inc) while drop dup pandigital? (max) (drop) if) each print

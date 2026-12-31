@@ -2,7 +2,7 @@
 -- Find next number after 40755 that is triangular, pentagonal, and hexagonal
 -- Answer: 1533776805
 
-('n let 3 n mul dec n mul 2 div) 'pentagon let
-('x let 24 x mul inc itof fsqrt ftoi inc 6 div pentagon x eq) 'pentagon? let
-('n let 2 n mul dec n mul) 'hexagon let                                 -- each hexagonal number is triangular too
+(=n 3 n mul dec n mul 2 div) =pentagon
+(=x 24 x mul inc itof fsqrt ftoi inc 6 div pentagon x eq) =pentagon?
+(=n 2 n mul dec n mul) =hexagon                                 -- each hexagonal number is triangular too
 144 (dup hexagon pentagon? not) (inc) while hexagon print

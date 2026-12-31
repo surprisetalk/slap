@@ -3,30 +3,30 @@
         'left  {'ok node ref 'no {}} either
         'right {'ok node ref 'no {}} either}] type
 
-('k let {'key k 'left none 'right none} add) 'leaf let
+(=k {'key k 'left none 'right none} add) =leaf
 
 'insert [node pile  node ref  int] [node pile] effect
-('k let 'here let  here load 'n let
- k n 'key at lt
-  (n 'left  at {'ok (k insert)
-                'no (drop k leaf 'kid let  n (drop kid ok) 'left  edit here store)} case)
-  (n 'right at {'ok (k insert)
-                'no (drop k leaf 'kid let  n (drop kid ok) 'right edit here store)} case)
- if) 'insert let
+(=k =here  here load =n
+ k n .key lt
+  (n .left {'ok (k insert)
+                'no (drop k leaf =kid  n (drop kid ok) 'left  edit here store)} case)
+  (n .right {'ok (k insert)
+                'no (drop k leaf =kid  n (drop kid ok) 'right edit here store)} case)
+ if) =insert
 
 'keys [int pile  node ref] [int pile] effect
-(load 'n let
- n 'left  at {'ok (keys) 'no (drop)} case
- n 'key at push
- n 'right at {'ok (keys) 'no (drop)} case) 'keys let
+(load =n
+ n .left {'ok (keys) 'no (drop)} case
+ n .key push
+ n .right {'ok (keys) 'no (drop)} case) =keys
 
-pile (50 leaf 'root let  [30 70 20 40] ('k let root k insert) each) build 'nodes let
+pile (50 leaf =root  [30 70 20 40] (=k root k insert) each) build =nodes
 pile (nodes 0 ref must nip keys) build print
 
 -- the same tree from the root down, with a stack of the refs still to visit
 'visit [node ref stack] [node ref stack] effect
-(pop must load 'n let
- n 'key at print
- n 'right at {'ok (push) 'no (drop)} case
- n 'left  at {'ok (push) 'no (drop)} case) 'visit let
+(pop must load =n
+ n .key print
+ n .right {'ok (push) 'no (drop)} case
+ n .left {'ok (push) 'no (drop)} case) =visit
 stack (nodes 0 ref must nip push (len 0 gt) (visit) while) build drop
