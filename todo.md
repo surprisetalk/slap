@@ -112,20 +112,6 @@
      before any call. Alternative: check such a word only where it is called,
      as `generic` did.
 
-- [ ] You: decide whether `must` stays. It is for a miss that is a bug.
-     `grep -ow must -r examples | wc -l` counts its uses. Input that a
-     stranger gives no longer meets one in the apps: `else` says what is
-     wrong with it. Loops over places are `each-at`, and a place that is read
-     and then written is `edit-at`.
-  1. Most of what is left is `i get must`, `i peek must` and `i put must`,
-     where the program made `i` itself. The rest is tests, and a `pop` of a
-     stack that the program filled.
-  2. Keeping it costs a word at each lookup. Without it, each becomes
-     `("why" fail) else`, which is longer and says less than what `must`
-     prints: the place and the length.
-  3. A checker that proves `i` in range needs a type for places, which is a
-     special case in the types. That was turned down.
-
 ## Blocked on you
 
 - [ ] You read a post series on slap: 001 why I built it; 002 API,
