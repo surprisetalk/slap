@@ -15,7 +15,7 @@ cd ~/tic80-ref
 S=src; V=src/vendor
 LUA=$(ls $V/lua/l*.c | grep -v 'lua\.c$\|luac\.c$')
 gcc -std=gnu11 -O1 -w -DTIC_BUILD_WITH_LUA=1 -DLUA_COMPAT_5_2 -I$S/include -I$S/src -I$V/lua -I$V/blip-buf -I$V/zlib \
-  -o dump dump.c $S/src/core/core.c $S/src/core/draw.c $S/src/core/io.c $S/src/core/languages.c $S/src/core/sound.c $S/src/tic.c $S/src/cart.c $S/src/tools.c $S/src/zip.c $S/src/tilesheet.c $S/src/api/lua.c \
+  -o dump dump.c $S/src/core/core.c $S/src/core/draw.c $S/src/core/io.c $S/src/core/languages.c $S/src/core/sound.c $S/src/tic.c $S/src/cart.c $S/src/tools.c $S/src/zip.c $S/src/studio/project.c $S/src/tilesheet.c $S/src/api/lua.c \
   $LUA $V/blip-buf/blip_buf.c \
   $V/zlib/adler32.c $V/zlib/compress.c $V/zlib/crc32.c $V/zlib/deflate.c $V/zlib/inflate.c $V/zlib/infback.c \
   $V/zlib/inftrees.c $V/zlib/inffast.c $V/zlib/trees.c $V/zlib/uncompr.c $V/zlib/zutil.c -lm

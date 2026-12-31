@@ -56,16 +56,15 @@
 
 - [ ] You run a tic80 cart with lua.slap, and its screen matches tic80's.
       Done: lua.slap reads a `.lua` cart with `-- script: lua`, draws with
-      cls, pix, rect, rectb, line, circ, circb and tri, and two carts match
+      cls, pix, rect, rectb, line, circ, circb, tri, print, spr and map, and
+      reads the cart's tiles, sprites, map and palette. Three carts match
       TIC-80 v1.1.2837 (tests/tic80, refs from pc's ~/tic80-ref), as do random
       carts (tests/tic80/fuzz.py). Fuzz each new word there too.
-  1. Add print with tic80's system font, then spr and map from the cart's
-     sprite and map chunks; each with a cart and a ref.
-  2. Add `math`, `string`, `table`, `//` and exponent literals (`1e9`);
+  1. Add `math`, `string`, `table`, `//` and exponent literals (`1e9`);
      numbers stay 16.16, so time() wraps at 32768 ms; decide whether tic80
      carts get floats.
-  3. Show tic80 carts in lua-sdl.slap.
-  4. Then duskos and decker.
+  2. Show tic80 carts in lua-sdl.slap.
+  3. Then duskos and decker.
 
 - [ ] You name a field by a text that is known before the run, as in
       `r "a" symbol at`. On hold, so build none of it, nor a number of slots

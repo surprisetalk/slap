@@ -187,7 +187,11 @@ CARTS = [
 ]
 TIC_ERRORS = [
     ("integer division", "x = 7 // 2\nfunction TIC() end", "lua: line 3: tic80's // (integer division) is not supported"),
-    ("sprites", "function TIC() spr(0, 0, 0) end", "tic80's 'spr' is not supported"),
+    ("clip", "function TIC() clip(0, 0, 9, 9) end", "tic80's 'clip' is not supported"),
+    ("data row's length", "function TIC() end\n-- <TILES>\n-- 001:0123\n-- </TILES>", "lua: line 5: a row of TILES has 64 digits, not 4"),
+    ("data row's number", "function TIC() end\n-- <TILES>\n-- 256:" + "0" * 64 + "\n-- </TILES>", "lua: line 5: TILES has rows 0 to 255, not 256"),
+    ("data row's digits", "function TIC() end\n-- <MAP>\n-- 000:" + "g" * 480 + "\n-- </MAP>", "lua: line 5: MAP has a digit that is not hex"),
+    ("data without an end", "function TIC() end\n-- <MAP>\n", "lua: line 4: -- <MAP> has no -- </MAP>"),
     ("argument count", "function TIC() rect(1, 2, 3) end", "invalid parameters, rect(x,y,w,h,color)"),
     ("peek past the palette", "function TIC() peek(0) end", "tic80's peek reads only the palette, 16320 to 16367 (0x3FC0 to 0x3FEF), not 0"),
     ("peek just past the palette", "function TIC() peek(16368) end", "tic80's peek reads only the palette, 16320 to 16367 (0x3FC0 to 0x3FEF), not 16368"),

@@ -90,7 +90,7 @@ SY len =SY-LEN
 -- a message with its line
 'at-line [str int] [str] effect
 (=l =m "lua: "
- {(l LOOP-LINE ge) ("the frame loop's line " l LOOP-LINE sub) (l PRELUDE-LINE ge) ("pico8's prelude line " l PRELUDE-LINE sub) ("line " l)} if =n
+ {(l LOOP-LINE ge) ("the frame loop's line " l LOOP-LINE sub) (l PRELUDE-LINE ge) (IS-TIC ("tic80's prelude line ") ("pico8's prelude line ") if l PRELUDE-LINE sub) ("line " l)} if =n
  cat n int-str cat ": " cat m cat) =at-line
 
 -- ===== carts =====
@@ -116,6 +116,26 @@ FILE "\n" split (=l l "\r" ends-with (l 0 l len 1 sub slice) (l) if) map =LINES
      itob push i digits add) while drop) for
   rows n sub width mul digits div (drop 0 itob push) for) build) =hex-rows
 
+-- A tic80 cart keeps its data in comments at its end: "-- <TILES>", then "-- 017:" and the digits of row 17, and "-- </TILES>".
+-- A row holds that many digits. One digit is a pixel, and of two the first is the low one, except in the palette.
+-- NOTE: The other banks (TILES1 to TILES7) are left out, since only sync reads them, and sync is refused.
+'tic-rows [str int int bool] [str] effect
+(=pairs =width =rows =name "-- <" name cat ">" cat =open-tag "-- </" name cat ">" cat =close-tag
+ LINES open-tag index-of =from LINES len =end
+ (=line =m "lua: line " line 1 add int-str cat ": " cat m cat fail) =bad
+ pairs (2) (1) if =digits
+ pile (rows width mul digits div zeros append
+  from end lt (LINES from end slice close-tag index-of from add =to
+   to end eq (open-tag " has no " cat close-tag cat from bad) when
+   from 1 add to range (=here LINES here lua-get =l
+    l len 7 ge l "-- " starts-with and (l 6 7 slice ":" eq) (false) if () ("a row of " name cat " starts like -- 000:" cat here bad) if
+    0 3 6 range (l swap lua-get btoi 10 digit-in =d d 0 lt ("a row's number is three digits" here bad) when 10 mul d add) each =row
+    row rows lt () (name " has rows 0 to " cat rows 1 sub int-str cat ", not " cat row int-str cat here bad) if
+    l len 7 sub width eq () ("a row of " name cat " has " cat width int-str cat " digits, not " cat l len 7 sub int-str cat here bad) if
+    (=i l 7 i add lua-get btoi hex-digit =d d 0 lt (name " has a digit that is not hex" cat here bad) when d) =digit-at
+    width digits div =size
+    size (=k pairs (k 2 mul digit-at =one k 2 mul 1 add digit-at =two name "PALETTE" eq (one 16 mul two add) (two 16 mul one add) if) (k digit-at) if
+     itob row size mul k add lua-put) for) each) when) build) =tic-rows
 -- The program's text and the line it starts on, and the bytes that the cart brings: 16384 of sprites, a pixel
 -- each, 4096 of map and 256 of flags.
 IS-CART
@@ -123,7 +143,7 @@ IS-CART
   pile (found (append 10 itob push) each) build =text
   "__gfx__" 128 128 1 hex-rows "__gff__" 2 256 2 hex-rows =flags "__map__" 32 256 2 hex-rows cat flags cat =mem
   {'lua text 0 text len 1 sub 0 max slice 'line l 'mem mem})
- ({'lua FILE 'line 1 'mem 20736 zeros}) if =CART
+ ({'lua FILE 'line 1 'mem IS-TIC ("TILES" 256 64 false tic-rows "SPRITES" 256 64 false tic-rows cat "MAP" 136 480 true tic-rows cat "FLAGS" 2 512 true tic-rows cat) (20736 zeros) if}) if =CART
 args len 2 eq IS-CART not and IS-TIC not and ("lua: a frame count needs a .p8 cart or a tic80 cart (a .lua file with a line `-- script: lua`)" fail) when
 args 1 get (drop "0") else =COUNT
 0 COUNT len dup 0 gt swap 6 lt and COUNT (btoi =c c digit and swap 10 mul c 48 sub add swap) each
@@ -260,6 +280,17 @@ function pal(a, b, c) if type(a) == 'table' then for k, v in pairs(a) do __pal(k
 function t() return time() end
 function mapdraw(a, b, c, d, e, f, g) return map(a, b, c, d, e, f, g) end
 " =PRELUDE
+-- NOTE: map with a function for each tile is Lua, since a builtin can't call back into the machine. Alternative: a state in the machine for it. It would hold the loop's 10 numbers.
+"
+function map(x, y, w, h, sx, sy, colorkey, scale, remap)
+ if type(remap) ~= 'function' then return __map(x, y, w, h, sx, sy, colorkey, scale) end
+ x = __int(x) y = __int(y) w = __int(w) h = __int(h) sx = __int(sx) sy = __int(sy) scale = __int(scale)
+ for j = 0, h - 1 do for i = 0, w - 1 do
+  local tile, flip, rotate = remap(mget((x + i) % 240, (y + j) % 136), (x + i) % 240, (y + j) % 136)
+  spr(__int(tile or 0) % 256, sx + i * 8 * scale, sy + j * 8 * scale, colorkey, scale, flip or 0, rotate or 0)
+ end end
+end
+" =TIC-PRELUDE
 -- The frame loop: _init once, then the machine calls __frame once a frame.
 {(IS-TIC) ("function __frame() TIC() end")
  (IS-CART) ("if _init then _init() end
@@ -271,11 +302,13 @@ function __frame() if _update60 then _update60() elseif _update then _update() e
 ["next" {} #next named  "pairs" {} #pairs named  "ipairs" {} #ipairs named  "ipairs iterator" {} #inext named
  "type" {} #type named  "tostring" {} #tostring named] list
 IS-TIC
- (["print" missing "cls" {} #tic-cls named  "pix" {} #pix named  "rect" {} #tic-rect named  "rectb" {} #rectb named
+ (["print" {} #tic-print named  "spr" {} #tic-spr named  "__map" {} #tic-map named  "__int" {} #tic-int named
+   "mget" {} #tic-mget named  "mset" {} #tic-mset named
+   "cls" {} #tic-cls named  "pix" {} #pix named  "rect" {} #tic-rect named  "rectb" {} #rectb named
    "circ" {} #tic-circ named  "circb" {} #circb named  "line" {} #tic-line named  "tri" {} #tri named
    "time" {} #tic-time named  "trace" {} #trace named  "btn" {} #tic-btn named  "btnp" {} #tic-btn named
    "peek" {} #peek named  "poke" {} #poke named] list
-  ["font" "spr" "map" "mget" "mset" "sfx" "music" "clip" "elli" "ellib" "trib" "ttri" "textri" "peek1" "peek2" "peek4"
+  ["font" "sfx" "music" "clip" "elli" "ellib" "trib" "ttri" "textri" "peek1" "peek2" "peek4"
    "poke1" "poke2" "poke4" "memcpy" "memset" "pmem" "sync" "reset" "exit" "vbank" "fget" "fset" "mouse" "key" "keyp" "tstamp"
    "assert" "select" "error" "setmetatable" "getmetatable" "rawset" "rawget" "rawequal" "rawlen" "load"] list)
  (["print" IS-CART ({} #draw-text) ({} #print) if named
@@ -296,7 +329,7 @@ IS-TIC
 -- A keyword's number is its place in KW, so the lexer tells one from a name by its number. The builtins follow.
 {'strs strs-new 'toks pile}
  ([KW PRIMS (.name) map ["self" "__frame" "_update60"] list] ((=w (w intern drop) 'strs edit) each) each
-  IS-TIC () (PRELUDE PRELUDE-LINE 1 add lex drop) if
+  IS-TIC (TIC-PRELUDE) (PRELUDE) if PRELUDE-LINE 1 add lex drop
   CART .lua CART .line lex =l T-EOF l 0 add-tok
   LOOP LOOP-LINE 1 add lex =l2 T-EOF l2 0 add-tok) build =LEXED
 LEXED .toks =TOKS
@@ -717,7 +750,7 @@ PROGRAM .code (=x
 'index [mach int int int val] [mach] effect
 (=k =n =cap =a cap 2 mul 1 sub =mask
  (k hash-of mask band (=i a 2 mul i add lua-peek =e i e 0 eq not) (1 add mask band) while =i n 1 add a 2 mul i add lua-put) 'idx edit) =index
--- NOTE: A key set to nil keeps its entry, so a loop over pairs may clear keys while the table grows. Alternative: drop it here. The loop then loses its place.
+-- NOTE: A key set to nil keeps its entry, so a loop over pairs may no-draw keys while the table grows. Alternative: drop it here. The loop then loses its place.
 -- NOTE: The old run is never used again. Alternative: a list of free runs. The old runs of a table add up to less than its present one.
 'grow [mach int] [mach] effect
 (=t (t lua-peek) 'tabs ask =r r .at =a r .n =n
@@ -1018,14 +1051,41 @@ PROGRAM .code (=x
  "207c341070423830005408787e603c200000000000000000000000000000000038787c2428407c7c7c6000000000101008080024284044440404a82000382008"
  "08787c24284444043c0408783018c6c6080804042a48440804081028100808207c7818084c707c30187060207838101000000000000000000000000000000000"] joined =FONT
 [str int int] [int] (=digits =i =text 0 text i digits mul i 1 add digits mul slice (btoi hex-digit swap 16 mul add) each) effect =hex-at
+-- tic80's two fonts (MIT, Vadim Grigoruk), a byte a row with the left pixel lowest: "!" to "~", 8 rows each, with blank characters before them and a 127 after that holds the font's width and height
+[str str] [str] (=size =hex pile (264 zeros append 0 hex len 2 div range (hex swap 2 hex-at itob push) each size append) build) effect =tic-font
+ ["0c0c0c000c0000000a0a0000000000000a1f0a1f0a0000001e050e140f0000001108040211000000020516091600000004020000000000000804040408000000"
+  "020404040200000004150e150400000000040e0400000000000000060402000000000e0000000000000000060600000010080402010000000e1b17130e000000"
+  "0c0e0c0c1e0000000f180e031f0000001f180c190e0000000c0e0b1f080000001f030f180f0000000e030f130e0000001f180c06030000000e130e130e000000"
+  "0e131e100e000000060600060600000006060006040200000804020408000000000e000e0000000002040804020000001e180c000c0000000e151d010e000000"
+  "0e13131f130000000f130f130f0000000e1303130e0000000f1313130f0000001f030f031f0000001f030f03030000001e031b131e00000013131f1313000000"
+  "1e0c0c0c1e0000001f18181b0e000000130b070b13000000030303031f0000001b1f1f151100000013171f1b130000000e1313130e0000000f13130f03000000"
+  "0e1313130e1000000f13130f130000001e070e1c0f0000001e0c0c0c0c000000131313130e0000001313130e0400000011151f1f1b00000013130e1313000000"
+  "16161e0c0c0000001f0c06031f0000000c0404040c00000001020408100000000604040406000000040a110000000000000000001e0000000204000000000000"
+  "001e19191e000000030f13130f000000001e07071e000000181e19191e000000000e1b070e0000001c061f0606000000000e191f180e0000030f131313000000"
+  "0c000c0c0c00000018001818190e000003130f1313000000060606061c000000000b1f1515000000000f131313000000000e13130e000000000f13130f030000"
+  "001e19191e180000000f130303000000001e071c0f000000061f06061c000000001313130e0000000013130e040000000011151f1b000000001b0e0e1b000000"
+  "0019191e180e0000001f0c061f0000000c0406040c000000040404040400000006040c040600000000140a0000000000"] joined [6 6 0 0 0 0 0 0] (itob) map tic-font
+ ["02020200020000000505000000000000050705070500000006030603020000000104020104000000030307050600000002020000000000000402020204000000"
+  "01020202010000000005020500000000000207020000000000000000020100000000070000000000000000000200000000040201000000000605050503000000"
+  "02030202070000000304020107000000030402040300000005050704040000000701030403000000060107050700000007040201010000000705070507000000"
+  "07050704040000000002000200000000000200020100000004020102040000000007000700000000010204020100000007040200020000000605070106000000"
+  "02050705050000000305030503000000060101010600000003050505030000000701030107000000070103010100000006010505060000000505070505000000"
+  "07020202070000000704040502000000050503050500000001010101070000000707050505000000030505050500000002050505020000000305030101000000"
+  "02050507060000000305070305000000060102040300000007020202020000000505050506000000050505050200000005050507070000000505020505000000"
+  "05050202020000000704020107000000060202020600000000010204000000000302020203000000020500000000000000000000070000000204000000000000"
+  "00030605070000000103050503000000000601010600000004060505060000000006050306000000040207020200000000060507040200000103050505000000"
+  "02000202020000000400040405020000010503030500000003020202070000000007070505000000000305050500000000020505020000000003050503010000"
+  "00060505060400000005030101000000000603040300000002070202040000000005050506000000000505050200000000050507070000000005020505000000"
+  "000505060402000000070601070000000602030206000000020200020200000003020602030000000006030000000000"] joined [4 6 0 0 0 0 0 0] (itob) map tic-font cat =TIC-FONT
 
 -- ===== the screen =====
 -- 'px has a byte a pixel: 128x128 for pico8, 240x136 for tic80. 'mem has the sprite sheet, a pixel a byte, then the
 -- map and the sprites' flags, as the cart brought them, then the palettes.
 IS-TIC (240) (128) if =SCR-W   IS-TIC (136) (128) if =SCR-H   SCR-W SCR-H mul =SCR-N
-16384 =MAP   MAP 4096 add =FLAGS
+-- tic80 has 512 sprites, each with its 64 pixels in a row, and a map of 240x136 tiles.
+IS-TIC (32768) (16384) if =MAP   MAP IS-TIC (32640) (4096) if add =FLAGS
 -- The draw palette holds pico8's colour, plus 16 for a transparent one, as zepto8's does. Only a window reads the screen palette.
-FLAGS 256 add =DRAW-PAL   DRAW-PAL 16 add =SCREEN-PAL
+FLAGS IS-TIC (512) (256) if add =DRAW-PAL   DRAW-PAL 16 add =SCREEN-PAL
 -- tic80's palette, 48 bytes of RGB, lies in its RAM at 0x3fc0. sweetie16 is the one a cart starts with.
 SCREEN-PAL 16 add =TIC-PAL
 [26 28 44 93 39 93 177 62 83 239 125 87 255 205 117 167 240 112 56 183 100 37 113 121
@@ -1080,6 +1140,7 @@ SCREEN-PAL 16 add =TIC-PAL
 (=v =y =x y 32 lt (v MAP y 128 mul add x add mem!)
  (8192 y 32 sub 256 mul add x 2 mul add =a v 15 band a mem! v 4 shr a 1 add mem!) if) effect =tile!
 (=y =x x 0 ge x 128 lt and y 0 ge and y 64 lt and) =on-map   [int int] [bool] (=y =x x 0 ge x 128 lt and y 0 ge and y 128 lt and) effect =on-sheet
+(=y =x x 0 ge x 240 lt and y 0 ge and y 136 lt and) =on-tic-map
 [mach int int] [mach int] (=y =x x y on-sheet (y 128 mul x add mem-at) (0) if) effect =sheet-at  -- 0 off the sheet
 -- a sprite's pixel, through the draw palette, unless it is transparent
 [mach int int int] [mach] (=c =y =x DRAW-PAL c add mem-at =p p 16 lt (x y p dot) when) effect =sprite-dot
@@ -1244,6 +1305,40 @@ SCREEN-PAL 16 add =TIC-PAL
     x 1 add t0 w0 .dx add t1 w1 .dx add t2 w2 .dx add) while drop drop drop drop
    y 1 add s0 w0 .dy add s1 w1 .dy add s2 w2 .dy add) while drop drop drop drop) when) =triangle
 
+-- w by h pixels
+[mach int int int int int] [mach] (=c =h =w =y =x y 0 max (dup y h add SCR-H min lt) (=j x x w add 1 sub j c row j 1 add) while drop) effect =tic-box
+-- whether a box lies off the screen, by the core's EARLY_CLIP
+[int int int int] [bool] (=h =w =y =x y h add 1 sub 0 lt x w add 1 sub 0 lt or y SCR-H ge or x SCR-W ge or) effect =off-screen
+-- drawTile. no-draw has a bit for each colour that is left out. turn's bit 0 mirrors x, bit 1 mirrors y, and bit 2 then swaps the two
+'tile-on [mach int int int int int int int] [mach] effect
+(=quarter =flip =scale =no-draw =y =x =tile
+ flip 3 band {(quarter 1 eq) (1 bxor 4 bor) (quarter 2 eq) (3 bxor) (quarter 3 eq) (2 bxor 4 bor) ()} if =turn
+ x y scale 8 mul scale 8 mul off-screen scale 1 lt or not (
+  64 (=k k 7 band =px k 3 shr =py turn 1 band 0 gt (7 px sub) (px) if =across turn 2 band 0 gt (7 py sub) (py) if =down
+   turn 4 band 0 gt (across 8 mul down add) (down 8 mul across add) if tile 64 mul add mem-at =c
+   no-draw c shr 1 band 0 eq (x px scale mul add y py scale mul add scale scale c tic-box) when) for) when) =tile-on
+-- drawSprite: w by h sprites, which flip and turn as one
+'sprites-on [mach int int int int int int int int int] [mach] effect
+(=quarter =flip =scale =no-draw =h =w =y =x =t-index  scale 8 mul =step
+ t-index 0 lt w 1 eq h 1 eq and not x y w step mul h step mul off-screen and or not (
+  w (=i h (=j
+   -- the sprite of the sheet that lies at column i and row j: mirrored by flip, then by quarter
+   flip 1 eq flip 3 eq or (w 1 sub i sub) (i) if =mx  flip 2 eq flip 3 eq or (h 1 sub j sub) (j) if =my
+   flip 0 eq flip 3 eq or =plain
+   quarter 2 eq quarter 1 eq plain not and or quarter 3 eq plain and or (w 1 sub mx sub) (mx) if =col
+   quarter 2 eq quarter 1 eq plain and or quarter 3 eq plain not and or (h 1 sub my sub) (my) if =t-line
+   t-index col add t-line 16 mul add 512 mod
+   quarter 1 band 0 eq (x i step mul add y j step mul add) (x j step mul add y i step mul add) if
+   no-draw scale flip quarter tile-on) for) for) when) =sprites-on
+-- drawChar: a character, without its empty columns unless it is fixed, and the columns it took
+'char-on [mach int int int int int bool] [mach int] effect
+(=fixed =scale =c =y =x =char
+ (=k TIC-FONT char 8 mul k add lua-get btoi) =bits
+ 0 8 (bits bor) for =ink
+ {(fixed) (0 8) (ink 0 eq) (8 8) (0 (dup ink swap shr 1 band 0 eq) (1 add) while 8 (dup 1 sub ink swap shr 1 band 0 eq) (1 sub) while)} if =end =start
+ x y scale 8 mul scale 8 mul off-screen c 255 eq or scale 1 lt or not (
+  end start sub (=i 8 (=j j bits i start add shr 1 band 0 gt (x i scale mul add y j scale mul add scale scale c 15 band tic-box) when) for) for) when
+ c 255 eq fixed not and (0) (end start sub) if) =char-on
 -- a builtin's results go on top of the stack. Its arguments are the n values above at.
 'builtin [mach int int int] [mach] effect
 (=id =n =f PRIMS id PRIM-0 sub lua-get =prim
@@ -1269,6 +1364,12 @@ SCREEN-PAL 16 add =TIC-PAL
  (=solid 0 tic-int =x 1 tic-int =y 2 tic-int =r 3 tic-color =c x y r c solid zingl-circle) =tic-circle
  (=i i tic-float =x i 1 add tic-float =y {'x x 'y y}) =tic-point
  (=does =i n i gt (i tic-int =bits bits 8 eq () ("tic80's " does cat " only 8 bits, not " cat bits int-str cat die) if) when) =whole-byte
+ -- an argument that may be left out, and two that count only together
+ (=other =i i given (i tic-int) (other) if) =tic-or   (=b =a =i i 1 add given (i tic-int =one i 1 add tic-int =two one two) (a b) if) =tic-pair
+ -- the colours to leave out, a bit each: a number, or a table's numbers up to the first gap
+ (=i i arg {'nil (drop 0)
+   'tab (=t 0 1 (=k =bits k 17 lt (t k 65536 mul #num table-get {'num (65536 quot 255 band =key bits key 16 lt (1 key shl bor) () if k 1 add true) '_ (bits k false)} case) (bits k false) if) () while drop)
+   '_ (i tic-int 255 band =key key 16 lt (1 key shl) (0) if)} case) =tic-skip
  -- tic80's RAM holds only the palette here
  (=does =a a 16320 ge a 16368 lt and () ("tic80's " does cat " only the palette, 16320 to 16367 (0x3FC0 to 0x3FEF), not " cat a int-str cat die) if
   a 16320 sub TIC-PAL add) =palette-at
@@ -1371,10 +1472,25 @@ SCREEN-PAL 16 add =TIC-PAL
   'tic-cls (drop n 1 eq (0 tic-color) (0) if wipe)
   'pix (drop n 1 gt "pix(x y [color])" takes 0 tic-int =x 1 tic-int =y
     n 2 gt (2 tic-color =c x y c dot) (x y dot-at push-int) if)
-  'tic-rect (drop n 5 eq "rect(x,y,w,h,color)" takes tic-box-args =c =h =w =y =x
-    y 0 max (dup y h add SCR-H min lt) (=j x x w add 1 sub j c row j 1 add) while drop)
+  'tic-rect (drop n 5 eq "rect(x,y,w,h,color)" takes tic-box-args tic-box)
   'rectb (drop n 5 eq "rectb(x,y,w,h,color)" takes tic-box-args =c =h =w =y =x x w add 1 sub =x1 y h add 1 sub =y1
     x x1 y c row x x1 y1 c row x y y1 c column x1 y y1 c column)
+  'tic-print (drop n 0 gt (
+    0 arg str-of =text  1 0 0 tic-pair =y =x  3 15 tic-or 16 crem 255 band =c  4 truthy =fixed  5 1 tic-or =scale  6 truthy =alt
+    alt (4) (6) if fixed (0) (2) if sub =blank
+    scale 0 eq (0) (
+     text [0] (itob) map find (drop text len) else =stop
+     x x y stop (=k =line-y =most =pen-x text k lua-get btoi =ch
+      ch 10 eq (x most pen-x max line-y 6 scale mul add)
+       (alt (128) (0) if ch add 255 band pen-x line-y c scale fixed char-on =size pen-x size 0 gt fixed not and (size 1 add) (blank) if scale mul add most line-y) if) for
+     drop =most =pen-x pen-x most gt (pen-x) (most) if x sub) if push-int) when)
+  'tic-spr (drop n 0 gt (0 tic-int =id-at 1 0 0 tic-pair =y =x 7 1 1 tic-pair =h =w 3 tic-skip =no-draw 4 1 tic-or =scale 5 0 tic-or 3 band =flip 6 0 tic-or 3 band =quarter
+    id-at x y w h no-draw scale flip quarter sprites-on) when)
+  'tic-map (drop 0 0 0 tic-pair =y =x  2 30 17 tic-pair =h =w  4 0 0 tic-pair =t-sy =sx  6 tic-skip =no-draw  7 1 tic-or =scale
+    h (=j w (=i MAP y j add 136 mod 240 mul add x i add 240 mod add mem-at sx i 8 mul scale mul add t-sy j 8 mul scale mul add no-draw scale 0 0 tile-on) for) for)
+  'tic-mget (drop n 2 eq "mget(x,y)" takes 0 tic-int =x 1 tic-int =y x y on-tic-map (MAP y 240 mul add x add mem-at) (0) if push-int)
+  'tic-mset (drop n 3 eq "mset(x,y,value)" takes 0 tic-int =x 1 tic-int =y 2 tic-int 255 band =v x y on-tic-map (v MAP y 240 mul add x add mem!) when)
+  'tic-int (drop 0 tic-int push-int)
   'tic-circ (drop n 4 eq "circ(x y radius color)" takes true tic-circle)
   'circb (drop n 4 eq "circb(x y radius color)" takes false tic-circle)
   'tic-line (drop n 5 eq "line(x0,y0,x1,y1,color)" takes 0 tic-point =p 2 tic-point =q 4 tic-color =c
@@ -1512,7 +1628,7 @@ MAIN 16384 gt ("lua: the main chunk needs more than 16384 local slots" fail) whe
  ((TEXT append) 'text edit (ENDS append) 'ends edit (LEXED .strs .slots append) 'slots edit) 'strs edit
  (MAIN (drop NIL push) for) 'vals edit
  (ENDS len (drop NIL push) for PRIM-0 SELF range (dup #prim swap lua-put) each) 'globals edit
- (SCR-N zeros append) 'px edit (CART .mem append 32 zeros append SWEETIE append) 'mem edit new-palettes
+ (SCR-N zeros append) 'px edit (CART .mem append 32 zeros append "PALETTE" LINES "-- <PALETTE>" index-of LINES len lt IS-TIC and (2 96 true tic-rows 0 48 slice) (drop SWEETIE) if append) 'mem edit new-palettes
  -- NOTE: The PRNG starts from srand(0), so every run is the same. Alternative: pico8's clock seed. It makes runs differ, and no test can hold them.
  57005 16 shl 48879 bor seed
  run LOOP-AT 'pc set run (FRAME lua-peek) 'globals ask =loop loop 'loop set) =boot

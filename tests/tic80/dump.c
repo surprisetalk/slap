@@ -1,11 +1,13 @@
 // Runs a TIC-80 Lua cart headless and prints its screen: `dump cart.lua frames`.
 // Output: one line per trace() call, then 136 lines of 240 hex digits, one per
-// pixel, read from VRAM. The cart is the code chunk only, so the palette is the
-// default (sweetie16, chunk DEFAULT). Built by tests/tic80/build.sh.
+// pixel, read from VRAM. Its tiles, sprites, map, flags and palette come from the
+// text sections at its end, as TIC-80's studio reads them, and the palette is
+// sweetie16 (chunk DEFAULT) when it has none. Built by tests/tic80/build.sh.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "core/core.h"
+#include "studio/project.h"
 
 static u64 now;
 static u64 counter(void *d) { (void)d; return now; }
@@ -28,6 +30,12 @@ int main(int argc, char **argv) {
   t->callback.trace = trace;
   t->callback.error = error;
   tic80_load(t, buf, 8 + n);
+  static tic_cartridge data;
+  static const tic_palette none;
+  if (!tic_project_load(argv[1], (const char *)buf + 8, (s32)n, &data)) { fprintf(stderr, "%s: tic_project_load refused it\n", argv[1]); return 1; }
+  tic_bank *bank = &((tic_mem *)t)->cart.bank0;
+  bank->tiles = data.bank0.tiles; bank->sprites = data.bank0.sprites; bank->map = data.bank0.map; bank->flags = data.bank0.flags;
+  if (memcmp(&data.bank0.palette.vbank0, &none, sizeof none)) bank->palette = data.bank0.palette;
   tic80_input in;
   memset(&in, 0, sizeof in);
   int frames = atoi(argv[2]);

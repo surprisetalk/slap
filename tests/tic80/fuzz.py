@@ -7,7 +7,8 @@ Not part of make test, since it needs pc.
 
 A cart draws 30 shapes a frame for 2 frames, with corners inside the screen, on
 its edges and far off it. A fraction is a multiple of 1/4, which 16.16 and a
-float both hold. The carts stay in the scratch directory that it names."""
+float both hold. Half of the shapes are text, sprites and maps, from random tiles, map rows and
+palettes at the cart's end. The carts stay in the scratch directory that it names."""
 
 import concurrent.futures, io, os, random, subprocess, sys, tarfile, tempfile
 
@@ -32,7 +33,51 @@ def size(rng):
     return rng.choice([rng.randrange(-4, 60), rng.randrange(0, 12), 300])
 
 
+def text(rng):
+    n = rng.randrange(0, 14)
+    return '"' + "".join(rng.choice(["\\n", "\\127", "\\200", "\\0", " ", "  "] + [chr(c) for c in range(33, 127) if chr(c) not in '"\\'] * 2) for _ in range(n)) + '"'
+
+
+def clear(rng):
+    return rng.choice(["-1", "0", str(rng.randrange(0, 18)), "{" + ", ".join(str(rng.randrange(0, 18)) for _ in range(rng.randrange(0, 5))) + "}", "{1, nil, 2}"])
+
+
+def data(rng):
+    """The sections at a cart's end."""
+    row = lambda n, digits="0123456789abcdef": "".join(rng.choice(digits) for _ in range(n))
+    few = lambda: "".join(rng.sample("0123456789abcdef", 3))
+    out = ""
+    for name, count, width, rows in (("TILES", 256, 64, 40), ("SPRITES", 256, 64, 20), ("MAP", 136, 480, 60), ("PALETTE", 1, 96, 1)):
+        if rng.random() < 0.8:
+            picked = sorted({rng.choice([rng.randrange(count), rng.randrange(min(count, 20))]) for _ in range(rows)})
+            out += f"-- <{name}>\n" + "".join(f"-- {r:03}:{row(width, few()) if width == 64 else row(width)}\n" for r in picked) + f"-- </{name}>\n\n"
+    return out
+
+
+def cell(rng):
+    return f"{rng.choice([rng.randrange(0, 40), rng.randrange(-300, 500)])}, {rng.choice([rng.randrange(0, 20), rng.randrange(-200, 300)])}"
+
+
+def cart_call(rng):
+    """A call of a word that reads the font or the cart's data, with some of its last arguments left out."""
+    scale = rng.choice([1, 1, 1, 2, 3, 0, -1, 7])
+    args = lambda first, *groups: ", ".join([first] + list(groups[: rng.randrange(0, len(groups) + 1)]))
+    at = f"{coord(rng)}, {coord(rng)}"
+    return rng.choice(
+        [
+            lambda: f"trace(print({args(text(rng), at, str(rng.randrange(-20, 34)), rng.choice(['true', 'false']), str(scale), rng.choice(['true', 'false']))}))",
+            lambda: f"spr({args(str(rng.randrange(-2, 600)), at, clear(rng), str(scale), str(rng.randrange(0, 6)), str(rng.randrange(0, 6)), f'{rng.randrange(-1, 5)}, {rng.randrange(-1, 5)}')})",
+            lambda: f"map({args(cell(rng), f'{rng.randrange(-1, 34)}, {rng.randrange(-1, 20)}', at, clear(rng), str(scale))})",
+            lambda: f"map({cell(rng)}, {rng.randrange(0, 12)}, {rng.randrange(0, 9)}, {at}, {clear(rng)}, {scale}, function(tile, x, y) return tile + {rng.randrange(0, 300)}, x % 4, y % 4 end)",
+            lambda: f"mset({cell(rng)}, {rng.randrange(-5, 600)})",
+            lambda: f"trace(mget({cell(rng)}))",
+        ]
+    )()
+
+
 def draw(rng):
+    if rng.random() < 0.5:
+        return cart_call(rng)
     c = rng.randrange(0, 18)
     p = lambda n: ", ".join(str(coord(rng)) for _ in range(n))
     return rng.choice(
@@ -53,7 +98,7 @@ def draw(rng):
 
 def cart(rng):
     lines = [f" if t == {k % FRAMES} then {draw(rng)} end" for k in range(30 * FRAMES)]
-    return "-- script: lua\nt = -1\nfunction TIC()\n t = t + 1\n cls(t)\n" + "\n".join(lines) + "\nend\n"
+    return "-- script: lua\nt = -1\nfunction TIC()\n t = t + 1\n cls(t)\n" + "\n".join(lines) + "\nend\n" + data(rng)
 
 
 rng = random.Random(SEED)
