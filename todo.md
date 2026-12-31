@@ -124,9 +124,9 @@
   3. Input takes its `'no` with `else`, or passes it on through `then`. Each
      app has one place that prints the message.
   4. A miss that is a bug still has to stop the program, and never gets a
-     made-up default. `("why" fail) else` does it, but it is longer than
-     `must` and leaves out the place and the length. Find a better way before
-     you convert those sites.
+     made-up default. `(fail) else` does it, and shows the place and the
+     length. A library with dozens of lookups names it once under its own
+     prefix, as in `(get (fail) else) =mp3-get`.
   5. The tests in the `-run` files use `must` on a whole answer. Compare with
      `#ok` through `expect` there.
 

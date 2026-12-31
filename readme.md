@@ -324,7 +324,7 @@ Everything in this list is refused before the program runs:
 
 These stop a running program, with a message. Ints wrap at 64 bits.
 
-- `must` on a `'no`, `assert` on a `false`, `expect` on two values that differ, and `fail`
+- `fail`, `must` on a `'no`, `assert` on a `false`, and `expect` on two values that differ
 - `slice` outside of what is there, and a push past the last slot
 - division by zero, and a shift outside of 0 to 63
 - `itob` outside of 0 to 255, and `ftoi` of a float that no int holds
@@ -394,7 +394,7 @@ An int never turns into a float by itself: `1 2.5 add` is refused, and its error
 | `must` | takes what an `'ok` holds out, or stops the program and shows the `'no` |
 | `assert` | stops the program on a `false` |
 | `expect` | `got want expect` stops the program when they differ, and shows both |
-| `fail` | `text fail` stops the program with a message. Any stack may follow it |
+| `fail` | `text fail` stops the program with a message, and any other value stops it with `fail got` and the value. So `opt (fail) else` takes what an `'ok` holds out, or stops with the reason. Any stack may follow it |
 
 ### containers
 

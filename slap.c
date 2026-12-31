@@ -490,7 +490,8 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
             nshown = 0; viol = NULL; if (!unify(cur, c)) { const char *v = viol; err("%s: a turn starts with %s but ends with %s%s%s", w, str_of(c), str_of(cur), v ? ".\n   " : "", v ? v : ""); }
             first -= twice && !k; later -= twice && k; }
         r->nres = count(c) - low; if (!each) r->t = cur; if (low > l0) low = l0; dead = d0; cur = find(after); r->s1 = cur; break; }
-    case P_FAIL: want(pop(w), tstr(), w); r = emit(IR_FAIL, s0); cur = var(); dead = 1; break;
+    /* NOTE: fail takes any value, so (fail) else stops on a 'no and shows its reason. Alternative: a word of its own for that, as must was. It costs a name, and hides the reason that a program could have answered. */
+    case P_FAIL: { int a = pop(w), text = 1; only(a, NOPILE|NOFN, w); if (elab) { Ty x = ty[find(a)]; text = x.k == T_SEQ && ty[find(x.b)].k == ID_DONE && ty[find(x.a)].k == T_BYTE; } if (!text) { push(tstr()); r = emit(IR_READ, s0); r->i = P_SHOW; r->a = lane(); r->t = a; s0 = cur; } r = emit(IR_FAIL, s0); r->i = !text; cur = var(); dead = 1; break; }
     case P_PILE: case P_STACK: { int id = mk(ID_PILE, ++serial, 0); ty[id].sym = p == P_STACK ? STACK : 0; if (elab) { int l = lane(); ty[id].b = l; used |= (U)1 << l; } push(seq(var_f(NOPILE|NOFN), id)); r = emit(IR_PILE, s0); r->a = ty[id].b; r->b = id; break; }
     case P_BUILD: { int f = pop(w), q = pop(w); if (ty[find(q)].k == T_VAR) err("build needs its starting value right before it, as in: pile (...) build"); push(q); r = emit(IR_BUILD, s0); r->a = cur; r->nres = run(f, &r->x, w); r->b = cur;
         int g = pop(w); viol = NULL; nshown = 0; if (!unify(g, q)) { const char *v = viol; err("build: its body was given %s but left %s%s%s", str_of(q), str_of(g), v ? ".\n   " : "", v ? v : ""); }
@@ -815,7 +816,7 @@ static void ir(IR *r, IR *nx, int *skip) { user_at = r->at; int o = E(r->s0), e 
     case IR_PLAY: op(O_PLAY); sl(e); break;
     case IR_QUEUED: op(O_QUEUED); sl(o); break;
     case IR_DATETIME: { int day = r->i == P_CALENDAR; op(O_DATETIME); sl(day ? o-3 : o); raw(r->t); raw(day); break; }
-    case IR_FAIL: op(O_FAIL); sl(o-2); break;
+    case IR_FAIL: op(O_FAIL); sl(o-2); raw((int)r->i); break;
     case IR_SCOPE: { U m = holds_top(r->s1, r->nres) < 0 ? spare(&r->x, &r->y) : 0; int k = mark(m); write_(&r->x); rewind_(m, k); break; }
     case IR_CALL: { int n = 0; Fn *f = fns[r->t]; for (int i = 0; i < f->nin; i++) n += size(f->in[i]); op(O_CALL); raw(r->t); sl(o - n); raw((int)r->i); raw(cfn); barrier(); break; }
     }
@@ -1438,7 +1439,7 @@ static int vm(void) {
     Z_PLAY: { I *d = &F(1); at_pc = pc; TEST(reads(d[1], d[2]); played(d[0], (char *)d[1], d[2]);) play(d[0], (char *)d[1], d[2]); pc += 2; NEXT; }
     Z_QUEUED: F(1) = queued(); pc += 2; NEXT;
     /* in a word of the prelude, it fails at the nearest call outside. Z_CALL is 5 long */
-    Z_FAIL: { int at = places[pc - code]; for (int k = nc; !at && k; ) at = places[cs[--k].pc - 5 - code]; head(at); fwrite((void *)F(1), 1, (size_t)fp[pc[1]+1], stderr); fputc('\n', stderr); point(at); exit(1); }
+    Z_FAIL: { int at = places[pc - code]; for (int k = nc; !at && k; ) at = places[cs[--k].pc - 5 - code]; head(at); if (pc[2]) fputs("fail got ", stderr); fwrite((void *)F(1), 1, (size_t)fp[pc[1]+1], stderr); fputc('\n', stderr); point(at); exit(1); }
     Z_MARK: { I *s = &F(1); for (unsigned m = (unsigned)pc[2]; m; m &= m-1) *s++ = (I)L[__builtin_ctz(m)]; pc += 3; NEXT; }
     Z_REWIND: { I *s = &F(1); for (unsigned m = (unsigned)pc[2]; m; m &= m-1) { char **t = &L[__builtin_ctz(m)], *to = (char *)*s++; if (*t > high_[t - top_]) high_[t - top_] = *t;
         TEST(at_pc = pc; if (*t < to) die("a release went up: a bug in slap"); memset(to, 0xbd, (size_t)(*t - to)); if (ends[t - top_] > to) ends[t - top_] = to;)
