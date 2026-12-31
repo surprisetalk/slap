@@ -81,7 +81,7 @@ static void point(int at) { if (!at) return; const char *s = text + at - 1, *a =
 static void err(const char *f, ...) { va_list a; va_start(a, f); head(user_at); vfprintf(stderr, f, a); if (later) fputs("\n   The first turn of the loop is fine. A later turn may meet this, when the piles and names of the first are gone", stderr); fputc('\n', stderr); va_end(a); point(user_at); exit(1); }
 
 /* ---- reading ---- */
-enum { N_INT, N_FLT, N_STR, N_SYM, N_WORD, N_BODY, N_LIST, N_REC, N_LET, N_DEF, N_AT, N_EDIT, N_SET, N_TAG, N_CASE, N_SIG, N_TYPE, N_SLOTS, N_IMPORT };
+enum { N_INT, N_FLT, N_STR, N_SYM, N_WORD, N_BODY, N_LIST, N_REC, N_LET, N_DEF, N_AT, N_EDIT, N_SET, N_WITH, N_TAG, N_CASE, N_SIG, N_TYPE, N_SLOTS, N_IMPORT };
 typedef struct Node Node; typedef struct { Node *v; int n, c; } Nodes;
 struct Node { int k, at, sym, prelude, learned; I i; char *w; Nodes x, y; };
 static Node *addn(Nodes *l, Node n) { if (l->n == l->c) l->v = realloc(l->v, (size_t)(l->c = l->c ? 2*l->c : 8) * sizeof *l->v); l->v[l->n] = n; return &l->v[l->n++]; }
@@ -136,9 +136,9 @@ static Nodes parse(int close) {
         /* =x is 'x let, and #x is 'x tag */
         if ((b[0] == '=' || b[0] == '#') && b[1] && b[1] != b[0]) { Node y = n; y.k = N_SYM; y.sym = sym(b+1); addn(&l, y); strcpy(b, b[0] == '=' ? "let" : "tag"); }
         n.k = N_WORD; n.sym = sym(b); Node *p = l.n ? &l.v[l.n-1] : NULL;
-        int k = !strcmp(b, "let") ? N_LET : !strcmp(b, "at") ? N_AT : !strcmp(b, "edit") ? N_EDIT : !strcmp(b, "set") ? N_SET : !strcmp(b, "tag") ? N_TAG : -1;
-        if (k >= 0) { if (!p || p->k != N_SYM) err("%s needs a 'name right before it", b);
-            n.k = k; n.sym = p->sym; l.n--; if (k == N_LET && l.n && l.v[l.n-1].k == N_BODY) { n.k = N_DEF; Node q = l.v[--l.n]; n.x = q.x; n.y = q.y;
+        int k = !strcmp(b, "let") ? N_LET : !strcmp(b, "at") ? N_AT : !strcmp(b, "edit") ? N_EDIT : !strcmp(b, "set") ? N_SET : !strcmp(b, "with") ? N_WITH : !strcmp(b, "tag") ? N_TAG : -1;
+        /* without a 'name right before it, sym is -1, and the word takes the name from the stack */
+        if (k >= 0) { n.k = k; n.sym = -1; if (p && p->k == N_SYM) { n.sym = p->sym; l.n--; } if (k == N_LET && n.sym >= 0 && l.n && l.v[l.n-1].k == N_BODY) { n.k = N_DEF; Node q = l.v[--l.n]; n.x = q.x; n.y = q.y;
                 /* a word that calls itself is known by its effect while its body is read */
                 if (n.y.n && says(&n.x, n.sym)) { Node g = n; g.k = N_SIG; g.x = n.y.v[0].x; g.y = n.y.v[1].x; n.y = (Nodes){0}; addn(&l, g); } } }
         else if (!strcmp(b, "case")) { if (!p || p->k != N_REC) err("%s needs its {'name (body) ...} right before it", b); n.k = N_CASE; n.x = p->x; l.n--;
@@ -154,8 +154,8 @@ static Nodes parse(int close) {
         else if (!strcmp(b, "if") && p && p->k == N_REC && p->x.n && p->x.v[0].k == N_BODY) { /* {(test) (body) ... (else)} if is ifs inside ifs */
             Nodes q = p->x; l.n--; if (q.n < 3 || q.n % 2 == 0) err("if takes pairs of a (test) and a (body), then an (else)"); for (int i = 0; i < q.n; i++) if (q.v[i].k != N_BODY) err("if takes pairs of a (test) and a (body), then an (else)");
             Node els = q.v[q.n-1], ap = n; ap.sym = sym("apply"); for (int i = q.n - 3; ; i -= 2) { Nodes o = {0}; Nodes *to = i ? &o : &l; ap.at = q.v[i].at; addn(to, q.v[i]); addn(to, ap); addn(to, q.v[i+1]); addn(to, els); if (!i) break; addn(to, n); els.x = o; els.at = q.v[i].at; } }
-        else if (!strcmp(b, "ask")) { /* (f) 'x ask is (f swap) 'x edit swap */ if (l.n < 2 || p->k != N_SYM || p[-1].k != N_BODY) err("ask needs its (body) and a 'name right before it, as in: r (count) 'xs ask"); Node y = *p, e = n, q = n; l.n--; q.sym = sym("swap"); addn(&l.v[l.n-1].x, q); e.k = N_EDIT; e.sym = y.sym; e.w = "ask"; addn(&l, e); n = q; }
-        else if (!strcmp(b, "of")) { /* 'x of is (dup) 'x edit swap */ if (!p || p->k != N_SYM) err("of needs 'name before it"); Node y = *p, d = n, e = n, w = n; l.n--; d.k = N_BODY; Node q = n; q.k = N_WORD; q.sym = sym("dup"); addn(&d.x, q); addn(&l, d); e.k = N_EDIT; e.sym = y.sym; addn(&l, e); w.k = N_WORD; w.sym = sym("swap"); n = w; }
+        else if (!strcmp(b, "ask")) { /* (f) 'x ask is (f swap) 'x edit swap */ if (l.n < 2 || (p->k != N_SYM && p->k != N_WORD) || p[-1].k != N_BODY) err("ask needs its (body) and a 'name right before it, as in: r (count) 'xs ask"); Node e = n, q = n; q.sym = sym("swap"); addn(&p[-1].x, q); e.k = N_EDIT; e.sym = -1; if (p->k == N_SYM) { e.sym = p->sym; l.n--; } e.w = "ask"; addn(&l, e); n = q; }
+        else if (!strcmp(b, "of")) { /* 'x of is (dup) 'x edit swap, and k of is (dup) swap edit swap */ if (!p) err("of needs a 'name before it"); int y = p->k == N_SYM ? p->sym : -1; Node d = n, e = n, w = n; d.k = N_BODY; w.sym = sym("dup"); addn(&d.x, w); w.sym = sym("swap"); if (y >= 0) l.n--; addn(&l, d); if (y < 0) addn(&l, w); e.k = N_EDIT; e.sym = y; e.w = "of"; addn(&l, e); n = w; }
         addn(&l, n);
     }
 }
@@ -306,7 +306,7 @@ static int unify(int a, int b) { step();
     if ((x.k == T_INT && y.k == T_FLT) || (x.k == T_FLT && y.k == T_INT)) return no("an int is not a float: itof makes a float of an int, and ftoi an int of a float");
     if (x.k != y.k) { if (x.k >= ID_DONE && y.k >= ID_DONE) viol = (x.k == ID_DONE && y.k == ID_FIX) || (x.k == ID_FIX && y.k == ID_DONE) ? "slots are not a list. list makes one of them: [1 2] list" : x.k == ID_DONE || y.k == ID_DONE ? "one is still open and the other is a finished list" : x.k == ID_FIX || y.k == ID_FIX ? "slots lie inside the value; a pile and a stack do not" : "a body must hand back the same pile it was given"; return 0; }
     switch (x.k) { case T_SEQ: return unify(x.b, y.b) && unify(x.a, y.a);
-    case S_EXT: case R_EXT: return unify(x.b, y.b) && unify(x.a, y.a);
+    case S_EXT: if (x.sym != y.sym) ty[a].sym = ty[b].sym = 0; /* fall through */ case R_EXT: return unify(x.b, y.b) && unify(x.a, y.a);
     case T_FN: if (elab) { if (x.body == y.body && x.env == y.env) return 1; viol = "two different bodies meet, and which one runs must be known before the program starts"; return 0; } return unify(x.a, y.a) && unify(x.b, y.b);
     case T_REC: case T_TAG: if (own(a) && own(b)) return x.def != y.def ? no("these two types have different names") : same_pile(x.b, y.b); if (!unify(x.a, y.a)) return 0; if (own(a)) ty[b].to = a; else if (own(b)) ty[a].to = b; return 1; case T_REF: return same_pile(x.b, y.b) && unify(x.a, y.a); case T_RIGID: return x.sym == y.sym; case T_SOCK: return no("a listener takes clients with accept, and a socket sends and receives");
     case ID_PILE: return no((x.sym ^ y.sym) & STACK ? "one is a pile and the other a stack" : "a body must hand back the same pile it was given");
@@ -390,7 +390,7 @@ static int tsig(Node *n, int rigid) { nnm = npids = nshown = 0; rigid_ = rigid; 
     return mk(T_FN, s[0], s[1]); }
 
 /* ---- names ---- */
-typedef struct { int t, slot, inst, stamp; } Var;
+typedef struct { int t, slot, inst, stamp, sym; } Var;
 struct Bind { Bind *of; /* what an import brought here */ int *self, sym, at; Nodes *body, *type; Bind *env; int scheme; Node *sig; Var *var; Bind *next; int prelude, stamp; Nodes *in; /* the brackets that hold its effect */ };
 static Nodes *brackets;
 static int stamps; static Bind *planning;
@@ -404,7 +404,7 @@ static int tnamed(int s) { Bind *b = lookup(tenv, s), *o = tenv; if (!b || !b->t
     if (self) { t = find(t); if (ty[t].k != T_REC && ty[t].k != T_TAG) err("'%s names itself, so it must be a record or an either", syms[s]); ty[*b->self].to = t; if (endless(t, ty[t].a)) err("'%s lies inside itself, so it would have no end. Put it in a list: %s list", syms[s], syms[s]); ty[t].sym = s; ty[t].def = t; ty[t].b = has_self(ty[t].a) ? self_ : 0; only(ty[t].a, NOPILE|NOFN, syms[s]); *b->self = t; } return t; }
 static Bind *bind_(Bind **e, int s) { Bind *o = lookup(*e, s); const char *w = syms[s];
     if (!w[0] || w[0] == '\'' || (w[w[0] == '-'] >= '0' && w[w[0] == '-'] <= '9')) err("'%s can't be a name: %s", w, !w[0] ? "it has no letters" : w[0] == '\'' ? "it would read as a symbol" : "it would read as a number");
-    int form = (strchr(".=#", w[0]) && w[0] && w[1]) || !strcmp(w, "let") || !strcmp(w, "at") || !strcmp(w, "edit") || !strcmp(w, "set") || !strcmp(w, "ask") || !strcmp(w, "tag") || !strcmp(w, "case") || !strcmp(w, "slots") || !strcmp(w, "of") || !strcmp(w, "effect") || !strcmp(w, "type") || !strcmp(w, "import"); if (o || form || is_prim(s)) { int f = o && !o->prelude ? file_at(o->at) : 0; err("'%s' is already defined%s%s. Names are never rebound; pick another", syms[s], !o || o->prelude ? " by the language" : f ? " in " : "", f ? place(o->at) : ""); }
+    int form = (strchr(".=#", w[0]) && w[0] && w[1]) || !strcmp(w, "let") || !strcmp(w, "at") || !strcmp(w, "edit") || !strcmp(w, "set") || !strcmp(w, "with") || !strcmp(w, "ask") || !strcmp(w, "tag") || !strcmp(w, "case") || !strcmp(w, "slots") || !strcmp(w, "of") || !strcmp(w, "effect") || !strcmp(w, "type") || !strcmp(w, "import"); if (o || form || is_prim(s)) { int f = o && !o->prelude ? file_at(o->at) : 0; err("'%s' is already defined%s%s. Names are never rebound; pick another", syms[s], !o || o->prelude ? " by the language" : f ? " in " : "", f ? place(o->at) : ""); }
     Bind *b = calloc(1, sizeof *b); b->sym = s; b->at = user_at; b->scheme = -1; b->prelude = prelude_on; b->stamp = ++stamps; b->next = *e; *e = b; return b; }
 
 /* ---- the plan: what the second pass leaves for the code writer ---- */
@@ -423,6 +423,9 @@ static int pop(const char *who) { cur = find(cur); if (ty[cur].k == T_VAR) { int
     if (ty[cur].k != S_EXT) err("%s needs another value, but the stack is empty here", who);
     int t = ty[cur].b; cur = find(ty[cur].a); if (elab && !dead) { int h = count(cur); if (h < low) low = h; } return t; }
 static void push(int t) { cur = mk(S_EXT, cur, t); }
+/* A place on the stack knows the symbol that lies there when it was written right here: its sym is that symbol and 1. Where two ways
+   meet with different ones, neither is known. A body is checked before any call of it, so it knows nothing of what it takes. */
+static int known(void) { int c = find(cur); return ty[c].k == S_EXT ? ty[c].sym : 0; }
 static void walk(Nodes *l, Bind *env); static void walk1(Node *n, Bind **env);
 /* Runs a body's own plan into its own list, and says how many cells at the top it left or touched. */
 static int since; /* the serial when the body being walked began */
@@ -464,7 +467,7 @@ static int is_prim(int s) { return s < cprim ? prim_of[s] : 0; }
 static int fixed_(int l) { l = find(l); return ty[l].k == T_SEQ && ty[find(ty[l].b)].k == ID_FIX; }
 static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
     switch (p) {
-    case P_SWAP: { int b = pop(w), a = pop(w); push(b); push(a); emit(IR_SWAP, s0); break; }
+    case P_SWAP: { int kb = known(), b = pop(w), ka = known(), a = pop(w); push(b); ty[cur].sym = kb; push(a); ty[cur].sym = ka; emit(IR_SWAP, s0); break; }
     case P_APPLY: { int f = pop(w); IRs x = {0}; run(f, elab ? out : &x, w); break; }
     case P_DIP: { int f = pop(w), a = pop(w); r = emit(IR_DIP, s0); r->a = a; run(f, &r->x, w); r->b = cur; push(a); r->s1 = cur; break; }
     case P_IF: { int e = pop(w), t = pop(w); want(pop(w), tbool, "if's test"); int c = cur, d0 = dead; U u0 = used; r = emit(IR_IF, s0); r->a = c; run(t, &r->x, w); int c1 = cur, d1 = dead; U u1 = used; cur = c; dead = d0; used = u0; run(e, &r->y, w); 
@@ -537,14 +540,19 @@ static int claim(Node *n, int f, Bind *env, int who_) { Node q = *n; q.x = n->y.
         if (side) { const char *v = viol, *what = side == 1 ? "takes" : "gives"; nshown = 0; t = tsig(&q, 1); g = inst(f); if (side == 2) unify(ty[g].a, ty[t].a); hide_rest = 1; const char *says_ = str_of(side == 1 ? ty[t].a : ty[t].b); hide_rest = 1; const char *is = str_of(side == 1 ? ty[g].a : ty[g].b); hide_rest = 0; err("%s says that it %s %s, but it %s %s%s%s", w, what, says_, what, is, v ? ".\n   " : "", v ? v : ""); }
         if (!rigid) { claiming = 0; gen(g); return g; } } }
 static int walked; /* words, in this pass */
+/* The name that a word takes from the stack. NOTE: It must be known before the program runs, since a record's type holds its names.
+   Alternative: look a field up while it runs. A record is then a table, and each of its fields costs a search. */
+static int name_of(Node *n) { static const char *words[] = { [N_LET] = "let", [N_AT] = "at", [N_EDIT] = "edit", [N_SET] = "set", [N_WITH] = "with", [N_TAG] = "tag" }; const char *w = n->w ? n->w : words[n->k]; int s0 = cur, k = known(), t = ty[find(cur)].k == S_NIL ? 0 : pop(w);
+    if (!t || (ty[find(t)].k != T_SYM && ty[find(t)].k != T_VAR)) err("%s needs a 'name before it", w); if (!k) err("%s: which name this is must be known before the program runs, and this one comes from a call or a choice. Write it here, as in: 'x %s", w, w);
+    Var *v = calloc(1, sizeof *v); v->t = tsym; v->slot = -1; v->inst = instn; IR *r = emit(IR_LET, s0); r->var = v; r->t = tsym; return k - 1; }
 static Bind *language[2]; /* each pass's names of the prelude */
 static void walk1(Node *n, Bind **env); static void bodies(Bind *b, Bind *to);
-static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; int s0 = cur; IR *r;
+static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; int y = n->sym < 0 ? name_of(n) : n->sym, s0 = cur; IR *r;
     if (++walked > WORDS_MAX) too_long(WORDS_MAX, "words");
     switch (n->k) {
     case N_INT: push(tint); r = emit(IR_CONST, s0); r->i = n->i; break;
     case N_FLT: push(tflt); r = emit(IR_CONST, s0); r->i = n->i; break;
-    case N_SYM: push(tsym); r = emit(IR_CONST, s0); r->i = n->sym; break;
+    case N_SYM: push(tsym); ty[cur].sym = n->sym + 1; r = emit(IR_CONST, s0); r->i = n->sym; break;
     case N_STR: push(tstr()); r = emit(IR_STR, s0); r->i = n->i; r->w = n->w; break;
     case N_BODY: { int f; if (elab) { f = mk(T_FN, 0, 0); ty[f].body = &n->x; ty[f].env = *env; } else { if (n->y.n) lvl++; f = infer(&n->x, *env, 1); if (n->y.n) { lvl--; gen(f); f = inst(claim(n, f, *env, 0)); } } push(f); break; }
     case N_LIST: case N_REC: { Nodes *outer = brackets; brackets = &n->x; int c = cur, e = var_f(NOPILE|NOFN), row = rnil, m = 0, k = 0, *lab = NULL; Bind *en = *env; if (!elab) cur = snil; int h0 = count(cur), d0 = dead;
@@ -556,7 +564,7 @@ static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; i
         if (n->k == N_LIST) t = seq(e, mk(ID_FIX, m, 0)); else { int s = find(cur); for (int i = m; i--; s = find(ty[s].a)) row = rext(lab[i], ty[s].b, row); t = mk(T_REC, row, 0); }
         cur = c; push(t); r = emit(n->k == N_LIST ? IR_LIST : IR_REC, s0); r->a = top; r->b = m; r->cs = lab; r->t = e; brackets = outer; break; }
     case N_SLOTS: push(seq(var_f(NOPILE|NOFN), mk(ID_FIX, (int)n->i, 0))); emit(IR_SLOTS, s0); break;
-    case N_LET: { int t = pop("let"); char q[160]; snprintf(q, 160, "'%s let", syms[n->sym]); only(t, NOPILE, q); if (!elab && !lvl) n->learned = t; else if (elab && n->learned && !learn(t, n->learned)) err("%s: its type differs between the two passes: a bug in slap", q); Bind *b = bind_(env, n->sym); b->var = calloc(1, sizeof(Var)); b->var->t = t; b->var->slot = -1; b->var->inst = instn; b->var->stamp = b->stamp; r = emit(IR_LET, s0); r->var = b->var; r->t = t; break; }
+    case N_LET: { int ks = known(), t = pop("let"); char q[160]; snprintf(q, 160, "'%s let", syms[y]); only(t, NOPILE, q); if (!elab && !lvl) n->learned = t; else if (elab && n->learned && !learn(t, n->learned)) err("%s: its type differs between the two passes: a bug in slap", q); Bind *b = bind_(env, y); b->var = calloc(1, sizeof(Var)); b->var->t = t; b->var->slot = -1; b->var->sym = ks; b->var->inst = instn; b->var->stamp = b->stamp; r = emit(IR_LET, s0); r->var = b->var; r->t = t; break; }
     case N_DEF: { Bind *o = lookup(*env, n->sym), *b; int s = serial;
         if (o && o->sig && !o->body && o->in != brackets) err("'%s has its effect outside of these brackets, so its body goes there too", syms[n->sym]);
         if (o && o->sig && !o->body) { if (!elab) { lvl++; tenv = *env; int sg = tsig(o->sig, 1); int c = cur; cur = ty[sg].a; char q[160]; walk(&n->x, *env); snprintf(q, 160, "'%s", syms[n->sym]); want(cur, ty[sg].b, q); own_piles(cur, s, 0, q); cur = c; lvl--; } o->body = &n->x; o->env = *env; break; }
@@ -571,10 +579,12 @@ static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; i
         for (; v[m]; m++) { Bind *o = lookup(*env, v[m]->sym); if (o == v[m]) continue; if (o) { err("'%s' is defined twice for this file: in %s, and in %s. Names are never rebound, so one of them needs another", syms[v[m]->sym], o->prelude ? "the language" : shown_path(file_at(v[m]->at)), place(o->at)); }
             Bind *b = calloc(1, sizeof *b); b->of = v[m]; b->sym = v[m]->sym; b->at = n->at; b->next = *env; *env = b; }
         free(v); break; }
-    case N_AT: { int q = pop("at"), t = var_f(NOPILE), rest = var_f(NOPILE); want(q, mk(T_REC, rext(n->sym, t, rest), 0), "at"); push(t); r = emit(IR_AT, s0); r->a = n->sym; r->t = q; break; }
-    case N_EDIT: { const char *w = n->w ? n->w : "edit"; int f = pop(w), q = pop(w), t = var(), rest = var(); want(q, mk(T_REC, rext(n->sym, t, rest), 0), w); r = emit(IR_EDIT, s0); r->i = n->sym; r->t = q; int below = count(cur), l0 = low; push(t); r->a = cur; low = below + 1; run(f, &r->x, w); r->b = cur; int g = pop(w); r->nres = low < below; if (low > l0) low = l0; push(mk(T_REC, rext(n->sym, g, rest), 0)); r->s1 = cur; break; }
-    case N_SET: { int v = pop("set"), q = pop("set"), t = var_f(NOPILE), rest = var(); want(q, mk(T_REC, rext(n->sym, t, rest), 0), "set"); push(mk(T_REC, rext(n->sym, v, rest), 0)); r = emit(IR_FIELD, s0); r->i = n->sym; r->t = q; break; }
-    case N_TAG: { int t = pop("tag"); push(mk(T_TAG, rext(n->sym, t, var()), 0)); r = emit(IR_TAG, s0); r->a = n->sym; break; }
+    case N_AT: { int q = pop("at"), t = var_f(NOPILE), rest = var_f(NOPILE); want(q, mk(T_REC, rext(y, t, rest), 0), "at"); push(t); r = emit(IR_AT, s0); r->a = y; r->t = q; break; }
+    case N_EDIT: { const char *w = n->w ? n->w : "edit"; int f = pop(w), q = pop(w), t = var(), rest = var(); want(q, mk(T_REC, rext(y, t, rest), 0), w); r = emit(IR_EDIT, s0); r->i = y; r->t = q; int below = count(cur), l0 = low; push(t); r->a = cur; low = below + 1; run(f, &r->x, w); r->b = cur; int g = pop(w); r->nres = low < below; if (low > l0) low = l0; push(mk(T_REC, rext(y, g, rest), 0)); r->s1 = cur; break; }
+    case N_SET: { int v = pop("set"), q = pop("set"), t = var_f(NOPILE), rest = var(); want(q, mk(T_REC, rext(y, t, rest), 0), "set"); push(mk(T_REC, rext(y, v, rest), 0)); r = emit(IR_FIELD, s0); r->i = y; r->t = q; break; }
+    case N_WITH: { int v = pop("with"), q = pop("with"), rest = var(), in; want(q, mk(T_REC, rest, 0), "with"); for (in = find(rest); ty[in].k == R_EXT; in = find(ty[in].b)) if (ty[in].sym == y) err("with: the record has '%s already. set gives it another value", syms[y]);
+        push(mk(T_REC, rext(y, v, rest), 0)); r = emit(IR_FIELD, s0); r->i = y; r->t = q; r->a = 1; break; }
+    case N_TAG: { int t = pop("tag"); push(mk(T_TAG, rext(y, t, var()), 0)); r = emit(IR_TAG, s0); r->a = y; break; }
     case N_CASE: { int v = pop("case"), c = cur, m = n->x.n / 2, row = rnil, any = sym("_"); int *pt = calloc((size_t)m, sizeof(int)); if (n->x.v[2*m-2].sym == any) row = var_f(NOPILE);
         for (int i = m; i--; ) { if (n->x.v[2*i].sym == any) { if (i != m-1) err("'_ must be case's last clause"); continue; } for (int j = 0; j < i; j++) if (n->x.v[2*j].sym == n->x.v[2*i].sym) err("case has two '%s clauses", syms[n->x.v[2*i].sym]); row = rext(n->x.v[2*i].sym, pt[i] = var(), row); }
         want(v, mk(T_TAG, row, 0), "case"); r = emit(IR_CASE, s0); r->a = c; r->t = v; r->ncl = m; r->cl = calloc((size_t)m, sizeof(IRs)); r->cs = calloc((size_t)m * 2, sizeof(int)); int res = -1, d0 = dead, alld = 1; U u0 = used, ur = used;
@@ -590,7 +600,7 @@ static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; i
         if (b->var) {
             if (elab && instn && b->var->inst != instn) { if (b->var->inst) err("'%s is a name of the word around '%s. A word with an effect runs in its own frame, so pass it in", w, syms[planning->sym]);
                 if (b->var->stamp > planning->stamp) err("'%s must have its value before '%s's effect, since '%s can be called from there on", w, syms[planning->sym], syms[planning->sym]); }
-            push(b->var->t); r = emit(IR_NAME, s0); r->var = b->var; break; }
+            push(b->var->t); ty[cur].sym = b->var->sym; r = emit(IR_NAME, s0); r->var = b->var; break; }
         if (elab && b->sig && !b->body && !instn) err("'%s is called before its body", w);
         if (!elab || b->sig) { int f = inst(b->scheme); nshown = 0; viol = NULL; int nin = b->sig ? count(ty[f].a) : 0, nout = b->sig ? count(ty[f].b) : 0, sigin = ty[f].a;
             if (elab) for (int i = 0; i < nin; i++) pop(w);
@@ -765,7 +775,8 @@ static void ir(IR *r, IR *nx, int *skip) { user_at = r->at; int o = E(r->s0), e 
         if (!r->nres && fz == gz) { int m = q - c; room(o + fz); mov(o, c + f[hit].o, fz); shift += z; write_(&r->x); shift -= z; take(c + f[hit].o, q + z, fz);
             if (m) { if (nx && nx->k == IR_SWAP && size(ty[find(ty[t1].a)].b) == m && z) *skip = 1; else { op(O_SWAPN); sl(c); raw(z); raw(m); } } break; }
         int st = local(z); mov(st, c, z); mov(c, c + f[hit].o, fz); write_(&r->x); room(q + z + gz); mov(q + g[h2].o, q, gz); others(q, st, f, g, nf, hit); break; }
-    case IR_FIELD: { int z = size(r->t), v = ty[find(r->s0)].b, vz = size(v), c = o - z - vz; Field f[256], g[256]; int nf = fields(ty[find(r->t)].a, f), hit = 0; fields(ty[find(ty[find(r->s1)].b)].a, g); while (f[hit].s != r->i) hit++;
+    case IR_FIELD: { int z = size(r->t), v = ty[find(r->s0)].b, vz = size(v), c = o - z - vz; Field f[256], g[256]; int nf = fields(ty[find(r->t)].a, f), hit = 0; fields(ty[find(ty[find(r->s1)].b)].a, g); while (g[hit].s != r->i) hit++;
+        if (r->a) { if (hit == nf) break; int st = local(z + vz); mov(st, c, z + vz); mov(c + g[hit].o, st + z, vz); for (int i = hit; i < nf; i++) mov(c + g[i+1].o, st + f[i].o, size(f[i].t)); break; } /* the fields before the new one stay */
         if (size(f[hit].t) == vz) { take(c + f[hit].o, c + z, vz); break; } int st = local(z + vz); mov(st, c, z + vz); mov(c + g[hit].o, st + z, vz); others(c, st, f, g, nf, hit); break; }
     case IR_AT: { int z = size(r->t), c = o - z; Field f[256]; int n = fields(ty[find(r->t)].a, f); for (int i = 0; i < n; i++) if (f[i].s == r->a) mov(c, c + f[i].o, size(f[i].t)); break; }
     case IR_REC: room(E(r->a)); break;

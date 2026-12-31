@@ -85,7 +85,7 @@
       end 0 lt (got size skip refuse) (
       got parse-http (framed-if-good) then {'no (refuse) 'ok (=r
         r .headers "content-length" values-of len 0 gt r wrong-lengths len 0 eq and end 0 eq or =whole
-        {'status r .status 'headers r .headers 'body r .body 'whole whole} ok)} case) if)} case)} case) if) =fetch-once
+        r whole 'whole with ok)} case) if)} case)} case) if) =fetch-once
 
 -- where a Location leads from a host and a port: an https URL,
 -- or an absolute path on the same host. A fragment never goes to the server, and the scheme may be any case

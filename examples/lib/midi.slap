@@ -142,4 +142,4 @@
    track (=e e .type 81 eq (
     e .data len 3 neq ("midi-stretch: track " k int-str cat ", tick " cat e .tick int-str cat ": a tempo holds " cat e .data len int-str cat " bytes, not 3" cat fail) when
     e .data big-endian k e .tick scaled) (e) if push) each) build push k inc) each drop) build =new
- {'format song .format 'division song .division 'tracks new}) =midi-stretch
+ song new 'tracks set) =midi-stretch

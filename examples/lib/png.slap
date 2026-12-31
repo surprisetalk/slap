@@ -21,7 +21,7 @@
    0 sizes (size eq (inc) when) each =n-codes
    (code n-codes add 15 size sub shl push) 'ends edit (place code sub push) 'shifts edit
    code n-codes add 1 shl place n-codes add size inc) while drop drop drop) build =made
- {'ends made .ends 'shifts made .shifts 'symbols symbols 'used made .ends 14 get must}) =to-huffman
+ made symbols 'symbols with made .ends 14 get must 'used with) =to-huffman
 -- as zlib has it, a code may leave texts out only when it has no symbol, or one with 1 bit
 [huffman] [bool] (=h h .symbols len =n h .used 32768 eq n 0 eq or n 1 eq h .used 16384 eq and or) effect =is-usable
 0 288 range (=s {(s 144 lt) (8) (s 256 lt) (9) (s 280 lt) (7) (8)} if) map to-huffman =FIXED-SYMBOLS

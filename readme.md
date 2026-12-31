@@ -452,12 +452,24 @@ These take a list, so they work on a text too. The first three of them share it,
 | `let` | `x 'name let` or `x =name` |
 | `at` `of` | `r 'key at` or `r .key`, and `r 'key of` |
 | `set` | `r value 'key set`. The new value may have another type |
+| `with` | `r value 'key with` adds a field that r lacks: `{'a 1}` is `{} 1 'a with` |
 | `edit` `ask` | `r (body) 'key edit` and `r (body) 'key ask` |
 | `tag` | `x 'kind tag` or `x #kind` |
 | `effect` | `[takes] [gives] (body) effect`, or `'name [takes] [gives] effect` before two words that call each other |
 | `type` | `'name [T] type` |
 | `import` | `"./file.slap" import` |
 | `slots` | `4 slots` takes a written number |
+
+Each of these words takes its name from the stack, as `swap` takes a value. So `'key` can stand elsewhere, as long as what it is can be known before the program runs: through a `swap`, or through a name of its own.
+
+```slap
+'age =field
+{'name "Ann" 'age 41} =ann
+ann field at print                          --> 41
+ann (inc) field edit print                  --> {'age 42 'name "Ann"}
+```
+
+A word can't take the name as an argument, since its type is found before any call of it.
 
 ### text and bytes
 
@@ -682,6 +694,7 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - `NOTE:` No word runs different code for a pile and for a container of your own. Alternative: clauses by the kind of a value, as `generic` had. A word that used one was checked only where it was called, and no program wanted it. Pass the word that differs as a body.
 
 - `NOTE:` An effect on a body is a claim that the checker proves, and only a word that calls itself is compiled apart for it. Alternative: every word with an effect is. A word could then not say what it does and take a body, or hand back a pile.
+- `NOTE:` The name of a field is known before the run. Alternative: look it up during it. A record is then a table, and each `at` costs a search. Second alternative: a type for each symbol, so that a word could take one. Each error about a symbol would then show such a type.
 - `NOTE:` An effect names no arguments. Alternative: `['x int 'y int]`, which would bind them too. The body then depends on its type, and a record looks the same.
 - `NOTE:` A claim says of piles and refs which kind they are, and the body says which pile. Alternative: names for piles. No word here needed one to be read.
 

@@ -78,7 +78,7 @@ args 1 get (drop "examples/wiki-pages") else =DIR
  text cut take headers-of {'no (=why "bad request: " why cat no) 'ok (=headers
   headers "content-length" values-of 0 get {'ok (digits) 'no (drop 0)} case =length
   {(length 0 lt) ("bad Content-Length header" no) (headers foreign) ("the form comes from another site" no) (body len length lt) ({} #part)
-   (text parse-request {'ok (=r {'method r .method 'path r .path 'body body length take} ok) 'no (no)} case)} if)} case)} case) =request-in
+   (text parse-request {'ok (body length take 'body with ok) 'no (no)} case)} if)} case)} case) =request-in
 'route [request] [reply] effect
 (=r r .path =path path "/edit/" starts-with =edits path 6 skip =edited path 1 skip =name
  {(r .method "GET" eq) (

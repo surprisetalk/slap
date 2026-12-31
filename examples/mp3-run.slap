@@ -3,7 +3,7 @@
 
 (mp3-decode {'ok (drop "") 'no ()} case) =why
 (mp3-decode must .pcm) =pcm-of
-[str int int] [str] (=i =v pile swap append v itob i put must drop () build) effect =with  -- a copy with another byte at a place
+[str int int] [str] (=i =v pile swap append v itob i put must drop () build) effect =with-byte  -- a copy with another byte at a place
 (=i =f f i mp3-byte) =nth-byte
 ((itob) map) =bytes  (=f pile (f apply) build) =made  (=n pile (n (drop 0 itob push) for) build) =zeros
 [str] [str] (=text pile (text (btoi =c c 32 gt (c itob push) when) each) build 2 0 hex bytes) effect =bytes-of  -- hex text, on as many lines as it takes
@@ -109,7 +109,7 @@ D 11025 576 1473678006 gives drop
 E 32000 2351 1506881008 gives drop
 G 32000 2304 388419004 gives drop
 -- the mode extension 3, intensity and mid/side stereo, set in the frame after the Info frame
-A 576 take =info-one info-one info-one 291 nth-byte 207 band 48 bor 291 with 32000 47 2957104693 gives drop
+A 576 take =info-one info-one info-one 291 nth-byte 207 band 48 bor 291 with-byte 32000 47 2957104693 gives drop
 -- tags around the stream do not change it: ID3v2 in front, APE and ID3v1 behind
 "ID3" [3 0 0 0 0 2 44] bytes cat 300 zeros cat B 288 take cat 64 zeros cat "APETAGEX" cat [208 7 0 0 64 0 0 0 1 0 0 0 0 0 0 160 0 0 0 0 0 0 0 0] bytes cat "TAG" cat 125 zeros cat pcm-of B1 expect
 -- bytes before the first header are skipped, and the Info frame behind them plays as audio
@@ -131,7 +131,7 @@ B 144 take A 288 skip 576 take cat "mp3: the frame at byte 144 has 2 channels; t
 -- an Info frame alone holds no audio
 A 288 take "mp3: holds no audio: expected at least 1 sample after the delay and padding are cut, received 0 of 2304 samples per channel (delay 1105, padding 303); the stream holds only an Info frame or its LAME tag cuts all of it" refused-as
 -- the same frame with its frame count flagged absent names the samples that decoded
-A 288 take 14 43 with "mp3: holds no audio: expected more than 0 samples per channel (the delay that is cut) in the frames that decode, received 0" refused-as
+A 288 take 14 43 with-byte "mp3: holds no audio: expected more than 0 samples per channel (the delay that is cut) in the frames that decode, received 0" refused-as
 -- the stream and its Info frame cut after the Info frame: mp3-open succeeds, and the first chunk and a seek then refuse it as mp3-decode does
 A 288 take =I
 I why =message

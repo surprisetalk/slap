@@ -101,25 +101,16 @@
   4. Show tic80 carts in lua-sdl.slap.
   5. Then duskos and decker.
 
-- [ ] You write slap in its second vocabulary: the brackets are
-      short for words, and a name comes from the stack.
-      Decided: every symbol but the brackets and the quotes is optional, and
-      short for a word on a symbol, as `.x` is for `'x at`.
-  1. The brackets reduce to words too. A prototype ran `record 1 'a with` for
-     `{'a 1}` and `1 slots 65 push text` for `"A"`. `with` is worth having: it
-     adds a field to any record.
-  2. `let`, `at`, `edit` and `tag` take their name from the stack. Decided: a
-     name that is not known before the program starts is an error, as a body
-     is. A literal is known, also through `swap` and through a name:
-     `'a =k {'a 1} k at`. No type for each symbol.
-  3. A word can't take a name, `(=k k at) =field`, since its type is found
-     before any call. So `'k set` and `'k ask` are read as longer forms, as
-     `of` is. Alternative: check such a word only where it is called, as
-     `generic` did.
-     On hold, so build none of it: `"a" symbol`, and a symbol or a number of
-     slots worked out while checking. A prototype ran constant rows of words
-     in `vm`, and `1 slots 65 push text symbol at` found its field. It needs a
-     limit on steps, and no fork, since wasm has none.
+- [ ] You name a field by a text that is known before the run, as in
+      `r "a" symbol at`. On hold, so build none of it, nor a number of slots
+      worked out while checking. `'k at` takes a known name from the stack
+      already.
+  1. A prototype ran constant rows of words in `vm`, and
+     `1 slots 65 push text symbol at` found its field. It needs a limit on
+     steps, and no fork, since wasm has none.
+  2. A word can't take a name, `(=k k at) =field`, since its type is found
+     before any call. Alternative: check such a word only where it is called,
+     as `generic` did.
 
 - [ ] You write a slap program with no `must`, and the word is gone.
      `grep -ow must -r examples | wc -l` counts the stops that are left.

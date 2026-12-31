@@ -72,11 +72,15 @@ class G:
         if t[0]=='S': return '%d slots'%t[2] if r.random()<.2 else '['+' '.join(s.lit(t[1],env,d-1) for _ in range(t[2]))+']'
         if t[0]=='R':
             f=list(t[1]); r.shuffle(f)
-            return '{'+' '.join("'%s %s"%(n,s.lit(x,env,d-1)) for n,x in f)+'}'
+            return s.rec(["'%s %s"%(n,s.lit(x,env,d-1)) for n,x in f])
         if t[0]=='T' and t in [opt(F) for F in REFS]:
             c=[x for x,u in env if u==t[1][0][1]]; return r.choice(c)+' ok' if c else 'none'
         if t[0]=='T': n,x=r.choice(t[1]); return s.lit(x,env,d-1)+" '%s tag"%n
         raise 0
+    def rec(s,fields):
+        """a record of these fields, some of them added to it"""
+        k=s.r.randrange(len(fields)) if fields and s.r.random()<.25 else len(fields); n=[x.split(' ',1) for x in fields[k:]]
+        return '{'+' '.join(fields[:k])+'}'+''.join(" %s %s with"%(v,l) for l,v in n)
     def mkpile(s,t):
         s.n+=1; return (s.r.choice('PPK'),t,s.n)
     def state(s,d):
@@ -87,7 +91,7 @@ class G:
             if c<.5: e=r.choice(['i','y','y','u',S,LI,R1,V6,'f']); p=s.mkpile(e); f.append((nm,p)); lits.append("'%s %s"%(nm,WORD[p[0]]))
             elif c<.65 and d>0: t,l=s.state(d-1); f.append((nm,t)); lits.append("'%s %s"%(nm,l))
             else: t=r.choice(s.fin); f.append((nm,t)); lits.append("'%s %s"%(nm,s.lit(t,[])))
-        return ('R',tuple(f)),'{'+' '.join(lits)+'}'
+        return ('R',tuple(f)),s.rec(lits)
     def bal(s,*a):
         try: return s.bal_(*a)
         except No: return None
@@ -368,7 +372,7 @@ def run(code,st,env,out,fuel):
             elif w=='at': st.append(st.pop()[c[1:]]); i+=1
             elif w=='tag': st.append(Tag(c[1:],st.pop())); i+=1
             elif w=='edit': b=st.pop(); q=st.pop(); st.append(q[c[1:]]); call(b); v=st.pop(); q=dict(q); q[c[1:]]=v; st.append(q); i+=1
-            elif w=='set': v=st.pop(); st.append(dict(st.pop())); st[-1][c[1:]]=v; i+=1
+            elif w in ('set','with'): v=st.pop(); st.append(dict(st.pop())); st[-1][c[1:]]=v; i+=1
             elif w=='ask': b=st.pop(); q=dict(st.pop()); st.append(q[c[1:]]); call(b); v=st.pop(); q[c[1:]]=st.pop(); st+=[q,v]; i+=1
             else: st.append(St(c))
         elif re.match(r'-?\d+$',c): st.append(int(c))
@@ -451,6 +455,8 @@ def one(seed,loose=0):
     except (TimeoutError,RecursionError): return 'skip'
     except Wrong as e: want=e
     res=[]
+    if seed%3==0: # a third of them take each name of a field or a tag from the stack
+        fields=r"'(\w+) (at|edit|set|with|ask|of|tag)\b"; names=sorted({m[1] for m in re.finditer(fields,code)}); code=' '.join("'%s =N-%s"%(n,n) for n in names)+'\n'+re.sub(fields,lambda m:"N-%s %s"%(m[1],m[2]),code)
     if seed%2: code=re.sub(r"'(\w+) (let|tag|at)\b",lambda m:{'let':'=','tag':'#','at':'.'}[m[2]]+m[1],code) # half of them in the short marks
     for b in BINS:
         p=subprocess.run([b],input=code.encode(),capture_output=True,timeout=60); res.append((p.returncode,p.stdout.decode('latin1'),p.stderr.decode('latin1')))
@@ -493,7 +499,11 @@ C=[ # (program, text the refusal must hold)
     ("'mk [int] [int ref] effect ('i let [i] list 0 ref must swap drop) 'mk let 3 mk load print", "Without an effect the word can do this, unless it calls itself"),
     ("'g [int ref int ref] [bool] effect (eq) 'g let pile (4 push 0 ref must 'r let pile (4 push 0 ref must r g print) build print) build print", "Two refs of one type in an effect point into one pile"),
 
-*((t, "needs a 'name right before it") for t in ("1 let", "{'a 1} at", "{'a 1} edit", "1 tag")), ("1 of", "of needs 'name before it"), ("(1) (2) (drop) case", "case needs its {'name (body) ...}"),
+*((t, "needs a 'name before it") for t in ("1 let", "let", "{'a 1} at", "{'a 1} edit", "{'a 1} (inc) edit", "1 tag", "of", "{'a 1} of", "1 2 with")),
+# a name from the stack is one that is written there, and not one that a call or a choice brings
+*((t, "must be known before the program runs") for t in ("(=k {'a 1} k at) =f 'a f", "true ('a) ('b) if =k {'a 1 'b 2} k at", "'a 0 (dup 3 lt) (inc swap drop 'b swap) while drop =k {'a 1 'b 2} k at", "'a [1 2] (drop drop 'b) each =k {'a 1 'b 2} k at", "['a 'b] (=k {'a 1 'b 2} k at print) each",
+    "{'a 'b} .a =k 1 k tag", "[int sym] [int] (at) effect =f")),
+("{'a 1} 2 'a with", "with: the record has 'a already"), ("(1 'a with) =f {'a 2} f", "with: the record has 'a already"), ("1 2 'b with", "with: expected"), ("[{'a int 'r}] [{'a int 'b int 'r}] (1 'b with) effect =f {'a 1 'b 3} f", "with: the record has 'b already"), ("(1) (2) (drop) case", "case needs its {'name (body) ...}"),
 *((t, "case takes pairs of a 'tag and a (body)") for t in ("1 {} case", "1 {'a} case", "1 {'a 1} case")), *((t, "if takes pairs of a (test) and a (body), then an (else)") for t in ("{(1)} if", "{(1) (2)} if", "{(1) 2 (3)} if")),
 ("[int] [int] effect", "effect needs [takes] [gives] (body)"), ("[int] type", "type needs 'name [what it stands for]"),
 ("{1 2}", "a record is {'name value ...}"), ("{'a 1 'a 2}", "'a is in this record twice"), ("{'a}", "'a has no value in this record"), ("{'a 1 2}", "'a has 2 values in this record"),
@@ -546,7 +556,7 @@ C=[ # (program, text the refusal must hold)
 ("[(['a] ['a]) int] [int] (=n =f n 0 eq (0) (n f apply 1 sub go) if) effect =go", "can't take or give a body"), ("[int pile] [int pile] (drop pile) effect =f", "one owner"),
 ("[int list-or-slots] [int] (=n n 0 eq (0) (n 1 sub f) if) effect =f", "names more than one"), ("[int list-or-pie] [int] (len) effect =f", "'list-or-pie' is not a type"), ("[{'x int 'x int}] [] (drop) effect =f", "twice"), ("'n [{'k int 'next n list 'r}] type [n] [int] (.k) effect =f", "has no type here"),
 # set and ask take a name, and ask its body
-("1 set", "needs a 'name right before it"), ("1 'a ask", "ask needs its (body)"), ("{'a 1} 2 'b set", "only one of them has 'b"), ("{'a pile} (1 'a set) build", "one owner"), ("5 =set", "already defined by the language"), ("5 =ask", "already defined by the language"),
+("1 set", "needs a 'name before it"), ("1 'a ask", "ask needs its (body)"), ("{'a 1} 2 'b set", "only one of them has 'b"), ("{'a pile} (1 'a set) build", "one owner"), ("5 =set", "already defined by the language"), ("5 =ask", "already defined by the language"),
 # a stop shows what the program got
 ('"/nope" read must', "must: expected 'ok, got \"/nope: No such file or directory\" 'no"), ("5 none must print", "must: expected 'ok, got {} 'no"), ("{'at 3} 'no tag must print", "must: expected 'ok, got {'at 3} 'no"),
 ("1 2 expect", "expect: {'expected 2 'got 1}"), ('["a" "b"] list ["a"] list expect', """expect: {'expected ["a"] 'got ["a" "b"]}"""), ("1 true expect", "an int is not a bool"), ("pile show", "one owner"), ("(1) show", "a body can't be put in a container, compared or printed"),
@@ -625,6 +635,10 @@ C=[ # (program, text the refusal must hold)
 
 # programs that once went wrong, and what they print
 RUNS = [
+# a name from the stack, and a field more
+("'a =k {'a 1} k at print {'a 1 'b 2} 'b =j j at print 'a {'a 7} swap at print {'a 1} (inc) k edit print {'a 1} 5 k set print {'a 1} k of print print 3 k tag print pile (1 push) build =xs {'a xs} (dup len) k ask print print", "1\n2\n7\n{'a 2}\n{'a 5}\n1\n{'a 1}\n3 'a\n1\n{'a [1]}\n"),
+("5 'y =n n let y print 'x 5 swap let x print true ('a) ('a) if =k {'a 1 'b 2} k at print", "5\n5\n1\n"),
+("{'b 1 'c 3.5 'd \"x\"} [1 2] 'a with print {'b 1 'd \"x\"} 3.5 'c with print {} 1 'a with 2 'z with print (0 'n with) =f {'a \"s\"} f print {'z 1.5} f print {'p pile} 3 'q with ((1 push) 'p edit) build print {'q 3} pile 'p with ((1 push) 'p edit) build print", "{'a [1 2] 'b 1 'c 3.5 'd \"x\"}\n{'b 1 'c 3.5 'd \"x\"}\n{'a 1 'z 2}\n{'a \"s\" 'n 0}\n{'n 0 'z 1.5}\n{'p [1] 'q 3}\n{'p [1] 'q 3}\n"),
 # effects as claims: they change nothing that a word does, and a word that calls itself knows its own
 ("[int int] [int] (mul) effect 'area let 3 4 area print [number] [number] (dup mul) effect =square 3 square print 1.5 square print [{'age int 'r}] [{'age int 'r}] ((inc) 'age edit) effect =older {'age 3 'name \"x\"} older print", "12\n9\n2.25\n{'age 4 'name \"x\"}\n"),
 ("[int] [int] (=n n 1 le (1) (n 1 sub fact n mul) if) effect =fact 5 fact print 'odd? [int] [bool] effect [int] [bool] (=n n 0 eq (true) (n 1 sub odd? ) if) effect =even? (=n n 0 eq (false) (n 1 sub even?) if) =odd? 7 odd? print", "120\ntrue\n"),

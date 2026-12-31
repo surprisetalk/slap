@@ -378,7 +378,7 @@ PRIM-0 =PRINT
 -- a call that ends the code leaves w results, or all of them for -1
 (=w
  (pop must =x w 254 gt ("a call expects more than 254 results" x .line at-line fail) when
-  x .op {'call (=q {'n q .n 'dyn q .dyn 'want w} #call) '_ ("set-want: not a call" fail)} case =o
+  x .op {'call (w 'want set #call) '_ ("set-want: not a call" fail)} case =o
   {'op o 'line x .line} push) 'code edit) =set-want
 -- after this, no one sees that the code ends in a call, so it keeps giving one value
 (=l ends-call ({} #nop l emit) when) =one-value
