@@ -133,10 +133,19 @@
      and `is-missing`, for which `read` gives a tag of its own. Drop `tcp-`,
      which TLS sockets share.
  11. The brackets reduce to words too. A prototype ran `record 1 'a with` for
-     `{'a 1}`, `1 slots 65 push text` for `"A"`, and `symbol` on that for `'A`.
-     `with` is worth having: it adds a field to any record. `symbol` interns
-     while the program runs, so it can't name what `at` or `let` needs: that
-     takes a type for each symbol, and one more that holds them all.
+     `{'a 1}` and `1 slots 65 push text` for `"A"`. `with` is worth having: it
+     adds a field to any record.
+ 12. `let`, `at`, `edit` and `tag` take their name from the stack. Decided: a
+     name that is not known before the program starts is an error, as a body
+     is. A literal is known, also through `swap` and through a name:
+     `'a =k {'a 1} k at`. No type for each symbol.
+ 13. `"A" symbol` is `'A`, for a text that is known in the same way, so
+     nothing interns while the program runs. The text must be written there:
+     `1 slots 65 push text symbol` would need words that run in the checker.
+ 14. A word can't take a name, `(=k k at) =field`, since its type is found
+     before any call. So `'k set` and `'k ask` are read as longer forms, as
+     `of` is. Alternative: check such a word only where it is called, as
+     `generic` did.
 
 - [ ] You write a slap program with no `must`, and the word is gone.
   1. Delete `nth` and the `put` that stops, for `get must` and an optional
