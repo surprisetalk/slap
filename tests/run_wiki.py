@@ -137,6 +137,12 @@ def main():
                 ),
             )
             code, _ = fetch(base + "/edit/Two", data=b"content=y&z=1")
+            # a page of another site can post a form here, and a browser then says where the form was
+            for origin, want in ((f"http://127.0.0.1:{port}", "303"), ("http://evil.example", "400"), ("null", "400")):
+                got = harness.raw(port, f"POST /edit/Form HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nOrigin: {origin}\r\nContent-Length: 9\r\n\r\ncontent=x".encode())
+                saved = os.path.join(pages, "Form.txt")
+                check(f"origin-{origin}", want in got.splitlines()[0] and os.path.exists(saved) == (want == "303"), got[:200])
+                if os.path.exists(saved): os.remove(saved)
             check("second-field-400", code == 400 and not os.path.exists(os.path.join(pages, "Two.txt")), f"(code {code})")
             huge = os.path.join(pages, "Huge.txt")
             for size, want in ((1 << 20, 200), ((1 << 20) + 1, 500)):

@@ -8,6 +8,9 @@
 --   tga-decode [str] [{'ok image 'no}] an uncompressed true-colour TGA
 --   ulz-decode [str] [{'ok str 'no}]   Uxn's LZ compression, only this way
 -- Each -encode word but ulz's gives the bytes back.
+-- NOTE: A few bytes of gly or ulz can stand for a gigabyte, so both stop at 16 MiB, 256 times what a uxn can address. Alternative:
+-- no limit. A small file then fills a stack, which ends the program.
+16777216 'FORMATS-MAX let
 ('text let 'i let text i nth btoi) 'fmt-byte let                                       -- [int str] [int]
 ('text let 'i let i text fmt-byte i 1 plus text fmt-byte 8 shl bor) 'fmt-short let    -- [int str] [int]: 2 bytes, the low one first
 -- [int int] [int]: every n-th place from 0 up to an end, for a body that takes the place
@@ -40,8 +43,9 @@
 ('text let 0 text (btoi 'c let c 10 eq c 32 eq bor c 63 ge c 78 le band bor not bor) each ("gly: a byte outside ? to N, space and newline" 'no tag) (
  text "\n" split 'all let all all len nip dec nth "" eq (all all len nip dec take-n) (all) if 'rows let                      -- the last newline ends a row
  0 rows (len nip max) each 'width let rows len nip 4 mul 'height let
+ width height mul FORMATS-MAX gt ("gly: more than " FORMATS-MAX int-str cat " pixels" cat 'no tag) (
  {'width width 'height height 'pixels pile (0 height range ('y let rows y 4 div nth 'row let 0 width range ('x let
-   x row len nip lt (x row fmt-byte) (32) if 'c let c 32 eq (0) (c 63 sub y 4 mod shr 1 band) if itob push) each) each) build} 'ok tag) if) 'gly-decode let
+   x row len nip lt (x row fmt-byte) (32) if 'c let c 32 eq (0) (c 63 sub y 4 mod shr 1 band) if itob push) each) each) build} 'ok tag) if) if) 'gly-decode let
 'gly-encode [image] [str] effect
 ('im let im 'width at 'width let im 'pixels at 'pixels let im 'height at 'height let
  height 4 mod 0 neq ("gly: gly-encode: the height is not a multiple of 4; pad the image with blank rows" fail) () if
@@ -81,6 +85,7 @@
  pile (0 0 ('fault let 'o let o fault fault 0 eq o end lt band) (drop 'o let o in fmt-byte 'op let o 1 plus 'next let
    op 128 lt (next op plus 1 plus 'to let to end gt (o 1) (in next to slice (push) each to 0) if) (
      {(op 64 band 0 eq) (op 63 band 4 plus next) (next end lt) (op 63 band 8 shl next in fmt-byte bor 4 plus next 1 plus) (0 end)} if 'where let 'size let
-     where end ge (o 2) (where in fmt-byte 1 plus 'back let len back lt (o 3) (size (len back sub get must push) repeat where 1 plus 0) if) if) if) while nip swap) build 'made let 'fault let
+     where end ge (o 2) (len size plus FORMATS-MAX gt (o 4) (where in fmt-byte 1 plus 'back let len back lt (o 3) (size (len back sub get must push) repeat where 1 plus 0) if) if) if) if) while nip swap) build 'made let 'fault let
  {(fault 1 eq) ("ulz: a literal run goes past the end" 'no tag) (fault 2 eq) ("ulz: a copy is missing its offset" 'no tag)
-  (fault 3 eq) ("ulz: a copy reaches back before the start" 'no tag) (made 'ok tag)} if) 'ulz-decode let
+  (fault 3 eq) ("ulz: a copy reaches back before the start" 'no tag)
+  (fault 4 eq) ("ulz: more than " FORMATS-MAX int-str cat " bytes" cat 'no tag) (made 'ok tag)} if) 'ulz-decode let

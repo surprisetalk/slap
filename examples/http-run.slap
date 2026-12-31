@@ -15,8 +15,8 @@ two 'headers at len nip 2 eq assert  two 'headers at 1 nth 'value at "2: x" eq a
 ["HTTP/1.1 OK\r\n\r\n" "HTTP/1.1 20\r\n\r\n" "HTTP/1.1 2000 OK\r\n\r\n" "HTTP/1.1 2x0 OK\r\n\r\n" "\r\n\r\n" "HTTP/1.1 2/0 OK\r\n\r\n" "HTTP/1.1 2:0 OK\r\n\r\n"]
   (why "status line has no 3-digit code" eq assert) each
 "HTTP/1.1 200 OK\r\ngarbage line\r\n\r\n" why "header line has no colon" eq assert
-"x" "/\r\n" https-get {'ok (drop "") 'no ()} case "https-get: the host or the path contains CR or LF" eq assert
-"x\r" "/" https-get {'ok (drop "") 'no ()} case "https-get: the host or the path contains CR or LF" eq assert
+"x" "/\r\n" https-get {'ok (drop "") 'no ()} case "https-get: the host or the path has a space or a control byte" eq assert
+"x\r" "/" https-get {'ok (drop "") 'no ()} case "https-get: the host or the path has a space or a control byte" eq assert
 -- a body is whole when it matches each Content-Length. A reply outside 2xx passes as it is
 (parsed framed-if-good {'ok (drop "") 'no ()} case) 'unframed let
 "HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nab" unframed "Content-Length is \"3\", which does not name the body's 2 bytes" eq assert

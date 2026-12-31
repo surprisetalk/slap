@@ -45,6 +45,8 @@ $ slap
 3
 ```
 
+What a line leaves has its last type at the line's end. An empty `pile` holds `{}` from then on, so push to it on the line that makes it.
+
 For windows, sound and the mouse:
 
 ```bash
@@ -238,7 +240,7 @@ A ref's type holds the pile it points into, so a ref can't outlive its pile, rea
 
 ### words that call themselves
 
-A word that calls itself says first what it takes and gives. Such a word is compiled once for each set of types. It can't take a body, make a pile and hand it back, or call itself inside an open `build`.
+A word that calls itself says first what it takes and gives, in the same brackets as its body. Such a word is compiled once for each set of types. It can't take a body, make a pile and hand it back, or call itself inside an open `build`.
 
 ```slap
 'fact [int] [int] effect
@@ -290,7 +292,14 @@ Everything in this list is refused before the program runs:
               ^^
 ```
 
-These stop a running program, with a message: division by zero, `nth` and `put` past the end, `must` on a `'no`, `fail`, a shift by 64 or more, and a stack that is full. Ints wrap at 64 bits.
+These stop a running program, with a message. Ints wrap at 64 bits.
+
+- `must` on a `'no`, `assert` on a 0, and `fail`
+- `nth`, `put` and `slice` outside of what is there, and a push past the last slot
+- division by zero, and a shift outside of 0 to 63
+- `itob` outside of 0 to 255, and `ftoi` of a float that no int holds
+- `split` at an empty text
+- a stack that passes 512 MiB, or more than a million calls inside each other
 
 ## words
 
@@ -314,7 +323,7 @@ These stop a running program, with a message: division by zero, `nth` and `put` 
 | Word | Type | |
 |---|---|---|
 | `plus` `sub` `mul` | `[int int] [int]` | |
-| `div` `mod` | `[int int] [int]` | round down: `-7 2 div` is -4 and `-7 2 mod` is 1 |
+| `div` `mod` | `[int int] [int]` | the rest is never negative: `-7 2 div` is -4, `7 -2 div` is -3, and both rests are 1 |
 | `quot` | `[int int] [int]` | C's division: `-7 2 quot` is -3 |
 | `inc` `dec` `neg` `abs` `sign` | `[int] [int]` | |
 | `min` `max` | `[int int] [int]` | |
@@ -590,7 +599,7 @@ python3 tests/run_slap.py 1000 1500      # 500 random programs
 git config core.hooksPath .githooks
 ```
 
-`.githooks/pre-commit` runs `make test`, and `.githooks/pre-push` the slow checks before each `jj push`. What it finds on the network goes to `.status.json` with the commit, and `make status` fails when that is not the commit on `origin/main`.
+`.githooks/pre-commit` runs `make test`, and `.githooks/pre-push` the slow checks before each `jj push`, for which it also needs SDL2, emscripten and node. What it finds on the network goes to `.status.json` with the commit, and `make status` fails when that is not the commit on `origin/main`.
 
 ## design notes
 
@@ -606,7 +615,7 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 
 ### refs
 
-- A ref is one word, an address. In an effect, `node ref` points into the pile there whose elements are nodes. When the effect has no such pile, or the word reads the ref by a name from outside it, the word can load from the ref and not store. After `build` a ref only loads.
+- A ref is one word, an address. In an effect, `node ref` points into the pile there whose elements are nodes. When the effect has no such pile, or the word reads the ref by a name from outside it, the word can load from the ref and not store. After `build` a ref only loads. Two refs of one type in an effect point into one pile. A word that makes what its refs point into, and hands a ref back, can't have an effect, and needs none unless it calls itself.
 - `NOTE:` A ref into a list and a ref into an open pile may meet in one value, as in `test (r) (old) if`. Then nothing may `store` through a ref into that pile. Alternative: refuse the meeting. A loop could then not collect a ref while its pile is open.
 - `NOTE:` The checker walks a loop's body twice, the second time with new piles and new names. So what one turn keeps is checked as what the next turn finds: `none [1 2 3] ('i let drop (i print) ok) each` keeps a body whose names have new values, and is refused. Alternative: one walk, and a rule for each kind of thing that a turn can keep. A rule that is forgotten is a hole.
 - The refs in a type that contains itself all point into one pile, and such a type can't have a type variable.
@@ -617,6 +626,7 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - `NOTE:` A body runs on the stack of the word that takes it, so under its arguments it finds what that word keeps there. `pile (9 push [3 1 2] list ('b let 'a let a push a b lt) sort print) build print` prints `[1 2 3]`, then `[9]`: the pushes went to a pile of `sort`, which drops them. Alternative: hide what lies under a body's arguments, unless the word says otherwise. A fold is an `each` whose body takes the value under the list, so most words that take a body would need to say it.
 - A word with an effect can read only names that are bound before the effect line, so its constants stand above it.
 - A decoder that is built and then named works in one place only, since its types are settled there: write `("a" jd-int jd-field) 'a-of let`, a body that builds it at each use.
+- Each open pile or stack takes one of 32 stacks, and a call takes those of the word that it calls.
 - `generic` stores no tag for a value that has only one possible tag.
 
 ### words of the prelude

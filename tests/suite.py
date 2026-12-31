@@ -461,13 +461,16 @@ def push():
         ok = r.returncode == 0 and right(r.stdout)
         grade(name, most / took if ok else 0.0, f"{took:.2f} s, exit {r.returncode}, stdout ends {r.stdout[-200:]!r}, stderr {r.stderr[-500:]!r}")
 
-    if shutil.which("emcc") and shutil.which("node"):
+    wasm = "The wasm build runs json's self-test."
+    if not (shutil.which("emcc") and shutil.which("node")):
+        grade(wasm, 0.0, "expected emcc and node on PATH, and one is not there. Fix: brew install emscripten node")
+    else:
         made = subprocess.run(["make", "slap-wasm", "FILE=examples/lib/nodes.slap examples/lib/json.slap examples/json-run.slap"], capture_output=True, text=True, timeout=300)
         r = subprocess.run(["node", "json-run.js"], capture_output=True, text=True, timeout=60)
         for kind in ("html", "js", "wasm"):
             if os.path.exists(f"json-run.{kind}"):
                 os.remove(f"json-run.{kind}")
-        grade("The wasm build runs json's self-test.", float(r.stdout == "json-selftest-ok\n"), f"{made.stderr[-500:]} {r.stdout[-300:]!r} {r.stderr[-500:]!r}")
+        grade(wasm, float(r.stdout == "json-selftest-ok\n"), f"{made.stderr[-500:]} {r.stdout[-300:]!r} {r.stderr[-500:]!r}")
     feed = os.path.join(SCRATCH, "feed.xml")
     with open(feed, "w") as f:
         f.write(harness.big_feed(4100))

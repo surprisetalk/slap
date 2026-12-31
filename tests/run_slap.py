@@ -435,7 +435,7 @@ def one(seed,loose=0):
     for b in BINS:
         p=subprocess.run([b],input=code.encode(),capture_output=True,timeout=60); res.append((p.returncode,p.stdout.decode('latin1'),p.stderr.decode('latin1')))
         if b'a bug in slap' in p.stderr: return ('BUG',seed,p.stderr.decode()[:300],'',code)
-        if loose and p.returncode==1 and p.stderr.startswith(b'-- '): return 'refused'
+        if loose and p.returncode==1 and p.stderr.startswith(b'-- ') and subprocess.run([b,"--check"],input=code.encode(),capture_output=True,timeout=60).returncode: return 'refused'
     if res[0]!=res[1]: return ('BUILDS',seed,str(res[0])[-300:],str(res[1])[-300:],code)
     if isinstance(want,Wrong): return ('A LIST CHANGED',seed,str(want),'',code)
     if res[0][0]: return ('REFUSED',seed,res[0][2][:300],'',code)
@@ -446,6 +446,7 @@ def one(seed,loose=0):
     return 'checked'
 
 # ---- refusals: a program and what its message holds, or None for one that runs
+DEEP = "'g [int] [int] effect (" + "pile (" * 20 + ") build drop" * 20 + ") 'g let "
 NODE="'node [{'key int 'next {'ok node ref 'no {}} either}] type 'new [node pile int] [node pile node ref] effect ('k let {'key k 'next none} add) 'new let "
 GENERIC="""('cap let {'cap cap 'xs pile} 'array tag) 'array let
 { 'pile (push) 'stack (push) 'slots (push)
@@ -454,6 +455,19 @@ GENERIC="""('cap let {'cap cap 'xs pile} 'array tag) 'array let
 C=[ # (program, text the refusal must hold)
 # each word of the syntax wants its parts written right before it
 ("1 ) print", "a stray )"), ('"abc', "the text ends inside a string"), ('"a\\qb"', "unknown escape"), ("a" * 128, "longer than 127"), ("12ab print", "'12ab' is not a number"),
+    # a literal is what str-float reads: no hex, and nothing past a float's range
+    *((w + " print", f"'{w}' is not a number") for w in ("0x10", "-0x1p3", "1e400", "-1e400", "1e-400", "1.", "1e", "1_000")),
+    # each open pile takes one of the stacks: in one word, over a call, and with words that lead back to each other
+    ("pile (" * 33 + ") build drop" * 33, "more than 32 piles are open at once"), ("pile (" * 32 + ") build drop" * 32, None),
+    (DEEP + "pile (" * 13 + "1 g drop" + ") build drop" * 13, "'g takes 20 stacks and 13 are in use here"), (DEEP + "pile (" * 12 + "1 g drop" + ") build drop" * 12, None),
+    ("'ev [int] [int] effect 'od [int] [int] effect ('n let n 0 eq (1) (pile (n 1 sub od push) build 0 nth) if) 'ev let ('n let n 0 eq (0) (n 1 sub ev) if) 'od let 10 ev print", "'od leads back here while a pile is open"),
+    ("'down [int] [int] effect ('n let n 0 eq (0) ([1 2] list (drop n dec down) map sum) if) 'down let ('n let pile (n down push) build sum) 'g let 3 g print", "'down calls itself while a pile is open"),
+    # the body goes where its effect is, so a branch that does not run defines no word
+    ("'f [int] [int] effect 0 ((1 plus) 'f let) () if 3 f print", "'f has its effect outside of these brackets"), ("'f [int] [int] effect [1 2] ('k let ('n let n 1 plus) 'f let k f print) each", "'f has its effect outside of these brackets"), ("'f [int] [int] effect [(1 plus) 'f let 1] print", "'f has its effect outside of these brackets"),
+    # refs in an effect: each of these is refused, and says why
+    ("'mk [int] [int ref] effect ('i let [i] list 0 ref must nip) 'mk let 3 mk load print", "A word that makes what its refs point into needs no effect"),
+    ("'g [int ref int ref] [int] effect (eq) 'g let pile (4 push 0 ref must 'r let pile (4 push 0 ref must r g print) build print) build print", "Two refs of one type in an effect point into one pile"),
+
 *((t, "needs a 'name right before it") for t in ("1 let", "{'a 1} at", "{'a 1} edit", "1 tag")), ("1 of", "of needs 'name before it"), ("(1) (2) (drop) case", "case needs its {'name (body) ...}"),
 *((t, "case takes pairs of a 'tag and a (body)") for t in ("1 {} case", "1 {'a} case", "1 {'a 1} case")), *((t, "if takes pairs of a (test) and a (body), then an (else)") for t in ("{(1)} if", "{(1) (2)} if", "{(1) 2 (3)} if")),
 ("(1) ['a] ['a] generic 'f let", "generic needs {'kind (body) ...}"), *((t, "generic takes pairs of a 'kind and a (body)") for t in ("{} ['a] ['a] generic 'f let", "{'pile} ['a] ['a] generic 'f let", "{'pile 1} ['a] ['a] generic 'f let")),
@@ -670,9 +684,9 @@ RUNS += [
 ("[[1] list] [5 6] ('i let drop [pile (i push) build] pile (9 push 9 push) build drop) each print", "[[6]]\n"),
 ("none 'r let pile (1 push) build drop r {'ok (load) 'no (drop 5)} case print", "5\n"),
 # the shortest text that reads back as the float, and nothing but a decimal number read as one
-("[0.1 2.0 0.30000000000000004 1e300 -0.0 5e-324] (float-str print) each 0.0 0.0 fdiv float-str print 1.0 0.0 fdiv float-str print", "0.1\n2.0\n0.30000000000000004\n1e+300\n-0.0\n4.94065645841247e-324\nnan\ninf\n"),
+("[0.1 2.0 0.30000000000000004 1e300 -0.0 5e-324] (float-str print) each 0.0 0.0 fdiv float-str print 1.0 0.0 fdiv float-str print", "0.1\n2.0\n0.30000000000000004\n1e+300\n-0.0\n5e-324\nnan\ninf\n"),
 ("-0.0 fabs print 0.0 fabs print -2.5 fabs print 2.5 fabs print", "0.0\n0.0\n2.5\n2.5\n"),
-('["1" "-1.5E+3" "00.50" "0e999" "1e-310" "1e999" "0.1e-400" "" "-" "1." ".5" " 1" "1 " "0x1" "inf" "nan" "1e" "1e+" "+1"] (str-float {\'ok (float-str) \'no (drop "no")} case out " " out) each', "1.0 -1500.0 0.5 0.0 9.99999999999997e-311" + " no" * 14 + " "),
+('["1" "-1.5E+3" "00.50" "0e999" "1e-310" "1e999" "0.1e-400" "" "-" "1." ".5" " 1" "1 " "0x1" "inf" "nan" "1e" "1e+" "+1"] (str-float {\'ok (float-str) \'no (drop "no")} case out " " out) each', "1.0 -1500.0 0.5 0.0 1e-310" + " no" * 14 + " "),
 # the first byte that is no UTF-8: a cut, overlong, surrogate or too high one
 ("[[] list [65 0 66] list [195 188 230 176 180 240 144 133 145] list [65 192 128] list [237 160 128] list [244 144 128 128] list [65 66 230 176] list [128] list] ('l let pile (l (itob push) each) build utf8-check print) each", "{} 'ok\n{} 'ok\n{} 'ok\n1 'no\n0 'no\n0 'no\n2 'no\n0 'no\n"),
 # C's floor, round, exp, log and atan2, down to the sign of a 0 and the float just below a half
@@ -1023,7 +1037,7 @@ STATES = [
 ("midi", None, [], "midi: usage: STATE.cbor [FILE.mid [FONT.sf2]]"), ("midi", None, ["s.cbor", "a.mid", "b.sf2", "c"], "midi: usage: STATE.cbor [FILE.mid [FONT.sf2]]"), ("midi", None, ["s.cbor"], "midi: no file named, and s.cbor names none opened before."),
 ("midi", None, ["no/s.cbor", "a.mid"], "midi: no/s.cbor: No such file or directory"), ("midi", {"mid": "a.mid"}, ["s.cbor"], 'midi: s.cbor: $: missing field "font". Fix or delete it.'),
 *(("feed", None, args, "feed: usage: STATE.cbor HOST PATH [HOST PATH ...]") for args in ([], ["s.cbor"], ["s.cbor", "a.com"], ["s.cbor", "a.com", "/", "b.org"])), ("feed", {"seen": []}, ["s.cbor", "a.com", "/"], 'feed: s.cbor: $: missing field "read". Fix or delete it.'),
-("feed", None, ["no/s.cbor", "a.com", "/"], "feed: no/s.cbor: No such file or directory"), ("feed", None, ["s.cbor", "a.com", "/a\nb"], "feed: a.com/a\nb: https-get: the host or the path contains CR or LF"),
+("feed", None, ["no/s.cbor", "a.com", "/"], "feed: no/s.cbor: No such file or directory"), ("feed", None, ["s.cbor", "a.com", "/a\nb"], "feed: a.com/a\nb: https-get: the host or the path has a space or a control byte"),
 ("audio", None, [], "audio: usage: STATE.cbor [DIR]"), ("audio", None, ["s.cbor", "songs", "songs"], "audio: usage: STATE.cbor [DIR]"), ("audio", None, ["s.cbor"], "audio: no directory named, and s.cbor names none played before."), ("audio", None, ["no/s.cbor", "songs"], "audio: no/s.cbor: No such file or directory"),
 ("audio", None, ["s.cbor", "gone"], "audio: gone: No such file or directory"), ("audio", None, ["s.cbor", "dir"], "audio: dir holds no .mp3, .flac or .wav file"), ("audio", {"dir": "songs"}, ["s.cbor"], 'audio: s.cbor: $: missing field "track". Fix or delete it.'),
 ("audio", {"dir": "songs", "track": "z.wav", "ms": 0}, ["s.cbor"], "audio: s.cbor places z.wav, which songs no longer holds. Delete s.cbor to start from the first track."),

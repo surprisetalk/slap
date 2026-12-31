@@ -8,9 +8,16 @@
 'response [{'status int 'headers header list 'body str}] type
 'fetched [{'status int 'headers header list 'body str 'whole int}] type       -- 'whole: 1 when close_notify or a matching Content-Length vouches for the body, 0 when it may be cut
 16777216 'HTTPS-MAX let                                                       -- bytes of a response that https-get holds
+-- NOTE: A client gives a server this long for the whole reply. Alternative: tcp-recv's 30 s alone. It starts again with each byte, so
+-- a server that sends one now and then holds the client for days
+120000 'REPLY-MS let
+('start let millis start sub REPLY-MS gt) 'too-long let
+"no whole reply within " REPLY-MS 1000 div int-str cat " s" cat 'TOO-LONG let
 "\r\n" 'CRLF let
 (nth btoi) 'http-byte let
 ('test let 0 swap (btoi test apply (inc) () if) each) 'count-bytes let                            -- [str body] [int]: the bytes that pass a test
+-- [str] [int]: whether a text would end a word of the request line
+(('c let c 33 lt c 127 eq bor) count-bytes 0 gt) 'breaks-word let
 -- [str] [int]: a whole text of digits as a number, or -1. It reads at most 9 digits
 ('s let s len nip 0 eq s len nip 9 gt bor s ('c let c 48 lt c 57 gt bor) count-bytes 0 gt bor (-1) (0 s (btoi 48 sub swap 10 mul plus) each) if) 'digits let
 ((btoi 'c let c 65 ge c 90 le band (c 32 plus) (c) if itob) map) 'lower let
@@ -58,8 +65,8 @@
 -- chunked body and closes when it is done. One that closes without close_notify may have cut the body
 'fetch-once [str int str] [{'ok fetched 'no str} either] effect
 ('path let 'port let 'host let
- host path cat ('c let c 13 eq c 10 eq bor) count-bytes 0 gt ("the host or the path contains CR or LF" refuse) (
- host port tls-connect {
+ host path cat breaks-word ("the host or the path has a space or a control byte" refuse) (
+ millis 'start let host port tls-connect {
   'no ('no tag)
   'ok ("GET " path cat " HTTP/1.0\r\nHost: " cat host in-brackets cat port 443 eq ("") (":" port int-str cat) if cat "\r\nUser-Agent: slap\r\nConnection: close\r\n\r\n" cat tcp-send {
     'no ('why let tcp-close why refuse)
@@ -68,7 +75,8 @@
       -- whose reason then lies in the pile from size on
       pile (0 1 (dup 1 eq) (drop drop len 'size let swap 65536 tcp-recv 'got let swap got {
           'ok ('bytes let bytes (push) each len 'size2 let
-            {(bytes len nip 0 eq) (size2 0) (size2 HTTPS-MAX gt) ("the response is larger than 16 MiB" (push) each size2 -1) (size2 1)} if)
+            {(bytes len nip 0 eq) (size2 0) (size2 HTTPS-MAX gt) ("the response is larger than 16 MiB" (push) each size2 -1)
+             (start too-long) (TOO-LONG (push) each size2 -1) (size2 1)} if)
           -- OpenSSL's own words for an end without close_notify
           'no ('why let why "unexpected eof while reading" has (size 2) (why (push) each size -1) if)} case) while rot) build 'got let 'end let 'size let
       tcp-close
@@ -82,7 +90,6 @@
 'redirect [str str int] [{'ok {'host str 'port int 'path str} 'no str} either] effect
 ('port let 'host let 'text let
  text text "#" find-or-end take-n 'to let ('start let to start len nip take-n lower start eq) 'starts let
- (('c let c 33 lt c 127 eq bor) count-bytes 0 gt) 'bad-path let
  ('why let "the redirect to " to cat why cat refuse) 'refuse-to let
  {(to len nip 0 eq) (host " sent a redirect with an empty Location" cat refuse)
   ("https://" starts) (
@@ -90,13 +97,13 @@
     0 (dup rest len nip lt (dup rest swap http-byte 'c let c 47 neq c 63 neq band) (0) if) (inc) while 'slash let
     rest slash take-n 'place let rest slash drop-n 'tail let tail "/" starts-with (tail) ("/" tail cat) if 'path let
     {(place ('c let c 64 eq c 91 eq bor) count-bytes 0 gt) (" names a user or an IPv6 address, which https-get does not follow" refuse-to)
-     (path bad-path) (" has a space or a control byte in its path" refuse-to)
+     (path breaks-word) (" has a space or a control byte in its path" refuse-to)
      (place ":" find {'no (drop {'host place 'port 443 'path path} 'ok tag) 'ok ('colon let
        place colon inc drop-n 'port-text let port-text len nip 6 lt (port-text digits) (-1) if 'n let
        {(n 0 lt) (" has a port that is not a number" refuse-to)
         (n 0 eq n 65535 gt bor) (" names port " port-text cat ", outside 1-65535" cat refuse-to)
         ({'host place colon take-n 'port n 'path path} 'ok tag)} if)} case)} if)
-  ("/" starts "//" starts not band) (to bad-path (" has a space or a control byte in its path" refuse-to) ({'host host 'port port 'path to} 'ok tag) if)
+  ("/" starts "//" starts not band) (to breaks-word (" has a space or a control byte in its path" refuse-to) ({'host host 'port port 'path to} 'ok tag) if)
   ("http://" starts) (host " redirects to " cat to cat ", which drops TLS" cat refuse)
   (host " redirects to " cat to cat ", which is not an https URL or an absolute path" cat refuse)} if) 'redirect let
 

@@ -62,11 +62,13 @@ args 1 get nip {'ok () 'no (drop "examples/wiki-pages")} case 'DIR let
 -- ===== requests =====
 'request [{'method str 'path str 'body str}] type
 -- [str] [{'ok request 'part {} 'no str}]: what came so far. It is a 'part while more must come
+-- [header list] [int]: whether another site's page sent the form. A browser names the page's site in Origin, which must be the Host asked for
+('all let "http://" all "host" values-of 0 get nip {'ok () 'no (drop "")} case cat 'here let all "origin" values-of (here neq) filter len nip 0 gt) 'foreign let
 'request-in [str] [{'ok request 'part {} 'no str} either] effect
 ('text let text "\r\n\r\n" find {'no (drop {} 'part tag) 'ok ('cut let text cut 4 plus drop-n 'body let
  text cut take-n headers-of {'no ('why let "bad request: " why cat 'no tag) 'ok ('headers let
   headers "content-length" values-of 0 get nip {'ok (digits) 'no (drop 0)} case 'length let
-  {(length 0 lt) ("bad Content-Length header" 'no tag) (body len nip length lt) ({} 'part tag)
+  {(length 0 lt) ("bad Content-Length header" 'no tag) (headers foreign) ("the form comes from another site" 'no tag) (body len nip length lt) ({} 'part tag)
    (text parse-request {'ok ('r let {'method r 'method at 'path r 'path at 'body body length take-n} 'ok tag) 'no ('no tag)} case)} if)} case)} case) 'request-in let
 'route [request] [reply] effect
 ('r let r 'path at 'path let path "/edit/" starts-with 'edits let path 6 drop-n 'edited let path 1 drop-n 'name let
