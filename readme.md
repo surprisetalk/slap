@@ -13,26 +13,23 @@ A stack language with static types and memory that you can see. There is no garb
 ## install
 
 ```bash
-brew install surprisetalk/tap/slap
+git clone https://github.com/surprisetalk/slap && cd slap
+make slap                            # needs OpenSSL
 ```
 
-Or build from source:
-
-```bash
-make slap
-```
+`brew install surprisetalk/tap/slap` gives an older release, from before piles and stacks. It can't run most of what follows.
 
 ## quick start
 
 ```bash
-echo '2 3 plus print' | slap        # 5
-slap < examples/euler/1.slap        # 233168
+echo '2 3 plus print' | ./slap      # 5
+./slap < examples/euler/1.slap      # 233168
 ```
 
 With a terminal on stdin, `slap` is a shell. It prints the stack after each line, and a line that fails leaves everything as it was. `^C` stops the line that runs.
 
 ```
-$ slap
+$ ./slap
 > 1 2 plus
 3
 > dup 'x let
