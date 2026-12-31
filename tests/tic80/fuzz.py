@@ -151,7 +151,7 @@ def word(rng, letters="ab1 .-%A_x,", most=12):
 
 def pattern(rng):
     """A pattern that is well formed, and how many captures it has."""
-    one = lambda: rng.choice(["a", "b", "1", " ", ".", "%.", "%%", "%a", "%d", "%s", "%w", "%p", "%A", "%D", "%S", "%W", "%l", "%u", "%c", "%x", "[ab]", "[^ab]", "[a-c1]", "[%d.]", "[^%s]", "[]a]", "[a-]", "%-"])
+    one = lambda: rng.choice(["a", "b", "1", " ", ".", "%.", "%%", "%a", "%d", "%s", "%w", "%p", "%z", "%Z", "%A", "%D", "%S", "%W", "%l", "%u", "%c", "%x", "[ab]", "[^ab]", "[a-c1]", "[%d.]", "[^%s]", "[]a]", "[a-]", "%-"])
     item = lambda: one() + rng.choice(["", "", "", "*", "+", "-", "?"])
     out, caps = rng.choice(["", "", "", "^"]), 0
     for _ in range(rng.randrange(1, 4)):
@@ -161,7 +161,7 @@ def pattern(rng):
         elif kind == 2:
             out, caps = out + "()", caps + 1
         elif kind == 3:
-            out += rng.choice(["%f[%w]", "%f[%W]", "%b1a", "%bab", "%f[^a]"])
+            out += rng.choice(["%f[%w]", "%f[%W]", "%b1a", "%bab", "%f[^a]", "%f[%z]", "%f[%Z]"])
         elif kind == 4 and "(" in out and "()" not in out:
             out += "%" + str(rng.randrange(1, caps + 1))
         else:
@@ -192,6 +192,7 @@ def texts(rng):
     place = lambda: str(rng.randrange(-8, 14))
     more = lambda: rng.choice(["", ", " + place()])
     fill = '"' + "".join(rng.choice(["x", "<", "%0", "%%"] + [f"%{k + 1}" for k in range(max(caps, 1))]) for _ in range(rng.randrange(0, 4))) + '"'
+    most = rng.choice(["", f", {rng.randrange(-1, 5)}", f", {rng.randrange(0, 5)}.0", f', "{rng.randrange(0, 5)}"'])
     digits = "".join(rng.choice(["1", "9", "0", ".", "e", "-", "+", "x", "f", " ", "0x", "p", "17", "5e", "e2", "9223372036854775807"]) for _ in range(rng.randrange(0, 5)))
     based = "".join(rng.choice("-  01279azAZ") for _ in range(rng.randrange(0, 5)))
     return pick(
@@ -199,7 +200,7 @@ def texts(rng):
         lambda: f"string.find({s}, {p}{more()})",
         lambda: f"string.find({s}, {word(rng, 'ab.', 3)}, {place()}, {rng.choice(['true', 'false'])})",
         lambda: f"string.match({s}, {p}{more()})",
-        lambda: f"string.gsub({s}, {p}, {fill}{more()})",
+        lambda: f"string.gsub({s}, {p}, {fill}{most})",
         lambda: f"string.gsub({s}, {p}, function(a, b) return {rng.choice(['a', 'b', 'nil', 'type(a) .. tostring(b)', '#tostring(a)', 'false'])} end)",
         lambda: f"string.gsub({s}, {p}, {{a = 'X', b = 1.5, [1] = 'one', ['1'] = false}})",
         lambda: f"(function() local out, n = '', 0 for a, b in string.gmatch({s}, {p}) do n = n + 1 out = out .. tostring(a) .. '/' .. tostring(b) .. ';' end return out, n end)()",
@@ -240,6 +241,12 @@ def tables(rng):
     )
 
 
+def gaps(rng):
+    """The length of a table written with nils, whose last item is not nil."""
+    items = [rng.choice(["nil", "nil", "1", "'a'"]) for _ in range(rng.randrange(0, 9))] + [rng.choice(["3", "false"])]
+    return rng.choice(["#{%s}", "#{%s}", "#table.pack(%s)", "#{table.unpack({%s}, 1, " + str(len(items)) + ")}", "table.concat({n = 1, #{%s}})"]) % ", ".join(items)
+
+
 def reckon(rng):
     return pick(
         rng,
@@ -249,6 +256,7 @@ def reckon(rng):
         lambda: f"show(table.pack({texts(rng)}))",
         lambda: f"show(table.pack({texts(rng)}))",
         lambda: f"show(table.pack({tables(rng)}))",
+        lambda: f"show(table.pack({gaps(rng)}))",
     )
 
 
@@ -263,7 +271,7 @@ def draw(rng):
         [
             lambda: f"line({p(4)}, {c})",
             lambda: f"line({p(4)}, {c})",
-            lambda: f"tri({p(6)}, {c})",
+            lambda: f"tri({', '.join(str(rng.choice([coord(rng)] * 9 + ['math.huge', '-math.huge', '(0/0)', '1e10', '-3e9'])) for _ in range(6))}, {c})",
             lambda: f"tri({p(6)}, {c})",
             lambda: f"rect({p(2)}, {size(rng)}, {size(rng)}, {c})",
             lambda: f"rectb({p(2)}, {size(rng)}, {size(rng)}, {c})",
@@ -275,9 +283,19 @@ def draw(rng):
     )()
 
 
+# A cart's own values for the names that Lua's library and map read, set once the cart has kept what it calls itself.
+# Not tostring: TIC-80's own trace and print call the global one
+OWN = ["type", "error", "pairs", "ipairs", "next", "select", "mget", "spr", "math", "string", "table", "assert", "rawget", "rawlen", "rawset", "tonumber", "coroutine"]
+
+
 def cart(rng):
     lines = [f" if t == {k % FRAMES} then {draw(rng)} end" for k in range(30 * FRAMES)]
-    return "-- script: lua\nt = -1\nfunction show(r) for i = 1, r.n do trace(tostring(r[i])) end end\nfunction TIC()\n t = t + 1\n cls(t)\n" + "\n".join(lines) + "\nend\n" + data(rng)
+    # the cart keeps what it calls itself in locals, and then its globals hold something else
+    keep = "local type, tostring, select, rawequal, rawlen, tonumber, string, math, table, mget, spr = type, tostring, select, rawequal, rawlen, tonumber, string, math, table, mget, spr\n"
+    own = "".join(f" {name} = {rng.choice(['nil', '1', repr('enemy'), '{1, 2}'])}" for name in rng.sample(OWN, rng.randrange(0, len(OWN))))
+    fields = "".join(f" {name} = {rng.choice(['nil', '1'])}" for name in rng.sample(["string.gmatch", "string.find", "table.concat", "table.unpack", "math.floor", "math.type"], 2))
+    lines.append(f" if t == {FRAMES - 1} then{fields} trace((('abc'):gsub('b', 'x'))) trace(math.modf(2.5)) map(0, 0, 2, 2) local u = {{3, 1, 2}} table.sort(u) trace(u[1]) end")
+    return "-- script: lua\nfunction spoil()" + own + " end\n" + keep + "t = -1\nfunction show(r) for i = 1, r.n do trace(tostring(r[i])) end end\nfunction TIC()\n if t == -1 then spoil() end\n t = t + 1\n cls(t)\n" + "\n".join(lines) + "\nend\n" + data(rng)
 
 
 rng = random.Random(SEED)

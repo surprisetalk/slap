@@ -72,10 +72,47 @@ local function tables()
   all("raw", table.pack(rawequal(t, t), rawlen({1, 2}), rawget(t, 1), rawset(t, 1, 4) == t, t[1], assert(1, "no"), type(math.pi), unpack))
 end
 
+-- a cart's globals do not reach into the library
+local function own_names()
+  local was = {type, error, table, string, math, mget, spr}
+  local move, sort, cat, format, modf = table.move, table.sort, table.concat, string.format, math.modf
+  type, error, table, mget, spr, string, math = "enemy", nil, {1, 2}, 1, 2, nil, nil
+  local n, u = {3, 1, 2}, {}
+  sort(n)
+  for w in ("a bc d"):gmatch("%a+") do u[#u + 1] = w end
+  local line = format("%s %s %s", ("abc"):gsub("b", "x"), cat(n, "-"), cat(move(u, 1, 3, 2), ","))
+  local f = ("a-b"):gsub("(%a)", "<%1%%>")
+  local whole, part = modf(-2.5)
+  map(0, 0, 2, 2, 200, 100) map(0, 0, 2, 2, 200, 100, -1, 1, function(id) return id + 1, 1 end)
+  type, error, table, string, math, mget, spr = was[1], was[2], was[3], was[4], was[5], was[6], was[7]
+  trace("own names: " .. line .. " " .. f .. " " .. whole .. " " .. part)
+end
+
+local function corners()
+  all("zero", table.pack(("a\0b"):find("%z"), ("abc"):gsub("%f[%z]", "|"), ("a\0b"):gsub("%Z", "."):byte(1, -1)))
+  all("count", table.pack(("aaaa"):gsub("a", "b", "2"), ("aaaa"):gsub("a", "b", 3.0), ("aaaa"):gsub("a", "b", -1)))
+  local nils = table.pack(nil, nil, 3)
+  all("gaps", table.pack(#{nil, nil, 3}, #{nil, nil, nil, 4}, #nils, #{1, nil, 3}, #{nil, nil}, #{table.unpack({nil, nil, 7}, 1, 3)}, #{nil, n = 1, nil, 3; 4}))
+  all("compat", table.pack(math.atan2(1, 0) == math.pi / 2, math.log10(1000), math.log10(0.01), _VERSION))
+  all("empty", table.pack(table.concat({}, ","), table.concat({1, 2}, ",", 3), table.concat({1, 2}, ",", 2, math.mininteger), table.concat({1, 2, 3}, ",", 3, 3)))
+  all("deep", table.pack((("ab"):rep(50)):match("^" .. ("a?b?"):rep(40)) == ("ab"):rep(40), ("a"):rep(300):find(("a"):rep(300) .. "$")))
+end
+
+-- what has no place in an s32 is its least number, and a corner at inf takes the triangle with it
+local function far()
+  local inf, nan = math.huge, 0 / 0
+  tri(0, 0, inf, 0, 5, 5, 1) tri(nan, 0, 30, 10, 5, 25, 2) tri(0, 0, 1e10, 0, 0, 1e10, 3) tri(-inf, 40, 20, 40, 20, 60, 4)
+  tri(-1e5, 60, 30, 60, 30, 90, 5) tri(-1e300, 90, 30, 90, 30, 99, 6) tri(5, nan, 30, 100, 40, 130, 7) tri(0, 0, -2e9, 90, 20, 120, 8)
+  line(0, 5, inf, 5, 9) line(-inf, 50, 50, 50, 10) line(nan, 0, 9, 9, 11) line(1e30, 0, -1e30, 70, 12) line(100, -1e300, 101, 1e300, 13)
+  rect(nan, 110, 5, 5, 3) rect(1e10, 0, 9, 9, 4) circ(inf, 5, 5, 6)
+  spr(1, 200, 20, 0, 1, 0, 0, 1000, 3) spr(1, 200, -7900, 0, 1, 0, 1, 1000, 2) spr(2, -7990, 60, 0, 2, 3, 2, 1000, 2) spr(1, 0, 0, -1, 0, 0, 0, 9, 9)
+  map(0, 0, 3000, 2, -23000, 128) map(1, 1, 2, 3000, 232, -23000)
+end
+
 local t = 0
 function TIC()
   cls(1)
-  if t == 0 then numbers() maths() strings() tables() end
+  if t == 0 then numbers() maths() strings() tables() corners() own_names() else far() end
   -- the words that draw cut a float toward zero
   for i = 0, 40 do
     local a = i / 40 * 2 * math.pi
@@ -87,3 +124,13 @@ function TIC()
   trace(string.format("%.6f", time()))
   t = t + 1
 end
+-- <TILES>
+-- 000:0000000005af49e38d27c16b05af49e38d27c16b05af49e38d27c16b00000000
+-- 001:333333337c16b05af49e38d27c16b05af49e38d27c16b05af49e38d200000000
+-- 002:66666666e38d27c16b05af49e38d27c16b05af49e38d27c16b05af4900000000
+-- 003:999999995af49e38d27c16b05af49e38d27c16b05af49e38d27c16b000000000
+-- </TILES>
+-- <MAP>
+-- 000:001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030
+-- 001:102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000102030001020300010203000
+-- </MAP>

@@ -35,15 +35,21 @@
      `read` takes a whole file: 1.2 GB for the Salamander piano. Find a way
      to read a part of a file first.
 
-- [ ] You run a tic80 cart with lua.slap, and its screen matches tic80's.
-      Done: lua.slap reads a `.lua` cart with `-- script: lua`, draws with
-      cls, pix, rect, rectb, line, circ, circb, tri, print, spr and map, and
-      reads the cart's tiles, sprites, map and palette. lua-sdl.slap
-      shows one, with btn and btnp. A cart has Lua 5.3's
-      ints, floats, `math`, `string` and `table`. The carts of tests/tic80
-      match TIC-80 v1.1.2837 (refs from pc's ~/tic80-ref), as do random
-      carts (tests/tic80/fuzz.py). Fuzz each new word there too.
-  1. Then duskos and decker.
+- [ ] You run Dusk OS in slap, in the terminal and then in a window.
+      Decided: a port of its POSIX VM (posix/vm.c, a small ARM emulator),
+      as uxn.slap is of uxn. You give it Dusk's own files; the repo keeps
+      only what its tests need.
+  1. Write examples/lib/dusk.slap and dusk-run.slap: boot, run what `-c`
+     would run, print what it emits. Compare with the C VM.
+  2. Add dusk-sdl.slap for its grid and its screen.
+
+- [ ] You open a Decker deck in slap and click through it.
+  1. Write examples/lib/lil.slap, Decker's language, and lil-run.slap.
+     Decker's tests/*.lil have their output beside them.
+  2. Read and write a deck (docs/format.md). Check that a deck comes back
+     byte for byte, as its tests/dom/test_roundtrip.lil does.
+  3. Draw a card and its widgets, and run their scripts on a click, in
+     decker-sdl.slap.
 
 - [ ] You name a field by a text that is known before the run, as in
       `r "a" symbol at`. On hold, so build none of it, nor a number of slots
