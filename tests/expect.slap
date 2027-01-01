@@ -98,6 +98,12 @@ pile ({'n 1 't "x"} push {'n 2 't "y"} push stack (1 2 pour) build swap) build l
 -- a long list, and one that lies inside another
 0 300000 range 'long let long len 300000 expect  long 299999 get (fail) else 299999 expect  long reverse 0 get (fail) else 299999 expect  [long long] list 1 get (fail) else len 300000 expect
 
+-- a pack gives back what went in, of each kind of value, and two are equal when their elements are
+pack (1 #a push "xy" #b push {'c true 'd 7 itob 'e -2.5} #f push {} #g push count 4 expect) build =mixed
+mixed list [1 #a "xy" #b {'c true 'd 7 itob 'e -2.5} #f {} #g] list expect  mixed len 4 expect  pack (mixed append) build mixed expect  pack (mixed append 2 #a push) build mixed eq not assert
+pack (3 slots 5 push push [1 2 3] push 3 slots push) build list (len) map [1 3 0] list expect  pack ({} push {} push) build len 2 expect  0 pack () build (add) each 0 expect
+pack (pack (1 push 2 push) build push pack () build push) build (len) map [2 0] list expect  {'log pack 'n 1} ((5 push) 'log edit) build .log sum 5 expect
+
 -- ===== texts are lists of bytes =====
 "hello" len 5 expect  "hello" 1 get (fail) else btoi 101 expect  104 itob "h" 0 get (fail) else expect  "a\tb\r\n\"\\" (btoi) map [97 9 98 13 10 34 92] list expect  "é" (btoi) map [195 169] list expect
 "key: value" ": " find (fail) else 3 expect  "abc" "" find (fail) else 0 expect  "" "" find (fail) else 0 expect  "ab" "abc" find none expect  "aab" "ab" find (fail) else 1 expect  [1 2 3] list [2 3] list find (fail) else 1 expect

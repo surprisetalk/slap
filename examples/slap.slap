@@ -24,11 +24,12 @@
 -- true path, which slap does not have.
 -- NOTE: An empty list that no text went into prints as [], also where its type would make it an empty text.
 -- Alternative: types.
+-- NOTE: A pack is a pile here, so it saves no memory, and one of bytes prints as a text. Alternative: types.
 
 -- ===== values =====
 -- A 'list, 'slots, a 'rec and a 'tag lie in the heap, which is one pile of values: a list as its elements, slots as
 -- those after the number there is room for, a record as each name and its value, sorted by name, and a tagged value as
--- what it holds. A 'box is an open pile or stack.
+-- what it holds. A 'box is an open pile, stack or pack.
 -- 'own says that nothing else has this record or these slots, so a field or an element of them changes in place. What a
 -- name or a container gives is a copy that is not its own, and a change then makes a new one.
 -- 'ref is a place in a box, in the heap when 'box is -1, or a copy of a byte of a text there when it is -2. A 'body is
@@ -48,7 +49,7 @@
  'when {'is clause-of 'start int 'to int} 'unmatched {} 'prim int} either] type
 'verb [{'pop bool 'peek bool 'get bool 'put bool 'ref bool 'fail {}
    'at {} 'of {} 'set {} 'with {} 'edit {} 'ask {} 'tag {} 'drop {} 'dup {} 'swap {} 'dip {} 'apply {}
- 'choose {} 'if {} 'while {} 'for {} 'each {} 'build {} 'pile {} 'stack {}
+ 'choose {} 'if {} 'while {} 'for {} 'each {} 'build {} 'pile {} 'stack {} 'pack {}
   'push {} 'pour {} 'empty {} 'append {} 'count {} 'len {} 'slice {} 'cat {} 'view {} 'load {} 'store {} 'eq {}
  'neq {} 'not {} 'and {} 'or {} 'say-so bool 'show {} 'print {}
   'write {} 'read {} 'read-at {} 'ls {} 'str-float {} 'str-utf8 {} 'args {} 'millis {} 'datetime {} 'calendar {}
@@ -71,6 +72,7 @@
  {'name "apply" 'word U #apply} {'name "if" 'word U #choose}
   {'name "when" 'word U #if} {'name "while" 'word U #while} {'name "for" 'word U #for}
  {'name "each" 'word U #each} {'name "build" 'word U #build} {'name "pile" 'word U #pile} {'name "stack" 'word U #stack}
+ {'name "pack" 'word U #pack}
   {'name "push" 'word U #push} {'name "pour" 'word U #pour} {'name "empty" 'word U #empty}
  {'name "append" 'word U #append} {'name "count" 'word U #count}
   {'name "len" 'word U #len} {'name "slice" 'word U #slice} {'name "cat" 'word U #cat}
@@ -672,6 +674,7 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i
    'each (drop "each" m-body =turn m-pop =xs "each" xs m-size =n turn xs 0 n m-each)
   'fail (drop m-pop =v v {'text (m-stop) '_ (v m-shown =s "fail got " s cat m-stop)} case)
   'build (drop "build" m-body U #build m-run) 'pile (drop false m-new-box) 'stack (drop true m-new-box)
+  'pack (drop false m-new-box)
   'pour (drop "pour" m-int =to "pour" m-int =from m-pop =to-it m-pop =xs "pour" xs m-size =n
    from 0 lt to from lt to n gt or or (["pour: " from int-str " to " to int-str " of a pile of " n int-str]
      "" join m-stop) when

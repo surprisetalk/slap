@@ -233,6 +233,34 @@ stack (1 push 2 push pop (fail) else print) build print              --> 2
 [1 2] list 3 4 range cat print             --> [1 2 3]
 ```
 
+### packs
+
+A `pack` is a pile whose elements take only the room that each needs. In a pile, every `shape` takes the room of the largest, three words. In a pack, the tag is one byte and only its own payload follows, so these three take 27 bytes in place of 72:
+
+```slap
+'shape [{'dot {} 'circle float 'rect {'w float 'h float}} either] type
+[shape] [float] ({'dot (drop 0.0) 'circle (=r r r mul 3.0 mul) 'rect (=s s .w s .h mul)} case) effect =area
+pack ({} #dot push 2.0 #circle push {'w 2.0 'h 3.0} #rect push) build =shapes
+shapes print                               --> [{} 'dot 2.0 'circle {'h 3.0 'w 2.0} 'rect]
+0.0 shapes (area add) each print           --> 18.0
+```
+
+The elements differ in size, so none is found by its place:
+
+```slap
+pack (1 push) build 0 1 slice
+-- line 1: slice: expected 'a list, got int packed.
+   the elements of a pack differ in size, so none is found by its place. each goes over them once build is done, and list makes a list of them
+
+    pack (1 push) build 0 1 slice
+                            ^^^^^
+```
+
+- `push`, `append` and `count` work on an open pack, whose type is `shape pack`. It has one owner, as a pile has.
+- `build` makes a `shape packed` of it, which never changes and is shared by address, as a list is. `each`, `len`, `map`, `filter`, `sum`, `print` and `eq` take it, and `list` copies it into a list.
+- `get`, `peek`, `put`, `pop`, `slice`, `view` and `ref` refuse it.
+- It helps when most elements are small and a few are large, or when they hold bytes and bools, and a program only goes over them in order. A text is packed already.
+
 ### what costs memory
 
 | You write | It costs |
@@ -287,8 +315,8 @@ The types are:
 | `'a` | any type, and the same one in all of the effect |
 | `{'x int 'y int}` | a record. With a name at its end, as in `{'x int 'r}`, it may have more fields |
 | `{'ok int 'no str} either` | a value with one of these tags. It too may end in a name |
-| `T list` `T pile` `T stack` `T 4 slots` `T ref` | |
-| `T list-or-slots` | either of the two, and so for each such row of the four containers. `T container` is any of them. The body must take each, and each container that the word takes may be of another kind. So a word that needs two of one kind, as `eq` does, says which: `int list int list`. One in the result, or in a body's effect, is of the kind that the body gives it |
+| `T list` `T pile` `T stack` `T pack` `T packed` `T 4 slots` `T ref` | |
+| `T list-or-slots` | either of the two, and so for each such row of the four containers. `T container` is any of them. None of these names takes a pack. The body must take each, and each container that the word takes may be of another kind. So a word that needs two of one kind, as `eq` does, says which: `int list int list`. One in the result, or in a body's effect, is of the kind that the body gives it |
 | `(['a] ['b])` | a body |
 
 `'point [{'x int 'y int}] type` gives a type a name. `slap --show` prints the effect of each word that does not call itself, to paste around its body. A word that always stops the program has none, and one that applies a body may show an `'a` first that stands for all that lies below: leave it out. It also names each file that the program imports, and who is given which platform.
@@ -445,8 +473,8 @@ An int never turns into a float by itself: `1 2.5 add` is refused, and its error
 
 | Word | |
 |---|---|
-| `pile` `stack` | an empty one |
-| `build` | `START (body) build` finishes the piles and stacks in START into lists |
+| `pile` `stack` `pack` | an empty one |
+| `build` | `START (body) build` finishes the piles and stacks in START into lists, and each `pack` into a `packed` |
 | `push` | `xs v push` |
 | `pop` | `xs pop` gives an optional over what is left |
 | `append` | `xs ys append` pushes each element of ys |
@@ -859,6 +887,8 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 ### memory
 
 - `NOTE:` A pile never shrinks, and a stack does. Alternative: one growing kind, with `pop` allowed while no ref is used later. It takes a liveness check through every loop and word.
+- `NOTE:` A pack is a container of its own, and a program picks it. Alternative: pack each pile of an `either`. Every `get` then walks from the start, or each pile keeps a table of places.
+- `NOTE:` A pack takes no `ref`. Alternative: a push that gives the element's ref, as Goose has it. Trees of small nodes then fit in a pack, and each `load` must know whether its ref points into a pack, so the two kinds of ref may never meet.
 - `NOTE:` A list never changes. Alternative: change it in place. It needs a borrow checker, since names share it. So a pile that `view` reads is never changed by `put` or `store`, and only grows.
 - `NOTE:` Slots say how many in their type, so `4 slots` takes a written number. Alternative: a length known only at run time. The value's size would then be unknown when the stack is planned.
 - `NOTE:` `read` takes half a stack at most, since what it gives lies on one of 512 MiB, and a program can then hold it once more. A longer file is a `'no`. Alternative: open files as values, with words to seek, read and close. A file is then one more thing with an owner that the checker follows. `read-at` names the file each time, which costs an open and a close for each part, some 10 microseconds.
@@ -947,4 +977,4 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 
 ### how `slap.c` works
 
-`slap.c` reads the text into a tree, and walks that twice. The first walk infers each word's general type. The second writes every word out at its call with concrete types, so sizes, stacks and releases are all fixed before the program runs, and gives code for a stack machine with a jump from each instruction to the next. A value is 8-byte words with no tag, except that bytes are packed in a list, a pile or a stack. A record lies with its fields sorted by name, however the program writes them. Comments at each part of the file say the rest.
+`slap.c` reads the text into a tree, and walks that twice. The first walk infers each word's general type. The second writes every word out at its call with concrete types, so sizes, stacks and releases are all fixed before the program runs, and gives code for a stack machine with a jump from each instruction to the next. A value is 8-byte words with no tag, except that bytes are packed in a list, a pile or a stack, and every element is in a pack. A record lies with its fields sorted by name, however the program writes them. Comments at each part of the file say the rest.

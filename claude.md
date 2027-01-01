@@ -51,7 +51,7 @@ python3 tests/run_slap.py 1000 1500     # random programs with those seeds, afte
 
 One file, `slap.c`: `parse` → `walk` twice → `write_fn` → `vm`.
 
-- **Types** are terms in one array, `ty`. `find` follows bindings and `unify` binds. A `T_SEQ` is a list, slots, a pile or a stack, and its `b` says which: a pile's is its identity.
+- **Types** are terms in one array, `ty`. `find` follows bindings and `unify` binds. A `T_SEQ` is a list, slots, a pile, stack or pack, and its `b` says which: a pile's is its identity.
 - **The first walk** infers each word's general type. **The second** (`plan`) writes a word out at each call with concrete types and `emit`s `IR`. A word with an effect becomes one `Fn` for each set of types, by `instance`.
 - **`carry` and `resolve`** then say what each word does to each pile: whether it is viewed, stored to, or left with something that must stay. `ir` turns each `IR` into code for `vm`, and places the releases.
 - **`vm`** jumps from op to op through `lab`. `--profile` sends each op through `Z_STEP` first.

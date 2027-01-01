@@ -471,10 +471,27 @@ def one(seed,loose=0):
     if al!=wl: return ('ORACLE',seed,str([(x,y) for x,y in zip(al,wl) if x!=y][:3]),'',code)
     return 'checked'
 
+# random values of one type go into a pack and into a pile, and both must give the same
+def packing(seed):
+    g = G(seed); r = g.r; kinds = [t for t in FIN if t != 'u'] + [('T', tuple((f"k{i}", t) for i, t in enumerate(r.sample(FIN, r.randint(1, 7))))) for _ in range(20)]; t = r.choice(kinds)
+    for _ in range(r.randint(0, 2)): t = r.choice([('L', t), ('S', t, r.randint(1, 3)), ('R', (('m', t), ('n', 'b'), ('a', r.choice(FIN)))), ('T', (('p', t), ('q', 'y'), ('r', r.choice(FIN))))])
+    puts = " ".join(f"{g.lit(t, [])} put-in" for _ in range(r.randint(0, 9)))
+    code = f"'el [{tstr(t)}] type 'fill-pack [el pack] [el pack] effect (false (fill-pack) when {puts.replace('put-in', 'push')}) =fill-pack (=x x print \"kept \" x show cat print) =look\n" \
+        f"pack (fill-pack) build =a pile ({puts.replace('put-in', 'push')}) build =b a print b print a (look) each b (look) each a list b expect pack (b append) build a expect a len b len expect"
+    for b in BINS:
+        p = subprocess.run([b], input=code, capture_output=True, text=True, timeout=60); lines = p.stdout.split("\n"); body = lines[2:-1]
+        if p.returncode or p.stderr or lines[0] != lines[1] or body[:len(body)//2] != body[len(body)//2:]: return f"a pack of seed {seed}: {p.stderr[:400]}\n{code}"
+
 # ---- refusals: a program and what its message holds, or None for one that runs
 DEEP = "'g [int] [int] effect (" + "pile (" * 20 + ") build drop" * 20 + ") 'g let "
 NODE="'node [{'key int 'next {'ok node ref 'no {}} either}] type 'new [node pile int] [node pile node ref] effect ('k let {'key k 'next none} push count dec ref (fail) else) 'new let "
 C=[ # (program, text the refusal must hold)
+("pack (1 push) build 0 get","the elements of a pack differ in size"),("pack (1 push) build 0 1 slice","the elements of a pack differ in size"),("pack (1 push 0 peek) build","the elements of a pack differ in size"),("pack (1 push 2 0 put) build","the elements of a pack differ in size"),
+("pack (1 push pop) build","the elements of a pack differ in size"),("pack (1 push empty) build","the elements of a pack differ in size"),("pack (1 push 0 ref) build","the elements of a pack differ in size"),("pack (1 push view) build","the elements of a pack differ in size"),
+("pack (1 push pile (0 1 pour) build swap) build","the elements of a pack differ in size"),("true (pack (1 push) build) ([1] list) if","the elements of a pack differ in size"),("pack () build [1] list eq","the elements of a pack differ in size"),
+("pack (1 push) build 2 push","a finished pack never changes"),("pack (1 push (print) each) build","Finish it with build first"),("pack =x","one owner"),("pack","ends with a pack it made still open"),("[int pack] [int pack] (0 peek drop) effect =f","no kind of container takes all that is done"),("[int pile] [int pile] (pop drop) effect =f","no kind of container takes all that is done"),("'f [int pack] [int pack] effect (f) =f pile (1 push f) build","it must be a pack"),
+("'f [int pile] [int pile] effect (f) =f pack (1 push f) build","the elements of a pack differ in size"),("'f [int list] [int] effect (f) =f pack (1 push) build f","the elements of a pack differ in size"),("[int list-or-slots] [int] (sum) effect =s pack (1 push) build s","the elements of a pack differ in size"),
+("'f [int pack int pile] [int pile int pack] effect (f) =f","in the order it took them, and here a pile stands for a pack"),("'pack [int] type","'pack is already a type"),
 # a test is a bool, and an int is not one
 *((t, "an int is not a bool: compare it, as in n 0 neq") for t in ("1 (2) (3) if", "{(1) (2) (3)} if", "3 (dup) (dec) while", "1 assert", "1 2 eq 1 band", "true 1 and", "1 not", "true 1 add", "true 1 eq", "[true 1]", "true (1) (false) if", "'f [int] [bool] effect () 'f let", "{'a true} (inc) 'a edit")),
 ("1 'true let", "already defined"), ("1 'and let", "already defined"), ("true false lt", "it is neither an int nor a float"),
@@ -509,7 +526,7 @@ C=[ # (program, text the refusal must hold)
 ("{1 2}", "a record is {'name value ...}"), ("{'a 1 'a 2}", "'a is in this record twice"), ("{'a}", "'a has no value in this record"), ("{'a 1 2}", "'a has 2 values in this record"),
 ('["x" fail]', "a literal can't hold code that fails"), ("{'a [\"x\" fail]}", "a literal can't hold code that fails"), ("1 ok {'_ (drop) 'ok (drop)} case", "'_ must be case's last clause"),
 *((t, "case by a value takes pairs of a number or a text and a (body), then '_ and a (body) for the rest") for t in ("1 {1 (2) 2 (3)} case", "1 {1 2 '_ (3)} case", "1 {1 (2) '_} case", "1 {1 (2) '_ 3} case", "1 {1 (2) 'a (3)} case")), ("1 {1 (2) \"a\" (3) '_ (4)} case", "case by a value takes numbers alone or texts alone"),
-("\"a\" {\"a\" (2) \"b\" (1) \"a\" (3) '_ (4)} case", "case has this value twice"), ("1 {\"a\" (2) '_ (4)} case", "eq: expected int, got str"), ("1.5 {1.5 (1) '_ (3)} case", "case takes tags, ints or texts. Compare floats with if"), ("7 {" + " ".join(f"{i} ({i})" for i in range(201)) + " '_ (0)} case", "case by a value takes 200 values at most, and this one has 201"), ("pile {1 (2) '_ (3)} case", "case: got 'a pile, but a pile or a stack has one owner"), ("{1 (2) '_ (3)} case", "case needs another value"),
+("\"a\" {\"a\" (2) \"b\" (1) \"a\" (3) '_ (4)} case", "case has this value twice"), ("1 {\"a\" (2) '_ (4)} case", "eq: expected int, got str"), ("1.5 {1.5 (1) '_ (3)} case", "case takes tags, ints or texts. Compare floats with if"), ("7 {" + " ".join(f"{i} ({i})" for i in range(201)) + " '_ (0)} case", "case by a value takes 200 values at most, and this one has 201"), ("pile {1 (2) '_ (3)} case", "case: got 'a pile, but a pile, a stack or a pack has one owner"), ("{1 (2) '_ (3)} case", "case needs another value"),
 ("1 {1 (2) '_ (\"a\")} case", "if: one branch leaves"), ("[1 2] 2 nth", "fail got {'of 2 'place 2}"), ("1 ok {'ok (drop) 'ok (drop)} case", "case has two 'ok clauses"),
 ("pile (1 push) 5 (drop build) apply print", "build needs its starting value right before it"), ("0 0 add add", "add needs another value, but the stack is empty"),
 ("'f [zork] [] effect (drop) 'f let", "'zork' is not a type"), ("'f [{int}] [] effect (drop) 'f let", "a record type is {'name type ...}"), ("'f [{'a int 'r}] [] effect (.b) 'f let", "at: expected {'a int 'b 'a 'b}, got {'a int 'r}"), ("'t [] type 1 print", "'t stands for no type"),
@@ -647,6 +664,12 @@ C=[ # (program, text the refusal must hold)
 
 # programs that once went wrong, and what they print
 RUNS = [
+# a pack: each element takes its own tag's size, in a word that calls itself and in a type that holds packs of itself
+("'shape [{'dot {} 'circle float 'rect {'w float 'h float}} either] type pack ({} #dot push 2.0 #circle push {'w 2.0 'h 3.0} #rect push) build =xs xs print xs ({'dot (drop 0.0) 'circle () 'rect (=s s .w s .h mul)} case print) each", "[{} 'dot 2.0 'circle {'h 3.0 'w 2.0} 'rect]\n0.0\n2.0\n6.0\n"),
+("'f [int pack int] [int pack] effect (=n n 0 gt (n push n dec f) when) =f pack (3 f) build =xs 'g [int packed] [int] effect (sum) =g xs print xs g print", "[3 2 1]\n6\n"),
+("'tree [{'leaf int 'node tree packed} either] type [tree] [int] ({'leaf () 'node (0 swap (total add) each)} case) effect =total pack (1 #leaf push pack (2 #leaf push 3 #leaf push) build #node push) build #node total print", "6\n"),
+# a loop over a pack gives back what each turn made, and a text that lies after a pack is whole
+("pack (1 #a push \"b\" #b push) build =xs xs ({'a (int-str) 'b (\"!\" cat)} case print) each 7 int-str =t xs print t print", "1\nb!\n[1 'a \"b\" 'b]\n7\n"),
 # the most values that a case takes, on the small C stack of ASan too
 ("199 {" + " ".join(f"{i} ({i})" for i in range(200)) + " '_ (-1)} case print", "199\n"),
 # a body with an effect under ask, and as the last of several ifs
@@ -1996,7 +2019,7 @@ def main():
         # the slowest cases go first
         sung = [p for p in progs if p[0] in ("midi-run", "synth-run", "midi-app-run")]; songs = ex.map(program, sung)
         lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, odd_fonts, small_stack, deep_words, options, platform_rules, limits, decodes, plays, table, together, lil, decked, deck_used, huge, held, dusk_drawn, dusk_closed, slap_expects, slap_words, slap_self]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(slap_runs, SELF_RUNS), ex.map(slap_stops, SELF_STOPS), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(system, BINS), ex.map(dusk_runs, BINS), ex.map(dusk_stops, DUSK_STOPS), ex.map(dusk_names, DUSK_NAMES), ex.map(scale, SCALE), ex.map(imports, IMPORTS)]
-        bad = [b for m in [songs, lines, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, [p for p in progs if p not in sung]), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(cart_drawn, [("draw", 251, 300, 1), ("data", 500, 280, 2)]), ex.map(pads, [0]), ex.map(refusal, C), ex.map(marked, MARKS), ex.map(runs, RUNS)] for b in m if b]
+        bad = [b for m in [songs, lines, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, [p for p in progs if p not in sung]), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(cart_drawn, [("draw", 251, 300, 1), ("data", 500, 280, 2)]), ex.map(pads, [0]), ex.map(refusal, C), ex.map(marked, MARKS), ex.map(runs, RUNS), ex.map(packing, range(first, last))] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):
             done += r == 'checked'
@@ -2008,6 +2031,6 @@ def main():
     if done < (last - first) * .9: bad.append(f"only {done} of {last - first} random programs were short enough to check")
     if loose < (last - first) * .2: bad.append(f"only {loose} of {2 * (last - first)} loose programs were accepted, so the checker refuses too much")
     for b in bad: print(b)
-    print(f"run_slap: {len(progs) + 52} programs, {len(SHELL) + len(WINDOWS) + 4} window runs, {len(C) + len(REFUSED) + len(STATES) + len(ROMS) + len(DUSK_STOPS) + len(DUSK_NAMES)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {loose} of {2 * (last - first)} loose ones accepted, {len(bad)} failed")
+    print(f"run_slap: {len(progs) + 52} programs, {len(SHELL) + len(WINDOWS) + 4} window runs, {len(C) + len(REFUSED) + len(STATES) + len(ROMS) + len(DUSK_STOPS) + len(DUSK_NAMES)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {last - first} random packs, {done} random programs, {loose} of {2 * (last - first)} loose ones accepted, {len(bad)} failed")
     sys.exit(bool(bad))
 main()

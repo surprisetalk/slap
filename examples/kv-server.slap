@@ -66,13 +66,13 @@
  n-entries =n n (=i i entry-at .hash =h 0 h slot-with =s i inc s slot!) for) =more-slots
 
 -- moves the live text together, over what no entry uses
-'pack [dict] [dict] effect
+'compact [dict] [dict] effect
 (n-entries =n
  pile (n (=i swap i entry-at =e swap e push) for) build =all
  (pile (all (=e swap e .at e .at e .size add copy-out =live swap live append) each) build
   =kept empty kept append) 'text edit
- 0 all (=i .size =size =to ((to 'at set) i edit-at) 'entries edit to size add) each-at drop) =pack
-((dup) 'live edit swap 2 mul 4096 add =most (count) 'text ask most gt (pack) when) =tidy
+ 0 all (=i .size =size =to ((to 'at set) i edit-at) 'entries edit to size add) each-at drop) =compact
+((dup) 'live edit swap 2 mul 4096 add =most (count) 'text ask most gt (compact) when) =tidy
 
 'dict-get [dict str] [dict {'ok str 'no {}} either] effect
 (=key key key hash-of slot-of slot-at =v v 0 eq (none) (v dec entry-at value-text ok) if) =dict-get
