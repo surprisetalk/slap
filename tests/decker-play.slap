@@ -1,7 +1,8 @@
 -- decker-play.slap: uses a deck as a script of events says, for tests/decker-refs.py and run_slap.py, which write the same events for Decker's own.
+-- `packs` and `drew` are only for run_slap.py, and print how many bytes the deck packs into, and whether the last turn has a new picture.
 --   ./slap x.deck x.events out 20 < tests/decker-play.slap
--- Line 7 of the events is `dump`, and writes the picture to out7: the width and the height in 4 bytes each, and a byte for each pixel. The sound goes to the output, as `pcm`, the turn, the
--- number of its bytes, and these. After each 20 lines the deck is packed, and a new world goes on.
+-- As in Decker, one turn comes before the first event. Line 7 of the events is `dump`, and writes the picture to out7: the width and the height in 4 bytes each, and a byte for each pixel. The sound goes to the output, as `pcm`, the turn, the
+-- number of its bytes, and these. After each 20 lines the deck is packed, or before that when dw-is-full says so, and a new world goes on.
 "../examples/lib/deck.slap" import "../examples/lib/lil.slap" import "../examples/lib/decker.slap" import
 (=n pile (4 (8 mul n swap shr 255 band itob push) for) build) =le4
 args 0 get (fail) else read (fail) else dw-open (fail) else =held
@@ -13,11 +14,12 @@ args 1 get (fail) else read (fail) else "\n" split (len 0 gt) filter =script
   (w "dump" eq) ((dw-shown-screen =px DW-DECK "size" dw-point =size args 2 get (fail) else nth int-str cat size .x le4 size .y le4 cat px cat write (fail) else drop) dip play-turn)
   (w "move" eq) ((1 n 2 n dw-point-at) dip) (w "down" eq) ((dw-press) dip) (w "up" eq) ((dw-let-go) dip)
   (w "keydown" eq) ((1 n dw-key-down) dip) (w "keyup" eq) ((1 n dw-key-up) dip) (w "text" eq) ((l 5 skip dw-text-in) dip)
+  (w "packs" eq) (dw-pack len print) (w "drew" eq) (('course of .drew) dip swap print)
   (w "go" eq) (([l 3 skip #str] list dw-go) dip) ("decker-play: no event " w cat fail)} if) =play-line
 args 3 get (fail) else str-float (fail) else ftoi =gap
 0 stack (((dup script len lt) dip swap) (
  count =n-was 0 n-was copy-out =was count (drop pop (fail) else drop) for (dup) dip swap =from
- dw-new (lil-machine (was len 0 eq ((held dw-take) dip dw-start) (was dw-unpack) if
-  from true (dup) (drop =i script i get (fail) else =l l i play-line dw-at-ease =calm i inc =j j j script len lt j from sub gap lt calm not or and) while drop =j
-  dw-pack =t t len 0 eq j script len lt and ("decker-play: expected a deck at ease to be packed" fail) when
+ dw-new (lil-machine (was len 0 eq ((held dw-take) dip dw-start play-turn) (was dw-unpack) if
+  from true (dup) (drop =i script i get (fail) else =l l i play-line dw-is-full =full i inc =j j j script len lt j from sub gap lt and full not and) while drop =j
+  dw-pack =t
   ((t append) dip) dip (((drop j) dip) dip) dip) build drop) build drop) while) build drop drop

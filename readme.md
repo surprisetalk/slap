@@ -732,7 +732,7 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - A decoder's state is a plain record of numbers and slots, and the file goes beside it: `file decoder flac-next`. With the file in the record, a player's loop would carry a list from turn to turn, and would keep all the audio that it has played.
 - `NOTE:` `audio-app` gives each track a call of `session`, with an event loop of its own, so the track's file goes when the call ends. Alternative: one loop, with the file in its state. It would keep every track that it has played.
 - `NOTE:` `feed-app` wraps the open item's text again at each key and each redraw. Alternative: keep the lines in slots or a pile, as numbers into the text. It saves a wrap of 4 KiB, and costs a second layout to keep right when the window changes.
-- `decker-sdl` runs a deck for half a minute, packs what it has become into one text, and goes on from that in a new world. So what the scripts left goes, as `decker.slap` says at its end.
+- `decker-sdl` runs a deck for half a minute, packs what its scripts can still reach into one text, and goes on from that in a new world. So the pictures, lists and scopes that they left go. `decker.slap` says at its end how.
 - A reply's header and body go out in two sends. One text of both would copy the file.
 - An app reads its file again at each save and makes its one change to that, so two windows on one file keep each other's entries. An app that can't read its file stops, since the next save would write over it.
 

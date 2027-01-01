@@ -888,7 +888,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 'trio [{'select {} 'extract {} 'update {} 'insert {} 'orderby {}} either] type
 -- NOTE: No instruction is 'self. A type that names itself is compared by its name, and any other is written out at each use. Alternative: leave it out. Then a large program with this file in it holds more types than slap takes.
 'op [{'lit val 'dup {} 'drop {} 'swap {} 'over {} 'bundle int 'one mono 'two duo 'three trio 'get int 'set int 'loc int 'amend int 'jump int 'jump-if-not int 'jump-if int
- 'call {} 'tail {} 'bind {} 'iter {} 'each {'to int 'ids int list} 'next int 'col {} 'before int 'after int 'index-all int 'map-all mono 'self op list} either] type
+ 'call {} 'tail {} 'bind {} 'iter {} 'each {'to int 'ids int list} 'next int 'col int 'before int 'after int 'index-all int 'map-all mono 'self op list} either] type
 [{'name "-" 'is {} #neg #each} {'name "!" 'is {} #not #each} {'name "floor" 'is {} #floor #each} {'name "ceil" 'is {} #ceil #each} {'name "cos" 'is {} #cos #each} {'name "sin" 'is {} #sin #each}
  {'name "tan" 'is {} #tan #each} {'name "exp" 'is {} #exp #each} {'name "ln" 'is {} #ln #each} {'name "sqrt" 'is {} #sqrt #each} {'name "unit" 'is {} #unit #each} {'name "trim" 'is {} #trim #each}
  {'name "sum" 'is {} #sum} {'name "prod" 'is {} #prod} {'name "raze" 'is {} #raze} {'name "max" 'is {} #max} {'name "min" 'is {} #min} {'name "count" 'is {} #count} {'name "first" 'is {} #first}
@@ -988,7 +988,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
  {} #iter c-emit c-here =head NIL c-lit {'to 0 'ids ids} #each c-emit head) =c-loop
 [comp int] [comp] (=head c-here =here-at head here-at sub #next c-emit head inc c-land) effect =c-loop-end
 [comp str] [comp] (c-id #get c-emit) effect =c-get
-[comp int] [comp] (#block c-lit {} #col c-emit {} #swap c-emit) effect =c-column      -- runs a block with the table's columns in its scope
+[comp int] [comp] (#col c-emit {} #swap c-emit) effect =c-column      -- runs a block with the table's columns in its scope
 
 'c-expr [comp] [comp] effect   'c-term [comp] [comp] effect   'c-index [comp int] [comp] effect   'c-clause [comp] [comp bool] effect
 -- an expression as a block of its own, and as a list of instructions
@@ -1200,8 +1200,11 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 -- A scope has the one around it, its newest variable, and what there was of variables and functions when it opened. When none of its functions is left behind, it gives all of that back.
 'scope [{'up int 'newest int 'vars int 'fns int}] type
 'var [{'name int 'is val 'older int}] type
--- 'now and 'pc are the instructions that run and the next of them, and 'callers those that wait. 'env is the open scope, and 'outer those that it covers
-'lil-vm [{'comp comp 'vals vals 'now op list 'pc int 'callers {'now op list 'pc int} stack 'env int 'outer int stack 'scopes scope stack 'vars var stack
+-- 'now and 'pc are the instructions that run and the next of them, and 'callers those that wait. They are those of 'block, or of none with -1. 'env is the open scope, and 'outer those that it covers
+-- A 'source is a text and the blocks that it became, with the count of 'temps before: read again from that count, it becomes the same ones. 'evals has those of `eval`, for a host that moves to a new machine
+'source [{'text str 'block int 'from int 'to int 'temps int}] type
+'caller [{'now op list 'pc int 'block int}] type
+'lil-vm [{'comp comp 'vals vals 'evals source stack 'now op list 'pc int 'block int 'callers caller stack 'env int 'outer int stack 'scopes scope stack 'vars var stack
  'fns int 'seed int 'count float 'deepest int 'globals pair list 'grown val pile}] type
 -- what a program wants of its host: a field of an interface, a field set, a call, the text of a file to import, and an interface as a text of %%... and back
 'want [{'get {'name str 'id int 'key val} 'set {'name str 'id int 'key val 'is val} 'call {'id int 'self int 'args val list} 'import val 'encode {'name str 'id int} 'decode str} either] type
@@ -1247,9 +1250,9 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
   (count e .vars sub (drop pop (fail) else drop) for) 'vars edit) when
  (pop (fail) else) 'outer ask 'env set) =m-close
 'm-enter [lil-vm int] [lil-vm] effect
-(=block 'now of =ops 'pc of =at-op ({'now ops 'pc at-op} push) 'callers edit
- ((block peek (fail) else) 'blocks ask) 'comp ask 'now set 0 'pc set) =m-enter
-[lil-vm] [lil-vm] (m-close (pop (fail) else) 'callers ask =c c .now 'now set c .pc 'pc set) effect =m-leave
+(=block 'now of =ops 'pc of =at-op 'block of =own ({'now ops 'pc at-op 'block own} push) 'callers edit
+ ((block peek (fail) else) 'blocks ask) 'comp ask 'now set 0 'pc set block 'block set) =m-enter
+[lil-vm] [lil-vm] (m-close (pop (fail) else) 'callers ask =c c .now 'now set c .pc 'pc set c .block 'block set) effect =m-leave
 
 [val list int] [val] (get (drop NIL) else) effect =arg-at
 -- xorshift, and then the rest by a number
@@ -1306,10 +1309,14 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 -- a program inside the program: its block, whose end calls a function with what there was under it and its value
 'm-compile [lil-vm str int] [lil-vm {'ok int 'no {'why str 'row int 'column int}} either] effect
 (=id =s (s [2 #bundle {'id id 'self 0} #nat #lit {} #swap {} #call] list c-program) 'comp ask) =m-compile
+-- the text of an `eval` as a block
+'m-eval-block [lil-vm str] [lil-vm {'ok int 'no {'why str 'row int 'column int}} either] effect
+(=s ((count) 'blocks ask) 'comp ask =from ('temps of) 'comp ask =n s VARS-ID m-compile =made
+ made {'ok (=block ((count) 'blocks ask) 'comp ask =to ({'text s 'block block 'from from 'to to 'temps n} push) 'evals edit) 'no (drop)} case made) =m-eval-block
 'm-eval [lil-vm val list] [lil-vm] effect
 (=a a 1 arg-at {'nil (drop NO-PAIRS) '_ (a 1 l-nth l-dict)} case =given
  [{'k "value" #str 'v NIL} {'k "vars" #str 'v given #dict}] list =r
- a 0 arg-at l-str VARS-ID m-compile {
+ a 0 arg-at l-str m-eval-block {
   'no (=w r [{'k "error" #str 'v w .why #str} {'k "errorpos" #str 'v [w .row l-whole w .column l-whole] list #list}] list cat #dict m-push)
   'ok (=block r #dict m-push
    a 2 arg-at l-true ('env of) (-1) if =up
@@ -1394,7 +1401,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
     s {'dict (n l-nth =p [p .v p .k n l-whole] list) 'list (n l-nth =v [v n l-whole n l-whole] list) '_ (NO-VALS)} case =parts
     told #block m-push 'env of m-open e .ids (=i =id id parts i arg-at m-local) each-at) if)
   'next (=n m-pop =v m-pop m-count =done-so m-close v m-push done-so 0 lt (done-so dec) (done-so inc) if #block m-push n hop)
-  'col (drop m-pop {'block () '_ ("lil: the machine: no block for a column" fail)} case =b m-pop =t t m-push t l-tab =u
+  'col (=b m-pop =t t m-push t l-tab =u
    'env of m-open u .cols m-bind-all [{'k "column" #str 'v t}] list m-bind-all b m-enter)
   'after (=n m-pop =s m-pop =i m-pop =r i l-list n arg-at {'block (drop true) '_ (false)} case (s) (r) if m-push i m-push s m-push)
   'index-all (=n m-pop =x m-pop =f
@@ -1450,7 +1457,7 @@ pile ([{'name "white" 'id 32} {'name "yellow" 'id 33} {'name "orange" 'id 34} {'
  -- the scopes that are open give back what lies above them, which a new variable now does. One function more makes them keep it
  0 id m-own 0 lt was 0 gt and ((inc) 'fns edit) when id v m-local was 'env set) =lil-let
 [] [lil-vm]
-({'comp {'src "" 'i 0 'row 0 'column 0 'here NO-TOK 'ahead NO-TOK 'why "" 'ops stack 'marks stack 'blocks pile 'names pile 'temps 0} 'vals stack 'now [] list 'pc 0 'callers stack
+({'comp {'src "" 'i 0 'row 0 'column 0 'here NO-TOK 'ahead NO-TOK 'why "" 'ops stack 'marks stack 'blocks pile 'names pile 'temps 0} 'vals stack 'evals stack 'now [] list 'pc 0 'block -1 'callers stack
   'env 0 'outer stack 'scopes stack 'vars stack 'fns 0 'seed 74565 'count 0.0 'deepest 0 'globals NO-PAIRS 'grown pile}
  ({'up -1 'newest -1 'vars 0 'fns 0} push) 'scopes edit
  [{'name "eval" 'id EVAL-ID} {'name "import" 'id IMPORT-ID} {'name "random" 'id RANDOM-ID} {'name "readcsv" 'id READ-CSV-ID} {'name "writecsv" 'id WRITE-CSV-ID}

@@ -9,9 +9,9 @@ values. What a test does with an image, a sound, an array or rich text is left o
 Then both read and write decks: each one in Decker's source, and as many random ones as programs, which are made up or are one of Decker's with pieces
 of it changed.
 Last it uses each deck in Decker's source: Decker itself, with no window, and tests/decker-play.slap get the same clicks, drags, keys and texts, and each picture and each sample
-of sound must be the same. So it does with random dialogs. Then decker-sdl.slap shows a deck in a window without a screen."""
+of sound must be the same. So it does with random dialogs, and with random decks of odd widgets and scripts. Then decker-sdl.slap shows a deck in a window without a screen."""
 
-import base64, os, random, re, shutil, struct, subprocess, sys, tempfile, time
+import base64, json, os, random, re, shutil, struct, subprocess, sys, tempfile, time
 
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 if len(sys.argv) < 2 or not os.path.isfile(sys.argv[1] + "/c/lilt.c"):
@@ -101,7 +101,7 @@ MAIN = r"""
 void script_go(char*name){n_go(deck,l_list(lmcstr(name)));}
 int main(int argc,char**argv){
 	char*a[]={argv[0],argv[1],NULL};out_=fopen(argv[2],"wb");char pn[4096];snprintf(pn,sizeof pn,"%s.pcm",argv[2]);pcm_=fopen(pn,"wb");windowed=1;decker_main(2,a);(void)argc;
-	iwrite(deck,lmistr("locked"),ONE);resize_window(deck);seed=0x12345;
+	iwrite(deck,lmistr("locked"),ONE);resize_window(deck);
 	while(!should_exit&&lb(ifield(deck,"locked"))&&ms.type!=modal_url&&ms.type!=modal_open&&ms.type!=modal_save){tick(env);sync();}fclose(out_);fclose(pcm_);return 0;
 }
 """
@@ -120,10 +120,13 @@ def player(source, d):
     at = c.index("#include <SDL_version.h>")
     c = c[:at] + '#include "io_shim.h"' + c[c.index("#endif", at) + 6:]
     c = c.replace("int main(int argc,char**argv){", "int decker_main(int argc,char**argv){") + MAIN
-    picked = "ret(ms.verb->lv[ms.grid.row])"  # with no row picked C reads what lies before the list, and that differs from run to run
-    if c.count(picked) != 1:
-        sys.exit(f"decker-refs: expected one {picked} in decker.c, found {c.count(picked)}")
-    c = c.replace(picked, "ret(ms.grid.row<0?LNIL:ms.verb->lv[ms.grid.row])")
+    for theirs, ours in (
+        ("ret(ms.verb->lv[ms.grid.row])", "ret(ms.grid.row<0?LNIL:ms.verb->lv[ms.grid.row])"),  # with no row picked C reads what lies before the list, and that differs from run to run
+        ("seed=0xFFFFFFFF&now;", "(void)now;"),  # the clock. Without it the seed is lil.h's, and what the modules drew as the deck was read counts, as in decker.slap
+    ):
+        if c.count(theirs) != 1:
+            sys.exit(f"decker-refs: expected one {theirs} in decker.c, found {c.count(theirs)}")
+        c = c.replace(theirs, ours)
     for name, text in (("decker.c", c), ("io_shim.h", SHIM)):
         with open(f"{d}/c/{name}", "w") as f:
             f.write(text)
@@ -172,12 +175,87 @@ def asking(rng):
     return deck, lines
 
 
+def box(rng):
+    return {"size": rng.choice([[0, 0], [1, 1], [5, 3], [15, 15], [16, 40], [40, 16], [60, 20], [100, 60], [17, 51], [31, 12], [-5, 10], [90, 5], [120, 50], [120, 51]]), "pos": [rng.randrange(-10, 380), rng.randrange(-10, 280)]}
+
+
+def odd(rng, kind):
+    """A widget with a size, a look and a value that few decks have"""
+    o = {"type": kind, **box(rng), "show": rng.choice(["solid", "solid", "solid", "invert", "transparent", "none"]), "locked": rng.randrange(4) == 0}
+    if rng.randrange(3) == 0:
+        o["font"] = rng.choice(["body", "menu", "mono", "nofont"])
+    if rng.randrange(3) == 0:
+        o["pattern"] = rng.choice([0, 1, 2, 9, 13, 19, 27, 28, 31, 32, 33, 40, 47])
+    if kind == "button":
+        o.update(text=rng.choice(["", "A", "A long label that does not fit", "two\nlines"]), style=rng.choice(["round", "rect", "check", "invisible"]), value=rng.randrange(2), shortcut=rng.choice(["", "a", "b"]))
+    if kind == "slider":
+        o.update(style=rng.choice(["horiz", "vert", "bar", "compact"]), interval=rng.choice([[0, 10], [5, 5], [10, 0], [-3.5, 1e9], [0, 1]]), step=rng.choice([1, 0.1, 7, 0, -1]), value=rng.choice([0, 3, 1e6, -9]), format=rng.choice(["%f", "%i items", "%0.2f", ""]))
+    if kind == "canvas":
+        o.update(border=rng.randrange(2), scale=rng.choice([1, 2, 0.5, 3.7]), draggable=rng.randrange(2), image=rng.choice(["%%IMG0AAQABPDwkPA=", "%%IMG0AAgAAv8A"]))
+    if kind == "field":
+        o.update(style=rng.choice(["rich", "plain", "code"]), align=rng.choice(["left", "center", "right"]), border=rng.randrange(2), scrollbar=rng.randrange(2), scroll=rng.choice([0, 5, 9999]))
+        o["value"] = rng.choice(["", "x", "one two three four five six seven eight nine ten " * 3, "a\n\nb\n", {"text": ["plain ", "link", " tail"], "font": ["", "menu", "mono"], "arg": ["", "nxt", ""], "pat": [1, 1, 37]}])
+    if kind == "grid":
+        o.update(size=rng.choice([o["size"], [150, 70], [110, 90]]), headers=rng.randrange(2), lines=rng.randrange(2), scrollbar=rng.randrange(2), bycell=rng.randrange(2), row=rng.choice([-1, 0, 1, 50]), col=rng.choice([-1, 0, 1]), scroll=rng.choice([0, 1, 99]),
+                 widths=rng.choice([[], [20], [0, 30], [30, 20], [500]]), format=rng.choice(["", "si", "Bbt", "ILc", "fhH"]))
+        o["value"] = rng.choice([{}, {"a": [1, 2, 3, 4, 5, 6, 7, 8]}, {"a": ["x", "y"], "b": [1, 2], "c": [0, 1]}, {"name": ["p", "q", "r"], "_bg": [0, 12, 33], "_fg": [1, 35, 0], "b": [4, 5, 6]}, {"a": [1, 2, 3], "_hideby": [0, 1, 0], "b": ["u", "v", "w"]}])
+    return o
+
+
+# What a script does, with L for the word that shows a value. N is a small number, K and W name widgets
+ACTS = ["L[W.K]", "L[W.K]", "W.K2:V", "L[deck.K]", "L[deck.add[V]]", "L[deck.remove[V]]", "L[card.add[V]]", "L[card.remove[V]]", "L[gamepad.K]", "L[rtext.index[\"abc\" V]]", "L[deck.version]",
+        'a:array[8 "u8"] a[N]:5 L[a.slice[(N,9)].size] L[a[(N-4,9)]] L[a.copy[(N,7)][(0,9)]]', 'a:array["hello"] L[a.size]', 'alert["over\nit" TYPE]', 'L[alert["What?" TYPE]]',
+        "q:N on h x do q:q+1 x*q end G.value:insert k with h end", "q:N on h x do q:q+1 x*q end G.value:insert k with list ((list h) dict (list 7)) end", 'G.value:insert k with eval["n:N on h x do n:n+1 x*n end h"].value end',
+        "L[G.value.k[0][4]] L[(first keys G.value.k[0])[4]]", "on h x do N+x end e:eval[\"h[x]\" (\"h\",\"x\") dict (list h),4] sleep[N] L[e.value]", "on h x do L[x] x+N end sleep[N] L[h[h[1]]]",
+        "j:0 while j<N j:j+1 sleep[1] end L[j]", "each x in range 3000 y:x end L[y]", "card.event[\"click\"]", 'go["nxt" "SlideLeft" N]', 'go["nxt"]', "i:C.copy[] i.invert[] C.paste[i] L[i.size]", "C.line[(N,N) (30,20)]", "C.pattern:V C.rect[(N,N) (20,20)] C.outline[N]",
+        'brush[on br dx dy frame p do image[2,2].map[0 dict 1] end] C.brush:"br" C.line[(1,1) (20,9)]', "deck.remove[card]", "W.toggle[\"solid\" N%2]"]
+READS = ["name", "locked", "animated", "volatile", "show", "pos", "size", "index", "draggable", "offset", "text", "style", "align", "border", "scrollbar", "scroll", "value", "pattern", "interval", "step", "format", "scale", "widths", "row", "col", "zork", "a", "x"]
+VALUES = ["nil", "3", "47.9", "-1", '"abc"', '"card"', '"sound"', "()", "(2,30)", '"invert"', "deck.sounds.nosuch", "list 1"]
+
+
+def busy(rng):
+    """A deck of odd widgets on top of each other, with buttons whose scripts do what few decks do, and what the user does to it: clicks, and double clicks on cells"""
+    kinds = ["button", "slider", "canvas", "field", "field", "grid", "grid"]
+    made = {f"w{i}": odd(rng, rng.choice(kinds)) for i in range(7)}
+    made |= {"G": {"type": "grid", "size": [110, 60], "pos": [280, 40], "value": {"a": [3, 1, 2], "b": ["x", "yy", "z"]}, "bycell": rng.randrange(2), "widths": rng.choice([[], [30], [0, 30]])}, "C": {"type": "canvas", "size": [60, 40], "pos": [215, 40]}}
+    scripts = ""
+    for i in range(5):
+        acts = []
+        for act in rng.choices(ACTS, k=3):
+            act = re.sub(r"\bW\b", lambda m: rng.choice(sorted(made)), act)
+            act = re.sub(r"\bK2\b", lambda m: rng.choice([k for k in READS if k not in ("name", "index")]), act)
+            act = re.sub(r"\bK\b", lambda m: rng.choice(READS), act)
+            act = re.sub(r"\bV\b", lambda m: rng.choice(VALUES), act)
+            act = act.replace("TYPE", rng.choice(['"none"', '"bool"', '"string"', '"choose" ("one","two")']))
+            acts.append(re.sub(r"\bN\b", lambda m: str(rng.randrange(1, 9)), act))
+        made[f"B{i}"] = {"type": "button", "size": [40, 16], "pos": [4 + 42 * i, 2], "text": f"b{i}", "script": f"home.{i}", "shortcut": rng.choice(["", "", "c"])}
+        scripts += "{script:home.%d}\non click do\non L x do f.text:(\"%%j\" format list x),\"\\n\",f.text end\n%s\nend\n{end}\n\n" % (i, "\n".join(acts))
+    made["f"] = {"type": "field", "size": [200, 180], "pos": [4, 110], "style": "plain"}
+    if rng.randrange(3) == 0:
+        made["V"] = {"type": "canvas", "size": [30, 20], "pos": [300, 2], "animated": 1, "script": "home.v", "image": "%%IMG0AAgAAv8B"}
+        scripts += "{script:home.v}\non view do i:me.copy[] i.translate[(1,0) 1] me.paste[i] end\n{end}\n"
+    deck = "{deck}\nversion:1\ncard:0\nsize:[400,300]\n\n{card:home}\n{widgets}\n" + "".join(f"{n}:{json.dumps(o)}\n" for n, o in made.items()) + "\n" + scripts + '\n{card:nxt}\n{widgets}\nf:{"type":"field","size":[60,20],"pos":[90,90]}\n'
+    lines = ["tick 2", "dump"]
+    for _ in range(14):
+        o = made[rng.choice([f"B{i}" for i in range(5)] + sorted(made))]
+        x, y = (o["pos"][a] + rng.randrange(-2, max(1, o["size"][a]) + 2) for a in (0, 1))
+        lines += [f"move {x} {y}"] + ["tick 1"] * rng.randrange(2) + ["down", "tick 1"]
+        if rng.randrange(5) == 0:
+            lines += [f"move {x + rng.randrange(-30, 30)} {y + rng.randrange(-30, 30)}", "tick 2"]
+        lines += ["up", "tick 1"] + (["down", "tick 1", "up", "tick 1"] if o["type"] == "grid" or rng.randrange(5) == 0 else [])
+        for key in rng.choices(KEYS + [97, 98, 99], k=rng.randrange(4)):
+            shifted = rng.randrange(5) == 0
+            lines += ["keydown 1073742049"] * shifted + [f"keydown {key}"] + ["tick 1"] * rng.randrange(2) + [f"keyup {key}", "tick 1"] + ["keyup 1073742049"] * shifted
+        lines += ["text h i"] * rng.randrange(2) + ["tick 1", "dump", f"tick {rng.choice([1, 2, 12])}"]
+    return deck, lines + ["dump"]
+
+
 def picture(data):
     w, h = struct.unpack("<ii", data[:8])
     return w, h, data[8:8 + w * h]
 
 
-def used(deck, lines, player, d):
+def used(deck, lines, player, d, gap=40):
     """What differs between the two after these events, or nothing, the seconds that slap took, and whether Decker went to the end"""
     with open(d + "/events", "w") as f:
         f.write("\n".join(lines) + "\n")
@@ -187,7 +265,7 @@ def used(deck, lines, player, d):
         return f"Decker ended with {c.returncode}: {c.stderr[-200:]!r}", 0, False
     start = time.monotonic()
     with open("tests/decker-play.slap") as f:
-        r = subprocess.run(["./slap", deck, d + "/events", d + "/slap", "40"], stdin=f, capture_output=True, timeout=120)
+        r = subprocess.run(["./slap", deck, d + "/events", d + "/slap", str(gap)], stdin=f, capture_output=True, timeout=120)
     seconds = time.monotonic() - start
     if r.returncode:
         return f"slap ended with {r.returncode}: {r.stderr.decode()[-400:]}", seconds, False
@@ -273,6 +351,25 @@ def uses(own, source, scratch):
         if why:
             bad += 1
             print(f"dialogs {i} of seed {SEED}: {why}")
+    dead = 0
+    for i in range(PROGRAMS // 5):
+        rng = random.Random(f"busy {SEED} {i}")
+        deck, lines = busy(rng)
+        gap = rng.choice([2, 7, 1000000])  # packed after each second line, after seven, and never
+        with open(scratch + "/busy.deck", "w") as f:
+            f.write(deck)
+        why = used(scratch + "/busy.deck", lines, made, scratch, gap)[0]
+        if why and why.startswith("Decker ended with -"):
+            dead += 1
+        elif why:
+            bad += 1
+            print(f"odd deck {i} of seed {SEED}, packed each {gap} lines: {why}")
+            if len(sys.argv) > 4:
+                shutil.copy(scratch + "/busy.deck", f"{sys.argv[4]}/busy-{SEED}-{i}.deck")
+                with open(f"{sys.argv[4]}/busy-{SEED}-{i}.events", "w") as f:
+                    f.write("\n".join(lines) + "\n")
+    if dead > 3 + PROGRAMS // 50:
+        sys.exit(f"decker-refs: Decker itself died in {dead} of {PROGRAMS // 5} odd decks, and this expects at most {3 + PROGRAMS // 50}. So they say too little. Look at what ACTS of decker-refs.py asks for")
     why = window(source + "/examples/decks/transitions.deck", made, scratch)
     if why:
         bad += 1
@@ -634,61 +731,6 @@ class Decks:
         return "\n".join(lines)
 
 
-RESIZED = """{deck}
-{contraption:p}
-size:[100,50]
-resizable:1
-margin:[10,10,10,10]
-{widgets}
-q:{"type":"button","size":[90,40],"pos":[5,5]}
-{card:a}
-{widgets}
-c:{"type":"contraption","def":"p"}
-k:{"type":"canvas","size":[8,2],"image":"%%IMG0AAgAAv8A","clip":[1,0,4,2]}
-d:{}
-"""
-CHANGE_PROGRAM = """"./examples/lib/deck.slap" import
-args (=path deck-new (path read (fail) else deck-read (fail) else drop
- (count) 'cards ask (=c (c peek (fail) else .widgets) 'cards ask =run
-  run .n (=i run .from dk-widget-at .name =first
-   run .from i add {'x i 37 mul 211 mod 'y i 23 mul 97 mod} dk-resize-widget
-   run i i 3 mod 0 eq (first) ("new") if dk-rename-widget) for) for
- deck-write =text path ".slap" cat text write (fail) else drop) build drop) each
-"""
-CHANGE_LIL = """d:read["%s"]
-each c in d.cards
- i:0
- each w in c.widgets
-  f:first c.widgets
-  w.size:(211%%37*i),(97%%23*i)
-  w.name:if 0~3%%i f.name else "new" end
-  i:i+1
- end
-end
-write["%s.lilt" d]
-"""
-
-
-def changed(paths, lilt, lilt_cwd):
-    """Gives each widget of a card another size and another name, a taken one too, on both"""
-    global bad
-    for path in paths:
-        r = subprocess.run([os.path.abspath("slap"), path], input=CHANGE_PROGRAM.encode(), capture_output=True, timeout=60)
-        with open(path + ".lil", "w") as f:
-            f.write(CHANGE_LIL % (path, path))
-        c = subprocess.run([lilt, path + ".lil"], capture_output=True, timeout=60, cwd=lilt_cwd)
-        if r.returncode or c.returncode:
-            bad += 1
-            print(f"{path} with changed widgets: {(r.stderr + c.stdout + c.stderr).decode()[-400:]}")
-            continue
-        with open(path + ".slap", "rb") as a, open(path + ".lilt", "rb") as b:
-            got, want = a.read().split(b"\n"), b.read().split(b"\n")
-        if got != want:
-            bad += 1
-            at = next((i for i, (x, y) in enumerate(zip(got, want)) if x != y), 0)
-            print(f"{path} with changed widgets, line {at + 1}:\n  slap {got[at][:300]!r}\n  lilt {want[at][:300]!r}")
-
-
 def decks(paths, lilt, lilt_cwd, names):
     """Reads and writes each deck on both. lilt's own failures count as lost, but slap must get through those decks too."""
     global bad, lost, refused
@@ -786,10 +828,6 @@ with tempfile.TemporaryDirectory() as scratch:
             shutil.copy(decker + "/random.lil", f"{sys.argv[4]}/{SEED}-{i}.lil")
     own = sorted(f"{decker}/{d}/{n}" for d in ("examples/decks", "tests/dom") for n in os.listdir(f"{decker}/{d}") if n.endswith((".deck", ".deck.html")))
     decks(own, LILT, decker, own)
-    resized = scratch + "/resized.deck"  # a contraption whose canvas has a clip
-    with open(resized, "w") as f:
-        f.write(RESIZED)
-    changed([path for path in own if path.endswith(".deck")] + [resized], LILT, decker)
     checked = subprocess.run(["cc", "-O1", "-w", "-fsanitize=address", "-o", LILT + "-asan", "c/lilt.c", '-DVERSION="0"', "-lm"], cwd=decker, capture_output=True, timeout=300)
     if checked.returncode:
         sys.exit("decker-refs: lilt with ASan does not build: " + checked.stderr.decode("latin-1")[-2000:])

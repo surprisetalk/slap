@@ -27,10 +27,6 @@ pile ([16777215 16776960 16737536 14417920 16711831 3539095 202 38911 43008 2585
     x (dup d .x lt (dup grey-at grey eq) (false) if) (=x1 grey row x1 add put (fail) else drop x1 inc) while =to
     left x s mul add top y s mul add to x sub s mul s grey rect to) if) while drop) for) 'shown edit) =paint
 [dw] [dw dk-point] (DW-DECK "size" dw-point) effect =deck-size
--- NOTE: After half a minute the deck is packed into bytes, and a new world goes on from these. Alternative: one world for the whole run. It keeps what each turn makes, and a busy deck then ends after some minutes. The cost is a stop of up to a quarter of a second for a deck as large as Decker's tour.
-1800 =TURNS-MOST
--- NOTE: So it is after this many steps of Lil, since some scripts make kilobytes with each. Alternative: the turns alone. A few clicks on a card that searches paths in a picture then fill a stack.
-100000.0 =STEPS-MOST
 'spot [{'x int 'y int 's int}] type
 [shell dw] [shell dw spot] (deck-size =d ('w of =w 'h of =h w h d fit =s =top =left {'x left 'y top 's s}) dip swap) effect =where
 -- It also says whether to wait for more: a tick comes when nothing else waits
@@ -47,9 +43,8 @@ pile ([16777215 16776960 16737536 14417920 16711831 3539095 202 38911 43008 2585
 {'w 0 'h 0 'shown stack} (stack (true () (
  count =n 0 n copy-out =was count (drop pop (fail) else drop) for
  swap dw-new (lil-machine (was len 0 eq ((held dw-take) dip dw-start) (was dw-unpack) if
-  'count of =began 0 true () (inc =turns
+  true () (
    (event {'ok (react) 'no (drop (true dw-to-quits) dip false)} case) () while
-   step =goes 'count of began sub STEPS-MOST gt turns TURNS-MOST ge or goes and (dw-pack) ("") if =text
-   (((text append) dip) dip) dip
-   turns goes text len 0 eq and) while drop
+   step =goes dw-is-full not goes and) while
+  dw-pack =text (((text append) dip) dip) dip
   ('course of .quits not) dip) build drop swap) build drop =on swap on) while) build drop) build drop

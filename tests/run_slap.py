@@ -1559,6 +1559,7 @@ text:{"type":"field","size":[60,16],"pos":[50,4],"style":"plain"}
 far:{"type":"slider","size":[106,13],"pos":[4,24],"script":"home.1","interval":[0,10],"value":3}
 draw:{"type":"canvas","size":[40,30],"pos":[4,44],"script":"home.2"}
 list:{"type":"grid","size":[60,30],"pos":[50,44],"widths":[20,20],"format":"si","value":{"a":["x","y"],"b":[1,2]}}
+grow:{"type":"canvas","size":[4,3],"pos":[4,76],"animated":1,"script":"home.3"}
 
 {script:home.0}
 on click do
@@ -1574,6 +1575,10 @@ on change x do push.text:x end
 {script:home.2}
 on click p do me.line[(0,0) p] end
 on release p do go["next" "SlideLeft"] end
+{end}
+
+{script:home.3}
+on view do me.size:me.size+(1,0) me.animated:me.size[0]<30 end
 {end}
 
 {card:next}
@@ -1597,15 +1602,89 @@ on click do
  ask.text:"%s %s" format a,b
 end
 {end}
+
+{contraption:part}
+size:[20,20]
+attributes:{"name":["a","b"],"label":["A","B"],"type":["bool","string"]}
+
+{card:odd}
+{widgets}
+f:{"type":"field","size":[118,40],"pos":[1,39],"style":"plain"}
+say:{"type":"button","size":[10,10],"pos":[1,1],"script":"odd.0"}
+keep:{"type":"button","size":[10,10],"pos":[12,1],"script":"odd.1"}
+call:{"type":"button","size":[10,10],"pos":[23,1],"script":"odd.2","shortcut":"c"}
+halt:{"type":"button","size":[10,10],"pos":[34,1],"script":"odd.3"}
+over:{"type":"button","size":[10,10],"pos":[45,1],"script":"odd.4"}
+gone:{"type":"button","size":[10,10],"pos":[56,1],"script":"odd.5"}
+turns:{"type":"canvas","size":[20,10],"pos":[67,1],"script":"odd.6","animated":1}
+tiny:{"type":"slider","size":[5,3],"pos":[90,2],"show":"transparent","style":"vert","interval":[5,5]}
+low:{"type":"field","size":[30,24],"pos":[88,12],"scrollbar":1,"style":"plain","value":"one two three"}
+g:{"type":"grid","size":[86,26],"pos":[1,12],"script":"odd.7","headers":0,"scrollbar":0,"bycell":1,"widths":[20,20],"value":{"a":[3,1],"b":["x","y"]}}
+kept:{"type":"grid","size":[10,10],"pos":[108,1],"show":"none"}
+
+{script:odd.0}
+on click do
+ low.pattern:47.9
+ a:array[8 "u8"] a[2]:5
+ n:0 brush[on seen dx dy frame p do n:n+1 image[2,2] end]
+ f.text:"" fuse (on show x do "%j" format list x end)@(a.slice[(1,9)][(0,9)]),(list low.pattern,deck.version,gamepad.a,(array["hello"]).size,n),(list rtext.index["abc" 1]),(list deck.remove[3],deck.add[nil],f.step,deck.show,count deck.contraptions.part.attributes)
+end
+{end}
+
+{script:odd.1}
+on click do
+ n:2
+ on up x do n:n+1 x*n end
+ kept.value:insert k with eval["n:3 on g x do n:n+1 x*n end g"].value (list up) dict (list 7) end
+end
+{end}
+
+{script:odd.2}
+on click do
+ f.text:"%i %i" format kept.value.k[0][4],(first keys kept.value.k[1])[4]
+end
+{end}
+
+{script:odd.3}
+on click do
+ f.text:"one" panic[] f.text:"two"
+end
+{end}
+
+{script:odd.4}
+on click do
+ brush[on slow dx dy frame p do each x in range 900 y:x end end]
+ turns.brush:"slow" turns.line[(0,0) (1,1)]
+ alert["Hi"] f.text:"over"
+end
+{end}
+
+{script:odd.5}
+on click do
+ d:deck.cards.home.widgets.draw d.pattern:29 d.rect[(0,0) (30,20)]
+ deck.remove[card]
+end
+{end}
+
+{script:odd.6}
+on view do i:me.copy[] i.translate[(1,0) 1] me.paste[i] end
+{end}
+
+{script:odd.7}
+on click do f.text:f.text,"k" end
+{end}
 """
-USES = "tick 2, dump, move 60 10, tick 1, down, tick 1, up, tick 1, text hé, tick 1, dump, move 80 30, tick 1, down, tick 1, move 90 30, tick 1, up, tick 1, dump, move 10 10, tick 1, down, tick 1, up, tick 1, dump, move 30 60, tick 1, down, tick 2, dump, up, tick 20, dump, tick 20, dump, move 30 55, tick 1, down, tick 1, up, tick 3, dump, text me, tick 1, dump, keyup 27, tick 3, dump, keydown 1073741906, tick 2, dump, keydown 13, tick 3, dump".split(", ")
+USES = "tick 2, dump, move 60 10, tick 1, down, tick 1, up, tick 1, text hé, tick 1, dump, move 80 30, tick 1, down, tick 1, move 90 30, tick 1, up, tick 1, dump, move 10 10, tick 1, down, tick 1, up, tick 1, dump, move 30 60, tick 1, down, tick 2, dump, up, tick 20, dump, tick 20, dump, move 30 55, tick 1, down, tick 1, up, tick 3, dump, text me, tick 1, dump, keyup 27, tick 3, dump, keydown 1073741906, tick 2, dump, keydown 13, tick 3, dump, go odd, tick 2, move 5 5, down, tick 1, up, tick 2, dump, move 17 5, down, tick 1, up, tick 2, tick 2, keydown 99, tick 1, dump, keyup 99, tick 3, dump, packs, tick 50, packs, move 40 5, down, tick 1, up, tick 2, dump, move 95 20, down, tick 1, up, tick 2, text b, keydown 1073741905, tick 1, dump, move 30 20, down, tick 1, up, tick 2, down, tick 1, up, tick 2, text long, tick 2, dump, tick 3, keyup 27, tick 1, keydown 1073741905, tick 2, dump, move 50 5, down, tick 1, up, tick 2, text z, tick 1, dump, keydown 13, tick 2, dump, move 61 5, down, tick 1, up, tick 2, tick 2, dump, go home, tick 5, dump, tick 1, drew, tick 1, drew, tick 1, drew, tick 1, drew, dump, tick 4, dump".split(", ")
+# the pictures are Decker's own, whose panic[] leaves the deck, so it drew them without. The deck packs into as much after 50 turns that each make a picture as before them
 def deck_used(_):
     for name, text in (("used.deck", USED), ("used.events", "\n".join(USES) + "\n")):
         with open(f"{TMP}/{name}", "w") as f: f.write(text)
     with open("tests/decker-play.slap") as f: r = subprocess.run([BINS[0], f"{TMP}/used.deck", f"{TMP}/used.events", f"{TMP}/used", "5"], stdin=f, capture_output=True, text=True, timeout=60)
-    if r.returncode or r.stdout or r.stderr: return f"decker.slap: exit {r.returncode} {(r.stdout + r.stderr)[-3000:]!r}"
+    packs, drew = r.stdout.split()[:2], r.stdout.split()[2:]
+    if r.returncode or r.stderr or len(packs) != 2 or packs[0] != packs[1]: return f"decker.slap: wanted the bytes of two packs, as many each, got {r.stdout[-3000:]!r}, exit {r.returncode} {r.stderr[-3000:]!r}"
+    if sorted(drew) != ["false"] * 3 + ["true"]: return f"decker.slap: wanted one new picture in four turns of a pattern that changes, got {drew}"
     got = [hashlib.sha256(open(f"{TMP}/used{i}", "rb").read()).hexdigest()[:8] for i, line in enumerate(USES) if line == "dump"]
-    if got != (want := "32df7c03 502a72af 7c5bcf48 44b73ff9 4dc2a71d 9e42aef9 2301e3c4 987ba9a1 987ba9a1 68d21b34 1a48de14 e0918e18".split()): return f"decker.slap: wanted pictures {want}, got {got}"
+    if got != (want := "535de754 4342b7fc a81a6969 ffb2c754 15b48d88 9e42aef9 2301e3c4 987ba9a1 987ba9a1 68d21b34 1a48de14 e0918e18 e4b1fa93 60466c7e ebc4575b 1087c5ea 18dfda7c 8c331721 07934990 5c3f7c01 4722d5db e0918e18 1007ff1e 1007ff1e 36b041bb".split()): return f"decker.slap: wanted pictures {want}, got {got}"
 # no two libraries give one name, so a program can import them all. lua.slap, uxn.slap and dusk.slap are each a whole machine
 def together(_):
     libs = [f'"./{f}" import\n' for f in sorted(glob.glob("examples/lib/*.slap")) if not f.endswith(("lua.slap", "uxn.slap", "dusk.slap"))]
