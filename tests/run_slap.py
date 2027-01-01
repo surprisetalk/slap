@@ -1254,7 +1254,7 @@ SELF_OUT = "true\n{'age 43 'name \"Ann\"}\n{'age 41 'name \"Ann\"}\n[1 2]\n[1]\n
 # what slap.slap once had wrong: each is a program and what it prints, as in RUNS
 SELF_RUNS = [
     ("{'a [1 2]} =r r () build .a 9 0 put (fail) else drop print r print", "[9 2]\n{'a [1 2]}\n"),
-    ("pile (7 push 0 ref (fail) else =r view 0 ref (fail) else =q drop 9 (push) for 0 ref (fail) else =s view 0 ref (fail) else =t drop view 1 ref (fail) else =u drop r q eq print q s eq print r t eq print q t eq print t u eq print) build len print", "true\ntrue\ntrue\ntrue\nfalse\n10\n"),
+    ("pile (7 push 0 ref (fail) else =r view 0 ref (fail) else =q drop 9 (=n [n n] list drop n push) for 0 ref (fail) else =s view 0 ref (fail) else =t drop view 1 ref (fail) else =u drop r q eq print q s eq print r t eq print q t eq print t u eq print) build len print", "true\ntrue\ntrue\ntrue\nfalse\n10\n"),
     ("[5 #a 5 #b 5 #c] list ({'a [int] [int] (1 add) effect 'b (2 add) '_ (9)} case print) each", "6\n7\n9\n"),
     ("'f [int] [int] effect 'g [int] [int] effect (f g) =h (1 add) =f (2 mul) =g 3 h print", "8\n"),
     ("(10 =c 'g [int] [int] effect (g) =h 5 =x (=n c n add) =g 1 h x add print) apply", "16\n"),
@@ -1502,6 +1502,30 @@ def lil(_):
     if r.returncode or r.stdout != want: return f"lil: line {at + 1} of all.out: wanted {want.split(bytes([10]))[at]!r}, got {got[at:at + 1]}, exit {r.returncode} {r.stderr[-300:]!r}"
     r = subprocess.run([BINS[0]], input=LIL_HOST, capture_output=True, text=True, timeout=60)
     if (r.returncode, r.stdout, r.stderr) != (0, LIL_HOSTED, ""): return f"lil's host: wanted {LIL_HOSTED!r}, got exit {r.returncode} {(r.stdout + r.stderr)[-600:]!r}"
+# deck.slap: two decks, and what lilt writes of them. whole.deck has each kind of widget, an image of each form, a font, a sound, patterns, a module and a contraption,
+# and broken.deck what Decker repairs. Then an empty text, a deck that wants more memory than deck.slap gives, a picture whose codes lead back to themselves, and fields that are read and changed in place
+DECK = r""""./examples/lib/deck.slap" import
+deck-new (
+ args (=path path ".deck" cat read (fail) else deck-read (fail) else drop deck-write =text text path ".out" cat read (fail) else eq (path " as Decker writes it" cat print) (text out) if) each
+ "tests/lil/whole.deck" read (fail) else deck-read (fail) else drop
+ (count) 'widgets ask print (1 peek (fail) else .name) 'cards ask print
+ (0 peek (fail) else .widgets .from) 'cards ask =first first dk-widget-at =go [go .pos .x go .size .x] print go .kind {'button (.shortcut) '_ ("")} case print
+ go {'x 70 'y 8} 'pos set first dk-put-widget "Ada" 'author set deck-write =text ["author:\"Ada\"" "go:{\"type\":\"button\",\"size\":[60,20],\"pos\":[70,8]," "\n{card:next}\n"] (=part text part find (fail) else drop) each
+ "{card:a}\nimage:\"%%IMG0/////wA=\"" deck-read {'ok (drop) 'no (print)} case
+ "{card:a}\nimage:\"%%IMG3AAgAAgI0PDSSyGUB\"" deck-read (fail) else drop (0 peek (fail) else .image .pixels len) 'cards ask print
+ "" deck-read (fail) else drop deck-write out) build drop"""
+DECKED = """tests/lil/whole as Decker writes it
+tests/lil/broken as Decker writes it
+11
+next
+[10 60]
+g
+deck: expected 268435456 pixels at most in all images together, got more
+16
+{deck}\nversion:1\ncard:0\nsize:[512,342]\n\n{card:home}\n\n"""
+def decked(_):
+    r = subprocess.run([BINS[0], "tests/lil/whole", "tests/lil/broken"], input=DECK, capture_output=True, text=True, timeout=60)
+    if (r.returncode, r.stdout, r.stderr) != (0, DECKED, ""): return f"deck.slap: wanted {DECKED!r}, got exit {r.returncode} {(r.stdout + r.stderr)[-3000:]!r}"
 # no two libraries give one name, so a program can import them all. lua.slap, uxn.slap and dusk.slap are each a whole machine
 def together(_):
     libs = [f'"./{f}" import\n' for f in sorted(glob.glob("examples/lib/*.slap")) if not f.endswith(("lua.slap", "uxn.slap", "dusk.slap"))]
@@ -1595,7 +1619,7 @@ def main():
     luas = lua_cases()
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         # the slowest cases go first
-        lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, small_stack, deep_words, options, limits, decodes, plays, table, together, lil, huge, held, dusk_drawn, dusk_closed, slap_expects, slap_words, slap_self]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(slap_runs, SELF_RUNS), ex.map(slap_stops, SELF_STOPS), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(dusk_runs, BINS), ex.map(dusk_stops, DUSK_STOPS), ex.map(dusk_names, DUSK_NAMES), ex.map(scale, SCALE), ex.map(imports, IMPORTS)]
+        lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, small_stack, deep_words, options, limits, decodes, plays, table, together, lil, decked, huge, held, dusk_drawn, dusk_closed, slap_expects, slap_words, slap_self]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(slap_runs, SELF_RUNS), ex.map(slap_stops, SELF_STOPS), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(dusk_runs, BINS), ex.map(dusk_stops, DUSK_STOPS), ex.map(dusk_names, DUSK_NAMES), ex.map(scale, SCALE), ex.map(imports, IMPORTS)]
         bad = [b for m in [lines, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(cart_drawn, [("draw", 251, 300, 1), ("data", 500, 280, 2)]), ex.map(pads, [0]), ex.map(refusal, C), ex.map(marked, MARKS), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):

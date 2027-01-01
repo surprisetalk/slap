@@ -37,10 +37,8 @@
 
 - [ ] You open a Decker deck in slap and click through it. lil.slap runs its
       language, and takes the interfaces of a deck from a host.
-  1. Read and write a deck (docs/format.md). Check that a deck comes back
-     byte for byte, as its tests/dom/test_roundtrip.lil does.
-  2. Draw a card and its widgets, and run their scripts on a click, in
-     decker-sdl.slap.
+  1. Draw a card and its widgets, and run their scripts on a click, in
+     decker-sdl.slap. deck.slap reads and writes the decks.
 
 - [ ] You name a field by a text that is known before the run, as in
       `r "a" symbol at`. On hold, so build none of it, nor a number of slots

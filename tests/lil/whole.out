@@ -1,0 +1,82 @@
+{deck}
+version:1
+card:1
+size:[300,200]
+esize:[600,400]
+locked:1
+script:"0"
+name:"A deck: with {braces}"
+author:"José"
+corners:0.5
+patterns:"%%IMG3AAgA5ggAAQgcKDAAwYMIEypcyLChw4cQI0qcSLGixYsYM2rcyLGjx48gQ4ocSbKkyZMoU6pcybKly5cwY8qcSbOmzZs4c+rcybNnxX9AJdCwsqrZu6JHjSJdqrRp0qdMoRoNCA=="
+animations:[[1,2],[3],[],[4,5,6]]
+
+{script:0}
+on click do
+ if x<2 "<{s}b> {l}a{r}" end
+end
+{end}
+
+{fonts}
+tiny:"%%FNT1CAIBAVinAgVcowYJ9gMKDfIHDhHuAxIV6gcWGeYDGh3iBx4h3gMiJdoHJinWAyot0gcuMc4DMjXKBzY5xgM6PcIHPkG+A0JFugdGSbYDSk2yB05RrgNSVaoHVlmmA1pdogdeoQhfoKUEW6SpCFeorQRTrLEIT7C1BEu0uQhHuL0EQ7zBCD/AxQQ7xMkIN8jNBDPM0Qgv0NUEK9TZCCfY3QQj3OEIH+DlBBvk6QgX6O0EE+zxCA/w9QQL9PkIB/j9BAP8"
+
+{sounds}
+beep:"%%SND0AAF/gP8D"
+
+{card:home}
+image:"%%IMG0AAkAA6qA/wBVgA=="
+script:"home.0"
+{widgets}
+go:{"type":"button","size":[60,20],"pos":[10,10],"locked":1,"script":"home.1","font":"tiny","show":"invert","text":"Go","style":"check","value":1,"shortcut":"g"}
+plain:{"type":"field","size":[90,40],"pos":[10,40],"border":0,"scrollbar":1,"style":"plain","align":"right","scroll":3,"value":"one\ntwo \"2\" é"}
+rich:{"type":"field","size":[90,40],"pos":[10,90],"animated":1,"value":{"text":["bold"," then ","i"],"font":["menu","",""],"arg":["","","%%IMG3AAMAAgZAQOAAegWC"],"pat":[1,1,47]}}
+slide:{"type":"slider","size":[100,25],"pos":[10,140],"interval":[-5,20.5],"value":7.25,"step":0.25,"format":"%05.2f","style":"compact"}
+rows:{"type":"grid","size":[100,50],"pos":[120,10],"scrollbar":0,"headers":0,"lines":1,"bycell":1,"widths":[40,50],"format":"si","value":{"name":["a","b"],"n":[1,2.5]},"row":1}
+draw:{"type":"canvas","size":[40,30],"pos":[120,70],"pattern":32,"border":1,"image":"%%IMG2AMgAAgD/BZE=","draggable":1,"brush":4,"scale":2,"clip":[1,2,10,0]}
+c{c}1:{"type":"contraption","size":[120,80],"pos":[170,70],"def":"counter","widgets":{"n":{"size":[96,28],"pos":[12,5],"value":"12"},"up":{"size":[24,27],"pos":[84,40]}}}
+
+{script:home.0}
+on view do
+end
+{end}
+
+{script:home.1}
+go["next"]
+{end}
+
+{card:next}
+script:"home.0"
+
+{module:tools}
+description:"some tools"
+version:1.5
+{data}
+seed:42
+table:<"a":[1,2],"b":["x",null]>
+pic:"%%IMG1AAMAAgABByAvAQ=="
+{script}
+mod.twice:on _ x do 2*x end
+{end}
+
+{contraption:counter}
+size:[100,60]
+resizable:1
+margin:[10,10,10,10]
+description:"counts"
+version:0.1
+image:"%%IMG0AAkAA6qA/wBVgA=="
+script:"counter.0p"
+template:"on change do\nend"
+attributes:{"name":["start","loud"],"label":["Start at","Loud"],"type":["number","bool"]}
+{widgets}
+n:{"type":"field","size":[80,20],"pos":[10,5],"locked":1,"style":"plain"}
+up:{"type":"button","size":[20,20],"pos":[70,30],"script":"counter.1p","text":"+"}
+
+{script:counter.0p}
+on get_value do n.text end
+{end}
+
+{script:counter.1p}
+on click do n.text:1+n.text end
+{end}
+

@@ -1,0 +1,756 @@
+-- deck.slap: reads a deck of Decker (beyondloom.com/decker) into a typed value and writes it back, as Decker 1.73 does. tests/decker-refs.py compares it with Decker's own in C.
+--   deck-new     [] [deck]                                   what Decker makes of an empty text: one card with the name home
+--   deck-read    [deck str] [deck {'ok {} 'no str} either]   fills a deck from the text of a .deck file, or of a page with one in it. What it held before is gone
+--   deck-write   [deck] [deck str]                           the text of a .deck file
+--   dk-widget-at, dk-put-widget and dk-proto-at              a widget or a prototype by its place, and dk-named finds a widget of a card by its name
+-- A deck owns its stacks, so a program keeps it on the stack, and `(...) build drop` ends it:
+--   deck-new ("tour.deck" read (fail) else deck-read (fail) else drop      -- 'no says that its images are too large, and nothing else does
+--    'author of print                                                      -- a field of the deck
+--    (count) 'cards ask print "Ada" 'author set      -- how many cards, and another author
+--    (0 peek (fail) else .widgets .from) 'cards ask =first   first dk-widget-at true 'locked set first dk-put-widget      -- the first widget of the first card is locked
+--    deck-write =text "new.deck" text write (fail) else drop) build drop
+-- What the deck holds:
+--   Cards, prototypes and contraptions have no widgets of their own, but the run {'from 'n} of them in 'widgets, in the order in which Decker draws them.
+--   {'name "image" 'id n} #iface in a value is the thing n of 'things: a picture, a sound or an array. lil.slap takes such an interface from its host as it is.
+--   A field that is an either of 'ok and 'no was given in the deck, or has the usual value: what its prototype has, or what Decker takes for a new widget.
+--   A 'script is the text itself. The {script:} sections of a file are only how it is written.
+--   'room, 'vals, 'waiting and 'names belong to this file.
+-- Every text is a deck to Decker, and so it is here: lines that mean nothing are passed over, and a text with no card gives one with the name home.
+-- What differs from Decker:
+--   Nothing runs. Decker runs the script of each module when it reads a deck, and a script that changes its `data` there changes what is written.
+--   A deck with more than DK-ROOM pixels in its images together gives 'no. Decker asks for the memory, and dies when there is none.
+--   An animation keeps its first 256 frames. Decker writes on into the next animation.
+--   Where Decker reads past the end of a block or of a list of the wrong type, and gets what is in memory there, this finds zeros, or the usual value.
+--   A name that is taken gets a number, and loses its end when both do not fit in 62 bytes. Decker never comes back from such a name.
+--   A value with more than about 6000 lists inside each other stops the program with slap's message on its stack. Decker holds some ten times as many.
+--   The version of a deck is not kept, as Decker writes 1 for any. Only the .deck form is written, not the page.
+-- Copyright (c) 2022 John Earnest
+-- Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to
+-- deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+-- sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+-- The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+-- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+-- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+-- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+-- IN THE SOFTWARE.
+"./lil.slap" import
+
+-- ===== what a deck holds =====
+'dk-point [{'x int 'y int}] type   'dk-box [{'x int 'y int 'w int 'h int}] type
+'dk-image [{'w int 'h int 'pixels str}] type      -- a byte for each pixel: 0 and 1 are white and black, 2 to 31 patterns, 32 to 47 colours
+'dk-font [{'w int 'h int 'space int 'widths str 'bits str}] type
+'dk-patterns [{'pixels str 'colors int list 'anims int list list}] type
+'dk-run [{'from int 'n int}] type
+'dk-thing [{'image dk-image 'sound str 'array {'cast int 'data str}} either] type
+'dk-canvas [{'image {'ok dk-image 'no {}} either 'border {'ok bool 'no {}} either 'draggable bool 'brush int 'scale {'ok float 'no {}} either 'clip {'ok dk-box 'no {}} either}] type
+'dk-kind [{
+  'button {'text str 'value {'ok bool 'no {}} either 'style {'round {} 'rect {} 'check {} 'invisible {}} either 'shortcut str}
+  'field {'value {'ok tab 'no {}} either 'border {'ok bool 'no {}} either 'scrollbar {'ok bool 'no {}} either 'style {'rich {} 'plain {} 'code {}} either
+    'align {'left {} 'center {} 'right {}} either 'scroll {'ok int 'no {}} either}
+  'slider {'interval {'ok {'lo float 'hi float} 'no {}} either 'step float 'value {'ok float 'no {}} either 'format str 'style {'horiz {} 'vert {} 'bar {} 'compact {}} either}
+  'grid {'value {'ok tab 'no {}} either 'scrollbar {'ok bool 'no {}} either 'headers {'ok bool 'no {}} either 'lines {'ok bool 'no {}} either 'bycell {'ok bool 'no {}} either
+    'widths int list 'format str 'scroll {'ok int 'no {}} either 'row {'ok int 'no {}} either 'col {'ok int 'no {}} either}
+  'canvas dk-canvas
+  'contraption {'def int 'parts dk-run}} either] type
+'dk-widget [{'name str 'size dk-point 'pos dk-point 'locked bool 'animated bool 'volatile bool 'script str 'font {'ok str 'no {}} either 'pattern {'ok float 'no {}} either
+  'show {'solid {} 'invert {} 'transparent {} 'none {}} either 'kind dk-kind}] type
+'dk-card [{'name str 'script str 'image dk-image 'widgets dk-run}] type
+'dk-attribute [{'name str 'label str 'type {'bool {} 'number {} 'string {} 'code {} 'rich {} 'data {} 'note {}} either}] type
+'dk-proto [{'name str 'size dk-point 'resizable bool 'margin dk-box 'description str 'version float 'script str 'template str 'image dk-image
+  'attributes {'ok dk-attribute list 'no {}} either 'widgets dk-run}] type
+'dk-module [{'name str 'description str 'version float 'data pair list 'script str}] type
+-- NOTE: All widgets lie in one stack. Alternative: a list in each card. A list never changes, so to move one widget would copy its card, and a window does that at each step of a drag.
+'deck [{'card int 'size dk-point 'esize dk-point 'locked bool 'script str 'name str 'author str 'corners float 'patterns dk-patterns
+  'fonts {'name str 'font dk-font} stack 'sounds {'name str 'data str} stack 'cards dk-card stack 'protos dk-proto stack 'modules dk-module stack
+  'widgets dk-widget stack 'things dk-thing stack
+  'room int 'vals vals 'waiting dk-widget stack 'names str stack}] type
+-- NOTE: The limit is 256 MiB, for all images together. Alternative: none, as in C. A line of 60 bytes can ask for a canvas of 81920 by 81920 pixels, and past 512 MiB in one of slap's stacks
+-- the program stops. So a deck like that is refused, and the program goes on.
+268435456 =DK-ROOM
+["%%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"
+ "CQYAAAxgRwAPCA4ICA8AAAxwQAcABgkPCAYAAAyAQA8ICA4ICA8CAQyQQAAABgkPCAYEAgygPgAEBAQEBAQAAAywMA4ADAQEBAQAAAzAIAAADAQEBAQAAAzQUAQEBQYMBAeAAAzgUAYCgwYKAgIAAAzwUQIMjIqKiYmAAA0AQgQADgkJCQkAAA0QVwAHCI"
+ "iIiIcAAA0gQAcABgkJCQYAAA0wVIkHCIiIiIcAAA1AVIkABgkJCQYAAA1QcAfpCQnJCQfgAA1gYAAAB4pLygeAAA1wUQIHiAcAiIcAAA2AQgQABwgGAQ4AAA2QVQIHiAcAiIcAAA2gRQIABwgGAQ4AAA2wVwAIiIiIiIcAAA3AQAcACQkJCQcAAA3QVIkA"
+ "CIiIiIcAAA3gVIkACQkJCQcAAA3wVQAIiIUCAgIAAA4AQgQPAQIECA8AAA4QQgQADwIECA8AAA4gQgAPAQIECA8AAA4wQAIADwIECA8AAA5ARQIPAQIECA8AAA5QRQIADwIECA8AAA5gUAcIiAcAiIcCBA5wQAAABwgGAQ4CBA6AUA+CAgICAgACAg6QMA"
+ "QEDgQEBAIEBA6gUA+IiQsIiIsAAA6wEAAIAAgICAgIAA7AUAABAAECBASDAA7QUAAChQoFAoAAAA7gUAAKBQKFCgAAAA7wYAOETwQPBEOAAA8AUwSEgwAAAAAAAA/wYA/My05Pzs/AAA"] list "" join =DK-BODY
+["%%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"] list "" join =DK-MENU
+["%%FNT1BQsBIAUAAAAAAAAAAAAAACEFAAAgICAgIAAgAAAiBQAAUFBQAAAAAAAAIwUAAFD4UPhQAAAAACQFACBwqKBwKKhwIAAlBQAASKhQIFCokAAAJgUAAGCQoECokGgAACcFACAgIAAAAAAAAAAoBQAQICBAQEAgIBAAKQUAIBAQCAgIEBAgACoFAAAg"
+ "qHCoIAAAAAArBQAAACAg+CAgAAAALAUAAAAAAAAAYGAgQC0FAAAAAAD4AAAAAAAuBQAAAAAAAAAwMAAALwUICBAQICBAQICAADAFAABwiJioyIhwAAAxBQAAIGAgICAgIAAAMgUAAHCICBAgQPgAADMFAABwiAgwCIhwAAA0BQAAEDBQkPgQEAAANQUAAP"
+ "iA8AgIiHAAADYFAABwgPCIiIhwAAA3BQAA+AgIECAgIAAAOAUAAHCIiHCIiHAAADkFAABwiIiIeAhwAAA6BQAAADAwAAAwMAAAOwUAAABgYAAAYGAgQDwFAAAIECBAIBAIAAA9BQAAAAD4APgAAAAAPgUAAEAgEAgQIEAAAD8FAABwiAgQIAAgAABABQBw"
+ "iIio6LCAiHAAQQUAAHCIiPiIiIgAAEIFAADwiIjwiIjwAABDBQAAcIiAgICIcAAARAUAAPCIiIiIiPAAAEUFAAD4gIDwgID4AABGBQAA+ICA8ICAgAAARwUAAHCIgJiIiHAAAEgFAACIiIj4iIiIAABJBQAAICAgICAgIAAASgUAAAgICAiIiHAAAEsFAA"
+ "CIkKDAoJCIAABMBQAAgICAgICA+AAATQUAAIjYqIiIiIgAAE4FAACIyKiYiIiIAABPBQAAcIiIiIiIcAAAUAUAAPCIiPCAgIAAAFEFAABwiIiIiIhwCABSBQAA8IiI8IiIiAAAUwUAAHCIgHAIiHAAAFQFAAD4ICAgICAgAABVBQAAiIiIiIiIcAAAVgUA"
+ "AIiIiFBQICAAAFcFAACIiIiIqNiIAABYBQAAiFAgICBQiAAAWQUAAIiIiFAgICAAAFoFAAD4CBAgQID4AABbBQAwICAgICAgIDAAXAWAgEBAICAQEAgIAF0FADAQEBAQEBAQMABeBQAgUIgAAAAAAAAAXwUAAAAAAAAAAPgAAGAFAEAgEAAAAAAAAABhBQ"
+ "AAAAB4iIiYaAAAYgUAAICA8IiIiPAAAGMFAAAAAHCIgIB4AABkBQAACAh4iIiIeAAAZQUAAAAAcIj4gHgAAGYFAAAYIHAgICAgAABnBQAAAAB4iIiIeAhwaAUAAICA8IiIiIgAAGkFAAAgACAgICAgAABqBQAAIAAgICAgICDAawUAAICAkKDgkIgAAGwF"
+ "AAAgICAgICAwAABtBQAAAADwqKioqAAAbgUAAAAAsMiIiIgAAG8FAAAAAHCIiIhwAABwBQAAAADwiIiI8ICAcQUAAAAAeIiIiHgICHIFAAAAALDIgICAAABzBQAAAAB4gHAI8AAAdAUAACAgeCAgIBgAAHUFAAAAAIiIiJhoAAB2BQAAAACIiFBQIAAAdw"
+ "UAAAAAqKioqFAAAHgFAAAAAIhQIFCIAAB5BQAAAACIiIiIeAhwegUAAAAA+BAgQPgAAHsFABggICDAICAgGAB8BSAgICAgICAgICAgfQUAwCAgIBggICDAAH4FAABosAAAAAAAAAB/BQAAAAAAAAAAqAAAgAVAIHCIiPiIiIgAAIEFECBwiIj4iIiIAACC"
+ "BSBQcIiI+IiIiAAAgwUoUHCIiPiIiIgAAIQFUABwiIj4iIiIAACFBSBQIFCI+IiIiAAAhgUAADhQUPiQkJgAAIcFAABwiICAgIhwIGCIBUAg+ICA8ICA+AAAiQUQIPiAgPCAgPgAAIoFIFD4gIDwgID4AACLBVAA+ICA8ICA+AAAjAVAIAAgICAgICAAAI"
+ "0FECAAICAgICAgAACOBSBQACAgICAgIAAAjwVQACAgICAgICAAAJAFAADwiIjoiIjwAACRBShQiMiomIiIiAAAkgVAIHCIiIiIiHAAAJMFECBwiIiIiIhwAACUBSBQcIiIiIiIcAAAlQUoUHCIiIiIiHAAAJYFUABwiIiIiIhwAACXBQAAaJCoqKhIsAAA"
+ "mAVAIIiIiIiIiHAAAJkFECCIiIiIiIhwAACaBSBQAIiIiIiIcAAAmwVQAIiIiIiIiHAAAJwFECCIiIhQICAgAACdBQAAgPCIiPCAgAAAngUAAOCQoJCIiLAAAJ8FAEAgAHiIiJhoAACgBQAQIAB4iIiYaAAAoQUAIFAAeIiImGgAAKIFAChQAHiIiJhoAA"
+ "CjBQAAUAB4iIiYaAAApAUAIFAgeIiImGgAAKUFAAAAAHCouKBYAACmBQAAAABwiICAeCBgpwUAQCAAcIj4gHgAAKgFABAgAHCI+IB4AACpBQAgUABwiPiAeAAAqgUAAFAAcIj4gHgAAKsFAEAgACAgICAgAACsBQAQIAAgICAgIAAArQUAIFAAICAgICAA"
+ "AK4FAABQAGAgICAgAACvBQBoECh4iIiIcAAAsAUAKFAAsMiIiIgAALEFAEAgAHCIiIhwAACyBQAQIABwiIiIcAAAswUAIFAAcIiIiHAAALQFAChQAHCIiIhwAAC1BQAAUABwiIiIcAAAtgUAAABokKioSLAAALcFAEAgAIiIiJhoAAC4BQAQIACIiIiYaA"
+ "AAuQUAIFAAiIiImGgAALoFAABQAIiIiJhoAAC7BQAQIACIiIiIeAhwvAUAAICwyIjIsIAAAL0FAABQAIiIiIh4CHC+BXAAcIiI+IiIiAAAvwUAAHAAeIiImGgAAMAFUCBwiIj4iIiIAADBBQBQIAB4iIiYaAAAwgUAAHCIiPiIiIgQCMMFAAAAAHiIiJho"
+ "EAjEBRAgcIiAgICIcAAAxQUAABAgcIiAgHgAAMYFcAD4gIDwgID4AADHBQAAcABwiPiAeAAAyAUAAPiAgPCAgPAQCMkFAAAAAHCI+IBwEAjKBXAAICAgICAgIAAAywUAAHAAYCAgICAAAMwFAAAAAGAgICAgAADNBQAAQFBgQMBAeAAAzgUAACAgKDBgoD"
+ "AAAM8FECCIyKiYiIiIAADQBQAQIACwyIiIiAAA0QVwAHCIiIiIiHAAANIFAABwAHCIiIhwAADTBUiQAHCIiIiIcAAA1AUASJAAcIiIiHAAANUFAAB4oKCwoKB4AADWBQAAAABQqLigWAAA1wUQIHCIgHAIiHAAANgFABAgAHiAcAjwAADZBVAgcIiAcAiI"
+ "cAAA2gUAUCAAeIBwCPAAANsFcACIiIiIiIhwAADcBQAAcACIiIiYaAAA3QVIkACIiIiIiHAAAN4FAEiQAIiIiJhoAADfBVAAiIiIUCAgIAAA4AUQIPgIECBAgPgAAOEFABAgAPgQIED4AADiBSAA+AgQIECA+AAA4wUAACAA+BAgQPgAAOQFUCD4CBAgQI"
+ "D4AADlBQBQIAD4ECBA+AAA5gUAcIiAcAiIcAAgIOcFAAAAeIBwCPAAICDoBQAA+CAgICAgACAg6QUAACAgeCAgGAAgIOoFAAD4iJCgkIiwAADrBQAAACAAICAgICAA7AUAAAAgACBAgIhwAO0FAAAAKFCgUCgAAADuBQAAAKBQKFCgAAAA7wUAADBI4EDg"
+ "SDAAAPAFADBISDAAAAAAAAD/BQAA+IiIiIiI+AAA"] list "" join =DK-MONO
+["%%IMG0AAgA4AAAAAAAAAAA//////////+AgID/CAgI/yBAgMEiHAgQgAAIAIAACAD/d//d/3f/3XEiF49HInT4iFAgAgWIiIiIACIAiAAiAHfdd9133XfdQIAACAQCACABAQOESDAMAogiiCKIIogiqlWqVapVqlWABEAIASACEMAMjbEwAxvYqgCqAKoA"
+ "qgD/Vf9V/1X/Vf8A/wD/AP8AqqqqqqqqqqpEiBEiRIgRIt27d+7du3fuQIABAgQIECC/f/79+/fv3wgAqgAIAIgAj493mPj4d4mqAIgUIkGIALCwsL8Av7+w"] list "" join =DK-PATTERNS
+[16777215 16776960 16737536 14417920 16711831 3539095 202 38911 43008 25856 6632960 9921846 12171705 8816262 4539717 0] list =DK-COLORS
+[[13 9 5 1 5 9] list [4 4 8 14 14 8] list [18 18 20 19 19 20] list [0 0 0 0 1 1 1 1] list] list =DK-ANIMS
+
+-- ===== %% blocks =====
+"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/" =DK-BASE64
+pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-BASE64-OF
+-- the bytes of a block, up to the first that is no digit of it. NULs follow where C's buffer has them, since l-byte gives 0 past the end
+'dk-bytes [str] [str] effect
+(=s s len =n pile (6 (dup n lt) (=z
+  (=o z o add =i i n lt (DK-BASE64-OF s i l-nth btoi l-nth) (-1) if) =six   0 six =a 1 six =b 2 six =c 3 six =d
+  a 0 lt b 0 lt or (n) (
+   a 2 shl b 4 shr bor itob push
+   c 0 lt (n) (b 4 shl c 2 shr bor 255 band itob push d 0 lt (n) (c 6 shl d bor 255 band itob push z 4 add) if) if) if) while drop) build) =dk-bytes
+[str str] [str]
+(=s =head s len =n pile (head append 0 (dup n lt) (=z
+  s z l-byte 16 shl s z inc l-byte 8 shl bor s z 2 add l-byte bor =v   (=by DK-BASE64 v by shr 63 band l-nth push) =digit
+  18 digit 12 digit z 1 add n lt (6 digit) ("=" append) if z 2 add n lt (0 digit) ("=" append) if z 3 add) while drop) build) effect =dk-block
+(=n =s s len n ge (s n take) (pile (s append n s len sub (drop 0 itob push) for) build) if) =dk-fitted      -- with 0 behind it, or cut
+(=b b 8 shr 255 band itob push b 255 band itob push) =dk-push2
+{'w 0 'h 0 'pixels ""} =DK-NO-IMAGE
+
+-- what LZW is unpacked with. 'old is -1 after a clear
+'dk-unpack [{'out byte pile 'prefix int pile 'suffix int pile 'chain byte stack 'i int 'held int 'bits int 'size int 'next int 'old int 'first int 'on bool}] type
+[str int int] [str]
+(=full-size =least =s   1 least shl =reset
+ {'out pile 'prefix pile 'suffix pile 'chain stack 'i 0 'held 0 'bits 0 'size least inc 'next reset 2 add 'old -1 'first 0 'on true} (
+  4096 (=k (0 push) 'prefix edit (k reset lt (k) (0) if push) 'suffix edit) for
+  ('on of =going 'i of =i (count) 'out ask =made going i s len lt and made full-size lt and) (
+   ('bits of =bits 'size of bits gt) ('i of =j 'bits of =b (s j l-byte b shl add) 'held edit (inc) 'i edit (8 add) 'bits edit) while
+   'size of =size 'held of 1 size shl dec band =t (size shr) 'held edit (size sub) 'bits edit
+   'next of =next 'old of =old
+   {(t next gt t reset inc eq or) (false 'on set)
+    (t reset eq) (least inc 'size set reset 2 add 'next set -1 'old set)
+    (old 0 lt) ((t peek (fail) else) 'suffix ask =v (v 255 band itob push) 'out edit t 'old set t 'first set)
+    (t next eq ('first of =f (f 255 band itob push) 'chain edit old) (t) if
+     -- a code of a broken block can lead back to itself. C then writes past its array, and here the code ends at the most that a good one has
+     (=k (count) 'chain ask 4096 lt k reset gt and =more k more) (=k (k peek (fail) else) 'suffix ask =v (v 255 band itob push) 'chain edit (k peek (fail) else) 'prefix ask) while =k
+     (k peek (fail) else) 'suffix ask =f f 'first set (f 255 band itob push) 'out edit
+     ((count) 'chain ask 0 gt) ((pop (fail) else swap) 'chain edit swap =v (v push) 'out edit) while
+     next 4096 lt ((old next put (fail) else drop) 'prefix edit (f next put (fail) else drop) 'suffix edit next inc 'next set
+      next inc 1 size shl dec band 0 eq next 4095 lt and ((inc) 'size edit) when) when
+     t 'old set)} if) while) build .out full-size dk-fitted) effect =dk-unpacked
+
+-- and what packs it. 'table holds the code of a code and the pixel after it, at a place that hashes both
+'dk-pack [{'out byte pile 'table int stack 'wide int 'code int 'top int 'last int 'held int 'bits int}] type
+[dk-pack int] [dk-pack]
+(=c 'bits of =n 'wide of =w (c n shl bor) 'held edit n w add 'bits set
+ ('bits of 8 ge) ('held of =v (v 255 band itob push) 'out edit v 8 shr 'held set (8 sub) 'bits edit) while) effect =dk-pack-code
+-- a new code. When there is no room for it all are forgotten, and it says so
+[dk-pack int] [dk-pack bool]
+(=least (inc) 'code edit 'code of =c
+ 'top of c eq ((inc) 'wide edit (2 mul) 'top edit) when
+ c 4095 eq =full
+ full (1 least shl dk-pack-code least inc 'wide set 1 least shl inc 'code set 2 least shl 'top set ((drop 0) update) 'table edit) when full) effect =dk-pack-next
+[str int] [str]
+(=least =s 1 least shl =reset
+ {'out pile 'table stack 'wide least inc 'code reset inc 'top reset 2 mul 'last -1 'held 0 'bits 0} (
+  (16384 (drop 0 push) for) 'table edit
+  reset dk-pack-code s 0 l-nth btoi 'last set
+  s 1 skip (btoi =v 'last of =c c 8 shl v bor =k
+   k 12 shr k bxor 16383 band (=h (h peek (fail) else) 'table ask =t h t 0 neq t 12 shr k neq and) (inc 16383 band) while =h
+   (h peek (fail) else) 'table ask =t
+   t 0 neq (t 4095 band 'last set) (
+    c dk-pack-code v 'last set least dk-pack-next () ('code of =top-code (k 12 shl top-code bor h put (fail) else drop) 'table edit) if) if) each
+  'last of dk-pack-code least dk-pack-next drop reset inc dk-pack-code
+  'bits of 0 gt ('held of =v (v 255 band itob push) 'out edit) when) build .out) effect =dk-packed
+
+-- ===== images, sounds and arrays =====
+-- NOTE: What does not fit in an image is white, and so is what a broken block leaves out, as in C. A deck may have DK-ROOM pixels in all its images together, and dk-room-less counts them.
+-- Alternative: no limit, as in C. A block of 20 bytes then asks for 4 GiB, and the program stops where deck-read could say why.
+[deck int] [deck bool] (=n 'room of =left n left le (left n sub 'room set true) (-1 'room set false) if) effect =dk-room-less
+[deck int int] [deck dk-image]
+(=h =w {(w 0 le h 0 le or) (DK-NO-IMAGE) (w h mul dk-room-less) ({'w w 'h h 'pixels "" w h mul dk-fitted}) (DK-NO-IMAGE)} if) effect =dk-blank
+[dk-image] [bool] (.pixels =s s len =n 0 (dup n lt (dup s swap l-nth btoi 0 eq) (false) if) (inc) while n eq) effect =dk-is-blank
+[dk-image int int] [str]
+(=h =w =m m .w =mw m .h =mh m .pixels =s
+ pile (h (=y y mh lt (s y mw mul dup mw w min add slice append w mw sub 0 max) (w) if (drop 0 itob push) for) for) build) effect =dk-cut
+'dk-read-image [deck str] [deck dk-image] effect
+(=s s "%%IMG" starts-with s len 5 gt and (s dk-bytes) ("") if =b
+ (=i b i l-byte 8 shl b i inc l-byte bor) =word   0 word =w 2 word =h w h mul =n b len 4 sub =have
+ {(have 0 lt n 0 eq or) (DK-NO-IMAGE) (n dk-room-less) (
+   s 5 l-nth btoi =kind   {
+    (kind 48 eq have n 8 div ge and) (w 7 add 8 div =stride
+      pile (h (=y w (=x b 4 x 8 div add y stride mul add l-byte 7 x 7 band sub shr 1 band itob push) for) for) build)
+    (kind 49 eq have n ge and) (b 4 skip)
+    (kind 50 eq) (pile (4 (dup 2 add b len le) (=i b i l-nth =p  count n swap sub b i inc l-byte min (drop p push) for i 2 add) while drop) build)
+    (kind 51 eq) (b 5 skip 2 b 4 l-byte max 8 min n dk-unpacked) ("")} if =pixels
+   {'w w 'h h 'pixels pixels n dk-fitted}) (DK-NO-IMAGE)} if) =dk-read-image
+-- the shortest of four ways to write an image: a bit for each pixel, a byte, runs, or LZW
+'dk-write-image [dk-image] [str] effect
+(=m m .w =w m .h =h m .pixels =s s len =n pile (w dk-push2 h dk-push2) build =head
+ 0 s (btoi max) each =most   most 1 gt =colours
+ pile (head append 0 (dup n lt) (=i s i l-nth =p i (dup =j j n lt (s j l-nth p eq j i sub 255 lt and) (false) if) (inc) while =j p push j i sub itob push j) while drop) build =runs
+ 2 (dup 1 swap shl most inc lt) (inc) while =least   n 0 eq ("") (pile (head append least itob push s least dk-packed append) build) if =packed
+ w 7 add 8 div =stride   4 stride h mul add =plain
+ {(n 0 neq packed len runs len lt and colours packed len plain lt or and) ("%%IMG3" packed)
+  (colours not runs len plain gt and) ("%%IMG0" pile (head append h (=y stride (=c 0 8 (=i 2 mul c 8 mul i add =x x w lt (s y w mul x add l-nth btoi 0 neq) (false) if (inc) when) for itob push) for) for) build)
+  (runs len 4 n add gt) ("%%IMG1" head s cat) ("%%IMG2" runs)} if dk-block) =dk-write-image
+-- a sound has 80000 samples at most, which is 10 seconds
+[str] [{'ok str 'no {}} either] (=s s "%%SND0" starts-with (s dk-bytes 80000 take ok) (none) if) effect =dk-read-sound
+-- NOTE: An array of wide numbers is written with as many bytes as C writes: those it has, and then zeros up to that many numbers. Alternative: only those it has. Decker itself adds the zeros each time
+-- that it saves such a deck.
+[1 1 2 2 2 2 4 4 4 4 1 4 4 8 8] list =DK-SIZES
+[str] [{'cast int 'data str}]
+(=s s "%%DAT" starts-with s len 5 gt and (s 5 l-nth btoi 48 sub 0 max 14 min =cast s dk-bytes =b {'cast cast 'data b b len DK-SIZES cast l-nth mul dk-fitted}) ({'cast 0 'data ""}) if) effect =dk-read-array
+
+-- ===== fonts =====
+(=h =w w 7 add 8 div h mul) =dk-glyph-size
+-- where each glyph lies in a font's bytes, at its width, or -1. 0 is for the glyphs 32 to 127, and 1 for each with its number in front
+[str] [{'ok dk-font 'no {}} either]
+(=s s "%%FNT0" starts-with =dense
+ dense s "%%FNT1" starts-with or not (none) (
+  s dk-bytes =b b 0 l-byte 1 max =w b 1 l-byte 1 max =h w h dk-glyph-size =size
+  pile (256 (drop -1 push) for
+   32 3 (=i =c c i dense (i b len lt c 128 lt and) (i inc b len lt) if) (=i =c
+    dense (c i) (b i l-byte i inc) if =from =glyph
+    from inc size add b len gt (c b len) (from glyph put (fail) else drop c inc from inc size add) if) while drop drop) build =places
+  "" size dk-fitted =blank
+  {'w w 'h h 'space b 2 l-byte 'widths pile (places (=i i 0 lt (0) (b i l-byte) if itob push) each) build
+   'bits pile (places (=i i 0 lt (blank) (b i inc dup size add slice) if append) each) build} ok) if) effect =dk-read-font
+[dk-font] [str]
+(=f f .widths =widths f .w f .h dk-glyph-size =size
+ true widths (=i btoi 0 neq i 32 ge i 127 le and eq and) each-at =dense
+ dense ("%%FNT0") ("%%FNT1") if
+ pile (f .w itob push f .h itob push f .space itob push
+  widths (=i =wide dense (i 32 ge i 127 le and) (wide btoi 0 neq) if (dense () (i itob push) if wide push f .bits i size mul dup size add slice append) when) each-at) build dk-block) effect =dk-write-font
+
+-- ===== from Lil's values =====
+-- what Decker makes of a %% block that stands without quotes: nil when it knows no such kind, and no value at all of a sound that is none
+[val] [{'ok val 'no {}} either]
+(=v v {'iface (.name =s s 5 take (btoi l-lower itob) map =kind
+  {(kind "%%img" eq kind "%%dat" eq or s 2 take "%%" eq not or) (v ok) (kind "%%snd" eq) (s dk-read-sound (drop v ok) then) (NIL ok)} if) '_ (v ok)} case) effect =dk-known
+-- what a dict has under a text. Of two lines with one name the later counts, so this looks from the end
+'dk-get [pair list str] [{'ok val 'no {}} either] effect
+(=k =d d len dec (=i i i 0 ge (d i l-nth .k {'str (k neq) '_ (true)} case) (false) if) (dec) while =i i 0 lt (none) (d i l-nth .v dk-known) if) =dk-get
+({'ok (l-str) 'no (drop "")} case) =dk-text   ({'ok (l-true) 'no (drop false)} case) =dk-true
+((l-true ok) then) =dk-flag
+[val] [dk-point] ({'list (=l (=i l i get (drop NIL) else l-int-of) =part {'x 0 part 'y 1 part}) '_ ({'x 0 'y 0})} case) effect =dk-point-of
+(neg floor neg) =dk-ceil   (0 4096 clamp) =dk-clamped
+[dk-point] [dk-point] ((dk-clamped) 'x edit (dk-clamped) 'y edit) effect =dk-small
+[val] [dk-box] ({'list (=l (=i l i get (drop NIL) else l-int-of) =part {'x 0 part 'y 1 part 'w 2 part 'h 3 part}) '_ ({'x 0 'y 0 'w 0 'h 0})} case) effect =dk-box-of
+(=v [v .x l-whole v .y l-whole] list #list) =dk-point-val   (=v [v .x l-whole v .y l-whole v .w l-whole v .h l-whole] list #list) =dk-box-val
+-- C's float: a double rounded to 24 bits, and a tie goes to the even one
+[float] [float] (=x x float-bits =b b 536870911 band =low b low sub =down low 268435456 gt low 268435456 eq b 536870912 band 0 gt and or (down 536870912 add) (down) if bits-float) effect =dk-f32
+[int int int] [int] (=by =whole =part whole 0 eq (0) (part itof whole itof div dk-f32 by itof mul dk-f32 round ftoi) if) effect =dk-stretched
+[int float] [int] (=by itof dk-f32 by dk-f32 div dk-f32 dk-ceil l-int) effect =dk-scaled
+-- a name that none of these has: the one asked for, or a root with a number. C cuts it to 63 bytes, and then never ends when the number is gone, so here the root is cut
+[str list {'ok val 'no {}} either str] [str]
+(=root =asked =taken
+ (=s false taken (s eq or) each) =is-taken
+ (=i i 1 eq (root "1" cat 63 take) (i int-str =n root 63 n len sub take n cat) if) =numbered
+ asked {'ok ({'str (=s s is-taken (none) (s ok) if) '_ (none)} case) 'no (no)} case
+ {'ok () 'no (drop 1 (dup numbered is-taken) (inc) while numbered)} case) effect =dk-free-name
+
+-- ===== interfaces inside of values =====
+(=s s len 5 ge s 5 take (btoi l-lower itob) map "%%img" eq and) =dk-says-image
+[val] [bool] ({'iface (.name "image" eq) '_ (false)} case) effect =dk-is-image
+[deck str dk-thing] [deck val] (=t =name (count) 'things ask =id (t push) 'things edit {'name name 'id id} #iface) effect =dk-new-thing
+[deck str] [deck val] (dk-read-image =m "image" m #image dk-new-thing) effect =dk-new-image
+-- puts each %% block of a value among the deck's things
+'dk-own [deck val] [deck val] effect
+(=v (count) 'vals ask =from
+ v {'list ((dk-own =o (o push) 'vals edit) each (from l-gather swap) 'vals edit swap #list)
+  'dict ((=p p .k dk-own =k p .v dk-own =e (k push e push) 'vals edit) each (from l-gather-pairs swap) 'vals edit swap #dict)
+  'table (=t t .cols (=p p .v dk-own =e (p .k push e push) 'vals edit) each (from l-gather-pairs swap) 'vals edit swap =cols {'n t .n 'cols cols} #table)
+  'iface (.name =s v dk-known (drop NIL) else =known {(known l-is-nil s 2 take "%%" eq not or) (known) (s dk-says-image (s dk-new-image) (
+   s dk-read-sound {'ok (=b "sound" b #sound dk-new-thing) 'no (drop "array" s dk-read-array #array dk-new-thing)} case) if)} if)
+  '_ (v)} case) =dk-own
+
+-- ===== rich text =====
+-- The value of a field is a table of Lil with the columns text, font, arg and pat, and a picture in it is an interface in arg
+-- NOTE: It stays a table, since that is what a script reads and writes, and Decker keeps columns and cells of a deck that it does not know. Alternative: a list of spans. They read better
+-- here, but each read and write by a script turns them over, and such a deck comes back changed.
+["text" "font" "arg" "pat"] list =DK-SPAN
+[tab str] [{'ok val list 'no {}} either] (=k .cols k dk-get (l-list ok) then) effect =dk-column
+[str] [tab] (=s [{'k "text" #str 'v [s #str] list #list} {'k "font" #str 'v ["" #str] list #list} {'k "arg" #str 'v ["" #str] list #list} {'k "pat" #str 'v [1 l-whole] list #list}] list =cols {'n 1 'cols cols}) effect =dk-span
+[tab] [tab]
+(=t (=k t k dk-column) =column
+ true DK-SPAN (column {'ok (drop true) 'no (drop false)} case and) each =whole
+ (=k =i k column (drop NO-VALS) else i get (drop NIL) else) =cell
+ whole (t .n 0 eq (true) (
+  0 "pat" cell =p p l-float =f 0 "arg" cell =a
+  0 "text" cell l-is-str 0 "font" cell l-is-str and a l-is-str a dk-is-image or and p l-is-num and f 0.0 ge and f 255.0 le and) if) (false) if (t) (
+  pile (DK-SPAN (=k {'k k #str 'v k column {'ok (#list) 'no (drop k "pat" eq (1 l-whole) ("" #str) if)} case} push) each) build l-even =u
+  u "arg" dk-column (fail) else =links
+  u .cols (=p p .k l-str =k {'k p .k 'v pile (p .v l-list (=i =e links i l-nth dk-is-image =pic {
+    (k "pat" eq) (e l-is-num (e l-float 0.0 255.0 clamp l-num) (1 l-whole) if) (k "font" eq) (e l-str #str) (pic not) (e l-str #str) (k "text" eq) ("i" #str) (e)} if push) each-at) build #list}) map =cols
+  {'n u .n 'cols cols}) if) effect =dk-cast-rich
+[deck val] [deck tab]
+(dk-own =v v {'str (dk-span) '_ (v l-dict =d
+  d "arg" dk-get {'ok (l-list =links (count) 'vals ask =from
+    links (l-str =s s dk-says-image (s dk-new-image) (s #str) if =a (a push) 'vals edit) each (from l-gather swap) 'vals edit swap =owned
+    d "arg" #str owned #list l-with) 'no (drop d)} case #dict l-to-tab dk-cast-rich)} case) effect =dk-read-rich
+[tab] [str]
+(=t pile (t "arg" dk-column (drop NO-VALS) else =links t "text" dk-column (drop NO-VALS) else
+  (=i =e links i get (drop NIL) else dk-is-image () (e l-add-text) if) each-at) build) effect =dk-rich-text
+[tab] [bool]
+(=t (=k t k dk-column (drop NO-VALS) else 0 get (drop NIL) else) =cell
+ {(true DK-SPAN (=k t k dk-column {'ok (drop true) 'no (drop false)} case and) each not) (false) (t .n 1 gt) (false) (t .n 0 eq) (true)
+  ("font" cell l-str len 0 eq "arg" cell =a a dk-is-image not and a l-str len 0 eq and "pat" cell l-float 1.0 eq and)} if) effect =dk-is-plain
+(=i (i peek (fail) else) 'things ask) =dk-thing-at
+'dk-encoded [deck val] [deck str] effect
+({'iface (=f f .id dk-thing-at {'image (dk-write-image) 'sound ("%%SND0" swap dk-block) 'array (=a pile ("%%DAT" append a .cast 48 add itob push) build a .data dk-block)} case) '_ ("")} case) =dk-encoded
+[deck tab] [deck pair list]
+(=t (count) 'vals ask =from
+ t "arg" dk-column (drop NO-VALS) else (=a a dk-is-image (a dk-encoded #str) (a) if =e (e push) 'vals edit) each (from l-gather swap) 'vals edit swap =links
+ t .cols "arg" #str links #list l-with =d
+ true t "pat" dk-column (drop NO-VALS) else (l-float 1.0 eq and) each (d (.k "pat" #str l-same not) filter) (d) if) effect =dk-write-rich
+
+
+-- ===== widgets =====
+[deck int] [deck dk-widget] (=i (i peek (fail) else) 'widgets ask) effect =dk-widget-at
+[deck int] [deck dk-proto] (=i (i peek (fail) else) 'protos ask) effect =dk-proto-at
+[deck dk-widget int] [deck] (=i =w (w i put (fail) else drop) 'widgets edit) effect =dk-put-widget
+-- a widget of a run by its name
+[deck dk-run str] [deck {'ok dk-widget 'no {}} either]
+(=name =r none r .n (=i {'ok (ok) 'no (drop r .from i add dk-widget-at =w w .name name eq (w ok) (none) if)} case) for) effect =dk-named
+-- a contraption has the size of its prototype, unless that one is resizable
+[deck dk-widget] [deck dk-point] (=w w .kind {'contraption (.def dk-proto-at =p p .resizable (w .size) (p .size) if) '_ (w .size)} case) effect =dk-size-of
+-- what a script reads as the value of a widget that is not in a contraption
+[deck dk-widget] [deck val]
+(.kind {'button (.value (drop false) else l-flag) 'field (.value (drop "" dk-span) else #table)
+ 'slider (=s s .value (drop s .interval {'ok (=r 0.0 r .lo l-int itof r .hi l-int itof clamp) 'no (drop 0.0)} case) else l-num)
+ 'grid (.value (drop {'n 0 'cols NO-PAIRS}) else #table) '_ (NIL)} case) effect =dk-value-of
+-- whether Decker leaves a value out: it is what the prototype has, or what a new widget has
+[deck val val {'ok dk-run 'no {}} either str] [deck bool]
+(=name =def =new =v def {'ok (name dk-named {'ok (dk-value-of v l-same) 'no (drop false)} case) 'no (drop v new l-same)} case) effect =dk-is-usual
+
+-- ----- a widget as the dict that stands in a deck -----
+[deck str val] [deck] (=v =k (k #str push v push) 'vals edit) effect =dk-say
+({'ok (l-flag dk-say) 'no (drop drop)} case) =dk-say-flag      -- a flag that was given is written, even when it is the usual one
+(=usual {'ok (=n n usual eq (drop) (n l-whole dk-say) if) 'no (drop drop)} case) =dk-say-place
+(=s s len 0 eq (drop) (s #str dk-say) if) =dk-say-text
+-- what an instance changes of its prototype: the pairs of a dict that another lacks or has otherwise
+[pair list pair list] [pair list] (=b =a b (=p a p .k l-place =i i 0 lt (true) (a i l-nth .v p .v l-same not) if) filter) effect =dk-delta
+'dk-widget-pairs [deck dk-widget {'ok dk-run 'no {}} either] [deck pair list] effect
+(=def =w (count) 'vals ask =from
+ w .volatile =volatile
+ "name" w .name #str dk-say
+ "type" w .kind {'button (drop "button") 'field (drop "field") 'slider (drop "slider") 'grid (drop "grid") 'canvas (drop "canvas") 'contraption (drop "contraption")} case #str dk-say
+ w dk-size-of =size   "size" size dk-point-val dk-say   "pos" w .pos dk-point-val dk-say
+ w .locked ("locked" 1 l-whole dk-say) when   w .animated ("animated" 1 l-whole dk-say) when   volatile ("volatile" 1 l-whole dk-say) when
+ "script" w .script dk-say-text
+ w .font {'ok (=f f w .kind {'button (drop "menu") '_ ("body")} case eq () ("font" f #str dk-say) if) 'no (drop)} case
+ w .kind {'button (drop 32.0) 'slider (.style {'compact (drop 32.0) '_ (1.0)} case) '_ (1.0)} case =ink
+ w .pattern {'ok (=p p ink eq () ("pattern" p l-num dk-say) if) 'no (drop)} case
+ "show" w .show {'solid (drop "") 'invert (drop "invert") 'transparent (drop "transparent") 'none (drop "none")} case dk-say-text
+ w .kind {
+  'button (=b "text" b .text dk-say-text
+   "style" b .style {'round (drop "") 'rect (drop "rect") 'check (drop "check") 'invisible (drop "invisible")} case dk-say-text
+   volatile () ("value" b .value dk-say-flag) if   "shortcut" b .shortcut dk-say-text)
+  'field (=f "border" f .border dk-say-flag "scrollbar" f .scrollbar dk-say-flag
+   "style" f .style {'rich (drop "") 'plain (drop "plain") 'code (drop "code")} case dk-say-text
+   "align" f .align {'left (drop "") 'center (drop "center") 'right (drop "right")} case dk-say-text
+   volatile () ("scroll" f .scroll 0 dk-say-place
+    f .value {'ok (=t t dk-is-plain (
+      t #table "" dk-span #table def w .name dk-is-usual () ("value" t dk-rich-text #str dk-say) if) (t dk-write-rich =d "value" d #dict dk-say) if) 'no (drop)} case) if)
+  'slider (=s s .interval {'ok (=r "interval" [r .lo l-num r .hi l-num] list #list dk-say) 'no (drop)} case
+   volatile () (s .value {'ok (l-num =v v 0 l-whole def w .name dk-is-usual () ("value" v dk-say) if) 'no (drop)} case) if
+   s .step 1.0 eq () ("step" s .step l-num dk-say) if   s .format "%f" eq () ("format" s .format #str dk-say) if
+   "style" s .style {'horiz (drop "") 'vert (drop "vert") 'bar (drop "bar") 'compact (drop "compact")} case dk-say-text)
+  'grid (=g "scrollbar" g .scrollbar dk-say-flag "headers" g .headers dk-say-flag "lines" g .lines dk-say-flag "bycell" g .bycell dk-say-flag
+   g .widths len 0 eq () ("widths" g .widths (l-whole) map #list dk-say) if   "format" g .format dk-say-text
+   volatile () (g .value {'ok (=t "value" t .cols #dict dk-say) 'no (drop)} case
+    "scroll" g .scroll 0 dk-say-place "row" g .row -1 dk-say-place "col" g .col -1 dk-say-place) if)
+  'canvas (=c "border" c .border dk-say-flag
+   c .image {'ok (=m m dk-is-blank volatile or () ("image" m dk-write-image #str dk-say) if) 'no (drop)} case
+   c .draggable ("draggable" 1 l-whole dk-say) when   c .brush 0 eq () ("brush" c .brush l-whole dk-say) if
+   c .scale {'ok (=z "scale" z l-num dk-say) 'no (drop)} case
+   c .scale (drop 1.0) else =z
+   c .clip {'ok (=r r {'x 0 'y 0 'w size .x z dk-scaled 'h size .y z dk-scaled} eq () ("clip" r dk-box-val dk-say) if) 'no (drop)} case)
+  'contraption (=c c .def dk-proto-at =p   "def" p .name #str dk-say
+   (count) 'vals ask =from-parts
+   c .parts .n (=i c .parts .from i add dk-widget-at =part
+    part p .widgets ok dk-widget-pairs =mine
+    p .widgets part .name dk-named {'ok (none dk-widget-pairs mine dk-delta) 'no (drop mine)} case (.k "name" #str l-same not) filter =changed
+    part .name changed #dict dk-say) for
+   (from-parts l-gather-pairs swap) 'vals edit swap =parts   "widgets" parts #dict dk-say)} case
+ (from l-gather-pairs swap) 'vals edit swap) =dk-widget-pairs
+
+-- ----- a dict as a widget -----
+[deck dk-image int int] [deck dk-image]
+(=h =w =m {(m .w w eq m .h h eq and) (m) (w h mul dk-room-less) (w 0 eq h 0 eq or (DK-NO-IMAGE) ({'w w 'h h 'pixels m w h dk-cut}) if) (DK-NO-IMAGE)} if) effect =dk-resize-image
+-- a new size cuts the picture of a canvas or adds white to it, and takes its clip away
+[deck dk-canvas dk-point] [deck dk-canvas]
+(=to =c c .image {'ok (=m c .scale (drop 1.0) else =z
+  m to .x z dk-scaled 0 max to .y z dk-scaled 0 max dk-resize-image =m2
+  c m2 ok 'image set {'x 0 'y 0 'w m2 .w 'h m2 .h} ok 'clip set) 'no (drop c)} case) effect =dk-resize-canvas
+[deck int dk-point] [deck dk-point] (=to =def def dk-proto-at .margin =m to dk-small (m .x m .w add max) 'x edit (m .y m .h add max) 'y edit) effect =dk-held-size
+(=m2 =m1 =to =s =x {(x m1 lt) (x) (x s m2 sub gt) (to s x sub sub) (x s to dk-stretched)} if) =dk-reflow-side
+-- gives the parts of a contraption their places for its size: a corner stays as far from the near margin, or moves with the far one, or stretches
+'dk-reflow [deck dk-run int dk-point] [deck] effect
+(=to =def =parts def dk-proto-at =p p .size =s p .margin =m
+ parts .n (=i
+  p .widgets .from i add dk-widget-at =model   model dk-size-of =size   parts .from i add =part-at
+  (s .x to .x m .x m .w dk-reflow-side) =across   (s .y to .y m .y m .h dk-reflow-side) =along
+  model .pos .x across =x   model .pos .y along =y
+  {'x model .pos .x size .x add across x sub 'y model .pos .y size .y add along y sub} =room-for
+  part-at dk-widget-at {'x x 'y y} 'pos set =w
+  w .kind {
+   'canvas (room-for dk-resize-canvas #canvas =k w k 'kind set room-for dk-small 'size set part-at dk-put-widget)
+   'contraption (=c c .def room-for dk-held-size =own   w own 'size set part-at dk-put-widget
+    w own 'size set dk-size-of =now   c .parts c .def now dk-reflow)
+   '_ (w room-for dk-small 'size set part-at dk-put-widget)} case) for) =dk-reflow
+(=step =n =r n step div round step mul =v {(v r .lo lt) (r .lo) (v r .hi gt) (r .hi) (v)} if) =dk-on-steps
+-- what a part of a contraption takes from its prototype before it has a value of its own
+[deck {'ok dk-run 'no {}} either str] [deck {'ok val 'no {}} either]
+(=name {'ok (name dk-named {'ok (dk-value-of ok) 'no (no)} case) 'no (no)} case) effect =dk-inherited
+[deck {'ok val 'no {}} either] [deck {'ok tab 'no {}} either] ({'ok (dk-read-rich ok) 'no (no)} case) effect =dk-maybe-rich
+(=n (count n gt) (pop (fail) else drop) while) =dk-cut-to
+-- where the prototype of that name stands
+[deck val] [deck {'ok int 'no {}} either]
+(=name (count) 'protos ask =n none n (=i {'ok (ok) 'no (drop i dk-proto-at .name #str name l-same (i ok) (none) if)} case) for) effect =dk-proto-place
+-- a font that the deck lacks is "body"
+[deck val] [deck str]
+(=name (count) 'fonts ask =n "body" n (=i =was (i peek (fail) else) 'fonts ask .name =f f #str name l-same (f) (was) if) for) effect =dk-font-name
+-- makes a run of the widgets that wait from a place on, and forgets their names
+[deck int int] [deck dk-run]
+(=first-name =from (first-name dk-cut-to) 'names edit   (count =to from to copy-out swap from dk-cut-to) 'waiting edit swap =ready
+ (count) 'widgets ask =start   (ready append) 'widgets edit   {'from start 'n ready len}) effect =dk-settle
+-- A widget from its dict, the place in 'names from where its siblings' names stand, and the widgets of its contraption's prototype. 'no is a contraption without a prototype, which Decker leaves out
+'dk-read-widget [deck pair list int {'ok dk-run 'no {}} either] [deck {'ok dk-widget 'no {}} either] effect
+(=def =first-name =d
+ (=k d k dk-get) =field
+ "type" field {'ok (l-str) 'no (drop "button")} case =type-name
+ type-name "contraption" eq ("def" field (drop type-name #str) else l-str) (type-name) if =root
+ (count) 'names ask =last-name   (first-name last-name copy-out) 'names ask "name" field root dk-free-name =name
+ "size" field {'ok (dk-point-of dk-small ok) 'no (no)} case =given-size
+ {(type-name "field" eq) (
+   "style" field dk-text =s {(s "plain" eq) ({} #plain) (s "code" eq) ({} #code) ({} #rich)} if =style
+   "value" field dk-maybe-rich {'ok (=t style {'rich (drop true) '_ (t dk-is-plain)} case (t) (t dk-rich-text dk-span) if ok) 'no (no)} case =value
+   "align" field dk-text =s2 {(s2 "center" eq) ({} #center) (s2 "right" eq) ({} #right) ({} #left)} if =align
+   {'value value 'border "border" field dk-flag 'scrollbar "scrollbar" field dk-flag 'style style 'align align 'scroll "scroll" field (l-float 0.0 max l-int ok) then} #field =kind   {'kind kind 'size given-size (drop {'x 100 'y 20}) else} ok)
+  (type-name "grid" eq) (
+   "col" field {'ok (=v v l-is-num (v l-float -1.0 max l-int) (
+      def name dk-inherited (drop NIL) else {'table (.cols v l-place) '_ (-1)} case) if ok) 'no (no)} case =col
+   "value" field {'ok (dk-own l-to-tab ok) 'no (no)} case =value
+   {'value value 'scrollbar "scrollbar" field dk-flag 'headers "headers" field dk-flag 'lines "lines" field dk-flag 'bycell "bycell" field dk-flag
+    'widths "widths" field (drop NIL) else l-list 255 take (l-int-of) map 'format "format" field dk-text
+    'scroll "scroll" field (l-float 0.0 max l-int ok) then 'row "row" field (l-float -1.0 max l-int ok) then 'col col} #grid =kind   {'kind kind 'size given-size (drop {'x 100 'y 50}) else} ok)
+  (type-name "slider" eq) (
+   "interval" field (=v v {'list (=l (=i l i get (drop NIL) else l-float) =end 0 end =a 1 end =b {'lo a b min 'hi a b max}) '_ ({'lo 0.0 'hi 0.0})} case ok) then =interval
+   interval (drop {'lo 0.0 'hi 100.0}) else =range-of
+   interval {'ok (=r def name dk-inherited (drop 0.0 r .lo l-int itof r .hi l-int itof clamp #num) else l-float =v r v 1.0 dk-on-steps ok) 'no (no)} case =first-value
+   "step" field {'ok (l-float =v v 0.0 le (0.000001) (v) if) 'no (drop 1.0)} case =step
+   -- what the interval alone gives is not put on the steps again
+   "value" field {'ok (l-float range-of swap step dk-on-steps ok) 'no (drop first-value "step" field {'ok (drop (=v range-of v step dk-on-steps ok) then) 'no (drop)} case)} case =value
+   "style" field dk-text =s {(s "vert" eq) ({} #vert) (s "bar" eq) ({} #bar) (s "compact" eq) ({} #compact) ({} #horiz)} if =style
+   {'interval interval 'step step 'value value 'format "format" field (drop "%f" #str) else l-str 'style style} #slider =kind   {'kind kind 'size given-size (drop {'x 100 'y 25}) else} ok)
+  (type-name "canvas" eq) (
+   "image" field {'ok (l-str dk-read-image ok) 'no (no)} case =image
+   "size" field {'ok (dk-point-of) 'no (drop image {'ok (=m {'x m .w 'y m .h} dk-small) 'no (drop {'x 100 'y 100})} case)} case =size
+   "scale" field (l-float 0.1 max ok) then =scale
+   "clip" field {'ok (=v scale (drop 1.0) else =z
+      size .x z dk-scaled =w0 size .y z dk-scaled =h0
+      image {'ok () 'no (drop w0 h0 dk-blank)} case =m
+      -- Decker takes two sides below 0 as they are
+      image {'ok (drop false) 'no (drop w0 0 lt h0 0 lt and)} case (w0 h0) (m .w m .h) if =frame-h =frame-w
+      (=n n v l-take) =start   2 l-whole v l-take l-list =a   2 l-whole v l-drop l-list =b
+      a #list dk-point-of =from   b #list dk-point-of =by
+      (=n =c n 0 lt (c n add inc n neg) (c n) if) =turned   from .x by .x turned =w =x   from .y by .y turned =h =y
+      x 0 max =left   y 0 max =top
+      {'x left 'y top 'w frame-w x w add min left sub 'h frame-h y h add min top sub} ok m ok)
+     'no (drop image (=m {'x 0 'y 0 'w m .w 'h m .h} ok) then image)} case =held =clip
+   {'image held 'border "border" field dk-flag 'draggable "draggable" field dk-true
+    'brush "brush" field (drop NIL) else l-float 0.0 max l-int 'scale scale 'clip clip} #canvas =kind   {'kind kind 'size size} ok)
+  (type-name "contraption" eq) (
+   "def" field (drop NIL) else dk-proto-place {
+    'ok (=at-proto
+     at-proto dk-proto-at .widgets =models   (count) 'waiting ask =from
+     "widgets" field {'ok (l-dict) 'no (drop NO-PAIRS)} case =given
+     models .n (=i
+      models .from i add dk-widget-at =model   model none dk-widget-pairs #dict given model .name dk-get {'ok (l-comma) 'no (drop)} case l-dict
+      last-name models ok dk-read-widget {'ok (=w (w push) 'waiting edit (w .name push) 'names edit) 'no (drop)} case) for
+     from last-name dk-settle =parts
+     given-size {'ok () 'no (drop at-proto dk-proto-at .size)} case =size   at-proto size dk-held-size =own
+     {'def at-proto 'parts parts} #contraption =kind
+     {'name name 'size own 'pos {'x 0 'y 0} 'locked false 'animated false 'volatile false 'script "" 'font none 'pattern none 'show {} #solid 'kind kind} =w
+     w dk-size-of =now   parts at-proto now dk-reflow
+     {'kind kind 'size own} ok)
+    'no (no)} case)
+  ("style" field dk-text =s {(s "rect" eq) ({} #rect) (s "check" eq) ({} #check) (s "invisible" eq) ({} #invisible) ({} #round)} if =style
+   "shortcut" field dk-text 0 l-byte l-lower =c
+   {'text "text" field dk-text 'value "value" field dk-flag 'style style
+    'shortcut c l-digit c 97 ge c 122 le and or c 32 eq or ([c itob] list) ("") if} #button =kind
+   {'kind kind 'size given-size (drop {'x 60 'y 20}) else} ok)} if
+ {'ok (=made
+   "font" field (drop NIL) else dk-font-name =given-font   "font" field {'ok (drop given-font ok) 'no (no)} case =font
+   "show" field dk-text =s {(s "invert" eq) ({} #invert) (s "transparent" eq) ({} #transparent) (s "none" eq) ({} #none) ({} #solid)} if =show-as
+   {'name name 'size made .size 'pos "pos" field (drop NIL) else dk-point-of 'locked "locked" field dk-true 'animated "animated" field dk-true
+    'volatile "volatile" field dk-true 'script "script" field dk-text 'font font 'pattern "pattern" field (l-float 0.0 255.0 clamp ok) then
+    'show show-as 'kind made .kind} ok)
+  'no (no)} case) =dk-read-widget
+
+-- ===== the text of a deck =====
+-- A deck's text is sections of lines `key:value`. This cuts it up, and what the values mean comes later. Of a card, a module or a prototype it keeps the lines, and apart from them the items:
+-- its widgets, or what a module has for data. Lines go to the last card, and so on, which C's dicts keep at the end, so each part's lines and items lie together
+'dk-part [{'name str 'fields dk-run 'items dk-run}] type
+'dk-book [{'parts dk-part stack 'fields pair stack 'items pair stack}] type
+'dk-pages [{'parts dk-part list 'fields pair list 'items pair list}] type
+'dk-mode [{'none {} 'deck {} 'fonts {} 'sounds {} 'widgets {} 'card {} 'module {} 'proto {}} either] type
+'dk-text-reader [{'text str 'i int 'mode dk-mode 'late bool 'in-data bool 'deck pair stack 'fonts pair stack 'sounds pair stack 'scripts pair stack
+  'cards dk-book 'protos dk-book 'modules dk-book 'vals vals}] type
+-- puts a record with a name where one with that name is, or at the end
+(=new-one count =n 0 (=i i n lt (i peek (fail) else .name new-one .name neq) (false) if i swap) (inc) while =i i n lt (new-one i put (fail) else drop) (new-one push) if) =dk-put-named
+[dk-book str] [dk-book]
+(=name (count) 'fields ask =f (count) 'items ask =j
+ {'name name 'fields {'from f 'n 0} 'items {'from j 'n 0}} =fresh
+ (fresh dk-put-named) 'parts edit) effect =dk-open-part
+[dk-book str val] [dk-book] (=v =k {'k k #str 'v v} =line (line push) 'fields edit (count =n (((inc) 'n edit) 'fields edit) n dec edit-at) 'parts edit) effect =dk-add-field
+[dk-book val val] [dk-book] (=v =k {'k k 'v v} =item (item push) 'items edit (count =n (((inc) 'n edit) 'items edit) n dec edit-at) 'parts edit) effect =dk-add-item
+-- a line that gives all items at once takes the place of those before it
+[dk-book pair list] [dk-book] (=all (count) 'items ask =j (count =n ({'from j 'n 0} 'items set) n dec edit-at) 'parts edit all (=p p .k p .v dk-add-item) each) effect =dk-all-items
+[str int str] [bool] (=word =i =s true word (=j btoi s i j add l-byte l-lower eq and) each-at) effect =dk-has-at
+[dk-text-reader] [dk-text-reader bool] ('text of =s 'i of =i i s len ge (true) (s i l-byte 60 eq (s i "</script>" dk-has-at) (false) if) if) effect =dk-at-end
+[dk-text-reader str] [dk-text-reader bool] (=word 'text of =s 'i of =i s i word dk-has-at =is is (i word len add 'i set) when is) effect =dk-sees
+-- the text up to a mark, which is taken too, or up to the end. A few characters have a spelling in braces
+[{'word "{l}" 'is 123} {'word "{r}" 'is 125} {'word "{c}" 'is 58} {'word "{s}" 'is 47}] list =DK-SPELLED
+'dk-until [dk-text-reader str] [dk-text-reader str] effect
+(=stop-word 'text of =s 'i of =start stop-word 0 l-byte =m s len =n
+ pile (start true (=go =i i go go) (drop =i s i l-byte =c
+  {(i n ge) (i false) (c 60 eq (s i "</script>" dk-has-at) (false) if) (i false) (c m eq (s i stop-word dk-has-at) (false) if) (i stop-word len add false)
+   (c 123 eq) (none DK-SPELLED (=e {'ok (ok) 'no (drop s i e .word dk-has-at (e .is ok) (none) if)} case) each {'ok (itob push i 3 add true) 'no (drop c itob push i inc true)} case)
+   (c itob push i inc true)} if) while drop swap) build =found =end end 'i set found) =dk-until
+[dk-text-reader] [dk-text-reader val]
+('text of =s 'i of =i (s i s len i sub true l-read-value =e =v v swap e swap) 'vals edit swap =e swap =v e 'i set v) effect =dk-value
+[dk-text-reader int] [dk-text-reader bool] (=c 'text of =s 'i of =i s i l-byte c eq) effect =dk-sees-byte
+[dk-text-reader] [dk-text-reader]
+('mode of =mode "}" =brace
+ {(10 dk-sees-byte) ((inc) 'i edit)
+  (35 dk-sees-byte) (true () (dk-at-end =ended 10 dk-sees-byte ended or not ((inc) 'i edit true) (false) if) while)
+  ("{deck}\n" dk-sees) ({} #deck 'mode set) ("{fonts}\n" dk-sees) ({} #fonts 'mode set) ("{sounds}\n" dk-sees) ({} #sounds 'mode set) ("{widgets}\n" dk-sees) ({} #widgets 'mode set)
+  ("{card:" dk-sees) (brace dk-until =name (name dk-open-part) 'cards edit {} #card 'mode set false 'late set)
+  ("{script:" dk-sees) ("}\n" dk-until #str =name "\n{end}" dk-until #str =body {'k name 'v body} =script (script push) 'scripts edit)
+  (mode {'module (drop "{data}\n" dk-sees) '_ (false)} case) (true 'in-data set)
+  (mode {'module (drop "{script}\n" dk-sees) '_ (false)} case) ("\n{end}" dk-until #str =body ("script" body dk-add-field) 'modules edit {} #deck 'mode set)
+  ("{module:" dk-sees) (brace dk-until =name (name dk-open-part) 'modules edit {} #module 'mode set false 'in-data set)
+  ("{contraption:" dk-sees) (brace dk-until =name (name dk-open-part) 'protos edit {} #proto 'mode set true 'late set)
+  (":" dk-until =k dk-value =v   {'k k #str 'v v} =line
+   -- a widget's dict has its name too. Lines of widgets before the first card go nowhere
+   ((count) 'parts ask 0 gt (NIL v l-dict "name" #str k #str l-with #dict dk-add-item) when) =add-widget
+   (k "widgets" eq) =is-all
+   mode {'none (drop) 'deck (drop (line push) 'deck edit) 'fonts (drop (line push) 'fonts edit) 'sounds (drop (line push) 'sounds edit)
+    'widgets (drop 'late of ((add-widget) 'protos edit) ((add-widget) 'cards edit) if)
+    'card (drop is-all ((v l-list (=w {'k NIL 'v w}) map dk-all-items) 'cards edit) ((k v dk-add-field) 'cards edit) if)
+    'proto (drop is-all (
+       v {'dict ((=p {'k NIL 'v p .v l-dict "name" #str p .k l-str #str l-with #dict}) map) '_ (v l-list (=w {'k NIL 'v w}) map)} case =all (all dk-all-items) 'protos edit) ((k v dk-add-field) 'protos edit) if)
+    'module (drop {('in-data of) ((k #str v dk-add-item) 'modules edit) (k "data" eq) ((v l-dict dk-all-items) 'modules edit) ((k v dk-add-field) 'modules edit)} if)} case)} if) effect =dk-read-line
+
+-- ===== a deck from its text =====
+-- a script is a reference to a section, or the script itself
+(=o =scripts o {'ok (=v scripts v l-str dk-get {'ok (ok) 'no (drop v ok)} case) 'no (no)} case) =dk-script-of
+(=run run .from dup run .n add slice) =dk-of-run
+-- the name that stands in the head of a part, unless a line gives another, or gives none that can be read
+(=fields =part [{'k "name" #str 'v part .name #str}] list fields part .fields dk-of-run cat "name" dk-get) =dk-name-of
+[deck {'ok val 'no {}} either str] [deck str]
+(=root =asked (count =n 0 n copy-out) 'names ask =taken taken asked root dk-free-name =name (name push) 'names edit name) effect =dk-new-name
+({'ok (=v v {'str (len 0 neq) '_ (true)} case (v ok) (none) if) 'no (no)} case) =dk-not-empty
+'dk-read-widgets [deck pair list pair list] [deck dk-run] effect
+(=scripts =items (count) 'names ask =first-name (count) 'waiting ask =from
+ items (.v l-dict =d
+  scripts d "script" dk-get dk-script-of {'ok (=v d "script" #str v l-with) 'no (drop d)} case =whole
+  d "name" dk-get {'ok (drop whole first-name none dk-read-widget) 'no (no)} case {'ok (=w (w push) 'waiting edit (w .name push) 'names edit) 'no (drop)} case) each
+ from first-name dk-settle) =dk-read-widgets
+({'ok (l-float) 'no (drop 0.0)} case) =dk-number
+[deck {'ok val 'no {}} either {'ok val 'no {}} either] [deck dk-patterns]
+(=anims =given given {'ok (l-str) 'no (drop DK-PATTERNS)} case dk-read-image =m   m 8 230 dk-resize-image .pixels =s
+ (=i i 1792 add =j s j l-byte 16 shl s j inc l-byte 8 shl bor s j 2 add l-byte bor) =colour
+ {'pixels s 1792 take 'colors m .h 224 le (DK-COLORS) (pile (16 (=i i 3 mul colour push) for) build) if
+  'anims anims {'ok ({'list (=l pile (4 (=i l i get (drop NIL) else {'list () '_ (NO-VALS)} case 256 take (l-int-of 0 255 clamp) map push) for) build) '_ (DK-ANIMS)} case) 'no (drop DK-ANIMS)} case}) effect =dk-read-patterns
+(=at-least dk-point-of dk-small (at-least .x max) 'x edit (at-least .y max) 'y edit) =dk-at-least
+-- what an attribute of a prototype needs is a name and a type that Decker knows
+[val] [dk-attribute list]
+(l-to-tab =t t "name" dk-column =names t "type" dk-column =types
+ pile (names {'ok (=ns types {'ok (=ts ns (=i =v
+   ts i l-nth l-str =s
+   {(s "bool" eq) ({} #bool ok) (s "number" eq) ({} #number ok) (s "string" eq) ({} #string ok) (s "code" eq) ({} #code ok) (s "rich" eq) ({} #rich ok) (s "data" eq) ({} #data ok) (s "note" eq) ({} #note ok) (none)} if
+   {'ok (=sort-of v l-is-str v l-str len 0 neq and ({'name v l-str 'label t "label" dk-column (drop ns) else i l-nth l-str 'type sort-of} push) when) 'no (drop)} case) each-at) 'no (drop)} case) 'no (drop)} case) build) effect =dk-read-attributes
+'dk-fill [deck str] [deck] effect
+(=raw raw [239 itob 187 itob 191 itob] list starts-with (raw 3 skip) (raw) if l-from-utf8 =s
+ ({'parts stack 'fields stack 'items stack}) =book
+ {'text s 'i 0 'mode {} #none 'late false 'in-data false 'deck stack 'fonts stack 'sounds stack 'scripts stack 'cards book 'protos book 'modules book 'vals stack} (
+  "<meta charset=\"utf-8\">" dk-sees drop "<body><script language=\"decker\">" dk-sees drop
+  (dk-at-end not) (dk-read-line) while) build =r
+ r .scripts =scripts
+ (empty) 'fonts edit (empty) 'sounds edit (empty) 'cards edit (empty) 'protos edit (empty) 'modules edit (empty) 'widgets edit (empty) 'things edit DK-ROOM 'room set
+ [{'k "body" #str 'v DK-BODY #str} {'k "menu" #str 'v DK-MENU #str} {'k "mono" #str 'v DK-MONO #str}] list r .fonts cat (=p p .v {'str (dk-read-font) '_ (none)} case {'ok (=f
+   {'name p .k l-str 'font f} =named (named dk-put-named) 'fonts edit) 'no (drop)} case) each
+ r .sounds (=p p .v {'str (dk-read-sound) '_ (none)} case {'ok (=b
+   {'name p .k l-str 'data b} =named (named dk-put-named) 'sounds edit) 'no (drop)} case) each
+ (=k r .deck k dk-get) =field
+ "size" field {'ok ({'x 8 'y 8} dk-at-least 'size set) 'no (drop {'x 512 'y 342} 'size set)} case
+ "esize" field {'ok ({'x 512 'y 342} dk-at-least 'esize set) 'no (drop {'x 512 'y 342} 'esize set)} case
+ "patterns" field "animations" field dk-read-patterns =patterns patterns 'patterns set
+ "locked" field dk-true 'locked set "name" field dk-text 'name set "author" field dk-text 'author set scripts "script" field dk-script-of dk-text 'script set
+ "corners" field {'ok (l-float 0.0 255.0 clamp 'corners set) 'no (drop 1.0 'corners set)} case
+ r .protos .parts (=part
+  (=k r .protos .fields part .fields dk-of-run k dk-get) =line
+  part r .protos .fields dk-name-of dk-not-empty "prototype" dk-new-name =name
+  "size" line {'ok (dk-point-of dk-small) 'no (drop {'x 100 'y 100})} case =size
+  "image" line {'ok (l-str dk-read-image) 'no (drop size .x size .y dk-blank)} case =image
+  r .protos .items part .items dk-of-run scripts dk-read-widgets =widgets
+  "margin" line (drop NIL) else dk-box-of =m
+  {'name name 'size size 'resizable "resizable" line dk-true
+   'margin {'x m .x size .x min 0 max 'y m .y size .y min 0 max 'w m .w size .x m .x sub min 0 max 'h m .h size .y m .y sub min 0 max}
+   'description "description" line dk-text 'version "version" line dk-number 'script scripts "script" line dk-script-of dk-text 'template "template" line dk-text
+   'image image 'attributes "attributes" line (dk-read-attributes ok) then 'widgets widgets} =proto
+  (proto push) 'protos edit) each
+ (0 dk-cut-to) 'names edit
+ 'size of =size size .x size .y dk-blank =white
+ r .cards .parts len 0 eq ([{'name "home" 'fields {'from 0 'n 0} 'items {'from 0 'n 0}}] list) (r .cards .parts) if (=part
+  (=k r .cards .fields part .fields dk-of-run k dk-get) =line
+  part r .cards .fields dk-name-of dk-not-empty "card" dk-new-name =name
+  "image" line {'ok (l-str dk-read-image) 'no (drop white)} case =image
+  r .cards .items part .items dk-of-run scripts dk-read-widgets =widgets
+  {'name name 'script scripts "script" line dk-script-of dk-text 'image image 'widgets widgets} =card (card push) 'cards edit) each
+ (count) 'cards ask =n "card" field (drop NIL) else l-int-of 0 n dec clamp 'card set
+ (0 dk-cut-to) 'names edit
+ r .modules .parts (=part
+  (=k r .modules .fields part .fields dk-of-run k dk-get) =line
+  part r .modules .fields dk-name-of "module" dk-new-name =name
+  r .modules .items part .items dk-of-run l-settled (.v dk-known (drop 0.0 #num) else l-is-nil not) filter #dict dk-own l-dict =data
+  {'name name 'description "description" line dk-text 'version "version" line dk-number 'data data 'script "script" line dk-text} =module (module push) 'modules edit) each
+ (0 dk-cut-to) 'names edit) =dk-fill
+-- what Decker makes of no text at all
+({'card 0 'size {'x 512 'y 342} 'esize {'x 512 'y 342} 'locked false 'script "" 'name "" 'author "" 'corners 1.0 'patterns {'pixels "" 'colors DK-COLORS 'anims DK-ANIMS}
+  'fonts stack 'sounds stack 'cards stack 'protos stack 'modules stack 'widgets stack 'things stack 'room DK-ROOM 'vals stack 'waiting stack 'names stack} "" dk-fill) =deck-new
+'deck-read [deck str] [deck {'ok {} 'no str} either] effect
+(dk-fill 'room of 0 lt ("" dk-fill ["deck: expected " DK-ROOM int-str " pixels at most in all images together, got more"] list "" join no) ({} ok) if) =deck-read
+
+-- ===== the text from a deck =====
+-- 'scripts holds each script once, under the name of the first place that has it. 'told is how many of them stand in the text, and 'next the number of the next one of a part
+'dk-page [{'text byte pile 'scripts {'name str 'text str} stack 'told int 'next int}] type
+[dk-page str] [dk-page] (=s (s append) 'text edit) effect =dk-out
+[dk-page str bool] [dk-page]
+(=in-name =s (0 s (btoi =c =b {(c 123 eq) ("{l}" append) (c 125 eq) ("{r}" append) (c 58 eq in-name and) ("{c}" append) (c 47 eq b 60 eq and) ("{s}" append) (c itob push)} if c) each drop) 'text edit) effect =dk-out-escaped
+'dk-line [dk-page str val] [dk-page] effect
+(=v =k k dk-out ":" dk-out (v l-write-json) 'text edit "\n" dk-out) =dk-line
+[dk-page str pair list shown] [dk-page]
+(=texts =d =head d len 0 eq () (head dk-out) if
+ d (=p p .k l-str true dk-out-escaped ":" dk-out (texts p .v l-write-love) 'text edit "\n" dk-out) each) effect =dk-lines
+-- the name under which a script stands in the deck
+[dk-page str str str] [dk-page val]
+(=behind =before =s
+ (count =n none n (=i {'ok (ok) 'no (drop (i peek (fail) else) =seen seen .text s eq (seen .name ok) (none) if)} case) for) 'scripts ask
+ {'ok () 'no (drop 'next of =i before i int-str cat behind cat =name {'name name 'text s} =script
+   (script dk-put-named) 'scripts edit (inc) 'next edit name)} case #str) effect =dk-script-name
+[dk-page] [dk-page]
+(((count) 'scripts ask =n 'told of n lt) ('told of =i (i peek (fail) else) 'scripts ask =script
+  "\n{script:" dk-out script .name true dk-out-escaped "}\n" dk-out script .text false dk-out-escaped "\n{end}\n" dk-out (inc) 'told edit) while) effect =dk-write-scripts
+[dk-page str str str] [dk-page] (=behind =before =s s len 0 eq () (s before behind dk-script-name =name "script" name dk-line) if) effect =dk-script-line
+-- the widgets of a card or a prototype, and then the scripts that no part before has had
+'dk-write-widgets [deck dk-page dk-run str str shown] [deck dk-page] effect
+(=texts =behind =before =run
+ run .n (=i
+  i 0 eq ("{widgets}\n" dk-out) when
+  (run .from i add dk-widget-at none dk-widget-pairs) dip swap =d
+  d "name" dk-get (fail) else l-str true dk-out-escaped ":" dk-out
+  d "script" dk-get {'ok (l-str before behind dk-script-name =name d "script" #str name l-with) 'no (drop d)} case (.k "name" #str l-same not) filter =rest-of
+  (texts rest-of #dict l-write-love) 'text edit "\n" dk-out) for
+ dk-write-scripts) =dk-write-widgets
+'deck-write [deck] [deck str] effect
+((count) 'things ask =thing-count
+ pile (thing-count (=i
+   (i dk-thing-at {'image (drop "image") 'sound (drop "sound") 'array (drop "array")} case =name {'name name 'id i} #iface dk-encoded =text {'name name 'id i 'text text}) dip swap push) for) build =texts
+ 'card of =card 'size of =size 'esize of =esize 'locked of =locked 'script of =script 'name of =name 'author of =author 'corners of =corners 'patterns of =patterns
+ (count) 'fonts ask =font-count (count) 'sounds ask =sound-count (count) 'cards ask =card-count (count) 'modules ask =module-count (count) 'protos ask =proto-count
+ {'text pile 'scripts stack 'told 0 'next 0} (
+  "{deck}\nversion:1\n" dk-out   "card" card l-whole dk-line   "size" size dk-point-val dk-line
+  esize {'x 512 'y 342} eq () ("esize" esize dk-point-val dk-line) if   locked ("locked" 1 l-whole dk-line) when
+  script "" "" dk-script-line
+  name len 0 eq () ("name" name #str dk-line) if   author len 0 eq () ("author" author #str dk-line) if   corners 1.0 eq () ("corners" corners l-num dk-line) if
+  patterns .colors DK-COLORS eq =usual
+  {'w 8 'h usual (224) (230) if 'pixels pile (patterns .pixels append usual () (patterns .colors (=c c 16 shr itob push c dk-push2) each) if) build} dk-write-image =drawn
+  drawn DK-PATTERNS eq () ("patterns" drawn #str dk-line) if
+  patterns .anims ((l-whole) map #list) map =anims   anims #list DK-ANIMS ((l-whole) map #list) map #list l-same () ("animations" anims #list dk-line) if
+  dk-write-scripts
+  0 font-count (=i =said
+   ((i peek (fail) else) 'fonts ask) dip swap =f f .font dk-write-font =block
+   {(f .name "body" eq) (DK-BODY) (f .name "menu" eq) (DK-MENU) (f .name "mono" eq) (DK-MONO) ("")} if block eq (said) (
+    said 0 eq ("\n{fonts}\n") ("") if [{'k f .name #str 'v block #str}] list texts dk-lines 1) if) for drop
+  sound-count (=i ((i peek (fail) else) 'sounds ask) dip swap =s
+   i 0 eq ("\n{sounds}\n") ("") if [{'k s .name #str 'v "%%SND0" s .data dk-block #str}] list texts dk-lines) for
+  card-count (=i ((i peek (fail) else) 'cards ask) dip swap =c 0 'next set
+   "\n{card:" dk-out c .name true dk-out-escaped "}\n" dk-out
+   c .image dk-is-blank () ("image" c .image dk-write-image #str dk-line) if
+   c .script c .name "." cat "" dk-script-line
+   c .widgets c .name "." cat "" texts dk-write-widgets) for
+  module-count (=i ((i peek (fail) else) 'modules ask) dip swap =m
+   "\n{module:" dk-out m .name true dk-out-escaped "}\n" dk-out
+   m .description len 0 eq () ("description" m .description #str dk-line) if   m .version 0.0 eq () ("version" m .version l-num dk-line) if
+   "{data}\n" m .data (=p {'k p .k l-str #str 'v p .v}) map l-settled texts dk-lines
+   "{script}\n" dk-out m .script false dk-out-escaped "\n{end}\n" dk-out) for
+  proto-count (=i ((i peek (fail) else) 'protos ask) dip swap =p 0 'next set
+   "\n{contraption:" dk-out p .name true dk-out-escaped "}\n" dk-out
+   "size" p .size dk-point-val dk-line   p .resizable ("resizable" 1 l-whole dk-line) when   "margin" p .margin dk-box-val dk-line
+   p .description len 0 eq () ("description" p .description #str dk-line) if   p .version 0.0 eq () ("version" p .version l-num dk-line) if
+   p .image dk-is-blank () ("image" p .image dk-write-image #str dk-line) if
+   p .script p .name "." cat "p" dk-script-line
+   p .template len 0 eq () ("template" p .template #str dk-line) if
+   p .attributes {'ok (=as [{'k "name" #str 'v as (.name #str) map #list} {'k "label" #str 'v as (.label #str) map #list}
+     {'k "type" #str 'v as (.type {'bool (drop "bool") 'number (drop "number") 'string (drop "string") 'code (drop "code") 'rich (drop "rich") 'data (drop "data") 'note (drop "note")} case #str) map #list}] list =columns
+    "attributes" columns #dict dk-line) 'no (drop)} case
+   p .widgets p .name "." cat "p" texts dk-write-widgets) for
+  "\n" dk-out) build .text l-to-utf8) =deck-write

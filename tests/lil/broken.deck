@@ -1,0 +1,43 @@
+{DECK}
+card:99
+size:[3,70000.5]
+corners:-4
+locked:"yes"
+animations:[7,[300,-2]]
+patterns:"%%IMG1AAgA"
+{fonts}
+bad:"%%FNT7AA=="
+short:"%%FNT1CAgB/w=="
+{sounds}
+none:12
+odd:"%%SND0AAEC!zz"
+{widgets}
+lost:{"type":"button"}
+{card:}
+image:"%%IMG0AAkAAv8"
+{widgets}
+a:{"type":"button","size":[-5,5000],"pos":[1.9,-7],"value":"","style":"nope","show":"nope","font":"nope","pattern":900}
+a:{"type":"slider","interval":[9.5,-1],"value":50,"step":-1}
+b:{"type":"field","value":12,"scroll":-3,"align":"left","style":"rich","unknown":1}
+g:{"type":"grid","value":{"a":[1,2,3],"b":"x"},"row":-9,"col":"zz","widths":["3",-4]}
+k:{"type":"canvas","image":"%%IMG3AAMAAwI","scale":0,"clip":[5,5],"def":"two"}
+c:{"type":"contraption","def":"missing"}
+d:{"type":"contraption","def":"two","size":[10,500],"widgets":{"p":{"pos":[3,3]},"q":{}}}
+t:{"text":"no type","size":[50,50
+{card:card1}
+name:""
+{card:card1}
+{contraption:two}
+size:[60,40]
+margin:[50,50,50,50]
+attributes:{"name":["x","","z"],"type":["bool","text","nope"]}
+{widgets}
+p:{"type":"button","pos":[5,5]}
+# a note
+
+{module:}
+{data}
+x:nope
+y:[1,,2
+{script}
+never ends
