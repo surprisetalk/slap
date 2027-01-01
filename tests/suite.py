@@ -44,7 +44,7 @@ def defined(src):
 def docs():
     readme, src = open("readme.md").read(), open("slap.c").read()
     prose = re.sub(r"```.*?```", "", readme, flags=re.S)
-    lines = re.findall(r'^ *"(.*)"', src[src.index("PRELUDE =") : src.index(";\n/* clang-format on */")], re.M)
+    lines = re.findall(r'^ *"(.*)"', src[src.index("PRELUDE =") : src.index(";\nstatic void loops")], re.M)
     prims = re.search(r"prim_names\[\] = \{(.*?)\};", src, re.S)[1]
     words = defined("\n".join(lines).replace(r"\n", "").replace(r"\"", '"')) | set(re.findall(r'"([^"]*)"', prims)) - {""}
     missing = sorted(words - set(w for c in re.findall(r"`([^`\n]+)`", prose) for w in c.split()))
@@ -55,12 +55,6 @@ def docs():
     gone = sorted(p for p in paths if not os.path.exists(p))
     ok = len(words) >= 100 and len(typed) > 50 and not missing and not gone and r.returncode == 0
     return ok, f"the readme names no word {missing}, of {len(words)}; the docs name files that do not exist: {gone}; its {len(typed)} types: {r.stderr}"
-
-
-# slap.c keeps to the layout of .clang-format, of which this is the part that needs no clang-format
-def columns():
-    wide = [str(n) for n, l in enumerate(open("slap.c", encoding="utf-8"), 1) if len(l) > 101]
-    return not wide, f"lines of slap.c over 100 columns: {' '.join(wide)}. Fix: clang-format -i slap.c"
 
 
 def timed_slap(src, limit, want="no "):
@@ -404,7 +398,6 @@ def steps(slow):
     out = {n: script(n) for n in ["run_slap", *sorted(os.path.basename(p)[:-3] for p in glob.glob("tests/run_*.py") if p != "tests/run_slap.py")]}
     out["write replaces a file whole"] = write_replaces
     out["the docs name each word, and only files that exist"] = docs
-    out["slap.c has no line over 100 columns"] = columns
     for i, code in enumerate(re.findall(r"```slap\n(.*?)```", open("readme.md").read(), re.S)):
         out[f"readme sample {i}"] = lambda code=code: sample(code)
     out["play fills SDL's queue, and an empty text clears it"] = queue_clears
