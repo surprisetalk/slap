@@ -8,6 +8,9 @@
 -- NOTE: What a program makes is kept until it ends, up to the 512 MiB of a stack, but for its names, which go with their brackets. Alternative:
 -- give memory back with each body, as slap does. It follows from the types which body may do so.
 -- NOTE: `let` needs its 'name written right before it, or a name that holds one. Alternative: follow a name through `swap` and `if`, as slap's checker does.
+-- NOTE: Two refs into a text can't be compared, and the program stops there. Alternative: a text as a list of bytes, which takes 32 times the memory.
+-- Refs to two {} of one list are not the same here. In slap they are, since a {} takes no room there.
+-- NOTE: One file under two names, by a symlink or by the case of a letter, is two files. Alternative: a word for the true path, which slap does not have.
 -- NOTE: An empty list that no text went into prints as [], also where its type would make it an empty text. Alternative: types.
 
 -- ===== values =====
@@ -15,7 +18,7 @@
 -- there is room for, a record as each name and its value, sorted by name, and a tagged value as what it holds. A 'box is an open pile or stack.
 -- 'own says that nothing else has this record or these slots, so a field or an element of them changes in place. What a name or a container gives is a copy
 -- that is not its own, and a change then makes a new one.
--- 'ref is a place in a box, or in the heap when 'box is -1. A 'body is where its code starts, and the newest name that it sees
+-- 'ref is a place in a box, in the heap when 'box is -1, or a copy of a byte of a text there when it is -2. A 'body is where its code starts, and the newest name that it sees
 'code [{'start int 'env int}] type
 'span [{'from int 'n int 'own bool}] type
 'val [{'int int 'float float 'bool bool 'byte int 'sym int 'text str 'list span 'slots span 'rec span 'tag {'name int 'from int}
@@ -78,14 +81,15 @@
 'token [{'is {'lit val 'sym int 'word int 'open int 'close int 'end {}} either 'where int 'shut int}] type
 -- what a name stands for: a name of a body, by how many lie before it, one outside of all bodies, a word that starts somewhere with so many names before it, or an instruction
 'meaning [{'none {} 'local int 'global int 'word {'start int 'seen int} 'prim int 'absent {}} either] type
-'bound [{'name int 'means meaning 'own bool}] type
+'bound [{'name int 'means meaning 'holds int 'own bool}] type
 -- a bracket that is open: what it is, where it ends and the token to go on at then, the instruction that waits to know its end, and what there was before it
 'bracket [{'kind {'body {} 'word int 'list {} 'rec {} 'ifs {} 'cases {} 'clause {}} either 'then int 'shut int 'jump int 'seen int 'bound int 'clauses int}] type
 -- 'means and 'holds go by symbol, and 'holds is the symbol that a name is known to hold. 'seen counts the names of the bodies that are open.
--- 'waiting are words that were used before they had a body
-'compiler [{'syms str pile 'first int pile 'older int pile 'means meaning pile 'holds int pile 'sources source pile 'tokens token pile 'unshut int stack
+-- 'asked goes by symbol too: how many names there were at the effect of a word without a body, which are those that its body sees.
+-- 'waiting are words that were used before they had a body, and those of this file start at 'waits
+'compiler [{'syms str pile 'first int pile 'older int pile 'means meaning pile 'holds int pile 'asked int pile 'sources source pile 'tokens token pile 'unshut int stack
  'ops op pile 'places int pile 'open bracket stack 'bound bound stack 'clauses {'name int 'start int} stack 'waiting {'at-op int 'name int 'seen int} stack
- 'seen int 'globals int 'now int 'file int 'base int 'callers {'now int 'file int 'base int} stack 'shares bound pile 'done {'from int 'to int} pile}] type
+ 'seen int 'globals int 'now int 'file int 'base int 'waits int 'callers {'now int 'file int 'base int 'waits int} stack 'shares bound pile 'done {'from int 'to int} pile}] type
 
 'c-stop [compiler str int] [compiler] effect
 (=where =why (count =n 0 n copy-out) 'sources ask =sources sources where why blame fail) =c-stop
@@ -95,7 +99,7 @@
  (h peek (fail) else) 'first ask =top
  top (=i i 0 ge ((i peek (fail) else name neq) 'syms ask) (false) if i swap) (=i (i peek (fail) else) 'older ask) while =i
  i 0 ge (i) (
-  (name push) 'syms edit (top push) 'older edit (U #none push) 'means edit (-1 push) 'holds edit
+  (name push) 'syms edit (top push) 'older edit (U #none push) 'means edit (-1 push) 'holds edit (-1 push) 'asked edit
   (count dec) 'syms ask =new (new h put (fail) else drop) 'first edit new) if) =c-sym
 [compiler int] [compiler str] (=i (i peek (fail) else) 'syms ask) effect =c-name
 
@@ -155,25 +159,30 @@
 -- the token after a bracket's end, if this one opens such a bracket, and -1 otherwise
 [compiler int int] [compiler int] (=opens c-at =t t .is {'open (opens eq) '_ (false)} case (t .shut inc) (-1) if) effect =c-past
 [compiler int] [compiler meaning] (=w (w peek (fail) else) 'means ask) effect =c-means
-'c-bind [compiler int meaning bool int] [compiler] effect
-(=where =own =is =name
+[compiler bound] [compiler] (=b (b .means b .name put (fail) else drop) 'means edit (b .holds b .name put (fail) else drop) 'holds edit) effect =c-known
+'c-bind [compiler bound int] [compiler] effect
+(=where =b b .name =name
  name c-means {'none (drop) '_ (name c-name =n "'" n cat "' is already defined. Names are never rebound; pick another" cat where c-stop)} case
- (is name put (fail) else drop) 'means edit ({'name name 'means is 'own own} push) 'bound edit) =c-bind
+ b c-known (b push) 'bound edit) =c-bind
+[compiler int] [compiler]
+(=name {'name name 'means U #none 'holds -1 'own false} c-known (-1 name put (fail) else drop) 'asked edit) effect =c-unknown
 -- forgets the names that came after a place
 'c-forget [compiler int] [compiler] effect
-(=to ((count) 'bound ask to gt) ((pop (fail) else .name) 'bound ask =name (U #none name put (fail) else drop) 'means edit (-1 name put (fail) else drop) 'holds edit) while) =c-forget
+(=to ((count) 'bound ask to gt) ((pop (fail) else .name) 'bound ask c-unknown) while) =c-forget
 [compiler] [compiler bool] ((count) 'open ask 0 eq) effect =c-outside
 -- a name for the value on top. holds is the symbol that it has, or -1
 'c-let [compiler int int int] [compiler] effect
 (=where =holds =name 'seen of =seen
- c-outside ('globals of =g name g #global true where c-bind g inc 'globals set U #let-global where c-op) (
-  name seen #local true where c-bind seen inc 'seen set U #let where c-op) if
- (holds name put (fail) else drop) 'holds edit) =c-let
+ c-outside ('globals of =g {'name name 'means g #global 'holds holds 'own true} where c-bind g inc 'globals set U #let-global where c-op) (
+  {'name name 'means seen #local 'holds holds 'own true} where c-bind seen inc 'seen set U #let where c-op) if) =c-let
+-- how many names the body of a word sees
+[compiler int] [compiler int] (=name (name peek (fail) else) 'asked ask =before 'seen of =seen before 0 ge (before) (seen) if) effect =c-sees
 -- a word has its body now, and so have the calls of it that came before
 'c-define [compiler int int int] [compiler] effect
-(=where =start =name 'seen of =seen name {'start start 'seen seen} #word true where c-bind
- (count) 'waiting ask (drop (pop (fail) else) 'waiting ask =late
-  late .name name eq ({'start start 'hops seen 0 eq (-1) (late .seen seen sub) if} #call late .at-op c-patch) ((late push) 'waiting edit) if) for) =c-define
+(=where =start =name name c-sees =seen {'name name 'means {'start start 'seen seen} #word 'holds -1 'own true} where c-bind
+ 'waits of =first-late (count =n first-late n copy-out) 'waiting ask =lates
+ lates len (drop (pop (fail) else drop) 'waiting edit) for
+ lates (=late late .name name eq ({'start start 'hops seen 0 eq (-1) (late .seen seen sub) if} #call late .at-op c-patch) ((late push) 'waiting edit) if) each) =c-define
 'c-use [compiler int int] [compiler] effect
 (=where =name 'seen of =seen name c-means
  {'local (=at-name seen dec at-name sub #local where c-op) 'global (#global where c-op)
@@ -199,11 +208,11 @@
 -- a path from the folder of the file that names it, without its . and ..
 [str str] [str]
 (=path =by pile (by "/" split =folders folders 0 folders len dec slice append path "/" split append) build =parts
- stack (parts (=p {(p "." eq) () (p ".." eq) (count 0 gt (count dec peek (fail) else ".." neq) (false) if (pop (fail) else drop) (p push) if) (p push)} if) each) build "/" join) effect =path-from
+ stack (parts (=p {(count 0 gt p "" eq and p "." eq or) () (p ".." eq) (count 0 gt (count dec peek (fail) else ".." neq) (false) if (pop (fail) else drop) (p push) if) (p push)} if) each) build "/" join) effect =path-from
 -- gives the names that a file defined to the one that imports it
 'c-take [compiler int int] [compiler] effect
 (=where =file (file peek (fail) else) 'done ask =d (d .from d .to copy-out) 'shares ask
- (=b b .name c-means b .means eq () (b .name b .means false where c-bind) if) each) =c-take
+ (=b b .name c-means b .means eq () (b false 'own set where c-bind) if) each) =c-take
 -- a file starts with the names of the language alone. Those of the file that imports it wait in 'bound
 'c-import [compiler str int] [compiler] effect
 (=where =path c-outside () ("an import stands outside of all brackets" where c-stop) if
@@ -215,21 +224,26 @@
   (count there gt (there peek (fail) else .to 0 ge) (false) if) 'done ask () ("import: these two files import each other" where c-stop) if there where c-take) (
   full read {'ok () 'no (=why "can't import " why cat where c-stop "")} case =text
   ({'path full 'text text} push) 'sources edit known-files len =new ({'from 0 'to -1} push) 'done edit
-  'now of =now 'base of =base ({'now now 'file file 'base base} push) 'callers edit
-  (count =n base n copy-out) 'bound ask (.name =name (U #none name put (fail) else drop) 'means edit) each
-  (count) 'bound ask 'base set new 'file set new c-tokens 'now set) if) =c-import
+  'now of =now 'base of =base 'waits of =waits ({'now now 'file file 'base base 'waits waits} push) 'callers edit
+  (count =n base n copy-out) 'bound ask (.name =name {'name name 'means U #none 'holds -1 'own false} c-known) each
+  (count) 'bound ask 'base set (count) 'waiting ask 'waits set new 'file set new c-tokens 'now set) if) =c-import
 -- the end of a file: nothing still waits for its body, and the one that imported it goes on
 'c-leave [compiler] [compiler] effect
-((count =n 0 n copy-out) 'waiting ask =waits
- waits len 0 gt (waits 0 get (fail) else =late (late .at-op peek (fail) else) 'places ask =where
+('waits of =first-late (count =n first-late n copy-out) 'waiting ask =lates
+ lates len 0 gt (lates 0 get (fail) else =late (late .at-op peek (fail) else) 'places ask =where
   late .name c-name =n "'" n cat "' is not defined" cat where c-stop) when
  'base of =base 'file of =file (count) 'shares ask =from
  (count =n base n copy-out) 'bound ask (=b b .own ((b push) 'shares edit) when) each   (count) 'shares ask =to
  file 0 gt (({'from from 'to to} file put (fail) else drop) 'done edit base c-forget) ((empty) 'bound edit) if
  (count) 'callers ask 0 eq (-1 'now set) (
-  (pop (fail) else) 'callers ask =c c .now 'now set c .file 'file set c .base 'base set
-  (count =n c .base n copy-out) 'bound ask (=b (b .means b .name put (fail) else drop) 'means edit) each
+  (pop (fail) else) 'callers ask =c c .now 'now set c .file 'file set c .base 'base set c .waits 'waits set
+  (count =n c .base n copy-out) 'bound ask (c-known) each
   'now of dec c-at .where =where file where c-take) if) =c-leave
+-- opens a clause, by the symbol in front of it and where its body or its types are
+'c-clause [compiler int int] [compiler] effect
+(=at-body =name at-body c-at =t t .is {'open (40 eq) '_ (false)} case () ("case takes pairs of a 'tag and a (body)" t .where c-stop) if
+ t .shut inc =past past EFFECT c-is (past inc) (past) if =after c-here =here
+ ({'name name 'start here} push) 'clauses edit U #clause t .shut after U #end t .where c-open at-body inc 'now set) =c-clause
 'c-step [compiler] [compiler] effect
 ('now of =i i c-at =t t .where =where i inc =next
  (count =n n 0 eq (-1) (n dec peek (fail) else .shut) if) 'open ask i eq (c-shut) (
@@ -245,9 +259,9 @@
     next c-at .is {'word (c-means {'prim (=p p FIRST-FIELD ge p LAST-FIELD le and) '_ (false)} case) '_ (false)} case =for-a-field
     {(next LET c-is) (i 0 gt (i dec c-at .is {'sym () '_ (-1)} case) (-1) if =holds k holds where c-let i 2 add 'now set)
      (p1 0 ge (p1 TYPE c-is) (false) if) (p1 inc 'now set)
-     (p2 0 ge (p2 EFFECT c-is) (false) if) (p2 inc 'now set)
+     (p2 0 ge (p2 EFFECT c-is) (false) if) ('seen of =seen (seen k put (fail) else drop) 'asked edit p2 inc 'now set)
      (inside {'rec (drop for-a-field not) '_ (false)} case) (k #key where c-op next 'now set)
-     (inside {'cases (drop true) '_ (false)} case) (next 'now set)
+     (inside {'cases (drop true) '_ (false)} case) (k p2 0 ge (p2) (next) if c-clause)
      (k #sym #lit where c-op next 'now set)} if)
    'word (=w (w peek (fail) else) 'holds ask =holds
     next 40 c-past i 4 add eq (i 2 add FAIL c-is) (false) if (i 4 add ELSE c-is) (false) if =sure
@@ -265,11 +279,9 @@
      (c 40 eq) (
       past EFFECT c-is (past inc) (past) if =after
       after c-at .is {'sym (=k after inc LET c-is (k) (-1) if) '_ (-1)} case =name
-      {(inside {'ifs (drop true) 'cases (drop true) '_ (false)} case) (
-        i dec c-at .is {'sym () '_ (-1)} case =clause-name   c-here =here
-        ({'name clause-name 'start here} push) 'clauses edit U #clause shut after U #end where c-open)
-       (name 0 ge) (name #word shut after 2 add -1 #jump where c-open)
-       (U #body shut after -1 #body where c-open)} if next 'now set)
+      {(inside {'ifs (drop true) '_ (false)} case) (-1 i c-clause)
+       (name 0 ge) (name #word shut after 2 add -1 #jump where c-open name c-sees 'seen set next 'now set)
+       (U #body shut after -1 #body where c-open next 'now set)} if)
      (past IF c-is) (U #ifs shut past inc -1 #jump where c-open next 'now set)
      (past CASE c-is) (U #cases shut past inc -1 #jump where c-open next 'now set)
      (shut next eq) (EMPTY #rec #lit where c-op past 'now set)
@@ -304,8 +316,8 @@ args 0 get (drop "slap.slap: expected the path of a slap program as argument 1, 
 PROGRAM read (=why "slap.slap: can't read " why cat fail) else =TEXT
 -- reads a file to its end, with all that it imports
 [compiler int] [compiler] (=file file 'file set file c-tokens 'now set ('now of 0 ge) (c-step) while) effect =c-file
-{'syms pile 'first pile 'older pile 'means pile 'holds pile 'sources pile 'tokens pile 'unshut stack 'ops pile 'places pile 'open stack 'bound stack 'clauses stack 'waiting stack
- 'seen 0 'globals 0 'now 0 'file 0 'base 0 'callers stack 'shares pile 'done pile} (
+{'syms pile 'first pile 'older pile 'means pile 'holds pile 'asked pile 'sources pile 'tokens pile 'unshut stack 'ops pile 'places pile 'open stack 'bound stack 'clauses stack 'waiting stack
+ 'seen 0 'globals 0 'now 0 'file 0 'base 0 'waits 0 'callers stack 'shares pile 'done pile} (
  (1024 (drop -1 push) for) 'first edit   FIRST (c-sym drop) each
  PRIMS (=word =p p .name c-sym =i (word #prim i put (fail) else drop) 'means edit) each-at   ABSENT (c-sym =i (U #absent i put (fail) else drop) 'means edit) each
  ({'path "the language" 'text LANGUAGE} push {'path PROGRAM 'text TEXT} push) 'sources edit ({'from 0 'to -1} push {'from 0 'to -1} push) 'done edit
@@ -318,16 +330,16 @@ made .syms =SYMS   made .ops =OPS   made .places =PLACES
 pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i at-rank i put (fail) else drop) each-at) build =RANKS
 
 -- ===== the machine =====
--- what comes after a body: nothing, a value that a `dip` put aside, the next part of a loop, the end of a `build`, or the record whose field was out
+-- what comes after a body: nothing, the end of a word's call, a value that a `dip` put aside, the next part of a loop, the end of a `build`, or the record whose field was out
 'after [{'nothing {} 'back val 'test {'test code 'turn code} 'turn {'test code 'turn code} 'each {'turn code 'of val 'i int 'n int} 'for {'turn code 'i int 'n int}
- 'build {} 'edit {'name int 'of span} 'ask {'name int 'of span}} either] type
+ 'build {} 'called {} 'edit {'name int 'of span} 'ask {'name int 'of span}} either] type
 'frame [{'pc int 'env int 'names int 'after after}] type
 'crate [{'from int 'n int 'room int 'stack bool 'text bool}] type
 'piece [{'str str 'val val}  either] type
 -- 'env is the newest name that the body sees, and each name has the one before it. 'bodies counts the bodies on the stack, and 'kept says that
 -- a record or a tag has held one. While neither is so, no body can need the names of brackets that have ended, and they go
-'machine [{'vals val stack 'names {'is val 'up int} stack 'heap val pile 'boxes crate pile 'globals val pile 'frames frame stack
- 'marks {'vals int 'keys int 'env int 'names int} stack 'keys int stack 'pc int 'env int 'bodies int 'kept bool 'out byte stack 'todo piece stack}] type
+'machine [{'vals val stack 'names {'is val 'up int} stack 'heap val pile 'boxes crate pile 'moves {'from int 'n int 'to int} pile 'globals val pile 'frames frame stack
+ 'marks {'vals int 'keys int 'env int} stack 'keys int stack 'pc int 'env int 'calls int 'bodies int 'kept bool 'out byte stack 'todo piece stack}] type
 
 -- stops the program at the word that runs, or at the call in a file of the user that led to it
 'm-stop [machine str] [machine] effect
@@ -375,6 +387,12 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i at-
 -- an element that is there
 'm-element [machine val int] [machine val] effect
 (=i {'text (i byte-at #byte) 'list (.from i add m-heap) 'slots (.from i add m-heap) 'box (=b (b peek (fail) else .from) 'boxes ask i add m-heap) '_ (0 #int)} case shared) =m-element
+-- where a ref points to now. A view of a pile stays where the pile was, which may have moved since
+[machine {'box int 'i int}] [machine int]
+(=r r .box -2 eq ("eq: slap.slap can't compare refs into a text" m-stop) when
+ r .box 0 ge (r .box =b (b peek (fail) else .from) 'boxes ask r .i add) (
+  0 r .i (=to =k (k peek) 'moves ask {'ok (=was to was .from ge to was .from was .n add lt and (to was .from sub was .to add) (to) if =on k inc on true) 'no (drop k to false)} case)
+  () while swap drop) if) effect =m-place
 -- are two values the same? The pairs that are still to be compared wait in 'todo
 'm-same [machine val val] [machine bool] effect
 (=b =a (a #val push b #val push) 'todo edit
@@ -386,7 +404,7 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i at-
    'list (=p y {'list (p swap spans) 'text (len 0 eq p .n 0 eq and) '_ (false)} case) 'slots (=p y {'slots (p swap spans) '_ (false)} case)
    'rec (=p y {'rec (=q p .n q .n eq ({'from p .from 'n p .n 2 mul} {'from q .from 'n q .n 2 mul} spans) (false) if) '_ (false)} case)
    'tag (=p y {'tag (=q p .name q .name eq ({'from p .from 'n 1} {'from q .from 'n 1} spans) (false) if) '_ (false)} case)
-   'ref (=p y {'ref (p eq) '_ (false)} case) '_ (false)} case) while
+   'ref (=p y {'ref (m-place =there p m-place there eq) '_ (false)} case) '_ (false)} case) while
  =same (empty) 'todo edit same) =m-same
 -- puts a value into a record or a tag. Names must stay from now on if it is a body
 'm-stow [machine val] [machine] effect (=v v {'body (drop true 'kept set) '_ ()} case v m-keep) =m-stow
@@ -409,9 +427,8 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i at-
 (=v =word =name =r r name word m-field =at-field v {'body (drop true 'kept set) '_ ()} case
  r .own ((v at-field put (fail) else drop) 'heap edit r #rec m-push) (
   m-top =from r .n 2 mul (=i r .from i add =here here at-field eq (v) (here m-heap shared) if m-keep) for {'from from 'n r .n 'own true} #rec m-push) if) =m-set
--- a field of a record that is used up, or that stays
+-- a field of a record that is used up
 [machine span int str] [machine val] (=word =name =r r name word m-field m-heap r .own () (shared) if) effect =m-taken
-[machine span int str] [machine val] (=word =name =r r name word m-field =at-field at-field m-heap shared =v (v at-field put (fail) else drop) 'heap edit v) effect =m-copied
 
 -- a bool says whether the answer comes without its 'ok, as `(fail) else` follows
 'm-ok [machine bool] [machine] effect (=sure sure () (OK m-tag) if) =m-ok
@@ -425,7 +442,7 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i at-
  {(n c .room lt) ((v from n add put (fail) else drop) 'heap edit ((n inc 'n set) b edit-at) 'boxes edit)
   (from c .room add top eq) (v m-keep ((n inc 'n set n inc 'room set) b edit-at) 'boxes edit)
   (n (=i from i add m-heap m-keep) for v m-keep n 3 add (drop 0 #int m-keep) for
-   ((top 'from set n inc 'n set n 2 mul 4 add 'room set) b edit-at) 'boxes edit)} if) =m-box-push
+   ({'from from 'n n 'to top} push) 'moves edit ((top 'from set n inc 'n set n 2 mul 4 add 'room set) b edit-at) 'boxes edit)} if) =m-box-push
 -- slots again, with room for as many and the first n of them
 'm-slots [machine span int] [machine span] effect
 (=n =s s .from dec m-heap {'int () '_ (0)} case =room m-top inc =from room #int m-keep room (=i i n lt (s .from i add m-heap shared) (0 #int) if m-keep) for {'from from 'n n 'own true}) =m-slots
@@ -443,13 +460,13 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i at-
 (=v v {'box (m-closed)
  'rec (=r r .n (=i r .from i 2 mul add =here here m-heap =name here inc m-heap m-built =e (name #val push e #val push) 'todo edit) for
   (count =all all r .n 2 mul sub all copy-out) 'todo ask =parts r .n 2 mul (drop (pop (fail) else drop) 'todo edit) for
-  m-top =from parts ({'val () 'str (#text)} case m-stow) each {'from from 'n r .n 'own true} #rec) '_ (v)} case) =m-built
+  m-top =from parts ({'val () 'str (#text)} case m-stow) each {'from from 'n r .n 'own true} #rec) '_ (v shared)} case) =m-built
 'm-new-box [machine bool] [machine] effect
 (=is-stack (count) 'boxes ask =b m-top =from ({'from from 'n 0 'room 0 'stack is-stack 'text false} push) 'boxes edit b #box m-push) =m-new-box
 
 -- runs a body, and then what comes after it
 'm-run [machine code after] [machine] effect
-(=next =c 'pc of =pc 'env of =env (count) 'names ask =names (count) 'frames ask 1000000 ge ("1000000 calls are open, which is the most. A word calls itself too deep" m-stop) when
+(=next =c 'pc of =pc 'env of =env (count) 'names ask =names 
  ({'pc pc 'env env 'names names 'after next} push) 'frames edit c .start 'pc set c .env 'env set) =m-run
 'm-each [machine code val int int] [machine] effect
 (=n =i =xs =turn i n lt (xs i m-element m-push turn {'turn turn 'of xs 'i i inc 'n n} #each m-run) when) =m-each
@@ -460,7 +477,7 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i at-
  f .after {'nothing (drop) 'back (m-push)
   'test (=w "while's test" m-bool (w .turn w #turn m-run) when) 'turn (=w w .test w #test m-run)
   'each (=e e .turn e .of e .i e .n m-each) 'for (=e e .turn e .i e .n m-for)
-  'build (drop m-pop m-built m-push)
+  'build (drop m-pop m-built m-push) 'called (drop (dec) 'calls edit)
   'edit (=e m-pop =v e .of e .name "edit" v m-set) 'ask (=e m-pop =answer m-pop =v e .of e .name "ask" v m-set answer m-push)} case) =m-end
 
 'm-mixed [machine str val val] [machine] effect (=b =a =word word ": expected two ints or two floats, got " cat a kind-of cat " and " cat b kind-of cat m-stop) =m-mixed
@@ -470,15 +487,16 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i at-
 'm-texts [machine str list] [machine] effect (=ts m-top =from ts (#text m-keep) each {'from from 'n ts len 'own false} #list m-push) =m-texts
 'm-date [machine {'year int 'month int 'day int 'hour int 'minute int 'second int 'weekday int 'yearday int 'dst bool}] [machine] effect
 (=d [d .year d .month d .day d .hour d .minute d .second d .weekday d .yearday] (#int m-push) each d .dst #bool m-push 9 (=i (YEAR i add push) 'keys edit) for 9 m-record) =m-date
--- stops on a whole number over 0
-[machine str] [machine] (=word (count 2 ge (count dec peek (fail) else {'int (0 eq) '_ (false)} case) (false) if) 'vals ask (
-  (count 2 sub peek (fail) else) 'vals ask {'int (=a word ": " cat a int-str cat " by 0" cat m-stop) '_ ()} case) when) effect =m-over-zero
+-- stops where a whole number has no quotient: over 0, and the least of all over -1
+'m-over-zero [machine str] [machine] effect
+(=word m-pop =by m-pop =x x m-push by m-push
+ by {'int (=b x {'int (=a b 0 eq a a neg eq a 0 neq and b -1 eq and or (word ": " cat a int-str cat " by " cat b int-str cat m-stop) when) '_ ()} case) '_ ()} case) =m-over-zero
 'm-shift [machine str] [machine int] effect (=word word m-int =by by 0 lt by 63 gt or (word ": a shift by " cat by int-str cat m-stop) when by) =m-shift
 -- a word of PRIMS
 'm-word [machine verb] [machine] effect
 ({'say-so (#bool m-push)
   'at (drop "at" m-name =name "at" m-rec =r r name "at" m-taken m-push)
-  'of (drop "of" m-name =name "of" m-rec =r r #rec m-push r name "of" m-copied m-push)
+  'of (drop "of" m-name =name "of" m-rec =r r #rec m-push r name "of" m-field =at-field at-field m-heap shared =v (v at-field put (fail) else drop) 'heap edit v m-push)
   'set (drop "set" m-name =name m-pop =v "set" m-rec =r r name "set" v m-set)
   'with (drop "with" m-name =name m-pop =v "with" m-rec =r   r .n (=i r .from i 2 mul add m-heap {'sym () '_ (0)} case =k k name eq ("with: the record has it already" m-stop) when
     (k push) 'keys edit r .from i 2 mul add inc m-heap shared m-push) for (name push) 'keys edit v m-push r .n inc m-record)
@@ -509,7 +527,7 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i at-
    i 0 ge i n lt and (to {'slots (.from) 'box (=b (b peek (fail) else .from) 'boxes ask) '_ ("put" "a pile, a stack or slots" xs m-wrong 0)} case =from
      (v from i add put (fail) else drop) 'heap edit EMPTY #rec m-push sure m-ok) (n i sure m-no) if)
   'ref (=sure "ref" m-int =i m-pop =xs "ref" xs m-size =n xs m-push
-   i 0 ge i n lt and (xs {'box (=b {'box b 'i i}) 'list (=l {'box -1 'i l .from i add}) 'text (=t m-top =at-byte t i byte-at #byte m-keep {'box -1 'i at-byte}) '_ ("ref" "a pile or a list" xs m-wrong {'box 0 'i 0})} case
+   i 0 ge i n lt and (xs {'box (=b {'box b 'i i}) 'list (=l {'box -1 'i l .from i add}) 'text (=t m-top =at-byte t i byte-at #byte m-keep {'box -2 'i at-byte}) '_ ("ref" "a pile or a list" xs m-wrong {'box 0 'i 0})} case
     #ref m-push sure m-ok) (n i sure m-no) if)
   'load (drop m-pop =v v {'ref (=r r .box 0 lt (r .i) (r .box =b (b peek (fail) else .from) 'boxes ask r .i add) if m-heap shared) '_ ("load" "a ref" v m-wrong v)} case m-push)
   'store (drop m-pop =r m-pop =v r {'ref (=to to .box =b (b peek (fail) else .from) 'boxes ask to .i add =here (v here put (fail) else drop) 'heap edit) '_ ("store" "a ref" r m-wrong)} case)
@@ -547,10 +565,11 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i at-
 'm-step [machine op] [machine] effect
 ({'lit (m-push) 'local (=hops 'env of hops (drop =e (e peek (fail) else .up) 'names ask) for =e (e peek (fail) else .is) 'names ask shared m-push)
   'global (=g (g peek (fail) else) 'globals ask shared m-push)
-  'call (=c 'env of =env -1 c .hops 0 ge (drop env c .hops (drop =e (e peek (fail) else .up) 'names ask) for) when =seen {'start c .start 'env seen} U #nothing m-run)
+  'call (=c 'calls of 1000000 ge ("1000000 calls are open, which is the most. A word calls itself too deep" m-stop) when (inc) 'calls edit
+   'env of =env -1 c .hops 0 ge (drop env c .hops (drop =e (e peek (fail) else .up) 'names ask) for) when =seen {'start c .start 'env seen} U #called m-run)
   'body (=to 'pc of =start to 'pc set 'env of =env {'start start 'env env} #body m-push) 'jump ('pc set) 'end (drop m-end) 'halt (drop -1 'pc set)
   'let (drop m-pop =v 'env of =env (count =i {'is v 'up env} push i) 'names ask 'env set) 'let-global (drop m-pop =v (v push) 'globals edit)
-  'open (drop (count) 'vals ask =vals (count) 'keys ask =keys 'env of =env (count) 'names ask =names ({'vals vals 'keys keys 'env env 'names names} push) 'marks edit)
+  'open (drop (count) 'vals ask =vals (count) 'keys ask =keys 'env of =env ({'vals vals 'keys keys 'env env} push) 'marks edit)
   'list (drop (pop (fail) else) 'marks ask =mark mark .env 'env set (count =n mark .vals n copy-out) 'vals ask =elements
    elements len =n n (drop m-pop drop) for m-top =from n #int m-keep elements (m-keep) each {'from from inc 'n n 'own true} #slots m-push)
   -- a name in a record starts a field when each field before it has its value, and is a value itself otherwise
@@ -567,5 +586,5 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i at-
   'prim (PRIMS swap get (fail) else .word m-word)} case) =m-step
 
 -- ===== the run =====
-{'vals stack 'names stack 'heap pile 'boxes pile 'globals pile 'frames stack 'marks stack 'keys stack 'pc 0 'env -1 'bodies 0 'kept false 'out stack 'todo stack} (
+{'vals stack 'names stack 'heap pile 'boxes pile 'moves pile 'globals pile 'frames stack 'marks stack 'keys stack 'pc 0 'env -1 'calls 0 'bodies 0 'kept false 'out stack 'todo stack} (
  ('pc of 0 ge) ('pc of =pc pc inc 'pc set OPS pc get (fail) else m-step) while) build drop

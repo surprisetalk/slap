@@ -495,6 +495,11 @@ def push():
     with open(song, "wb") as f:
         f.write(b"MThd" + bytes([0, 0, 0, 6, 0, 0, 0, 1, 0, 1]) + b"MTrk" + len(track).to_bytes(4, "big") + track)
     budget("The midi app writes the WAV of 26 minutes of music in under 6 s of CPU.", 6, ["./slap", "--headless", os.path.join(SCRATCH, "long.cbor"), song, font], harness.source("midi-app-words") + "MID SF2 bounce print\n", lambda out: out.endswith(b"/long.wav | 26:04\n") and os.path.getsize(os.path.join(SCRATCH, "long.wav")) > 270_000_000)
+    # slap.slap counts the calls of words, as slap does, and not the clauses and loops inside of them
+    deep = os.path.join(SCRATCH, "deep.slap")
+    with open(deep, "w") as f:
+        f.write("'sumto [int] [int] effect (=n n 0 eq (0) (n 1 sub sumto n add) if) =sumto 600000 sumto print\n")
+    budget("slap.slap runs a word that calls itself 600,000 deep in under 4 s of CPU.", 4, ["./slap", deep], harness.source("slap"), lambda out: out == b"180000300000\n")
     rng = random.Random(1)
     vocab = ["apple", "Apple", "banana", "cherry", "ö", "日本", "zeta", "alpha", "beta", "gamma", "delta"]
     text = "".join(" ".join(rng.choice(vocab) for _ in range(rng.randrange(1, 6))) + "\n" for _ in range(20000)).encode()
