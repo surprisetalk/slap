@@ -1455,8 +1455,8 @@
 [str] [dk-image] (=s s "%%IMG" starts-with s len 5 gt and (s dk-bytes) ("") if =b
  b len 4 lt ({'w 0 'h 0 'pixels ""}) (
  (=i b i l-byte 8 shl b i inc l-byte bor) =word   0 word =w 2 word =h w h mul =n b len 4 sub =have s 5 nth btoi =kind
- n DW-HEAP-MOST ge ("decker: expected a picture of 512 MiB at most, got " w int-str cat
-  " by " cat h int-str cat fail) when {
+ n DW-HEAP-MOST ge (["decker: expected a picture of 512 MiB at most, got " w int-str
+  " by " h int-str] "" join fail) when {
    (kind 48 eq have n 8 div ge and) (w 7 add 8 div =stride
     w h (=y =x b 4 x 8 div add y stride mul add l-byte 7 x 7 band sub shr 1 band) dw-raster)
    (kind 49 eq have n ge and) (b 4 skip)
@@ -2290,7 +2290,7 @@ pile (254 itob push) build =DW-MARK
 -- slap has no word for the time zone, and what a clock shows is right this way too.
 [dw lil-vm val] [dw lil-vm val] (=key key l-str {
  "frame" (('sheet of .frame l-whole) dip swap) "z" (0 l-whole)
- "now" (datetime =d (=n n 10 lt ("0" n int-str cat) (n int-str) if) =of-two
+ "now" (datetime =d (=n n 10 lt (["0" n int-str] "" join) (n int-str) if) =of-two
   d .year int-str "-" cat d .month inc of-two cat "-" cat d .day of-two cat "T" cat d .hour of-two cat ":" cat
   d .minute of-two cat ":" cat d .second of-two cat "Z" cat =text ("%e" #str text #str l-parse) 'vals ask)
   '_ (key l-str m-sys)} case) effect =dw-sys
@@ -2606,7 +2606,7 @@ pile (254 itob push) build =DW-MARK
  c .sleeps-for-sound heard 0 gt and (true) ((false 'sleeps-for-sound set) 'course edit
   c .sleeps 0 gt (c .sleeps dec ('sleeps set) in-course true) (false) if) if) dip swap not (
    DW-FRAME-QUOTA 0 true (=going =n =quota
-    n DW-EVENTS-MOST gt ("decker: a turn started more than " DW-EVENTS-MOST int-str cat " events" cat fail) when
+    n DW-EVENTS-MOST gt (["decker: a turn started more than " DW-EVENTS-MOST int-str " events"] "" join fail) when
     quota n going) (=n =quota
      ('course of) dip swap =c c .dialog len 0 eq c .change len 0 eq and =free-now free-now quota 0 gt and =may
      c .waiting len 0 gt free-now and c .sleeps 0 eq and c .sleeps-for-sound not and
@@ -2690,7 +2690,7 @@ pile (254 itob push) build =DW-MARK
  dw-park =p DW-MOVES dw-block-of =block 'count of =steps block lil-start p steps DW-MODULE-QUOTA dw-finish drop
  (DW-MODULES dw-kids-of) dip swap =ms ms (dw-start-module) each
  (ms (=m m "error" dw-own-text =why m "name" dw-own-text =name 'course of .dialog len 0 eq why len 0 gt and
-  (6 "The module \"" name cat "\" failed to initialize: " cat why cat #str dw-tell
+  (6 ["The module \"" name "\" failed to initialize: " why] "" join #str dw-tell
    (-1 'active set) 'pen edit) when) each) dip 0 dw-is-born) =dw-start
 -- draws, runs the scripts, and forgets what the user did
 'dw-turn [dw lil-vm] [dw lil-vm] effect
@@ -2772,8 +2772,8 @@ pile (254 itob push) build =DW-MARK
 [dw-marks int] [dw-marks] (=i 'vars of =from i 0 ge (from i add dw-mark-at) when) effect =dw-mark-var
 [dw-marks int] [dw-marks] (=i 'names of =from from i add dw-mark-at) effect =dw-mark-name
 [dw-marks int] [dw-marks] (=b b 0 ge ('texts of =from 'text-of of b nth =i
-  i 0 lt ("decker: expected a function that a script or an eval made, got block " b int-str cat
-   ", which has no text to pack" cat fail) when from i add dw-mark-at) when) effect =dw-mark-block
+  i 0 lt (["decker: expected a function that a script or an eval made, got block " b int-str
+   ", which has no text to pack"] "" join fail) when from i add dw-mark-at) when) effect =dw-mark-block
 [dw-marks str int] [dw-marks] (=id =name {(name ["image" "sound" "array"] list dw-among) (id dw-mark-thing)
  (name ["widget" "keystore"] list dw-among name DW-WIDGETS dw-among or name DW-NODES dw-among or) (id dw-mark-at)
  ()} if) effect =dw-mark-part

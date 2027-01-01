@@ -51,7 +51,7 @@
 
 'sy-load [str int] [{'ok sy-font 'no str} either] effect
 (=first =path (path ": " cat swap cat no) =refuse-font
- path 0 12 read-at {'no (no) 'ok (=head
+ path 0 12 read-at (=head
   {(head len 12 lt) ("not a SoundFont" refuse-font)
    (head 0 4 slice "RIFF" neq head 8 12 slice "sfbk" neq or) ("not a SoundFont" refuse-font)
    (path 12 head 4 sy-u32 8 add sy-chunks =lists
@@ -76,7 +76,7 @@
      (false shdr len 46 div (46 mul 44 add shdr swap sy-u16 48 band 0 neq or) for)
      ("its samples are compressed, as in an .sf3 file, and only .sf2 is read" refuse-font)
      ({'path path 'phdr phdr 'pbag pbag 'pgen pgen 'inst inst 'ibag ibag 'igen igen 'shdr shdr 'sound sound .from
-       'samples n 'first first} ok)} if)} if)} case) =sy-load
+       'samples n 'first first} ok)} if)} if) then) =sy-load
 
 -- ===== presets =====
 -- What a zone sets, by the number of its operator in the standard. Times are in timecents and levels in tenths of a
@@ -496,7 +496,7 @@ pile (SY-BLOCK (drop 0.0 push) for) build =SY-SILENCE
 [synth sy-font list sy-event list int] [synth str]
 (=end =played =fonts 'fault of =fault 'at-event of played len 1 sub min =k
  played k nth =e   (e .channel peek (fail) else) 'channels ask =c
- "channel " e .channel int-str cat =who   e .frame sy-clock =when-at
+ ["channel " e .channel int-str] "" join =who   e .frame sy-clock =when-at
  c .font 0 ge (fonts c .font nth .path) ("") if =path
  c .bank 32767 band e .channel 9 eq (128 bor) when int-str =bank
  fault {1 (who " plays a note at " cat when-at cat ", but it has no font" cat)
@@ -507,11 +507,11 @@ pile (SY-BLOCK (drop 0.0 push) for) build =SY-SILENCE
    int-str cat " in bank " cat bank cat " holds no sample for that key" cat)
   4 (who " asks for preset " cat e .a int-str cat " in bank " cat bank cat " at " cat when-at cat ", which " cat
    path cat " lacks" cat)
-  5 ("notes still sound " SY-TAIL int-str cat " s after the last event at " cat end sy-clock cat
+  5 (["notes still sound " SY-TAIL int-str " s after the last event at "] "" join end sy-clock cat
    ": a note on lacks its note off, or the sustain pedal stays down" cat)
   6 ("a font changed, ended or failed while it was read")
-  8 ("more than " SY-VOICES int-str cat " voices sound at once at " cat when-at cat)
-  9 ("the presets in use make more than " SY-SETTINGS int-str cat " settings of their samples" cat)
+  8 (["more than " SY-VOICES int-str " voices sound at once at " when-at] "" join)
+  9 (["the presets in use make more than " SY-SETTINGS int-str " settings of their samples"] "" join)
   '_ ("the notes add up to more than 40 decibels over the largest sample")} case) effect =sy-fault-text
 
 -- ===== loudness =====
@@ -618,19 +618,18 @@ SY-LOOK 1 add =SY-WIDE
 'render-midi [{'division int 'events {'tick int 'status int 'channel int 'a int 'b int} list} str list]
  [{'ok str 'no str} either] effect
 (=paths =song song .division =division song .events =cues cues len =n
- division 1 32767 within not ("render-midi: expected a division of 1 to 32767 ticks a quarter note, got "
-  division int-str cat fail) when
- paths len 16 gt ("render-midi: expected a font for each channel, 16 at most, got " paths len int-str cat fail) when
+ division 1 32767 within not (["render-midi: expected a division of 1 to 32767 ticks a quarter note, got "
+  division int-str] "" join fail) when
+ paths len 16 gt (["render-midi: expected a font for each channel, 16 at most, got " paths len int-str] "" join fail) when
  cues (=i =e e .status =status
   status 81 eq =tempo tempo status 192 eq or status 224 eq or =one
   {(tempo) (16777215) (status 224 eq) (16383) (127)} if =a-most
   status 128 eq status 144 eq or status 176 eq or one or e .tick 0 ge and e .tick 4294967296 lt and e .channel 0
   ge and e .channel tempo (0) (15) if le and
   e .a tempo (1) (0) if ge and e .a a-most le and e .b 0 ge and e .b one (0) (127) if le and () (
-   "render-midi: event " i int-str cat " is tick " cat e .tick int-str cat " status " cat status int-str cat
-   " channel " cat e .channel int-str cat " a " cat e .a int-str cat " b " cat e .b int-str cat
-   "; expected a tick under 2^32 and status 128, 144 or 176 with a channel and two values under 128, 192 with a channel and a program, 224 with a channel and 0-16383, or 81 with channel 0 and a tempo of 1 to 2^24-1, and b 0 where it has no second value"
-   cat fail) if) each-at
+   ["render-midi: event " i int-str " is tick " e .tick int-str " status " status int-str
+   " channel " e .channel int-str " a " e .a int-str " b " e .b int-str
+   "; expected a tick under 2^32 and status 128, 144 or 176 with a channel and two values under 128, 192 with a channel and a program, 224 with a channel and 0-16383, or 81 with channel 0 and a tempo of 1 to 2^24-1, and b 0 where it has no second value"] "" join fail) if) each-at
  -- At one tick, a later track may hold the program change for an earlier track's note, so all else comes before the
  -- notes. The notes keep
  -- their order, since a track may end a note at the tick where it starts it

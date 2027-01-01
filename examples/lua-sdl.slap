@@ -1,6 +1,7 @@
 -- lua-sdl.slap: a window for the pico8 and tic80 carts of lua.slap. The arrows, z and x are the buttons, and in tic80 also a and s. A cart
 -- runs a frame each tick, or each second one when it is pico8's and has no _update60, since pico8 then runs at 30 frames a second.
 --   ./slap-sdl cart.p8 < examples/lua-sdl.slap
+"./lib/keys.slap" import
 "./lib/lua.slap" import
 
 'shell [{'w int 'h int 'm mach}] type
@@ -16,7 +17,7 @@ IS-CART IS-TIC or args len 1 eq and () ("lua-sdl: give a .p8 cart or a tic80 car
 COLOURS (luma-of) map ranks =GREYS
 
 -- the bits of the buttons, from the lowest: left right up down, z = O, x = X, and in tic80 up down left right, z = A, x = B, a = X, s = Y
-IS-TIC ([1073741906 1073741905 1073741904 1073741903 122 120 97 115] list) ([1073741904 1073741903 1073741906 1073741905 122 120] list) if =KEYS
+IS-TIC ([KEY-UP KEY-DOWN KEY-LEFT KEY-RIGHT 122 120 97 115] list) ([KEY-LEFT KEY-RIGHT KEY-UP KEY-DOWN 122 120] list) if =KEYS
 [shell int bool] [shell]
 (=down =key (0 KEYS (=k =i k key eq ((1 i shl -1 bxor band down (1 i shl bor) when) 'buttons edit) when i inc) each drop) 'm edit) effect =press
 

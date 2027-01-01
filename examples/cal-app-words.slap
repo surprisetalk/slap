@@ -1,4 +1,5 @@
 -- cal-app-words.slap: cal-app.slap without the line that opens its window, so that cal-app-run.slap can test the words.
+"./lib/keys.slap" import
 "./lib/nodes.slap" import
 "./lib/json.slap" import
 "./lib/cbor.slap" import
@@ -20,9 +21,11 @@ args len 1 gt (usage) when args 0 get (drop usage) else =EVENTS
 ((=e [{'key "y" 'value e .y je-int} {'key "m" 'value e .m inc je-int} {'key "d" 'value e .d je-int} {'key "text" 'value e .text je-str}] list je-obj) map je-list =all
  [{'key "events" 'value all}] list je-obj) effect =events-out
 -- a day that no month has is refused. No other key is kept, so a save drops any
-("events" (=v v "y" jd-int jd-field apply (=y v "m" jd-int jd-field apply (=m v "d" jd-int jd-field apply (=d v "text" jd-str jd-field apply (=text
-  y 1900 9999 within not m 1 lt or m 12 gt or d 1 lt or (false) (y m 0 calendar .day d ge) if ({'y y 'm m dec 'd d 'text text} ok)
-   (": expected a day in the years 1900 to 9999, got " y int-str cat "-" cat m int-str cat "-" cat d int-str cat d-no) if) then) then) then) then) jd-list jd-field) =events-in
+("events" {} d-succeed
+  "y" jd-int jd-field ('y with) d-and  "m" jd-int jd-field ('m with) d-and  "d" jd-int jd-field ('d with) d-and  "text" jd-str jd-field ('text with) d-and
+  (=e e .y =y e .m =m e .d =d
+   y 1900 9999 within m 1 12 within d 1 ge and and (y m 0 calendar .day d ge) (false) if (e (dec) 'm edit ok)
+    (["expected a day in the years 1900 to 9999, got " y int-str "-" m int-str "-" d int-str] "" join no) if) d-and-then jd-list jd-field) =events-in
 
 -- ===== the state =====
 -- 'y 'm 'd is the chosen day. While 'typing, 'draft holds the new event's text. The events lie in a stack, since one can go,
@@ -76,15 +79,15 @@ args len 1 gt (usage) when args 0 get (drop usage) else =EVENTS
   high i hidden sub 18 mul scale mul add added (2) (3) if scale w left sub draw-text i inc) each drop) effect =draw
 
 ({'resize (=size size .w 'w set size .h 'h set)
- 'keydown (=key 'typing of (key {
-   13 (typed =text 'y of =y 'm of =m 'd of =d end-typing text len 0 gt (([{'y y 'm m 'd d 'text text}] list cat) save) when)
-   27 (end-typing)
+ 'keydown (=key 'typing of ({
+   (key KEY-ENTER eq) (typed =text 'y of =y 'm of =m 'd of =d end-typing text len 0 gt (([{'y y 'm m 'd d 'text text}] list cat) save) when)
+   (key KEY-ESCAPE eq) (end-typing)
    -- the last UTF-8 character: the bytes that go on, 128 to 191, and then the one that it starts with
-   8 (((pop {'ok (btoi 192 band 128 eq) 'no (drop false)} case) () while) 'draft edit) '_ ()} case) ({
-   (key 13 eq) (true 'typing set) (key 120 eq) (drop-event)
-   (key 104 eq key 1073741904 eq or) (-1 by-days) (key 108 eq key 1073741903 eq or) (1 by-days)
-   (key 106 eq key 1073741905 eq or) (7 by-days) (key 107 eq key 1073741906 eq or) (-7 by-days)
-   (key 110 eq) (1 by-months) (key 112 eq) (-1 by-months)
-   (key 116 eq) (datetime =now now .year now .month now .day go) ()} if) if)
+   (key KEY-BACKSPACE eq) (((pop {'ok (btoi 192 band 128 eq) 'no (drop false)} case) () while) 'draft edit) ()} if) ({
+   (key KEY-ENTER eq) (true 'typing set) (key "x" key-in) (drop-event)
+   (key "h" key-in key KEY-LEFT eq or) (-1 by-days) (key "l" key-in key KEY-RIGHT eq or) (1 by-days)
+   (key "j" key-in key KEY-DOWN eq or) (7 by-days) (key "k" key-in key KEY-UP eq or) (-7 by-days)
+   (key "n" key-in) (1 by-months) (key "p" key-in) (-1 by-months)
+   (key "t" key-in) (datetime =now now .year now .month now .day go) ()} if) if)
  'text (=text 'typing of ((text append) 'draft edit) when)
  'tick (drop draw) '_ ()} case) =react

@@ -7,7 +7,7 @@
 "./lib/deck.slap" import   "./lib/lil.slap" import   "./lib/decker.slap" import
 
 args 0 get (drop "decker-sdl: expected the path of a deck as argument 1, got none" fail) else =path
-path read (=why "decker-sdl: cannot read " path cat ": " cat why cat fail) else dw-open (=why "decker-sdl: cannot open " path cat ": " cat why cat fail) else =held
+path read (=why ["decker-sdl: cannot read " path ": " why] "" join fail) else dw-open (=why ["decker-sdl: cannot open " path ": " why] "" join fail) else =held
 
 -- NOTE: Each of Decker's 16 colours becomes the grey of its luminance, and only black is black. Alternative: the nearest grey. Then its dark blue and its dark purple look like ink.
 pile ([16777215 16776960 16737536 14417920 16711831 3539095 202 38911 43008 25856 6632960 9926198 12171705 8816262 4539717 0] list (=c

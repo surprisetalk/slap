@@ -1367,7 +1367,7 @@ def options(_):
         if (got := go(*o, code="(add) =g (=x x .a not) =h (drop) =k"))[1].split("\n")[:3] != ["[number number] [number] (...) effect 'g let", "[{'a bool 'a}] [bool] (...) effect 'h let", "['a] [] (...) effect 'k let"]: return f"{o}: {got}"
         if "\n1\nstack 0 held at most" not in (got := go(*o, "a", code="args count print drop"))[1]: return f"{o}: {got}"
     # make slap-wasm embeds the files that --show names
-    if (got := go("--show", "--check", code='"./examples/lib/json.slap" import "a" -- "./no.slap" import\ndrop')) != (0, "stacks: 0\nimports examples/lib/json.slap\nimports examples/lib/nodes.slap\n", "type check passed\n"): return f"--show --check: {got}"
+    if (got := go("--show", "--check", code='"./examples/lib/json.slap" import "a" -- "./no.slap" import\ndrop')) != (0, "stacks: 0\nimports examples/lib/json.slap\nimports examples/lib/reader.slap\nimports examples/lib/nodes.slap\n", "type check passed\n"): return f"--show --check: {got}"
     # a word that stops the program has no effect to paste
     if (got := go("--show", code='("bye" fail) =usage (1) =one (apply) =h (=f pile (f apply) build) =made'))[1].split("\n")[:4] != ["'usage never comes back, so it has no effect", "[] [int] (...) effect 'one let", "['a (['a] ['b])] ['b] (...) effect 'h let", "['a (['a 'b pile] ['c 'b pile])] ['c 'b list] (...) effect 'made let"]: return f"--show: {got}"
     for args, code, want in ((["--check"], '"ran" print event drop', (0, "", "type check passed\n")), (["--check"], '"a" 1 add drop', (1, "", "-- line 1: add: expected int, got str\n")), (["a", "--check"], "args print", (0, '["a" "--check"]\n', "")),

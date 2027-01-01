@@ -1,6 +1,6 @@
 -- feed.slap: prints a digest of a feed.
 --   ./slap [feed.xml] < examples/feed.slap
-"./lib/nodes.slap" import
+"./lib/reader.slap" import
 "./lib/xml.slap" import
 "./lib/rss.slap" import
 
@@ -22,7 +22,7 @@ args 0 get (drop "examples/feeds/sample.xml") else =SRC
 [byte pile {'no 'a 'ok 'b} either ([byte pile 'b] [byte pile str])] [byte pile]
 (=change {'ok (change apply =line line len 0 gt ("    " append line append "\n" append) when) 'no (drop)} case) effect =field-line
 
-SRC read (fail) else rss-parse (=why "feed: " SRC cat " is not a feed -- " cat why cat fail) else =FEED
+SRC read (fail) else rss-parse (=why ["feed: " SRC " is not a feed -- " why] "" join fail) else =FEED
 FEED .items len =n-items
 -- the digest goes out in one write
 pile (

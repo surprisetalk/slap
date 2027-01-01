@@ -1,4 +1,6 @@
 -- midi-app-words.slap: midi-app.slap without the line that opens its window, so that midi-app-run.slap can test the words.
+"./lib/keys.slap" import
+"./lib/nodes.slap" import
 "./lib/json.slap" import
 "./lib/state.slap" import
 "./lib/strings.slap" import
@@ -25,7 +27,7 @@
   176400 4 add-little 4 2 add-little 16 2 add-little "data" append size 4 add-little pcm append) effect =append-wav
 [int] [str] (1000 div =s s 60 div int-str ":" cat s 60 mod 10 lt ("0") ("") if cat s 60 mod int-str cat) effect =clock  -- ms as m:ss
 -- a file's song with a track for each part, or why there is none
-[str] [{'ok midi-song 'no str} either] (=path path read {'no (no) 'ok (midi-tracks {'ok (midi-split ok) 'no (=why path ": " cat why cat no)} case)} case) effect =song-at
+[str] [{'ok midi-song 'no str} either] (=path path read (midi-tracks {'ok (midi-split ok) 'no (=why path ": " cat why cat no)} case) then) effect =song-at
 "midi: no font named. Run once with STATE.cbor FILE.mid FONT.sf2; the font is then kept" =NO-FONT
 -- writes the WAV of a MIDI file, and says what came of it
 [str str] [str]
@@ -40,7 +42,7 @@
 -- {"mid": path, "font": path}: the file opened last, and the font. NOTE: The font comes from the command line. Alternative: a key that
 -- types its path in the window. It needs a text field with keys of its own, and the shell already completes a path.
 (=s [{'key "mid" 'value s .mid je-str} {'key "font" 'value s .font je-str}] list je-obj) =state-out
-((=v v "mid" jd-str jd-field apply (=mid v "font" jd-str jd-field apply (=font {'mid mid 'font font} ok) then) then)) =state-in
+({} d-succeed "mid" jd-str jd-field ('mid with) d-and "font" jd-str jd-field ('font with) d-and) =state-in
 
 ("midi: usage: STATE.cbor [FILE.mid [FONT.sf2]]" fail) =usage
 args len 3 gt (usage) when args 0 get (drop usage) else =STATE
@@ -87,6 +89,6 @@ DIR "" eq (".") (DIR) if ls {'ok ((".sf2" ends-with) filter (str-lt) sort) 'no (
 [shown int] [shown] (=by read-song (part-places len ok) then (drop 0) else =n (by add n dec min 0 max) 'row edit true 'changed set) effect =move-by
 
 ({'resize (=size size .w 'w set size .h 'h set true 'changed set)
- 'keydown ({1073741905 (1 move-by) 1073741906 (-1 move-by) '_ ()} case)
+ 'keydown (=key {(key KEY-DOWN eq) (1 move-by) (key KEY-UP eq) (-1 move-by) ()} if)
  'text (typed)
  'tick (drop 'changed of (draw) when) '_ ()} case) =react

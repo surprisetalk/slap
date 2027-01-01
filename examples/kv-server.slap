@@ -115,9 +115,9 @@ args 1 get (drop "kv.snap") else =SNAP
 -- load it, since the next save would write over what the store left out.
 'load-line [dict str int] [dict] effect
 (=n =line
- (=why "refusing to load corrupt snapshot " SNAP cat " -- line " cat n int-str cat ": " cat why cat fail) =corrupt
+ (=why ["refusing to load corrupt snapshot " SNAP " -- line " n int-str ": " why] "" join fail) =corrupt
  line len 0 eq ("the line is empty" corrupt) when
- line len LINE-CAP gt ("the line holds " line len int-str cat " bytes, more than a SET can write" cat corrupt) when
+ line len LINE-CAP gt (["the line holds " line len int-str " bytes, more than a SET can write"] "" join corrupt) when
  line "\t" find (drop "the line has no TAB separator" corrupt) else =tab
  line tab take =key line tab inc skip =val
  key valid-key () ("bad key: expected 1-64 printable bytes, no spaces" corrupt) if

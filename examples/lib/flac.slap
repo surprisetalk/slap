@@ -82,8 +82,8 @@
 -- "" at the end of a whole file, or why the file is refused
 'flac-end [flac] [{'ok str 'no str} either] effect
 (=d
- {(d .next -2 eq) ("flac: decodes to more than " FLAC-MAX int-str cat " bytes of audio, the most that flac-decode gives" cat no)
-  (d .total 0 neq d .at d .total lt and) ("flac: cut short: " d .at int-str cat " of " cat d .total int-str cat " frames" cat no)
+ {(d .next -2 eq) (["flac: decodes to more than " FLAC-MAX int-str " bytes of audio, the most that flac-decode gives"] "" join no)
+  (d .total 0 neq d .at d .total lt and) (["flac: cut short: " d .at int-str " of " d .total int-str " frames"] "" join no)
   (d .at 0 eq) ("flac: holds no audio" no)
   ("" ok)} if) =flac-end
 
@@ -226,7 +226,7 @@
  pcm gone skip) =flac-read
 
 'flac-decode [str] [{'ok {'rate int 'pcm str} 'no str} either] effect
-(=file file flac-open {'ok (file swap 1 40 shl flac-read =pcm =d d flac-end {'ok (drop {'rate d .rate 'pcm pcm} ok) 'no (no)} case) 'no (no)} case) =flac-decode
+(=file file flac-open (file swap 1 40 shl flac-read =pcm =d d flac-end (drop {'rate d .rate 'pcm pcm} ok) then) then) =flac-decode
 'flac-next [str flac] [flac {'ok str 'no str} either] effect
 (=d =file d .next 0 lt (d d flac-end) (file d 8192 flac-read =pcm pcm len 0 eq (dup flac-end) (pcm ok) if) if) =flac-next
 
@@ -256,7 +256,7 @@
 (=hi =from =d =file d .block 0 eq (249) (248) if =second
  from -1 0 (=tries =n =p p n tries n 0 lt p hi lt and tries 4096 lt and) (=tries drop =p
    file p (second eq) sync-from =s s 0 lt s hi ge or (hi -1 tries) (s inc file d s sample-at tries inc) if) while =tries =n =p
- n 0 lt p hi lt and ("flac: seek: " tries int-str cat " sync codes in a row from byte " cat from int-str cat " are no frame header; expected one within 4096 of them" cat fail) when
+ n 0 lt p hi lt and (["flac: seek: " tries int-str " sync codes in a row from byte " from int-str " are no frame header; expected one within 4096 of them"] "" join fail) when
  n 0 lt (-1 -1) (p dec n) if) =header-from
 
 'flac-seek [str flac int] [flac] effect
@@ -271,5 +271,5 @@
    s0 n0 file len 0 (=c =hi =n =s s n hi c s inc hi lt c 64 lt and) (=c =hi =n =s
      s hi add 2 div =mid file d mid hi header-from =n2 =s2
      s2 0 lt (s n mid) (n2 to gt (s n s2) (s2 n2 hi) if) if c inc) while =c =hi =n =s
-   s inc hi lt ("flac: seek: " c int-str cat " halvings did not find the frame of sample " cat to int-str cat "; expected at most 64" cat fail) when
+   s inc hi lt (["flac: seek: " c int-str " halvings did not find the frame of sample " to int-str "; expected at most 64"] "" join fail) when
    to n sub 0 max =unheard d s n unheard add unheard aim) if)} if) =flac-seek

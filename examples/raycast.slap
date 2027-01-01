@@ -1,5 +1,6 @@
 -- raycast.slap: a walk through a walled map in 3D. W and S or up and down walk, A and D step sideways, left and right turn.
 --   ./slap-sdl < examples/raycast.slap
+"./lib/keys.slap" import
 'state [{'w int 'h int 'x float 'y float 'angle float 'keys int 6 slots}] type
 "################
 #..............#
@@ -59,9 +60,8 @@
   x y angle off add cast off cosine mul =far far 0.05 lt (0.05) (far) if =d h itof d div ftoi h min =tall
   i K mul h tall sub 2 div K tall {(d 3.0 lt) (3) (d 6.0 lt) (2) (1)} if rect i inc) while drop) effect =draw
 
--- up, down, left and right are 1073741906, 1073741905, 1073741904 and 1073741903
-[{'key 119 'at 0} {'key 1073741906 'at 0} {'key 115 'at 1} {'key 1073741905 'at 1} {'key 97 'at 2} {'key 100 'at 3}
- {'key 1073741904 'at 4} {'key 1073741903 'at 5}] =KEYS
+[{'key 119 'at 0} {'key KEY-UP 'at 0} {'key 115 'at 1} {'key KEY-DOWN 'at 1} {'key 97 'at 2} {'key 100 'at 3}
+ {'key KEY-LEFT 'at 4} {'key KEY-RIGHT 'at 5}] =KEYS
 [state int int] [state] (=down =key (KEYS (=k k .key key eq ((drop down) k .at edit-at) when) each) 'keys edit) effect =press
 ({'resize (=size size .w 'w set size .h 'h set) 'keydown (1 press) 'keyup (0 press) 'tick (drop walk draw) '_ ()} case) =react
 

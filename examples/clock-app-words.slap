@@ -1,4 +1,5 @@
 -- clock-app-words.slap: clock-app.slap without the line that opens its window, so that clock-app-run.slap can test the words.
+"./lib/keys.slap" import
 "./lib/ui.slap" import
 
 'stopwatch [{'stopped int 'running {'since int 'before int}} either] type
@@ -35,6 +36,6 @@
  lines 1 skip (=n 0 w top 16 big mul add 4 small mul add n 20 small mul mul add 2 small centred) each-at) effect =draw
 
 ({'resize (=size size .w 'w set size .h 'h set)
- 'keydown ({32 (millis start-stop) 114 ((drop 0 #stopped) 'watch edit) '_ ()} case)
+ 'keydown (=key {(key KEY-SPACE eq) (millis start-stop) (key "r" key-in) ((drop 0 #stopped) 'watch edit) ()} if)
  'tick (drop 'w of =w 'h of =h 'watch of =watch w h watch datetime millis clock-lines draw)
  '_ ()} case) =react

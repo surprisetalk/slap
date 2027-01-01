@@ -4,10 +4,9 @@
 -- 'no holds the reason. Both check every checksum, and neither reads what follows the end.
 -- NOTE: A few bytes can stand for a gigabyte, so png-decode stops at 64 MiB of pixels, 4096 by 4096. Alternative: no limit. A small
 -- file then fills a stack, which ends the program.
+"./reader.slap" import
 67108864 =PNG-MAX
 'png [{'width int 'height int 'pixels str}] type
--- the 4 bytes from a place on, the high one first
-[str int] [int] (=i =text 0 text i i 4 add slice (btoi swap 8 shl bor) each) effect =long-at
 
 -- ===== deflate, RFC 1951 =====
 -- A canonical Huffman code, from the length of each symbol's code: 0 for none, 15 at most. For the lengths from 1 on, 'ends holds where
@@ -82,15 +81,13 @@
       next next 0 ge last not and) while swap) build =held =stop
    stop 0 lt (ZLIB-FAULTS -1 stop sub nth refuse-zlib) (
    stop 7 add 3 shr =k 1 0 held (=v =high v btoi add 65521 mod dup high add 65521 mod) each 16 shl bor =checksum                     -- Adler-32
-   {(k 4 add size gt) ("it ends too early" refuse-zlib) (in k long-at checksum neq) ("its checksum does not match" refuse-zlib) (held ok)} if) if)} if) if) =zlib-decode
+   {(k 4 add size gt) ("it ends too early" refuse-zlib) (in k skip 4 take big-endian checksum neq) ("its checksum does not match" refuse-zlib) (held ok)} if) if)} if) if) =zlib-decode
 
 -- ===== chunks and rows =====
 0 256 range (8 (drop dup 1 band 3988292384 mul swap 1 shr bxor) for) map =CRCS
 (4294967295 swap (btoi (dup) dip swap bxor 255 band CRCS swap nth swap 8 shr bxor) each 4294967295 bxor) =crc32
 -- the signature, then the length and the name of the chunk that comes first
 [137 80 78 71 13 10 26 10 0 0 0 13 73 72 68 82] (itob) map =PNG-START
-["the file ends too early" "a chunk's checksum does not match" "a chunk of a kind that this reader does not know is marked as needed"
- "one colour is marked as transparent (tRNS), which this reader does not know" "it has a second header"] list =PNG-FAULTS
 -- of the three neighbours, the one closest to left + up - corner
 [int int int] [int]
 (=c =b =a b c sub abs =to-a a c sub abs =to-b a b add c 2 mul sub abs =to-c
@@ -105,30 +102,36 @@
       '_ (x n lt y 0 eq or (0) (count stride sub n sub peek (fail) else btoi) if =corner left up corner paeth)} case
      rows from x add 1 add nth btoi add 255 band itob push) each) each) build) effect =unfilter
 
+-- the next chunk, whose data goes to the image's when it is a part of it. It gives whether another one follows
+'png-chunk [{'pos int 'src str 'why str 'data byte pile}] [{'pos int 'src str 'why str 'data byte pile} bool] effect
+('src of =file 'pos of =from
+ (["png: the file ends too early"]) =too-early
+ 4 (too-early) rd-be =n  n 4 add (too-early) rd-take =chunk  4 (too-early) rd-be =checksum
+ chunk crc32 checksum neq (["png: a chunk's checksum does not match"]) rd-refuse
+ chunk 4 take =kind
+ {('why of "" neq kind "IEND" eq or) (false)
+  (kind "IDAT" eq) ((chunk 4 skip append) 'data edit true)
+  (kind "IHDR" eq from 8 gt and) ("png: it has a second header" rd-fail false)
+  -- with a palette, which is colour type 3, png-decode refuses the header
+  (kind "tRNS" eq file 25 nth btoi 3 neq and) ("png: one colour is marked as transparent (tRNS), which this reader does not know" rd-fail false)
+  -- a small first letter marks a chunk that a reader may skip. PLTE only suggests colours to a screen that has few
+  (from 8 eq kind "PLTE" eq or kind 0 nth btoi 96 gt or) (true)
+  ("png: a chunk of a kind that this reader does not know is marked as needed" rd-fail false)} if) =png-chunk
 'png-decode [str] [{'ok png 'no str} either] effect
-(=file file len =size (=why "png: " why cat no) =refuse-png
- file PNG-START starts-with not ("the file does not start as a PNG does" refuse-png) (
- pile (8 1 (dup 0 neq) (drop =from from 12 add size gt (-1 0) (
-   file from long-at =n from 12 add n add =next next size gt (-1 0) (
-   file from 4 add from 8 add n add slice =chunk chunk 4 take =kind
-   {(chunk crc32 file next 4 sub long-at neq) (-2 0)
-    (kind "IEND" eq) (next 0)
-    (kind "IDAT" eq) (chunk 4 skip append next 1)
-    (kind "IHDR" eq from 8 gt and) (-5 0)
-    -- with a palette, which is colour type 3, the header is refused below
-    (kind "tRNS" eq file 25 nth btoi 3 neq and) (-4 0)
-    -- a small first letter marks a chunk that a reader may skip. PLTE only suggests colours to a screen that has few
-    (from 8 eq kind "PLTE" eq or kind 0 nth btoi 96 gt or) (next 1)
-    (-3 0)} if) if) if) while drop swap) build =data =stop
- stop 0 lt (PNG-FAULTS -1 stop sub nth refuse-png) (
- file 16 long-at =width file 20 long-at =height (file swap nth btoi) =header-at 25 header-at =colour colour 2 eq (3) (4) if =n
- {(24 header-at 8 neq colour 2 neq colour 6 neq and or 26 header-at 27 header-at bor 28 header-at bor 0 neq or)
-   ("expected 8 bits a channel, RGB or RGBA and no interlacing, which a header writes as 8 2 0 0 0 or 8 6 0 0 0, got" [24 25 26 27 28] (header-at int-str " " swap cat cat) each refuse-png)
-  (width 1 lt height 1 lt or width PNG-MAX gt or height PNG-MAX gt or (true) (width height mul 4 mul PNG-MAX gt) if)
-   ("expected 1 to " PNG-MAX 4 div int-str cat " pixels, got " cat width int-str cat " by " cat height int-str cat refuse-png)
-  (data len 0 eq) ("it has no image data" refuse-png)
-  (width n mul =stride stride 1 add =line data line height mul zlib-decode (=rows
-   {(rows len line height mul neq) ("it has fewer rows than its header says" refuse-png)
-    (0 0 height range (line mul rows swap nth btoi max) each 4 gt) ("a row's filter is not one of 0 to 4" refuse-png)
-    (rows stride height n unfilter =bytes
-     {'width width 'height height 'pixels n 4 eq (bytes) (pile (0 (dup bytes len lt) (=i bytes i i 3 add slice append 255 itob push i 3 add) while drop) build) if} ok)} if) then)} if) if) if) =png-decode
+(=file (=n =i file i skip n take big-endian) =field
+ 16 4 field =width  20 4 field =height  [24 25 26 27 28] (1 field) map =form
+ 25 1 field 2 eq (3) (4) if =n  width n mul =stride  stride 1 add =line
+ {'src file 'pos 0 'why "" 'data pile} (
+  file PNG-START starts-with not (["png: the file does not start as a PNG does"]) rd-refuse
+  8 (["png: the file ends too early"]) rd-take drop
+  true () (png-chunk) while
+  form [8 2 0 0 0] list neq form [8 6 0 0 0] list neq and
+   (["png: expected 8 bits a channel, RGB or RGBA and no interlacing, which a header writes as 8 2 0 0 0 or 8 6 0 0 0, got " form (int-str) map " " join]) rd-refuse
+  width 1 PNG-MAX within height 1 PNG-MAX within and (width height mul 4 mul PNG-MAX le) (false) if not
+   (["png: expected 1 to " PNG-MAX 4 div int-str " pixels, got " width int-str " by " height int-str]) rd-refuse
+  (count) 'data ask 0 eq (["png: it has no image data"]) rd-refuse) build =done
+ done (done .data) rd-end (line height mul zlib-decode) then (=rows
+  {(rows len line height mul neq) ("png: it has fewer rows than its header says" no)
+   (0 height range (line mul rows swap nth btoi 4 gt) any) ("png: a row's filter is not one of 0 to 4" no)
+   (rows stride height n unfilter =bytes
+    {'width width 'height height 'pixels n 4 eq (bytes) (pile (0 (dup bytes len lt) (=i bytes i i 3 add slice append 255 itob push i 3 add) while drop) build) if} ok)} if) then) =png-decode

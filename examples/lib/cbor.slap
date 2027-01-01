@@ -5,6 +5,7 @@
 --   cbor-run [str decoder] [{'ok value 'no str}]
 -- It refuses tags, lengths left open, simple values but false, true and null, a map key that is no text, a repeated key, an int
 -- past 64 bits with a sign, a text that is not UTF-8, and bytes after the value.
+"./reader.slap" import
 "./nodes.slap" import
 "./json.slap" import
 
@@ -12,7 +13,7 @@
 'cbor [cbor-node list] type
 'cbor-reader [{'src str 'pos int 'nodes cbor-node pile 'keys node-key pile 'why str}] type
 [cbor-reader str int] [cbor-reader]
-(=i =text 'src of i rd-byte =c text " at byte " cat i int-str cat c 0 lt ("") (", found byte " c int-str cat) if cat rd-fail) effect =cbor-bad
+(=i =text 'src of i rd-byte =c text " at byte " cat i int-str cat c 0 lt ("") ([", found byte " c int-str] "" join) if cat rd-fail) effect =cbor-bad
 
 -- a short float's bits, with so many bits of exponent and of fraction, and what is added to the exponent
 [int int int int] [float]
@@ -61,7 +62,7 @@
 (=n =major major 5 shl =top
  {(n 24 lt) (top n bor itob push) (n 256 lt) (top 24 bor itob push n 1 cbor-be) (n 65536 lt) (top 25 bor itob push n 2 cbor-be)
   (n 4294967296 lt) (top 26 bor itob push n 4 cbor-be) (top 27 bor itob push n 8 cbor-be)} if) effect =cbor-put-head
-(str-utf8 (=i "cbor: cbor-render: a text is not UTF-8 at byte " i int-str cat "; bytes that are no text go in ce-bytes" cat fail) else =text
+(str-utf8 (=i ["cbor: cbor-render: a text is not UTF-8 at byte " i int-str "; bytes that are no text go in ce-bytes"] "" join fail) else =text
  3 text len cbor-put-head text append) =cbor-put-text
 [byte pile cbor] [byte pile]
 (=v (=major major 0 v (drop inc) each-part cbor-put-head

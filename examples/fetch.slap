@@ -18,11 +18,11 @@ flags (=flag flag "-i" eq flag "-I" eq flag "-s" eq or or () ("fetch: unknown fl
 millis =START HOST PORT "-s" given (connect-tls) (connect) if (fail) else
 REQUEST send {'ok (drop) 'no ("fetch: send failed: " swap cat fail)} case
 pile ((swap 65536 recv ("fetch: read failed: " swap cat fail) else =got swap got append
-  count REPLY-MAX gt ("fetch: the response is larger than " REPLY-MAX int-str cat " bytes" cat fail) when
+  count REPLY-MAX gt (["fetch: the response is larger than " REPLY-MAX int-str " bytes"] "" join fail) when
   got len 0 gt START too-long and ("fetch: " TOO-LONG cat fail) when got len 0 gt) () while) build =REPLY
 close
 REPLY len 0 eq ("fetch: " HOST cat " closed the connection without replying" cat fail) when
-REPLY parse-http (=why "fetch: " HOST cat ":" cat port-text cat PATH cat " did not send an HTTP response: " cat why cat fail) else =PAGE
+REPLY parse-http (=why ["fetch: " HOST ":" port-text PATH " did not send an HTTP response: " why] "" join fail) else =PAGE
 PAGE framed {'ok (drop) 'no ("fetch: " swap cat fail)} case
-"-i" given BARE or ("HTTP/1.0 " PAGE .status int-str cat say PAGE .headers (=h h .key ": " cat h .value cat say) each BARE () ("" say) if) when
+"-i" given BARE or (["HTTP/1.0 " PAGE .status int-str] "" join say PAGE .headers (=h h .key ": " cat h .value cat say) each BARE () ("" say) if) when
 BARE () (PAGE .body out) if

@@ -1,0 +1,6 @@
+-- keys.slap: names for the codes of 'keydown and 'keyup that are no letter. They are SDL's: a key that types a character has that character's code.
+8 =KEY-BACKSPACE  13 =KEY-ENTER  27 =KEY-ESCAPE  32 =KEY-SPACE  127 =KEY-DELETE
+1073741903 =KEY-RIGHT  1073741904 =KEY-LEFT  1073741905 =KEY-DOWN  1073741906 =KEY-UP
+1073741899 =KEY-PAGE-UP  1073741902 =KEY-PAGE-DOWN  1073741912 =KEY-PAD-ENTER  1073742049 =KEY-SHIFT
+-- whether a key is one of those that type these characters: key "jk" key-in
+[int str] [bool] (=letters =key letters (btoi key eq) any) effect =key-in

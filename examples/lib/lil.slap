@@ -370,7 +370,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
    keys (=k {'k k l-str #str 'v l (l-dict k l-look) map #list}) map =cols {'n l len 'cols cols})
   (true l (lists) each) (
    0 l (l-list len max) each =wide
-   pile (wide (=c {'k "c" c int-str cat #str 'v l (l-list c get (drop NIL) else) map #list} push) for) build =cols {'n l len 'cols cols})
+   pile (wide (=c {'k ["c" c int-str] "" join #str 'v l (l-list c get (drop NIL) else) map #list} push) for) build =cols {'n l len 'cols cols})
   (l #list l-tab)} if) =l-list-tab
 [val] [tab] (=v v {'dict ((=p {'k p .k l-str #str 'v p .v}) map l-settled l-even) 'list (l-list-tab) '_ (v l-tab)} case) effect =l-to-tab
 'l-flip [val] [val] effect
@@ -792,7 +792,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
   i blanks =a a (=j j end lt s j l-byte 10 neq and s j l-byte delim neq and j swap) (inc) while =b
   asked {'ok (n l-csv-has) 'no (drop true)} case (s a b slice #str push) when
   s b l-byte 10 eq =ends b inc ends () (blanks past-delim) if n inc ends not) while drop =width =rows-at
- asked {'ok (=t width width t len max range (=n t n l-csv-has (n t len lt) (false) if ("c" n int-str cat #str push) when) each) 'no (drop)} case
+ asked {'ok (=t width width t len max range (=n t n l-csv-has (n t len lt) (false) if (["c" n int-str] "" join #str push) when) each) 'no (drop)} case
  from l-gather =heads heads l-firsts heads swap l-pick =names
  asked (drop pile (names len (drop "s" append) for) build) else =spec
  0 spec len range (spec swap l-csv-has) filter len names len min =most
@@ -961,7 +961,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 (=t c-peek =next next .type t eq (c-step c-tok-text) (c-failed () ("Expected " t tok-name cat ", but found " cat next .type tok-name cat "." cat c-fail) if "") if) =c-expect
 -- a name for a variable, a function and so on
 'c-name [comp str] [comp str] effect
-(=what 110 c-expect =n c-failed what "member" eq or n is-ident or () ("'" n cat "' is a keyword, and cannot be used for a " cat what cat " name." cat c-fail) if n) =c-name
+(=what 110 c-expect =n c-failed what "member" eq or n is-ident or () (["'" n "' is a keyword, and cannot be used for a " what " name."] "" join c-fail) if n) =c-name
 'c-id [comp str] [comp int] effect
 (=n (count =size 0 (=i i size lt (i peek (fail) else n neq) (false) if i swap) (inc) while =i i size eq (n push) when i) 'names ask) =c-id
 
@@ -980,7 +980,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 (=from c-here =end
  from end range (=p (p peek (fail) else) 'ops ask {'call (drop true) '_ (false)} case (
   p inc (=i i c-jump-at 0 gt i swap) (=i i c-jump-at i add) while end eq (((drop {} #tail) p edit-at) 'ops edit) when) when) each) =c-tails
-[comp] [comp str] ('temps of =n (inc) 'temps edit "@t" n int-str cat) effect =c-temp
+[comp] [comp str] ('temps of =n (inc) 'temps edit ["@t" n int-str] "" join) effect =c-temp
 -- a loop over what lies on the stack, whose body finds its parts under those names: where it starts
 'c-loop [comp str list] [comp int] effect
 (=ns pile (ns (=n (n c-id) dip swap push) each) build =ids
@@ -1002,7 +1002,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 (=what =ender pile (
  ((ender c-word =done c-failed done or not) dip swap)
  ((what c-name) dip swap =n
-  count =size 0 (=i i size lt (i peek (fail) else n neq) (false) if i swap) (inc) while size lt (("Repeated " what cat " name '" cat n cat "'." cat c-fail) dip) when
+  count =size 0 (=i i size lt (i peek (fail) else n neq) (false) if i swap) (inc) while size lt ((["Repeated " what " name '" n "'."] "" join c-fail) dip) when
   n push) while) build) =c-names
 
 -- where, orderby, by and from. They run from the last to the first, and the answer says whether the table is a list of groups by then
@@ -1035,7 +1035,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
   name is-ident =plain   name c-id =name-id   name len 0 neq true before (=i =m i 2 mod 0 eq m name-id eq and not and) each-at and =fresh
   -- C takes the quoted name of a column that is there already for no name, and steps over it
   gives quoted fresh or and (c-step drop c-step drop) when
-  {(gives fresh and) (name) (plain fresh and named and) (name) (named) ("c" n int-str cat) ("")} if c-id =col-id
+  {(gives fresh and) (name) (plain fresh and named and) (name) (named) (["c" n int-str] "" join) ("")} if c-id =col-id
   c-quote =block (col-id push block push) 'marks edit) while
  base c-marks-from =all
  pile (all len 2 div (=i all i 2 mul nth all i 2 mul inc nth =block =name-id {'name name-id 'block block} push) for) build =columns
@@ -1104,7 +1104,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 -- f@x and f@@x: each @ after the first is one more loop around the part that runs the function. That part is made last, so the names are counted before
 'c-loops [comp int] [comp int list] effect
 (=n 'temps of =first (n add) 'temps edit
- pile (n (=i ("@t" first n add i sub dec int-str cat =t [t] list c-loop =head t c-get head) dip swap push) for) build reverse) =c-loops
+ pile (n (=i (["@t" first n add i sub dec int-str] "" join =t [t] list c-loop =head t c-get head) dip swap push) for) build reverse) =c-loops
 [comp] [comp int] (0 (=n 64 c-sees n swap) (inc) while) effect =c-ats
 ({(c-peek .type 100 eq) (c-step .num l-num c-lit) (c-peek .type 115 eq) (c-step c-literal #str c-lit)
   ("if" c-word) (c-if) ("while" c-word) (c-while)
@@ -1241,7 +1241,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 (=up 'env of =old (old push) 'outer edit
  (count) 'vars ask =there 'fns of =fs
  (count =n {'up up 'newest -1 'vars there 'fns fs} push n) 'scopes ask 'env set
- (count) 'outer ask MAX-SCOPES gt ("lil: the program opened more than " MAX-SCOPES int-str cat " scopes inside each other. A function that calls itself may never stop" cat fail) when) =m-open
+ (count) 'outer ask MAX-SCOPES gt (["lil: the program opened more than " MAX-SCOPES int-str " scopes inside each other. A function that calls itself may never stop"] "" join fail) when) =m-open
 'm-close [lil-vm] [lil-vm] effect
 ('env of =env0 (env0 peek (fail) else) 'scopes ask =e 'fns of =fs
  e .fns fs eq env0 0 gt and (
@@ -1273,7 +1273,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 'm-random [lil-vm val list] [lil-vm] effect
 (=a a 0 arg-at =x
  {(a len 0 eq) (m-share m-push) (a len 1 eq) (x m-pick m-push)
-  (a 1 nth l-int-of =n   n abs MAX-RANDOM gt ("lil: random gives at most " MAX-RANDOM int-str cat " values in one call, and the program asked for " cat n int-str cat fail) when
+  (a 1 nth l-int-of =n   n abs MAX-RANDOM gt (["lil: random gives at most " MAX-RANDOM int-str " values in one call, and the program asked for " n int-str] "" join fail) when
    m-height =from
    n 0 ge (n (drop x m-pick m-push) for) (
     x {'num (l-int l-counted) '_ (x l-list)} case =l0   l0 len 0 eq ([NIL] list) (l0) if =l
@@ -1375,7 +1375,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
   'fn (0 nth =g   tail (m-leave) when   g .scope m-open
    (count inc) 'outer ask =deep 'deepest of deep lt (deep 'deepest set) when
    g .rest (g .ids 0 nth a m-local) (g .ids (=i =id id given i arg-at m-local) each-at) if   g .block m-enter {} ok)
-  '_ (f given 0 arg-at m-at {'ok (m-push {} ok) 'no (no)} case)} case) =m-call
+  '_ (f given 0 arg-at m-at (m-push {} ok) then)} case) =m-call
 (=n (n add dec) 'pc edit) =hop      -- a jump counts from its own place
 ({'block () '_ ("lil: the machine: a loop lost its count" fail)} case) =m-count
 -- an instruction that asks nothing of the host. What a loop has made so far lies on the stack above what it goes over, with how many those are as a 'block

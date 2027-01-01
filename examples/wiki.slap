@@ -19,7 +19,7 @@ args 1 get (drop "examples/wiki-pages") else =DIR
 -- a page's text as HTML. A line end is a <br>, and a valid [PageName] a link
 [str] [str]
 (=s pile (0 (dup s len lt) (=i s i http-byte =c c 91 eq (s i inc skip 65 take =rest rest "]" find {'ok (=n rest n take) 'no (drop "")} case) ("") if =name
-  {(name valid-name) ("<a href='/" name cat "'>" cat name cat "</a>" cat append i name len add 2 add)
+  {(name valid-name) (["<a href='/" name "'>" name "</a>"] "" join append i name len add 2 add)
    (c 10 eq) ("<br>" append i inc) (c 13 eq) (i inc) (s i i inc slice escape append i inc)} if) while drop) build) effect =render
 
 -- ===== pages =====
@@ -27,9 +27,9 @@ args 1 get (drop "examples/wiki-pages") else =DIR
 -- a page under a title
 [int str str] [reply]
 (=title =inside =code {'code code 'headers HTML 'body
- "<!doctype html><meta charset=utf-8><title>" title cat
- "</title><style>body{font-family:sans-serif;max-width:40em;margin:2em auto;padding:0 1em}textarea{width:100%}</style>" cat
- "<p><a href='/'>Home</a> | <a href='/index'>index</a></p><h1>" cat title cat "</h1>" cat inside cat}) effect =layout
+ ["<!doctype html><meta charset=utf-8><title>" title
+ "</title><style>body{font-family:sans-serif;max-width:40em;margin:2em auto;padding:0 1em}textarea{width:100%}</style>"
+ "<p><a href='/'>Home</a> | <a href='/index'>index</a></p><h1>" title "</h1>" inside] "" join}) effect =layout
 (400 "<p>Invalid page name: 1-64 letters, digits, dash, underscore. The name index is taken by the page list.</p>" "Bad Request" layout) =bad-name
 -- a read, a write or an ls of a path failed. The log gets the reason with the path, and the client what failed
 -- with the reason, since where the pages lie is the server's own business
@@ -54,7 +54,7 @@ args 1 get (drop "examples/wiki-pages") else =DIR
   'no (=why why name no-page (name "" edit-form) (why name page-path "Cannot read page " name cat broken) if)} case) =edit-page
 (DIR ls {
   'ok (=files 200 pile ("<ul>" append files (=file file ".txt" ends-with (file file len 4 sub take) ("") if =name
-      name page-name ("<li><a href='/" name cat "'>" cat name cat "</a></li>" cat append) when) each "</ul>" append) build "index" layout)
+      name page-name (["<li><a href='/" name "'>" name "</a></li>"] "" join append) when) each "</ul>" append) build "index" layout)
   'no (=why why DIR "Cannot list the pages" broken)} case) =index-page
 -- a page's name and a form
 [str str] [reply]
@@ -62,7 +62,7 @@ args 1 get (drop "examples/wiki-pages") else =DIR
  form 8 skip form-decode (btoi 13 neq) filter =text
  text len PAGE-MAX gt (413 "<p>Too large: pages are capped at 2000 bytes in this demo.</p>" "Too Large" layout) (
  name page-path text write {
-  'ok (drop 303 "<p>saved: <a href='/" name cat "'>" cat name cat "</a></p>" cat "saved" layout (drop HTML "Location: /" cat name cat CRLF cat) 'headers edit)
+  'ok (drop 303 ["<p>saved: <a href='/" name "'>" name "</a></p>"] "" join "saved" layout (drop HTML "Location: /" cat name cat CRLF cat) 'headers edit)
   'no (=why why name page-path "Cannot save page " name cat broken)} case) if) if) effect =save-page
 
 -- ===== requests =====
@@ -78,7 +78,7 @@ args 1 get (drop "examples/wiki-pages") else =DIR
  text cut take headers-of {'no (=why "bad request: " why cat no) 'ok (=headers
   headers "content-length" values-of 0 get {'ok (digits) 'no (drop 0)} case =length
   {(length 0 lt) ("bad Content-Length header" no) (headers foreign) ("the form comes from another site" no) (body len length lt) ({} #part)
-   (text parse-request {'ok (body length take 'body with ok) 'no (no)} case)} if)} case)} case) =request-in
+   (text parse-request (body length take 'body with ok) then)} if)} case)} case) =request-in
 'route [request] [reply] effect
 (=r r .path =path path "/edit/" starts-with =edits path 6 skip =edited path 1 skip =name
  {(r .method "GET" eq) (
@@ -99,7 +99,7 @@ args 1 get (drop "examples/wiki-pages") else =DIR
 "see [Home] here" render "see <a href='/Home'>Home</a> here" expect  "[a/b] [ok" render "[a/b] [ok" expect  "[[a]]" render "[<a href='/a'>a</a>]" expect  "[]" render "[]" expect
 "a+b%21" form-decode "a b!" expect  "a%2Fb%2B" form-decode "a/b+" expect  "a%zz%" form-decode "a%zz%" expect
 "Home" valid-name assert  "a_b-9" valid-name assert  "" valid-name not assert  "a/b" valid-name not assert  "a.b" valid-name not assert  "a%2E" valid-name not assert
-(=lines =line "POST /edit/X?q HTTP/1.0\r\n" line cat "\r\n\r\n" cat lines cat request-in) =posted
+(=lines =line ["POST /edit/X?q HTTP/1.0\r\n" line "\r\n\r\n" lines] "" join request-in) =posted
 "Content-Length: 5" "hello, not this" posted {'ok (=r r {'method "POST" 'path "/edit/X" 'body "hello"} eq) '_ (false)} case assert
 "content-length:5 " "he" posted {'part (drop true) '_ (false)} case assert
 -- a content-length in the target or in another header's name does not count

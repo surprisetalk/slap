@@ -5,7 +5,7 @@
 'state [{'w int 'h int 'chip machine}] type
 ({'mem pile 4096 (drop 0 itob push) for 'v [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] 'i 0 'pc 512 'calls stack 'dt 0 'st 0
   'keys [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] 'pixels pile 2048 (drop 0 push) for 'seed millis}) =blank
-[int] [] (=n n 4095 gt ("chip8: address " n int-str cat " is past the end of memory, 4095" cat fail) when) effect =in-memory
+[int] [] (=n n 4095 gt (["chip8: address " n int-str " is past the end of memory, 4095"] "" join fail) when) effect =in-memory
 [machine int] [machine int] (=n n in-memory (n peek (fail) else btoi) 'mem ask) effect =mem-at
 [machine int int] [machine] (=n =b n in-memory ((drop b itob) n edit-at) 'mem edit) effect =poke
 [machine str int] [machine] (=place =bytes place bytes (=b =n b btoi n poke n inc) each drop) effect =load-at

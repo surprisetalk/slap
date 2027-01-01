@@ -1,4 +1,6 @@
 -- book-app-words.slap: book-app.slap without the line that opens its window, so that book-app-run.slap can test the words.
+"./lib/keys.slap" import
+"./lib/nodes.slap" import
 "./lib/json.slap" import
 "./lib/state.slap" import
 "./lib/ui.slap" import
@@ -12,11 +14,11 @@
 [str] [str list]
 ((btoi =c c 9 eq c 13 eq or (32) (c) if itob) map =text text "\n" ends-with (text text len dec take) (text) if "\n" split) effect =paragraphs
 [str] [str list] (" " split (len 0 gt) filter) effect =words
-" " text-width =SPACE
+" " text-width =GAP
 -- how many of the words fit on a line, and at least one if there is one
 [str list int] [int]
-(=most =all 0 0 SPACE sub (=wide =n n all len ge (n wide false) (
-  wide SPACE add all n nth text-width add =next n 0 eq next most le or (n inc next true) (n wide false) if) if) () while drop) effect =fitting
+(=most =all 0 0 GAP sub (=wide =n n all len ge (n wide false) (
+  wide GAP add all n nth text-width add =next n 0 eq next most le or (n inc next true) (n wide false) if) if) () while drop) effect =fitting
 (=all pile (0 all (=word 0 gt (" " append) when word append 1) each drop) build) =joined
 
 -- up to so many rows from a place, and the place after them
@@ -37,9 +39,8 @@
 -- {"last": path, "books": [{"path": str, "p": int, "w": int}, ...]}: the book read last, and the place in each book read
 (=state state .books (=book [{'key "path" 'value book .path je-str} {'key "p" 'value book .p je-int} {'key "w" 'value book .w je-int}] list je-obj) map je-list =books
  [{'key "last" 'value state .last je-str} {'key "books" 'value books}] list je-obj) =state-out
-((=v v "last" jd-str jd-field apply (=last
-  v "books" (=b b "path" jd-str jd-field apply (=path b "p" jd-int jd-field apply (=p b "w" jd-int jd-field apply (=w {'path path 'p p 'w w} ok) then) then) then) jd-list jd-field apply
-  (=books {'last last 'books books} ok) then) then)) =state-in
+({} d-succeed "last" jd-str jd-field ('last with) d-and
+  "books" {} d-succeed "path" jd-str jd-field ('path with) d-and "p" jd-int jd-field ('p with) d-and "w" jd-int jd-field ('w with) d-and jd-list jd-field ('books with) d-and) =state-in
 -- its start, for a book never read
 [shelf str] [place] (=path .books (.path path eq) filter 0 get {'ok (=b {'p b .p 'w b .w}) 'no (drop {'p 0 'w 0})} case) effect =place-of
 -- the book as the one read last, at a place
@@ -49,12 +50,12 @@
 ("book: usage: STATE.cbor [BOOK.txt]" fail) =usage
 args len 2 gt (usage) when args 0 get (drop usage) else =STATE
 "book" STATE {'last "" 'books [] list} state-in load-state =STATE0
-STATE0 .books (=b STATE0 .books (.path b .path eq) filter len 1 gt ("book: " STATE cat " has two entries for " cat b .path cat ". Delete one." cat fail) when) each
+STATE0 .books (=b STATE0 .books (.path b .path eq) filter len 1 gt (["book: " STATE " has two entries for " b .path ". Delete one."] "" join fail) when) each
 args 1 get (drop STATE0 .last) else =BOOK
 BOOK len 0 eq ("book: no book named, and " STATE cat " names none read before. Usage: STATE.cbor [BOOK.txt]" cat fail) when
-BOOK read (=why args len 2 eq ("book: " why cat) ("book: " STATE cat " names " cat BOOK cat " as read last, relative to the directory it ran in: " cat why cat) if fail) else paragraphs =PARAS
+BOOK read (=why args len 2 eq ("book: " why cat) (["book: " STATE " names " BOOK " as read last, relative to the directory it ran in: " why] "" join) if fail) else paragraphs =PARAS
 STATE0 BOOK place-of =START
-("book: " STATE cat " places " cat BOOK cat " at paragraph " cat START .p int-str cat ", word " cat START .w int-str cat) =start-text
+(["book: " STATE " places " BOOK " at paragraph " START .p int-str ", word " START .w int-str] "" join) =start-text
 START .p 0 lt START .w 0 lt or (start-text ", but a place counts from 0. Fix or delete the state file." cat fail) when
 START .p PARAS len ge (true) (START .w 0 gt START .w PARAS START .p nth words len ge and) if
  (start-text ", past its end, so the book changed. Remove its entry from the state file to start over." cat fail) when
@@ -76,9 +77,9 @@ START .p PARAS len ge (true) (START .w 0 gt START .w PARAS START .p nth words le
 
 ({'resize (=size size .w 'w set size .h 'h set true 'changed set)
  'keydown (=key layout =l 'at of =here l .wide l .scale div =most
-  {(key 32 eq key 108 eq or key 106 eq or key 1073741903 eq or key 1073741905 eq or key 1073741902 eq or)
+  {(key " lj" key-in [KEY-RIGHT KEY-DOWN KEY-PAGE-DOWN] (key eq) any or)
     (PARAS here l .rows most page .next =next next .p PARAS len lt (next turn) when)          -- the last page stays
-   (key 98 eq key 104 eq or key 107 eq or key 1073741904 eq or key 1073741906 eq or key 1073741899 eq or) (PARAS here l .rows most page-back turn)
-   (key 103 eq) ({'p 0 'w 0} turn) ()} if)
+   (key "bhk" key-in [KEY-LEFT KEY-UP KEY-PAGE-UP] (key eq) any or) (PARAS here l .rows most page-back turn)
+   (key "g" key-in) ({'p 0 'w 0} turn) ()} if)
  -- the canvas keeps what was drawn
  'tick (drop 'changed of (draw false 'changed set) when) '_ ()} case) =react

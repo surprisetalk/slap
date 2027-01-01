@@ -1,5 +1,6 @@
 -- scratch.slap: a note pad that fills the window. Each change to the text is saved in the file.
 --   ./slap-sdl [file.txt] < examples/scratch.slap
+"./lib/keys.slap" import
 "./lib/ui.slap" import
 
 'state [{'w int 'h int 'before byte stack 'after byte stack}] type
@@ -47,15 +48,14 @@ FILE {'ok (=name name read ("scratch: cannot read " swap cat fail) else =str
 
 ({'resize (=size size .w 'w set size .h 'h set)
  'mousedown (=p p .y BAR 4 add ge (p click) when)
- 'keydown ({
-  8 ((pop) 'before ask {'ok (drop save) 'no (drop)} case)
-  13 ((10 itob push) 'before edit save)
-  127 ((pop) 'after ask {'ok (drop save) 'no (drop)} case)
-  -- left and right
-  1073741904 ((pop) 'before ask {'ok (=c (c push) 'after edit) 'no (drop)} case)
-  1073741903 ((pop) 'after ask {'ok (=c (c push) 'before edit) 'no (drop)} case) '_ ()} case)
+ 'keydown (=key {
+  (key KEY-BACKSPACE eq) ((pop) 'before ask {'ok (drop save) 'no (drop)} case)
+  (key KEY-ENTER eq) ((10 itob push) 'before edit save)
+  (key KEY-DELETE eq) ((pop) 'after ask {'ok (drop save) 'no (drop)} case)
+  (key KEY-LEFT eq) ((pop) 'before ask {'ok (=c (c push) 'after edit) 'no (drop)} case)
+  (key KEY-RIGHT eq) ((pop) 'after ask {'ok (=c (c push) 'before edit) 'no (drop)} case) ()} if)
  -- typed text has shift and the layout applied, which key codes lack
- 'text (=typed (typed (=c c btoi 32 ge c btoi 126 le and (c push) when) each) 'before edit save)
+ 'text (=typed (typed (=c c btoi 32 126 within (c push) when) each) 'before edit save)
  'tick (draw) '_ ()} case) =react
 
 {'w 0 'h 0 'before stack START append 'after stack} ((react) events) build drop

@@ -302,7 +302,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 (=root =asked =taken
  (=s taken (s eq) any) =is-taken
  (=i i 1 eq (root "1" cat 63 take) (i int-str =n root 63 n len sub take n cat) if) =numbered
- asked {'ok ({'str (=s s is-taken (none) (s ok) if) '_ (none)} case) 'no (no)} case
+ asked ({'str (=s s is-taken (none) (s ok) if) '_ (none)} case) then
  {'ok () 'no (drop 1 (dup numbered is-taken) (inc) while numbered)} case) effect =dk-free-name
 
 -- ===== interfaces inside of values =====
@@ -458,8 +458,8 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 (=step =n =r n step div round step mul =v {(v r .lo lt) (r .lo) (v r .hi gt) (r .hi) (v)} if) =dk-on-steps
 -- what a part of a contraption takes from its prototype before it has a value of its own
 [deck {'ok dk-run 'no {}} either str] [deck {'ok val 'no {}} either]
-(=name {'ok (name dk-named {'ok (dk-value-of ok) 'no (no)} case) 'no (no)} case) effect =dk-inherited
-[deck {'ok val 'no {}} either] [deck {'ok tab 'no {}} either] ({'ok (dk-read-rich ok) 'no (no)} case) effect =dk-maybe-rich
+(=name (name dk-named (dk-value-of ok) then) then) effect =dk-inherited
+[deck {'ok val 'no {}} either] [deck {'ok tab 'no {}} either] ((dk-read-rich ok) then) effect =dk-maybe-rich
 (=n (count n gt) (pop (fail) else drop) while) =dk-cut-to
 -- where the prototype of that name stands
 [deck val] [deck {'ok int 'no {}} either]
@@ -478,30 +478,30 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
  "type" field {'ok (l-str) 'no (drop "button")} case =type-name
  type-name "contraption" eq ("def" field (drop type-name #str) else l-str) (type-name) if =root
  (count) 'names ask =last-name   (first-name last-name copy-out) 'names ask "name" field root dk-free-name =name
- "size" field {'ok (dk-point-of dk-small ok) 'no (no)} case =given-size
+ "size" field (dk-point-of dk-small ok) then =given-size
  type-name {"field" (
    "style" field dk-text {"plain" ({} #plain) "code" ({} #code) '_ ({} #rich)} case =style
-   "value" field dk-maybe-rich {'ok (=t style {'rich (drop true) '_ (t dk-is-plain)} case (t) (t dk-rich-text dk-span) if ok) 'no (no)} case =value
+   "value" field dk-maybe-rich (=t style {'rich (drop true) '_ (t dk-is-plain)} case (t) (t dk-rich-text dk-span) if ok) then =value
    "align" field dk-text {"center" ({} #center) "right" ({} #right) '_ ({} #left)} case =align
    {'value value 'border "border" field dk-flag 'scrollbar "scrollbar" field dk-flag 'style style 'align align 'scroll "scroll" field (l-float 0.0 max l-int ok) then} #field =kind   {'kind kind 'size given-size (drop {'x 100 'y 20}) else} ok)
   "grid" (
-   "col" field {'ok (=v v l-is-num (v l-float -1.0 max l-int) (
-      def name dk-inherited (drop NIL) else {'table (.cols v l-place) '_ (-1)} case) if ok) 'no (no)} case =col
-   "value" field {'ok (dk-own l-to-tab ok) 'no (no)} case =value
+   "col" field (=v v l-is-num (v l-float -1.0 max l-int) (
+      def name dk-inherited (drop NIL) else {'table (.cols v l-place) '_ (-1)} case) if ok) then =col
+   "value" field (dk-own l-to-tab ok) then =value
    {'value value 'scrollbar "scrollbar" field dk-flag 'headers "headers" field dk-flag 'lines "lines" field dk-flag 'bycell "bycell" field dk-flag
     'widths "widths" field (drop NIL) else l-list 255 take (l-int-of) map 'format "format" field dk-text
     'scroll "scroll" field (l-float 0.0 max l-int ok) then 'row "row" field (l-float -1.0 max l-int ok) then 'col col} #grid =kind   {'kind kind 'size given-size (drop {'x 100 'y 50}) else} ok)
   "slider" (
    "interval" field (=v v {'list (=l (=i l i get (drop NIL) else l-float) =end 0 end =a 1 end =b {'lo a b min 'hi a b max}) '_ ({'lo 0.0 'hi 0.0})} case ok) then =interval
    interval (drop {'lo 0.0 'hi 100.0}) else =range-of
-   interval {'ok (=r def name dk-inherited (drop 0.0 r .lo l-int itof r .hi l-int itof clamp #num) else l-float =v r v 1.0 dk-on-steps ok) 'no (no)} case =first-value
+   interval (=r def name dk-inherited (drop 0.0 r .lo l-int itof r .hi l-int itof clamp #num) else l-float =v r v 1.0 dk-on-steps ok) then =first-value
    "step" field {'ok (l-float =v v 0.0 le (0.000001) (v) if) 'no (drop 1.0)} case =step
    -- what the interval alone gives is not put on the steps again
    "value" field {'ok (l-float range-of swap step dk-on-steps ok) 'no (drop first-value "step" field {'ok (drop (=v range-of v step dk-on-steps ok) then) 'no (drop)} case)} case =value
    "style" field dk-text {"vert" ({} #vert) "bar" ({} #bar) "compact" ({} #compact) '_ ({} #horiz)} case =style
    {'interval interval 'step step 'value value 'format "format" field (drop "%f" #str) else l-str 'style style} #slider =kind   {'kind kind 'size given-size (drop {'x 100 'y 25}) else} ok)
   "canvas" (
-   "image" field {'ok (dk-image-text dk-read-image ok) 'no (no)} case =image
+   "image" field (dk-image-text dk-read-image ok) then =image
    "size" field {'ok (dk-point-of) 'no (drop image {'ok (=m {'x m .w 'y m .h} dk-small) 'no (drop {'x 100 'y 100})} case)} case =size
    "scale" field (l-float 0.1 max ok) then =scale
    "clip" field {'ok (=v scale (drop 1.0) else =z
@@ -518,8 +518,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
    {'image held 'border "border" field dk-flag 'draggable "draggable" field dk-true
     'brush "brush" field (drop NIL) else l-float 0.0 max l-int 'scale scale 'clip clip} #canvas =kind   {'kind kind 'size size} ok)
   "contraption" (
-   "def" field (drop NIL) else dk-proto-place {
-    'ok (=at-proto
+   "def" field (drop NIL) else dk-proto-place (=at-proto
      at-proto dk-proto-at .widgets =models   (count) 'waiting ask =from
      "widgets" field {'ok (l-dict) 'no (drop NO-PAIRS)} case =given
      models .n (=i
@@ -530,20 +529,18 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
      {'def at-proto 'parts parts} #contraption =kind
      {'name name 'size own 'pos {'x 0 'y 0} 'locked false 'animated false 'volatile false 'script "" 'font none 'pattern none 'show {} #solid 'kind kind} =w
      w dk-size-of =now   parts at-proto now dk-reflow
-     {'kind kind 'size own} ok)
-    'no (no)} case)
+     {'kind kind 'size own} ok) then)
   '_ ("style" field dk-text {"rect" ({} #rect) "check" ({} #check) "invisible" ({} #invisible) '_ ({} #round)} case =style
    "shortcut" field dk-text 0 l-byte l-lower =c
    {'text "text" field dk-text 'value "value" field dk-flag 'style style
     'shortcut c l-digit c 97 122 within or c 32 eq or ([c itob] list) ("") if} #button =kind
    {'kind kind 'size given-size (drop {'x 60 'y 20}) else} ok)} case
- {'ok (=made
-   "font" field (drop NIL) else dk-font-name =given-font   "font" field {'ok (drop given-font ok) 'no (no)} case =font
+ (=made
+   "font" field (drop NIL) else dk-font-name =given-font   "font" field (drop given-font ok) then =font
    "show" field dk-text {"invert" ({} #invert) "transparent" ({} #transparent) "none" ({} #none) '_ ({} #solid)} case =show-as
    {'name name 'size made .size 'pos "pos" field (drop NIL) else dk-point-of 'locked "locked" field dk-true 'animated "animated" field dk-true
     'volatile "volatile" field dk-true 'script "script" field dk-text 'font font 'pattern "pattern" field (l-float 0.0 255.0 clamp ok) then
-    'show show-as 'kind made .kind} ok)
-  'no (no)} case) =dk-read-widget
+    'show show-as 'kind made .kind} ok) then) =dk-read-widget
 
 -- ===== the text of a deck =====
 -- A deck's text is sections of lines `key:value`. This cuts it up, and what the values mean comes later. Of a card, a module or a prototype it keeps the lines, and apart from them the items:
@@ -601,18 +598,18 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 
 -- ===== a deck from its text =====
 -- a script is a reference to a section, or the script itself
-(=o =scripts o {'ok (=v scripts v l-str dk-get {'ok (ok) 'no (drop v ok)} case) 'no (no)} case) =dk-script-of
+(=o =scripts o (=v scripts v l-str dk-get {'ok (ok) 'no (drop v ok)} case) then) =dk-script-of
 (=run run .from dup run .n add slice) =dk-of-run
 -- the name that stands in the head of a part, unless a line gives another, or gives none that can be read
 (=fields =part [{'k "name" #str 'v part .name #str}] list fields part .fields dk-of-run cat "name" dk-get) =dk-name-of
 [deck {'ok val 'no {}} either str] [deck str]
 (=root =asked (count =n 0 n copy-out) 'names ask =taken taken asked root dk-free-name =name (name push) 'names edit name) effect =dk-new-name
-({'ok (=v v {'str (len 0 neq) '_ (true)} case (v ok) (none) if) 'no (no)} case) =dk-not-empty
+((=v v {'str (len 0 neq) '_ (true)} case (v ok) (none) if) then) =dk-not-empty
 'dk-read-widgets [deck pair list pair list] [deck dk-run] effect
 (=scripts =items (count) 'names ask =first-name (count) 'waiting ask =from
  items (.v l-dict =d
   scripts d "script" dk-get dk-script-of {'ok (=v d "script" #str v l-with) 'no (drop d)} case =whole
-  d "name" dk-get {'ok (drop whole first-name none dk-read-widget) 'no (no)} case {'ok (=w (w push) 'waiting edit (w .name push) 'names edit) 'no (drop)} case) each
+  d "name" dk-get (drop whole first-name none dk-read-widget) then {'ok (=w (w push) 'waiting edit (w .name push) 'names edit) 'no (drop)} case) each
  from first-name dk-settle) =dk-read-widgets
 ({'ok (l-float) 'no (drop 0.0)} case) =dk-number
 [deck {'ok val 'no {}} either {'ok val 'no {}} either] [deck dk-patterns]

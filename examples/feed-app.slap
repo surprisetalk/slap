@@ -3,6 +3,7 @@
 --   as in: state.cbor github.com /surprisetalk/slap/commits/main.atom
 -- j, k and the arrows move and scroll. Enter opens an item and marks it read, and escape goes back to the list. A feed that can't be
 -- read stops the app at the start, since it would look like an empty one.
+"./lib/keys.slap" import
 "./lib/json.slap" import
 "./lib/cbor.slap" import
 "./lib/xml.slap" import
@@ -36,8 +37,8 @@ args len 3 lt args len 2 mod 0 eq or (usage) when args 0 get (drop usage) else =
 -- the file is written now too, so a path that can't be written stops the app before the fetch
 "feed" STATE READ ids-out save-state
 pile (0 args len dec 2 div range (=i args i 2 mul inc nth =host args i 2 mul 2 add nth =path host path cat =url
- host path https-get (=why "feed: " url cat ": " cat why cat fail) else =page
- page .status 200 neq ("feed: " url cat ": status " cat page .status int-str cat fail) when
+ host path https-get (=why ["feed: " url ": " why] "" join fail) else =page
+ page .status 200 neq (["feed: " url ": status " page .status int-str] "" join fail) when
  -- a body that nothing vouched for counts only when it parses, since one that was cut lost its last end tag
  page .body rss-parse (=why "feed: " url cat ": " cat
   page .whole not ("the reply may be cut (no close_notify, no Content-Length), and it does not parse: ") ("") if cat why cat fail) else =found
@@ -76,11 +77,11 @@ ITEMS len =COUNT
  y lines scroll skip h y sub LINE quot 0 max take 2 w 8 sub draw-lines drop) =draw-item
 
 ({'resize (=size size .w 'w set size .h 'h set true 'changed set in-view 'open of (0 scroll-by) when)
- 'keydown (=key 'open of =open key 106 eq key 1073741905 eq or =down key 107 eq key 1073741906 eq or =up
+ 'keydown (=key 'open of =open key "j" key-in key KEY-DOWN eq or =down key "k" key-in key KEY-UP eq or =up
   {(COUNT 0 eq) ()
-   (open key 27 eq and) (false 'open set)
+   (open key KEY-ESCAPE eq and) (false 'open set)
    (open) ({(down) (1 scroll-by) (up) (-1 scroll-by) ()} if)
-   (key 13 eq key 1073741912 eq or) (open-item)
+   (key KEY-ENTER eq key KEY-PAD-ENTER eq or) (open-item)
    ({(down) ((inc COUNT dec min) 'at edit) (up) ((dec 0 max) 'at edit) ()} if in-view)} if true 'changed set)
  -- the canvas keeps what was drawn
  'tick (drop 'changed of (0 clear 'open of (draw-item) (draw-list) if false 'changed set) when) '_ ()} case) =react

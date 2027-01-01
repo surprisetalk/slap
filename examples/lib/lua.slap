@@ -139,11 +139,11 @@ FILE "\n" split (=l l "\r" ends-with (l 0 l len 1 sub slice) (l) if) map =LINES
 -- rows of hex, that many digits a value. Empty rows at the end do not count.
 'hex-rows [str int int int] [str] effect
 (=digits =width =rows =name name section =found =line0
- (=r =m "lua: cart line " line0 r add int-str cat ": " cat m cat fail) =bad
+ (=r =m ["lua: cart line " line0 r add int-str ": " m] "" join fail) =bad
  found len (=n n 0 gt (found n 1 sub nth len 0 eq) (false) if n swap) (1 sub) while =n
  n rows gt (name " has more than " cat rows int-str cat " rows" cat rows bad) when
  pile (n (=r found r nth =row
-   row len =got got width eq () ("a " name cat " row has " cat got int-str cat " digits, not " cat width int-str cat r bad) if
+   row len =got got width eq () (["a " name " row has " got int-str " digits, not " width int-str] "" join r bad) if
    0 (dup width lt) (=i 0 row i i digits add slice (btoi hex-digit =d d 0 lt (name " has a digit that is not hex" cat r bad) when 16 mul d add) each
      itob push i digits add) while drop) for
   rows n sub width mul digits div (drop 0 itob push) for) build) =hex-rows
@@ -154,7 +154,7 @@ FILE "\n" split (=l l "\r" ends-with (l 0 l len 1 sub slice) (l) if) map =LINES
 'tic-rows [str int int bool] [str] effect
 (=pairs =width =rows =name "-- <" name cat ">" cat =open-tag "-- </" name cat ">" cat =close-tag
  LINES open-tag index-of =from LINES len =end
- (=line =m "lua: line " line 1 add int-str cat ": " cat m cat fail) =bad
+ (=line =m ["lua: line " line 1 add int-str ": " m] "" join fail) =bad
  pairs (2) (1) if =digits
  pile (rows width mul digits div zeros append
   from end lt (LINES from end slice close-tag index-of from add =to
@@ -163,7 +163,7 @@ FILE "\n" split (=l l "\r" ends-with (l 0 l len 1 sub slice) (l) if) map =LINES
     l len 7 ge l "-- " starts-with and (l 6 7 slice ":" eq) (false) if () ("a row of " name cat " starts like -- 000:" cat here bad) if
     0 3 6 range (l swap nth btoi 10 digit-in =d d 0 lt ("a row's number is three digits" here bad) when 10 mul d add) each =row
     row rows lt () (name " has rows 0 to " cat rows 1 sub int-str cat ", not " cat row int-str cat here bad) if
-    l len 7 sub width eq () ("a row of " name cat " has " cat width int-str cat " digits, not " cat l len 7 sub int-str cat here bad) if
+    l len 7 sub width eq () (["a row of " name " has " width int-str " digits, not " l len 7 sub int-str] "" join here bad) if
     (=i l 7 i add nth btoi hex-digit =d d 0 lt (name " has a digit that is not hex" cat here bad) when d) =digit-at
     width digits div =size
     size (=k pairs (k 2 mul digit-at =one k 2 mul 1 add digit-at =two name "PALETTE" eq (one 16 mul two add) (two 16 mul one add) if) (k digit-at) if
@@ -253,7 +253,7 @@ args 1 get (drop "0") else =COUNT
          (=m =j j byte =z j m z 32 eq z 9 13 within or)
          (=m =j j byte =z z 10 eq z 13 eq or (j newline m 1 add) (j 1 add m) if) while)
        (e 120 eq) (0 i 2 add 16 2 digits =n =j =v n 2 eq (v add-byte) ("\\x needs two hex digits" l0 refuse) if j l)
-       (e digit) (0 i 1 add 10 3 digits drop =j =v v 255 gt ("escape \\" v int-str cat " is past 255" cat l0 refuse) (v add-byte) if j l)
+       (e digit) (0 i 1 add 10 3 digits drop =j =v v 255 gt (["escape \\" v int-str " is past 255"] "" join l0 refuse) (v add-byte) if j l)
        ({(e 110 eq) (10) (e 116 eq) (9) (e 114 eq) (13) (e 97 eq) (7) (e 98 eq) (8) (e 102 eq) (12) (e 118 eq) (11)
          (e 92 eq e 34 eq or e 39 eq or) (e) ("unknown escape \\" pile (e itob push) build cat l0 refuse)} if add-byte i 2 add l)} if 0)
     (c l ascii c add-byte i 1 add l 0)} if) while drop) effect =quoted
@@ -263,7 +263,7 @@ args 1 get (drop "0") else =COUNT
   (=k k k SY-LEN lt (SY k nth =s s 0 nth btoi c eq
      (0 (=j j j s len lt (s j nth btoi i j add byte eq) (false) if) (1 add) while s len eq not) (false) if) (false) if) (1 add) while =k
   k SY-LEN lt (SY k nth 0 nth btoi c eq) (false) if (i SY k nth len add k 40 add)
-    ("unexpected character " c int-str cat l refuse) if) effect =symbol
+    (["unexpected character " c int-str] "" join l refuse) if) effect =symbol
 
  0 line0
  ((dup) dip swap end lt)
@@ -536,7 +536,7 @@ PRIM-0 =PRINT
 'mismatch [comp str] [comp str] effect
 (=w at-tok tok =t t .kind =k
  {(k T-NAME eq) ("'" t .n name-text cat "'" cat) (k T-NUM eq k T-FLOAT eq or) ("a number") (k T-STR eq) ("a string") (k T-EOF eq) ("the end of the input")
-  ("'" k word-of cat "'" cat)} if =f "expected " w cat ", found " cat f cat) =mismatch
+  ("'" k word-of cat "'" cat)} if =f ["expected " w ", found " f] "" join) =mismatch
 (mismatch refuse) =expected
 [comp int str] [comp] (=w =k kind k eq (next) (w expected) if) effect =skip-token
 
@@ -833,14 +833,14 @@ PROGRAM .code (=x
 (=s here-line =l s l at-line fail) =die
 -- Nothing a program makes is given back, so each kind has a limit. The largest are 32 bytes, and a stack has room for 16,777,216.
 16000000 =MAX-MADE
-[mach int str] [mach] (=what =n n MAX-MADE gt ("more than " MAX-MADE int-str cat " " cat what cat " made" cat die) when) effect =in-bounds
+[mach int str] [mach] (=what =n n MAX-MADE gt (["more than " MAX-MADE int-str " " what " made"] "" join die) when) effect =in-bounds
 -- the name in a message: a field's builtin is __math_cosh, for math.cosh
 (=w w "__" starts-with (w 2 skip (=ch ch "_" 0 nth eq ("." 0 nth) (ch) if) map) (w) if) =bare-name
 'refused [mach str] [mach] effect (=w IS-TIC ("tic80's '") ("pico8's '") if w bare-name cat "' is not supported" cat die) =refused
 -- dies when the value stands for what this machine lacks, and the caller then says what else is wrong
 'refuse-missing [mach val] [mach] effect (=v v {'prim (=id PRIMS id PRIM-0 sub nth =p p .do {'unsupported (drop p .name refused) '_ ()} case) '_ ()} case) =refuse-missing
 -- Counts n turns of a loop inside one instruction, so that each call ends. Every string that is made counts a turn for each 64 bytes.
-20000000 =MAX-STEPS   "ran more than " MAX-STEPS int-str cat " instructions" cat =TOO-LONG
+20000000 =MAX-STEPS   ["ran more than " MAX-STEPS int-str " instructions"] "" join =TOO-LONG
 'work [mach int] [mach] effect (=n 'steps of n add =m m MAX-STEPS gt (TOO-LONG die) when m 'steps set) =work
 [mach val] [mach] (=v (v push) 'vals edit) effect =vpush
 [mach] [mach val] ((pop (fail) else) 'vals ask) effect =vpop
@@ -1506,7 +1506,7 @@ SCREEN-PAL 16 add =TIC-PAL
  x0 y0 0 s len
  (=i =h =y =x s i nth btoi =ch
   {(ch 10 eq) (x0 y 6 add 6) (ch 13 eq) (x0 y h) (ch 9 eq) (x 16 add x 16 crem sub y h)
-   (ch 16 lt) ("print's control code " ch int-str cat " is not supported" cat die)
+   (ch 16 lt) (["print's control code " ch int-str " is not supported"] "" join die)
    (y 122 sub =over-by at? over-by 0 gt not or (y) (over-by scroll y over-by sub) if =y1
     x y1 to-screen =gy =gx
     ch 128 lt (ch gx gy c glyph 4) (2 ch mul 128 sub =k k gx gy c glyph k 1 add gx 4 add gy c glyph 8) if =wide x wide add y1 6)} if) for
@@ -1718,7 +1718,7 @@ SCREEN-PAL 16 add =TIC-PAL
     p j 2 add class-end =ep ep j sub turns
     i 0 eq (0) (s i 1 sub byte-at) if p j 2 add ep 1 sub in-set not s i byte-at 0 max p j 2 add ep 1 sub in-set and (i ep true) (-1 j false) if)
    (c 37 eq c2 digit and) (c2 49 sub =l 'n of =made
-    l 0 ge l made lt and ((l lua-peek) 'size ask -1 eq not) (false) if () ("invalid capture index %" l 1 add int-str cat no-pattern) if
+    l 0 ge l made lt and ((l lua-peek) 'size ask -1 eq not) (false) if () (["invalid capture index %" l 1 add int-str] "" join no-pattern) if
     (l lua-peek) 'at ask =from (l lua-peek) 'size ask =z z 0 max 6 shr turns
     z 0 ge i z add s len le and (s from from z add slice s i i z add slice eq) (false) if (i z add j 2 add true) (-1 j false) if)
    (p j class-end =ep p ep byte-at =more ep j sub turns
@@ -1744,7 +1744,7 @@ SCREEN-PAL 16 add =TIC-PAL
 
 -- arguments, as lauxlib.c's checks take them
 'bad-arg [mach int str str] [mach] effect
-(=why =name =i "bad argument #" i 1 add int-str cat " to '" cat name bare-name cat "' (" cat why cat ")" cat die) =bad-arg
+(=why =name =i ["bad argument #" i 1 add int-str " to '"] "" join name bare-name cat "' (" cat why cat ")" cat die) =bad-arg
 'num-arg [mach val int str] [mach val] effect
 (=name =i =v (i name "number expected, got " v type-name cat bad-arg v) =wrong v {'num (drop v) 'float (drop v) 'str (text-num (drop wrong) else) '_ (wrong)} case) =num-arg
 ({'num (itof) 'float () '_ ("as-float: not a number" fail)} case) =as-float
@@ -1802,7 +1802,7 @@ SCREEN-PAL 16 add =TIC-PAL
       '_ (k "format" "value has no literal form" bad-arg "")} case =s "" s false)
     (letter 32 bor =low low 101 103 within letter 70 eq not and) (v k "format" num-arg as-float =x
       x float-bits 0 lt ("-") (plus) if x finite (x letter 32 bor prec 0 lt (6) (prec) if flags 8 band 0 gt float-digits) (x x eq ("inf") ("nan") if) if in-case x finite)
-    ("invalid option '%" letter 32 ge letter 127 lt and (letter byte-text) ("<\\" letter 0 max int-str cat ">" cat) if cat "' to 'format'" cat die "" "" false)} if =may-fill =body =before
+    ("invalid option '%" letter 32 ge letter 127 lt and (letter byte-text) (["<\\" letter 0 max int-str ">"] "" join) if cat "' to 'format'" cat die "" "" false)} if =may-fill =body =before
    width before len sub body len sub 0 max =gap
    {(flags 4 band 0 gt) (before body gap (=z pile (z (drop " " append) for) build) apply cat cat)
     (flags 16 band 0 gt may-fill and) (before gap zero-text cat body cat)
@@ -1811,7 +1811,7 @@ SCREEN-PAL 16 add =TIC-PAL
 
 -- an argument of tic80's words: a number, or a text that reads as one
 'tic-number-in [mach val int] [mach val] effect
-(=i =v ("tic80: argument " i 1 add int-str cat " must be a number, got " cat v type-name cat die) =refuse-it
+(=i =v (["tic80: argument " i 1 add int-str " must be a number, got "] "" join v type-name cat die) =refuse-it
  v {'num (drop v) 'float (drop v) 'str (text-num (drop refuse-it) else) '_ (refuse-it)} case) =tic-number-in
 'tic-whole-in [mach val int] [mach int] effect
 (tic-number-in {'num (=x x wrap32 x eq (x) (-2147483648) if) 'float (s32) '_ ("tic-whole-in: not a number" fail)} case) =tic-whole-in
@@ -1841,7 +1841,7 @@ SCREEN-PAL 16 add =TIC-PAL
  (0 tic-int =x 1 tic-int =y 2 tic-int =w 3 tic-int =h 4 tic-color =c x y w h c) =tic-box-args
  (=solid 0 tic-int =x 1 tic-int =y 2 tic-int =r 3 tic-color =c x y r c solid zingl-circle) =tic-circle
  (=i i tic-float =x i 1 add tic-float =y {'x x 'y y}) =tic-point
- (=does =i n i gt (i tic-int =bits bits 8 eq () ("tic80's " does cat " only 8 bits, not " cat bits int-str cat die) if) when) =whole-byte
+ (=does =i n i gt (i tic-int =bits bits 8 eq () (["tic80's " does " only 8 bits, not " bits int-str] "" join die) if) when) =whole-byte
  -- an argument that may be left out, and two that count only together
  (=other =i i given (i tic-int) (other) if) =tic-or   (=b =a =i i 1 add given (i tic-int =one i 1 add tic-int =two one two) (a b) if) =tic-pair
  -- for how many frames the button of argument 0 has been down. 8 to 31 are the other players', and no window has those
@@ -1852,7 +1852,7 @@ SCREEN-PAL 16 add =TIC-PAL
      is-num (bits key 16 lt (1 key shl bor) when k 1 add true) (bits k false) if) (bits k false) if) () while drop)
    '_ (i tic-int 255 band =key key 16 lt (1 key shl) (0) if)} case) =tic-skip
  -- tic80's RAM holds only the palette here
- (=does =a a 16320 ge a 16368 lt and () ("tic80's " does cat " only the palette, 16320 to 16367 (0x3FC0 to 0x3FEF), not " cat a int-str cat die) if
+ (=does =a a 16320 ge a 16368 lt and () (["tic80's " does " only the palette, 16320 to 16367 (0x3FC0 to 0x3FEF), not " a int-str] "" join die) if
   a 16320 sub TIC-PAL add) =palette-at
  (=i i arg i prim .name whole-arg) =lib-int   (=i i arg i prim .name str-arg) =lib-str   (=i i arg i prim .name num-arg) =lib-num   (lib-num as-float) =lib-float
  -- C's own test for an int says no to a text

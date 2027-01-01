@@ -453,7 +453,7 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i at-
 (=n =s s .from dec m-heap {'int () '_ (0)} case =room m-top inc =from room #int m-keep room (=i i n lt (s .from i add m-heap shared) (0 #int) if m-keep) for {'from from 'n n 'own true}) =m-slots
 'm-pushed [machine val val] [machine val] effect
 (=v =xs xs {'box (=b b v m-box-push xs)
- 'slots (=s s .from dec m-heap {'int () '_ (0)} case =room s .n room ge ("push: the slots are full, and there are " room int-str cat m-stop) when
+ 'slots (=s s .from dec m-heap {'int () '_ (0)} case =room s .n room ge (["push: the slots are full, and there are " room int-str] "" join m-stop) when
   s .own (s) (s s .n m-slots) if =t (v t .from t .n add put (fail) else drop) 'heap edit t t .n inc 'n set #slots)
  '_ ("push" "a pile, a stack or slots" xs m-wrong xs)} case) =m-pushed
 -- an open pile or stack as the list that it is now
@@ -517,7 +517,7 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i at-
   'fail (drop m-pop =v v {'text (m-stop) '_ (v m-shown =s "fail got " s cat m-stop)} case)
   'build (drop "build" m-body U #build m-run) 'pile (drop false m-new-box) 'stack (drop true m-new-box)
   'pour (drop "pour" m-int =to "pour" m-int =from m-pop =to-it m-pop =xs "pour" xs m-size =n
-   from 0 lt to from lt to n gt or or ("pour: " from int-str cat " to " cat to int-str cat " of a pile of " cat n int-str cat m-stop) when
+   from 0 lt to from lt to n gt or or (["pour: " from int-str " to " to int-str " of a pile of " n int-str] "" join m-stop) when
    xs m-push to-it to from sub (=i =ys xs from i add m-element =v ys v m-pushed) for m-push)
   'empty (drop m-pop =xs xs {'box (=b (b peek (fail) else .stack) 'boxes ask () ("empty: expected a stack or slots, got a pile" m-stop) if ((0 'n set) b edit-at) 'boxes edit xs) 'slots (=s s .own (s 0 'n set) (s 0 m-slots) if #slots) '_ ("empty" "a stack or slots" xs m-wrong xs)} case m-push)
   'push (drop m-pop =v m-pop =xs xs v m-pushed m-push)
@@ -541,7 +541,7 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i at-
   'load (drop m-pop =v v {'ref (=r r .box 0 lt (r .i) (r .box =b (b peek (fail) else .from) 'boxes ask r .i add) if m-heap shared) '_ ("load" "a ref" v m-wrong v)} case m-push)
   'store (drop m-pop =r m-pop =v r {'ref (=to to .box =b (b peek (fail) else .from) 'boxes ask to .i add =here (v here put (fail) else drop) 'heap edit) '_ ("store" "a ref" r m-wrong)} case)
   'slice (drop "slice" m-int =to "slice" m-int =from m-pop =xs "slice" xs m-size =n
-   from 0 lt to from lt or to n gt or ("slice: " from int-str cat " to " cat to int-str cat " of a list of " cat n int-str cat m-stop) when
+   from 0 lt to from lt or to n gt or (["slice: " from int-str " to " to int-str " of a list of " n int-str] "" join m-stop) when
    xs {'text (from to slice #text) 'list (=l {'from l .from from add 'n to from sub 'own false} #list) '_ ("slice" "a list or a text" xs m-wrong xs)} case m-push)
   'cat (drop m-pop =ys m-pop =xs {(xs {'text (drop true) '_ (false)} case ys {'text (drop true) '_ (false)} case and) (
      xs {'text () '_ ("")} case ys {'text () '_ ("")} case cat #text m-push)
@@ -568,7 +568,7 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i at-
   'atan2 (drop "atan2" m-float =x "atan2" m-float x atan2 #float m-push) 'itof (drop "itof" m-int itof #float m-push)
   'ftoi (drop "ftoi" m-float =x x -9223372036854775808.0 ge x 9223372036854775808.0 lt and (x ftoi #int m-push) ("ftoi: " x float-str cat " does not fit an int" cat m-stop) if)
   'sqrt (drop "sqrt" m-float sqrt #float m-push) 'exp (drop "exp" m-float exp #float m-push) 'log (drop "log" m-float log #float m-push)
-  'itob (drop "itob" m-int =i i 0 255 within not ("itob: " i int-str cat " is not a byte: 0 to 255" cat m-stop) when i #byte m-push)
+  'itob (drop "itob" m-int =i i 0 255 within not (["itob: " i int-str " is not a byte: 0 to 255"] "" join m-stop) when i #byte m-push)
   'btoi (drop m-pop =v v {'byte () '_ ("btoi" "a byte" v m-wrong 0)} case #int m-push)
   'float-bits (drop "float-bits" m-float float-bits #int m-push) 'bits-float (drop "bits-float" m-int bits-float #float m-push)} case) =m-word
 -- one instruction. 'pc is past it already
@@ -585,7 +585,7 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i at-
   -- a name in a record starts a field when each field before it has its value, and is a value itself otherwise
   'key (=k (count dec peek (fail) else) 'marks ask =mark (count) 'vals ask mark .vals sub =values (count) 'keys ask mark .keys sub values eq ((k push) 'keys edit) (k #sym m-push) if)
   'rec (drop (pop (fail) else) 'marks ask =mark mark .env 'env set (count) 'vals ask mark .vals sub =n (count) 'keys ask mark .keys sub =names
-   n names neq ("a record is {'name value ...}, and this one has " names int-str cat " names and " cat n int-str cat " values" cat m-stop) when n m-record)
+   n names neq (["a record is {'name value ...}, and this one has " names int-str " names and " n int-str " values"] "" join m-stop) when n m-record)
   'slots (=room room #int m-keep m-top =from room (drop 0 #int m-keep) for {'from from 'n 0 'own true} #slots m-push)
   'run (=start 'env of =env {'start start 'env env} U #nothing m-run)
   'branch (=b "if's test" m-bool (b .to 'pc set 'env of =env {'start b .start 'env env} U #nothing m-run) when)

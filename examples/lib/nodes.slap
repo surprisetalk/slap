@@ -1,6 +1,7 @@
 -- nodes.slap: what json.slap, cbor.slap and xml.slap share.
 -- A value is a list of nodes in reading order, itself first: {'is ... 'size int}. A node's size counts it and all that lies under
 -- it, so a part of a value is a slice, and the next part starts right after it. 'is tells a node's kind and what it holds.
+"./reader.slap" import
 [{'size int 'a} list int] [{'size int 'a} list] (=i =v v i v i nth .size i add slice) effect =node-part
 -- every part of a value. The body sees the stack below, such as a pile
 [{'size int 'a} list ([{'size int 'a} list] [])] []
@@ -11,27 +12,10 @@
 (=is =parts pile ({'is is 'size 1 parts (len add) each} push parts (append) each) build) effect =node-over
 (=is pile ({'is is 'size 1} push) build) =node-one
 
--- ===== a reader =====
--- Its state is {'src str 'pos int 'nodes pile 'keys node-key pile 'why str}: the text, how far it is, what it read, the names that
--- must differ under a node, and the first reason that the text can't be read.
+-- ===== a reader of values =====
+-- It is a reader of reader.slap with 'nodes pile and 'keys node-key pile beside the rest: what it read, and the names that must
+-- differ under a node.
 'node-key [{'in int 'pos int 'key str}] type
-[str int] [int] (=i =text i text len lt (text i nth btoi) (-1) if) effect =rd-byte  -- -1 past the end
-[{'pos int 'src str 'a}] [{'pos int 'src str 'a} int] ('src of =src 'pos of src swap rd-byte) effect =rd-here
-((inc) 'pos edit) =rd-next
--- the first reason stands. The reading goes on at the end of the text, where each loop stops
-[{'pos 'a 'src 'b list 'why str 'c} str] [{'pos int 'src 'b list 'why str 'c}]
-(=text 'why of "" eq (text 'why set) when 'src of len =end end 'pos set) effect =rd-fail
-[{'pos 'a 'src 'b list 'why str 'c} str int] [{'pos int 'src 'b list 'why str 'c}]
-(int-str " at byte " swap cat cat rd-fail) effect =rd-stop
--- the reason names the byte found there too
-[{'pos 'a 'src str 'why str 'b} str int] [{'pos int 'src str 'why str 'b}]
-(=i =text 'src of =src src i rd-byte =c text " at byte " cat i int-str cat
- {(c 0 lt) ("") (c 32 gt c 127 lt and) (", found '" src i i inc slice cat "'" cat) (", found byte " c int-str cat)} if cat rd-fail) effect =rd-found
--- goes past the bytes that pass
-[{'pos int 'src str 'a} ([int int] [int bool])] [{'pos int 'src str 'a}]
-(=ok? 'src of =src ((dup src swap get {'ok (btoi ok? apply) 'no (drop false)} case) (inc) while) 'pos edit) effect =rd-skip
-[int] [bool] (dup 32 eq (dup) dip swap 10 eq or (dup) dip swap 13 eq or swap 9 eq or) effect =blank?
-((blank?) rd-skip) =rd-spaces
 (=v ({'is v 'size 1} push) 'nodes edit) =rd-leaf
 [{'nodes {'is 'a 'size int} pile 'b} 'a] [{'nodes {'is 'a 'size int} pile 'b} int]
 (=v (count swap {'is v 'size 0} push) 'nodes edit swap) effect =rd-open
@@ -68,10 +52,13 @@
 [str list str] [{'no str 'a} either]
 (=step =reasons pile (0 reasons (=why 0 gt ("; or " append) when step append why append 1) each drop) build no) effect =d-top
 [(['n] [{'ok 'a 'no 'e} either]) (['a] ['b])] [(['n] [{'ok 'b 'no 'e} either])]
-(=f =d (d apply {'ok (f apply ok) 'no (no)} case)) effect =d-map
+(=f =d (d apply (f apply ok) then)) effect =d-map
+-- a record's decoder and one for a field more, whose body puts what it read into the record:
+--   {} d-succeed "x" jd-int jd-field ('x with) d-and "y" jd-int jd-field ('y with) d-and
+(=put-it =d =so-far (=v v so-far apply (=record v d apply (=found record found put-it apply ok) then) then)) =d-and
 -- a further check, which gives its own reason
 [(['n] [{'ok 'a 'no str list} either]) (['a] [{'ok 'b 'no str} either])] [(['n] [{'ok 'b 'no str list} either])]
-(=f =d (d apply {'ok (f apply {'ok (ok) 'no (": " swap cat d-no)} case) 'no (no)} case)) effect =d-and-then
+(=f =d (d apply (f apply {'ok (ok) 'no (": " swap cat d-no)} case) then)) effect =d-and-then
 -- the first that passes
 [(['n] [{'ok 'a 'no 'e list} either]) (['n] [{'ok 'a 'no 'e list} either])] [(['n] [{'ok 'a 'no 'e list} either])]
 (=e =d (=v v d apply {'ok (ok) 'no (=why v e apply {'ok (ok) 'no (=or-why why or-why cat no)} case)} case)) effect =d-or

@@ -1,5 +1,6 @@
 -- fonts.slap: a font book. Up and down pick a font, and typing changes the sample text.
 --   ./slap-sdl < examples/fonts.slap
+"./lib/keys.slap" import
 "./lib/ui.slap" import
 
 'state [{'w int 'h int 'sel int 'text byte stack}] type
@@ -31,9 +32,9 @@ LEFT 8 add =MARGIN
   gy high add h le (font i 32 add itob gx gy 1 0 draw-char) when) each) effect =draw-font
 
 ({'resize (=size size .w 'w set size .h 'h set)
- 'keydown (=key {(key 1073741906 eq) ((dec 0 max) 'sel edit) (key 1073741905 eq) ((inc FILES len dec min) 'sel edit)
-  (key 8 eq key 127 eq or) ((pop drop) 'text edit) ()} if)
- 'text (=typed (typed (=c c btoi 32 ge c btoi 126 le and (c push) when) each) 'text edit)
+ 'keydown (=key {(key KEY-UP eq) ((dec 0 max) 'sel edit) (key KEY-DOWN eq) ((inc FILES len dec min) 'sel edit)
+  (key KEY-BACKSPACE eq key KEY-DELETE eq or) ((pop drop) 'text edit) ()} if)
+ 'text (=typed (typed (=c c btoi 32 126 within (c push) when) each) 'text edit)
  'tick (=t 3 clear draw-list t draw-font)
  '_ ()} case) =react
 

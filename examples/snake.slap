@@ -1,5 +1,6 @@
 -- snake.slap: the snake game. An arrow starts it and turns the snake.
 --   ./slap-sdl < examples/snake.slap
+"./lib/keys.slap" import
 'state [{'w int 'h int 't int 'mode int 'died int 'dir int 'moved int 'food int 'body int pile 'tail int}] type
 20 =S                                                   -- a cell's side in pixels
 
@@ -30,7 +31,7 @@
  -- the score: a mark for each cell that it grew
  0 (dup snake len 3 sub lt (dup) dip swap S mul w S mul lt and) (dup S mul 0 S 2 3 rect inc) while drop) =draw
 
-[1073741906 1073741903 1073741905 1073741904] =ARROWS                                          -- up, right, down, left
+[KEY-UP KEY-RIGHT KEY-DOWN KEY-LEFT] =ARROWS
 ({
  'resize (=size size .w S div 1 max 'w set size .h S div 1 max 'h set reset)
  -- an arrow back along the last step does nothing

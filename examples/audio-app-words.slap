@@ -1,4 +1,6 @@
 -- audio-app-words.slap: audio-app.slap without the line that opens its window, so that audio-app-run.slap can test the words.
+"./lib/keys.slap" import
+"./lib/nodes.slap" import
 "./lib/json.slap" import
 "./lib/strings.slap" import
 "./lib/state.slap" import
@@ -19,12 +21,12 @@
 -- a track's bytes, its decoder, and its length in frames, or 0
 -- when the file does not say. A rate that play refuses is refused here, so the player shows it and goes on
 'open-track [str] [{'ok audio-file 'no str} either] effect
-(=path path track-ext =ext path read {'no (no) 'ok (=file
- ext {"mp3" (file mp3-open {'ok (=d {'file file 'dec d #mp3 'rate d .rate 'total 0} ok) 'no (no)} case)
-  "flac" (file flac-open {'ok (=d {'file file 'dec d #flac 'rate d .rate 'total d .total} ok) 'no (no)} case)
-  '_ (file wav-open {'ok (=d {'file file 'dec d #wav 'rate d .rate 'total d .frames} ok) 'no (no)} case)} case
+(=path path track-ext =ext path read (=file
+ ext {"mp3" (file mp3-open (=d {'file file 'dec d #mp3 'rate d .rate 'total 0} ok) then)
+  "flac" (file flac-open (=d {'file file 'dec d #flac 'rate d .rate 'total d .total} ok) then)
+  '_ (file wav-open (=d {'file file 'dec d #wav 'rate d .rate 'total d .frames} ok) then)} case
  {'ok (=track track .rate =rate rate 8000 384000 within not (path ": " cat rate int-str cat " Hz; play takes 8000 to 384000" cat no) (track ok) if)
-  'no (=why path ": " cat why cat no)} case)} case) =open-track
+  'no (=why path ": " cat why cat no)} case) then) =open-track
 'seek-dec [str decoder int] [decoder] effect
 (=to =was =file was {'wav (file swap to wav-seek #wav) 'flac (file swap to flac-seek #flac) 'mp3 (file swap to mp3-seek #mp3) 'none (#none)} case) =seek-dec
 -- the next audio, and "" after the last
@@ -37,8 +39,7 @@
 -- ===== the state file =====
 -- {"dir": path, "track": name, "ms": int}: the directory played last, its track, and the place in it
 (=s [{'key "dir" 'value s .dir je-str} {'key "track" 'value s .track je-str} {'key "ms" 'value s .ms je-int}] list je-obj) =state-out
-((=v v "dir" jd-str jd-field apply (=dir v "track" jd-str jd-field apply (=track v "ms" jd-int jd-field apply (=ms
-  {'dir dir 'track track 'ms ms} ok) then) then) then)) =state-in
+({} d-succeed "dir" jd-str jd-field ('dir with) d-and "track" jd-str jd-field ('track with) d-and "ms" jd-int jd-field ('ms with) d-and) =state-in
 [int] [str] (1000 div =s s 60 div int-str ":" cat s 60 mod 10 lt ("0") ("") if cat s 60 mod int-str cat) effect =clock  -- ms as m:ss
 
 ("audio: usage: STATE.cbor [DIR]" fail) =usage
@@ -50,8 +51,8 @@ DIR ls ("audio: " swap cat fail) else audio-tracks =TRACKS
 TRACKS len 0 eq ("audio: " DIR cat " holds no .mp3, .flac or .wav file" cat fail) when
 -- the state's place, in the directory that it names. Another directory starts at its first track
 STATE0 .dir DIR eq (
- TRACKS [STATE0 .track] list find (drop "audio: " STATE cat " places " cat STATE0 .track cat ", which " cat DIR cat " no longer holds. Delete " cat STATE cat " to start from the first track." cat fail) else STATE0 .ms) (0 0) if =START-MS =START-AT
-START-MS 0 lt ("audio: " STATE cat " places " cat STATE0 .track cat " at " cat START-MS int-str cat " ms, but a place counts from 0. Fix or delete the state file." cat fail) when
+ TRACKS [STATE0 .track] list find (drop ["audio: " STATE " places " STATE0 .track ", which " DIR " no longer holds. Delete " STATE " to start from the first track."] "" join fail) else STATE0 .ms) (0 0) if =START-MS =START-AT
+START-MS 0 lt (["audio: " STATE " places " STATE0 .track " at " START-MS int-str " ms, but a place counts from 0. Fix or delete the state file."] "" join fail) when
 
 -- ===== the player =====
 -- 'sel is the highlighted row and 'at the track. 'ms is where the track last started or paused, and 'saved the place in the state
@@ -89,10 +90,10 @@ START-MS 0 lt ("audio: " STATE cat " places " cat STATE0 .track cat " at " cat S
 (=file {
  'resize (=size size .w 'w set size .h 'h set true 'changed set)
  'keydown (=key 'sel of =sel true 'changed set
-  {(key 13 eq) (sel 'at set 0 'ms set true 'playing set 0 save-at leave)
-   (key 32 eq) ('playing of (pause) (true 'playing set leave) if)
-   (key 106 eq key 1073741905 eq or) (sel inc TRACKS len dec min 'sel set)
-   (key 107 eq key 1073741906 eq or) (sel dec 0 max 'sel set) ()} if)
+  {(key KEY-ENTER eq) (sel 'at set 0 'ms set true 'playing set 0 save-at leave)
+   (key KEY-SPACE eq) ('playing of (pause) (true 'playing set leave) if)
+   (key "j" key-in key KEY-DOWN eq or) (sel inc TRACKS len dec min 'sel set)
+   (key "k" key-in key KEY-UP eq or) (sel dec 0 max 'sel set) ()} if)
  -- a track ends when its decoder is done and the speakers took it all. Until then, they have a second of audio ahead
  'tick (drop 'playing of ('done of (queued 0 eq (advance) when) ('rate of 4 mul queued gt (file pump) when) if) when
   'again of () (place =ms 'saved of =saved ms saved sub 10000 ge (ms save-at) when

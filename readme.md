@@ -550,8 +550,11 @@ A TLS socket checks the server's certificate against the system's store. A path 
 A program is one file, and it imports the others:
 
 ```slap
+"./examples/lib/nodes.slap" import
 "./examples/lib/json.slap" import
 "[1, 2, 3]" jd-int jd-list jd-run (fail) else sum print     --> 6
+({} d-succeed "x" jd-int jd-field ('x with) d-and "y" jd-int jd-field ('y with) d-and) =point-in
+"{\"x\": 1, \"y\": 2}" point-in jd-run print                     --> {'x 1 'y 2} 'ok
 ```
 
 A path starts with `./` or `../`, from the directory of the file that says it, or from the working directory in a pipe and in the shell. `import` brings in each name that the file defines outside of all brackets, but not what that file imports itself. A name that is here already is an error, and so are two files that import each other. A file runs once, however many import it, and it leaves nothing on the stack.
@@ -567,6 +570,7 @@ The first lines of each file say what it does and how to run it. A file that end
 | File | |
 |---|---|
 | `http.slap` | reads requests and responses, `https-get`, and what a small server shares |
+| `reader.slap` | reads a text or a file's bytes, and keeps the first reason that it can't be read |
 | `nodes.slap` | the values that JSON, CBOR and XML share |
 | `json.slap` `cbor.slap` `xml.slap` | readers, decoders in Elm's way, and writers |
 | `rss.slap` | RSS and Atom feeds |
@@ -575,6 +579,7 @@ The first lines of each file say what it does and how to run it. A file that end
 | `synth.slap` | plays such notes through SoundFonts of any size into 16-bit stereo, with a hall and a limiter: `song fonts render-midi` |
 | `formats.slap` | small tile, font, image and compression formats: icn, chr, nmt, gly, ufx, tga and ulz |
 | `png.slap` | reads PNG images of 8-bit RGB or RGBA, and zlib streams |
+| `keys.slap` | names for the arrows and the other keys that type no letter |
 | `ui.slap` | measures, wraps and draws text in the fonts of `fonts/` |
 | `deck.slap` | reads Decker's decks into cards, widgets, images and sounds, and writes them as Decker does |
 | `decker.slap` | uses such a deck: draws its cards, runs its scripts, and takes clicks and keys |

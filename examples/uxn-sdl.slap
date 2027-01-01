@@ -3,6 +3,7 @@
 --   ./slap-sdl [game.rom] < examples/uxn-sdl.slap
 -- The shell is one record: 'm is the machine, 'w and 'h the window's size, 'btn, 'x, 'y and 'ms the buttons and the
 -- mouse now. 'queue holds the events that came, and 'head says which one is next.
+"./lib/keys.slap" import
 "./lib/uxn.slap" import
 
 'shell [{'w int 'h int 'm mach 'head int 'queue {'btn int 'key int 'x int 'y int 'ms int 'port int 'move bool} stack 'btn int 'x int 'y int 'ms int}] type
@@ -33,8 +34,8 @@
  ({'port port 'btn b 'key key 'x x 'y y 'ms s 'move move} push) 'queue edit deliver) =input
 (128 swap false input) =type-key
 
-[{'key 1073741906 'bit 16} {'key 1073741905 'bit 32} {'key 1073741904 'bit 64} {'key 1073741903 'bit 128}
- {'key 122 'bit 1} {'key 120 'bit 2} {'key 1073742049 'bit 4} {'key 13 'bit 8}] list =BUTTONS
+[{'key KEY-UP 'bit 16} {'key KEY-DOWN 'bit 32} {'key KEY-LEFT 'bit 64} {'key KEY-RIGHT 'bit 128}
+ {'key 122 'bit 1} {'key 120 'bit 2} {'key KEY-SHIFT 'bit 4} {'key KEY-ENTER 'bit 8}] list =BUTTONS
 (=k 0 BUTTONS (=b b .key k eq (b .bit add) when) each) =bit-of
 
 -- NOTE: Keydown types only control keys (backspace, tab, enter, escape); 'text brings the rest with shift and layout
