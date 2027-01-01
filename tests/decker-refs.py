@@ -374,9 +374,11 @@ if k~"slider" w.value:9 end if k~"button" w.text:"q" w.value:1 end if k~"canvas"
     yield "a limit of a function", *page("""n:0 brush[on slow dx dy frame p do each x in range 100 y:x end image[2,2].map[0 dict 1] end] brush[on fast dx dy frame p do n:n+1 image[2,2].map[0 dict 1] end]
 C.brush:"slow" C.line[(1,1) (40,9)] C.brush:"fast" C.line[(1,20) (40,29)] L[n]""")
     yield "what a list of lists holds", *page('d:() each i in range 3000 d:d,i end x:list 1 each i in range 21 x:(list x),(list x) end a:image[5,5] sleep[3] L[count x] L[count d] L[a.size] x:0 d:0 sleep[3] L[a.size]')
-    yield "a value for the second try", *page('x:list 1 each i in range 17 x:(list x),(list x) end a:image[5,5] sleep[40] L[count x] L[a.size]', ["tick 3", "dump"] * 16)
-    yield "a key right after a transition", *page("", ["move 30 120", "down", "tick 1", "up", "text hi", "tick 16", "keydown 1073741904", "tick 1", "keyup 1073741904", "tick 15", "dump", "text z", "tick 2", "dump"],
-        more='w:{"type":"canvas","size":[9,9],"pos":[280,2],"animated":1,"script":"home.w"}\n\n{script:home.w}\non view do if sys.frame~20 go["nxt" "SlideLeft" 9] end end\n{end}\n')
+    yield "a value for the second try", *page('x:list 1 each i in range 19 x:(list x),(list x) end a:image[5,5] sleep[40] L[count x] L[a.size]', ["tick 3", "dump"] * 16)
+    for turn in range(15, 29):  # from before a transition to after it, and back. A key and a text in that one turn
+        for what, does in (("a key", ["keydown 1073741904", "tick 1", "keyup 1073741904"]), ("a text", ["text q", "tick 1"])):
+            yield f"{what} {turn} turns in, around a transition", *page("", ["move 30 120", "down", "tick 1", "up", "text hi", f"tick {turn}"] + does + ["tick 1", "dump"] * 4 + ["tick 20", "dump"] * 3,
+                more='w:{"type":"canvas","size":[9,9],"pos":[280,2],"animated":1,"script":"home.w"}\n\n{script:home.w}\non view do if sys.frame~20 go["nxt" "SlideLeft" 5] go["home"] end end\n{end}\n')
     # A removed field that still has the focus keeps its number, so no new one may have it. 40 new ones take each number that is free, and the first of them the place where the focus is
     more = """gone:{"type":"field","size":[60,30],"pos":[60,2],"script":"home.g"}
 v:{"type":"button","size":[9,9],"pos":[260,2]}

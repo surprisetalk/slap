@@ -1210,7 +1210,7 @@ DW-NO-TEXT l-to-tab =DW-BLANK
   {(z len 2 lt) (NIL) (how {'fn (drop true) '_ (false)} case) (how) (known how l-look)} if =f
   f l-is-nil not to 0 ge and still and (
    0 dw-kids-of =cs cs here l-nth dw-still =a cs to l-nth dw-still =b 0 "size" dw-attr =size {'kind "canvas" 'up -1 'def -1 'kids [] list 'is ["size" size dw-entry] list 'dead false} =fresh
-   (fresh DW-CANVAS put (fail) else drop) 'nodes edit DW-CANVAS dw-picture-of drop false dw-to-md false dw-to-mu false dw-to-dclick
+   (fresh DW-CANVAS put (fail) else drop) 'nodes edit DW-CANVAS dw-picture-of drop false dw-to-field-on false dw-to-grid-on false dw-to-md false dw-to-mu false dw-to-dclick
    [{'how f 'on DW-CANVAS 'from a 'to b 'at 0 'n z len 3 lt (30) (z 2 arg-at l-int-of 1 max) if}] list dw-to-change) when
   moved (true dw-to-loop-now) when moved z len 1 gt or (-1 dw-to-held 'course of .change len 0 eq (dw-grid-exit dw-field-exit -1 dw-to-active) when) when true dw-to-next-view true dw-to-fresh) if) =dw-leave-card
 (=z z 0 arg-at =x 0 dw-kids-of =cs cs len =n 0 "card" dw-int =i x "card" dw-id-of =cid x l-str =s 'course of .history =hist
