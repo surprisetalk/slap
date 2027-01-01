@@ -1,0 +1,110 @@
+-- dusk-sdl.slap: a window for Dusk OS, with its screen, keyboard and mouse. A port of Dusk's posix/sdl.c.
+--   ./slap-sdl duskos < examples/dusk-sdl.slap
+-- The argument is the folder of Dusk's source, as for dusk-run.slap. Closing the window ends Dusk, and `bye` closes the window.
+-- What C's has and this has not, since slap has no words for it: the clipboard of the computer, so `hostcopy` and `hostpaste`
+-- stop the program, and which button of the mouse went down, so each one is the left one. Control and F12 do nothing.
+-- NOTE: Dusk's screen is 640 by 480, scaled by the largest whole number that fits. Alternative: C's 800 by 600. Fewer windows
+-- then hold it twice as large, and a headless canvas, which is 640 by 480, can't show all of it.
+"./lib/dusk.slap" import
+
+640 =SCR-W   480 =SCR-H   127 =KEYS-MOST
+(=path path read (=why "dusk-sdl: cannot read " why cat fail) else) =whole
+args 0 get (drop "dusk-sdl: expected the path of Dusk's source folder as argument 1, got none" fail) else =FOLDER
+["fs/xcomp/lo.fs" "fs/xcomp/arm/hallo.fs" "fs/xcomp/hallo.fs" "fs/xcomp/arm/hal.fs" "fs/xcomp/boot.fs"
+ "fs/lib/str.fs" "fs/lib/type.fs" "fs/lib/struct.fs" "fs/io/blk.fs" "fs/fs/lo.fs" "fs/ar/tarlo.fs" "fs/fs/tarlo.fs"
+ "posix/blk.fs" "posix/boot.fs" "posix/bootsdl.fs"] list =BOOT-FILES
+
+-- NOTE: A colour becomes the grey of its luminance, and only black is black. Alternative: the nearest grey. Dusk's caret is pure
+-- blue, which is nearest to black, so nobody would see where it stands.
+pile (65536 (=c
+ c 11 shr 255 mul 31 div 299 mul  c 5 shr 63 band 255 mul 63 div 587 mul add  c 31 band 255 mul 31 div 114 mul add 1000 div =luma
+ {(c 0 eq) (0) (luma 128 lt) (1) (luma 213 lt) (2) (3)} if itob push) for) build =GREYS
+
+-- SDL's number of each key that types nothing, and what Dusk calls it (doc/io/kbd.txt)
+[13 13  8 8  9 9  27 27  127 164  1073741897 163  1073741898 165  1073741901 166  1073741899 167  1073741902 168
+ 1073741904 169  1073741903 170  1073741906 171  1073741905 172
+ 1073741882 129  1073741883 130  1073741884 131  1073741885 132  1073741886 133
+ 1073741887 134  1073741888 135  1073741889 136  1073741890 137  1073741891 138
+ 1073742049 65536  1073742053 131072  1073742048 262144  1073742052 524288
+ 1073742050 1048576  1073742054 2097152  1073742051 4194304  1073742055 8388608] list =KEYS
+262144 =CONTROL   1073741824 =RELEASED   2147483648 =TYPED
+
+-- 'screen and 'damage are places in Dusk's memory, 0 until it gives them. 'keys is a ring, and 'read and 'wrote only grow
+'shell [{'w int 'h int 'x int 'y int 'buttons int 'control bool 'screen int 'damage int 'turns int 'read int 'wrote int 'keys int pile}] type
+
+-- ===== the picture =====
+[int int] [int int int] (=h =w w SCR-W div h SCR-H div min 1 max =s w SCR-W s mul sub 2 quot h SCR-H s mul sub 2 quot s) effect =fit
+-- Each run of one grey in a row is a rectangle. Dusk keeps the lowest row first. A word of memory holds two pixels
+[dusk shell] [dusk shell]
+('w of =w 'h of =h 'screen of =screen 'damage of =damage 'turns of =turns
+ w 0 neq screen 0 neq and (
+  turns inc 60 mod 'turns set swap
+  damage load4 =d 0 damage save4
+  w h fit =s =top =left
+  d 28 shr =scale
+  -- NOTE: Each 60th turn draws all of the screen, as C does each second. Alternative: only what Dusk names. What a program
+  -- draws without a word of it, or while the picture is taken, would then stay hidden.
+  {(turns 0 eq) (0 0 SCR-W SCR-H) (d 0 eq) (0 0 0 0)
+   (d 21 shr 127 band scale shl d 14 shr 127 band scale shl
+    d 7 shr 127 band inc scale shl SCR-W min d 127 band inc scale shl SCR-H min)} if =y1 =x1 =y0 =x0
+  y0 (dup y1 lt) (=y
+   screen y SCR-W 2 mul mul add =row   top SCR-H 1 sub y sub s mul add =to
+   (1 shl row add 2 shr cell) =two-at   (=x x two-at x 1 band 4 shl shr 65535 band) =colour-at
+   (=c GREYS c get (fail) else btoi) =grey-of
+   -- most runs are of one colour, so two pixels at a time are looked at first
+   x0 (dup x1 lt) (=x x colour-at =c c grey-of =grey c 65537 mul =twice
+    x inc (=e e x1 lt (e two-at twice eq (2 e 1 band sub) (e colour-at grey-of grey eq (1) (0) if) if) (0) if =by
+     e by add x1 min by 0 neq) () while =end
+    left x s mul add to end x sub s mul s grey rect end) while drop
+   y inc) while drop swap) when) effect =draw
+
+-- ===== the keyboard and the mouse =====
+-- NOTE: A key is lost while 127 of them wait for Dusk, as in C. Alternative: a queue without end, for a Dusk that reads none.
+[shell int] [shell]
+(=key 'wrote of =n 'read of =from n from sub KEYS-MOST lt ((key n KEYS-MOST band put (fail) else drop) 'keys edit n inc 'wrote set) when) effect =key-in
+-- Control and a letter type nothing, so then the key itself goes to Dusk, as an upper-case letter
+[shell int int] [shell]
+(=released =key
+ 0 KEYS len 2 div (=i KEYS i 2 mul get (fail) else key eq (drop KEYS i 2 mul inc get (fail) else) when) for =code
+ code CONTROL eq (released 0 eq 'control set) when
+ 'control of =control
+ {(code 0 neq) (code released bor key-in)
+  (control key 128 lt and) (key 97 ge key 122 le and (key 32 sub) (key) if released bor key-in) ()} if) effect =press
+[shell {'x int 'y int}] [shell]
+(=p 'w of =w 'h of =h w h fit =s =top =left p .x left sub s quot 'x set p .y top sub s quot 'y set) effect =point
+-- NOTE: A letter beyond ASCII is left out. Alternative: a code for it, as C sends. Dusk has no such letters, and shows another.
+-- It says whether to wait for more: a tick comes when nothing else waits, after the window has shown the picture
+({'tick (drop false)
+  'resize (=size size .w 'w set size .h 'h set 0 'turns set 0 clear true)
+  'keydown (0 press true) 'keyup (RELEASED press true)
+  'text ((btoi =c c 128 lt (TYPED c bor key-in) when) each true)
+  'mousemove (point true) 'mousedown (point 1 'buttons set true) 'mouseup (point 0 'buttons set true) '_ (true)} case) =react
+-- shows the picture and takes what came, until `enough` says so. A closed window is a `bye`
+(=enough draw (event {'ok (react enough apply) 'no (drop (SIZE RPC cell!) dip false)} case) () while) =attend
+('wrote of =in 'read of =from in from eq) =no-key
+
+-- ===== Dusk's words =====
+-- NOTE: `?getnkc` waits for a key or the next frame, since Dusk's prompt asks for a key again and again and never calls
+-- (snooze). Alternative: it returns at once, as C's does, which keeps one core busy for as long as the window is open. A task
+-- that Dusk runs in small steps, with a look at the keyboard between them, takes a frame for each step here.
+(=name (swap) dip swap
+ {(name "?getnkc" eq) (
+   no-key ((=more no-key more and) attend) when
+   no-key ((0 push-w) dip) (
+    'read of =n n inc 'read set (n KEYS-MOST band peek (fail) else) 'keys ask =key
+    (key RELEASED MASK bxor band push-w key RELEASED band 0 eq (1) (2) if push-w) dip) if)
+  (name "screeninfo" eq) ((SCR-W push-w SCR-H push-w) dip)
+  (name "screencb" eq) (
+   swap pop-w =damage pop-w =screen swap
+   screen 4 mod 0 neq screen DEAD lt or screen SCR-W SCR-H mul 2 mul add SIZE gt or
+   ("dusk-sdl: expected a picture at a multiple of 4 with all of its bytes in memory, got 0x" screen hex8 cat fail) when
+   damage 'damage set screen 'screen set)
+  (name "mousecb" eq) ('x of =x 'y of =y 'buttons of =b (x MASK band push-w y MASK band push-w b push-w) dip)
+  (name "clipcb" eq) ("dusk-sdl: expected no use of the computer's clipboard, which slap has no words for" fail)
+  (() attend)} if                                               -- (snooze), and busy, when Dusk has run for long without it
+ swap (swap) dip) =host
+
+{'w 0 'h 0 'x 0 'y 0 'buttons 0 'control false 'screen 0 'damage 0 'turns 0 'read 0 'wrote 0 'keys pile} (
+ (128 (drop 0 push) for) 'keys edit
+ pile (BOOT-FILES (=f FOLDER "/" cat f cat whole append) each) build FOLDER "/posix/fs.tar" cat whole
+ ["(snooze)" "?getnkc" "screeninfo" "screencb" "mousecb" "clipcb"] list (host) dusk-with) build drop

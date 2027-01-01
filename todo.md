@@ -35,13 +35,6 @@
      `read` takes a whole file: 1.2 GB for the Salamander piano. Find a way
      to read a part of a file first.
 
-- [ ] You run Dusk OS in a window. Done: dusk-run.slap runs a text of Forth
-      in the terminal, and tests/dusk-refs.py compares it with the C VM.
-  1. Let the machine stop at (snooze) and go on, so a window can draw.
-     Kernel words call the machine again inside a run; that is the hard part.
-  2. Add dusk-sdl.slap for its grid and its screen (posix/grid.c, sdl.c,
-     bootgrid.fs, bootsdl.fs).
-
 - [ ] You open a Decker deck in slap and click through it.
   1. Write examples/lib/lil.slap, Decker's language, and lil-run.slap.
      Decker's tests/*.lil have their output beside them.

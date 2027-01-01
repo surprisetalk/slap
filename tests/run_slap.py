@@ -1132,6 +1132,44 @@ def dusk_runs(b):
 def dusk_stops(c):
     r = dusk(BINS[0], c[0])
     if r.returncode != 1 or c[1] not in said(r.stderr): return f"dusk {c[0]}: wanted {c[1]!r}, got exit {r.returncode} {r.stderr[-300:]!r}"
+# Dusk's window without Dusk. A few words of Forth on the bare machine put pixels in a picture and name the ones that changed,
+# and the rectangles rebuild it at twice its size. Then the stack holds what the keyboard and the mouse gave
+DUSK_EVENTS = "0 resize 1300 970\n2 keydown 1073742048\n2 keydown 99\n2 keyup 99\n2 keyup 1073742048\n2 text a\u00e9\n2 keydown 1073741906\n2 keyup 1073741882\n2 mousedown 330 250\n"
+DUSK_TAKES = "0000007a 000000a0 00000000 00000002 00000081 00000001 000000ab 00000001 80000061 00000002 00040000 00000002 00000043 00000001 00000043 00000001 00040000"
+def dusk_source():
+    text = harness.source("dusk-sdl"); files = text.index("pile (BOOT-FILES"); tar = '"/posix/fs.tar" cat whole'
+    return text[:files] + 'args 1 get (fail) else ""' + text[text.index(tar, files) + len(tar):]
+def dusk_drawn(_):
+    rng = random.Random(7); px = [[0] * 640 for _ in range(480)]; forth = ["$10000 $8000 screencb"]
+    def put(x, y, two):  # a word of memory holds two pixels, and the lowest row comes first
+        forth.append(f"${two:x} ${0x10000 + (479 - y) * 1280 + x * 2:x} !"); px[y][x:x + 2] = two & 65535, two >> 16
+    for y in (0, 200, 479):
+        for x in (0, 2, 4, 320, 638): put(x, y, rng.choice([0xffffffff, 0x1f001f, 0x7e0, 0xf80007e0, rng.getrandbits(32)]))
+    forth += ["(snooze)"] * 2
+    for x, y in ((64, 403), (70, 404), (78, 415)): put(x, y, rng.getrandbits(32))
+    shown = [list(r) for r in px]; put(200, 300, 0xffffffff)
+    # columns 64 to 79, and from below rows 64 to 79, in units of 8. The last pixels lie outside, so they stay hidden
+    forth += [f"${3 << 28 | 8 << 21 | 8 << 14 | 9 << 7 | 9:x} $8000 !", "(snooze)", *["?getnkc"] * 8, "mousecb dbg bye"]
+    source = dusk_source(); last = " s grey rect end"
+    if source.count(last) != 1: return "dusk-sdl.slap: expected one rect"
+    source = source.replace(last, " s grey paint end").replace("-- ===== the picture", "(=c =rh =rw =y =x [x y rw rh c] list print) =paint\n-- ===== the picture")
+    r = subprocess.run([BINS[1], "--headless", "", " ".join(forth)], input=source, env=dict(os.environ, SHOTS="9", EVENTS=DUSK_EVENTS), capture_output=True, text=True, timeout=60)
+    window = [[0] * 1300 for _ in range(970)]
+    for q in re.findall(r"^\[(\d+) (\d+) (\d+) (\d+) (\d)\]$", r.stdout, re.M):
+        x, y, rw, rh, c = map(int, q)
+        for j in range(y, y + rh): window[j][x:x + rw] = [c] * rw
+    def grey(v):
+        luma = (299 * ((v >> 11) * 255 // 31) + 587 * ((v >> 5 & 63) * 255 // 63) + 114 * ((v & 31) * 255 // 31)) // 1000
+        return 0 if v == 0 else 1 if luma < 128 else 2 if luma < 213 else 3
+    for y in range(970):
+        row = shown[(y - 5) // 2] if 5 <= y < 965 else [0] * 640
+        if window[y] != [0] * 10 + ([g for v in row for g in [grey(v)] * 2] if any(row) else [0] * 1280) + [0] * 10: return f"dusk-sdl: row {y} of the window shows something else than Dusk's picture {r.stderr[-300:]}"
+    if r.returncode or f"PS {DUSK_TAKES} \n" not in r.stdout or "R09 00000001" not in r.stdout: return f"dusk-sdl: exit {r.returncode}, wanted {DUSK_TAKES} from the keyboard and the mouse, got {r.stdout[-700:]} {r.stderr[-300:]}"
+# a Dusk that runs on and on, and never looks at the window, still ends when that is closed
+def dusk_closed(_):
+    source = dusk_source().replace("(event {'ok", "(0 0 eq ({} no) (event) if {'ok")
+    r = subprocess.run([BINS[0], "--headless", "", "create t $eafffffe , t execute"], input=source, capture_output=True, text=True, timeout=10)
+    if r.returncode or r.stdout + r.stderr: return f"dusk-sdl, closed while Dusk is busy: exit {r.returncode} {(r.stdout + r.stderr)[-300:]!r}"
 # a C stack of 1 MB runs a program, and names a value that is nested too deep for it
 # what names the call that lies too deep passes over the words once, whatever their order. It once took a pass for each word
 def deep_words(_):
@@ -1387,7 +1425,7 @@ def main():
     luas = lua_cases()
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         # the slowest cases go first
-        lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, small_stack, deep_words, options, limits, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(dusk_runs, BINS), ex.map(dusk_stops, DUSK_STOPS), ex.map(scale, SCALE), ex.map(imports, IMPORTS)]
+        lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, small_stack, deep_words, options, limits, decodes, plays, table, together, huge, held, dusk_drawn, dusk_closed]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(dusk_runs, BINS), ex.map(dusk_stops, DUSK_STOPS), ex.map(scale, SCALE), ex.map(imports, IMPORTS)]
         bad = [b for m in [lines, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(cart_drawn, [("draw", 251, 300, 1), ("data", 500, 280, 2)]), ex.map(pads, [0]), ex.map(refusal, C), ex.map(marked, MARKS), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):
@@ -1400,6 +1438,6 @@ def main():
     if done < (last - first) * .9: bad.append(f"only {done} of {last - first} random programs were short enough to check")
     if loose < (last - first) * .2: bad.append(f"only {loose} of {2 * (last - first)} loose programs were accepted, so the checker refuses too much")
     for b in bad: print(b)
-    print(f"run_slap: {len(progs) + 52} programs, {len(SHELL) + len(WINDOWS) + 2} window runs, {len(C) + len(REFUSED) + len(STATES) + len(ROMS) + len(DUSK_STOPS)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {loose} of {2 * (last - first)} loose ones accepted, {len(bad)} failed")
+    print(f"run_slap: {len(progs) + 52} programs, {len(SHELL) + len(WINDOWS) + 4} window runs, {len(C) + len(REFUSED) + len(STATES) + len(ROMS) + len(DUSK_STOPS)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {loose} of {2 * (last - first)} loose ones accepted, {len(bad)} failed")
     sys.exit(bool(bad))
 main()

@@ -6,7 +6,9 @@ Not part of make test, since it needs Dusk's source.
 
 It copies the source to a scratch directory and builds C's machine there twice: with Dusk in it, and bare, with the words of
 the kernel alone. Then it runs on both: random instructions on the bare one, each followed by `dbg`, which prints the
-registers, the flags and the stacks; the lines of Forth below; and all tests of Dusk. What a clock gives is taken out of both."""
+registers, the flags and the stacks; the lines of Forth below; and all tests of Dusk. What a clock gives is taken out of both.
+At last it boots Dusk with its screen on both, types and moves the mouse, and compares the pictures in Dusk's memory. C's
+posix/sdl.c is built there with the SDL.h below, which opens no window, and slap with -DPOISON, which reads EVENTS."""
 
 import os, random, re, shutil, subprocess, sys, tempfile, time
 
@@ -33,6 +35,78 @@ LINES = [
     ": sum 0 $100 begin dup @ rot + 3 * swap 4 + dup here $fffffffc and = until drop ; sum .x nl>",
 ]
 TESTS = "f<< tests/all.fs runall"
+
+# o opens a line in Dusk's editor, and control and Return run it. Dusk then shows what it printed, where the mouse clicks and an
+# arrow moves the caret
+EVENTS = """text o
+text 1 2 + . nl> 640 480 * . nl> 1000 7 / .
+keydown 1073742048
+keydown 13
+keyup 13
+keyup 1073742048
+mousemove 28 18
+mousedown 28 18
+mouseup 28 18
+keydown 1073741905
+keyup 1073741905
+mousemove 77 410""".split("\n")
+# What posix/sdl.c needs of SDL. Each event comes once the picture has stood still for half a second. The last one is the end,
+# which writes what the texture holds
+SDL_H = r"""
+#include <ctype.h>
+#include <pthread.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#define SDLCALL
+typedef pthread_mutex_t SDL_mutex; typedef pthread_t SDL_Thread; typedef int (*SDL_ThreadFunction)(void *);
+typedef void SDL_Window, SDL_Renderer, SDL_Texture; typedef struct { int x, y, w, h; } SDL_Rect;
+typedef struct { int type; struct { struct { int sym; } keysym; } key; struct { int x, y; } motion; struct { int button, state; } button; struct { char text[64]; } text; } SDL_Event;
+enum { SDL_QUIT = 1, SDL_MOUSEMOTION, SDL_MOUSEBUTTONDOWN, SDL_MOUSEBUTTONUP, SDL_KEYDOWN, SDL_KEYUP, SDL_TEXTINPUT, SDL_BUTTON_LEFT = 1, SDL_BUTTON_MIDDLE, SDL_BUTTON_RIGHT, SDL_PRESSED = 1, KMOD_CTRL = 1 };
+enum { SDLK_RETURN = 13, SDLK_BACKSPACE = 8, SDLK_TAB = 9, SDLK_ESCAPE = 27, SDLK_DELETE = 127, SDLK_INSERT = 1073741897, SDLK_HOME, SDLK_PAGEUP, SDLK_END = 1073741901, SDLK_PAGEDOWN, SDLK_RIGHT, SDLK_LEFT, SDLK_DOWN, SDLK_UP,
+  SDLK_F1 = 1073741882, SDLK_F2, SDLK_F3, SDLK_F4, SDLK_F5, SDLK_F6, SDLK_F7, SDLK_F8, SDLK_F9, SDLK_F10, SDLK_F12 = 1073741893, SDLK_LCTRL = 1073742048, SDLK_LSHIFT, SDLK_LALT, SDLK_LGUI, SDLK_RCTRL, SDLK_RSHIFT, SDLK_RALT, SDLK_RGUI };
+#define SDL_LockMutex pthread_mutex_lock
+#define SDL_UnlockMutex pthread_mutex_unlock
+#define SDL_GetThreadID(t) (*(t))
+#define SDL_CreateWindow(...) ((void *)1)
+#define SDL_CreateRenderer(...) ((void *)1)
+#define SDL_CreateTexture(...) ((void *)1)
+#define SDL_Init(x) 0
+#define SDL_Delay(ms) usleep((ms) * 1000)
+#define SDL_GetError() ""
+#define SDL_GetModState() 0
+#define SDL_EnableScreenSaver()
+#define SDL_ShowCursor(x)
+#define SDL_SetHint(...)
+#define SDL_SetThreadPriority(x)
+#define SDL_RenderClear(r)
+#define SDL_RenderCopyEx(...)
+#define SDL_RenderPresent(r)
+#define SDL_GetClipboardText() strdup("")
+#define SDL_SetClipboardText(s)
+#define SDL_free free
+static uint8_t shown[640 * 480 * 2], before[640 * 480 * 2], black[640 * 480 * 2];
+static inline void SDL_Quit(void) { FILE *f = fopen("picture", "wb"); fwrite(shown, 1, sizeof shown, f); fclose(f); }
+static inline SDL_mutex *SDL_CreateMutex(void) { static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER; return &m; }
+static void *started(void *f) { ((SDL_ThreadFunction)f)(NULL); return NULL; }
+static inline SDL_Thread *SDL_CreateThread(SDL_ThreadFunction f, const char *name, void *data) { static pthread_t t; pthread_create(&t, NULL, started, (void *)f); return &t; }
+static inline void SDL_UpdateTexture(void *t, SDL_Rect *r, void *px, int pitch) { for (int y = 0; y < r->h && r->y + y < 480; y++) memcpy(shown + (r->y + y) * 1280 + r->x * 2, (char *)px + y * pitch, (r->x + r->w > 640 ? 640 - r->x : r->w) * 2); }
+static inline int SDL_PollEvent(SDL_Event *e) {
+  static FILE *f; static int still; char word[16], rest[64]; if (!f) f = fopen("events", "r");
+  still = memcmp(before, shown, sizeof shown) || !memcmp(black, shown, sizeof shown) ? 0 : still + 1; memcpy(before, shown, sizeof shown);
+  if (still < 50) return 0;
+  still = 0; memset(e, 0, sizeof *e);
+  if (fscanf(f, "%15s %63[^\n]", word, rest) != 2) { e->type = SDL_QUIT; return 1; }
+  int down = strstr(word, "down") != NULL;
+  if (!strcmp(word, "text")) { e->type = SDL_TEXTINPUT; strcpy(e->text.text, rest); }
+  else if (!strncmp(word, "key", 3)) { e->type = down ? SDL_KEYDOWN : SDL_KEYUP; e->key.keysym.sym = atoi(rest); }
+  else if (!strcmp(word, "mousemove")) { e->type = SDL_MOUSEMOTION; sscanf(rest, "%d %d", &e->motion.x, &e->motion.y); }
+  else { e->type = down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP; e->button.button = SDL_BUTTON_LEFT; e->button.state = down; }
+  return 1; }
+"""
 
 
 def run(argv, stdin, seconds=300):
@@ -117,6 +191,37 @@ def program(rng):
     return "create t " + " ".join(f"${n:x} ," for n in out + [0xE49DF004]) + " t execute" + f" ${rng.choice(FREE):x} ${value(rng):x} addlit, $9 ${value(rng):x} imm, SYSVARS $8 + @ $10 - dup @ swap $4 + dup @ swap $4 + dup @ swap $4 + @ dbg"
 
 
+def pictures(dusk):
+    """Dusk's picture after EVENTS, from C and from slap: 2 bytes for each pixel, the lowest row first."""
+    with open(dusk + "/SDL.h", "w") as f:
+        f.write(SDL_H)
+    with open(dusk + "/events", "w") as f:
+        f.write("\n".join(EVENTS))
+    with open(dusk + "/posix/sdl.c") as f:
+        text = f.read()
+    size = "\twidth = 800;\n\theight = 600;\n"
+    closed, load = "'no (drop (SIZE RPC cell!) dip false)", '"./lib/'
+    with open("examples/dusk-sdl.slap") as f:
+        source = f.read()
+    if text.count(size) != 1 or source.count(closed) != 1 or source.count(load) != 1:
+        sys.exit("dusk-refs: expected one size of the screen in posix/sdl.c, and one closed window and one import in dusk-sdl.slap")
+    with open(dusk + "/posix/sdl.c", "w") as f:
+        f.write(text.replace(size, "\twidth = 640;\n\theight = 480;\n"))
+    subprocess.run(["make", "posix/boot-sdl.h"], cwd=dusk, check=True, capture_output=True, timeout=120)
+    subprocess.run(["cc", "-w", "-I.", "-o", "dusk-sdl", *(f"posix/{n}.c" for n in ("dusk-sdl", "sdl", "vm", "opts", "tardrv", "io", "time")), "-lpthread"], cwd=dusk, check=True, timeout=120)
+    subprocess.run(["./dusk-sdl"], cwd=dusk, check=True, capture_output=True, timeout=120)
+    build = subprocess.run(["make", "-n", "-B", "slap"], check=True, capture_output=True, text=True).stdout
+    subprocess.run(build.replace("-o slap ", f"-DPOISON -w -o {dusk}/slap "), shell=True, check=True, timeout=300)
+    # when the window closes, it writes the picture
+    source = source.replace(closed, """'no (drop 'screen of 2 shr =from swap from from SCR-W SCR-H mul 2 div add copy-out =words SIZE RPC cell! swap
+      args 1 get (fail) else pile (words (=w 4 (=i w i 8 mul shr 255 band itob push) for) each) build write (fail) else drop false)""")
+    source = source.replace(load, f'"{os.path.relpath("examples/lib", os.getcwd())}/'.replace('"', '"./'))
+    # the boot is over long before the 40th tick
+    events = "".join(f"{40 + 10 * i} {e}\n" for i, e in enumerate(EVENTS))
+    subprocess.run([dusk + "/slap", "--headless", dusk, dusk + "/slap-picture"], input=source, text=True, check=True, stdout=subprocess.DEVNULL, timeout=120, env={**os.environ, "SHOTS": str(60 + 10 * len(EVENTS)), "EVENTS": events})
+    return [open(f"{dusk}/{name}", "rb").read() for name in ("picture", "slap-picture")]
+
+
 with tempfile.TemporaryDirectory() as scratch:
     dusk, bare = scratch + "/dusk", scratch + "/bare"
     shutil.copytree(sys.argv[1], dusk, ignore=shutil.ignore_patterns(".git"))
@@ -135,6 +240,11 @@ with tempfile.TemporaryDirectory() as scratch:
         if not i:
             print(f"a boot takes {took[0]:.2f} s in C and {took[1]:.2f} s in slap")
     took = compare("Dusk's tests", TESTS, dusk + "/dusk", ["examples/dusk-run.slap", dusk])
+    want, got = pictures(dusk)
+    differ = sum(want[i:i + 2] != got[i:i + 2] for i in range(0, 640 * 480 * 2, 2))
+    if len(got) != len(want) or differ or not any(want):
+        bad += 1
+        print(f"Dusk's screen: {differ} of {640 * 480} pixels differ, in {len(got)} bytes where C has {len(want)}, {sum(map(bool, want))} of them not 0")
     print(f"Dusk's tests take {took[0]:.1f} s in C and {took[1]:.1f} s in slap")
-print(f"dusk-refs: {PROGRAMS} random programs, {len(LINES)} lines and Dusk's tests, {bad} differ")
+print(f"dusk-refs: {PROGRAMS} random programs, {len(LINES)} lines, Dusk's tests and its screen, {bad} differ")
 sys.exit(bool(bad))

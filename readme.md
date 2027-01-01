@@ -616,7 +616,7 @@ END
 
 ### three machines
 
-`uxn.slap` runs [uxn](https://100r.co/site/uxn.html) ROMs. `lua.slap` runs Lua in pico8's dialect, pico8 carts, and tic80 carts that are Lua text. A pico8 number is 16.16 fixed point. A tic80 cart has Lua 5.3's 64-bit ints and floats, `math`, `string` and `table`, but no varargs, `goto`, metatables, `pcall`, coroutines, `_G`, `debug`, `string.pack` or `math.cosh` and its like. A word it lacks is refused by name. `dusk.slap` is the small ARM that [Dusk OS](http://duskos.org) runs on under POSIX, and a text of Forth runs in it. Dusk's source is not here: `make posix/fs.tar` in a copy of it makes the disk once.
+`uxn.slap` runs [uxn](https://100r.co/site/uxn.html) ROMs. `lua.slap` runs Lua in pico8's dialect, pico8 carts, and tic80 carts that are Lua text. A pico8 number is 16.16 fixed point. A tic80 cart has Lua 5.3's 64-bit ints and floats, `math`, `string` and `table`, but no varargs, `goto`, metatables, `pcall`, coroutines, `_G`, `debug`, `string.pack` or `math.cosh` and its like. A word it lacks is refused by name. `dusk.slap` is the small ARM that [Dusk OS](http://duskos.org) runs on under POSIX, and a text of Forth runs in it. Dusk's source is not here: `make posix/fs.tar` in a copy of it makes the disk once. `dusk-sdl.slap` shows Dusk's editor and console in a window, in 4 greys, about 5 s after it starts: control and Return run the line under the caret, and `bye` closes it.
 
 ```bash
 ./slap-sdl game.rom < examples/uxn-sdl.slap
@@ -624,9 +624,10 @@ END
 ./slap-sdl cart.p8 < examples/lua-sdl.slap       # or a tic80 cart, cart.lua
 ./slap cart.p8 60 < examples/lua-run.slap
 ./slap path/to/duskos '."hello"' < examples/dusk-run.slap
+./slap-sdl path/to/duskos < examples/dusk-sdl.slap        # Dusk's own screen
 ```
 
-The first two are checked against other implementations, pixel for pixel. `make test-uxn-refs` compares uxn with [raven](https://github.com/mkeeter/raven)'s reference renders, checks that still ROMs stay still and moving ones move, and says how fast a busy one runs. The carts of `tests/pico8` and `tests/tic80` have renders from [zepto8](https://github.com/samhocevar/zepto8) and tic80 itself. `python3 tests/dusk-refs.py path/to/duskos` compares what Dusk prints with its machine in C: random instructions, lines of Forth and all of Dusk's own tests.
+The first two are checked against other implementations, pixel for pixel. `make test-uxn-refs` compares uxn with [raven](https://github.com/mkeeter/raven)'s reference renders, checks that still ROMs stay still and moving ones move, and says how fast a busy one runs. The carts of `tests/pico8` and `tests/tic80` have renders from [zepto8](https://github.com/samhocevar/zepto8) and tic80 itself. `python3 tests/dusk-refs.py path/to/duskos` compares what Dusk prints with its machine in C: random instructions, lines of Forth and all of Dusk's own tests. It also types and clicks in both, and compares the pictures.
 
 ## building
 
