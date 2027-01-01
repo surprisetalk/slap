@@ -865,6 +865,9 @@ REFUSED = [
 ("http", '"id" "a;b" 1 set-cookie', "set-cookie: the value of id, of 3 bytes, holds a byte that no cookie may: a blank"),
 ("http", '"id" "a\\r\\nX: y" 1 set-cookie', "set-cookie: the value of id, of 7 bytes, holds"),
 ("http", '"i=d" "a" 1 set-cookie', "set-cookie: expected a name of ASCII"),
+("cli", '"t" "" cli "A" "" (=a =r r) cli-rest "B" "" cli-text (=b =r r) cli-arg', "cli-arg: B comes after an argument that takes the rest"),
+("cli", '"t" "" cli "A" "" cli-text (=a =r r) cli-maybe "B" "" cli-text (=b =r r) cli-arg', "cli-arg: B must be there, so it can't come after A, which may be left out"),
+("web", '99 status-line', "http: expected a status code from 200 to 599, got 99"),
 ("stats", "0.0 dup div =N [N 1.0 3.0] list median", "stats: expected finite floats, got nan"),
 ("stats", "1.0 0.0 div =I [{'x 1.0 'y 1.0} {'x I 'y 2.0}] list correlation", "stats: expected finite floats, got inf"),
 ("stats", "[1.0] list 1.5 percentile", "percentile: expected a share from 0.0 to 1.0, got 1.5"),
@@ -1392,6 +1395,9 @@ def system(b):
 "/a/b/f/g" under make-dir {'no (drop "no") 'ok (drop "ok")} case print "/a" under delete {'no (drop "no") 'ok (drop "ok")} case print "/a/b/f" under delete print "/a/b" under delete print "/a" under delete print "/a" under =a a file-info {'no (a is-missing) 'ok (drop false)} case print''', [d], {}, (0, "{} 'ok\n" * 3 + "3false\ntrue\nno\nno\n" + "{} 'ok\n" * 3 + "true\n", ""))):
         got = go(code.replace("map-ok", "(fail) else") if False else re.sub(r"(\((?:=\w )?[^()]*(?:\([^()]*\)[^()]*)*\)) map-ok", r"(\1 apply ok) then (fail) else", code), *args, **k)
         if got != want: bad.append(f"{code}: wanted {want!r}, got {got!r}")
+    # its text reaches a command when the program has no stdin of its own
+    with open(here, "w") as f: f.write('["cat"] list "my input" 20000 command (fail) else .out print')
+    if (r := subprocess.run(["sh", "-c", 'exec "$0" --run "$1" <&-', os.path.abspath(b), here], capture_output=True, text=True, timeout=60)).stdout != "my input\n": bad.append(f"a command without a stdin: {r}")
     # a command gets none of the program's files and sockets
     got = go('[47123 47124 47125] list 0 swap (=p =held p listen {\'ok (["sh" "-c" "for i in 3 4 5 6 7 8 9; do [ -e /dev/fd/$i ] && echo $i; done; echo done"] list "" 20000 command (fail) else .out out close) \'no (drop "done" print)} case held) each drop', close_fds=True)
     if got != (0, "done\n" * 3, ""): bad.append(f"a command got the program's files: {got!r}")

@@ -1327,14 +1327,14 @@ extern char **environ;
 /* NOTE: A command gets its words as they are, and no shell reads them. Alternative: one text for sh. A name with a blank or a ; in it then runs as something else.
    NOTE: Its input and output lie in files without a name, so neither side waits for the other. Alternative: pipes. They need a loop over all three. What it prints is then here sooner, and nothing in slap could see that.
    A command that runs past its time, or prints more than a quarter of a stack, is killed, but not what it started itself. Its code is 128 and the signal when one ended it, as a shell has it */
-static const char *command(const char **w, I n, const char *in, size_t nin, I most, I *d, int l, char **L) { static char msg[300]; FILE *f[3] = {0}; const char *why = NULL; pid_t kid; int st, er; I from, len[3];
+static const char *command(const char **w, I n, const char *in, size_t nin, I most, I *d, int l, char **L) { static char msg[300]; FILE *f[3] = {0}; const char *why = NULL; pid_t kid; int st, er, fd[3] = { -1, -1, -1 }; I from, len[3];
     if (n < 1) die("command: expected a program and its words, got an empty list"); if (most < 1) die("command: expected a time of at least 1 ms, got %lld", (long long)most);
     char **v = calloc((size_t)n + 1, sizeof *v); if (!v) die("out of memory for a command of %lld words", (long long)n);
     for (I i = 0; i < n; i++) { size_t m = (size_t)(I)w[2*i+1]; if (memchr(w[2*i], 0, m)) why = "a word of the command holds a NUL byte"; v[i] = malloc(m + 1); if (!v[i]) die("out of memory for a command"); memcpy(v[i], w[2*i], m); v[i][m] = 0; }
-    for (int i = 0; i < 3 && !why; i++) if (!(f[i] = tmpfile()) || fcntl(fileno(f[i]), F_SETFD, FD_CLOEXEC) < 0) { snprintf(msg, sizeof msg, "no temporary file for the command: %s", strerror(errno)); why = msg; }
+    for (int i = 0; i < 3 && !why; i++) if (!(f[i] = tmpfile()) || fcntl(fileno(f[i]), F_SETFD, FD_CLOEXEC) < 0 || (fd[i] = fcntl(fileno(f[i]), F_DUPFD_CLOEXEC, 3)) < 0) { /* past 2: a program without a stdin gets its 0 here, and a dup2 onto itself leaves it closed in the command */ snprintf(msg, sizeof msg, "no temporary file for the command: %s", strerror(errno)); why = msg; }
     if (!why && (fwrite(in, 1, nin, f[0]) != nin || fflush(f[0]) || fseeko(f[0], 0, SEEK_SET))) { snprintf(msg, sizeof msg, "the command's input can't be kept: %s", strerror(errno)); why = msg; }
     if (!why) { fflush(stdout); posix_spawn_file_actions_t a; posix_spawnattr_t at; sigset_t s; sigemptyset(&s); sigaddset(&s, SIGPIPE); sigaddset(&s, SIGXFSZ); posix_spawn_file_actions_init(&a); posix_spawnattr_init(&at); posix_spawnattr_setsigdefault(&at, &s); posix_spawnattr_setflags(&at, POSIX_SPAWN_SETSIGDEF);
-        for (int i = 0; i < 3; i++) posix_spawn_file_actions_adddup2(&a, fileno(f[i]), i); er = posix_spawnp(&kid, v[0], &a, &at, v, environ); posix_spawn_file_actions_destroy(&a); posix_spawnattr_destroy(&at);
+        for (int i = 0; i < 3; i++) posix_spawn_file_actions_adddup2(&a, fd[i], i); er = posix_spawnp(&kid, v[0], &a, &at, v, environ); posix_spawn_file_actions_destroy(&a); posix_spawnattr_destroy(&at);
         if (er) { snprintf(msg, sizeof msg, "%.200s: %s", v[0], strerror(er)); why = msg; } }
     if (!why) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); from = (I)t.tv_sec * 1000 + t.tv_nsec / 1000000; pid_t got;
         for (int nap = 100; !(got = waitpid(kid, &st, WNOHANG)) || (got < 0 && errno == EINTR); nap = nap < 10000 ? nap * 2 : nap) { struct stat o, e; clock_gettime(CLOCK_MONOTONIC, &t); int slow = (I)t.tv_sec * 1000 + t.tv_nsec / 1000000 - from >= most, big = !fstat(fileno(f[1]), &o) && !fstat(fileno(f[2]), &e) && (o.st_size > (off_t)LANE_BYTES / 4 || e.st_size > (off_t)LANE_BYTES / 4);
@@ -1344,7 +1344,7 @@ static const char *command(const char **w, I n, const char *in, size_t nin, I mo
     for (int i = 1; i < 3 && !why; i++) { off_t z = fseeko(f[i], 0, SEEK_END) ? -1 : ftello(f[i]); if (z < 0 || z > (off_t)LANE_BYTES / 4 || fseeko(f[i], 0, SEEK_SET)) { snprintf(msg, sizeof msg, "%.200s: printed more than %lld bytes", v[0], (long long)LANE_BYTES / 4); why = msg; break; }
         char *to = L[l]; if ((size_t)z + 8 > room_at(to)) full(); if (fread(to, 1, (size_t)z, f[i]) != (size_t)z) die("command: what %s printed can't be read back", v[0]); L[l] = to + z; d[i == 1 ? 4 : 2] = (I)to; len[i] = z; }
     if (!why) { d[0] = sym("ok"); d[1] = WIFSIGNALED(st) ? 128 + WTERMSIG(st) : WEXITSTATUS(st); d[3] = len[2]; d[5] = len[1]; } /* 'code, 'err and 'out */
-    for (I i = 0; i < n; i++) free(v[i]); free(v); for (int i = 0; i < 3; i++) if (f[i]) fclose(f[i]); return why; }
+    for (I i = 0; i < n; i++) free(v[i]); free(v); for (int i = 0; i < 3; i++) { if (fd[i] >= 0) close(fd[i]); if (f[i]) fclose(f[i]); } return why; }
 #endif
 /* each directory on the way too, and one that is there already is fine, so a second run does the same */
 static const char *make_dir(char *name) { for (char *p = name + 1; ; p++) if (!*p || *p == '/') { char c = *p; struct stat st; *p = 0; int bad = mkdir(name, 0777) && !((errno == EEXIST || errno == EISDIR || errno == EROFS) && !stat(name, &st) && S_ISDIR(st.st_mode)); if (bad && errno != EEXIST) return path_why(name, strlen(name)); if (bad) { errno = ENOTDIR; return path_why(name, strlen(name)); } *p = c; if (!c) return NULL; } }

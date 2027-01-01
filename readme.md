@@ -528,12 +528,12 @@ A word can't take the name as an argument, since its type is found before any ca
 
 | Word | Type | |
 |---|---|---|
-| `read-line` | `[] [{'ok str 'no {}} either]` | the next line of stdin without its end, and `'no` after the last. The program must come from a file, `slap --run prog.slap` |
+| `read-line` | `[] [{'ok str 'no {}} either]` | the next line of stdin without the newline, though a CR before it stays, and `'no` after the last. The program must come from a file, `slap --run prog.slap` |
 | `env-var` | `[str] [{'ok str 'no {}} either]` | an environment variable |
 | `command` | `[str list str int] [{'ok {'code int 'out str 'err str} 'no str} either]` | `["git" "status"] list "" 5000 command` runs a program with these words, a text on its stdin and 5000 ms at most. No shell reads the words |
 | `exit` | | `2 exit` ends the program with that exit code, 0 to 255. Any stack may follow it, as with `fail` |
 | `sleep` | `[int] []` | waits so many milliseconds |
-| `delete` | `[str] [{'ok {} 'no str} either]` | a file or an empty directory |
+| `delete` | `[str] [{'ok {} 'no str} either]` | a file, a link or an empty directory. A link with a `/` at its end is the directory that it leads to |
 | `make-dir` | `[str] [{'ok {} 'no str} either]` | a directory, and each one on the way to it. One that is there already is fine |
 | `file-info` | `[str] [{'ok {'size int 'changed int 'dir bool} 'no str} either]` | `'changed` is a moment, as `posix` gives it |
 

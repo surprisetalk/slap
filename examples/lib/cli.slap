@@ -6,9 +6,10 @@
 --   args greeting cli-run =asked     greet Ann --times 3  is  {'name "Ann" 'times 3 ok 'loud false}
 -- --help, and a command line that does not fit, print what the program takes. The first ends with exit code 0, and the
 -- other with 2. cli-parse only says so: 'ok, 'help or 'no.
--- An option is --times 3 or --times=3, before or after the arguments. Behind -- each word is an argument.
--- Like a codec, a command line that has a name is a word, a body that builds it. For commands, as in git add, a case on
--- args 0 nth, and a command line for each on args 1 skip.
+-- An option has two dashes and a name, so -t is none. It is --times 3 or --times=3, before or after the arguments.
+-- Behind -- each word is an argument. Like a codec, a command line that has a name is a word, a body that builds it.
+-- For commands, as in git add, a case on args 0 nth, and a command line for each on args 1 skip.
+"./reader.slap" import
 "./strings.slap" import
 "./lists.slap" import
 
@@ -21,8 +22,11 @@
 
 -- a command line with nothing in it yet
 (=about =name {'name name 'about about 'usage "" 'help [] list 'valued [] list 'flags [] list 'names [] list 'least 0
+  'maybe ""
   'rest false 'in (drop {} ok)}) =cli
-[str str] [str] (=what =name ["  " name 32 itob 16 name len sub repeat " " what "\n"] "" join) effect =cli-line
+[str str] [str] (=what =name
+ ["  " name name len 16 gt ("\n" 32 itob 18 repeat cat) (32 itob 16 name len sub repeat) if " " what "\n"]
+  "" join) effect =cli-line
 -- what there is so far, and one value more, which a body takes from the words
 [([cli-words] [{'ok 'r 'no str} either]) ([cli-words] [{'ok 'a 'no str} either]) (['r 'a] ['s])]
  [([cli-words] [{'ok 's 'no str} either])]
@@ -36,12 +40,16 @@
 
 -- an argument that must be there, one that may be, and all that are left
 (=put-it =reads =what =name =so  so .names len =n
+ so .rest (["cli-arg: " name " comes after an argument that takes the rest"] "" join fail) when
+ so .maybe "" neq (["cli-arg: " name " must be there, so it can't come after " so .maybe ", which may be left out"] ""
+   join fail) when
  so so .usage " " cat name cat 'usage set  so .help [name what cli-line] list cat 'help set
   so .names [name] list cat 'names set  n inc 'least set
   so .in (.places n nth name (reads apply) cli-read) (put-it apply) cli-and 'in set) =cli-arg
 (=put-it =reads =what =name =so  so .names len =n
+ so .rest (["cli-maybe: " name " comes after an argument that takes the rest"] "" join fail) when
  so so .usage " [" cat name cat "]" cat 'usage set  so .help [name what cli-line] list cat 'help set
-  so .names [name] list cat 'names set
+  so .names [name] list cat 'names set  name 'maybe set
   so .in (.places n get {'ok (name (reads apply) cli-read (ok ok) then) 'no (drop none ok)} case)
    (put-it apply) cli-and 'in set) =cli-maybe
 (=put-it =what =name =so  so .names len =n
@@ -70,6 +78,8 @@
  {'named pile 'places pile 'key "" 'open true 'help false 'why ""} (given-words (=word 'key of =key 'open of =open
    word 0 (btoi 61 eq) seek =cut  word cut take 2 skip =name  cut word len lt =has-value
    {(key "" neq) (({'key key 'value word} push) 'named edit "" 'key set)
+    (word "-" starts-with word "--" starts-with not and word 1 rd-byte dup 0 ge swap digit? not and and open and)
+     ("there is no option " word cat cli-wrong)
     (open word "--" starts-with and not) ((word push) 'places edit)
     (word "--" eq) (false 'open set)
     (word "--help" eq) (true 'help set)

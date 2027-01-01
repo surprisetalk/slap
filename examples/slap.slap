@@ -4,7 +4,8 @@
 -- runs that.
 -- The words that slap has as primitives are here in slap, and the others are the text at the end of this file, which
 -- each program gets in front.
--- What is not here: windows, sound, sockets, and the words for the system around a program. A program stops when it comes to one of their words.
+-- What is not here: windows, sound, sockets, and the words for the system around a program. A program
+-- stops when it comes to one of their words.
 -- NOTE: No types are checked. A word that meets a value it can't take stops the program there, and one that is never
 -- reached stops nothing.
 -- Alternative: slap's checker, which is most of slap.c. So check a program with `./slap --check` first: this runs what
@@ -406,7 +407,8 @@
 
 -- ===== the program =====
 args 0 get (drop "slap.slap: expected the path of a slap program as argument 1, got none" fail) else =PROGRAM
-PROGRAM read (=why "slap.slap: can't read " why cat fail) else =TEXT
+PROGRAM read (=why "slap.slap: can't read " why cat fail) else =text-read
+text-read "#!" starts-with ("--" text-read 2 skip cat) (text-read) if =TEXT
 -- reads a file to its end, with all that it imports
 [compiler int] [compiler] (=file file 'file set file c-tokens 'now set ('now of 0 ge) (c-step) while) effect =c-file
 {'syms pile 'first pile 'older pile 'means pile 'holds pile 'asked pile

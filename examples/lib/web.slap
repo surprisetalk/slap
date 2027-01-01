@@ -37,10 +37,16 @@
   {(cut WEB-HEAD gt length WEB-BODY gt or) ({} #big)
    (length 0 lt lengths len 1 gt or) ("bad request: bad Content-Length header" no)
    (headers "transfer-encoding" values-of len 0 gt) ("bad request: a body with Transfer-Encoding is not read here" no)
+   (headers (.key (btoi ows?) any) any) ("bad request: a blank in a header's name" no)
+   (headers "host" values-of len 1 gt) ("bad request: two Host headers" no)
    (headers foreign) ("bad request: it comes from a page of another site" no)
    (body len length lt) ({} #part)
-   (text parse-request (body length take 'body with headers 'headers with ok) then)} if)} case)} case) =request-in
+   (text parse-request (=line line .path line .query cat (btoi 33 126 within) every (line ok)
+      ("bad request: a target with a blank or a byte that is not ASCII" no) if) then (body length take
+  'body with headers 'headers with ok) then)} if)} case)} case) =request-in
 
+-- NOTE: A request that is too large gets its 413 and a hang-up, which may cut the 413 short, since the rest is unread.
+-- Alternative: read on and drop it. A client that waits for the end then holds the server for 30 s.
 -- one client: its request, a line of the log, and the reply. One that hangs up early gets none
 [socket str ([web-request] [reply])] []
 (=answer =name

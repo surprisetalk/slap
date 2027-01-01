@@ -153,10 +153,15 @@
  {'method parts 0 nth 'path parts 1 nth cut take 'query parts 1 nth cut inc skip} ok) if)} case) =parse-request
 -- 'headers holds whole lines, all but Content-Length and Connection
 'reply [{'code int 'headers str 'body str}] type
-[{'code 200 'text "OK"} {'code 303 'text "See Other"}
-  {'code 400 'text "Bad Request"} {'code 403 'text "Forbidden"} {'code 404 'text "Not Found"}
- {'code 405 'text "Method Not Allowed"} {'code 413 'text "Content Too Large"}
-  {'code 500 'text "Internal Server Error"}] list =STATUSES
+-- the first line of a reply. A code without a text of its own here gets none, which HTTP allows
+[int] [str] (=code code 200 599 within () (["http: expected a status code from 200 to 599, got " code int-str]
+  "" join fail) if
+ ["HTTP/1.0 " code int-str " " code {200 ("OK") 201 ("Created") 202 ("Accepted") 204 ("No Content") 301
+  ("Moved Permanently")
+   302 ("Found") 303 ("See Other") 304 ("Not Modified") 400 ("Bad Request") 401 ("Unauthorized") 403 ("Forbidden")
+   404 ("Not Found") 405 ("Method Not Allowed") 409 ("Conflict") 413 ("Content Too Large") 422 ("Unprocessable Content")
+   429 ("Too Many Requests") 500 ("Internal Server Error") 503 ("Service Unavailable") '_ ("")} case CRLF] "" join)
+  effect =status-line
 -- the value of a cookie, by its name, of the headers that a client sent
 [header list str] [{'ok str 'no {}} either] (=name =headers
  headers "cookie" values-of (";" split) map [] list join (trim) map (name "=" cat starts-with) filter 0 get
@@ -180,7 +185,7 @@
 -- HEAD names the length that the body would have had, so only the body itself is left out
 'respond [socket str reply bool] [socket] effect
 (=bare =r =name
- ["HTTP/1.0 " r .code int-str " "] "" join STATUSES (.code r .code eq) filter 0 nth .text cat CRLF cat r .headers cat
+ r .code status-line r .headers cat
  "Content-Length: " cat r .body len int-str cat "\r\nConnection: close\r\n\r\n" cat
  -- the body goes on its own: a copy of a large file behind its header would not fit
  send (drop bare ({} ok) (r .body send) if) then

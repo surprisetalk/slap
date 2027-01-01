@@ -18,7 +18,7 @@
 "" "NAME is missing" says  "Ann --times" "--times needs a value" says  "Ann --times x"
   "--times: expected a whole number, got x" says
 "Ann --loud=1" "--loud takes no value" says  "Ann --lod" "there is no option --lod" says
-"Ann --loud --loud" "--loud is given twice" says  "--lod --help" "help" says
+"Ann --loud --loud" "--loud is given twice" says  "--lod --help" "help" says  "-h" "there is no option -h" says
 ["--times" "--loud" "Ann"] list greeting cli-parse {'no () '_ ("")} case
   "--times: expected a whole number, got --loud" expect
 ("t" "" cli "A" "" cli-text ('a with) cli-arg) =one

@@ -1,5 +1,6 @@
 -- web-run.slap: tests web.slap, but for its sockets, which the tests of serve.slap and wiki.slap use.
 --   ./slap < examples/web-run.slap
+"./lib/http.slap" import
 "./lib/json.slap" import
 "./lib/web.slap" import
 
@@ -25,6 +26,12 @@
 ["http://c.d" "http://a.b.c" "null" "ftp://a.b"] (=from
   "Host: a.b\r\nOrigin: " from cat "" posted {'no (drop true) '_ (false)} case assert) each
 "Origin: http://a.b" "" posted {'no (drop true) '_ (false)} case assert
+-- a name with a blank before its colon, a line that goes on, two hosts, and a target that is not ASCII
+["Content-Length : 5" "X: a\r\n Content-Length: 5" "Host: a\r\nHost: a"] list
+  (=line line "hello" posted {'no (drop true) '_ (false)} case assert) each
+"GET /\n HTTP/1.0\r\n\r\n" request-in {'no (drop true) '_ (false)} case assert
+["GET /" [233] list (itob) map " HTTP/1.0\r\n\r\n"] "" join request-in {'no (drop true) '_ (false)} case assert
+201 status-line "HTTP/1.0 201 Created\r\n" expect  299 status-line "HTTP/1.0 299 \r\n" expect
 -- a body that is too long is refused before it comes
 "Content-Length: 1048577" "" posted {'big (drop true) '_ (false)} case assert
 97 itob 8192 repeat request-in {'big (drop true) '_ (false)} case assert

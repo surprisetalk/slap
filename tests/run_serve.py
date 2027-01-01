@@ -158,7 +158,7 @@ with tempfile.TemporaryDirectory() as d:
             check(f"traversal-{label}-no-leak", b"SECRET" not in r)
         # a NUL in the target must not truncate the path check
         r = get(b"/a.txt\x00/../secret.txt")
-        check("traversal-nul-refused", r.startswith(b"HTTP/1.0 403"), repr(r[:60]))
+        check("traversal-nul-refused", r.startswith(b"HTTP/1.0 400"), repr(r[:60]))
         check("traversal-nul-no-leak", b"SECRET" not in r)
         # A doubled slash is not a traversal: the target is always prefixed with
         # the root, so //etc/passwd resolves under it and is simply absent. It
