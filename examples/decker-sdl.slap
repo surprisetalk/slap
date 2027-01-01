@@ -41,7 +41,7 @@ pile ([16777215 16776960 16737536 14417920 16711831 3539095 202 38911 43008 2585
  ('course of =c c .drew (dw-shown-screen =px deck-size =d (px d paint) dip) when c .quits not) dip swap) =step
 
 {'w 0 'h 0 'shown stack} (stack (true () (
- count =n 0 n copy-out =was count (drop pop (fail) else drop) for
+ count =n 0 n copy-out =was empty
  swap dw-new (lil-machine (was len 0 eq ((held dw-take) dip dw-start) (was dw-unpack) if
   true () (
    (event {'ok (react) 'no (drop (true dw-to-quits) dip false)} case) () while

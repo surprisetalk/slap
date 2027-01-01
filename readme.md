@@ -404,6 +404,7 @@ An int never turns into a float by itself: `1 2.5 add` is refused, and its error
 | `push` | `xs v push` |
 | `pop` | `xs pop` gives an optional over what is left |
 | `append` | `xs ys append` pushes each element of ys |
+| `pour` | `xs ys 2 5 pour` pushes elements 2 to 4 of xs, an open pile or stack, onto ys, another one |
 | `count` | `xs count` leaves xs under its length |
 | `peek` | `xs i peek` leaves xs under an optional of element i |
 | `put` | `xs v i put` stores v at place i and leaves xs under an optional |

@@ -1469,4 +1469,4 @@ pile ([{'name "white" 'id 32} {'name "yellow" 'id 33} {'name "orange" 'id 34} {'
 [lil-vm val val list] [lil-vm] (=a =f ([f #lit a #list #lit {} #call] list c-block) 'comp ask lil-start) effect =lil-call
 [lil-vm] [lil-vm val] (m-height 0 gt (m-pop) (NIL) if) effect =lil-result
 -- ends the program where it is, for a host that was asked to, and closes the scopes that it had open
-[lil-vm] [lil-vm] ((count (drop pop (fail) else drop) for) 'callers edit 'now of len 'pc set ((count 0 gt) 'outer ask) (m-close) while) effect =lil-halt
+[lil-vm] [lil-vm] ((empty) 'callers edit 'now of len 'pc set ((count 0 gt) 'outer ask) (m-close) while) effect =lil-halt

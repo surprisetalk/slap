@@ -583,7 +583,7 @@ C=[ # (program, text the refusal must hold)
 ("1 'x0 let "+"".join(f"{{'a x{i} 'b x{i}}} 'x{i+1} let " for i in range(40))+"x40 drop","more than 100000000 steps"),
 ("1 'x0 let "+"".join(f"{{'a x{i} 'b x{i}}} 'x{i+1} let " for i in range(22))+"x22 inc","'b ...}"),("'f [socket] [] effect (drop) 'f let","a socket has one owner"),("event","this is the terminal build"),
 ("[1 2 3] 0 ref","Use a pile, or a finished list"),("[1 2 3] 0 1 slice","slots are not a list"),("stack 's let","one owner"),("pile (1 push (print) each) build","Loop over its view"),
-("4 'n let n slots","written number"),("1 slots 1 push 2 push","all 1 slots are full"),("true ([1 2]) ([1 2 3]) if print","how many slots is part of the type"),("[[1 2] [3]]","how many slots is part of the type"),
+("4 'n let n slots","written number"),("1 slots 1 push 2 push","all 1 slots are full"),("stack (1 push pile (0 2 pour) build swap) build","pour: 0 to 2 of a pile of 1"),("stack (1 push pile (1 0 pour) build swap) build","pour: 1 to 0 of a pile of 1"),("pile (1 push empty) build","Use a stack"),("true ([1 2]) ([1 2 3]) if print","how many slots is part of the type"),("[[1 2] [3]]","how many slots is part of the type"),
 ("'f [int stack] [int stack] effect (pop (fail) else drop) 'f let pile (1 push f) build","Use a stack"),("'f [int pile int stack] [int stack int pile] effect (swap) 'f let","stands for a"),
 
 # a list never changes, so what is viewed is never changed

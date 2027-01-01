@@ -1729,11 +1729,11 @@ pile (254 itob push) build =DW-MARK
 
 -- whether it is time to pack
 -- NOTE: After half a minute, or so many steps of Lil or bytes of pictures. Alternative: the turns alone. Some scripts make kilobytes with each step, and a few clicks on a card that searches paths in a picture then fill a stack.
--- The cost is a stop of some hundredths of a second, and of up to a few tenths for a deck with much in it, which a script of many steps pays again and again. After each pack that had to be given up, 'tries doubles the wait, but only so far that a try still comes before a stack is full.
+-- The cost is a stop of some hundredths of a second, and of up to two seconds where scripts hold values near the limit, which a script of many steps pays again and again. After each pack that had to be given up, 'tries doubles the turns and the steps to wait, twice at most, and never the bytes: so the third try comes before the heap is full.
 2 =DW-TRIES-MOST   1800 =DW-TURNS-MOST   100000.0 =DW-STEPS-MOST   67108864 =DW-BYTES-MOST
 [dw lil-vm int] [dw lil-vm] (=tries 'count of =steps ('sheet of .frame =turns (count) 'heap ask =bytes {'turns turns 'steps steps 'bytes bytes 'tries tries} 'born set) dip) effect =dw-is-born
-[dw lil-vm] [dw lil-vm bool] ('count of =steps ('born of =b 'sheet of .frame =turns (count) 'heap ask =bytes (b .tries shl) =later
- turns b .turns sub DW-TURNS-MOST later ge steps b .steps sub DW-STEPS-MOST 1 later itof mul gt or bytes b .bytes sub DW-BYTES-MOST later gt or) dip swap) effect =dw-is-full
+[dw lil-vm] [dw lil-vm bool] ('count of =steps ('born of =b 'sheet of .frame =turns (count) 'heap ask =bytes
+ turns b .turns sub DW-TURNS-MOST b .tries shl ge steps b .steps sub DW-STEPS-MOST 1 b .tries shl itof mul gt or bytes b .bytes sub DW-BYTES-MOST gt or) dip swap) effect =dw-is-full
 
 -- ===== the start =====
 'dw-start-module [dw lil-vm int] [dw lil-vm] effect
@@ -1781,11 +1781,12 @@ pile (254 itob push) build =DW-MARK
 -- NOTE: A node and a thing keep their numbers, and a new one takes a place that is free. A scope and a variable get new ones, in the same order, since a scope that closes gives back all that lie above it. Alternative: new numbers for all of them. Then each field that holds the number of a widget has to be changed too.
 -- What is known to be in use, and what of that has not been looked at yet. All share one row of numbers: the nodes, and from 'things, 'scopes, 'vars, 'texts and 'names on those. 'text-of has the text of each block. 'left is how many bytes the values may still take, and 'deep how deep the value lies that is looked at
 -- NOTE: A pack stops before it writes anything when its values would pass this many bytes, or lie this deep in each other. The world goes on, and the next try comes later and may take twice as much, up to DW-TRIES-MOST times. Pictures do not count, since each is
--- written once, and a copy of bytes is quick. A deck then ends with slap's message on memory only when what its scripts hold would take four times this, or lies deeper, for as long as it runs. todo.md says what would end that too.
+-- written once and `copy-out` moves them in one piece. But past DW-BYTES-PACKED of them it stops too, since the text and the new heap have to fit on stacks beside them. A deck then ends with slap's message on memory only when, for as long as it runs, its scripts hold more than
+-- four times DW-PACK-MOST, or deeper values, or more pictures than that, and each turn leaves something too. todo.md says what would end that.
 -- Alternative: write each shared value once. Slap has no word that says whether two lists are the same one, and a value is written once for each place that holds it: `each` keeps every list that a loop built, and a list of 20000 such
 -- lists shares all its items in memory, and fills gigabytes as a text. Decker's own decks take up to 10 MB with their pictures, and values of this size some tenths of a second.
-25165824 =DW-PACK-MOST   15000 =DW-PACK-DEEP
-'dw-marks [{'seen byte stack 'todo int stack 'things int 'scopes int 'vars int 'texts int 'names int 'text-of int list 'left int 'deep int}] type
+25165824 =DW-PACK-MOST   15000 =DW-PACK-DEEP   201326592 =DW-BYTES-PACKED
+'dw-marks [{'seen byte stack 'todo int stack 'things int 'scopes int 'vars int 'texts int 'names int 'text-of int list 'left int 'deep int 'bytes int}] type
 [dw-marks int] [dw-marks] (=n (n sub) 'left edit) effect =dw-weigh
 [dw-marks int] [dw-marks] (=i i 0 ge ((i peek (fail) else btoi 0 eq =new new (1 itob i put (fail) else drop) when new) 'seen ask ((i push) 'todo edit) when) when) effect =dw-mark-at
 [dw-marks int] [dw-marks] (=i 'things of =from i 0 ge (from i add dw-mark-at) when) effect =dw-mark-thing
@@ -1796,13 +1797,13 @@ pile (254 itob push) build =DW-MARK
 [dw-marks str int] [dw-marks] (=id =name {(name ["image" "sound" "array"] list dw-among) (id dw-mark-thing)
  (name ["widget" "keystore"] list dw-among name DW-WIDGETS dw-among or name DW-NODES dw-among or) (id dw-mark-at) ()} if) effect =dw-mark-part
 'dw-mark [dw-marks val] [dw-marks] effect
-(=v v {'str (len 16 add) 'list (len 16 mul 16 add) 'dict (len 16 mul 16 add) 'table (.cols len 16 mul 24 add) 'fn (drop 128) '_ (16)} case dw-weigh 'deep of DW-PACK-DEEP gt (-1 'left set) when 'left of 0 ge ((inc) 'deep edit v {'list ((dw-mark) each) 'dict ((=p p .k dw-mark p .v dw-mark) each) 'table (.cols (=p p .k dw-mark p .v dw-mark) each)
+(=v v {'str (len 16 add) 'table (drop 24) 'fn (drop 128) '_ (16)} case dw-weigh 'deep of DW-PACK-DEEP gt (-1 'left set) when 'left of 0 ge ((inc) 'deep edit v {'list ((dw-mark) each) 'dict ((=p p .k dw-mark p .v dw-mark) each) 'table (.cols (=p p .k dw-mark p .v dw-mark) each)
  'fn (0 l-nth =f f .params (dw-mark) each f .ids (dw-mark-name) each f .block dw-mark-block f .scope dw-mark-scope)
  'nat (=f f .id 0 ge (DW-FNS f .id l-nth "." split 0 l-nth f .self dw-mark-part) when) 'iface (=f f .name f .id dw-mark-part) '_ ()} case (dec) 'deep edit) when) =dw-mark
 -- goes on from what is marked to all that it leads to
 'dw-mark-on [dw-marks dw-node list dw-thing list scope list var list] [dw-marks] effect
 (=vars =scopes =things =nodes ('left of 0 ge ((count 0 gt) 'todo ask) (false) if) ((pop (fail) else) 'todo ask =i 'things of =at-things 'scopes of =at-scopes 'vars of =at-vars 'texts of =at-texts 64 dw-weigh
- {(i at-things lt) (nodes i l-nth =n n .up dw-mark-at n .def dw-mark-at n .kids (dw-mark-at) each n .is (.v dw-mark) each) (i at-scopes lt) (things i at-things sub l-nth .root dw-mark-thing)
+ {(i at-things lt) (nodes i l-nth =n n .up dw-mark-at n .def dw-mark-at n .kids (dw-mark-at) each n .is (.v dw-mark) each) (i at-scopes lt) (things i at-things sub l-nth =t t .root 0 lt ((t .n add) 'bytes edit) (t .root dw-mark-thing) if)
   (i at-scopes ge i at-vars lt and) (scopes i at-scopes sub l-nth =e e .up dw-mark-scope e .newest dw-mark-var)
   (i at-vars ge i at-texts lt and) (vars i at-vars sub l-nth =e e .is dw-mark e .name dw-mark-name e .older dw-mark-var) ()} if) while) =dw-mark-on
 
@@ -1855,7 +1856,7 @@ pile (254 itob push) build =DW-MARK
  scripts evals cat =texts nodes len =nn things len =nt scopes len =ns vars len =nv
  [m .order-by m .link-to m .changed m .run-what m .cell-is m .navigate-to c .cursor] list =told
  {'seen stack 'todo stack 'things nn 'scopes nn nt add 'vars nn nt add ns add 'texts nn nt add ns add nv add 'names nn nt add ns add nv add texts len add
-  'text-of pile (n-blocks (drop -1 push) for texts (=k =e e .to e .from sub (e .from add k swap put (fail) else drop) for) each-at) build 'left DW-PACK-MOST born .tries shl 'deep 0} (
+  'text-of pile (n-blocks (drop -1 push) for texts (=k =e e .to e .from sub (e .from add k swap put (fail) else drop) for) each-at) build 'left DW-PACK-MOST born .tries shl 'deep 0 'bytes 0} (
   (nn nt add ns add nv add texts len add names len add (drop 0 itob push) for) 'seen edit
    -- what hangs on nothing above it: the nine that each deck has, and the copies that a text of `card.copy` names
    nodes (=i =e e .up 0 lt e .dead not and (i dw-mark-at) when) each-at
@@ -1868,7 +1869,7 @@ pile (254 itob push) build =DW-MARK
    p .typed #table dw-mark told (dw-mark) each rest (dw-mark) each gs (.v dw-mark) each
    0 dw-mark-scope env0 dw-mark-scope outer (dw-mark-scope) each own dw-mark-block callers (.block dw-mark-block) each
    nodes things scopes vars dw-mark-on) build =marks marks .seen =seen
- marks .left 0 lt (born .tries inc DW-TRIES-MOST min dw-is-born none) (
+ marks .left 0 lt marks .bytes DW-BYTES-PACKED gt or (born .tries inc DW-TRIES-MOST min dw-is-born none) (
  (=i seen i l-nth btoi 1 eq) =in-use
  (=n =from pile (n (=i from i add in-use (i push) when) for) build) =used-of
  -- how many of those below each place are kept, which is the new place of one that is kept

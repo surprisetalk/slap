@@ -18,7 +18,7 @@ args 1 get (fail) else read (fail) else "\n" split (len 0 gt) filter =script
   (w "pack" eq) () (w "go" eq) (([l 3 skip #str] list dw-go) dip) ("decker-play: no event " w cat fail)} if) =play-line
 args 3 get (fail) else str-float (fail) else ftoi =gap
 0 stack (((dup script len lt) dip swap) (
- count =n-was 0 n-was copy-out =was count (drop pop (fail) else drop) for (dup) dip swap =from
+ count =n-was 0 n-was copy-out =was empty (dup) dip swap =from
  dw-new (lil-machine (was len 0 eq ((held dw-take) dip dw-start play-turn) (was dw-unpack) if
   from from true (dup) (drop =i =since script i get (fail) else =l l i play-line dw-is-full i 1 add since sub gap ge or l "pack" eq or i 1 add script len lt and (
     dw-pack {'ok (=t ((t append) dip) dip i inc i inc false) 'no (drop i inc i inc true)} case) (since i inc dup script len lt) if) while drop =j drop

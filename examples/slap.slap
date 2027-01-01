@@ -28,7 +28,7 @@
  'open {} 'list {} 'key int 'rec {} 'slots int 'run int 'branch {'start int 'to int} 'go {'start int 'to int}
  'when {'name int 'start int 'to int} 'unmatched {} 'prim int} either] type
 'verb [{'pop bool 'peek bool 'get bool 'put bool 'ref bool 'fail {} 'at {} 'of {} 'set {} 'with {} 'edit {} 'ask {} 'tag {} 'drop {} 'dup {} 'swap {} 'dip {} 'apply {}
- 'choose {} 'if {} 'while {} 'for {} 'each {} 'build {} 'pile {} 'stack {} 'push {} 'append {} 'count {} 'len {} 'slice {} 'cat {} 'view {} 'load {} 'store {} 'eq {}
+ 'choose {} 'if {} 'while {} 'for {} 'each {} 'build {} 'pile {} 'stack {} 'push {} 'pour {} 'empty {} 'append {} 'count {} 'len {} 'slice {} 'cat {} 'view {} 'load {} 'store {} 'eq {}
  'neq {} 'not {} 'and {} 'or {} 'say-so bool 'show {} 'print {} 'write {} 'read {} 'ls {} 'str-float {} 'str-utf8 {} 'args {} 'millis {} 'datetime {} 'calendar {} 'add {}
  'sub {} 'mul {} 'div {} 'mod {} 'lt {} 'gt {} 'le {} 'ge {} 'neg {} 'inc {} 'dec {} 'band {} 'bor {} 'bxor {} 'shl {} 'shr {} 'atan2 {} 'itof {} 'ftoi {} 'sqrt {}
  'exp {} 'log {} 'itob {} 'btoi {} 'float-bits {} 'bits-float {}} either] type
@@ -41,7 +41,7 @@
  {'name "fail" 'word U #fail} {'name "at" 'word U #at} {'name "of" 'word U #of} {'name "set" 'word U #set} {'name "with" 'word U #with} {'name "edit" 'word U #edit}
  {'name "ask" 'word U #ask} {'name "tag" 'word U #tag} {'name "drop" 'word U #drop} {'name "dup" 'word U #dup} {'name "swap" 'word U #swap} {'name "dip" 'word U #dip}
  {'name "apply" 'word U #apply} {'name "if" 'word U #choose} {'name "when" 'word U #if} {'name "while" 'word U #while} {'name "for" 'word U #for}
- {'name "each" 'word U #each} {'name "build" 'word U #build} {'name "pile" 'word U #pile} {'name "stack" 'word U #stack} {'name "push" 'word U #push}
+ {'name "each" 'word U #each} {'name "build" 'word U #build} {'name "pile" 'word U #pile} {'name "stack" 'word U #stack} {'name "push" 'word U #push} {'name "pour" 'word U #pour} {'name "empty" 'word U #empty}
  {'name "append" 'word U #append} {'name "count" 'word U #count} {'name "len" 'word U #len} {'name "slice" 'word U #slice} {'name "cat" 'word U #cat}
  {'name "view" 'word U #view} {'name "load" 'word U #load} {'name "store" 'word U #store} {'name "eq" 'word U #eq} {'name "neq" 'word U #neq} {'name "not" 'word U #not}
  {'name "and" 'word U #and} {'name "or" 'word U #or} {'name "true" 'word true #say-so} {'name "false" 'word false #say-so} {'name "show" 'word U #show}
@@ -306,7 +306,7 @@
 (=sep =xs sep len =n n 0 eq (\"split: expected a separator of at least 1 element, got none\" fail) when pile (0 true (dup) (drop =from xs from skip =rest rest sep find {'ok (=i rest i take push from i add n add true) 'no (drop rest push 0 false)} case) while drop drop) build) =split
 (=sep =parts pile (parts (0 gt (sep) (sep 0 take) if swap =part append part append) each-at) build) =join
 (=before =xs xs len =n pile (xs append xs append 0 1 (dup n lt) (=w =from n from sub =to 0 (dup n lt) (=lo lo w add n min =mid mid w add n min =hi lo mid lo (dup hi lt) (=k =j =i {(i mid ge) (false) (j hi ge) (true) (from i add peek (fail) else =a from j add peek (fail) else =b b a before apply not)} if =left from left (i) (j) if add peek (fail) else =v v to k add put (fail) else drop left (i inc j) (i j inc) if k inc) while drop drop drop hi) while drop to w 2 mul) while drop swap) build =both =from both from dup n add slice) =sort
-(count (drop pop (fail) else drop) for) =empty  (=b =a pile (a (dup b lt) (=i swap i peek (fail) else =x swap x push i inc) while drop) build) =copy-out
+(=b =a pile (a b pour) build) =copy-out
 (=f count (=i i peek (fail) else f apply i put (fail) else drop) for) =update
 (=n n 1 lt (\"random: expected at least 1, got \" n int-str cat fail) when -7046029254386353131 add dup dup 30 shr 17179869183 band bxor -4658895280553007687 mul dup 27 shr 137438953471 band bxor -7723592293110705685 mul dup 31 shr 8589934591 band bxor 1 shr 9223372036854775807 band n mod) =random
 (=path =why false [\"No such file or directory\" \"Not a directory\" \"File name too long\"] (=part why path \": \" cat part cat eq or) each) =is-missing" =LANGUAGE
@@ -511,6 +511,10 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i at-
   'for (drop "for" m-body =turn "for" m-int =n turn 0 n m-for) 'each (drop "each" m-body =turn m-pop =xs "each" xs m-size =n turn xs 0 n m-each)
   'fail (drop m-pop =v v {'text (m-stop) '_ (v m-shown =s "fail got " s cat m-stop)} case)
   'build (drop "build" m-body U #build m-run) 'pile (drop false m-new-box) 'stack (drop true m-new-box)
+  'pour (drop "pour" m-int =to "pour" m-int =from m-pop =to-it m-pop =xs "pour" xs m-size =n
+   from 0 lt to from lt to n gt or or ("pour: " from int-str cat " to " cat to int-str cat " of a pile of " cat n int-str cat m-stop) when
+   xs m-push to-it to from sub (=i =ys xs from i add m-element =v ys v m-pushed) for m-push)
+  'empty (drop m-pop =xs xs {'box (=b (b peek (fail) else .stack) 'boxes ask () ("empty: expected a stack or slots, got a pile" m-stop) if ((0 'n set) b edit-at) 'boxes edit xs) 'slots (=s s .own (s 0 'n set) (s 0 m-slots) if #slots) '_ ("empty" "a stack or slots" xs m-wrong xs)} case m-push)
   'push (drop m-pop =v m-pop =xs xs v m-pushed m-push)
   'append (drop m-pop =ys m-pop =xs "append" ys m-size =n
    xs {'box (=b ys {'text (drop true) '_ (false)} case (((true 'text set) b edit-at) 'boxes edit) when) '_ ()} case

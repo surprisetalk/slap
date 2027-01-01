@@ -49,15 +49,17 @@
 - [ ] TODO: You leave a deck of Decker open for days, also one whose scripts
       hold very large or very deep values. `dw-pack` in
       examples/lib/decker.slap writes a shared list once for each place that
-      holds it, so it gives up past 96 MB of values or 15,000 levels, and the
-      deck then runs until a stack is full.
+      holds it, so it gives up past 96 MB of values as a text, 15,000 levels
+      (a table in a table takes two) or 192 MB of pictures. What each turn
+      leaves then stays until a stack is full.
   1. Give Lil's machine in lil.slap a number for each list that it makes, so
      that a pack writes each list once. Measure what that costs each step on
      `make test` and on Decker's sokoban deck first.
   2. Alternative: a word in slap.c that says whether two lists are the same
      one. It is smaller, but shows a program where its values lie, which
      nothing else in slap does.
-  3. Then drop DW-PACK-MOST, DW-PACK-DEEP and 'tries from decker.slap.
+  3. Then drop DW-PACK-MOST, DW-PACK-DEEP and 'tries from decker.slap. The
+     limit on pictures stays, since a pack holds them three times.
 
 ## Blocked on you
 
