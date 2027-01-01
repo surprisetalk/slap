@@ -509,7 +509,7 @@ C=[ # (program, text the refusal must hold)
 ("{1 2}", "a record is {'name value ...}"), ("{'a 1 'a 2}", "'a is in this record twice"), ("{'a}", "'a has no value in this record"), ("{'a 1 2}", "'a has 2 values in this record"),
 ('["x" fail]', "a literal can't hold code that fails"), ("{'a [\"x\" fail]}", "a literal can't hold code that fails"), ("1 ok {'_ (drop) 'ok (drop)} case", "'_ must be case's last clause"),
 *((t, "case by a value takes pairs of a number or a text and a (body), then '_ and a (body) for the rest") for t in ("1 {1 (2) 2 (3)} case", "1 {1 2 '_ (3)} case", "1 {1 (2) '_} case", "1 {1 (2) '_ 3} case", "1 {1 (2) 'a (3)} case")), ("1 {1 (2) \"a\" (3) '_ (4)} case", "case by a value takes numbers alone or texts alone"),
-("\"a\" {\"a\" (2) \"b\" (1) \"a\" (3) '_ (4)} case", "case has this value twice"), ("1 {\"a\" (2) '_ (4)} case", "eq: expected int, got str"), ("1.5 {1.5 (1) '_ (3)} case", "case takes tags, ints or texts. Compare floats with if"), ("7 {" + " ".join(f"{i} ({i})" for i in range(500)) + " '_ (0)} case", "case by a value takes 499 values at most, and this one has 500"), ("pile {1 (2) '_ (3)} case", "case: got 'a pile, but a pile or a stack has one owner"), ("{1 (2) '_ (3)} case", "case needs another value"),
+("\"a\" {\"a\" (2) \"b\" (1) \"a\" (3) '_ (4)} case", "case has this value twice"), ("1 {\"a\" (2) '_ (4)} case", "eq: expected int, got str"), ("1.5 {1.5 (1) '_ (3)} case", "case takes tags, ints or texts. Compare floats with if"), ("7 {" + " ".join(f"{i} ({i})" for i in range(201)) + " '_ (0)} case", "case by a value takes 200 values at most, and this one has 201"), ("pile {1 (2) '_ (3)} case", "case: got 'a pile, but a pile or a stack has one owner"), ("{1 (2) '_ (3)} case", "case needs another value"),
 ("1 {1 (2) '_ (\"a\")} case", "if: one branch leaves"), ("[1 2] 2 nth", "fail got {'of 2 'place 2}"), ("1 ok {'ok (drop) 'ok (drop)} case", "case has two 'ok clauses"),
 ("pile (1 push) 5 (drop build) apply print", "build needs its starting value right before it"), ("0 0 add add", "add needs another value, but the stack is empty"),
 ("'f [zork] [] effect (drop) 'f let", "'zork' is not a type"), ("'f [{int}] [] effect (drop) 'f let", "a record type is {'name type ...}"), ("'f [{'a int 'r}] [] effect (.b) 'f let", "at: expected {'a int 'b 'a 'b}, got {'a int 'r}"), ("'t [] type 1 print", "'t stands for no type"),
@@ -647,6 +647,8 @@ C=[ # (program, text the refusal must hold)
 
 # programs that once went wrong, and what they print
 RUNS = [
+# the most values that a case takes, on the small C stack of ASan too
+("199 {" + " ".join(f"{i} ({i})" for i in range(200)) + " '_ (-1)} case print", "199\n"),
 # a body with an effect under ask, and as the last of several ifs
 ("{'xs pile} ((3 push) 'xs edit [int pile] [int pile int] (count) effect 'xs ask print) build print {'a 1} [int] [int int] (dup 1 add) effect 'a ask print print", "1\n{'xs [3]}\n2\n{'a 1}\n"),
 ("7 {(false) (drop 1) (true) (inc) [] [] () effect} if print 7 {(false) (inc) (false) (dec) [int] [int] (2 mul) effect} if print", "8\n14\n"),
@@ -1327,12 +1329,12 @@ def huge(_):
         r = subprocess.run([BINS[0], arg], input=src, capture_output=True, text=True, timeout=60)
         if (r.returncode, r.stdout, r.stderr) != (0, want, ""): return f"{os.path.basename(arg)}: wanted {want!r}, got {(r.stdout + r.stderr)[-300:]!r}"
 # a SoundFont of one preset and one instrument, each with these zones, and a looped sine. A zone is a list of (operator, amount)
-def sf2(preset=[[(41, 0)]], inst=[[(54, 1), (53, 0)]], phdr_size=None):
+def sf2(preset=[[(41, 0)]], inst=[[(54, 1), (53, 0)]], phdr_size=None, program=0):
     chunk = lambda name, b, size=None: name + struct.pack("<I", len(b) if size is None else size) + b + bytes(len(b) % 2)
     bags = lambda zones: b"".join(struct.pack("<2H", at, 0) for at in itertools.accumulate(map(len, zones), initial=0))
     gens = lambda zones: b"".join(struct.pack("<HH", op, v & 65535) for z in zones for op, v in z) + bytes(4)
     sine = struct.pack("<4000h", *(int(12000 * math.sin(i * math.pi / 50)) for i in range(4000)))
-    tables = [(b"phdr", b"P".ljust(20, b"\0") + bytes(18) + b"EOP".ljust(20, b"\0") + struct.pack("<3H", 0, 0, len(preset)) + bytes(12)), (b"pbag", bags(preset)), (b"pmod", bytes(10)), (b"pgen", gens(preset)),
+    tables = [(b"phdr", b"P".ljust(20, b"\0") + struct.pack("<H", program) + bytes(16) + b"EOP".ljust(20, b"\0") + struct.pack("<3H", 0, 0, len(preset)) + bytes(12)), (b"pbag", bags(preset)), (b"pmod", bytes(10)), (b"pgen", gens(preset)),
               (b"inst", b"I".ljust(22, b"\0") + b"EOI".ljust(20, b"\0") + struct.pack("<H", len(inst))), (b"ibag", bags(inst)), (b"imod", bytes(10)), (b"igen", gens(inst)),
               (b"shdr", b"S".ljust(20, b"\0") + struct.pack("<5IBbHH", 0, 3900, 1000, 3000, 44100, 60, 0, 0, 1) + bytes(46))]
     lists = chunk(b"LIST", b"sdta" + chunk(b"smpl", sine)) + chunk(b"LIST", b"pdta" + b"".join(chunk(n, b, phdr_size if n == b"phdr" else None) for n, b in tables), None if phdr_size is None else (1 << 31) - 1)
@@ -1343,7 +1345,7 @@ def odd_fonts(_):
     bend = "0 176 0 101 0 cue 0 176 0 100 0 cue 0 176 0 6 127 cue 0 176 0 100 2 cue 0 176 0 6 127 cue 0 224 0 16383 0 cue 0 144 0 127 100 cue 240 128 0 127 0 cue"
     zone = [(54, 1), (53, 0)]
     for i, (font, song, want) in enumerate(((sf2(), note, "played"), (sf2(phdr_size=0x70000000), note, "lacks a table"), (sf2(), bend, silent), (sf2(inst=[[(54, 1), (58, 0), (56, 32767), (53, 0)]]), note, silent),
-            (sf2([[(41, 0)]] * 80, [zone] * 80), note, "more than 4096 voices"), (sf2([[(41, 0)]] * 1000, [zone] * 1000), note, "more than 65536 regions"))):
+            (sf2([[(41, 0)]] * 40, [zone] * 40), note, "more than 1024 voices"), (sf2([[(41, 0)]] * 1000, [zone] * 1000), note, "more than 262144 settings"), (sf2([[(41, 0)]] * 1000, [zone] * 1000, program=5), "0 192 0 5 0 cue " + note, "more than 262144 settings"))):
         path = f"{TMP}/odd-font-{i}"
         with open(path, "wb") as f: f.write(font)
         code = "(=b =a =channel =status =tick {'tick tick 'status status 'channel channel 'a a 'b b}) =cue {'division 480 'events [0 176 0 91 0 cue " + song + "] list} args 1 take render-midi {'ok (drop \"played\") 'no ()} case print"

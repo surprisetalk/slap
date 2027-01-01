@@ -22,8 +22,8 @@
 --   dw-is-full   [dw lil-vm] [dw lil-vm bool]             whether it is time to pack
 -- A deck on its first card, and the picture of it:
 --   "tour.deck" read (fail) else dw-open (fail) else =held
---   dw-new (held dw-take lil-machine (dw-start dw-turn) build drop dw-shown-screen len print) build drop      --
--- 175104
+--   dw-new (held dw-take lil-machine (dw-start dw-turn) build drop dw-shown-screen len print) build drop
+-- which prints 175104
 -- A world keeps all that its scripts make, and a pack holds only what can still be reached. So a program packs each
 -- time that dw-is-full says so, as decker-sdl.slap does.
 -- A script that never ends, or sleeps for ever, gives the turn back each time. So a program that stops after a turn,
@@ -132,7 +132,6 @@
 (=f =v (v f apply) 'course edit) =in-course   (=f =v (v f apply) 'hand edit) =in-hand
 (=f =v (v f apply) 'pen edit) =in-pen   (=f =v (v f apply) 'said edit) =in-said
 (=f =v (v f apply) 'sheet edit) =in-sheet
--- an element at a place that is there
 -- all that an open pile or stack holds, as a list
 (count =n 0 n copy-out) =dw-copied
 -- what the body makes of a value and of each element of an open pile or stack, one after the other

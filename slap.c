@@ -409,8 +409,8 @@ static Nodes parse(int close) {
                     "(body) for the rest");
             if (kind == N_FLT) err("case takes tags, ints or texts. Compare floats with if");
             /* each clause is an if inside the one before it, and the C stack ends somewhat later */
-            if (q.n > 1000)
-                err("case by a value takes 499 values at most, and this one has %d. Look the value "
+            if (last / 2 > 200)
+                err("case by a value takes 200 values at most, and this one has %d. Look the value "
                     "up "
                     "in a list instead",
                     last / 2);
@@ -3616,9 +3616,10 @@ static U touched(IRs *l) {
 #define OPS(X) \
     X(MOVI) \
     X(MOV1) \
-    X(MOV2) X(MOVN) X(MOVG) X(SWAP1) X(SWAPN) X(STR) X(ADD) X(SUB) X(MUL) X(BAND) X(BOR) X(BXOR) \
-        X(SHL) X(SHR) X(LT) X(DIV) X(MOD) X(FADD) X(FSUB) X(FMUL) X(FDIV) X(ATAN2) X(FLT) X(FGE) \
-            X(EQ) X(ADDK) X(SUBK) X(MULK) X(BANDK) X(BORK) X(BXORK) X(SHLK) X(SHRK) X(LTK) X(DIVK) \
+    X(MOV2) \
+    X(MOVN) X(MOVG) X(SWAP1) X(SWAPN) X(STR) X(ADD) X(SUB) X(MUL) X(BAND) X(BOR) X(BXOR) X(SHL) \
+        X(SHR) X(LT) X(DIV) X(MOD) X(FADD) X(FSUB) X(FMUL) X(FDIV) X(ATAN2) X(FLT) X(FGE) X(EQ) \
+            X(ADDK) X(SUBK) X(MULK) X(BANDK) X(BORK) X(BXORK) X(SHLK) X(SHRK) X(LTK) X(DIVK) \
                 X(MODK) X(EQK) X(ITOF) X(FTOI) X(SQRT) X(EXP) X(LOG) X(ITOB) X(EQB) X(EQS) X(EQT) \
                     X(JMP) X(JZ) X(JNLT) X(JNLTK) X(JNEQ) X(JNEQK) X(JNZ) X(JNTAG) X(SWITCH) \
                         X(EACHI) X(EACHN) X(EACHB) X(PILE) X(TOP) X(PUSH1) X(PUSHN) X(PUSHB) \
@@ -4569,7 +4570,8 @@ static void on_fault(int s, siginfo_t *i, void *u) {
             LANE_MB);
     else if (a < cstack && cstack - a < 64 << 20)
         snprintf(m, sizeof m,
-            "-- %s: this is nested too deep: a value to print or compare, or a type\n",
+            "-- %s: this is nested too deep: a value to print or compare, a type, or a case or an "
+            "if inside others\n",
             place(at_pc ? places[at_pc - code] : user_at));
     else snprintf(m, sizeof m, "-- a bad memory address: a bug in slap\n");
     if (write(2, m, strlen(m)) < 0) _exit(2);
@@ -5942,7 +5944,8 @@ Z_STR:
     NEXT;
     BINOP(ADD, (U)a + (U)b)
     BINOP(SUB, (U)a - (U)b)
-    BINOP(MUL, (U)a * (U)b) BINOP(BAND, a & b) BINOP(BOR, a | b) BINOP(BXOR, a ^ b) BINOP(SHL,
+    BINOP(MUL, (U)a * (U)b)
+    BINOP(BAND, a & b) BINOP(BOR, a | b) BINOP(BXOR, a ^ b) BINOP(SHL,
         b < 0 || b > 63 ? (at_pc = pc, die("shl: a shift by %lld", (long long)b), 0) : (U)a << b)
         BINOP(SHR, b < 0 || b > 63 ? (at_pc = pc, die("shr: a shift by %lld", (long long)b), 0)
                                    : (U)a >> b) BINOP(LT, a < b) BINOP(EQ, a == b)
