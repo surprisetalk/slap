@@ -49,7 +49,7 @@
  'when {'is clause-of 'start int 'to int} 'unmatched {} 'prim int} either] type
 'verb [{'pop bool 'peek bool 'get bool 'put bool 'ref bool 'fail {}
    'at {} 'of {} 'set {} 'with {} 'edit {} 'ask {} 'tag {} 'drop {} 'dup {} 'swap {} 'dip {} 'apply {}
- 'choose {} 'if {} 'while {} 'for {} 'each {} 'build {} 'pile {} 'stack {} 'pack {}
+ 'choose {} 'if {} 'while {} 'for {} 'each {} 'build {} 'pile {} 'stack {} 'pack {} 'push-ref {}
   'push {} 'pour {} 'empty {} 'append {} 'count {} 'len {} 'slice {} 'cat {} 'view {} 'load {} 'store {} 'eq {}
  'neq {} 'not {} 'and {} 'or {} 'say-so bool 'show {} 'print {}
   'write {} 'read {} 'read-at {} 'ls {} 'str-float {} 'str-utf8 {} 'args {} 'millis {} 'datetime {} 'calendar {}
@@ -72,7 +72,7 @@
  {'name "apply" 'word U #apply} {'name "if" 'word U #choose}
   {'name "when" 'word U #if} {'name "while" 'word U #while} {'name "for" 'word U #for}
  {'name "each" 'word U #each} {'name "build" 'word U #build} {'name "pile" 'word U #pile} {'name "stack" 'word U #stack}
- {'name "pack" 'word U #pack}
+ {'name "pack" 'word U #pack} {'name "push-ref" 'word U #push-ref}
   {'name "push" 'word U #push} {'name "pour" 'word U #pour} {'name "empty" 'word U #empty}
  {'name "append" 'word U #append} {'name "count" 'word U #count}
   {'name "len" 'word U #len} {'name "slice" 'word U #slice} {'name "cat" 'word U #cat}
@@ -683,6 +683,8 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i
       'boxes ask () ("empty: expected a stack or slots, got a pile" m-stop) if ((0 'n set) b edit-at) 'boxes edit xs)
      'slots (=s s .own (s 0 'n set) (s 0 m-slots) if #slots) '_ ("empty" "a stack or slots" xs m-wrong xs)} case m-push)
   'push (drop m-pop =v m-pop =xs xs v m-pushed m-push)
+  'push-ref (drop m-pop =v m-pop v m-pushed =xs "push-ref" xs m-size dec =i xs m-push
+   xs {'box (=b {'box b 'i i}) '_ ("push-ref" "a pile or a pack" xs m-wrong {'box 0 'i 0})} case #ref m-push)
   'append (drop m-pop =ys m-pop =xs "append" ys m-size =n
    xs {'box (=b ys {'text (drop true) '_ (false)} case (((true 'text set) b edit-at) 'boxes edit) when) '_ ()} case
    xs n (=i =to ys i m-element =v to v m-pushed) for m-push)

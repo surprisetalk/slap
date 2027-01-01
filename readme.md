@@ -250,7 +250,7 @@ The elements differ in size, so none is found by its place:
 ```slap
 pack (1 push) build 0 1 slice
 -- line 1: slice: expected 'a list, got int packed.
-   the elements of a pack differ in size, so none is found by its place. each goes over them once build is done, and list makes a list of them
+   the elements of a pack differ in size, so none is found by its place. each goes over them once build is done, list makes a list of them, and push-ref leaves a ref to the one it pushes
 
     pack (1 push) build 0 1 slice
                             ^^^^^
@@ -258,8 +258,21 @@ pack (1 push) build 0 1 slice
 
 - `push`, `append` and `count` work on an open pack, whose type is `shape pack`. It has one owner, as a pile has.
 - `build` makes a `shape packed` of it, which never changes and is shared by address, as a list is. `each`, `len`, `map`, `filter`, `sum`, `print` and `eq` take it, and `list` copies it into a list.
-- `get`, `peek`, `put`, `pop`, `slice`, `view` and `ref` refuse it.
+- `get`, `peek`, `put`, `pop`, `slice`, `view` and `ref` refuse it. For an element out of order, keep the ref that `push-ref` gives.
 - It helps when most elements are small and a few are large, or when they hold bytes and bools, and a program only goes over them in order. A text is packed already.
+
+A ref from an element to one before it takes as few bytes as the way back needs: one under 128 bytes, two under 16 KiB. So a tree is built from its leaves up, and here 11 nodes take 39 bytes:
+
+```slap
+'expr [{'num float 'add {'l expr ref 'r expr ref}} either] type
+[expr ref] [float] (load {'num () 'add (=n n .l eval n .r eval add)} case) effect =eval
+[expr pack float] [expr pack expr ref] (#num push-ref) effect =leaf
+'doubled [expr pack expr ref int] [expr pack expr ref] effect
+(=n =r n 0 eq (r) ({'l r 'r r} #add push-ref n dec doubled) if) =doubled
+pack (1.0 leaf 10 doubled eval print) build drop               --> 1024.0
+```
+
+Such a ref only loads: a new value could take more room than the old one, so `store` refuses it.
 
 ### what costs memory
 
@@ -476,6 +489,7 @@ An int never turns into a float by itself: `1 2.5 add` is refused, and its error
 | `pile` `stack` `pack` | an empty one |
 | `build` | `START (body) build` finishes the piles and stacks in START into lists, and each `pack` into a `packed` |
 | `push` | `xs v push` |
+| `push-ref` | `xs v push-ref` pushes v on a pile or a pack and leaves a ref to it on top |
 | `pop` | `xs pop` gives an optional over what is left |
 | `append` | `xs ys append` pushes each element of ys |
 | `pour` | `xs ys 2 5 pour` pushes elements 2 to 4 of xs, an open pile or stack, onto ys, another one |
@@ -888,7 +902,8 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 
 - `NOTE:` A pile never shrinks, and a stack does. Alternative: one growing kind, with `pop` allowed while no ref is used later. It takes a liveness check through every loop and word.
 - `NOTE:` A pack is a container of its own, and a program picks it. Alternative: pack each pile of an `either`. Every `get` then walks from the start, or each pile keeps a table of places.
-- `NOTE:` A pack takes no `ref`. Alternative: a push that gives the element's ref, as Goose has it. Trees of small nodes then fit in a pack, and each `load` must know whether its ref points into a pack, so the two kinds of ref may never meet.
+- `NOTE:` A ref into a pack never meets one into a pile or a list, since `load` reads the two in different ways. Alternative: a mark in each ref that says which it is. Each `load` then tests it.
+- `NOTE:` Nothing stores through a ref into a pack. Alternative: let a `store` keep the tag that is there, and stop the program otherwise. The distance to another element could still need more bytes than it has.
 - `NOTE:` A list never changes. Alternative: change it in place. It needs a borrow checker, since names share it. So a pile that `view` reads is never changed by `put` or `store`, and only grows.
 - `NOTE:` Slots say how many in their type, so `4 slots` takes a written number. Alternative: a length known only at run time. The value's size would then be unknown when the stack is planned.
 - `NOTE:` `read` takes half a stack at most, since what it gives lies on one of 512 MiB, and a program can then hold it once more. A longer file is a `'no`. Alternative: open files as values, with words to seek, read and close. A file is then one more thing with an owner that the checker follows. `read-at` names the file each time, which costs an open and a close for each part, some 10 microseconds.

@@ -4,7 +4,7 @@
         'left  {'ok node ref 'no {}} either
         'right {'ok node ref 'no {}} either}] type
 
-(=k {'key k 'left none 'right none} push count dec ref (fail) else) =leaf
+(=k {'key k 'left none 'right none} push-ref) =leaf
 
 [node pile  node ref  int] [node pile]
 (=k =here  here load =n

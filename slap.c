@@ -223,7 +223,8 @@ static int tint, tbool, tflt, tsym, tbyte, tsock, tlisten, snil, rnil, done, pac
 static int seq(int e, int id) { return mk(T_SEQ, e, id); }
 /* A pack's elements differ in size, open or finished, so what finds one by its place refuses it with NOPACK.
    NOTE: The name of a kind, as list-or-slots, never says that a pack may stand there too, and an effect that says such a name takes none. Alternative: name it. Each effect over each then has another name. */
-static int packs(int l) { Ty x = ty[find(l)]; if (x.k != T_SEQ) return 0; x = ty[find(x.b)]; return x.k == ID_PACKED || ((x.k == ID_PILE || x.k == ID_SIG) && x.sym & PACK); }
+static int is_pack(int id) { Ty x = ty[find(id)]; return x.k == ID_PACKED || ((x.k == ID_PILE || x.k == ID_SIG) && x.sym & PACK); }
+static int packs(int l) { Ty x = ty[find(l)]; return x.k == T_SEQ && is_pack(x.b); }
 static int tstr(void) { return seq(tbyte, done); }
 static int is_text(int t) { Ty x = ty[find(t)]; return x.k == T_SEQ && ty[find(x.b)].k == ID_DONE && ty[find(x.a)].k == T_BYTE; }
 static int rext(int s, int t, int r) { int x = mk(R_EXT, t, r); ty[x].sym = s; return x; }
@@ -273,7 +274,7 @@ static int own_at(int t, int id) { int d = ty[t].def; id = list_id(find(id)); if
 static const char *viol;
 static int unify(int a, int b);
 #define OWNER "a pile, a stack or a pack has one owner, so it can't be named, copied, dropped or put in a container. Leave it on the stack, or finish it with build"
-#define UNEVEN "the elements of a pack differ in size, so none is found by its place. each goes over them once build is done, and list makes a list of them"
+#define UNEVEN "the elements of a pack differ in size, so none is found by its place. each goes over them once build is done, list makes a list of them, and push-ref leaves a ref to the one it pushes"
 static int no(const char *why) { viol = why; return 0; }
 static int restrict1(int t, int f, Ty x);
 /* which: the kinds of container that f forbids. */
@@ -290,9 +291,10 @@ static int restrict1(int t, int f, Ty x) {
     case T_RIGID: if (x.sym < 0) return which(f) & ~which(x.flags) ? f & NOPILE ? no(OWNER) : 0 : 1; return f & NOLIST ? no("this word doesn't take the pile that the ref points into, so it can only load from it") : 1;
     case ID_FIX: return f & NOSLOTS ? no("slots lie inside the value, which moves, so nothing can point into them. Use a pile, or a finished list: [1 2] list") : 1;
     case ID_DONE: return f & NOLIST ? no(t == far ? "this word has an effect, and can't tell whether a pile outside it is still open. Pass in both the ref and its pile" : "a finished list never changes. Copy it into a new one: pile (xs (push) each ...) build") : 1;
-    case ID_PACKED: return f & NOPACK ? no(UNEVEN) : f & NOLIST ? no("a finished pack never changes. Copy it into a new one: pack (xs append ...) build") : 1;
+#define FIXED_REF "an element of a pack never changes, since another could take more room, so a ref to it only loads"
+    case ID_PACKED: return f & STORES ? no(FIXED_REF) : f & NOPACK ? no(UNEVEN) : f & NOLIST ? no("a finished pack never changes. Copy it into a new one: pack (xs append ...) build") : 1;
     case ID_PILE: case ID_SIG: if (f & NOPILE) return no(OWNER); if (f & NOEACH) return no(x.sym & PACK ? "it is still open, and could change while each goes over it. Finish it with build first" : "it is still open, and could change while each goes over it. Loop over its view, or over count and peek");
-        if (x.sym & PACK) return f & NOPACK ? no(UNEVEN) : 1; if (f & NOGROW && f & NOSTACK && !(f & NOPACK)) return no("it must be a pack");
+        if (x.sym & PACK) return f & STORES ? no(FIXED_REF) : f & NOPACK ? no(UNEVEN) : 1; if (f & NOGROW && f & NOSTACK && !(f & NOPACK)) return no("it must be a pack");
         if (x.sym & STACK) return f & NOSTACK ? no("a stack can shrink, so nothing may point into it. Use a pile") : 1; return f & NOGROW ? no("a pile only grows, so that what points into it stays good. Use a stack") : 1;
     default: return 1; } }
 static int outer, loose; /* loose: adjust met a type that can still change */
@@ -318,11 +320,13 @@ static int in_field(int s, int a, int b) { static char w[2][1024]; static int k;
 static int *facts(int in, int id);
 static int comparing; /* eq takes refs into any two piles, and puts neither in the other's place */
 static int same_pile(int a, int b) { a = list_id(find(a)); b = list_id(find(b)); int p = ty[a].k == ID_DONE ? b : a, k = ty[p].k; if (comparing) return 1;
-    if (ty[a + b - p].k == ID_DONE && (k == ID_PILE || k == ID_SIG || (k == T_VAR && !elab && !(ty[p].flags & STORES)))) { if (elab) *facts(instn, p) |= MIXED; return 1; }
+    /* an open pack and a finished one: a ref into either only loads, and in one way */
+    if (is_pack(a) && is_pack(b) && (ty[a].k == ID_PACKED || ty[b].k == ID_PACKED)) return 1;
+    if (ty[a + b - p].k == ID_DONE && !is_pack(p) && (k == ID_PILE || k == ID_SIG || (k == T_VAR && !elab && !(ty[p].flags & STORES)))) { if (elab) *facts(instn, p) |= MIXED; return 1; }
     if (unify(a, b)) return 1;
-    if (k == T_VAR) return a + b - p == done ? no("a finished list never changes, so a ref into it only loads. This ref is stored through, or an effect says that it points into a pile that is still open") : 0;
+    if (k == T_VAR || ty[a + b - p].k == T_VAR) return a + b - p == done ? no("a finished list never changes, so a ref into it only loads. This ref is stored through, or an effect says that it points into a pile that is still open") : 0;
     if (ty[a + b - p].k == ID_DONE && k == T_RIGID) return no("the ref in the effect points into a pile that only the word's caller knows, and this one into a list. Without an effect the word can do this, unless it calls itself");
-    return no(ty[a].k == T_RIGID || ty[b].k == T_RIGID ? "this word doesn't take the pile that the ref points into, so where it points isn't known here" : "these refs point into two different piles"); }
+    return no(ty[a].k == T_RIGID || ty[b].k == T_RIGID ? "this word doesn't take the pile that the ref points into, so where it points isn't known here" : is_pack(a) != is_pack(b) ? "one ref points into a pack and the other does not, and load reads the two in different ways" : "these refs point into two different piles"); }
 static int lacks(int s) { static char w[300]; if (!viol) { snprintf(w, sizeof w, "only one of them has '%.200s", syms[s]); viol = w; } return 0; }
 static int unify(int a, int b) { step();
     a = list_id(find(a)); b = list_id(find(b)); if (a == b) return 1; Ty x = ty[a], y = ty[b];
@@ -351,7 +355,7 @@ static int learn(int a, int b) { a = find(a); b = find(b); Ty x = ty[a], y = ty[
     if (own(b)) { if (!y.b) return unify(a, b); if (!own(a) || x.def != y.def) { if (!unify(a, own_at(b, var()))) return 0; a = find(a); } return learn(ty[a].b, y.b); }
     if (x.k == T_VAR && (y.k == T_SEQ || y.k == T_REC || y.k == T_TAG || y.k == T_REF)) { int e = var(), n = mk(y.k, e, y.k == T_SEQ || y.k == T_REF ? var() : 0); if (!bindv(a, n)) return 0; x = ty[a = find(a)]; }
     if (y.k == R_NIL || y.k == R_EXT) { for (; ty[b].k == R_EXT; b = find(ty[b].b)) { int e = rowtake(a, ty[b].sym, -1); if (e < 0 || !learn(ty[e].a, ty[b].a)) return 0; a = find(ty[e].b); } return ty[b].k == T_VAR || unify(a, b); }
-    if (y.k == T_REF && x.k == T_REF && ty[find(y.b)].k == ID_DONE && ty[find(x.b)].k != T_VAR) return learn(x.a, y.a); /* open here, built by the end of the first pass */
+    if (y.k == T_REF && x.k == T_REF && (ty[find(y.b)].k == ID_DONE || ty[find(y.b)].k == ID_PACKED) && ty[find(x.b)].k != T_VAR) return learn(x.a, y.a); /* open here, built by the end of the first pass */
     if (y.k == T_SEQ || y.k == T_REF) return x.k == y.k && learn(x.a, y.a) && learn(x.b, y.b);
     if (y.k == T_REC || y.k == T_TAG) return learn(x.a, y.a);
     return unify(a, b); }
@@ -411,10 +415,10 @@ static int tparse(Nodes *l, int *i) { /* one type: an atom, then list, pile or e
     else if (n->k == N_REC) { t = mk(T_REC, trow(&n->x), 0); rec = 1; }
     else if (n->k == N_WORD) { const char *w = syms[n->sym]; t = !strcmp(w, "int") ? tint : !strcmp(w, "bool") ? tbool : !strcmp(w, "float") ? tflt : !strcmp(w, "sym") ? tsym : !strcmp(w, "byte") ? tbyte : !strcmp(w, "str") ? tstr() : !strcmp(w, "socket") ? tsock : !strcmp(w, "listener") ? tlisten : tnamed(n->sym); if (t < 0) err("'%s' is not a type", w); }
     else err("a type is int, float, number, byte, bool, sym, str, 'a, {'name type}, or one of these with list, pile, stack, pack, packed, 4 slots, ref or either after it, or ([takes] [gives]), a body");
-    int piled = *i < l->n && l->v[*i].k == N_WORD && !strcmp(syms[l->v[*i].sym], "pile"); if (own(t) && ty[t].b && !piled) t = own_at(t, region(t, -1));
+    int piled = *i < l->n && l->v[*i].k == N_WORD && (!strcmp(syms[l->v[*i].sym], "pile") || !strcmp(syms[l->v[*i].sym], "pack")); if (own(t) && ty[t].b && !piled) t = own_at(t, region(t, -1));
     for (; *i < l->n && (l->v[*i].k == N_WORD || l->v[*i].k == N_SLOTS); ++*i) {
         if (l->v[*i].k == N_SLOTS) { t = seq(t, mk(ID_FIX, (int)l->v[*i].i, 0)); continue; } const char *w = syms[l->v[*i].sym];
-        if (!strcmp(w, "list")) t = seq(t, done); else if (!strcmp(w, "pile")) { int p = sigpile(0); region(t, p); t = seq(own(t) ? own_at(t, p) : t, p); } else if (!strcmp(w, "stack")) t = seq(t, sigpile(STACK)); else if (!strcmp(w, "pack")) t = seq(t, sigpile(PACK)); else if (!strcmp(w, "packed")) t = seq(t, packed); else if (!strcmp(w, "ref")) { only(t, NOPILE|NOFN, "ref"); t = mk(T_REF, t, region(t, -1)); }
+        if (!strcmp(w, "list")) t = seq(t, done); else if (!strcmp(w, "pile") || !strcmp(w, "pack")) { int p = sigpile(w[1] == 'a' ? PACK : 0); region(t, p); t = seq(own(t) ? own_at(t, p) : t, p); } else if (!strcmp(w, "stack")) t = seq(t, sigpile(STACK)); else if (!strcmp(w, "packed")) t = seq(t, packed); else if (!strcmp(w, "ref")) { only(t, NOPILE|NOFN, "ref"); t = mk(T_REF, t, region(t, -1)); }
         else if (!strcmp(w, "either") && rec) t = mk(T_TAG, ty[t].a, 0); else { int k = kinds(w); if (!k) break; if (!claiming || in_type) err(in_type ? "a type that names itself can't have %s, a choice of its user: every use of the name is the same type" : "a word that calls itself says which container it takes, and %s names more than one", w); if (!rigid_) ty[k].lvl = GEN; t = seq(t, k); } rec = 0; }
     return t; }
 /* The nth pile a word gives back is the nth it took. */
@@ -451,7 +455,7 @@ static Bind *bind_(Bind **e, int s) { Bind *o = lookup(*e, s); const char *w = s
     Bind *b = calloc(1, sizeof *b); b->sym = s; b->at = user_at; b->scheme = -1; b->prelude = prelude_on; b->stamp = ++stamps; b->next = *e; *e = b; return b; }
 
 /* ---- the plan: what the second pass leaves for the code writer ---- */
-enum { IR_CONST, IR_STR, IR_NAME, IR_LET, IR_SWAP, IR_BIN, IR_UN, IR_EQ, IR_IF, IR_WHILE, IR_EACH, IR_DIP, IR_EDIT, IR_FIELD, IR_AT, IR_REC, IR_TAG, IR_CASE, IR_LIST, IR_PILE, IR_BUILD, IR_PUSH, IR_POUR, IR_EMPTY, IR_POP, IR_PEEK, IR_PUT, IR_COUNT, IR_SLICE, IR_VIEW, IR_REF, IR_LOAD, IR_STORE, IR_SLOTS, IR_WRITE, IR_READ, IR_ARGS, IR_MILLIS, IR_DATETIME, IR_UTCPOSIX, IR_SYS, IR_EVENT, IR_FILL, IR_PLAY, IR_QUEUED, IR_TCP, IR_FAIL, IR_SCOPE, IR_CALL };
+enum { IR_CONST, IR_STR, IR_NAME, IR_LET, IR_SWAP, IR_BIN, IR_UN, IR_EQ, IR_IF, IR_WHILE, IR_EACH, IR_DIP, IR_EDIT, IR_FIELD, IR_AT, IR_REC, IR_TAG, IR_CASE, IR_LIST, IR_PILE, IR_BUILD, IR_PUSH, IR_POUR, IR_EMPTY, IR_PUSHREF, IR_POP, IR_PEEK, IR_PUT, IR_COUNT, IR_SLICE, IR_VIEW, IR_REF, IR_LOAD, IR_STORE, IR_SLOTS, IR_WRITE, IR_READ, IR_ARGS, IR_MILLIS, IR_DATETIME, IR_UTCPOSIX, IR_SYS, IR_EVENT, IR_FILL, IR_PLAY, IR_QUEUED, IR_TCP, IR_FAIL, IR_SCOPE, IR_CALL };
 typedef struct IR IR; typedef struct { IR **v; int n, c; } IRs;
 struct IR { int k, s0, s1, a, b, nres, at, t, who; I i; char *w; Var *var; IRs x, y; Bind *f; IRs *cl; int ncl; int *cs; };
 static IRs *out; static int cur, low, dead; static U used;
@@ -496,11 +500,11 @@ static int opt(int t) { return mk(T_TAG, rext(sym("ok"), t, rext(sym("no"), tuni
 /* The same for a place in a container. Its 'no holds {'of int 'place int}: how many there are, and which was asked for */
 static int opt_at(int t) { int row = field_in(sym("of"), tint, field_in(sym("place"), tint, rnil)), no_ = mk(T_REC, row, 0); return mk(T_TAG, rext(sym("ok"), t, rext(sym("no"), no_, rnil)), 0); }
 
-enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PACK, P_PUSH, P_POUR, P_EMPTY, P_POP, P_COUNT, P_PEEK, P_PUT, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_TRUE, P_FALSE, P_AND, P_OR, P_SHOW, P_WRITE, P_READ, P_LS, P_STRFLT, P_UTF8, P_READAT, P_ARGS, P_MILLIS, P_DATETIME, P_CALENDAR, P_POSIXUTC, P_POSIXLOCAL, P_UTCPOSIX, P_POSIX, P_ENTROPY, P_ENVVAR, P_READLINE, P_COMMAND, P_SLEEP, P_DELETE, P_MAKEDIR, P_FILEINFO, P_EXIT, P_EVENT, P_FILL, P_PLAY, P_QUEUED, P_CONNECT, P_TLS, P_LISTEN, P_ACCEPT, P_RECV, P_SEND, P_CLOSE, P_BIN };
+enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PACK, P_PUSH, P_PUSHREF, P_POUR, P_EMPTY, P_POP, P_COUNT, P_PEEK, P_PUT, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_TRUE, P_FALSE, P_AND, P_OR, P_SHOW, P_WRITE, P_READ, P_LS, P_STRFLT, P_UTF8, P_READAT, P_ARGS, P_MILLIS, P_DATETIME, P_CALENDAR, P_POSIXUTC, P_POSIXLOCAL, P_UTCPOSIX, P_POSIX, P_ENTROPY, P_ENVVAR, P_READLINE, P_COMMAND, P_SLEEP, P_DELETE, P_MAKEDIR, P_FILEINFO, P_EXIT, P_EVENT, P_FILL, P_PLAY, P_QUEUED, P_CONNECT, P_TLS, P_LISTEN, P_ACCEPT, P_RECV, P_SEND, P_CLOSE, P_BIN };
 static const char *date_names[] = { "year", "month", "day", "hour", "minute", "second", "weekday", "yearday", "dst" };
 static const char *event_names[] = { "tick", "keydown", "keyup", "text", "mousedown", "mouseup", "mousemove", "resize" };
 static int headless, windows; /* windows: this run may use event and rect */
-static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "pack", "push", "pour", "empty", "pop", "count", "peek", "put", "each", "slice", "view", "ref", "load", "store", "eq", "true", "false", "and", "or", "show", "write", "read", "ls", "str-float", "str-utf8", "read-at", "args", "millis", "datetime", "calendar", "posix-utc", "posix-local", "utc-posix", "posix", "entropy", "env-var", "read-line", "command", "sleep", "delete", "make-dir", "file-info", "exit", "event", "rect", "play", "queued", "connect", "connect-tls", "listen", "accept", "recv", "send", "close",
+static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "pack", "push", "push-ref", "pour", "empty", "pop", "count", "peek", "put", "each", "slice", "view", "ref", "load", "store", "eq", "true", "false", "and", "or", "show", "write", "read", "ls", "str-float", "str-utf8", "read-at", "args", "millis", "datetime", "calendar", "posix-utc", "posix-local", "utc-posix", "posix", "entropy", "env-var", "read-line", "command", "sleep", "delete", "make-dir", "file-info", "exit", "event", "rect", "play", "queued", "connect", "connect-tls", "listen", "accept", "recv", "send", "close",
     "add", "sub", "mul", "band", "bor", "bxor", "shl", "shr", "lt", "div", "mod", "ge", "atan2", "itof", "ftoi", "sqrt", "exp", "log", "itob", "neg", "btoi", "float-bits", "bits-float", NULL };
 enum { B_ADD, B_SUB, B_MUL, B_BAND, B_BOR, B_BXOR, B_SHL, B_SHR, B_LT, B_DIV, B_MOD, B_GE, B_ATAN2, U_ITOF, U_FTOI, U_SQRT, U_EXP, U_LOG, U_ITOB, U_NEG, U_BTOI, U_FBITS, U_BITSF }; /* from U_BTOI on, only the type changes */
 static int *prim_of, cprim;
@@ -534,6 +538,8 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
         int g = pop(w); viol = NULL; nshown = 0; if (!unify(g, q)) { const char *v = viol; err("build: its body was given %s but left %s%s%s", str_of(q), str_of(g), v ? ".\n   " : "", v ? v : ""); }
         r->t = q; push(finish(q)); r->s1 = cur; break; }
     case P_PUSH: { int v = pop(w), l = pop(w), e = var_f(NOPILE|NOFN); want(l, seq(e, var_f(NOLIST)), w); want(v, e, "push's value"); push(l); r = emit(IR_PUSH, s0); r->t = e; r->b = l; break; }
+    /* NOTE: push-ref takes a pile too. Alternative: a pack alone. Each program that links what it pushes then counts, decrements and asks for a ref that is always there. */
+    case P_PUSHREF: { int v = pop(w), l = pop(w), e = var_f(NOPILE|NOFN), id = var_f(NOLIST|NOSTACK|NOSLOTS); want(l, seq(e, id), w); want(v, e, "push-ref's value"); push(l); push(mk(T_REF, e, id)); r = emit(IR_PUSHREF, s0); r->t = e; r->b = l; break; }
     case P_POUR: { want(pop(w), tint, "pour's end"); want(pop(w), tint, "pour's start"); int l = pop(w), q = pop(w), e = var_f(NOPILE|NOFN); want(l, seq(e, var_f(NOLIST|NOSLOTS|NOPACK)), w); want(q, seq(e, var_f(NOLIST|NOSLOTS|NOPACK)), w); push(q); push(l); r = emit(IR_POUR, s0); r->t = e; break; }
     case P_EMPTY: { int l = pop(w), e = var_f(NOPILE|NOFN); want(l, seq(e, var_f(NOLIST|NOGROW|NOPACK)), w); push(l); r = emit(IR_EMPTY, s0); r->b = l; break; }
     case P_POP: { int l = pop(w), e = var_f(NOPILE|NOFN); want(l, seq(e, var_f(NOLIST|NOGROW|NOPACK)), w); push(l); push(opt(e)); r = emit(IR_POP, s0); r->t = e; r->b = l; break; }
@@ -543,10 +549,10 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
     case P_SLICE: { want(pop(w), tint, "slice's end"); want(pop(w), tint, "slice's start"); int l = pop(w), e = var_f(NOPILE|NOFN); want(l, seq(e, done), w); push(l); r = emit(IR_SLICE, s0); r->t = e; break; }
     case P_VIEW: { int l = pop(w), e = var_f(NOPILE|NOFN); want(l, seq(e, var_f(NOLIST|NOSTACK|NOSLOTS|NOPACK)), w); push(l); push(seq(e, done)); r = emit(IR_VIEW, s0); r->b = l; break; }
     case P_REF: { want(pop(w), tint, "ref's index"); int l = pop(w), e = var_f(NOPILE|NOFN), id = var_f(NOSTACK|NOSLOTS|NOPACK); want(l, seq(e, id), w); push(l); push(opt_at(mk(T_REF, e, id))); r = emit(IR_REF, s0); r->t = e; break; }
-    case P_LOAD: { int e = var_f(NOPILE|NOFN); want(pop(w), mk(T_REF, e, var()), w); push(e); r = emit(IR_LOAD, s0); r->t = e; break; }
+    case P_LOAD: { int e = var_f(NOPILE|NOFN), id = var(); want(pop(w), mk(T_REF, e, id), w); push(e); r = emit(IR_LOAD, s0); r->t = e; r->b = id; break; }
     /* NOTE: A ref's type holds the pile it points into, so storing through a ref into some other pile, or into a
        finished list, is refused before the program runs. Alternative: store takes the pile and compares addresses. */
-    case P_STORE: { int q = pop(w), v = pop(w), e = var_f(NOPILE|NOFN), id = var_f(NOLIST|NOSTACK|NOSLOTS|STORES); want(q, mk(T_REF, e, id), w); want(v, e, "store's value"); r = emit(IR_STORE, s0); r->t = e; r->b = id; break; }
+    case P_STORE: { int q = pop(w), v = pop(w), e = var_f(NOPILE|NOFN), id = var_f(NOLIST|NOSTACK|NOSLOTS|NOPACK|STORES); want(q, mk(T_REF, e, id), w); want(v, e, "store's value"); r = emit(IR_STORE, s0); r->t = e; r->b = id; break; }
     case P_EQ: { int b = pop(w), a = pop(w); comparing = 1; want(b, a, w); comparing = 0; only(a, NOPILE|NOFN, w); push(tbool); r = emit(IR_EQ, s0); r->t = a; break; }
     case P_TRUE: case P_FALSE: push(tbool); r = emit(IR_CONST, s0); r->i = p == P_TRUE; break;
     case P_AND: case P_OR: want(pop(w), tbool, w); want(pop(w), tbool, w); push(tbool); r = emit(IR_BIN, s0); r->a = p == P_AND ? B_BAND : B_BOR; break;
@@ -696,16 +702,20 @@ static int holds_top(int s, int n) { for (s = find(s); n-- > 0 && ty[s].k == S_E
 
 /* A pack is its address, how many elements it has, and its end. Each element is written by the layout of its type: a byte or a bool in
    one byte, a tag as one byte, which of its type's tags it is, the payload of that tag alone, the slots that are filled, and the rest as words.
+   A ref to an element before it in the same pack is how far back that lies, seven bits a byte and the low ones first. Any other is a zero and its address.
    A layout is ints: what comes, its place in the value, and how much. Nothing in a pack is aligned.
    NOTE: The tag's byte needs a table in each layout to turn it into the symbol that case looks for. Alternative: the symbol itself, and words
-   throughout. A push is then one block copy, and a tag without a payload takes eight bytes and not one. */
-enum { K_END, K_WORDS, K_BYTES, K_TAG, K_SLOTS };
+   throughout. A push is then one block copy, and a tag without a payload takes eight bytes and not one.
+   NOTE: The distance takes as many bytes as it needs. Alternative: two or four bytes, as the type says, in Goose's way. Each such type then says how large its pack may grow, and a push past that stops the program.
+   NOTE: A ref says by itself which of the two it is. Alternative: the type. Once two packs are finished, their refs have one type. */
+enum { K_END, K_WORDS, K_BYTES, K_TAG, K_SLOTS, K_REF };
 static int *layouts, nlayouts, clayouts, joint; /* joint: the last step, if what comes next may lengthen it, or -1 */
 static void lay(int v) { if (nlayouts == clayouts) layouts = realloc(layouts, sizeof(int) * (size_t)(clayouts = clayouts ? 2*clayouts : 256)); layouts[nlayouts++] = v; }
 static void lay_run(int k, int at, int n) { if (joint >= 0 && layouts[joint] == k && layouts[joint+1] + layouts[joint+2] == at) { layouts[joint+2] += n; return; } joint = nlayouts; lay(k); lay(at); lay(n); }
 static void lay_type(int t, int at) { step(); t = find(t); Ty x = ty[t]; switch (x.k) { case T_BYTE: case T_BOOL: lay_run(K_BYTES, at, 1); break;
     case T_SEQ: if (ty[find(x.b)].k == ID_FIX) { int me = nlayouts; lay(K_SLOTS); lay(at); lay(size(x.a)); lay(0); joint = -1; lay_type(x.a, 0); lay(K_END); layouts[me+3] = nlayouts; joint = -1; break; } /* fall through */
-    case T_INT: case T_FLT: case T_SYM: case T_REF: lay_run(K_WORDS, at, size(t)); break;
+    case T_INT: case T_FLT: case T_SYM: lay_run(K_WORDS, at, size(t)); break;
+    case T_REF: lay_run(K_REF, at, 1); break;
     case T_REC: { Field f[256]; int n = fields(x.a, f); for (int i = 0; i < n; i++) lay_type(f[i].t, at + f[i].o); break; }
     case T_TAG: { Field f[256]; int n = fields(x.a, f), me = nlayouts; if (lone(t)) { lay_type(f[0].t, at); break; } lay(K_TAG); lay(at); lay(n); lay(0); for (int i = 0; i < n; i++) { lay(f[i].s); lay(0); }
         for (int i = 0; i < n; i++) { layouts[me+5+2*i] = nlayouts; joint = -1; lay_type(f[i].t, at + 1); lay(K_END); } layouts[me+3] = nlayouts; joint = -1; break; }
@@ -781,7 +791,7 @@ static U touched(IRs *l) { U m = 0; if (stops(l)) return 0; for (int i = 0; i < 
     X(ADD) X(SUB) X(MUL) X(BAND) X(BOR) X(BXOR) X(SHL) X(SHR) X(LT) X(DIV) X(MOD) X(FADD) X(FSUB) X(FMUL) X(FDIV) X(ATAN2) X(FLT) X(FGE) X(EQ) \
     X(ADDK) X(SUBK) X(MULK) X(BANDK) X(BORK) X(BXORK) X(SHLK) X(SHRK) X(LTK) X(DIVK) X(MODK) X(EQK) \
     X(ITOF) X(FTOI) X(SQRT) X(EXP) X(LOG) X(ITOB) X(EQB) X(EQS) X(EQT) X(JMP) X(JZ) X(JNLT) X(JNLTK) X(JNEQ) X(JNEQK) X(JNZ) X(JNTAG) X(SWITCH) \
-    X(EACHI) X(EACHN) X(EACHB) X(EACHP) X(PILE) X(TOP) X(PUSH1) X(PUSHN) X(PUSHB) X(PUSHP) X(PUSHALL) X(POUR) X(POP) X(GET) X(GETB) X(SET) X(SLICE) X(REF) X(LOAD) X(LOADB) X(STORE) X(FPUSH) X(FPOP) X(FGET) X(FSET) X(FEACH) \
+    X(EACHI) X(EACHN) X(EACHB) X(EACHP) X(LOADP) X(NEXT) X(PILE) X(TOP) X(PUSH1) X(PUSHN) X(PUSHB) X(PUSHP) X(PUSHALL) X(POUR) X(POP) X(GET) X(GETB) X(SET) X(SLICE) X(REF) X(LOAD) X(LOADB) X(STORE) X(FPUSH) X(FPOP) X(FGET) X(FSET) X(FEACH) \
     X(TEXT) X(WRITE) X(READ) X(LS) X(STRFLT) X(UTF8) X(READAT) X(ARGS) X(MILLIS) X(DATETIME) X(UTCPOSIX) X(ENTROPY) X(SYS) X(EXIT) X(EVENT) X(FILL) X(PLAY) X(QUEUED) X(TCP) X(FAIL) X(MARK) X(REWIND) X(CALL) X(RET) X(HALT)
 enum {
 #define X(n) O_##n,
@@ -831,6 +841,8 @@ static void write_(IRs *l);
 static int shift; static int E(int s) { return end(s) + shift; }
 /* Every field but one, from the record at st to its place in the record at q. A field's type may change, and its name not, so both have one order */
 static void others(int q, int st, Field *f, Field *g, int nf, int hit) { for (int i = 0; i < nf; ) { if (i == hit) { i++; continue; } int j = i, n = 0; while (j < nf && j != hit) n += size(f[j++].t); mov(q + g[i].o, st + f[i].o, n); i = j; } }
+/* pushes the value at v, of type t, on the container l right under it */
+static void push_(int l, int t, int v) { int n = size(t); if (fixed_(l)) { op(O_FPUSH); sl(v-size(l)); sl(v); raw(n); raw(room_for(l)); barrier(); } else if (packs(l)) { op(O_PUSHP); sl(v-3); sl(v); raw(layout_of(t)); raw(n); } else if (n == 1) { int at = from(v); op(elems(t) < 0 ? O_PUSHB : O_PUSH1); sl(v-2); sl(at); } else { op(O_PUSHN); sl(v-2); sl(v); raw(n); } }
 static void ir(IR *r, IR *nx, int *skip) { user_at = r->at; int o = E(r->s0), e = E(r->s1); room(o); room(e);
     switch (r->k) {
     case IR_CONST: movi(o, r->i); break;
@@ -869,7 +881,9 @@ static void ir(IR *r, IR *nx, int *skip) { user_at = r->at; int o = E(r->s0), e 
     case IR_LIST: { int n = E(r->a) - o; room(o + n + 1); mov(o + 1, o, n); movi(o, r->b); barrier(); break; }
     case IR_PILE: op(O_PILE); raw(r->a); sl(o); if (ty[find(r->b)].sym & PACK) mov(o+2, o, 1); break;
     case IR_BUILD: { U m = holds_top(r->b, r->nres) < 0 ? spare(&r->x, &r->y) : 0; int k = mark(m); write_(&r->x); rewind_(m, k); tops(r->t, E(r->b) - size(r->t)); break; }
-    case IR_PUSH: { int n = size(r->t), h = e - 2; if (fixed_(r->b)) { op(O_FPUSH); sl(o-n-size(r->b)); sl(o-n); raw(n); raw(room_for(r->b)); barrier(); } else if (packs(r->b)) { op(O_PUSHP); sl(e-3); sl(e); raw(layout_of(r->t)); raw(n); } else if (n == 1) { int v = from(o-1); op(elems(r->t) < 0 ? O_PUSHB : O_PUSH1); sl(h); sl(v); } else { op(O_PUSHN); sl(h); sl(h+2); raw(n); } break; }
+    /* where the element will lie, which is known before it is pushed. The ref takes the value's place */
+    case IR_PUSHREF: { int n = size(r->t), h = o - n - (packs(r->b) ? 3 : 2), st = local(1); op(O_NEXT); sl(st); sl(h); raw(packs(r->b) ? -1 : elems(r->t) < 0 ? 1 : 8 * n); push_(r->b, r->t, o - n); mov(o - n, st, 1); break; }
+    case IR_PUSH: push_(r->b, r->t, e); break;
     case IR_POP: if (fixed_(r->b)) { op(O_FPOP); sl(o-size(r->b)); sl(o); raw(size(r->t)); barrier(); } else { op(O_POP); sl(o-2); raw(elems(r->t)); } break;
     case IR_PEEK: if (fixed_(r->b)) { op(O_FGET); sl(o-1-size(r->b)); sl(o-1); raw(size(r->t)); barrier(); } else { int i = from(o-1); op(elems(r->t) < 0 ? O_GETB : O_GET); sl(o-3); sl(i); raw(size(r->t)); } break;
     case IR_PUT: { int n = size(r->t); if (fixed_(r->b)) { op(O_FSET); sl(o-1-n-size(r->b)); sl(o-1-n); raw(n); barrier(); } else { op(O_SET); sl(o-n-3); raw(elems(r->t)); } break; }
@@ -879,7 +893,7 @@ static void ir(IR *r, IR *nx, int *skip) { user_at = r->at; int o = E(r->s0), e 
     case IR_VIEW: mov(o, o-2, 2); break;
     case IR_POUR: op(O_POUR); sl(o-6); raw(elems(r->t)); break;
     case IR_REF: op(O_REF); sl(o-3); raw(elems(r->t)); barrier(); break;
-    case IR_LOAD: { int n = size(r->t), at = 0; if (nx && nx->k == IR_AT && ty[find(r->t)].k == T_REC) { Field f[256]; int m = fields(ty[find(r->t)].a, f); for (int i = 0; i < m; i++) if (f[i].s == nx->a) { at = f[i].o; n = size(f[i].t); } *skip = 1; } room(o - 1 + n); op(elems(r->t) < 0 ? O_LOADB : O_LOAD); sl(o-1); raw(at); raw(n); barrier(); break; }
+    case IR_LOAD: { int n = size(r->t), at = 0; if (is_pack(r->b)) { room(o - 1 + n); op(O_LOADP); sl(o-1); raw(layout_of(r->t)); barrier(); break; } if (nx && nx->k == IR_AT && ty[find(r->t)].k == T_REC) { Field f[256]; int m = fields(ty[find(r->t)].a, f); for (int i = 0; i < m; i++) if (f[i].s == nx->a) { at = f[i].o; n = size(f[i].t); } *skip = 1; } room(o - 1 + n); op(elems(r->t) < 0 ? O_LOADB : O_LOAD); sl(o-1); raw(at); raw(n); barrier(); break; }
     case IR_STORE: { int n = size(r->t); op(O_STORE); sl(o-n-1); raw(elems(r->t)); barrier(); break; }
     case IR_SLICE: op(O_SLICE); sl(o-4); raw(elems(r->t)); break;
     case IR_WRITE: op(O_WRITE); raw(r->a); sl(e-3); break;
@@ -1326,15 +1340,17 @@ static I utf8_bad(const char *s, I n) { static locale_t loc; const char *names[]
 static char *to_; static void emit_n(const char *s, size_t n) { if (!to_) { fwrite(s, 1, n, stdout); return; } if (n + 8 > room_at(to_)) full(); memcpy(to_, s, n); to_ += n; }
 static void emits(const char *s) { emit_n(s, strlen(s)); }
 /* One element into a pack, and out of one: each gives the place after it. */
-static __attribute__((noinline)) unsigned char *pack_in(const int *k, const I *v, unsigned char *p) { for (;;) switch (*k) {
+static __attribute__((noinline)) unsigned char *pack_in(const int *k, const I *v, unsigned char *p, const unsigned char *from) { for (;;) switch (*k) {
     case K_WORDS: for (int i = 0; i < k[2]; i++, p += 8) memcpy(p, v + k[1] + i, 8); k += 3; break;
     case K_BYTES: for (int i = 0; i < k[2]; i++) *p++ = (unsigned char)v[k[1] + i]; k += 3; break;
-    case K_TAG: { int i = 0; while (i < k[2] && k[4+2*i] != v[k[1]]) i++; if (i == k[2]) die("push: a tag that the pack's type lacks: a bug in slap"); *p++ = (unsigned char)i; const int *then = layouts + k[3], *in = layouts + k[5+2*i]; if (*then == K_END) k = in; else { p = pack_in(in, v, p); k = then; } break; }
-    case K_SLOTS: { I n = v[k[1]]; memcpy(p, &n, 8); p += 8; for (I i = 0; i < n; i++) p = pack_in(k + 4, v + k[1] + 1 + i * k[2], p); k = layouts + k[3]; break; }
+    case K_REF: for (int i = 0; i < k[2]; i++) { U to = (U)v[k[1] + i], d = (U)p - to; if (to >= (U)from && to < (U)p) { for (; d > 127; d >>= 7) *p++ = (unsigned char)(d | 128); *p++ = (unsigned char)d; } else { *p++ = 0; memcpy(p, &to, 8); p += 8; } } k += 3; break;
+    case K_TAG: { int i = 0; while (i < k[2] && k[4+2*i] != v[k[1]]) i++; if (i == k[2]) die("push: a tag that the pack's type lacks: a bug in slap"); *p++ = (unsigned char)i; const int *then = layouts + k[3], *in = layouts + k[5+2*i]; if (*then == K_END) k = in; else { p = pack_in(in, v, p, from); k = then; } break; }
+    case K_SLOTS: { I n = v[k[1]]; memcpy(p, &n, 8); p += 8; for (I i = 0; i < n; i++) p = pack_in(k + 4, v + k[1] + 1 + i * k[2], p, from); k = layouts + k[3]; break; }
     default: return p; } }
 static __attribute__((noinline)) const unsigned char *pack_out(const int *k, const unsigned char *p, I *v) { for (;;) switch (*k) {
     case K_WORDS: TEST(reads((I)p, 8 * k[2]);) for (int i = 0; i < k[2]; i++, p += 8) memcpy(v + k[1] + i, p, 8); k += 3; break;
     case K_BYTES: TEST(reads((I)p, k[2]);) for (int i = 0; i < k[2]; i++) v[k[1] + i] = *p++; k += 3; break;
+    case K_REF: for (int i = 0; i < k[2]; i++) { U at = (U)p, d = 0; int c = 128; for (int by = 0; c & 128; by += 7) { TEST(reads((I)p, 1);) c = *p++; d |= (U)(c & 127) << by; } if (d) v[k[1] + i] = (I)(at - d); else { TEST(reads((I)p, 8);) memcpy(v + k[1] + i, p, 8); p += 8; } } k += 3; break;
     case K_TAG: { TEST(reads((I)p, 1);) int i = *p++; TEST(if (i >= k[2]) die("a pack holds a tag that its type lacks: a bug in slap");) v[k[1]] = k[4+2*i]; const int *then = layouts + k[3], *in = layouts + k[5+2*i]; if (*then == K_END) k = in; else { p = pack_out(in, p, v); k = then; } break; }
     case K_SLOTS: { TEST(reads((I)p, 8);) I n; memcpy(&n, p, 8); p += 8; v[k[1]] = n; for (I i = 0; i < n; i++) p = pack_out(k + 4, p, v + k[1] + 1 + i * k[2]); k = layouts + k[3]; break; }
     default: return p; } }
@@ -1478,6 +1494,8 @@ static int vm(void) {
     Z_EACHN: { I *s = &F(1); if (!s[1]) { pc = code + pc[4]; NEXT; } TEST(at_pc = pc; reads(s[0], 8 * pc[3]);) s[1]--; I *q = (I *)s[0], *d = &F(2); int n = pc[3]; for (int i = 0; i < n; i++) d[i] = q[i]; s[0] = (I)(q + n); pc += 5; NEXT; }
     Z_EACHB: { I *s = &F(1); if (!s[1]) { pc = code + pc[4]; NEXT; } TEST(at_pc = pc; reads(s[0], 1);) s[1]--; F(2) = *(unsigned char *)s[0]++; pc += 5; NEXT; }
     Z_EACHP: { I *s = &F(1); if (!s[1]) { pc = code + pc[4]; NEXT; } TEST(at_pc = pc;) s[1]--; s[0] = (I)pack_out(layouts + pc[3], (unsigned char *)s[0], &F(2)); pc += 5; NEXT; }
+    Z_LOADP: TEST(at_pc = pc;) pack_out(layouts + pc[2], (unsigned char *)F(1), &F(1)); pc += 3; NEXT;
+    Z_NEXT: { I *h = &F(2); F(1) = pc[3] < 0 ? h[2] : h[0] + h[1] * pc[3]; pc += 4; NEXT; }
     Z_PILE: TEST(at_pc = pc; if (open_[&L[pc[1]] - top_]++) die("two piles are open on one stack: a bug in slap");) F(2) = (I)words_at(pc[1], L); fp[pc[2]+1] = 0; pc += 3; NEXT;
     Z_TOP: { char *t = (char *)F(2) + fp[pc[2]+1] * (pc[3] < 0 ? 1 : 8 * pc[3]); L[pc[1]] = t; TEST(int l = (int)(&L[pc[1]] - top_); open_[l] = 0; ends[l] = t;) if (t > high_[&L[pc[1]] - top_]) high_[&L[pc[1]] - top_] = t; pc += 4; NEXT; }
     Z_FPUSH: { I *h = &F(1), *v = &F(2); int n = pc[3]; if (h[0] == pc[4]) at_pc = pc, die("push: all %d slots are full", pc[4]); I *d = h + 1 + h[0]++ * n; for (int k = 0; k < n; k++) d[k] = v[k]; pc += 5; NEXT; }
@@ -1488,8 +1506,8 @@ static int vm(void) {
     Z_PUSH1: { I *h = &F(1), v = F(2); ROOM((I *)h[0] + h[1], 8); ((I *)h[0])[h[1]] = v; h[1]++; pc += 3; NEXT; }
     Z_PUSHN: { I *h = &F(1), *v = &F(2); int n = pc[3]; I *d = (I *)h[0] + h[1]++ * n; ROOM(d, 8 * n); for (int i = n; i--; ) d[i] = v[i]; pc += 4; NEXT; }
     Z_PUSHB: { I *h = &F(1), v = F(2); ROOM((char *)h[0] + h[1], 1); ((unsigned char *)h[0])[h[1]] = (unsigned char)v; h[1]++; pc += 3; NEXT; }
-    /* an element takes no more than its words do. Past the guard pages a write could miss them, so a large one checks its room */
-    Z_PUSHP: { I *h = &F(1); size_t most = 8 * (size_t)pc[4] + 8; if (most > GUARD && most > room_at((char *)h[2])) at_pc = pc, full(); TEST(at_pc = pc;) h[2] = (I)pack_in(layouts + pc[3], &F(2), (unsigned char *)h[2]); h[1]++; pc += 5; NEXT; }
+    /* an element takes no more than nine bytes for each of its words, which a ref to another place does. Past the guard pages a write could miss them, so a large one checks its room */
+    Z_PUSHP: { I *h = &F(1); size_t most = 9 * (size_t)pc[4] + 8; if (most > GUARD && most > room_at((char *)h[2])) at_pc = pc, full(); TEST(at_pc = pc;) h[2] = (I)pack_in(layouts + pc[3], &F(2), (unsigned char *)h[2], (unsigned char *)h[0]); h[1]++; pc += 5; NEXT; }
     Z_PUSHALL: { I *h = &F(1), *l = &F(2), z = pc[3] < 0 ? 1 : 8 * pc[3]; TEST(at_pc = pc; reads(l[0], l[1] * z);) char *to = (char *)h[0] + h[1] * z; size_t n = (size_t)(l[1] * z); if (n + 8 > room_at(to)) at_pc = pc, full(); if (n) memcpy(to, (char *)l[0], n); h[1] += l[1]; pc += 4; NEXT; }
     Z_POUR: { I *q = &F(1), *h = q + 2, a = q[4], b = q[5], z = pc[2] < 0 ? 1 : 8 * pc[2]; if (a < 0 || b < a || b > q[1]) at_pc = pc, die("pour: %lld to %lld of a pile of %lld", (long long)a, (long long)b, (long long)q[1]); char *to = (char *)h[0] + h[1] * z; size_t n = (size_t)((b - a) * z); TEST(at_pc = pc; reads(q[0] + a * z, (I)n);) if (n + 8 > room_at(to)) at_pc = pc, full(); if (n) memcpy(to, (char *)q[0] + a * z, n); h[1] += b - a; pc += 3; NEXT; }
     Z_POP: { I *h = &F(1); int n = pc[2]; if (!h[1]) h[2] = nos; else if (n < 0) { h[2] = oks; h[3] = ((unsigned char *)h[0])[--h[1]]; } else { I *q = (I *)h[0] + --h[1] * n; h[2] = oks; for (int i = 0; i < n; i++) h[3+i] = q[i]; } pc += 3; NEXT; }

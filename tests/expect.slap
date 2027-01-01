@@ -104,6 +104,8 @@ mixed list [1 #a "xy" #b {'c true 'd 7 itob 'e -2.5} #f {} #g] list expect  mixe
 pack (3 slots 5 push push [1 2 3] push 3 slots push) build list (len) map [1 3 0] list expect  pack ({} push {} push) build len 2 expect  0 pack () build (add) each 0 expect
 pack (pack (1 push 2 push) build push pack () build push) build (len) map [2 0] list expect  {'log pack 'n 1} ((5 push) 'log edit) build .log sum 5 expect
 
+pile (5 push-ref =r r load 5 expect 8 r store 6 push-ref load 6 expect) build [8 6] list expect  pack ("ab" push-ref =r 7 (drop "" push) for r load "ab" expect) build len 8 expect
+
 -- ===== texts are lists of bytes =====
 "hello" len 5 expect  "hello" 1 get (fail) else btoi 101 expect  104 itob "h" 0 get (fail) else expect  "a\tb\r\n\"\\" (btoi) map [97 9 98 13 10 34 92] list expect  "é" (btoi) map [195 169] list expect
 "key: value" ": " find (fail) else 3 expect  "abc" "" find (fail) else 0 expect  "" "" find (fail) else 0 expect  "ab" "abc" find none expect  "aab" "ab" find (fail) else 1 expect  [1 2 3] list [2 3] list find (fail) else 1 expect
