@@ -201,11 +201,11 @@ enum { VIEWED = 1, CHANGED = 2, STACK = 4, BUILT = 8, MIXED = 16, STORED = 32, P
 #define GEN 1000000
 typedef struct Bind Bind;
 /* shut: nothing in the type can still change, so adjust need not walk it again, nor restrict_ for the flags in passed */
-typedef struct { uint8_t k, shut; uint16_t flags, passed; int lvl, a, b, sym, to, def; Nodes *body; Bind *env; int sz; } Ty;
+typedef struct { uint8_t k, shut; uint16_t flags, passed; int lvl, a, b, sym, to, def, sz; } Ty;
 static Ty *ty; static int nty, cty; static int lvl, elab, serial;
 /* NOTE: Compiling takes at most a million words in a pass, once each word is written out at its calls, eight million types,
-   which are 448 MB of the 700 that a compile can take in all, and a hundred million steps from type to type, about a second.
-   The largest program here needs a tenth, a fifth and a fiftieth of them. Alternative: no limit. Thirty words that each call the one before twice then take all of
+   which are 302 MB, and a hundred million steps from type to type, about a second.
+   The largest program here, decker-sdl.slap, needs nearly all of the words, two fifths of the types and an eighth of the steps. Alternative: no limit. Thirty words that each call the one before twice then take all of
    the memory, and thirty records that each hold the one before twice take minutes. */
 #define WORDS_MAX 1000000
 #define TYPES_MAX (1 << 23)
@@ -215,6 +215,9 @@ static void step(void) { static int steps; if (++steps > STEPS_MAX) too_long(STE
 static int mk(int k, int a, int b) { if (nty == TYPES_MAX) too_long(TYPES_MAX, "types"); if (nty == cty) { ty = realloc(ty, (size_t)(cty = cty ? 2*cty : 4096) * sizeof *ty); if (!ty) err("out of memory for types"); }
     ty[nty] = (Ty){ .k = (uint8_t)k, .a = a, .b = b, .to = -1, .lvl = lvl, .sz = -1 }; return nty++; }
 /* a: its age, the serial when it was made, or that of the oldest variable that took it in. b: the serial when it was made */
+/* A body of the second pass. Its sym is its place in here, and 0 for a type of the first. Alternative: two pointers in each type, which then takes 56 bytes and not 36. */
+static struct { Nodes *x; Bind *env; } *written; static int nwritten = 1;
+static int body_of(Nodes *x, Bind *env) { if (!(nwritten & (nwritten - 1))) written = realloc(written, (size_t)nwritten * 2 * sizeof *written); written[nwritten].x = x; written[nwritten].env = env; int f = mk(T_FN, 0, 0); ty[f].sym = nwritten++; return f; }
 static int var(void) { serial++; return mk(T_VAR, serial, serial); }
 static int var_f(int f) { int v = var(); ty[v].flags = (uint16_t)f; return v; }
 /* Shortens the chain of links on its way, since each row of a list can add one. */
@@ -337,6 +340,11 @@ static int unify(int a, int b) { step();
     a = list_id(find(a)); b = list_id(find(b)); if (a == b) return 1; Ty x = ty[a], y = ty[b];
     if (x.k == T_VAR && (y.k != T_VAR || a > b)) return bindv(a, b); if (y.k == T_VAR) return bindv(b, a);
     if (x.k == R_EXT && (y.k == R_EXT || y.k == R_NIL)) { int tail = a; while (ty[tail].k == R_EXT) tail = find(ty[tail].b);
+        /* two whole records: each field is looked up from after the last one, since most have one order. rowtake would write a row for each */
+        int end = b; while (ty[end].k == R_EXT) end = find(ty[end].b); if (ty[tail].k == R_NIL && ty[end].k == R_NIL) { int at = b, more = 0; for (int r = b; r != end; r = find(ty[r].b)) more++; for (int r = a; r != tail; r = find(ty[r].b), more--) {
+                int from = at, s = ty[r].sym; while (ty[at].k != R_EXT || ty[at].sym != s) { at = at == end ? b : find(ty[at].b); if (at == from) return lacks(s); }
+                if (!unify(ty[r].a, ty[at].a) && !in_field(s, ty[r].a, ty[at].a)) return 0; at = find(ty[at].b); }
+            for (int r = b; more; r = find(ty[r].b)) { int q = a; while (q != tail && ty[q].sym != ty[r].sym) q = find(ty[q].b); if (q == tail) return lacks(ty[r].sym); } return 1; }
         int e = rowtake(b, x.sym, tail); if (e < 0) return lacks(x.sym); return (unify(x.a, ty[e].a) || in_field(x.sym, x.a, ty[e].a)) && unify(x.b, ty[e].b); }
     if (x.k == R_NIL && y.k == R_EXT) return lacks(y.sym);
     if ((x.k == T_INT && y.k == T_BOOL) || (x.k == T_BOOL && y.k == T_INT)) return no("an int is not a bool: compare it, as in n 0 neq, and b (1) (0) if makes an int of a bool. and, or and not take bools, and band and bor take ints");
@@ -344,7 +352,7 @@ static int unify(int a, int b) { step();
     if (x.k != y.k) { int p = (x.k == ID_PACKED || x.sym & PACK) + (y.k == ID_PACKED || y.sym & PACK); if (x.k >= ID_DONE && y.k >= ID_DONE) viol = p == 2 ? "one is still open and the other is finished" : p ? UNEVEN : (x.k == ID_DONE && y.k == ID_FIX) || (x.k == ID_FIX && y.k == ID_DONE) ? "slots are not a list. list makes one of them: [1 2] list" : x.k == ID_DONE || y.k == ID_DONE ? "one is still open and the other is a finished list" : x.k == ID_FIX || y.k == ID_FIX ? "slots lie inside the value; a pile and a stack do not" : "a body must hand back the same pile it was given"; return 0; }
     switch (x.k) { case T_SEQ: return unify(x.b, y.b) && unify(x.a, y.a);
     case S_EXT: if (x.sym != y.sym) ty[a].sym = ty[b].sym = 0; /* fall through */ case R_EXT: return unify(x.b, y.b) && unify(x.a, y.a);
-    case T_FN: if (elab) { if (x.body == y.body && x.env == y.env) return 1; viol = "two different bodies meet, and which one runs must be known before the program starts"; return 0; } return unify(x.a, y.a) && unify(x.b, y.b);
+    case T_FN: if (elab) { if (written[x.sym].x == written[y.sym].x && written[x.sym].env == written[y.sym].env) return 1; viol = "two different bodies meet, and which one runs must be known before the program starts"; return 0; } return unify(x.a, y.a) && unify(x.b, y.b);
     case T_REC: case T_TAG: if (own(a) && own(b)) return x.def != y.def ? no("these two types have different names") : same_pile(x.b, y.b); if (!unify(x.a, y.a)) return 0; if (own(a)) ty[b].to = a; else if (own(b)) ty[a].to = b; return 1; case T_REF: return same_pile(x.b, y.b) && unify(x.a, y.a); case T_RIGID: return x.sym == y.sym ? 1 : x.sym < 0 && y.sym < 0 ? no("each container in an effect may be of another kind, and here two must be of one. Say which, as in int list, or leave the effect out") : 0; case T_SOCK: return no("a listener takes clients with accept, and a socket sends and receives");
     case ID_PILE: return no((x.sym ^ y.sym) & PACK ? "only one of them is a pack" : (x.sym ^ y.sym) & STACK ? "one is a pile and the other a stack" : "a body must hand back the same pile it was given");
     case ID_FIX: return x.a == y.a ? 1 : no("how many slots is part of the type");
@@ -368,11 +376,11 @@ static int learn(int a, int b) { a = find(a); b = find(b); Ty x = ty[a], y = ty[
 /* A word's copy of its general type. A pile the word makes is a new pile at each call. What it built by its end is
    a list or a packed, but in the type of a body it takes, which ran before that, a pile: the second pass knows which it was. */
 static struct { int turn, to; } *copied; static int ccopied, turn_, infn; /* what each type became in the copy of this turn. A record of piles is large, so a search would be slow */
-static int copy_(int t) { step(); t = find(t); Ty x = ty[t]; int inner = infn > 1; if (built(t) && !inner) return ended(t); if (own(t)) return x.b ? own_at(t, copy_(x.b)) : t; if ((x.k == T_VAR || x.k == ID_PILE) && x.lvl != GEN) return t;
+static int copy_(int t) { step(); t = find(t); Ty x = ty[t]; if (x.shut) return t; int inner = infn > 1; if (built(t) && !inner) return ended(t); if (own(t)) return x.b ? own_at(t, copy_(x.b)) : t; if ((x.k == T_VAR || x.k == ID_PILE) && x.lvl != GEN) return t;
     if (x.k == T_INT || x.k == T_BOOL || x.k == T_FLT || x.k == T_SYM || x.k == T_BYTE || x.k == T_SOCK || x.k == R_NIL || x.k == S_NIL || x.k == ID_DONE || x.k == T_RIGID || x.k == ID_SIG || x.k == ID_FIX || x.k == ID_PACKED) return t;
     int key = 2*t + (inner && x.k != T_VAR && x.k != ID_PILE); if (key < ccopied && copied[key].turn == turn_) return copied[key].to;
     int n; if (x.k == T_VAR) n = var_f(x.flags); else if (x.k == ID_PILE) { n = mk(ID_PILE, ++serial, 0); ty[n].sym = x.sym & (STACK|PACK); }
-    else { infn += x.k == T_FN; int a = copy_(x.a), b = x.k == T_REC || x.k == T_TAG ? 0 : copy_(x.b); infn -= x.k == T_FN; n = mk(x.k, a, b); ty[n].sym = x.sym; }
+    else { infn += x.k == T_FN; int a = copy_(x.a), b = x.k == T_REC || x.k == T_TAG ? 0 : copy_(x.b); infn -= x.k == T_FN; if (a == find(x.a) && (x.k == T_REC || x.k == T_TAG || b == find(x.b))) n = t; else { n = mk(x.k, a, b); ty[n].sym = x.sym; } }
     if (key >= ccopied) { int from = ccopied; ccopied = 2*cty; copied = realloc(copied, (size_t)ccopied * sizeof *copied); if (!copied) err("out of memory for types"); memset(copied + from, 0, (size_t)(ccopied - from) * sizeof *copied); }
     copied[key].turn = turn_; copied[key].to = n; return n; }
 static int inst(int t) { turn_++; return copy_(t); }
@@ -392,7 +400,7 @@ static int region(int t, int pile) { if (in_type) return self_; const char *k = 
     if (pile >= 0) { if (reg[i].pile >= 0 && find(reg[i].pile) != find(pile)) reg[i].many = 1; reg[i].pile = pile; return pile; } if (reg[i].id < 0) reg[i].id = var(); return reg[i].id; }
 static void regions(void) { for (int i = 0; i < nreg; i++) { int v = reg[i].id, p = reg[i].pile; if (v >= 0) { if (reg[i].many && claiming) { if (!rigid_) ty[v].lvl = GEN; continue; } if (reg[i].many) err("this word takes two piles of %s, so which one a ref points into isn't known. Take one of them", reg[i].of); if (p >= 0) ty[v].to = p; else if (rigid_ && claiming) ; else if (rigid_) { p = mk(T_RIGID, 0, 0); ty[p].sym = sym(reg[i].of); ty[v].to = p; } else ty[v].lvl = GEN; } free(reg[i].of); } nreg = 0; }
 static Bind *tenv, *lookup(Bind *e, int s); static int tnamed(int s);
-static int field_in(int s, int t, int r) { return ty[r].k == R_EXT && strcmp(syms[ty[r].sym], syms[s]) > 0 ? rext(ty[r].sym, ty[r].a, field_in(s, t, ty[r].b)) : rext(s, t, r); } /* by name, however written, since region compares types as text */
+static int field_in(int s, int t, int r) { int x = rext(s, t, r), q = -1; for (int i = r; ty[i].k == R_EXT && strcmp(syms[ty[i].sym], syms[s]) > 0; i = ty[i].b) q = i; if (q < 0) return x; ty[x].b = ty[q].b; ty[q].b = x; return r; } /* by name, however written, since region compares types as text */
 /* What a name stands for in all of the effect: a type that the caller picks, or with more, the fields that a record may have beyond those written */
 static int named(int s, int flags, int more) { int key = more ? -1 - s : s, t; for (int k = 0; k < nnm; k++) if (nm[k].name == key) return nm[k].t;
     if (rigid_) { t = mk(T_RIGID, 0, 0); ty[t].sym = s; ty[t].flags = (uint16_t)flags; } else { t = var_f((claiming ? 0 : NOPILE|NOFN) | flags); ty[t].lvl = GEN; } /* a claim leaves it to the body whether a pile may stand here */ if (nnm == 64) err("more than 64 type names"); nm[nnm++] = (Named){ key, t }; return t; }
@@ -434,10 +442,17 @@ static int tsig(Node *n, int rigid) { nnm = npids = nshown = nkinds = 0; rigid_ 
 
 /* ---- names ---- */
 typedef struct { int t, slot, inst, stamp, sym; } Var;
-struct Bind { Bind *of; /* what an import brought here */ int *self, sym, at; Nodes *body, *type; Bind *env; int scheme; Node *sig; Var *var; Bind *next; int prelude, stamp, prim; /* a primitive of a platform */ Nodes *in; /* the brackets that hold its effect */ };
+struct Bind { Bind *of; /* what an import brought here */ int *self, sym, at; Nodes *body, *type; Bind *env; int scheme; Node *sig; Var *var; Bind *next, *same, **near; int depth, prelude, stamp, prim; /* a primitive of a platform */ Nodes *in; /* the brackets that hold its effect */ };
 static Nodes *brackets;
 static int stamps; static Bind *planning;
-static Bind *lookup(Bind *e, int s) { for (; e; e = e->next) if (e->sym == s) return e->of ? e->of : e; return NULL; }
+/* The names in scope are a list through next, the newest first, and a body keeps the one where it stands. Names only join at the front, so each list can hold
+   an index: same is the next older name of the same bucket, and every 16th name has in near the newest of each bucket.
+   NOTE: Alternative: a walk along next. In a program of 3000 names it took a third of the time to compile. */
+enum { BUCKETS = 128 };
+static Bind *nearest(Bind *e, int h) { for (; e; e = e->next) { if (e->near) return e->near[h]; if (e->sym % BUCKETS == h) return e; } return NULL; }
+static Bind *lookup(Bind *e, int s) { for (e = nearest(e, s % BUCKETS); e; e = e->same) if (e->sym == s) return e->of ? e->of : e; return NULL; }
+static Bind *join(Bind **e, int s) { Bind *b = calloc(1, sizeof *b), **near = NULL; b->sym = s; b->next = *e; b->same = nearest(*e, s % BUCKETS); b->depth = *e ? (*e)->depth + 1 : 1;
+    if (b->depth % 16 == 0) { near = malloc(BUCKETS * sizeof *near); for (int h = 0; h < BUCKETS; h++) near[h] = h == s % BUCKETS ? b : nearest(*e, h); } b->near = near; *e = b; return b; }
 /* A type's name stands for what it was given, so each use of one with piles in it means new piles. */
 /* Whether t is met again inside t with no list between: such a value would have no end. */
 static int endless(int t, int in) { in = find(in); Ty x = ty[in]; if (x.k == R_EXT) return endless(t, x.a) || endless(t, x.b); if (x.k == T_REC || x.k == T_TAG) { int f = find(x.a); return in == t || endless(t, f); } return x.k == T_SEQ && ty[find(x.b)].k == ID_FIX && endless(t, x.a); }
@@ -457,7 +472,7 @@ static const char *owner(Bind *b) { static char q[40]; int i = b->prelude ? plat
 static Bind *bind_(Bind **e, int s) { Bind *o = lookup(*e, s); const char *w = syms[s];
     if (!w[0] || w[0] == '\'' || (w[w[0] == '-'] >= '0' && w[w[0] == '-'] <= '9')) err("'%s can't be a name: %s", w, !w[0] ? "it has no letters" : w[0] == '\'' ? "it would read as a symbol" : "it would read as a number");
     int form = (strchr(".=#", w[0]) && w[0] && w[1]) || !strcmp(w, "let") || !strcmp(w, "at") || !strcmp(w, "edit") || !strcmp(w, "set") || !strcmp(w, "with") || !strcmp(w, "ask") || !strcmp(w, "tag") || !strcmp(w, "case") || !strcmp(w, "slots") || !strcmp(w, "of") || !strcmp(w, "effect") || !strcmp(w, "type") || !strcmp(w, "import") || !strcmp(w, "platform"); if (o || form || is_prim(s)) { int f = o && !o->prelude ? file_at(o->at) : 0; err("'%s' is already defined%s%s. Names are never rebound; pick another", syms[s], !o || o->prelude ? " by " : f ? " in " : "", !o ? "the language" : o->prelude ? owner(o) : f ? place(o->at) : ""); }
-    Bind *b = calloc(1, sizeof *b); b->sym = s; b->at = user_at; b->scheme = -1; b->prelude = prelude_on; b->stamp = ++stamps; b->next = *e; *e = b; return b; }
+    Bind *b = join(e, s); b->at = user_at; b->scheme = -1; b->prelude = prelude_on; b->stamp = ++stamps; return b; }
 
 /* ---- the plan: what the second pass leaves for the code writer ---- */
 enum { IR_CONST, IR_STR, IR_NAME, IR_LET, IR_SWAP, IR_BIN, IR_UN, IR_EQ, IR_IF, IR_WHILE, IR_EACH, IR_DIP, IR_EDIT, IR_FIELD, IR_AT, IR_REC, IR_TAG, IR_CASE, IR_LIST, IR_PILE, IR_BUILD, IR_PUSH, IR_POUR, IR_EMPTY, IR_PUSHREF, IR_POP, IR_PEEK, IR_PUT, IR_COUNT, IR_SLICE, IR_VIEW, IR_REF, IR_LOAD, IR_STORE, IR_SLOTS, IR_WRITE, IR_READ, IR_ARGS, IR_MILLIS, IR_DATETIME, IR_UTCPOSIX, IR_SYS, IR_EVENT, IR_FILL, IR_PLAY, IR_QUEUED, IR_TCP, IR_FAIL, IR_SCOPE, IR_CALL, IR_PICK };
@@ -488,7 +503,7 @@ static void own_piles(int t, int since, int from, const char *who) { step(); t =
     if (x.k == T_SEQ || x.k == R_EXT || x.k == S_EXT) { own_piles(x.a, since, from, who); own_piles(x.b, since, from, who); } else if (x.k == T_REC || x.k == T_TAG) own_piles(x.a, since, from, who); }
 static int plan(Nodes *l, Bind *env, IRs *to) { IRs *o = out; int l0 = low, b0 = since; since = ++serial; low = count(cur); out = to; walk(l, env); out = o; since = b0; int res = count(cur) - low; if (low > l0) low = l0; return res < 0 ? 0 : res; }
 static int run(int f, IRs *to, const char *who) { f = find(f); int s = serial, from = nty;
-    if (ty[f].k == T_FN && ty[f].body) { int n = plan(ty[f].body, ty[f].env, to); own_piles(cur, s, from, "this body"); return n; }
+    if (ty[f].k == T_FN && ty[f].sym) { int n = plan(written[ty[f].sym].x, written[ty[f].sym].env, to); own_piles(cur, s, from, "this body"); return n; }
     if (elab) err("%s: which body runs here isn't known before the program starts", who);
     int o = var(), w = mk(T_FN, cur, o); if (ty[f].k == T_FN) { nshown = 0; viol = NULL; if (!unify(ty[f].a, cur)) { const char *v = viol; err("%s: its body takes %s, but the stack is %s%s%s", who, str_of(ty[f].a), str_of(cur), v ? ".\n   " : "", v ? v : ""); } cur = find(ty[f].b); } else { want(f, w, who); cur = find(o); } return 0; }
 static int infer(Nodes *l, Bind *env, int lit) { int d0 = dead, c = cur, in = var(), s = serial, from = nty; cur = in; walk(l, env); int f = mk(T_FN, in, cur); if (lit) { own_piles(in, s, from, "this body"); own_piles(cur, s, from, "this body"); } cur = c; dead = d0; return f; }
@@ -613,9 +628,9 @@ static int name_of(Node *n) { static const char *words[] = { [N_LET] = "let", [N
     Var *v = calloc(1, sizeof *v); v->t = tsym; v->slot = -1; v->inst = instn; IR *r = emit(IR_LET, s0); r->var = v; r->t = tsym; return k - 1; }
 static void walk1(Node *n, Bind **env); static void bodies(Bind *b, Bind *to);
 /* a name of another file or of a platform joins those of this one */
-static void bring(Bind *v, Bind **env, int at) { Bind *o = lookup(*env, v->sym), *b; if (o == v) return;
+static void bring(Bind *v, Bind **env, int at) { Bind *o = lookup(*env, v->sym); if (o == v) return;
     if (o) { char by[PATH_MAX + 32]; snprintf(by, sizeof by, "%s%s", v->prelude ? "by " : "in ", v->prelude ? owner(v) : shown_path(file_at(v->at))); err("'%s' is defined twice for this file: %s, and %s%s. Names are never rebound, so one of them needs another", syms[v->sym], by, o->prelude ? "by " : "in ", o->prelude ? owner(o) : place(o->at)); }
-    b = calloc(1, sizeof *b); b->of = v; b->sym = v->sym; b->at = at; b->next = *env; *env = b; }
+    Bind *b = join(env, v->sym); b->of = v; b->at = at; }
 static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; int y = n->sym < 0 ? name_of(n) : n->sym, s0 = cur; IR *r;
     if (++walked > WORDS_MAX) too_long(WORDS_MAX, "words");
     switch (n->k) {
@@ -623,7 +638,7 @@ static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; i
     case N_FLT: push(tflt); r = emit(IR_CONST, s0); r->i = n->i; break;
     case N_SYM: push(tsym); ty[cur].sym = n->sym + 1; r = emit(IR_CONST, s0); r->i = n->sym; break;
     case N_STR: push(tstr()); r = emit(IR_STR, s0); r->i = n->i; r->w = n->w; break;
-    case N_BODY: { int f; if (elab) { f = mk(T_FN, 0, 0); ty[f].body = &n->x; ty[f].env = *env; } else { if (n->y.n) lvl++; f = infer(&n->x, *env, 1); if (n->y.n) { lvl--; gen(f); f = inst(claim(n, f, *env, 0)); } } push(f); break; }
+    case N_BODY: { int f; if (elab) f = body_of(&n->x, *env); else { if (n->y.n) lvl++; f = infer(&n->x, *env, 1); if (n->y.n) { lvl--; gen(f); f = inst(claim(n, f, *env, 0)); } } push(f); break; }
     case N_LIST: case N_REC: { Nodes *outer = brackets; brackets = &n->x; int c = cur, e = var_f(NOPILE|NOFN), row = rnil, m = 0, k = 0, *lab = NULL; Bind *en = *env; if (!elab) cur = snil; int h0 = count(cur), d0 = dead;
         if (n->k == N_LIST) { for (int i = 0; i < n->x.n; i++) walk1(&n->x.v[i], &en); if (!dead && ty[find(cur)].k == T_VAR) err("a literal can't hold code that fails"); m = count(cur) - h0; int s = find(cur); for (int i = 0; i < m; i++, s = find(ty[s].a)) want(ty[s].b, e, "an element"); }
         else { lab = calloc((size_t)n->x.n + 1, sizeof *lab); for (int i = 0; i < n->x.n; m++) { if (n->x.v[i].k != N_SYM) err("a record is {'name value ...}"); int s = n->x.v[i++].sym; for (int q = 0; q < m; q++) if (lab[q] == s) err("'%s is in this record twice", syms[s]); lab[m] = s;
@@ -663,7 +678,7 @@ static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; i
     case N_CASE: { int v = pop("case"), c = cur, m = n->x.n / 2, row = rnil, any = sym("_"); int *pt = calloc((size_t)m, sizeof(int)); if (n->x.v[2*m-2].sym == any) row = var_f(NOPILE);
         for (int i = m; i--; ) { if (n->x.v[2*i].sym == any) { if (i != m-1) err("'_ must be case's last clause"); continue; } for (int j = 0; j < i; j++) if (n->x.v[2*j].sym == n->x.v[2*i].sym) err("case has two '%s clauses", syms[n->x.v[2*i].sym]); row = rext(n->x.v[2*i].sym, pt[i] = var(), row); }
         want(v, mk(T_TAG, row, 0), "case"); r = emit(IR_CASE, s0); r->a = c; r->t = v; r->ncl = m; r->cl = calloc((size_t)m, sizeof(IRs)); r->cs = calloc((size_t)m * 2, sizeof(int)); int res = -1, d0 = dead, alld = 1; U u0 = used, ur = used;
-        for (int i = 0; i < m; i++) { cur = c; dead = d0; used = u0; r->cs[2*i] = n->x.v[2*i].sym; if (n->x.v[2*i].sym != any) push(pt[i]); r->cs[2*i+1] = cur; Nodes *b = &n->x.v[2*i+1].x; int f; if (elab) { f = mk(T_FN, 0, 0); ty[f].body = b; ty[f].env = *env; } else f = infer(b, *env, 1);
+        for (int i = 0; i < m; i++) { cur = c; dead = d0; used = u0; r->cs[2*i] = n->x.v[2*i].sym; if (n->x.v[2*i].sym != any) push(pt[i]); r->cs[2*i+1] = cur; Nodes *b = &n->x.v[2*i+1].x; int f; if (elab) f = body_of(b, *env); else f = infer(b, *env, 1);
             run(f, &r->cl[i], "case"); if (!dead) { alld = 0; ur = used; } if (res < 0) res = cur; else { nshown = 0; viol = NULL; if (!unify(res, cur)) { const char *vv = viol; err("case: '%s leaves %s, but the clauses before it leave %s%s%s", syms[n->x.v[2*i].sym], str_of(cur), str_of(res), vv ? ".\n   " : "", vv ? vv : ""); } } }
         dead = alld; used = ur; cur = find(res); r->s1 = cur; break; }
     case N_WORD: { Bind *b = lookup(*env, n->sym); const char *w = syms[n->sym]; int p = b && b->prim ? b->prim : is_prim(n->sym);
@@ -1763,7 +1778,7 @@ int main(int argc, char **argv) {
     int by_line = !run_ && isatty(0) && !check; if (by_line && profile) { fputs("--profile expects a program on stdin, and this is a terminal. Run slap --profile < file.slap\n", stderr); return 1; } if (by_line && !headless) windows = 0;
 #endif
     fns = malloc(sizeof *fns); fns[0] = &top_fn; nfns = 1; top_fn.s0 = seen[0].cur = seen[1].cur = snil; plan_text(PRELUDE);
-    for (int k = 0; k < 2; k++) { language[k] = seen[k].env; for (int i = 1; prim_names[i]; i++) if (platform_of(prim_names[i])) { Bind *b = calloc(1, sizeof *b); b->sym = sym(prim_names[i]); b->prim = i; b->prelude = 1; b->scheme = -1; b->stamp = ++stamps; b->next = seen[k].env; seen[k].env = b; } }
+    for (int k = 0; k < 2; k++) { language[k] = seen[k].env; for (int i = 1; prim_names[i]; i++) if (platform_of(prim_names[i])) { Bind *b = join(&seen[k].env, sym(prim_names[i])); b->prim = i; b->prelude = 1; b->scheme = -1; b->stamp = ++stamps; } }
     plan_text(PLATFORM_WORDS); prelude_on = 0; for (int k = 0; k < 2; k++) { world[k] = seen[k].env; seen[k].env = language[k]; }
     files = calloc(1, sizeof *files); nfiles = 1; files[0].open = 1; files[0].path = own_path();
 #ifndef __EMSCRIPTEN__

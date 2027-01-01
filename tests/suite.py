@@ -495,6 +495,7 @@ def push():
     with open(song, "wb") as f:
         f.write(b"MThd" + bytes([0, 0, 0, 6, 0, 0, 0, 1, 0, 1]) + b"MTrk" + len(track).to_bytes(4, "big") + track)
     budget("The midi app writes the WAV of 26 minutes of music in under 6 s of CPU.", 6, ["./slap", "--headless", os.path.join(SCRATCH, "long.cbor"), song, font], harness.source("midi-app-words") + "MID SF2 bounce print\n", lambda out: out.endswith(b"/long.wav | 26:04\n") and os.path.getsize(os.path.join(SCRATCH, "long.wav")) > 270_000_000)
+    budget("The largest program, decker-sdl.slap, compiles in under 0.4 s of CPU.", 0.4, ["./slap", "--check", "--run", "examples/decker-sdl.slap"], "", lambda out: True)
     # slap.slap counts the calls of words, as slap does, and not the clauses and loops inside of them
     deep = os.path.join(SCRATCH, "deep.slap")
     with open(deep, "w") as f:
