@@ -3,15 +3,15 @@
 -- A ufx file holds 256 widths, one for each byte, and then the glyphs. A glyph is n by n tiles, column by column, and a tile is
 -- 8 rows of 8 pixels, the leftmost in the high bit. The last character of the file's name is n
 [str] [{'n int 'raw str}]
-(=name "fonts/" name cat read ("cannot read " swap cat fail) else =raw {'raw raw 'n name name len dec get (fail) else btoi 48 sub}) effect =load-font
+(=name "fonts/" name cat read ("cannot read " swap cat fail) else =raw {'raw raw 'n name name len dec nth btoi 48 sub}) effect =load-font
 "chicago12.uf2" load-font =FONT
-[{'raw str 'a} byte] [int] (btoi =c =face face .raw c get (fail) else btoi) effect =char-width
+[{'raw str 'a} byte] [int] (btoi =c =face face .raw c nth btoi) effect =char-width
 -- a rect for each run of lit pixels in a row
 [{'n int 'raw str 'a} byte int int int int] []
 (=colour =scale =y =x btoi =c =face face .n =n n 8 mul =side 256 c n mul n mul 8 mul add =from
  0 side range (=row row 8 div 8 mul row 8 mod add from add =at0
   -- the row's pixels, and a dark one after them that ends the last run
-  0 0 n range (=col 8 shl face .raw at0 col n mul 8 mul add get (fail) else btoi bor) each 1 shl =bits
+  0 0 n range (=col 8 shl face .raw at0 col n mul 8 mul add nth btoi bor) each 1 shl =bits
   -1 0 (dup side le) (=i =start bits side i sub shr 1 band 0 neq (start 0 lt (i) (start) if) (
    start 0 lt () (start scale mul x add row scale mul y add i start sub scale mul scale colour rect) if -1) if i inc) while drop drop) each) effect =draw-char
 

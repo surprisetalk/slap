@@ -160,13 +160,13 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 -- the bytes of a block, up to the first that is no digit of it. NULs follow where C's buffer has them, since l-byte gives 0 past the end
 'dk-bytes [str] [str] effect
 (=s s len =n pile (6 (dup n lt) (=z
-  (=o z o add =i i n lt (DK-BASE64-OF s i l-nth btoi l-nth) (-1) if) =six   0 six =a 1 six =b 2 six =c 3 six =d
+  (=o z o add =i i n lt (DK-BASE64-OF s i nth btoi nth) (-1) if) =six   0 six =a 1 six =b 2 six =c 3 six =d
   a 0 lt b 0 lt or (n) (
    a 2 shl b 4 shr bor itob push
    c 0 lt (n) (b 4 shl c 2 shr bor 255 band itob push d 0 lt (n) (c 6 shl d bor 255 band itob push z 4 add) if) if) if) while drop) build) =dk-bytes
 [str str] [str]
 (=s =head s len =n pile (head append 0 (dup n lt) (=z
-  s z l-byte 16 shl s z inc l-byte 8 shl bor s z 2 add l-byte bor =v   (=by DK-BASE64 v by shr 63 band l-nth push) =digit
+  s z l-byte 16 shl s z inc l-byte 8 shl bor s z 2 add l-byte bor =v   (=by DK-BASE64 v by shr 63 band nth push) =digit
   18 digit 12 digit z 1 add n lt (6 digit) ("=" append) if z 2 add n lt (0 digit) ("=" append) if z 3 add) while drop) build) effect =dk-block
 (=n =s s len n ge (s n take) (pile (s append n s len sub (drop 0 itob push) for) build) if) =dk-fitted      -- with 0 behind it, or cut
 (=b b 8 shr 255 band itob push b 255 band itob push) =dk-push2
@@ -208,7 +208,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 (=least =s 1 least shl =reset
  {'out pile 'table stack 'wide least inc 'code reset inc 'top reset 2 mul 'last -1 'held 0 'bits 0} (
   (16384 (drop 0 push) for) 'table edit
-  reset dk-pack-code s 0 l-nth btoi 'last set
+  reset dk-pack-code s 0 nth btoi 'last set
   s 1 skip (btoi =v 'last of =c c 8 shl v bor =k
    k 12 shr k bxor 16383 band (=h (h peek (fail) else) 'table ask =t h t 0 neq t 12 shr k neq and) (inc 16383 band) while =h
    (h peek (fail) else) 'table ask =t
@@ -223,7 +223,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 [deck int] [deck bool] (=n 'room of n sub =left left 'room set left 0 ge) effect =dk-room-less
 [deck int int] [deck dk-image]
 (=h =w {(w 0 le h 0 le or) (DK-NO-IMAGE) (w h mul dk-room-less) ({'w w 'h h 'pixels "" w h mul dk-fitted}) (DK-NO-IMAGE)} if) effect =dk-blank
-(.pixels =s s len 0 eq (true) (s 0 l-nth btoi 0 eq s 1 skip s 0 s len dec slice eq and) if) =dk-is-blank      -- the first is 0, and each equals the one before it
+(.pixels =s s len 0 eq (true) (s 0 nth btoi 0 eq s 1 skip s 0 s len dec slice eq and) if) =dk-is-blank      -- the first is 0, and each equals the one before it
 [dk-image int int] [str]
 (=h =w =m m .w =mw m .h =mh m .pixels =s
  pile (h (=y y mh lt (s y mw mul dup mw w min add slice append w mw sub 0 max) (w) if (drop 0 itob push) for) for) build) effect =dk-cut
@@ -232,22 +232,22 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 (=s s "%%IMG" starts-with s len 5 gt and (s dk-bytes) ("") if =b
  (=i b i l-byte 8 shl b i inc l-byte bor) =word   0 word =w 2 word =h w h mul =n b len 4 sub =have
  {(have 0 lt n 0 eq or) (DK-NO-IMAGE) (n dk-room-less) (
-   s 5 l-nth btoi =kind   {
+   s 5 nth btoi =kind   {
     (kind 48 eq have n 8 div ge and) (w 7 add 8 div =stride
       pile (h (=y w (=x b 4 x 8 div add y stride mul add l-byte 7 x 7 band sub shr 1 band itob push) for) for) build)
     (kind 49 eq have n ge and) (b 4 skip)
-    (kind 50 eq) (pile (4 (dup 2 add b len le) (=i b i l-nth =p  count n swap sub b i inc l-byte min (drop p push) for i 2 add) while drop) build)
+    (kind 50 eq) (pile (4 (dup 2 add b len le) (=i b i nth =p  count n swap sub b i inc l-byte min (drop p push) for i 2 add) while drop) build)
     (kind 51 eq) (b 5 skip 2 b 4 l-byte max 8 min n dk-unpacked) ("")} if =pixels
    {'w w 'h h 'pixels pixels n dk-fitted}) (DK-NO-IMAGE)} if) =dk-read-image
 -- the shortest of four ways to write an image: a bit for each pixel, a byte, runs, or LZW
 'dk-write-image [dk-image] [str] effect
 (=m m .w =w m .h =h m .pixels =s s len =n pile (w dk-push2 h dk-push2) build =head
  0 s (btoi max) each =most   most 1 gt =colours
- pile (head append 0 (dup n lt) (=i s i l-nth =p i (dup =j j n lt (s j l-nth p eq j i sub 255 lt and) (false) if) (inc) while =j p push j i sub itob push j) while drop) build =runs
+ pile (head append 0 (dup n lt) (=i s i nth =p i (dup =j j n lt (s j nth p eq j i sub 255 lt and) (false) if) (inc) while =j p push j i sub itob push j) while drop) build =runs
  2 (dup 1 swap shl most inc lt) (inc) while =least   n 0 eq ("") (pile (head append least itob push s least dk-packed append) build) if =packed
  w 7 add 8 div =stride   4 stride h mul add =plain
  {(n 0 neq packed len runs len lt and colours packed len plain lt or and) ("%%IMG3" packed)
-  (colours not runs len plain gt and) ("%%IMG0" pile (head append h (=y stride (=c 0 8 (=i 2 mul c 8 mul i add =x x w lt (s y w mul x add l-nth btoi 0 neq) (false) if (inc) when) for itob push) for) for) build)
+  (colours not runs len plain gt and) ("%%IMG0" pile (head append h (=y stride (=c 0 8 (=i 2 mul c 8 mul i add =x x w lt (s y w mul x add nth btoi 0 neq) (false) if (inc) when) for itob push) for) for) build)
   (runs len 4 n add gt) ("%%IMG1" head s cat) ("%%IMG2" runs)} if dk-block) =dk-write-image
 -- a sound has 80000 samples at most, which is 10 seconds
 [str] [{'ok str 'no {}} either] (=s s "%%SND0" starts-with (s dk-bytes 80000 take ok) (none) if) effect =dk-read-sound
@@ -255,7 +255,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 -- that it saves such a deck.
 [1 1 2 2 2 2 4 4 4 4 1 4 4 8 8] list =DK-SIZES
 [str] [{'cast int 'data str}]
-(=s s "%%DAT" starts-with s len 5 gt and (s 5 l-nth btoi 48 sub 0 max 14 min =cast s dk-bytes =b {'cast cast 'data b b len DK-SIZES cast l-nth mul dk-fitted}) ({'cast 0 'data ""}) if) effect =dk-read-array
+(=s s "%%DAT" starts-with s len 5 gt and (s 5 nth btoi 48 sub 0 max 14 min =cast s dk-bytes =b {'cast cast 'data b b len DK-SIZES cast nth mul dk-fitted}) ({'cast 0 'data ""}) if) effect =dk-read-array
 
 -- ===== fonts =====
 (=h =w w 7 add 8 div h mul) =dk-glyph-size
@@ -285,7 +285,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
   {(kind "%%img" eq kind "%%dat" eq or s 2 take "%%" eq not or) (v ok) (kind "%%snd" eq) (s dk-read-sound (drop v ok) then) (NIL ok)} if) '_ (v ok)} case) effect =dk-known
 -- what a dict has under a text. Of two lines with one name the later counts, so this looks from the end
 'dk-get [pair list str] [{'ok val 'no {}} either] effect
-(=k =d d len dec (=i i i 0 ge (d i l-nth .k {'str (k neq) '_ (true)} case) (false) if) (dec) while =i i 0 lt (none) (d i l-nth .v dk-known) if) =dk-get
+(=k =d d len dec (=i i i 0 ge (d i nth .k {'str (k neq) '_ (true)} case) (false) if) (dec) while =i i 0 lt (none) (d i nth .v dk-known) if) =dk-get
 ({'ok (l-str) 'no (drop "")} case) =dk-text   ({'ok (l-true) 'no (drop false)} case) =dk-true
 ((l-true ok) then) =dk-flag
 [val] [dk-point] ({'list (=l (=i l i get (drop NIL) else l-int-of) =part {'x 0 part 'y 1 part}) '_ ({'x 0 'y 0})} case) effect =dk-point-of
@@ -336,7 +336,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
   0 "text" cell l-is-str 0 "font" cell l-is-str and a l-is-str a dk-is-image or and p l-is-num and f 0.0 ge and f 255.0 le and) if) (false) if (t) (
   pile (DK-SPAN (=k {'k k #str 'v k column {'ok (#list) 'no (drop k "pat" eq (1 l-whole) ("" #str) if)} case} push) each) build l-even =u
   u "arg" dk-column (fail) else =links
-  u .cols (=p p .k l-str =k {'k p .k 'v pile (p .v l-list (=i =e links i l-nth dk-is-image =pic {
+  u .cols (=p p .k l-str =k {'k p .k 'v pile (p .v l-list (=i =e links i nth dk-is-image =pic {
     (k "pat" eq) (e l-is-num (e l-float 0.0 255.0 clamp l-num) (1 l-whole) if) (k "font" eq) (e l-str #str) (pic not) (e l-str #str) (k "text" eq) ("i" #str) (e)} if push) each-at) build #list}) map =cols
   {'n u .n 'cols cols}) if) effect =dk-cast-rich
 [deck val] [deck tab]
@@ -385,7 +385,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 (=usual {'ok (=n n usual eq (drop) (n l-whole dk-say) if) 'no (drop drop)} case) =dk-say-place
 (=s s len 0 eq (drop) (s #str dk-say) if) =dk-say-text
 -- what an instance changes of its prototype: the pairs of a dict that another lacks or has otherwise
-[pair list pair list] [pair list] (=b =a b (=p a p .k l-place =i i 0 lt (true) (a i l-nth .v p .v l-same not) if) filter) effect =dk-delta
+[pair list pair list] [pair list] (=b =a b (=p a p .k l-place =i i 0 lt (true) (a i nth .v p .v l-same not) if) filter) effect =dk-delta
 'dk-widget-pairs [deck dk-widget {'ok dk-run 'no {}} either] [deck pair list] effect
 (=def =w (count) 'vals ask =from
  w .volatile =volatile
@@ -479,28 +479,28 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
  type-name "contraption" eq ("def" field (drop type-name #str) else l-str) (type-name) if =root
  (count) 'names ask =last-name   (first-name last-name copy-out) 'names ask "name" field root dk-free-name =name
  "size" field {'ok (dk-point-of dk-small ok) 'no (no)} case =given-size
- {(type-name "field" eq) (
-   "style" field dk-text =s {(s "plain" eq) ({} #plain) (s "code" eq) ({} #code) ({} #rich)} if =style
+ type-name {"field" (
+   "style" field dk-text {"plain" ({} #plain) "code" ({} #code) '_ ({} #rich)} case =style
    "value" field dk-maybe-rich {'ok (=t style {'rich (drop true) '_ (t dk-is-plain)} case (t) (t dk-rich-text dk-span) if ok) 'no (no)} case =value
-   "align" field dk-text =s2 {(s2 "center" eq) ({} #center) (s2 "right" eq) ({} #right) ({} #left)} if =align
+   "align" field dk-text {"center" ({} #center) "right" ({} #right) '_ ({} #left)} case =align
    {'value value 'border "border" field dk-flag 'scrollbar "scrollbar" field dk-flag 'style style 'align align 'scroll "scroll" field (l-float 0.0 max l-int ok) then} #field =kind   {'kind kind 'size given-size (drop {'x 100 'y 20}) else} ok)
-  (type-name "grid" eq) (
+  "grid" (
    "col" field {'ok (=v v l-is-num (v l-float -1.0 max l-int) (
       def name dk-inherited (drop NIL) else {'table (.cols v l-place) '_ (-1)} case) if ok) 'no (no)} case =col
    "value" field {'ok (dk-own l-to-tab ok) 'no (no)} case =value
    {'value value 'scrollbar "scrollbar" field dk-flag 'headers "headers" field dk-flag 'lines "lines" field dk-flag 'bycell "bycell" field dk-flag
     'widths "widths" field (drop NIL) else l-list 255 take (l-int-of) map 'format "format" field dk-text
     'scroll "scroll" field (l-float 0.0 max l-int ok) then 'row "row" field (l-float -1.0 max l-int ok) then 'col col} #grid =kind   {'kind kind 'size given-size (drop {'x 100 'y 50}) else} ok)
-  (type-name "slider" eq) (
+  "slider" (
    "interval" field (=v v {'list (=l (=i l i get (drop NIL) else l-float) =end 0 end =a 1 end =b {'lo a b min 'hi a b max}) '_ ({'lo 0.0 'hi 0.0})} case ok) then =interval
    interval (drop {'lo 0.0 'hi 100.0}) else =range-of
    interval {'ok (=r def name dk-inherited (drop 0.0 r .lo l-int itof r .hi l-int itof clamp #num) else l-float =v r v 1.0 dk-on-steps ok) 'no (no)} case =first-value
    "step" field {'ok (l-float =v v 0.0 le (0.000001) (v) if) 'no (drop 1.0)} case =step
    -- what the interval alone gives is not put on the steps again
    "value" field {'ok (l-float range-of swap step dk-on-steps ok) 'no (drop first-value "step" field {'ok (drop (=v range-of v step dk-on-steps ok) then) 'no (drop)} case)} case =value
-   "style" field dk-text =s {(s "vert" eq) ({} #vert) (s "bar" eq) ({} #bar) (s "compact" eq) ({} #compact) ({} #horiz)} if =style
+   "style" field dk-text {"vert" ({} #vert) "bar" ({} #bar) "compact" ({} #compact) '_ ({} #horiz)} case =style
    {'interval interval 'step step 'value value 'format "format" field (drop "%f" #str) else l-str 'style style} #slider =kind   {'kind kind 'size given-size (drop {'x 100 'y 25}) else} ok)
-  (type-name "canvas" eq) (
+  "canvas" (
    "image" field {'ok (dk-image-text dk-read-image ok) 'no (no)} case =image
    "size" field {'ok (dk-point-of) 'no (drop image {'ok (=m {'x m .w 'y m .h} dk-small) 'no (drop {'x 100 'y 100})} case)} case =size
    "scale" field (l-float 0.1 max ok) then =scale
@@ -517,7 +517,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
      'no (drop image (=m {'x 0 'y 0 'w m .w 'h m .h} ok) then image)} case =held =clip
    {'image held 'border "border" field dk-flag 'draggable "draggable" field dk-true
     'brush "brush" field (drop NIL) else l-float 0.0 max l-int 'scale scale 'clip clip} #canvas =kind   {'kind kind 'size size} ok)
-  (type-name "contraption" eq) (
+  "contraption" (
    "def" field (drop NIL) else dk-proto-place {
     'ok (=at-proto
      at-proto dk-proto-at .widgets =models   (count) 'waiting ask =from
@@ -532,14 +532,14 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
      w dk-size-of =now   parts at-proto now dk-reflow
      {'kind kind 'size own} ok)
     'no (no)} case)
-  ("style" field dk-text =s {(s "rect" eq) ({} #rect) (s "check" eq) ({} #check) (s "invisible" eq) ({} #invisible) ({} #round)} if =style
+  '_ ("style" field dk-text {"rect" ({} #rect) "check" ({} #check) "invisible" ({} #invisible) '_ ({} #round)} case =style
    "shortcut" field dk-text 0 l-byte l-lower =c
    {'text "text" field dk-text 'value "value" field dk-flag 'style style
     'shortcut c l-digit c 97 ge c 122 le and or c 32 eq or ([c itob] list) ("") if} #button =kind
-   {'kind kind 'size given-size (drop {'x 60 'y 20}) else} ok)} if
+   {'kind kind 'size given-size (drop {'x 60 'y 20}) else} ok)} case
  {'ok (=made
    "font" field (drop NIL) else dk-font-name =given-font   "font" field {'ok (drop given-font ok) 'no (no)} case =font
-   "show" field dk-text =s {(s "invert" eq) ({} #invert) (s "transparent" eq) ({} #transparent) (s "none" eq) ({} #none) ({} #solid)} if =show-as
+   "show" field dk-text {"invert" ({} #invert) "transparent" ({} #transparent) "none" ({} #none) '_ ({} #solid)} case =show-as
    {'name name 'size made .size 'pos "pos" field (drop NIL) else dk-point-of 'locked "locked" field dk-true 'animated "animated" field dk-true
     'volatile "volatile" field dk-true 'script "script" field dk-text 'font font 'pattern "pattern" field (l-float 0.0 255.0 clamp ok) then
     'show show-as 'kind made .kind} ok)
@@ -625,9 +625,8 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 [val] [dk-attribute list]
 (l-to-tab =t t "name" dk-column =names t "type" dk-column =types
  pile (names {'ok (=ns types {'ok (=ts ns (=i =v
-   ts i l-nth l-str =s
-   {(s "bool" eq) ({} #bool ok) (s "number" eq) ({} #number ok) (s "string" eq) ({} #string ok) (s "code" eq) ({} #code ok) (s "rich" eq) ({} #rich ok) (s "data" eq) ({} #data ok) (s "note" eq) ({} #note ok) (none)} if
-   {'ok (=sort-of v l-is-str v l-str len 0 neq and ({'name v l-str 'label t "label" dk-column (drop ns) else i l-nth l-str 'type sort-of} push) when) 'no (drop)} case) each-at) 'no (drop)} case) 'no (drop)} case) build) effect =dk-read-attributes
+   ts i nth l-str {"bool" ({} #bool ok) "number" ({} #number ok) "string" ({} #string ok) "code" ({} #code ok) "rich" ({} #rich ok) "data" ({} #data ok) "note" ({} #note ok) '_ (none)} case
+   {'ok (=sort-of v l-is-str v l-str len 0 neq and ({'name v l-str 'label t "label" dk-column (drop ns) else i nth l-str 'type sort-of} push) when) 'no (drop)} case) each-at) 'no (drop)} case) 'no (drop)} case) build) effect =dk-read-attributes
 'dk-fill [deck str] [deck] effect
 (=raw raw [239 itob 187 itob 191 itob] list starts-with (raw 3 skip) (raw) if =raw-text
  -- a NUL ends a text in C

@@ -19,7 +19,7 @@
   ((.y) mean) 'boids ask py sub 6 quot -8 8 clamp py add =y
   px 'px1 set py 'py1 set x 'px set y 'py set (dec) 'time edit) (
   t 500 mod 0 eq (4 dice =side side 2 lt (h) (w) if dice =along
-   {(side 0 eq) (-30 along) (side 1 eq) (w 30 add along) (side 2 eq) (along -30) (along h 30 add)} if =y =x
+   side {0 (-30 along) 1 (w 30 add along) 2 (along -30) '_ (along h 30 add)} case =y =x
    x 'px1 set y 'py1 set x 'px set y 'py set 540 'time set) when) if) effect =hunt
 
 -- every boid one step on

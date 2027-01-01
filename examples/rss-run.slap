@@ -3,7 +3,7 @@
 "./lib/rss.slap" import
 
 ({'ok (drop "") 'no ()} case) =why
-(rss-parse (fail) else) =feed-of  [int str] [rss-item] (feed-of .items swap get (fail) else) effect =item-of  -- [int str] [rss-item]
+(rss-parse (fail) else) =feed-of  [int str] [rss-item] (feed-of .items swap nth) effect =item-of  -- [int str] [rss-item]
 (=want rss-parse why want expect) =refused
 
 "<?xml version=\"1.0\"?>

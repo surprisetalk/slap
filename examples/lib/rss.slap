@@ -52,9 +52,9 @@
  {'kind {} #atom 'title title 'link link 'description description 'items items} ok) then) then) then) then)) =atom-feed-in
 'rss-parse [str] [{'ok feed 'no str} either] effect
 ((=v v xml-tag =root
- {(root "rss" eq) (v "channel" "item" rss-item-in xd-children rss-channel-in xd-child apply) (root "feed" eq) (v atom-feed-in apply)
-  (root "rdf:RDF" eq) (v "item" rss-item-in xd-children apply (=items v "channel" items d-succeed rss-channel-in xd-child apply) then)          -- its items lie beside the channel
-  (": unknown feed format: " root cat d-no)} if) xd-run) =rss-parse
+ root {"rss" (v "channel" "item" rss-item-in xd-children rss-channel-in xd-child apply) "feed" (v atom-feed-in apply)
+  "rdf:RDF" (v "item" rss-item-in xd-children apply (=items v "channel" items d-succeed rss-channel-in xd-child apply) then)          -- its items lie beside the channel
+  '_ (": unknown feed format: " root cat d-no)} case) xd-run) =rss-parse
 
 -- ===== writing =====
 [{'ok str 'no {}} either] [{'ok str 'no {}} either] ((xe-text xml-render ok) then) effect =rss-escaped  -- a text as markup

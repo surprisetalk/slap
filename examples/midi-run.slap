@@ -58,11 +58,11 @@ kept midi-encode midi-tracks kept ok expect
 {'other "" 'format 0 'division 96 'tracks [[5 192 0 "a" event-of  205 192 0 "b" event-of  20205 192 0 "c" event-of  3020205 192 0 "d" event-of] list] list} midi-encode
  [0 0 0 1 0 96] header "MTrk" [5 192 97  129 72 192 98  129 156 32 192 99  129 183 141 64 192 100  0 255 47 0] list bytes chunk cat expect
 -- 500000 times 3/2 is 750000, and times 1/3 it is 166667, rounded to nearest
-(=den =num kept num den midi-stretch .tracks) =stretched  (=k =n =tracks tracks n get (fail) else k get (fail) else .data) =data-at
+(=den =num kept num den midi-stretch .tracks) =stretched  (=k =n =tracks tracks n nth k nth .data) =data-at
 3 2 stretched =slow slow 0 2 data-at [11 113 176] list bytes expect  slow 0 0 data-at "Song" expect  slow 1 get kept .tracks 1 get expect
 1 3 stretched 0 2 data-at [2 139 11] list bytes expect
 -- track 0 gets a tempo at tick 0 when no track has one there
-(=tracks {'other "" 'format 1 'division 96 'tracks tracks} 3 2 midi-stretch .tracks 0 get (fail) else) =first-track
+(=tracks {'other "" 'format 1 'division 96 'tracks tracks} 3 2 midi-stretch .tracks 0 nth) =first-track
 [[0 144 0 "<d" event-of] list] list first-track [0 255 81 [11 113 176] list bytes event-of  0 144 0 "<d" event-of] list expect
 [[0 255 3 "a" event-of] list  [0 255 81 [7 161 32] list bytes event-of] list] list first-track len 1 expect  [[5 255 81 [7 161 32] list bytes event-of] list] list first-track len 2 expect
 
@@ -84,7 +84,7 @@ kept midi-encode midi-tracks kept ok expect
 [91 0 176 0 0 cue-of program on off] played len 94208 expect
 -- no sample passes 1 dB below full scale: 8 keys at full velocity sum past it
 'loudest [str] [int] effect
-(=pcm 0 0 pcm len 2 div range (=i pcm i 2 mul get (fail) else btoi pcm i 2 mul inc get (fail) else btoi 8 shl bor dup 32767 gt (65536 sub) when abs max) each) =loudest
+(=pcm 0 0 pcm len 2 div range (=i pcm i 2 mul nth btoi pcm i 2 mul inc nth btoi 8 shl bor dup 32767 gt (65536 sub) when abs max) each) =loudest
 note loudest 29204 expect
 pile (program push [48 52 55 60 64 67 72 76] (=key key 127 144 0 0 cue-of push key 64 128 0 480 cue-of push) each) build =chord {'division 480 'events chord} on-pz (fail) else loudest 29204 expect
 -- a note off lies before its note on in the list, and a tempo of 1000000 makes the note 1 s. A program change that comes after the note at its tick still leads
@@ -109,7 +109,7 @@ pile (5000 (drop 97 itob push) for) build =far-name far-name font-refusal far-na
 pile (200000 (drop [0 144 60 100] (itob push) each) for) build =long pile ([0 0 0 1 0 96] header append "MTrk" long END cat chunk append) build midi-decode (fail) else .events len 200000 expect
 -- ===== parts =====
 (=tick =status =meta =data {'tick tick 'status status 'type meta 'data data}) =ev
-(=k =song song .tracks k get (fail) else) =track-of
+(=k =song song .tracks k nth) =track-of
 {'other "" 'format 0 'division 96 'tracks [["Duo" 3 255 0 ev  [7 161 32] list bytes 81 255 0 ev  [40] list bytes 0 192 0 ev  [32] list bytes 0 193 5 ev  "<d" 0 144 10 ev  "0d" 0 145 10 ev  [7 9] list bytes 0 176 20 ev  "" 47 255 40 ev] list] list} =duo
 duo midi-split =split-duo split-duo .format 1 expect  split-duo .tracks len 3 expect  split-duo midi-split split-duo expect
 split-duo 0 track-of ["Duo" 3 255 0 ev  [7 161 32] list bytes 81 255 0 ev  "" 47 255 40 ev] list expect
@@ -132,7 +132,7 @@ wide-bank 0 midi-part-of plain-part 130 'bank set expect  wide-bank 0 wide-bank 
 -- a reset before the first note comes before the settings, in its own track or another
 [["" 3 255 0 ev  [126 127 9 1 247] list bytes 0 240 5 ev] list  [[121 0] list bytes 0 176 0 ev  [7 50] list bytes 0 176 0 ev  "<d" 0 144 9 ev] list] list song-of =with-resets
 with-resets 1 midi-part-of plain-part 50 'gain set expect
-with-resets 1 organ midi-set-part 1 track-of (=e e .status 176 eq (e .data 0 get (fail) else btoi) (-1) if =a [e .tick a] list) map [[0 121] list [5 -1] list [5 0] list [5 -1] list [5 7] list [5 10] list [5 91] list [9 -1] list] list expect
+with-resets 1 organ midi-set-part 1 track-of (=e e .status 176 eq (e .data 0 nth btoi) (-1) if =a [e .tick a] list) map [[0 121] list [5 -1] list [5 0] list [5 -1] list [5 7] list [5 10] list [5 91] list [9 -1] list] list expect
 -- a part is its channel, wherever its tracks say what it is. What comes after the channel's first note stays
 [[[7 90] list bytes 0 176 0 ev  "0d" 0 144 0 ev] list  [[45] list bytes 0 192 0 ev  [46] list bytes 0 192 90 ev  "<d" 0 144 96 ev] list  [[7 80] list bytes 0 176 50 ev] list] list song-of =shared
 shared 2 midi-part-of plain-part 90 'gain set 45 'program set expect
@@ -146,15 +146,15 @@ shared-set 1 track-of 5 skip [[46] list bytes 0 192 90 ev  "<d" 0 144 96 ev] lis
 split-duo midi-seed 0 expect  split-duo 7 midi-set-seed 12 midi-set-seed =seeded seeded midi-seed 12 expect  seeded 0 midi-set-seed split-duo expect
 -- 480 ticks last half a second, so 20 ms are 19 ticks. A key struck again never starts before its last note ends, and no note gets shorter or longer
 {'other "" 'format 1 'division 480 'tracks [pile (200 (=i "<d" 0 144 i 48 mul ev push  [60 0] list bytes 0 144 i inc 48 mul ev push) for "" 47 255 9600 ev push) build] list} =score
-(=seed score seed midi-human .tracks 0 get (fail) else) =played-by
+(=seed score seed midi-human .tracks 0 nth) =played-by
 -- on and off take turns: each starts up to 19 ticks late, lasts 48, and follows the one before
 1 played-by 400 take =ups
-0 200 range (=i ups i 2 mul get (fail) else =up-on ups i 2 mul inc get (fail) else =up-off up-on .tick i 48 mul sub =late
- late 0 ge late 19 le and assert  up-off .tick up-on .tick sub 48 expect  up-off .data [60 0] list bytes expect  up-on .data 1 get (fail) else btoi 100 sub abs 6 le assert) each
+0 200 range (=i ups i 2 mul nth =up-on ups i 2 mul inc nth =up-off up-on .tick i 48 mul sub =late
+ late 0 ge late 19 le and assert  up-off .tick up-on .tick sub 48 expect  up-off .data [60 0] list bytes expect  up-on .data 1 nth btoi 100 sub abs 6 le assert) each
 1 played-by 1 played-by expect  1 played-by 2 played-by neq assert  score 1 midi-human midi-encode midi-tracks {'ok (drop true) 'no (drop false)} case assert
 -- two overlapping notes of one key move together, so no note ends before it starts
 [["<d" 0 144 0 ev  "<Z" 0 144 2 ev  [60 0] list bytes 0 128 4 ev  [60 0] list bytes 0 128 6 ev] list] list song-of 480 'division set =overlapping
-40 (=seed-in overlapping seed-in midi-human .tracks 0 get (fail) else (.status) map [144 144 128 128] list expect) for
+40 (=seed-in overlapping seed-in midi-human .tracks 0 nth (.status) map [144 144 128 128] list expect) for
 [["slap human -5" 1 255 0 ev] list] list song-of midi-seed 0 expect
 -- a chunk that is no track comes back
 "XFIH" [0 0 0 2 7 8] list bytes cat =extra  split-duo midi-encode extra cat midi-tracks (fail) else midi-encode split-duo midi-encode extra cat expect

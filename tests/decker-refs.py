@@ -11,7 +11,7 @@ of it changed.
 Last it uses each deck in Decker's source: Decker itself, with no window, and tests/decker-play.slap get the same clicks, drags, keys and texts, and each picture and each sample
 of sound must be the same. So it does with random dialogs, and with random decks of odd widgets and scripts. Then decker-sdl.slap shows a deck in a window without a screen."""
 
-import base64, json, os, random, re, shutil, struct, subprocess, sys, tempfile, time
+import base64, concurrent.futures, json, os, random, re, shutil, struct, subprocess, sys, tempfile, time
 
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 if len(sys.argv) < 2 or not os.path.isfile(sys.argv[1] + "/c/lilt.c"):
@@ -399,36 +399,52 @@ end
 
 
 def uses(own, source, scratch):
+    """Plays each deck on both. Each has a folder of its own, so that several run at once, and the answers come in order"""
     global bad
-    made, slowest, count, ends = player(source, scratch + "/player"), (0, ""), 0, 0
+    made = player(source, scratch + "/player")
+    one, never = ["tick 2", "dump", "tick 5", "dump", "tick 20", "dump"], 1000000
+    jobs = []  # (kind, name, path or text, lines, gap)
     for path in own:
         name = os.path.basename(path).split(".")[0]
-        rest = ["tick 2", "dump", "tick 5", "dump", "tick 20", "dump"]
-        for what, lines in [("untouched", rest)] + ([] if name in ALONE else [("clicked", events(random.Random(f"use {SEED} {name}")))]):
-            why, seconds, how = used(path, lines, made, scratch)
-            count, ends = count + 1, ends + (how == "end")
-            slowest = max(slowest, (seconds, name))
-            if how == "refused":
-                print(f"{name}, {what}: the same until it asked for a second deck, which decker.slap refuses")
+        for what, lines in [("untouched", one)] + ([] if name in ALONE else [("clicked", events(random.Random(f"use {SEED} {name}")))]):
+            jobs.append(("own", f"{name}, {what}", path, lines, 40))
+    for i in range(PROGRAMS // 5):
+        jobs.append(("asking", f"dialogs {i} of seed {SEED}", *asking(random.Random(f"ask {SEED} {i}")), 40))
+    for name, deck, lines in fixed():
+        for gap in (1, never):
+            jobs.append(("fixed", f"{name}, packed each {gap} lines", deck, lines, gap))
+    for i in range(PROGRAMS // 5):
+        rng = random.Random(f"busy {SEED} {i}")
+        deck, lines = busy(rng)
+        gap = rng.choice([2, 7, never])  # packed after each second line, after seven, and never
+        jobs.append(("busy", f"odd deck {i} of seed {SEED}, packed each {gap} lines", deck, lines, gap))
+
+    def play(job):
+        kind, _, deck, lines, gap = job
+        with tempfile.TemporaryDirectory(dir=scratch) as d:
+            if kind != "own":
+                with open(d + "/it.deck", "w") as f:
+                    f.write(deck)
+                deck = d + "/it.deck"
+            return used(deck, lines, made, d, gap)
+
+    slowest, count, ends, dead = (0, ""), 0, 0, 0
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        for i, ((kind, name, deck, lines, _), (why, seconds, how)) in enumerate(zip(jobs, pool.map(play, jobs))):
+            if kind == "own":
+                count, ends, slowest = count + 1, ends + (how == "end"), max(slowest, (seconds, name))
+                if how == "refused":
+                    print(f"{name}: the same until it asked for a second deck, which decker.slap refuses")
+            dead += kind == "busy" and how == "dead"
+            if kind == "fixed" and how != "end":
+                why = why or "Decker did not get to the end: " + how
             if why:
                 bad += 1
-                print(f"{name}, {what}: {why}")
-    for i in range(PROGRAMS // 5):
-        deck, lines = asking(random.Random(f"ask {SEED} {i}"))
-        with open(scratch + "/asking.deck", "w") as f:
-            f.write(deck)
-        why = used(scratch + "/asking.deck", lines, made, scratch)[0]
-        if why:
-            bad += 1
-            print(f"dialogs {i} of seed {SEED}: {why}")
-    for name, deck, lines in fixed():
-        with open(scratch + "/fixed.deck", "w") as f:
-            f.write(deck)
-        for gap in (1, 1000000):
-            why, _, how = used(scratch + "/fixed.deck", lines, made, scratch, gap)
-            if why or how != "end":
-                bad += 1
-                print(f"{name}, packed each {gap} lines: {why or 'Decker did not get to the end: ' + how}")
+                print(f"{name}: {why}")
+                if kind == "busy" and len(sys.argv) > 4:
+                    for end, text in ((".deck", deck), (".events", "\n".join(lines) + "\n")):
+                        with open(f"{sys.argv[4]}/busy-{SEED}-{i}{end}", "w") as f:
+                            f.write(text)
     # what is too long for the first pack but not for the next, as `packs` says. A deck that holds this for ever would never be packed otherwise
     deck, lines = next((deck, lines) for name, deck, lines in fixed() if name == "a value for the second try")
     with open(scratch + "/fixed.deck", "w") as f:
@@ -436,27 +452,11 @@ def uses(own, source, scratch):
     with open(scratch + "/events", "w") as f:
         f.write("\n".join(lines[:5] + ["tick 4", "packs", "packs"]) + "\n")
     with open("tests/decker-play.slap") as f:
-        r = subprocess.run(["./slap", scratch + "/fixed.deck", scratch + "/events", scratch + "/slap", "1000000"], stdin=f, capture_output=True, timeout=120)
+        r = subprocess.run(["./slap", scratch + "/fixed.deck", scratch + "/events", scratch + "/slap", str(never)], stdin=f, capture_output=True, timeout=120)
     sizes = r.stdout.split()
     if r.returncode or len(sizes) != 2 or sizes[0] != b"-1" or sizes[1] == b"-1":
         bad += 1
         print(f"a value for the second try: wanted -1 and then a number of bytes, got {sizes}, exit {r.returncode} {r.stderr.decode()[-400:]}")
-    dead = 0
-    for i in range(PROGRAMS // 5):
-        rng = random.Random(f"busy {SEED} {i}")
-        deck, lines = busy(rng)
-        gap = rng.choice([2, 7, 1000000])  # packed after each second line, after seven, and never
-        with open(scratch + "/busy.deck", "w") as f:
-            f.write(deck)
-        why, _, how = used(scratch + "/busy.deck", lines, made, scratch, gap)
-        dead += how == "dead"
-        if why:
-            bad += 1
-            print(f"odd deck {i} of seed {SEED}, packed each {gap} lines: {why}")
-            if len(sys.argv) > 4:
-                shutil.copy(scratch + "/busy.deck", f"{sys.argv[4]}/busy-{SEED}-{i}.deck")
-                with open(f"{sys.argv[4]}/busy-{SEED}-{i}.events", "w") as f:
-                    f.write("\n".join(lines) + "\n")
     if dead > 3 + PROGRAMS // 50:
         sys.exit(f"decker-refs: Decker itself died in {dead} of {PROGRAMS // 5} odd decks, and this expects at most {3 + PROGRAMS // 50}. So they say too little. Look at what ACTS of decker-refs.py asks for")
     why = window(source + "/examples/decks/transitions.deck", made, scratch)

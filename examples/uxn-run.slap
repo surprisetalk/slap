@@ -143,7 +143,7 @@ args len 0 eq (
   ) build =end
   end .con-open ("" print) when
   "INS " end .steps int-str cat print
-  (=p (=i end .dev i get (fail) else btoi) =byte-of p byte-of 8 shl p 1 add byte-of bor) =port
+  (=p (=i end .dev i nth btoi) =byte-of p byte-of 8 shl p 1 add byte-of bor) =port
   8 port =r 10 port =g 12 port =b
   pile ("PAL " append 4 (=i 12 i 4 mul sub =sh
     r sh shr 15 band hex push g sh shr 15 band hex push b sh shr 15 band hex push) for) build print
@@ -151,6 +151,6 @@ args len 0 eq (
   end .px =px
   0 (dup SCR-H lt) (=y
     pile (y SCR-W mul (dup y 1 add SCR-W mul lt) (=k
-      px SCR-N k add get (fail) else btoi =f
-      f 0 eq (px k get (fail) else btoi) (f) if 48 add itob push k 1 add) while drop) build print y 1 add) while drop
+      px SCR-N k add nth btoi =f
+      f 0 eq (px k nth btoi) (f) if 48 add itob push k 1 add) while drop) build print y 1 add) while drop
 ) if

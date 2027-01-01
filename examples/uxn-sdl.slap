@@ -67,7 +67,7 @@
    x0 (dup x1 le) (=x
      x y pixel-of =c
      x 1 add (=e e x1 le (e y pixel-of c eq) (false) if e swap) (inc) while =e
-     x left y top e left x left sub y 1 add top y top sub greys c get (fail) else rect
+     x left y top e left x left sub y 1 add top y top sub greys c nth rect
      e) while drop
    y 1 add) while drop
  ((drop SCR-W) 'x0 edit (drop SCR-H) 'y0 edit -1 'x1 set -1 'y1 set) 'm edit) =draw

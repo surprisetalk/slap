@@ -62,7 +62,7 @@ args len 1 gt (usage) when args 0 get (drop usage) else =EVENTS
  here (.d d eq) filter (.text) map =items typed =draft 'typing of (items ["> " draft cat "_" cat] list cat) (items) if =lines
  datetime =now now .year y eq now .month m eq and (now .day) (0) if =today
  lines len 0 gt (h 3 mul 4 div) (h) if =high w 7 div 1 max =cw high 8 div 1 max =ch w cw 7 mul sub 2 quot =left
- MONTHS m get (fail) else " " cat y int-str cat =title
+ MONTHS m nth " " cat y int-str cat =title
  cw 3 mul 4 div 24 div ch 3 mul 4 div 16 div min w 9 mul 10 div title text-width div min 1 max =scale ch 16 scale mul sub 2 quot =inside
  title 0 w inside 3 scale centred
  0 WEEKDAYS (=name =i name i cw mul left add cw ch inside add 2 scale centred i inc) each drop
@@ -76,11 +76,11 @@ args len 1 gt (usage) when args 0 get (drop usage) else =EVENTS
   high i hidden sub 18 mul scale mul add added (2) (3) if scale w left sub draw-text i inc) each drop) effect =draw
 
 ({'resize (=size size .w 'w set size .h 'h set)
- 'keydown (=key 'typing of ({
-   (key 13 eq) (typed =text 'y of =y 'm of =m 'd of =d end-typing text len 0 gt (([{'y y 'm m 'd d 'text text}] list cat) save) when)
-   (key 27 eq) (end-typing)
+ 'keydown (=key 'typing of (key {
+   13 (typed =text 'y of =y 'm of =m 'd of =d end-typing text len 0 gt (([{'y y 'm m 'd d 'text text}] list cat) save) when)
+   27 (end-typing)
    -- the last UTF-8 character: the bytes that go on, 128 to 191, and then the one that it starts with
-   (key 8 eq) (((pop {'ok (btoi 192 band 128 eq) 'no (drop false)} case) () while) 'draft edit) ()} if) ({
+   8 (((pop {'ok (btoi 192 band 128 eq) 'no (drop false)} case) () while) 'draft edit) '_ ()} case) ({
    (key 13 eq) (true 'typing set) (key 120 eq) (drop-event)
    (key 104 eq key 1073741904 eq or) (-1 by-days) (key 108 eq key 1073741903 eq or) (1 by-days)
    (key 106 eq key 1073741905 eq or) (7 by-days) (key 107 eq key 1073741906 eq or) (-7 by-days)

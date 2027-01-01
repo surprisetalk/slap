@@ -12,8 +12,8 @@
 (=v v 100 lt (" ") ("") if v 10 lt (" ") ("") if cat v int-str cat) =wide  -- in three columns
 -- a line for each part. One without a font of its own plays on the font given, which own names
 [midi-song str] [str list]
-(=own =song pile (song part-places (=k song .tracks k get (fail) else =track song k midi-part-of =p
-  "ch " track midi-channels 0 get (fail) else wide cat "  preset " cat p .bank wide cat ":" cat p .program wide cat "  gain " cat p .gain wide cat "  pan " cat p .pan wide cat "  reverb " cat p .reverb wide cat
+(=own =song pile (song part-places (=k song .tracks k nth =track song k midi-part-of =p
+  "ch " track midi-channels 0 nth wide cat "  preset " cat p .bank wide cat ":" cat p .program wide cat "  gain " cat p .gain wide cat "  pan " cat p .pan wide cat "  reverb " cat p .reverb wide cat
   "  " cat track k track-title cat "  " cat p .font "" eq (own) (p .font) if cat push) each) build) effect =part-lines
 -- song.mid becomes song.wav, and any other name gets .wav after it
 [str] [str] (=path path ".mid" ends-with path ".MID" ends-with or (path path len 4 sub take) (path) if ".wav" cat) effect =wav-path
@@ -49,7 +49,7 @@ args 2 get (drop STATE0 .font) else =SF2
 MID "" eq ("midi: no file named, and " STATE cat " names none opened before. Usage: STATE.cbor [FILE.mid [FONT.sf2]]" cat fail) when
 "midi" STATE {'mid MID 'font SF2} state-out save-state
 -- the fonts beside the one given, whose names a part can hold
-SF2 SF2 "/" split =ways ways ways len dec get (fail) else =OWN 0 SF2 len OWN len sub slice =DIR
+SF2 SF2 "/" split =ways ways ways len dec nth =OWN 0 SF2 len OWN len sub slice =DIR
 DIR "" eq (".") (DIR) if ls {'ok ((".sf2" ends-with) filter (str-lt) sort) 'no (drop [] list)} case =FONTS
 
 -- ===== the window =====
@@ -66,7 +66,7 @@ DIR "" eq (".") (DIR) if ls {'ok ((".sf2" ends-with) filter (str-lt) sort) 'no (
 (=by by add 0 max 127 min) =nudge
 -- the font a place away from this one, around the end. A part that names none, or one that is not there, starts from the first
 (=by =font FONTS len 0 eq (font) (-1 FONTS (=i =f f font "" eq (OWN) (font) if eq (drop i) when) each-at =now
- FONTS now 0 lt (0) (now by add FONTS len mod) if get (fail) else) if) =font-by
+ FONTS now 0 lt (0) (now by add FONTS len mod) if nth) if) =font-by
 [shown] [shown]
 (false 'changed set 'w of =w 'h of =h 'row of =row (count 0 swap copy-out) 'status ask =status
  read-song (midi-seed ok) then (drop 0) else =seed MID seed 0 gt ("  loosened, seed " cat seed int-str cat) when =title
@@ -78,14 +78,14 @@ DIR "" eq (".") (DIR) if ls {'ok ((".sf2" ends-with) filter (str-lt) sort) 'no (
 -- the keys come as text, so that a capital goes the other way
 [shown str] [shown]
 (=key key (btoi =c c 97 lt (c 32 add) (c) if itob) map =low key low eq (1) (-1) if =way
- {(low "b" eq) (MID SF2 bounce tell)  (low "f" eq) ((=p p p .font way font-by 'font set) change-part)
-  (low "p" eq) (((way add 128 mod) 'program edit) change-part)  (low "c" eq) (((way add 128 mod) 'bank edit) change-part)
-  (low "g" eq) (((way 8 mul nudge) 'gain edit) change-part)  (low "a" eq) (((way 8 mul nudge) 'pan edit) change-part)
-  (low "r" eq) (((way 8 mul nudge) 'reverb edit) change-part)  (low "s" eq) ((midi-seat) change-song)
-  (low "h" eq) ((=song song song midi-seed way add 0 max midi-set-seed) change-song) ()} if) effect =typed
+ low {"b" (MID SF2 bounce tell)  "f" ((=p p p .font way font-by 'font set) change-part)
+  "p" (((way add 128 mod) 'program edit) change-part)  "c" (((way add 128 mod) 'bank edit) change-part)
+  "g" (((way 8 mul nudge) 'gain edit) change-part)  "a" (((way 8 mul nudge) 'pan edit) change-part)
+  "r" (((way 8 mul nudge) 'reverb edit) change-part)  "s" ((midi-seat) change-song)
+  "h" ((=song song song midi-seed way add 0 max midi-set-seed) change-song) '_ ()} case) effect =typed
 [shown int] [shown] (=by read-song (part-places len ok) then (drop 0) else =n (by add n dec min 0 max) 'row edit true 'changed set) effect =move-by
 
 ({'resize (=size size .w 'w set size .h 'h set true 'changed set)
- 'keydown (=key {(key 1073741905 eq) (1 move-by) (key 1073741906 eq) (-1 move-by) ()} if)
+ 'keydown ({1073741905 (1 move-by) 1073741906 (-1 move-by) '_ ()} case)
  'text (typed)
  'tick (drop 'changed of (draw) when) '_ ()} case) =react

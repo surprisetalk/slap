@@ -4,5 +4,5 @@
 
 1 "FILE" arg-count
 0 arg-bytes =text
-0 0 ((dup) dip swap 10 lt (dup text len lt) (false) if) (=i text i get (fail) else btoi 10 eq (inc) when i inc) while =end drop
+0 0 ((dup) dip swap 10 lt (dup text len lt) (false) if) (=i text i nth btoi 10 eq (inc) when i inc) while =end drop
 text end take out

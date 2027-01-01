@@ -22,7 +22,7 @@ pile ([16777215 16776960 16737536 14417920 16711831 3539095 202 38911 43008 2585
 (=d =px 'w of =w 'h of =h w h d fit =s =top =left
  (count 0 eq (d .x d .y mul (drop NOTHING push) for) when
   -- each run of one new grey in a row is a rectangle
-  d .y (=y y d .x mul =row (=x GREYS px row x add get (fail) else btoi get (fail) else) =grey-at
+  d .y (=y y d .x mul =row (=x GREYS px row x add nth btoi nth) =grey-at
    0 (dup d .x lt) (=x x grey-at =grey row x add peek (fail) else grey eq (x inc) (
     x (dup d .x lt (dup grey-at grey eq) (false) if) (=x1 grey row x1 add put (fail) else drop x1 inc) while =to
     left x s mul add top y s mul add to x sub s mul s grey rect to) if) while drop) for) 'shown edit) =paint
@@ -32,7 +32,7 @@ pile ([16777215 16776960 16737536 14417920 16711831 3539095 202 38911 43008 2585
 -- It also says whether to wait for more: a tick comes when nothing else waits
 (=e (where) dip swap =sp (=p p .x sp .x sub sp .s div p .y sp .y sub sp .s div) =in-deck
  e {'tick (drop false)
-  'resize (=size ((size .w 'w set size .h 'h set (count (=i NOTHING i put (fail) else drop) for) 'shown edit 0 clear) dip true dw-to-fresh) dip true)
+  'resize (=size ((size .w 'w set size .h 'h set (count (=i NOTHING i put (fail) else drop) for) 'shown edit 0 clear) dip (true 'fresh set) 'course edit) dip true)
   'keydown (=k (k dw-key-down) dip true) 'keyup (=k (k dw-key-up) dip true) 'text (=t (t dw-text-in) dip true) 'mousemove (=p (p in-deck dw-point-at) dip true)
   'mousedown (=p (p in-deck dw-point-at dw-press) dip true) 'mouseup (=p (p in-deck dw-point-at dw-let-go) dip true) '_ (true)} case) =react
 -- one turn of the deck: shows it, plays it, and says whether the deck goes on
@@ -44,6 +44,6 @@ pile ([16777215 16776960 16737536 14417920 16711831 3539095 202 38911 43008 2585
  count =n 0 n copy-out =was empty
  swap dw-new (lil-machine (was len 0 eq ((held dw-take) dip dw-start) (was dw-unpack) if
   true () (
-   (event {'ok (react) 'no (drop (true dw-to-quits) dip false)} case) () while
+   (event {'ok (react) 'no (drop ((true 'quits set) 'course edit) dip false)} case) () while
    step =goes dw-is-full goes and (dw-pack {'ok (=text (((text append) dip) dip) dip false) 'no (drop true)} case) (goes) if) while
   ('course of .quits not) dip) build drop swap) build drop =on swap on) while) build drop) build drop

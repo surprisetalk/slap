@@ -7,7 +7,7 @@
 (=n pile (false push false push n 2 sub (drop true push) for
   2 (dup dup mul n lt) (=p p peek (fail) else (p p mul (dup n lt) (=k false k put (fail) else drop k p add) while drop) when p inc) while drop) build) effect =sieve
 100000 sieve =marks                                                 -- a run that got past it would stop the program at fail
-(=n n 0 lt (false) (marks n get (fail) else) if) =prime?
+(=n n 0 lt (false) (marks n nth) if) =prime?
 -- b is the value at n = 0, so it is a prime. b = 2 gives an even value at n = 2, a short run. For an odd b the value at n = 1
 -- is odd only when a is, so a steps by 2. A longer run needs a prime at n = most, so nearly every pair ends at one test
 0 0 3 1001 range (prime?) filter (=b -999 (dup 1000 lt) (=a =best =most

@@ -13,7 +13,7 @@
 268435456 =WAV-MAX               -- the most bytes that wav-decode gives: half of what a stack holds. wav-next has no such limit
 
 -- so many bytes at a place, little-endian. The caller checked that they are there
-[str int int] [int] (=n =i =f 0 n (dup 0 gt) (dec =j 8 shl f i j add get (fail) else btoi bor j) while drop) effect =wav-number
+[str int int] [int] (=n =i =f 0 n (dup 0 gt) (dec =j 8 shl f i j add nth btoi bor j) while drop) effect =wav-number
 -- a float's bits as a 16-bit sample, in integers: x times 32768 is the mantissa shifted by the exponent.
 -- cut and bias are the mantissa's bits and the exponent's bias, 23 and 127 or 52 and 1023
 [int int int] [int]
@@ -38,12 +38,12 @@
  (=dl =dp =fl =fp =p
   p id-at =id p 4 add 4 number =n p 8 add =q
   q n add n 1 band add =after                                      -- a chunk's data is padded to an even length
-  {(id "data" eq) (p fp fl q n)
-   (id "fmt " eq) (
+  id {"data" (p fp fl q n)
+   "fmt " (
      -- past 16 bytes, two hold the size of an extension that must fit after them
      {(n 16 lt q n add end gt or) (true) (n 16 eq) (false) (n 18 lt) (true) (q 16 add 2 number n 18 sub gt)} if
        (p fp fl -2 p) (after q n dp dl) if)
-   (after fp fl dp dl)} if) while
+   '_ (after fp fl dp dl)} case) while
  =data-size =data =fmt-size =fmt drop
  {(data -1 eq) ("wav: no data chunk" no)
   (data -2 eq) (data-size =p p 4 add 4 number =n
@@ -77,12 +77,12 @@
  d .at want add d .frames min =to d .start d .at step mul add =from d .start to step mul add =end
  -- the right channel's sample is so many bytes after the left's; mono plays it twice
  d .channels 2 eq (width) (0) if =right
- (file swap get (fail) else push) =byte  (dup 255 band itob (swap) dip swap swap push swap 8 shr 255 band itob push) =low-high
+ (file swap nth push) =byte  (dup 255 band itob (swap) dip swap swap push swap 8 shr 255 band itob push) =low-high
  -- each frame of the chunk, by a body that adds one channel's sample at a byte: [out int] [out]
  (=does from (dup end lt) (=i i does apply i right add does apply i step add) while drop) =each-frame
  d to 'at set
  pile (
-   {(width 1 eq) ((=i 0 itob push file i get (fail) else btoi 128 bxor itob push) each-frame)
+   {(width 1 eq) ((=i 0 itob push file i nth btoi 128 bxor itob push) each-frame)
     (d .format 1 eq) (width 2 sub =low-bytes (low-bytes add =i i byte i inc byte) each-frame)       -- wider PCM keeps its top 16 bits
     (width 4 eq) ((file swap 4 wav-number 23 127 float-sample low-high) each-frame)
     ((file swap 8 wav-number 52 1023 float-sample low-high) each-frame)} if) build) =wav-take

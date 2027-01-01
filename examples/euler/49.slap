@@ -10,7 +10,7 @@
 (int-str 0 swap (btoi 48 sub 4 mul 1 swap shl add) each) =digits
 10000 sieve =prime
 -- the step between two odd numbers with the same digits is a multiple of 2 and 9. The problem gives the triple of 1487
-1000 10000 range (=n prime n get (fail) else n 1487 neq and) filter (=p
+1000 10000 range (=n prime n nth n 1487 neq and) filter (=p
   p 18 add (dup 2 mul p sub 10000 lt) (=q 2 q mul p sub =r
-    prime q get (fail) else prime r get (fail) else and (p digits q digits eq p digits r digits eq and ([p q r] (int-str out) each "" say) when) when
+    prime q nth prime r nth and (p digits q digits eq p digits r digits eq and ([p q r] (int-str out) each "" say) when) when
     q 18 add) while drop) each

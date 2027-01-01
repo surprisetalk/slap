@@ -8,7 +8,7 @@
 
 [int] [str] (int-str =digits digits len 2 lt ("0" digits cat) (digits) if) effect =two  -- at least two digits
 (=t t .hour two ":" cat t .minute two cat ":" cat t .second two cat) =clock-time  -- a leap second shows as 60
-(=t DAYS t .weekday get (fail) else " " cat t .day int-str cat " " cat MONTHS t .month get (fail) else cat " " cat t .year int-str cat) =clock-date
+(=t DAYS t .weekday nth " " cat t .day int-str cat " " cat MONTHS t .month nth cat " " cat t .year int-str cat) =clock-date
 
 -- A stopwatch is 'stopped with the milliseconds that it counted, or 'running since a reading of millis, on top of those before
 -- what it shows now
@@ -28,13 +28,13 @@
 -- the first line takes 9/10 of the width or half of the height. The others are a third as large, or less if
 -- one of them would be too wide, and a quarter of a line apart. A line is 16 pixels high, times its scale
 [int int str list] []
-(=lines =h =w 0 clear w 9 mul 10 div =most (=n lines n get (fail) else text-width) =wide
+(=lines =h =w 0 clear w 9 mul 10 div =most (=n lines n nth text-width) =wide
  most 0 wide div h 32 div min 1 max =big big 3 div 1 lines len range (=n most n wide div min) each 1 max =small
  h 16 big mul sub 20 small mul lines len dec mul sub 2 div =top
- lines 0 get (fail) else 0 w top 3 big centred
+ lines 0 nth 0 w top 3 big centred
  lines 1 skip (=n 0 w top 16 big mul add 4 small mul add n 20 small mul mul add 2 small centred) each-at) effect =draw
 
 ({'resize (=size size .w 'w set size .h 'h set)
- 'keydown (=key {(key 32 eq) (millis start-stop) (key 114 eq) ((drop 0 #stopped) 'watch edit) ()} if)
+ 'keydown ({32 (millis start-stop) 114 ((drop 0 #stopped) 'watch edit) '_ ()} case)
  'tick (drop 'w of =w 'h of =h 'watch of =watch w h watch datetime millis clock-lines draw)
  '_ ()} case) =react

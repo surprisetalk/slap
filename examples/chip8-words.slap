@@ -11,13 +11,13 @@
 [machine str int] [machine] (=place =bytes place bytes (=b =n b btoi n poke n inc) each drop) effect =load-at
 [machine int int] [machine] (=r =n ((drop n) r edit-at) 'v edit) effect =to-v
 ((2 add) 'pc edit) =skip-next
-[int] [str] (=n [12 8 4 0] list (=s "0123456789abcdef" n s shr 15 band get (fail) else) map) effect =hex
+[int] [str] (=n [12 8 4 0] list (=s "0123456789abcdef" n s shr 15 band nth) map) effect =hex
 
 -- one instruction
 [machine] [machine]
 ('pc of =pc pc mem-at pc 1 add swap 8 shl =high mem-at high bor =op
  op 12 shr =kind op 8 shr 15 band =x op 4 shr 15 band =y op 15 band =n op 255 band =nn op 4095 band =nnn
- 'v of =v v x get (fail) else =vx v y get (fail) else =vy 'i of =i
+ 'v of =v v x nth =vx v y nth =vy 'i of =i
  ("chip8: unknown opcode 0x" op hex cat " at address 0x" cat pc hex cat fail) =unknown
  skip-next
  {(op 224 eq) (((drop 0) update) 'pixels edit)
@@ -30,32 +30,32 @@
   (kind 6 eq) (nn x to-v)
   (kind 7 eq) (vx nn add 255 band x to-v)
   -- the result, then what VF says of it
-  (kind 8 eq) ({(n 0 eq) (vy v 15 get (fail) else x 15 eq (drop vy) when) (n 1 eq) (vx vy bor 0) (n 2 eq) (vx vy band 0) (n 3 eq) (vx vy bxor 0)
-    (n 4 eq) (vx vy add 255 band vx vy add 8 shr) (n 5 eq) (vx vy sub 255 band vx vy lt (0) (1) if) (n 6 eq) (vy 1 shr vy 1 band)
-    (n 7 eq) (vy vx sub 255 band vy vx lt (0) (1) if) (n 14 eq) (vy 1 shl 255 band vy 7 shr) (unknown)} if =flag x to-v flag 15 to-v)
+  (kind 8 eq) (n {0 (vy v 15 nth x 15 eq (drop vy) when) 1 (vx vy bor 0) 2 (vx vy band 0) 3 (vx vy bxor 0)
+    4 (vx vy add 255 band vx vy add 8 shr) 5 (vx vy sub 255 band vx vy lt (0) (1) if) 6 (vy 1 shr vy 1 band)
+    7 (vy vx sub 255 band vy vx lt (0) (1) if) 14 (vy 1 shl 255 band vy 7 shr) '_ (unknown)} case =flag x to-v flag 15 to-v)
   (kind 9 eq n 0 eq and) (vx vy neq (skip-next) when)
   (kind 10 eq) (nnn 'i set)
-  (kind 11 eq) ((drop v 0 get (fail) else nnn add) 'pc edit)
+  (kind 11 eq) ((drop v 0 nth nnn add) 'pc edit)
   (kind 12 eq) ('seed of 256 random =r =seed1 seed1 'seed set r nn band x to-v)
   -- n rows of 8 pixels from 'i on. Each lit one flips a pixel, and VF says that one went out
   (kind 13 eq) (vx 64 mod =left vy 32 mod =top 0 15 to-v
     n (=row i row add mem-at =bits 8 (=bit left bit add =px top row add =py
       bits 7 bit sub shr 1 band 0 neq px 64 lt and py 32 lt and (py 64 mul px add =k
         (k peek (fail) else =was (drop 1 was sub) k edit-at was) 'pixels ask 1 eq (1 15 to-v) when) when) for) for)
-  (kind 14 eq nn 158 eq and) ('keys of vx 15 band get (fail) else 1 eq (skip-next) when)
-  (kind 14 eq nn 161 eq and) ('keys of vx 15 band get (fail) else 1 eq () (skip-next) if)
-  (kind 15 eq) ({
-    (nn 7 eq) ('dt of x to-v)
+  (kind 14 eq nn 158 eq and) ('keys of vx 15 band nth 1 eq (skip-next) when)
+  (kind 14 eq nn 161 eq and) ('keys of vx 15 band nth 1 eq () (skip-next) if)
+  (kind 15 eq) (nn {
+    7 ('dt of x to-v)
     -- without a key it runs again
-    (nn 10 eq) ('keys of list [1] list find {'ok (x to-v) 'no (drop pc 'pc set)} case)
-    (nn 21 eq) (vx 'dt set)
-    (nn 24 eq) (vx 'st set)
-    (nn 30 eq) (i vx add 65535 band 'i set)
-    (nn 41 eq) (80 vx 15 band 5 mul add 'i set)
-    (nn 51 eq) (vx 100 div i poke vx 10 div 10 mod i 1 add poke vx 10 mod i 2 add poke)
-    (nn 85 eq) (0 (dup x le) (=k v k get (fail) else i k add poke k inc) while drop i x add inc 'i set)
-    (nn 101 eq) (0 (dup x le) (=k i k add mem-at k to-v k inc) while drop i x add inc 'i set)
-    (unknown)} if)
+    10 ('keys of list [1] list find {'ok (x to-v) 'no (drop pc 'pc set)} case)
+    21 (vx 'dt set)
+    24 (vx 'st set)
+    30 (i vx add 65535 band 'i set)
+    41 (80 vx 15 band 5 mul add 'i set)
+    51 (vx 100 div i poke vx 10 div 10 mod i 1 add poke vx 10 mod i 2 add poke)
+    85 (0 (dup x le) (=k v k nth i k add poke k inc) while drop i x add inc 'i set)
+    101 (0 (dup x le) (=k i k add mem-at k to-v k inc) while drop i x add inc 'i set)
+    '_ (unknown)} case)
   (unknown)} if) effect =cycle
 [machine] [machine] ((dec 0 max) 'dt edit (dec 0 max) 'st edit) effect =count-down
 
@@ -66,7 +66,7 @@
 [240 10 0 224 240 41 97 28 98 14 209 37 18 0] list (itob) map =DEMO
 [1 2 3 12 4 5 6 13 7 8 9 14 10 0 11 15] =PAD                                                   -- the key of the pad for each of 1234qwerasdfzxcv
 [machine int int] [machine]
-(=down =key ("1234qwerasdfzxcv" (=k btoi key eq ((drop down) PAD k get (fail) else edit-at) when) each-at) 'keys edit) effect =press
+(=down =key ("1234qwerasdfzxcv" (=k btoi key eq ((drop down) PAD k nth edit-at) when) each-at) 'keys edit) effect =press
 
 -- the largest centred fit of the pixels in the window
 [state] [state]

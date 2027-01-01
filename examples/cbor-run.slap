@@ -8,7 +8,7 @@
 ((itob) map) =bytes
 [int str] [str] (=text =n pile (n (drop text append) for) build) effect =times
 (=c c 58 lt (c 48 sub) (c 87 sub) if) =digit
-(=hex pile (0 hex len 2 div range (2 mul =i hex i get (fail) else btoi digit 16 mul hex i inc get (fail) else btoi digit add itob push) each) build) =hx
+(=hex pile (0 hex len 2 div range (2 mul =i hex i nth btoi digit 16 mul hex i inc nth btoi digit add itob push) each) build) =hx
 -- what reads as the value, what the value is written as, and both
 [str cbor] []
 (=v hx cbor-parse (cbor-render ok) then v cbor-render ok expect) effect =reads  (=v hx v cbor-render expect) =writes  (=v =hex hex v reads hex v writes) =row

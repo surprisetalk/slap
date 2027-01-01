@@ -38,10 +38,9 @@
   (major 2 lt) (arg 0 lt ("cbor: integer past the int64 range" i cbor-bad) (major 0 eq (arg) (-1 arg sub) if #int rd-leaf) if)
   (major 2 eq) (arg i cbor-bytes-at #bytes rd-leaf) (major 3 eq) (arg i cbor-text-at #str rd-leaf)
   (major 6 eq) ("cbor: tags are not supported" i cbor-bad)
-  (major 7 eq) (src i rd-byte 31 band =low
-    {(low 20 eq) (false #bool rd-leaf) (low 21 eq) (true #bool rd-leaf) (low 22 eq) ({} #null rd-leaf)
-     (low 25 eq) (arg 5 10 15 cbor-float #float rd-leaf) (low 26 eq) (arg 8 23 127 cbor-float #float rd-leaf) (low 27 eq) (arg bits-float #float rd-leaf)
-     ("cbor: only false, true and null are supported as simple values" i cbor-bad)} if)
+  (major 7 eq) (src i rd-byte 31 band {20 (false #bool rd-leaf) 21 (true #bool rd-leaf) 22 ({} #null rd-leaf)
+     25 (arg 5 10 15 cbor-float #float rd-leaf) 26 (arg 8 23 127 cbor-float #float rd-leaf) 27 (arg bits-float #float rd-leaf)
+     '_ ("cbor: only false, true and null are supported as simple values" i cbor-bad)} case)
   (d 255 gt) ("cbor: nested deeper than 256" i rd-stop)
   (arg 0 lt arg src len from sub gt or) ("cbor: length past the end of the input" i cbor-bad)
   (major 4 eq ({} #arr) ({} #obj) if rd-open =n

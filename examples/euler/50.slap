@@ -6,7 +6,7 @@
 1000000 =limit
 -- the sum of the first n primes, for each n. The primes below 5000 add up to 1.5 times the limit
 pile (0 push 0 2 5000 range (prime?) filter (add =total total push total) each drop) build =sums
-(=start =terms sums start terms add get (fail) else sums start get (fail) else sub) =run
+(=start =terms sums start terms add nth sums start nth sub) =run
 -- the first prime among the sums of so many neighbours, or a sum past the limit
 (=terms 0 (=i terms i run =total total limit lt (total prime? not) (false) if i swap) (inc) while =i terms i run) =first-prime
 0 (dup 0 run limit lt) (inc) while (dup first-prime limit ge) (dec) while first-prime print

@@ -15,5 +15,5 @@
  false digits (btoi =c c 48 lt c 57 gt or or) each n 0 eq n 18 gt or or (none) (0 digits (btoi 48 sub swap 10 mul add) each minus (neg) when ok) if) effect =to-int
 -- whether a text sorts before another, byte by byte
 [str str] [bool]
-(=b =a a len b len min =n 0 (dup n lt (dup a swap get (fail) else (dup) dip swap b swap get (fail) else eq) (false) if) (inc) while =i
- i n lt (a i get (fail) else btoi b i get (fail) else btoi lt) (a len b len lt) if) effect =str-lt
+(=b =a a len b len min =n 0 (dup n lt (dup a swap nth (dup) dip swap b swap nth eq) (false) if) (inc) while =i
+ i n lt (a i nth btoi b i nth btoi lt) (a len b len lt) if) effect =str-lt

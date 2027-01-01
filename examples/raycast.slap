@@ -27,7 +27,7 @@
 (=t t TAU div floor TAU mul =t0 t t0 sub =u PI u lt =low low (u PI sub) (u) if =v v PI v sub mul =q
  16.0 q mul 5.0 PI PI mul mul 4.0 q mul sub div low (0.0 swap sub) when) effect =sine
 (PI 2.0 div add sine) =cosine
-[int int] [bool] (=y =x MAP y ROW mul x add get (fail) else btoi 35 eq) effect =wall?  -- the map has a wall all around
+[int int] [bool] (=y =x MAP y ROW mul x add nth btoi 35 eq) effect =wall?  -- the map has a wall all around
 
 -- how far a ray goes from there to a wall, or 0 from inside one. It steps from one edge between two cells
 -- to the next, so it is exact, and takes a step for each cell. 'to-x is how far along the ray its next edge across x lies, and
@@ -45,7 +45,7 @@
 
 -- the player turns and walks, but not into a wall. 'keys has a 1 for each key that is down
 [state] [state]
-('keys of =keys (=b =a keys a get (fail) else keys b get (fail) else sub itof) =less
+('keys of =keys (=b =a keys a nth keys b nth sub itof) =less
  'x of =x 'y of =y 'angle of 5 4 less 0.06 mul add =angle 0 1 less 0.08 mul =ahead 3 2 less 0.08 mul =aside
  angle PI 2.0 div add =right
  x angle cosine ahead mul add right cosine aside mul add =x1 y angle sine ahead mul add right sine aside mul add =y1

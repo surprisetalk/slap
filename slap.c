@@ -109,6 +109,9 @@ static const char *library_of(const char *w) {
 static int depth, text_float(const char *s, I n, char *to, double *d);
 static int says(Nodes *l, int s) { for (int i = 0; i < l->n; i++) if ((l->v[i].k == N_WORD && l->v[i].sym == s) || says(&l->v[i].x, s)) return 1; return 0; }
 static int import(const char *rel); static int is_prim(int s);
+/* The ifs inside ifs of (test) (body) ... (else), and n is the word if */
+static void chain(Nodes *l, Nodes q, Node n) { Node els = q.v[q.n-1], ap = n; ap.sym = sym("apply");
+    for (int i = q.n - 3; ; i -= 2) { Nodes o = {0}, *to = i ? &o : l; ap.at = q.v[i].at; addn(to, q.v[i]); addn(to, ap); addn(to, q.v[i+1]); addn(to, els); addn(to, n); if (!i) break; els.x = o; els.y = (Nodes){0}; els.at = q.v[i].at; } }
 static Nodes parse(int close) {
     Nodes l = {0}; int from = user_at; if (++depth > 1000) err("brackets nested more than 1000 deep");
     for (;;) {
@@ -143,6 +146,18 @@ static Nodes parse(int close) {
         if (k >= 0) { n.k = k; n.sym = -1; if (p && p->k == N_SYM) { n.sym = p->sym; l.n--; } if (k == N_LET && n.sym >= 0 && l.n && l.v[l.n-1].k == N_BODY) { n.k = N_DEF; Node q = l.v[--l.n]; n.x = q.x; n.y = q.y;
                 /* a word that calls itself is known by its effect while its body is read */
                 if (n.y.n && says(&n.x, n.sym)) { Node g = n; g.k = N_SIG; g.x = n.y.v[0].x; g.y = n.y.v[1].x; n.y = (Nodes){0}; addn(&l, g); } } }
+        else if (!strcmp(b, "case") && p && p->k == N_REC && p->x.n && (p->x.v[0].k == N_INT || p->x.v[0].k == N_STR)) {
+            /* x {1 (A) 2 (B) '_ (C)} case is x =v {(v 1 eq) (A) (v 2 eq) (B) (C)} if, with a name that no program can write */
+            Nodes q = p->x, to = {0}; int last = q.n - 2, kind = q.v[0].k; static int ncases; char v[32];
+            if (q.n % 2 || q.v[last].k != N_SYM || strcmp(syms[q.v[last].sym], "_")) err("case by a value takes pairs of a number or a text and a (body), then '_ and a (body) for the rest");
+            snprintf(v, sizeof v, "case's value %d", ncases++);
+            Node let = n, name = n, eq = n; let.k = N_LET; let.w = "case"; let.sym = name.sym = sym(v); eq.sym = sym("eq"); *p = let;
+            for (int i = 0; i <= last; i += 2) { Node *lit = &q.v[i]; if (q.v[i+1].k != N_BODY) err("case by a value takes pairs of a number or a text and a (body), then '_ and a (body) for the rest");
+                if (i == last) { addn(&to, q.v[i+1]); break; }
+                if (lit->k != kind) err("case by a value takes numbers alone or texts alone, and this one has both or something else");
+                for (int j = 0; j < i; j += 2) if (q.v[j].i == lit->i && (kind == N_INT || !memcmp(q.v[j].w, lit->w, (size_t)lit->i))) { user_at = lit->at; err("case has this value twice"); }
+                Node test = n; test.k = N_BODY; test.at = name.at = eq.at = lit->at; addn(&test.x, name); addn(&test.x, *lit); addn(&test.x, eq); addn(&to, test); addn(&to, q.v[i+1]); }
+            n.sym = sym("if"); chain(&l, to, n); continue; }
         else if (!strcmp(b, "case")) { if (!p || p->k != N_REC) err("%s needs its {'name (body) ...} right before it", b); n.k = N_CASE; n.x = p->x; l.n--;
             if (!n.x.n || n.x.n % 2) err("case takes pairs of a 'tag and a (body)");
             for (int i = 0; i < n.x.n; i += 2) if (n.x.v[i].k != N_SYM || n.x.v[i+1].k != N_BODY) err("case takes pairs of a 'tag and a (body)"); }
@@ -155,7 +170,7 @@ static Nodes parse(int close) {
         else if (!strcmp(b, "type")) { if (l.n < 2 || p->k != N_LIST || p[-1].k != N_SYM) err("type needs 'name [what it stands for] before it"); n.k = N_TYPE; n.sym = p[-1].sym; n.x = p->x; l.n -= 2; }
         else if (!strcmp(b, "if") && p && p->k == N_REC && p->x.n && p->x.v[0].k == N_BODY) { /* {(test) (body) ... (else)} if is ifs inside ifs */
             Nodes q = p->x; l.n--; if (q.n < 3 || q.n % 2 == 0) err("if takes pairs of a (test) and a (body), then an (else)"); for (int i = 0; i < q.n; i++) if (q.v[i].k != N_BODY) err("if takes pairs of a (test) and a (body), then an (else)");
-            Node els = q.v[q.n-1], ap = n; ap.sym = sym("apply"); for (int i = q.n - 3; ; i -= 2) { Nodes o = {0}; Nodes *to = i ? &o : &l; ap.at = q.v[i].at; addn(to, q.v[i]); addn(to, ap); addn(to, q.v[i+1]); addn(to, els); if (!i) break; addn(to, n); els.x = o; els.y = (Nodes){0}; els.at = q.v[i].at; } }
+            chain(&l, q, n); continue; }
         else if (!strcmp(b, "ask")) { /* (f) 'x ask is (f swap) 'x edit swap */ if (l.n < 2 || (p->k != N_SYM && (p->k != N_WORD || is_prim(p->sym))) || p[-1].k != N_BODY) err("ask needs its (body) and a 'name right before it, as in: r (count) 'xs ask"); Node e = n, q = n; if (p[-1].y.n) { /* its effect is of f alone */ Node f = p[-1]; p[-1].x = p[-1].y = (Nodes){0}; addn(&p[-1].x, f); q.sym = sym("apply"); addn(&p[-1].x, q); } q.sym = sym("swap"); addn(&p[-1].x, q); e.k = N_EDIT; e.sym = -1; if (p->k == N_SYM) { e.sym = p->sym; l.n--; } e.w = "ask"; addn(&l, e); n = q; }
         else if (!strcmp(b, "of")) { /* 'x of is (dup) 'x edit swap, and k of is (dup) swap edit swap */ if (!p) err("of needs a 'name before it"); int y = p->k == N_SYM ? p->sym : -1; Node d = n, e = n, w = n; d.k = N_BODY; w.sym = sym("dup"); addn(&d.x, w); w.sym = sym("swap"); if (y >= 0) l.n--; addn(&l, d); if (y < 0) addn(&l, w); e.k = N_EDIT; e.sym = y; e.w = "of"; addn(&l, e); n = w; }
         addn(&l, n);
@@ -580,7 +595,7 @@ static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; i
         if (n->k == N_LIST) t = seq(e, mk(ID_FIX, m, 0)); else { int s = find(cur); for (int i = m; i--; s = find(ty[s].a)) row = rext(lab[i], ty[s].b, row); t = mk(T_REC, row, 0); }
         cur = c; push(t); r = emit(n->k == N_LIST ? IR_LIST : IR_REC, s0); r->a = top; r->b = m; r->cs = lab; r->t = e; brackets = outer; break; }
     case N_SLOTS: push(seq(var_f(NOPILE|NOFN), mk(ID_FIX, (int)n->i, 0))); emit(IR_SLOTS, s0); break;
-    case N_LET: { int ks = known(), t = pop("let"); char q[160]; snprintf(q, 160, "'%s let", syms[y]); only(t, NOPILE, q); if (!elab && !lvl) n->learned = t; else if (elab && n->learned && !learn(t, n->learned)) err("%s: its type differs between the two passes: a bug in slap", q); Bind *b = bind_(env, y); b->var = calloc(1, sizeof(Var)); b->var->t = t; b->var->slot = -1; b->var->sym = ks; b->var->inst = instn; b->var->stamp = b->stamp; r = emit(IR_LET, s0); r->var = b->var; r->t = t; break; }
+    case N_LET: { int ks = known(), t = pop(n->w ? n->w : "let"); char q[160]; snprintf(q, 160, n->w ? "case" : "'%s let", syms[y]); only(t, NOPILE, q); if (!elab && !lvl) n->learned = t; else if (elab && n->learned && !learn(t, n->learned)) err("%s: its type differs between the two passes: a bug in slap", q); Bind *b = bind_(env, y); b->var = calloc(1, sizeof(Var)); b->var->t = t; b->var->slot = -1; b->var->sym = ks; b->var->inst = instn; b->var->stamp = b->stamp; r = emit(IR_LET, s0); r->var = b->var; r->t = t; break; }
     case N_DEF: { Bind *o = lookup(*env, n->sym), *b; int s = serial;
         if (o && o->sig && !o->body && o->in != brackets) err("'%s has its effect outside of these brackets, so its body goes there too", syms[n->sym]);
         if (o && o->sig && !o->body) { if (!elab) { lvl++; tenv = *env; int sg = tsig(o->sig, 1); int c = cur; cur = ty[sg].a; char q[160]; walk(&n->x, *env); snprintf(q, 160, "'%s", syms[n->sym]); want(cur, ty[sg].b, q); own_piles(cur, s, 0, q); cur = c; lvl--; } o->body = &n->x; o->env = *env; break; }
@@ -1514,7 +1529,7 @@ static const char *PRELUDE =
     "(() if) =when  (=f =n 0 (dup n lt) (=i i f apply i inc) while drop) =for\n"
     /* a list or slots, which are values: count and peek leave what they look at, and so take a pile and a stack too */
     "(count swap drop) =len  (peek swap drop) =get  ((push) each) =append  (=b =a pile (a append b append) build) =cat\n"
-    "(#ok) =ok  (#no) =no  ({} no) =none  (=f {'ok (f apply) 'no (no)} case) =then  (=f {'ok () 'no (f apply)} case) =else\n"
+    "(#ok) =ok  (#no) =no  ({} no) =none  (=f {'ok (f apply) 'no (no)} case) =then  (=f {'ok () 'no (f apply)} case) =else  (get (fail) else) =nth\n"
     /* print is show say, so it stops when stdout is closed */
     "(0 add show) =int-str  (1.0 mul show) =float-str\n"
     "(\"/dev/stdout\" swap write (fail) else drop) =out  (\"\\n\" cat out) =say  (show say) =print\n"

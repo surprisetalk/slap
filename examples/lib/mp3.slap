@@ -36,7 +36,6 @@
 1 62 shl =NEVER                  -- a sample past the end of any file
 
 (-1.0 mul) =fneg
-(get (fail) else) =mp3-get
 -- ===== tables =====
 -- every so many hex digits are a number, less the bias
 [str int int] [int list]
@@ -85,7 +84,7 @@
  -7 125 83 1759 -814 9959 -14548 67629 59838 -5818 9219 605 1356 189 85 -4
  -7 117 106 1698 -545 9916 -12980 66494 61289 -7154 9416 402 1428 177 91 -4
  -6 111 127 1634 -288 9838 -11455 65290 62684 -8540 9585 185 1498 163 97 -5] list =HALF
-pile (HALF (itof push) each 14 (dup 0 ge) (=j 16 (=k HALF j 16 mul 15 add k sub mp3-get k 1 band 0 neq (neg) when itof push) for j dec) while drop) build =WINDOW
+pile (HALF (itof push) each 14 (dup 0 ge) (=j 16 (=k HALF j 16 mul 15 add k sub nth k 1 band 0 neq (neg) when itof push) for j dec) while drop) build =WINDOW
 [29.0 213.0 459.0 2037.0 5153.0 6574.0 37489.0 75038.0] list =FIRST  [104.0 1567.0 9727.0 64019.0 -9975.0 -45.0 146.0 -5.0] list =MIDDLE
 -- 2^(-q/4) for q from 0 to 1023, the smallest gain that a band can have
 pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter half mul push
@@ -94,10 +93,10 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
 0 129 range (itof =x x 0.0 gt (x 40 (drop =y y 2.0 mul x y y mul div add 3.0 div) for x mul) (0.0) if) map =POW43
 -- past 128, minimp3's interpolation
 [int] [float]
-(=x x 129 lt (POW43 x mp3-get) (
+(=x x 129 lt (POW43 x nth) (
   x 1024 lt (x 3 shl 16.0) (x 256.0) if =m =y
   y y add 64 band =s y 63 band s sub itof y y 63 band sub s add itof div =f
-  POW43 y s add 6 shr mp3-get f 0.2222222222222222 mul 1.3333333333333333 add f mul 1.0 add mul m mul) if) effect =pow43
+  POW43 y s add 6 shr nth f 0.2222222222222222 mul 1.3333333333333333 add f mul 1.0 add mul m mul) if) effect =pow43
 
 -- ===== headers =====
 [str int] [int] (get {'ok (btoi) 'no (drop 0)} case) effect =mp3-byte  -- 0 past the end
@@ -106,7 +105,7 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
 (=i =f f i 3 add mp3-byte 192 band 192 eq (1) (2) if) =channels-at
 (=i =f f i inc mp3-byte 8 band 0 neq) =v1-at
 (=i =f f i v1-at (1152) (576) if) =per-at
-(=i =f f i inc mp3-byte =b RATES f i 2 add mp3-byte 2 shr 3 band mp3-get 2 b 3 shr 1 band sub b 4 shr 1 band sub shr) =rate-at
+(=i =f f i inc mp3-byte =b RATES f i 2 add mp3-byte 2 shr 3 band nth 2 b 3 shr 1 band sub b 4 shr 1 band sub shr) =rate-at
 -- whether a valid header starts there
 [str int] [bool]
 (=i =f f i inc mp3-byte =b f i 2 add mp3-byte =c
@@ -120,7 +119,7 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
 'size-at [str int int] [int] effect
 (=free =i =f f i inc mp3-byte =b f i 2 add mp3-byte =c b 1 shr 3 band =layer
  {(layer 3 eq) (384) (b 14 band 2 eq) (576) (1152)} if
- HALF-RATES b 8 band 0 neq (45) (0) if layer dec 15 mul add c 4 shr add mp3-get 2 mul mul 125 mul f i rate-at div
+ HALF-RATES b 8 band 0 neq (45) (0) if layer dec 15 mul add c 4 shr add nth 2 mul mul 125 mul f i rate-at div
  layer 3 eq (dup 3 band sub) when =n n 0 eq (free) (n) if) =size-at
 [str int int] [int] (=i =free =f f i free size-at f i padding-at add) effect =whole-at
 
@@ -200,50 +199,50 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
  g .long =long g .short =short g .sub =lifts g .comp =comp
  (=n =p p n add limit gt (0) (w p n bits-of) if) =field
  short 0 neq (28) (0) if long 0 eq (28) (0) if add =row
- h .v1 (SCALE-BITS comp mp3-get =c [c 2 shr c 2 shr c 3 band c 3 band] row g .shared) (
+ h .v1 (SCALE-BITS comp nth =c [c 2 shr c 2 shr c 3 band c 3 band] row g .shared) (
    h .spots channel 0 neq and (1) (0) if =half
    (=k 1 MODS k k 4 add slice (mul) each) =ways
    comp half shr half 12 mul ((dup) dip swap 0 ge) (=k k ways sub k 4 add) while =next =less
-   next 4 sub =k less k ways add =c MODS k mp3-get =m0 MODS k inc mp3-get =m1 MODS k 2 add mp3-get =m2 MODS k 3 add mp3-get =m3
+   next 4 sub =k less k ways add =c MODS k nth =m0 MODS k inc nth =m1 MODS k 2 add nth =m2 MODS k 3 add nth =m3
    [c m1 m2 mul m3 mul div m0 mod c m2 m3 mul div m1 mod c m3 div m2 mod c m3 mod] row next add -16) if
  =shared =part =sizes
  -- 'new: the positions, where the largest value of a field stands for none
  {'raw pile 'new pile} (here shared 0 0 (dup 4 lt) (=i =pos =flags =p
-     PARTS part i add mp3-get =n-of
+     PARTS part i add nth =n-of
      n-of 0 eq (p flags pos 4) (
-       sizes i mp3-get =size flags 0 lt (1 size shl dec) (-1) if =absent
+       sizes i nth =size flags 0 lt (1 size shl dec) (-1) if =absent
        n-of (=j
-         {(flags 8 band 0 neq) (spots pos j add mp3-get dup) (size 0 eq) (0 0) (p j size mul add size field =v v v absent eq (255) (v) if)} if
+         {(flags 8 band 0 neq) (spots pos j add nth dup) (size 0 eq) (0 0) (p j size mul add size field =v v v absent eq (255) (v) if)} if
          =n =v (v push) 'raw edit (n push) 'new edit) for
        flags 8 band 0 neq (p) (p n-of size mul add) if flags 2 mul pos n-of add i inc) if) while
    drop drop drop =p p swap) build =fields
  g .coarse inc =step
- 2048.0 GAIN 258 g .gain sub h .ms (2 add) when mp3-get mul =one
+ 2048.0 GAIN 258 g .gain sub h .ms (2 add) when nth mul =one
  pile (45 (=j
    j long short add ge (0.0) (
      fields .raw j get (drop 0) else
-     {(short 0 neq j long ge and) (lifts j long sub 3 mod mp3-get 3 step sub shl add 255 band)
-      (short 0 eq g .pre and j 11 ge and j 21 lt and) (PREAMP j 11 sub mp3-get add 255 band) ()} if =v
-     one GAIN v step shl mp3-get mul) if push) for) build
- 39 slots 39 (=j fields .new j get (drop spots j mp3-get) else push) for) =scales
+     {(short 0 neq j long ge and) (lifts j long sub 3 mod nth 3 step sub shl add 255 band)
+      (short 0 eq g .pre and j 11 ge and j 21 lt and) (PREAMP j 11 sub nth add 255 band) ()} if =v
+     one GAIN v step shl nth mul) if push) for) build
+ 39 slots 39 (=j fields .new j get (drop spots j nth) else push) for) =scales
 
 -- ===== the Huffman codes =====
 -- one channel's 576 values from one bit to another
 'values [int list int granule float list int] [float list] effect
 (=limit =gains =g =here =w
  g .widths =widths g .tables =tables g .runs =runs g .quads 28 mul =quads
- runs 0 mp3-get inc =run0 run0 runs 1 mp3-get inc add =run1
+ runs 0 nth inc =run0 run0 runs 1 nth inc add =run1
  [int int] [int] (=n =p w p n bits-of) effect =bits-at
  -- one value of a pair, its long bits and its sign
  [float pile int int int float] [float pile int]
  (=one =long =v =p
    v 0 eq (0.0 push p) (
-     v 15 eq long 0 neq and (p long bits-at 15 add pow43 p long add) (POW43 v mp3-get p) if =q =x
+     v 15 eq long 0 neq and (p long bits-at 15 add pow43 p long add) (POW43 v nth p) if =q =x
      x one mul q 1 bits-at 1 eq (fneg) when push q inc) if) effect =value
  [float pile int int int float] [float pile int]
  (=one =long =tree =p
-   p 5 CODES tree p 5 bits-at add mp3-get (dup 0 lt) (=l =n =q
-     q n add =q2 l 7 band =n2 q2 n2 CODES tree q2 n2 bits-at add 7 l sub 3 shr add mp3-get) while
+   p 5 CODES tree p 5 bits-at add nth (dup 0 lt) (=l =n =q
+     q n add =q2 l 7 band =n2 q2 n2 CODES tree q2 n2 bits-at add 7 l sub 3 shr add nth) while
    =leaf drop =q
    q leaf 8 shr add leaf 15 band long one value leaf 4 shr 15 band long one value) effect =pair
  [float pile int int int float] [float pile int]
@@ -252,19 +251,19 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
  -- two more values take the next band's gain when the band is used up
  [int int float] [int int float bool]
  (=one =b dec =n
-   n 0 eq (widths b mp3-get 2 div =m m 0 eq (0 b one true) (m b inc gains b mp3-get false) if) (n b one false) if) effect =step
+   n 0 eq (widths b nth 2 div =m m 0 eq (0 b one true) (m b inc gains b nth false) if) (n b one false) if) effect =step
  pile (
    here 0.0 0 g .big (dup 0 gt) (=left =b =one0 =p
-     widths b mp3-get 2 div =n
+     widths b nth 2 div =n
      n 0 eq (p one0 b 0) (
-       gains b mp3-get =one
-       tables {(b run0 lt) (0) (b run1 lt) (1) (2)} if mp3-get =t TABLE-AT t mp3-get =tree LINBITS t mp3-get =long
+       gains b nth =one
+       tables {(b run0 lt) (0) (b run1 lt) (1) (2)} if nth =t TABLE-AT t nth =tree LINBITS t nth =long
        p left n min (drop tree long one pair) for one b inc left n sub) if) while
    =left =last-b =last-one =last-p
    last-p 1 left sub last-b last-one true () (=one =b =n =p
      count 576 ge (p n b one false) (
-       QUADS quads p 4 bits-at add mp3-get =first
-       first 8 band 0 eq (QUADS quads first 3 shr add p 4 add first 3 band bits-at add mp3-get) (first) if =leaf
+       QUADS quads p 4 bits-at add nth =first
+       first 8 band 0 eq (QUADS quads first 3 shr add p 4 add first 3 band bits-at add nth) (first) if =leaf
        p leaf 7 band add =p1
        p1 limit gt (p1 n b one false) (
          n b one step =stop1 =one1 =b1 =n1
@@ -279,7 +278,7 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
 -- one body over a run of both channels
 [{'l 'a pile 'r 'b pile 'c} 'd list 'e list int int ([{'l 'a pile 'r 'b pile 'c} 'd 'e] [{'l 'a pile 'r 'b pile 'c} 'a 'b])] [{'l 'a pile 'r 'b pile 'c}]
 (=f =hi =lo =r =l
- lo (dup hi lt) (=j l j mp3-get r j mp3-get f apply =y =x (x push) 'l edit (y push) 'r edit j inc) while drop) effect =mix
+ lo (dup hi lt) (=j l j nth r j nth f apply =y =x (x push) 'l edit (y push) 'r edit j inc) while drop) effect =mix
 (=y =x x y add x y sub) =mid-side
 -- intensity stereo in the bands above the last one with a value on the
 -- right, and mid/side, when the header sets it, in the others
@@ -288,19 +287,19 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
  g .widths =widths g .long g .short add =n-of g .short 0 eq (1) (3) if =windows
  -- the highest such band of each window
  [-1 -1 -1] 0 0 ((dup) dip swap n-of lt) (=o =b
-   widths b mp3-get =n
+   widths b nth =n
    false r o o n add slice (=x x 0.0 lt x 0.0 gt or or) each ((drop b) b 3 mod edit-at) when b inc o n add) while drop drop =tops0
  g .long 0 neq (-1 tops0 (max) each =top [top top top]) (tops0) if =tops
  -- the top bands take the default position, or the one three bands down
  spots0 windows (=k
    n-of windows sub k add =top
-   tops k mp3-get top windows sub ge (h .v1 (3) (0) if) (spots0 top windows sub mp3-get) if top put (fail) else drop) for =spots
+   tops k nth top windows sub ge (h .v1 (3) (0) if) (spots0 top windows sub nth) if top put (fail) else drop) for =spots
  h .v1 (7) (64) if =most h .ms-bit (1.41421356) (1.0) if =s
- {'l pile 'r pile} (0 0 ((dup) dip swap widths swap mp3-get 0 neq) (=o =b
-     o widths b mp3-get add =end spots b mp3-get =pos
-     tops b 3 mod mp3-get b lt pos most lt and (
-       h .v1 (PAN pos 2 mul mp3-get s mul PAN pos 2 mul inc mp3-get s mul) (
-         GAIN pos inc 1 shr shift shl mp3-get =k pos 1 band 0 neq (k s mul 1.0 s mul) (1.0 s mul k s mul) if) if =b1 =a1
+ {'l pile 'r pile} (0 0 ((dup) dip swap widths swap nth 0 neq) (=o =b
+     o widths b nth add =end spots b nth =pos
+     tops b 3 mod nth b lt pos most lt and (
+       h .v1 (PAN pos 2 mul nth s mul PAN pos 2 mul inc nth s mul) (
+         GAIN pos inc 1 shr shift shl nth =k pos 1 band 0 neq (k s mul 1.0 s mul) (1.0 s mul k s mul) if) if =b1 =a1
        l r o end (drop =x x a1 mul x b1 mul) mix)
      (h .ms-bit (l r o end (mid-side) mix) (l r o end () mix) if) if
      b inc end) while =o drop l r o 576 () mix) build spots) =intensity
@@ -309,8 +308,8 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
 -- short blocks hold their 3 windows in runs. From x[off] on, put the 3 values of a frequency side by side
 [float list int {'long int 'widths int list 'a}] [float list]
 (=g =off =x g .widths =widths
- pile (x 0 off slice append off g .long (dup widths swap mp3-get 0 neq) (=b =o
-   widths b mp3-get =n
+ pile (x 0 off slice append off g .long (dup widths swap nth 0 neq) (=b =o
+   widths b nth =n
    (=i x o i add get (drop 0.0) else push) =lay
    n (=i i lay i n add lay i n 2 mul add lay) for
    o n 3 mul add b 3 add) while drop =o
@@ -319,7 +318,7 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
 [float list int] [float list]
 (=edges =x pile (x append edges (=e e inc 18 mul =top
    8 (=i
-     top i add peek (fail) else =u top dec i sub peek (fail) else =d EDGE-C i mp3-get =c EDGE-S i mp3-get =s
+     top i add peek (fail) else =u top dec i sub peek (fail) else =d EDGE-C i nth =c EDGE-S i nth =s
      u c mul d s mul sub top i add put (fail) else drop u s mul d c mul add top dec i sub put (fail) else drop) for) for) build) effect =antialias
 
 -- minimp3's 9-point DCT-III
@@ -338,11 +337,11 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
 [float float float float float float float list-or-slots] [float 9 slots]
 (=o =t5 =t4 =t3 =t2 =t1 =t0
  t0 fneg t2 t1 add t4 t3 add dct3 =c t5 t4 t3 sub t2 t1 sub dct3 =s0
- [s0 0 mp3-get s0 1 mp3-get fneg s0 2 mp3-get] =s
- (=i c i mp3-get SHORT-HI i mp3-get mul s i mp3-get SHORT-LO i mp3-get mul add) =turn
- (=i 2 i sub =j o i mp3-get SHORT-LO j mp3-get mul i turn SHORT-HI j mp3-get mul sub) =lead
- (=i 2 i sub =j o i mp3-get SHORT-HI j mp3-get mul i turn SHORT-LO j mp3-get mul add) =tail
- (=i c i mp3-get SHORT-LO i mp3-get mul s i mp3-get SHORT-HI i mp3-get mul sub) =save
+ [s0 0 nth s0 1 nth fneg s0 2 nth] =s
+ (=i c i nth SHORT-HI i nth mul s i nth SHORT-LO i nth mul add) =turn
+ (=i 2 i sub =j o i nth SHORT-LO j nth mul i turn SHORT-HI j nth mul sub) =lead
+ (=i 2 i sub =j o i nth SHORT-HI j nth mul i turn SHORT-LO j nth mul add) =tail
+ (=i c i nth SHORT-LO i nth mul s i nth SHORT-HI i nth mul sub) =save
  [0 lead 1 lead 2 lead 2 tail 1 tail 0 tail 0 save 1 save 2 save]) effect =short-window
 
 -- one channel of a granule: 32 bands of 18 samples
@@ -351,28 +350,28 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
  g .mixed (2) (0) if row 2 eq (1 shl) when =plain
  g .short 0 neq (spectrum plain 18 mul g reorder plain dec) (spectrum 31) if antialias =x
  {'x pile 'over pile} (32 (=b
-     b 18 mul =here (=i x here i add mp3-get) =in (=i lap b 9 mul i add mp3-get) =old
+     b 18 mul =here (=i x here i add nth) =in (=i lap b 9 mul i add nth) =old
      -- every other sample of every other band changes its sign
      (=i i b band 1 band 0 neq (fneg) when =v (v push) 'x edit) =give
      b plain ge g .block 2 eq and (
        (=w w in w 3 add in w 6 add in w 9 add in w 12 add in w 15 add in) =window
        0 window [6 old 7 old 8 old] short-window =r1
-       1 window [r1 6 mp3-get r1 7 mp3-get r1 8 mp3-get] short-window =r2
-       2 window [r2 6 mp3-get r2 7 mp3-get r2 8 mp3-get] short-window =r3
+       1 window [r1 6 nth r1 7 nth r1 8 nth] short-window =r2
+       2 window [r2 6 nth r2 7 nth r2 8 nth] short-window =r3
        6 (=i i old i give) for
-       6 (=i r1 i mp3-get i 6 add give) for
-       6 (=i r2 i mp3-get i 12 add give) for
+       6 (=i r1 i nth i 6 add give) for
+       6 (=i r2 i nth i 12 add give) for
        r3 (=v (v push) 'over edit) each) (
        b plain ge g .block 3 eq and (WIN1) (WIN0) if =win
        0 in fneg 1 in 2 in add 3 in 4 in add fneg 5 in 6 in add 7 in 8 in add fneg
        9 in 10 in add 11 in 12 in add fneg 13 in 14 in add 15 in 16 in add fneg dct9 =c
        17 in 16 in 15 in sub 13 in 14 in sub 12 in 11 in sub 9 in 10 in sub
        8 in 7 in sub 5 in 6 in sub 4 in 3 in sub 1 in 2 in sub dct9 =s0
-       (=i s0 i mp3-get i 1 band 0 neq (fneg) when) =s
-       (=i c i mp3-get WIN0 17 i sub mp3-get mul i s WIN0 8 i sub mp3-get mul add) =turn
-       9 (=i i old win i mp3-get mul i turn win i 9 add mp3-get mul sub i give) for
-       8 (dup 0 ge) (=i i old win i 9 add mp3-get mul i turn win i mp3-get mul add 17 i sub give i dec) while drop
-       9 (=i c i mp3-get WIN0 8 i sub mp3-get mul i s WIN0 17 i sub mp3-get mul sub =v (v push) 'over edit) for) if) for) build =made
+       (=i s0 i nth i 1 band 0 neq (fneg) when) =s
+       (=i c i nth WIN0 17 i sub nth mul i s WIN0 8 i sub nth mul add) =turn
+       9 (=i i old win i nth mul i turn win i 9 add nth mul sub i give) for
+       8 (dup 0 ge) (=i i old win i 9 add nth mul i turn win i nth mul add 17 i sub give i dec) while drop
+       9 (=i c i nth WIN0 8 i sub nth mul i s WIN0 17 i sub nth mul sub =v (v push) 'over edit) for) if) for) build =made
  made .x 288 slots made .over append) =subbands
 
 -- ===== the filter bank =====
@@ -388,16 +387,16 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
  g0 g1 sub 0.70710677 mul push k0 h5 add 0.89997619 mul push f4 h3 sub 1.30656302 mul push k1 h7 sub 2.56291556 mul push) =dct8
 -- minimp3's 32-point DCT-II over the subbands of time slot t
 [float pile float list int] [float pile]
-(=t =x (=k x k 18 mul t add mp3-get) =in
+(=t =x (=k x k 18 mul t add nth) =in
  pile (8 (=i
    31 i sub =j 15 i sub =k 16 i add =l i in j in add =a k in l in add =b
-   i in j in sub DCT-A i mp3-get mul =c k in l in sub DCT-B i mp3-get mul =d DCT-C i mp3-get =e
+   i in j in sub DCT-A i nth mul =c k in l in sub DCT-B i nth mul =d DCT-C i nth =e
    a b add push a b sub e mul push c d add push c d sub e mul push) for) build =f
- pile (4 (=j (=i f i 4 mul j add mp3-get) =g 0 g 1 g 2 g 3 g 4 g 5 g 6 g 7 g dct8) for) build =r
+ pile (4 (=j (=i f i 4 mul j add nth) =g 0 g 1 g 2 g 3 g 4 g 5 g 6 g 7 g dct8) for) build =r
  0 (dup 7 lt) (=k
-   k inc =k1 r k 24 add mp3-get =z0 r k1 24 add mp3-get =z1
-   r k mp3-get push r k 16 add mp3-get z0 add z1 add push r k 8 add mp3-get r k1 8 add mp3-get add push r k1 16 add mp3-get z0 add z1 add push k1) while drop
- r 7 mp3-get push r 23 mp3-get r 31 mp3-get add push r 15 mp3-get push r 31 mp3-get push) effect =dct32
+   k inc =k1 r k 24 add nth =z0 r k1 24 add nth =z1
+   r k nth push r k 16 add nth z0 add z1 add push r k 8 add nth r k1 8 add nth add push r k1 16 add nth z0 add z1 add push k1) while drop
+ r 7 nth push r 23 nth r 31 nth add push r 15 nth push r 31 nth push) effect =dct32
 -- a sample as 16 bits. minimp3 (ARM) cuts x + 1/2 toward zero, then takes 1 more when the sum is below 0. The two samples of
 -- a slot that it converts one by one take the 1 when the cut result is below 0
 (0.5 add =x {(x 32767.0 gt) (32767) (x -32768.0 lt) (-32768) (x ftoi x 0.0 lt (dec) when)} if) =to-pcm
@@ -409,16 +408,16 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
  -- 33 rows of 32: 14 from the granule before, one half from it, and one for each slot
  (=c =r r 32 mul c 1 band 32 mul add =here {(c 31 eq) (r 32 mul) (r 1 band 0 eq) (here 31 add c 1 shr sub) (here inc c 1 shr add)} if) =from
  pile (rows list 448 take append
-   32 (=i i 1 band 1 eq i 30 lt and (y i 1 shr inc mp3-get) (rows 448 i add mp3-get) if push) for
-   18 (=r 32 (=c y r c from mp3-get push) for) for) build =h
+   32 (=i i 1 band 1 eq i 30 lt and (y i 1 shr inc nth) (rows 448 i add nth) if push) for
+   18 (=r 32 (=c y r c from nth push) for) for) build =h
  pile (18 (=slot
    slot 32 mul =here
-   0.0 8 (=k h here 478 add k 32 mul sub mp3-get =a h here 30 add k 32 mul add mp3-get =b
-     FIRST k mp3-get k 7 eq (h here 254 add mp3-get) (k 1 band 0 neq (a b add) (a b sub) if) if mul add) for to-pcm-alone push
-   0.0 8 (=k h here 479 add k 64 mul sub mp3-get MIDDLE k mp3-get mul add) for to-pcm-alone =middle
+   0.0 8 (=k h here 478 add k 32 mul sub nth =a h here 30 add k 32 mul add nth =b
+     FIRST k nth k 7 eq (h here 254 add nth) (k 1 band 0 neq (a b add) (a b sub) if) if mul add) for to-pcm-alone push
+   0.0 8 (=k h here 479 add k 64 mul sub nth MIDDLE k nth mul add) for to-pcm-alone =middle
    slot 1 shr 64 mul slot 1 band add =odd
    (=row =col h odd col add dup 481 add slice =column WINDOW row 16 mul dup 16 add slice =window
-     (=k column k 32 mul mp3-get window k mp3-get mul) =term
+     (=k column k 32 mul nth window k nth mul) =term
      0 term 1 term add 2 term add 3 term add 4 term add 5 term add 6 term add 7 term add
      8 term add 9 term add 10 term add 11 term add 12 term add 13 term add 14 term add 15 term add to-pcm push) =sample
    15 (=j 28 j 2 mul sub j sample) for middle push
@@ -432,12 +431,12 @@ pile (576 (drop 0.0 push) for) build =SILENCE
 (=s =here =number =h =granules =limit =w
  h .channels =channels number channels mul =base
  [int int 39 slots int] [int float list int 39 slots]
- (=start =spots =channel granules base channel add mp3-get =g
+ (=start =spots =channel granules base channel add nth =g
    w limit start g h channel spots scales =spots2 =gains =data
    start g .bits add =end end w data g gains end values spots2) effect =spectrum
  0 s .left .spots here spectrum =spots0 =l =at1
  channels 2 eq (1 s .right .spots at1 spectrum) (at1 SILENCE s .right .spots) if =spots1 =r =at2
- granules base mp3-get =g0 granules base channels dec add mp3-get =g1
+ granules base nth =g0 granules base channels dec add nth =g1
  {(h .spots) (l r spots1 g0 h g1 .comp 1 band intensity)
   (h .ms) ({'l pile 'r pile} (l r 0 576 (mid-side) mix) build spots1)
   ({'l l 'r r} spots1)} if =spots2 =both
@@ -446,7 +445,7 @@ pile (576 (drop 0.0 push) for) build =SILENCE
  both .l g0 s .left sounds =rows0 =over0 =pcm0
  s .right =c1 channels 2 eq (both .r g1 c1 sounds) (pcm0 c1 .over c1 .rows) if =rows1 =over1 =pcm1
  [byte pile int] [byte pile] (dup 255 band itob (swap) dip swap swap push swap 8 shr 255 band itob push) effect =low-high
- 576 (=i pcm0 i mp3-get low-high pcm1 i mp3-get low-high) for
+ 576 (=i pcm0 i nth low-high pcm1 i nth low-high) for
  at2 {'left {'over over0 'rows rows0 'spots spots0} 'right {'over over1 'rows rows1 'spots spots2} 'held s .held}) =granule-audio
 -- the frame at p, as whole frames of audio. 'no when it is refused, or when the
 -- reservoir does not reach back to where its main data starts
@@ -586,7 +585,7 @@ pile (576 (drop 0.0 push) for) build =SILENCE
  n-of target le
    (d d .end 'next set -1 'last set true 'played set n-of per mul 'at set) (
    again target 2 sub max =from
-   (=k frames k 3 mul mp3-get) =byte-of (=k frames k 3 mul inc mp3-get) =size-of
+   (=k frames k 3 mul nth) =byte-of (=k frames k 3 mul inc nth) =size-of
    -- the reservoir: the main data of the frames before it, 511 bytes at most
    (=k f k byte-of mp3-side .length 8 div 4 add k size-of min) =main-at
    from dec 0 ((dup) dip swap again ge (dup) dip swap 511 lt and) (=turn =k k dec turn k size-of add k main-at sub) while drop inc =k0
@@ -594,6 +593,6 @@ pile (576 (drop 0.0 push) for) build =SILENCE
    {'left QUIET 'right QUIET 'held 511 slots main main len 511 sub 0 max skip append} =before
    d before 'sound set (drop from per mul) 'at edit NEVER 'from set
      from 0 eq (d .start 'next set -1 'last set 0 'free set)
-       ((drop from dec byte-of from dec size-of add) 'next edit (drop from dec byte-of) 'last edit (drop frames from dec 3 mul 2 add mp3-get) 'free edit) if =d2
+       ((drop from dec byte-of from dec size-of add) 'next edit (drop from dec byte-of) 'last edit (drop frames from dec 3 mul 2 add nth) 'free edit) if =d2
    from target lt (f d2 NEVER target per mul read-on drop) (d2) if
    true 'played set) if (drop sample) 'from edit) =mp3-seek

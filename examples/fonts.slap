@@ -9,7 +9,7 @@
  "sans10-regular.uf2" "sans10-bold.uf2" "sans12-regular.uf2" "sans12-bold.uf2" "sans14-regular.uf2" "sans14-bold.uf2" "msx816.uf2" "irisdot.uf3"
  "atari8.uf1" "acorn8-regular.uf1" "acorn8-italic.uf1" "bbcmicro8.uf1" "orca8.uf1" "specter8.uf1" "left8.uf1" "816.uf1"] list =FILES
 FILES (load-font) map =FONTS
-[int] [str] (FILES swap get (fail) else count 4 sub take) effect =font-name  -- a file's name without its .uf2
+[int] [str] (FILES swap nth count 4 sub take) effect =font-name  -- a file's name without its .uf2
 180 =LEFT                                               -- the width of the list
 LEFT 8 add =MARGIN
 
@@ -21,7 +21,7 @@ LEFT 8 add =MARGIN
   i sel eq (0 y LEFT 16 0 rect 3) (0) if =colour FONT i font-name 4 y inc colour label) when) each) effect =draw-list
 -- the chosen font's name, the text with its cursor, and the glyphs from 32 to 127 in 16 columns
 [state int] [state]
-(=t 'w of =w 'h of =h 'sel of =sel FONTS sel get (fail) else =font font .n 8 mul =high w LEFT sub 16 sub =wide
+(=t 'w of =w 'h of =h 'sel of =sel FONTS sel nth =font font .n 8 mul =high w LEFT sub 16 sub =wide
  LEFT inc 0 w LEFT sub dec 14 1 rect LEFT 0 1 h 1 rect FONT sel font-name MARGIN 0 3 label
  (count =n MARGIN 22 n (=i =y =x i peek (fail) else =c font c char-width =cw
    {(cw 0 eq) (x y) (x cw add MARGIN wide add gt) (MARGIN y high add 2 add) (x y)} if =y1 =x1

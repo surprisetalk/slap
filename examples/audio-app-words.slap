@@ -10,7 +10,7 @@
 -- ===== tracks =====
 -- what follows the last dot, in lower case, or "" for a name without one
 [str] [str]
-("." split =parts parts len 2 lt ("") (parts parts len dec get (fail) else (btoi =c c 65 ge c 90 le and (c 32 add) (c) if itob) map) if) effect =track-ext
+("." split =parts parts len 2 lt ("") (parts parts len dec nth (btoi =c c 65 ge c 90 le and (c 32 add) (c) if itob) map) if) effect =track-ext
 [str list] [str list] ((track-ext =ext ext "mp3" eq ext "flac" eq or ext "wav" eq or) filter (str-lt) sort) effect =audio-tracks
 
 -- ===== decoders =====
@@ -20,9 +20,9 @@
 -- when the file does not say. A rate that play refuses is refused here, so the player shows it and goes on
 'open-track [str] [{'ok audio-file 'no str} either] effect
 (=path path track-ext =ext path read {'no (no) 'ok (=file
- {(ext "mp3" eq) (file mp3-open {'ok (=d {'file file 'dec d #mp3 'rate d .rate 'total 0} ok) 'no (no)} case)
-  (ext "flac" eq) (file flac-open {'ok (=d {'file file 'dec d #flac 'rate d .rate 'total d .total} ok) 'no (no)} case)
-  (file wav-open {'ok (=d {'file file 'dec d #wav 'rate d .rate 'total d .frames} ok) 'no (no)} case)} if
+ ext {"mp3" (file mp3-open {'ok (=d {'file file 'dec d #mp3 'rate d .rate 'total 0} ok) 'no (no)} case)
+  "flac" (file flac-open {'ok (=d {'file file 'dec d #flac 'rate d .rate 'total d .total} ok) 'no (no)} case)
+  '_ (file wav-open {'ok (=d {'file file 'dec d #wav 'rate d .rate 'total d .frames} ok) 'no (no)} case)} case
  {'ok (=track track .rate =rate rate 8000 lt rate 384000 gt or (path ": " cat rate int-str cat " Hz; play takes 8000 to 384000" cat no) (track ok) if)
   'no (=why path ": " cat why cat no)} case)} case) =open-track
 'seek-dec [str decoder int] [decoder] effect
@@ -63,7 +63,7 @@ START-MS 0 lt ("audio: " STATE cat " places " cat STATE0 .track cat " at " cat S
 ('ms of =ms 'playing of ('sent of =sent 'rate of =rate sent queued sub 1000 mul rate 4 mul div) (0) if ms add) effect =place
 [player str] [player] (=text (empty text append) 'err edit) effect =tell
 [player int] [player]
-(=ms 'at of =here "audio" STATE {'dir DIR 'track TRACKS here get (fail) else 'ms ms} state-out save-state ms 'saved set) effect =save-at
+(=ms 'at of =here "audio" STATE {'dir DIR 'track TRACKS here nth 'ms ms} state-out save-state ms 'saved set) effect =save-at
 [player] [player] (true 'again set true 'changed set) effect =leave  -- ends the session
 (place =ms ms 'ms set ms save-at false 'playing set leave) =pause
 -- the next track, or the first one, paused, after the last. The highlight follows unless it was moved away
@@ -74,7 +74,7 @@ START-MS 0 lt ("audio: " STATE cat " places " cat STATE0 .track cat " at " cat S
 [player str] [player]
 (=file (file swap next-dec) 'dec ask {
  'ok (=pcm pcm len 0 eq (true 'done set) ('rate of pcm play (pcm len add) 'sent edit) if)
- 'no (=why pause 'at of =here TRACKS here get (fail) else ": " cat why cat tell)} case) effect =pump
+ 'no (=why pause 'at of =here TRACKS here nth ": " cat why cat tell)} case) effect =pump
 
 -- the highlight is inverted, the track that plays lies on dark grey, and the last row holds the status
 [player] [player]
@@ -82,7 +82,7 @@ START-MS 0 lt ("audio: " STATE cat " places " cat STATE0 .track cat " at " cat S
  w h text-scale =scale 18 scale mul =line h line 3 mul sub line div 1 max =rows sel rows div rows mul =top w line sub =end 0 clear
  top top rows add TRACKS len min range (=i i top sub inc line mul =y
   (=back line scale sub y w line 2 mul sub scale 2 mul add line back rect) =bar
-  {(i sel eq) (3 bar 0) (i here eq) (1 bar 3) (3)} if =colour TRACKS i get (fail) else line y scale add colour scale end draw-text) each
+  {(i sel eq) (3 bar 0) (i here eq) (1 bar 3) (3)} if =colour TRACKS i nth line y scale add colour scale end draw-text) each
  err len 0 gt (err) (playing ("playing ") ("paused ") if ms clock cat total 0 lt () (" / " cat total clock cat) if) if line h line 2 mul sub 2 scale end draw-text) effect =draw
 
 [player {'resize {'w int 'h int} 'keydown int 'tick int 'r} either str] [player]
@@ -103,7 +103,7 @@ START-MS 0 lt ("audio: " STATE cat " places " cat STATE0 .track cat " at " cat S
 -- file's bytes in the player. A loop that carries a list releases nothing, so it would keep each track that it has played.
 'session [player] [player] effect
 (0 "" play false 'again set 'playing of (
-  'at of =here DIR "/" cat TRACKS here get (fail) else cat open-track {
+  'at of =here DIR "/" cat TRACKS here nth cat open-track {
    'ok (=track track .rate =rate track .total =total 'ms of =ms
     (drop track .file track .dec rate ms seek-frame seek-dec) 'dec edit rate 'rate set 0 'sent set false 'done set
     (drop total 0 gt (total 1000 mul rate div) (-1) if) 'total edit "" tell track .file)

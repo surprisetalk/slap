@@ -14,7 +14,7 @@
 (=start millis start sub REPLY-MS gt) =too-long
 "no whole reply within " REPLY-MS 1000 div int-str cat " s" cat =TOO-LONG
 "\r\n" =CRLF
-(get (fail) else btoi) =http-byte
+(nth btoi) =http-byte
 [str ([int int] [int bool])] [int] (=test 0 swap (btoi test apply (inc) when) each) effect =count-bytes  -- the bytes that pass a test
 -- whether a text would end a word of the request line
 [str] [bool] ((=c c 33 lt c 127 eq or) count-bytes 0 gt) effect =breaks-word
@@ -133,7 +133,7 @@
      (s i inc http-byte hex-value 16 mul s i 2 add http-byte hex-value add itob push i 3 add) (c itob push i inc) if) while drop) build) effect =url-decode
 -- a text inside HTML, or inside a quoted attribute
 [str] [str]
-(=s pile (s (=b b btoi =c {(c 38 eq) ("&amp;" append) (c 60 eq) ("&lt;" append) (c 62 eq) ("&gt;" append) (c 34 eq) ("&quot;" append) (b push)} if) each) build) effect =escape
+(=s pile (s (=b b btoi {38 ("&amp;" append) 60 ("&lt;" append) 62 ("&gt;" append) 34 ("&quot;" append) '_ (b push)} case) each) build) effect =escape
 -- up to a whole request, as the body judges it, a hang-up, so many bytes, or 30 s. The last
 -- read may take 30 s more
 [socket str int ([socket byte pile str] [socket byte pile bool])] [socket str]
@@ -143,7 +143,7 @@
 'parse-request [str] [{'ok {'method str 'path str} 'no str} either] effect
 (=text text CRLF find {'no (drop "bad request: no request line" no) 'ok (=end
  text end take " " split =parts parts len 2 lt ("bad request: malformed request line" no) (
- {'method parts 0 get (fail) else 'path parts 1 get (fail) else "?" split 0 get (fail) else} ok) if)} case) =parse-request
+ {'method parts 0 nth 'path parts 1 nth "?" split 0 nth} ok) if)} case) =parse-request
 -- 'headers holds whole lines, all but Content-Length and Connection
 'reply [{'code int 'headers str 'body str}] type
 [{'code 200 'text "OK"} {'code 303 'text "See Other"} {'code 400 'text "Bad Request"} {'code 403 'text "Forbidden"} {'code 404 'text "Not Found"}
@@ -151,7 +151,7 @@
 -- HEAD names the length that the body would have had, so only the body itself is left out
 'respond [socket str reply bool] [socket] effect
 (=bare =r =name
- "HTTP/1.0 " r .code int-str cat " " cat STATUSES (.code r .code eq) filter 0 get (fail) else .text cat CRLF cat r .headers cat
+ "HTTP/1.0 " r .code int-str cat " " cat STATUSES (.code r .code eq) filter 0 nth .text cat CRLF cat r .headers cat
  "Content-Length: " cat r .body len int-str cat "\r\nConnection: close\r\n\r\n" cat
  -- the body goes on its own: a copy of a large file behind its header would not fit
  send {'ok (drop bare ({} ok) (r .body send) if) 'no (no)} case {'ok (drop) 'no (=why name "send failed: " why cat log-line)} case) =respond

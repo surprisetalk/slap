@@ -39,7 +39,7 @@
 (5 0 to-v 5 down) [224 158] code 1 (516 at-pc) check  (5 0 to-v) [224 158] code 1 (514 at-pc) check  (5 0 to-v) [224 161] code 1 (516 at-pc) check  (5 0 to-v 5 down) [224 161] code 1 (514 at-pc) check
 () [240 10] code 3 (512 at-pc) check  (7 down) [240 10] code 1 (7 0 holds =one 514 at-pc one and) check
 () [0] code 0 (52 1 press 'keys of 12 get 1 ok eq) check  () [0] code 0 (999 1 press 'keys of sum 0 eq) check
-[1 2 3 12 4 5 6 13 7 8 9 14 10 0 11 15] (=pad "1234qwerasdfzxcv" (=k =typed () [0] code 0 (typed btoi 1 press 'keys of pad k get (fail) else get 1 ok eq) check) each-at) apply
+[1 2 3 12 4 5 6 13 7 8 9 14 10 0 11 15] (=pad "1234qwerasdfzxcv" (=k =typed () [0] code 0 (typed btoi 1 press 'keys of pad k nth get 1 ok eq) check) each-at) apply
 -- drawing: a row, the same one again, which erases it and sets VF, and one that the right edge cuts
 (((drop 1) 100 edit-at) 'pixels edit) [0 224] code 1 (100 0 pixel-is) check
 (255 1700 poke 1700 'i set) [208 17] code 1 (0 1 pixel-is =one 7 1 pixel-is =two 8 0 pixel-is one and two and =three 0 flag three and) check

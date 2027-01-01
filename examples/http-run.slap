@@ -37,7 +37,7 @@ two .headers [{'key "A" 'value "1"} {'key "B" 'value "2: x"}] list expect  two .
 "https://e.com?x=1" "x" 443 leads "e.com 443 /?x=1" expect
 "https://e.com/a:9" "x" 443 leads "e.com 443 /a:9" expect
 "/b" "x" 9 leads "x 9 /b" expect
-"HTTP/1.1 301 Moved\r\nLocation: \t https://e.com/a  \t\r\n\r\n" parsed .headers "location" values-of 0 get (fail) else "x" 443 leads "e.com 443 /a" expect
+"HTTP/1.1 301 Moved\r\nLocation: \t https://e.com/a  \t\r\n\r\n" parsed .headers "location" values-of 0 nth "x" 443 leads "e.com 443 /a" expect
 "" "x" 443 leads "https-get: x sent a redirect with an empty Location" expect
 "http://e.com/a" "x" 443 leads "https-get: x redirects to http://e.com/a, which drops TLS" expect
 "feed.xml" "x" 443 leads "https-get: x redirects to feed.xml, which is not an https URL or an absolute path" expect

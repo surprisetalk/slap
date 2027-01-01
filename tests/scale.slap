@@ -45,7 +45,7 @@ rss-parse (fail) else 'items at len 12500 expect
 -- headers, and blanks before a value
 "../examples/lib/http.slap" import
 "HTTP/1.1 200 OK\r\n" "Header-Name: some-value\r\n" 60000 times cat "A:" cat " " 250000 times cat "v\r\n\r\n" cat parse-http (fail) else 'headers at 'h let
-h len 60001 expect h 60000 get (fail) else 'value at "v" expect
+h len 60001 expect h 60000 nth 'value at "v" expect
 
 -- an array, a text and a map, there and back
 "../examples/lib/nodes.slap" import
@@ -64,5 +64,5 @@ h len 60001 expect h 60000 get (fail) else 'value at "v" expect
 [127] list (itob) map 0 128 range (itob) map cat 12000 times ulz-decode (fail) else len 1536000 expect
 
 -- sort and split
-pile (0 250000 range (7919 mul 1000003 mod push) each) build (lt) sort 'xs let 1 249999 range ('i let xs i dec get (fail) else xs i get (fail) else lt assert) each
+pile (0 250000 range (7919 mul 1000003 mod push) each) build (lt) sort 'xs let 1 249999 range ('i let xs i dec nth xs i nth lt assert) each
 "a,b," 125000 times "," split len 250001 expect

@@ -4,4 +4,4 @@
 
 -- the ways to make each sum, with one more kind of coin each time
 pile (1 push 200 (drop 0 push) for
-  [1 2 5 10 20 50 100 200] (=coin coin 201 range (=n n coin sub peek (fail) else =more (more add) n edit-at) each) each) build 200 get (fail) else print
+  [1 2 5 10 20 50 100 200] (=coin coin 201 range (=n n coin sub peek (fail) else =more (more add) n edit-at) each) each) build 200 nth print

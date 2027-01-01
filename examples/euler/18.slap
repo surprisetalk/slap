@@ -20,4 +20,4 @@
 -- from the last row up, each number becomes the best sum from there down; below the last row all are 0
 pile (16 (drop 0 push) for) build
 0 15 range reverse (=r =below
-  pile (triangle r r inc mul 2 div skip r inc take (=c below c get (fail) else below c inc get (fail) else max add push) each-at) build) each (print) each
+  pile (triangle r r inc mul 2 div skip r inc take (=c below c nth below c inc nth max add push) each-at) build) each (print) each

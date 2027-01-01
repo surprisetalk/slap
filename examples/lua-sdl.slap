@@ -25,10 +25,10 @@ IS-TIC ([1073741906 1073741905 1073741904 1073741903 122 120 97 115] list) ([107
 ('w of =w 'h of =h w SCR-W div h SCR-H div min 1 max =s w SCR-W s mul sub 2 quot =left h SCR-H s mul sub 2 quot =top
  IS-TIC (TIC-PAL 48) (SCREEN-PAL 16) if =pal-n =pal-at
  ((0 SCR-N copy-out swap) 'px edit (pal-at dup pal-n add copy-out swap) 'mem edit) 'm edit swap =pal swap =px
- IS-TIC (0 16 range (3 mul =i 0 i i 3 add range (=k 8 shl pal k get (fail) else btoi bor) each luma-of) map ranks) (pal (btoi =c GREYS c 15 band c 128 band 0 eq (0) (16) if add get (fail) else) map) if =greys
+ IS-TIC (0 16 range (3 mul =i 0 i i 3 add range (=k 8 shl pal k nth btoi bor) each luma-of) map ranks) (pal (btoi =c GREYS c 15 band c 128 band 0 eq (0) (16) if add nth) map) if =greys
  0 clear
- 0 SCR-H range (=y px y SCR-W mul skip SCR-W take (btoi greys swap get (fail) else) map =cells
-  0 (dup SCR-W lt) (=x cells x get (fail) else =grey x inc (dup SCR-W lt (dup cells swap get (fail) else grey eq) (false) if) (inc) while =end
+ 0 SCR-H range (=y px y SCR-W mul skip SCR-W take (btoi greys swap nth) map =cells
+  0 (dup SCR-W lt) (=x cells x nth =grey x inc (dup SCR-W lt (dup cells swap nth grey eq) (false) if) (inc) while =end
    left x s mul add top y s mul add end x sub s mul s grey rect end) while drop) each) effect =draw
 
 ({'resize (=size size .w 'w set size .h 'h set) 'keydown (true press) 'keyup (false press)

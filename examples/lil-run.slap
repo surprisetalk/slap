@@ -13,17 +13,17 @@ args 0 get (drop "lil: expected the path of a Lil program as argument 1, got non
 -- a file as Lil reads it: '' when it is too short to be one or is not there, and without the mark of UTF-8 in front
 [str] [str] (read {'ok () 'no (drop "")} case =s s len 3 lt ("") (s [239 itob 187 itob 191 itob] list starts-with (s 3 skip) (s) if l-from-utf8) if) effect =text-of
 [lil-vm val list] [lil-vm str]
-(=a a len 2 lt (a 0 arg-at l-str) ((a 0 l-nth a 1 skip #list [] list l-format) 'vals ask l-str) if l-to-utf8) effect =message
+(=a a len 2 lt (a 0 arg-at l-str) ((a 0 nth a 1 skip #list [] list l-format) 'vals ask l-str) if l-to-utf8) effect =message
 [lil-vm want] [lil-vm val]
-({'call (=c c .args =a a 0 arg-at =x   TERMINAL c .id l-nth =name
-  {(name "show" eq) (pile (a (=i =v i 0 gt (" " append) when a len 1 eq (v l-shown) (pile (v l-write-show) build) if l-to-utf8 append) each-at "\n" append) build out x)
-   (name "print" eq) (a message =s s out "\n" out a len 2 lt (a #list) (s l-from-utf8 #str) if)
-   (name "error" eq) (a message =s "/dev/stderr" s "\n" cat write drop a len 2 lt (a #list) (s l-from-utf8 #str) if)
-   (name "input" eq) (NIL)
-   (name "read" eq) (x l-str l-to-utf8 text-of #str)
-   (name "write" eq) (x l-str l-to-utf8 a 1 arg-at l-str l-to-utf8 write {'ok (drop true) 'no (drop false)} case l-flag)
-   (name "exit" eq) (x l-int-of =code code 255 band 0 neq ("lil: the program ended with exit[" code int-str cat "]" cat fail) when lil-halt NIL)
-   ("lil: " name cat ": this function of lilt is not in lil-run.slap" cat fail NIL)} if)
+({'call (=c c .args =a a 0 arg-at =x   TERMINAL c .id nth =name
+  name {"show" (pile (a (=i =v i 0 gt (" " append) when a len 1 eq (v l-shown) (pile (v l-write-show) build) if l-to-utf8 append) each-at "\n" append) build out x)
+   "print" (a message =s s out "\n" out a len 2 lt (a #list) (s l-from-utf8 #str) if)
+   "error" (a message =s "/dev/stderr" s "\n" cat write drop a len 2 lt (a #list) (s l-from-utf8 #str) if)
+   "input" (NIL)
+   "read" (x l-str l-to-utf8 text-of #str)
+   "write" (x l-str l-to-utf8 a 1 arg-at l-str l-to-utf8 write {'ok (drop true) 'no (drop false)} case l-flag)
+   "exit" (x l-int-of =code code 255 band 0 neq ("lil: the program ended with exit[" code int-str cat "]" cat fail) when lil-halt NIL)
+   '_ ("lil: " name cat ": this function of lilt is not in lil-run.slap" cat fail NIL)} case)
   'import (l-str l-to-utf8 text-of #str) 'decode (drop NIL) 'encode (drop NIL) '_ (NIL)} case) effect =terminal
 
 lil-machine (TERMINAL (=i =name name {'id i 'self 0} #nat lil-let) each-at

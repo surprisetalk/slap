@@ -45,7 +45,7 @@
 -- the entry's key is this text
 [dict {'at int 'key int 'c} str] [dict bool]
 (=key =e
- (e .key key len eq (0 (=i i key len lt (e .at i add peek (fail) else key i get (fail) else eq) (false) if i swap) (inc) while key len eq) (false) if) 'text ask) effect =key-is
+ (e .key key len eq (0 (=i i key len lt (e .at i add peek (fail) else key i nth eq) (false) if i swap) (inc) while key len eq) (false) if) 'text ask) effect =key-is
 -- the key's slot, or the free one where it would go
 [dict str int] [dict int]
 (=h =key (count) 'slots ask dec =mask h mask band

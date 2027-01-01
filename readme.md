@@ -160,7 +160,7 @@ ann 50 'age set print                      --> {'age 50 'name "Ann"}
 
 ### tags
 
-`'x tag` marks a value as one of several kinds, and `#x` is short for it. `case` picks a body by the mark. A `case` that forgets one does not compile. `'_` takes the rest.
+`'x tag` marks a value as one of several kinds, and `#x` is short for it. `case` picks a body by the mark. A `case` that forgets one does not compile. `'_` takes the rest. `case` also picks by a number or a text, and then `'_` must be there, last.
 
 ```slap
 'shape [{'circle float 'rect {'w float 'h float}} either] type
@@ -168,6 +168,7 @@ ann 50 'age set print                      --> {'age 50 'name "Ann"}
 ({'circle ('r let r r mul 3.14159 mul) 'rect ('s let s 'w at s 'h at mul)} case) effect 'area let
 2.0 'circle tag area print                 --> 12.56636
 {'w 2.0 'h 3.0} 'rect tag area print       --> 6.0
+"stop" {"go" (1) "stop" (0) '_ (-1)} case print      --> 0
 ```
 
 A word that can fail gives `'ok` with the answer or `'no` with the reason. `ok` and `no` make them. `then` runs a body that can fail too on an `'ok`, `else` makes an answer of the reason, and `(fail) else` stops the program on a `'no`:
@@ -387,7 +388,7 @@ An int never turns into a float by itself: `1 2.5 add` is refused, and its error
 | `when` | `test (body) when` |
 | `while` | `(test) (body) while` |
 | `for` | `n (body) for` runs the body with 0, 1 and so on up to n - 1 on top. A value under n goes from turn to turn |
-| `case` | `{'tag (body) ...} case` |
+| `case` | `{'tag (body) ...} case`, or `{1 (body) 2 (body) ... '_ (body)} case` by a number or a text |
 | `ok` `no` `none` | `x ok` is `x 'ok tag`, `why no` is `why 'no tag`, and `none` is `{} no` |
 | `then` | `opt (body) then` runs a body that gives an optional on what an `'ok` holds |
 | `else` | `opt (body) else` takes what an `'ok` holds out, or runs the body on what the `'no` holds, for a value in its place |
@@ -409,6 +410,7 @@ An int never turns into a float by itself: `1 2.5 add` is refused, and its error
 | `peek` | `xs i peek` leaves xs under an optional of element i |
 | `put` | `xs v i put` stores v at place i and leaves xs under an optional |
 | `len` `get` | of a list or slots: `xs len` and `xs i get` give the answer alone |
+| `nth` | `xs i nth` is element i of a list or slots, and the program stops when there is none |
 | `each` | `xs (body) each`. A value under xs goes from turn to turn |
 | `each-at` | `xs (body) each-at` has the element's place above each element |
 | `edit-at` | `xs (body) i edit-at` runs the body on element i, in place. A pile, a stack or slots |
@@ -711,7 +713,8 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 
 - `NOTE:` `add`, `lt` and their like take two ints or two floats, and what a word leaves open, as `(add) 'plus let` does, its call decides. A number that no call decides is an int. Alternative: a word for each, as `fadd`. The names double, and a word over both needs two copies.
 - `NOTE:` `count` and `peek` leave what they look at, since a pile can't be named or copied, and `len` and `get` give the answer alone. Alternative: one word that does either, by the kind of container. The stack that a word leaves would then hang on a type.
-- `NOTE:` What is outside a container is a `'no` that holds the place and the length, never a stop. Alternative: a second word of each that stops, as `nth`. `(fail) else` does it for all of them and shows both numbers.
+- `NOTE:` What is outside a container is a `'no` that holds the place and the length. `nth` is `get (fail) else`, for a place that the program worked out itself. Alternative: no such word. Four libraries then each defined it under a name of their own. `peek`, `put` and `ref` keep the long form, since they leave what they look at too.
+- `NOTE:` A `case` by a number or a text is read as a name and the `{...} if` that compares it with each value in turn, so nothing past the parser knows of it. Alternative: a jump table for numbers. It is faster with many clauses, and a second kind of `case` in the checker and the code. A program that needs the speed turns the number into a tag, as `uxn.slap` does.
 - `NOTE:` No word turns the stack beyond `dup`, `drop`, `swap` and `dip`: a name reads better than `rot`. Alternative: `over`, `nip` and `rot`. Most lines that used them read shorter with a name.
 - `NOTE:` A dict is a file of slap over piles, `examples/dict.slap`, and no word of the language. The key/value server and Lua each hold their own, since one deletes and one keeps an order. Alternative: one dict in the prelude. It would carry both, and every program would compile it.
 - `NOTE:` `float-str` and `str-float` are C's. Alternative: slap over `exp` and `log`. It is off in the last digits.
@@ -746,7 +749,7 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - `NOTE:` A file sees only what it imports itself. Alternative: also what its imports import. A library could then not change what it uses without breaking the programs above it.
 - `NOTE:` An import is relative to its own file, never a search path. Alternative: a list of directories. The same program then means something else on another machine.
 - `NOTE:` A meta event of a MIDI file may have any type up to 255, as real files do. Alternative: refuse a type past 127, as the standard says. A file that any player opens would then not open.
-- An opcode is a number from a ROM, and `case` takes tags. So a list of 32 tags turns the number into one, `OPS op get (fail) else {'add (...) 'sub (...)} case`, and the 32 bodies become a jump table.
+- An opcode is a number from a ROM, and `case` by a number tests one value after the other. So a list of 32 tags turns the number into one, `OPS op nth {'add (...) 'sub (...)} case`, and the 32 bodies become a jump table.
 
 ### how `slap.c` works
 

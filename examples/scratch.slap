@@ -47,13 +47,13 @@ FILE {'ok (=name name read ("scratch: cannot read " swap cat fail) else =str
 
 ({'resize (=size size .w 'w set size .h 'h set)
  'mousedown (=p p .y BAR 4 add ge (p click) when)
- 'keydown (=key {
-  (key 8 eq) ((pop) 'before ask {'ok (drop save) 'no (drop)} case)
-  (key 13 eq) ((10 itob push) 'before edit save)
-  (key 127 eq) ((pop) 'after ask {'ok (drop save) 'no (drop)} case)
+ 'keydown ({
+  8 ((pop) 'before ask {'ok (drop save) 'no (drop)} case)
+  13 ((10 itob push) 'before edit save)
+  127 ((pop) 'after ask {'ok (drop save) 'no (drop)} case)
   -- left and right
-  (key 1073741904 eq) ((pop) 'before ask {'ok (=c (c push) 'after edit) 'no (drop)} case)
-  (key 1073741903 eq) ((pop) 'after ask {'ok (=c (c push) 'before edit) 'no (drop)} case) ()} if)
+  1073741904 ((pop) 'before ask {'ok (=c (c push) 'after edit) 'no (drop)} case)
+  1073741903 ((pop) 'after ask {'ok (=c (c push) 'before edit) 'no (drop)} case) '_ ()} case)
  -- typed text has shift and the layout applied, which key codes lack
  'text (=typed (typed (=c c btoi 32 ge c btoi 126 le and (c push) when) each) 'before edit save)
  'tick (draw) '_ ()} case) =react

@@ -73,7 +73,7 @@ VARS 40 add =IN-PTR  VARS 72 add =PS-TOP  VARS 76 add =PS-SIZE  VARS 80 add =RS-
  a DEAD lt (a bad-address) when
  a n add SIZE gt ("dusk: expected bytes that end by 0x01ffffff, got 0x" n hex8 cat " of them from 0x" cat a hex8 cat " on" cat fail) when
  a 2 shr a n add 3 add 2 shr copy-out =words
- pile (n (a 3 band add =i words i 2 shr get (fail) else i 3 band 3 shl shr 255 band itob push) for) build) if) effect =text-at
+ pile (n (a 3 band add =i words i 2 shr nth i 3 band 3 shl shr 255 band itob push) for) build) if) effect =text-at
 [int] [int] (=n n 255 gt ("dusk: expected a name of at most 255 bytes, got " n int-str cat fail) when n) effect =name-size
 -- an entry: its name, its length with two flags in the high bits, and the place of the entry before. Then comes its code
 'add-entry [dusk int str] [dusk] effect
@@ -85,7 +85,7 @@ VARS 40 add =IN-PTR  VARS 72 add =PS-TOP  VARS 76 add =PS-SIZE  VARS 80 add =RS-
 'find-entry [dusk int str] [dusk int] effect
 (=name =from name len =n
  n 0 eq ("dusk: expected a name of at least one byte to look for, got none" fail) when
- n 24 shl 3 n min (=i name n dec i sub get (fail) else btoi 16 i 3 shl sub shl bor) for =key
+ n 24 shl 3 n min (=i name n dec i sub nth btoi 16 i 3 shl sub shl bor) for =key
  from
  (=e {(e 0 eq) (false) (e DEAD lt) (e bad-address)
    (e 4 sub load4 1073741823 band key eq) (e dec n sub n text-at name neq) (true)} if =more e more)
@@ -141,8 +141,8 @@ VARS 40 add =IN-PTR  VARS 72 add =PS-TOP  VARS 76 add =PS-SIZE  VARS 80 add =RS-
 -- what each instruction does, by its bits 20 to 27
 pile (256 (=i
  {(i 18 eq) ({} #bx) (i 29 band 20 eq i 64 lt and) ({} #none)
-  (i 64 lt) (DATA i 1 shr 15 band get (fail) else)
-  (i 128 lt) (MOVES i 1 band i 4 band 1 shr bor i 2 band 1 shl bor i 16 band 1 shr bor get (fail) else)
+  (i 64 lt) (DATA i 1 shr 15 band nth)
+  (i 128 lt) (MOVES i 1 band i 4 band 1 shr bor i 2 band 1 shl bor i 16 band 1 shr bor nth)
   (i 160 ge i 192 lt and) ({} #branch) ({} #none)} if push) for) build =KINDS
 
 -- NOTE: A word of the kernel that runs Forth, such as `:`, leaves what it does afterwards as a task, on a stack under the
@@ -224,7 +224,7 @@ pile (256 (=i
   'disk (drop pop-w =to pop-w =sector sector 512 mul =from
    disk len =size from 512 add size gt
    ("dusk: expected a sector of an fs.tar of " size int-str cat " bytes, got sector " cat sector int-str cat fail) when
-   512 (=i disk from i add get (fail) else btoi to i add save1) for)
+   512 (=i disk from i add nth btoi to i add save1) for)
   'create (drop {} #create later new-entry)
   'mounts (drop 0 push-w)
   'mounted (drop "dusk: a read or a write of the mounted disk, and there is none" fail)
@@ -323,8 +323,8 @@ pile (256 (=i
 [dusk int] [dusk]
 (=op op 8 shr 15 band cell =a op 15 band cell =b op 20 shr 15 band =kind op 16 shr 15 band =rn
  (=w w MASK band op 12 shr 15 band cell! w 32 shr rn cell!) =in-two
- {(kind 0 eq) (a b mul MASK band rn cell!)
-  (kind 8 eq) (a b mul in-two) (kind 12 eq) (a signed b signed mul in-two) (op bad-instruction)} if) effect =multiply
+ kind {0 (a b mul MASK band rn cell!)
+  8 (a b mul in-two) 12 (a signed b signed mul in-two) '_ (op bad-instruction)} case) effect =multiply
 
 -- what C is after a sum or a difference. A difference below 0 has borrowed
 (32 shr) =carried-out   (63 shr 1 bxor) =no-borrow
@@ -398,11 +398,10 @@ pile (256 (=i
 -- whether the condition k holds. As in C's machine, `less` is N or V, where an ARM takes one of them but not both
 (N-OF cell =n V-OF cell =v n v bor SIGN band 0 neq) =less
 (Z-OF cell 0 eq) =zero   (C-OF cell 0 neq) =carried
-(=op op 28 shr =k
- {(k 0 eq) (zero) (k 1 eq) (zero not) (k 2 eq) (carried) (k 3 eq) (carried not)
-  (k 8 eq) (carried =c zero =z c z not and) (k 9 eq) (carried =c zero =z c not z or)
-  (k 10 eq) (less not) (k 11 eq) (less)
-  (k 12 eq) (less =l zero =z l z or not) (k 13 eq) (less =l zero =z l z or) (op bad-instruction)} if) =holds
+(=op op 28 shr {0 (zero) 1 (zero not) 2 (carried) 3 (carried not)
+  8 (carried =c zero =z c z not and) 9 (carried =c zero =z c not z or)
+  10 (less not) 11 (less)
+  12 (less =l zero =z l z or not) 13 (less =l zero =z l z or) '_ (op bad-instruction)} case) =holds
 
 -- runs one instruction, unless the word has returned or the program is over
 (=host =names =disk RPC cell =p p DEAD lt (p 0 neq (p bad-address) when false) (p 2 shr peek {
@@ -421,8 +420,8 @@ pile (256 (=i
  (=e DICT e .name add-entry e .is comma-number RETURN comma) each
  (=name =i DICT name add-entry here =code 4026531840 i bor comma RETURN comma code) =kernel-entry
  KERNEL (=i =name name len 0 neq (i name kernel-entry =code
-  {(name "word" eq) (code DO-WORD cell!) (name "parse" eq) (code DO-PARSE cell!) (name "main" eq) (code RPC cell!)
-   ()} if) when) each-at
+  name {"word" (code DO-WORD cell!) "parse" (code DO-PARSE cell!) "main" (code RPC cell!)
+   '_ ()} case) when) each-at
  BOOT-AT IN-PTR save4
  -- the words that run while they are compiled
  ["[" ";"] (=name DICT load4 =from from name find-entry =e e dec load1 128 bor e dec save1) each
@@ -430,14 +429,14 @@ pile (256 (=i
  DICT "stack?" add-entry here =check check DO-CHECK cell! RETURN comma
  DICT "(div0)" add-entry here =div0 div0 DO-DIV0 cell! RETURN comma
  DICT "clearicache" add-entry RETURN comma
- names (=i =name HOST-AT i get (fail) else name kernel-entry drop) each-at
+ names (=i =name HOST-AT i nth name kernel-entry drop) each-at
  SYSTEM (=s s .at s .name kernel-entry drop) each) effect =start
 -- the boot text as the words of memory that it fills, with a 0 at its end
 [str] [int list] (=text
  VARS STACK-SIZE sub BOOT-AT sub =most
  text len most gt ("dusk: expected a boot text of at most " most int-str cat " bytes, got " cat text len int-str cat fail) when
  text pile (4 text len 4 mod sub (drop 0 itob push) for) build cat =padded
- pile (padded len 4 div (=i 0 4 (=j padded i 4 mul j add get (fail) else btoi j 8 mul shl bor) for push) for) build) effect =as-words
+ pile (padded len 4 div (=i 0 4 (=j padded i 4 mul j add nth btoi j 8 mul shl bor) for push) for) build) effect =as-words
 -- a run with words of the program's own
 (=host =names =disk =text
  names len =given   HOST-AT len =most   false names ("(snooze)" eq or) each =snoozes

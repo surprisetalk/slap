@@ -149,6 +149,6 @@ D4 opened 99999 seek-to next-chunk "" expect drop drop
 -- the tables: x^(4/3), by interpolation past 128, and a power of two by quarter steps
 (=far =b =a a b sub =d d far lt far fneg d lt and assert) =near
 8 pow43 16.0 0.000001 near 1000 pow43 10000.0 0.02 near 8206 pow43 165516.775 1.0 near 4096 pow43 65536.0 0.01 near
-GAIN 4 get (fail) else 0.5 0.0000001 near GAIN 1021 get (fail) else GAIN 1017 get (fail) else 0.5 mul 0.0 sub div 1.0 0.0000001 near
+GAIN 4 nth 0.5 0.0000001 near GAIN 1021 nth GAIN 1017 nth 0.5 mul 0.0 sub div 1.0 0.0000001 near
 "mp3-selftest-ok" print) =self-test
 args 0 get {'ok (read (mp3-decode) then (fail) else .pcm out) 'no (drop self-test)} case

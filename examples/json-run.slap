@@ -45,7 +45,7 @@ people "data" "name" jd-str jd-field jd-list jd-field jd-run ["alice" "bob"] lis
 -- ===== numbers =====
 ["3.14" "-1.5" "0.5" "0e2" "-0.0" "0.3" "0.07" "123.456" "-9.99" "2.5e-3" "1e22" "0.000001" "3.141592653589793" "1.5e3" "25E-1" "1e+2" "1e-310" "4.9e-324" "0e999" "0.0e-999" "1.7976931348623157e308" "9007199254740993.0" "0.1234567890123456789012"] list
 [3.14 -1.5 0.5 0.0 -0.0 0.3 0.07 123.456 -9.99 0.0025 10000000000000000000000.0 0.000001 3.141592653589793 1500.0 2.5 100.0 1e-310 4.9e-324 0.0 0.0 1.7976931348623157e308 9007199254740992.0 0.12345678901234568] list =floats
-(=i =text text jd-float jd-run (fail) else float-bits floats i get (fail) else float-bits expect) each-at
+(=i =text text jd-float jd-run (fail) else float-bits floats i nth float-bits expect) each-at
 ["2e308" "0.1e310" "1e-400" "1e99999999999999999999" "1e-99999999999999999999"] (jd-float jd-run why "json: number past the float range at byte 0" expect) each
 "[-1e999]" jd-float jd-run why "json: number past the float range at byte 1" expect
 "0." 400 "0" times cat "1e-300" cat jd-float jd-run why "json: number past the float range at byte 0" expect
@@ -88,6 +88,6 @@ people "data" "name" jd-str jd-field jd-list jd-field jd-run ["alice" "bob"] lis
 -- what was read is written as it was, floats included, and a decoder can hand on a part of it
 "{\"a\":[1,-5,2.5,\"x\\n\\\"\\u0001\",true,false,null,{},[]],\"b\":-0.0,\"c\":0.30000000000000004,\"d\":1e+300}" =as-is
 as-is json-parse (fail) else json-render as-is expect
-as-is "a" (ok) jd-list jd-field jd-run (fail) else (=all all len 9 expect all 3 get (fail) else json-render) apply "\"x\\n\\\"\\u0001\"" expect
+as-is "a" (ok) jd-list jd-field jd-run (fail) else (=all all len 9 expect all 3 nth json-render) apply "\"x\\n\\\"\\u0001\"" expect
 
 args 0 get {'ok (read (fail) else json-parse {'ok (json-render say) 'no (say)} case) 'no (drop "json-selftest-ok" print)} case

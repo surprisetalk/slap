@@ -100,7 +100,7 @@ SCR-N 2 mul 65280 max zeros =ZEROS                          -- as many as the la
       fx (h) (7 h sub) if =bit
       p1 bit shr 1 band 1 shl p0 bit shr 1 band bor =ch
       px SCR-W lt opaque ch 0 neq or and
-      (lay px py BLEND ch 4 shl blend bor get (fail) else dot px py mark) when) for) when) for) =blit
+      (lay px py BLEND ch 4 shl blend bor nth dot px py mark) when) for) when) for) =blit
 
 -- Screen/sprite: blend in the low nibble, 0x10 and 0x20 flips, 0x40 layer, 0x80 two bits a pixel.
 -- The length nibble draws more sprites, each a step along the other axis from its auto bit, as the C reference does.
@@ -129,9 +129,9 @@ SCR-N 2 mul 65280 max zeros =ZEROS                          -- as many as the la
 -- ===== device ports =====
 -- The clock (0xc0 to 0xca) is read at each access. The year and the day of the year are shorts.
 (=q datetime =dt
- {(q 192 eq) (dt .year 8 shr) (q 193 eq) (dt .year 255 band) (q 194 eq) (dt .month) (q 195 eq) (dt .day)
-  (q 196 eq) (dt .hour) (q 197 eq) (dt .minute) (q 198 eq) (dt .second) (q 199 eq) (dt .weekday)
-  (q 200 eq) (dt .yearday 8 shr) (q 201 eq) (dt .yearday 255 band) (dt .dst (1) (0) if)} if) =clock
+ q {192 (dt .year 8 shr) 193 (dt .year 255 band) 194 (dt .month) 195 (dt .day)
+  196 (dt .hour) 197 (dt .minute) 198 (dt .second) 199 (dt .weekday)
+  200 (dt .yearday 8 shr) 201 (dt .yearday 255 band) '_ (dt .dst (1) (0) if)} case) =clock
 
 'dei [mach int] [mach int] effect
 (255 band =q
@@ -168,7 +168,7 @@ SCR-N 2 mul 65280 max zeros =ZEROS                          -- as many as the la
  ins 32 band 0 gt =m ins 6 shr 1 band =r
  m 'short set r 'src set
  ins 128 band 0 gt (r ptr-at =p 2 p ptr! 2 'from set) (r 'from set) if
- OPS ins 31 band get (fail) else {
+ OPS ins 31 band nth {
   'imm (drop ins immediate)
   'inc (drop popx 1 add pushx)
   'pop (drop popx drop)

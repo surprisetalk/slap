@@ -9,7 +9,7 @@
  (i peek (fail) else) 'cells ask =cell
  ((drop 1 cell sub) i edit-at) 'cells edit  x y cell 0 eq (3) (0) if block
  (cell 0 eq (1) (3) if add 4 mod) 'dir edit 'dir of =d
- ([0 1 0 -1] d get (fail) else add w mod) 'x edit  ([-1 0 1 0] d get (fail) else add h mod) 'y edit  (inc) 'steps edit) =step
+ ([0 1 0 -1] d nth add w mod) 'x edit  ([-1 0 1 0] d nth add h mod) 'y edit  (inc) 'steps edit) =step
 
 ({
  -- the canvas starts black, and so does a new grid, with the ant in the middle
