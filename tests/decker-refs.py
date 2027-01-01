@@ -375,6 +375,7 @@ if k~"slider" w.value:9 end if k~"button" w.text:"q" w.value:1 end if k~"canvas"
 C.brush:"slow" C.line[(1,1) (40,9)] C.brush:"fast" C.line[(1,20) (40,29)] L[n]""")
     yield "what a list of lists holds", *page('d:() each i in range 3000 d:d,i end x:list 1 each i in range 21 x:(list x),(list x) end a:image[5,5] sleep[3] L[count x] L[count d] L[a.size] x:0 d:0 sleep[3] L[a.size]')
     yield "a value for the second try", *page('x:list 1 each i in range 19 x:(list x),(list x) end a:image[5,5] sleep[40] L[count x] L[a.size]', ["tick 3", "dump"] * 16)
+    yield "a picture without pixels", *page("C.rect[1,1 9,9] D.fill[0,0] C.paste[image[0,0] 2,2,30,20] D.paste[image[0,0] 2,2,30,20 1] sleep[2] C.paste[image[(0,5)] 9,9,8,8 1]")
     for turn in range(15, 29):  # from before a transition to after it, and back. A key and a text in that one turn
         for what, does in (("a key", ["keydown 1073741904", "tick 1", "keyup 1073741904"]), ("a text", ["text q", "tick 1"])):
             yield f"{what} {turn} turns in, around a transition", *page("", ["move 30 120", "down", "tick 1", "up", "text hi", f"tick {turn}"] + does + ["tick 1", "dump"] * 4 + ["tick 20", "dump"] * 3,
