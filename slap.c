@@ -205,7 +205,7 @@ typedef struct { uint8_t k, shut; uint16_t flags, passed; int lvl, a, b, sym, to
 static Ty *ty; static int nty, cty; static int lvl, elab, serial;
 /* NOTE: Compiling takes at most a million words in a pass, once each word is written out at its calls, eight million types,
    which are 302 MB, and a hundred million steps from type to type, about a second.
-   The largest program here, decker-sdl.slap, needs nearly all of the words, two fifths of the types and an eighth of the steps. Alternative: no limit. Thirty words that each call the one before twice then take all of
+   The largest program here, decker-sdl.slap, needs half of the words, a third of the types and a tenth of the steps. Alternative: no limit. Thirty words that each call the one before twice then take all of
    the memory, and thirty records that each hold the one before twice take minutes. */
 #define WORDS_MAX 1000000
 #define TYPES_MAX (1 << 23)
@@ -340,11 +340,11 @@ static int unify(int a, int b) { step();
     a = list_id(find(a)); b = list_id(find(b)); if (a == b) return 1; Ty x = ty[a], y = ty[b];
     if (x.k == T_VAR && (y.k != T_VAR || a > b)) return bindv(a, b); if (y.k == T_VAR) return bindv(b, a);
     if (x.k == R_EXT && (y.k == R_EXT || y.k == R_NIL)) { int tail = a; while (ty[tail].k == R_EXT) tail = find(ty[tail].b);
-        /* two whole records: each field is looked up from after the last one, since most have one order. rowtake would write a row for each */
-        int end = b; while (ty[end].k == R_EXT) end = find(ty[end].b); if (ty[tail].k == R_NIL && ty[end].k == R_NIL) { int at = b, more = 0; for (int r = b; r != end; r = find(ty[r].b)) more++; for (int r = a; r != tail; r = find(ty[r].b), more--) {
-                int from = at, s = ty[r].sym; while (ty[at].k != R_EXT || ty[at].sym != s) { at = at == end ? b : find(ty[at].b); if (at == from) return lacks(s); }
-                if (!unify(ty[r].a, ty[at].a) && !in_field(s, ty[r].a, ty[at].a)) return 0; at = find(ty[at].b); }
-            for (int r = b; more; r = find(ty[r].b)) { int q = a; while (q != tail && ty[q].sym != ty[r].sym) q = find(ty[q].b); if (q == tail) return lacks(ty[r].sym); } return 1; }
+        /* Two whole records: each field of a takes the first of its name that is left of b's, as rowtake would, but writes no row for it. With gives a field twice until the second pass refuses it */
+        enum { WHOLE = 128 }; int left[WHOLE], m = 0, lo = 0, end = b; for (; ty[end].k == R_EXT && m < WHOLE; end = find(ty[end].b)) left[m++] = end;
+        if (ty[tail].k == R_NIL && ty[end].k == R_NIL) { for (int r = a; r != tail; r = find(ty[r].b)) { int i = lo, s = ty[r].sym; while (i < m && ty[left[i]].sym != s) i++; if (i == m) return lacks(s);
+                int f = left[i]; for (; i > lo; i--) left[i] = left[i-1]; lo++; if (!unify(ty[r].a, ty[f].a) && !in_field(s, ty[r].a, ty[f].a)) return 0; }
+            return lo == m || lacks(ty[left[lo]].sym); }
         int e = rowtake(b, x.sym, tail); if (e < 0) return lacks(x.sym); return (unify(x.a, ty[e].a) || in_field(x.sym, x.a, ty[e].a)) && unify(x.b, ty[e].b); }
     if (x.k == R_NIL && y.k == R_EXT) return lacks(y.sym);
     if ((x.k == T_INT && y.k == T_BOOL) || (x.k == T_BOOL && y.k == T_INT)) return no("an int is not a bool: compare it, as in n 0 neq, and b (1) (0) if makes an int of a bool. and, or and not take bools, and band and bor take ints");
@@ -380,7 +380,7 @@ static int copy_(int t) { step(); t = find(t); Ty x = ty[t]; if (x.shut) return 
     if (x.k == T_INT || x.k == T_BOOL || x.k == T_FLT || x.k == T_SYM || x.k == T_BYTE || x.k == T_SOCK || x.k == R_NIL || x.k == S_NIL || x.k == ID_DONE || x.k == T_RIGID || x.k == ID_SIG || x.k == ID_FIX || x.k == ID_PACKED) return t;
     int key = 2*t + (inner && x.k != T_VAR && x.k != ID_PILE); if (key < ccopied && copied[key].turn == turn_) return copied[key].to;
     int n; if (x.k == T_VAR) n = var_f(x.flags); else if (x.k == ID_PILE) { n = mk(ID_PILE, ++serial, 0); ty[n].sym = x.sym & (STACK|PACK); }
-    else { infn += x.k == T_FN; int a = copy_(x.a), b = x.k == T_REC || x.k == T_TAG ? 0 : copy_(x.b); infn -= x.k == T_FN; if (a == find(x.a) && (x.k == T_REC || x.k == T_TAG || b == find(x.b))) n = t; else { n = mk(x.k, a, b); ty[n].sym = x.sym; } }
+    else { infn += x.k == T_FN; int a = copy_(x.a), b = x.k == T_REC || x.k == T_TAG ? 0 : copy_(x.b); infn -= x.k == T_FN; /* a record always gets a copy, since unify may link it to a type that names itself */ if (x.k != T_REC && x.k != T_TAG && a == find(x.a) && b == find(x.b)) n = t; else { n = mk(x.k, a, b); ty[n].sym = x.sym; } }
     if (key >= ccopied) { int from = ccopied; ccopied = 2*cty; copied = realloc(copied, (size_t)ccopied * sizeof *copied); if (!copied) err("out of memory for types"); memset(copied + from, 0, (size_t)(ccopied - from) * sizeof *copied); }
     copied[key].turn = turn_; copied[key].to = n; return n; }
 static int inst(int t) { turn_++; return copy_(t); }

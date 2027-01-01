@@ -271,9 +271,9 @@
 -- is it black?
 [int int int str] [int] (=pats =y =x =p {(p 2 lt) (p) (p 31 gt) (p 32 eq (0) (1) if) (p 27 gt) (0)
   (pats p 64 mul y 7 band 8 mul add x 7 band add l-byte 1 band)} if) effect =dw-ink
-[dw dw-box int] [dw] (itob =b dw-clipped =r 'to of =t
+'dw-fill [dw dw-box int] [dw] effect (itob =b dw-clipped =r 'to of =t
  (r .h (r .y add t .w mul r .x add t .at add =row r .w
-   (row add =i b i put (fail) else drop) for) for) 'heap edit) effect =dw-fill
+   (row add =i b i put (fail) else drop) for) for) 'heap edit) =dw-fill
 [dw int int int int] [dw] (=p =y =to =from {'x from 'y y 'w to from sub 'h 1} p dw-fill) effect =dw-across
 [dw int int int int] [dw] (=p =to =from =x {'x x 'y from 'w 1 'h to from sub} p dw-fill) effect =dw-down
 [dw int int int] [dw] (=p =y =x {'x x 'y y 'w 1 'h 1} p dw-fill) effect =dw-dot
@@ -483,8 +483,8 @@
   (=d c c .x d .x add 'x set c .y d .y add 'y set around true -1 dw-draw-lines) each) when
  c p true -1 dw-draw-lines) =dw-label
 -- a value as the table that a field holds
-[val] [tab] (=v v {'iface (=f f .name "image" eq ("i" #str v dw-rich) (v l-str dk-span) if)
-  'dict (drop v l-to-tab dk-cast-rich) 'table (dk-cast-rich) '_ (v l-str dk-span)} case) effect =dw-to-rich
+'dw-to-rich [val] [tab] effect (=v v {'iface (=f f .name "image" eq ("i" #str v dw-rich) (v l-str dk-span) if)
+  'dict (drop v l-to-tab dk-cast-rich) 'table (dk-cast-rich) '_ (v l-str dk-span)} case) =dw-to-rich
 -- the part of the layout that is a link under the pointer, or -1
 [dw dw-box] [dw int] (=r (count) 'glyphs ask -1 swap (=i =lit i dw-glyph-at =g
  lit 0 lt g .w 0 gt and g .link and g .y g .h add 0 ge and g .y r .h le and (
@@ -2824,8 +2824,8 @@ pile (254 itob push) build =DW-MARK
 -- numbers, since the new machine gets them in the same order
 'dw-reader [{'text str 'at int 'got vals 'blocks int list 'scopes int list 'names int list}] type
 'dw-read-val [dw-reader] [dw-reader val] effect
-[dw-reader] [dw-reader int] ('text of =s 'at of =a a 8 add 'at set 0 8
- (=i s a i add nth btoi i 8 mul shl bor) for) effect =dw-read-int
+'dw-read-int [dw-reader] [dw-reader int] effect ('text of =s 'at of =a a 8 add 'at set 0 8
+ (=i s a i add nth btoi i 8 mul shl bor) for) =dw-read-int
 [dw-reader] [dw-reader str] (dw-read-int =n 'text of =s 'at of =a
  a n add 'at set s a dup n add slice) effect =dw-read-str
 [dw-reader] [dw-reader int list] (dw-read-int =n 'text of =s 'at of =a a n 8 mul add 'at set

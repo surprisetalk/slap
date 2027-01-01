@@ -497,6 +497,11 @@ def mixed(seed):
 DEEP = "'g [int] [int] effect (" + "pile (" * 20 + ") build drop" * 20 + ") 'g let "
 NODE="'node [{'key int 'next {'ok node ref 'no {}} either}] type 'new [node pile int] [node pile node ref] effect ('k let {'key k 'next none} push count dec ref (fail) else) 'new let "
 C=[ # (program, text the refusal must hold)
+# a field that with gives twice in a word that is never called, and a record that one call of a word must not change for the next
+("(1 'x with) =addx ({'x 2 'y 2 'z 3} {'x 2 'y 2} addx eq) =unused 1 print", "only one of them has 'x"),
+("(1 'x with) =addx {'x 2} addx {'x 3} eq print", "only one of them has 'x"),
+("'n [{'v int 'up {'ok n ref 'no {}} either}] type 'same [n int] [n] effect (=k k 0 le () (k dec same) if) =same 'kd [n pack n] [n pack n ref] effect (push-ref) =kd [{'v 1 'up none}] list =l l 0 ref (fail) else =r [] [{'v int 'up {'ok n ref 'no {}} either}] ({'v 2 'up r ok}) effect =m m 1 same .v print (pack m kd) =unused", 'one ref points into a pack and the other does not'),
+("'tree [{'v int 'kids tree list}] type 'idt [tree] [tree] effect () =idt 'f [{'v int 'kids tree list}] [int] effect (.v) =f {'v 1 'kids [] list} idt f print 3 f print", "f: it takes ['a {'kids tree list 'v int}]"),
 ("[1 2] list [1 2] list add","only slots will do here"),("pile (pile add) build","only slots will do here"),("['a list-or-slots] [] (dup add drop) effect =f","only slots will do here"),
 ("[1 2] [1 2 3] add","how many slots is part of the type"),("[1 2] [1.0 2.0] mul","an int is not a float"),("[1 2] 1 add","expected int, got int 2 slots"),("[\"a\"] [\"b\"] add","nor slots of them"),("[[1] [2]] dup add","neither an int nor a float"),
 ("[1 2] [1 2] lt","it is neither an int nor a float"),("1 2 below","below: expected number slots, got int"),("[true] dup below","neither an int nor a float"),("[1 2] list dup below","only slots will do here"),("[true] list [1] list [2] list pick","only slots will do here"),
@@ -684,6 +689,7 @@ C=[ # (program, text the refusal must hold)
 
 # programs that once went wrong, and what they print
 RUNS = [
+("(1 'x with) =addx (1 'y with) =addy ({'x 2.5} addy addx {'x 2.5} addx addy eq) =unused 1 print", '1\n'),
 ("4 slots 4 slots add print 4 slots 4 slots below print", "[]\n[]\n"),
 # a pack: each element takes its own tag's size, in a word that calls itself and in a type that holds packs of itself
 ("'shape [{'dot {} 'circle float 'rect {'w float 'h float}} either] type pack ({} #dot push 2.0 #circle push {'w 2.0 'h 3.0} #rect push) build =xs xs print xs ({'dot (drop 0.0) 'circle () 'rect (=s s .w s .h mul)} case print) each", "[{} 'dot 2.0 'circle {'h 3.0 'w 2.0} 'rect]\n0.0\n2.0\n6.0\n"),

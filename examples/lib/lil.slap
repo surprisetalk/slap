@@ -295,19 +295,19 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
  [val] [bool] ({'nil (drop true) '_ (false)} case) effect =l-is-nil
 [str] [val list] (=s pile (s len (=i s i i inc slice #str push) for) build) effect =l-letters
 [pair list] [val list] ((.v) map) effect =l-values-of   [pair list] [val list] ((.k) map) effect =l-keys-of
-[tab] [val list] (=t pile (t .n (=row
-    t .cols (=p {'k p .k 'v p .v {'list (row nth) '_ (NIL)} case}) map #dict push) for) build) effect =l-rows
-[val] [val list] (=v v {'nil (drop NO-VALS) 'list ()
-   'dict (l-values-of) 'str (l-letters) 'table (l-rows) '_ ([v] list)} case) effect =l-list
+'l-rows [tab] [val list] effect (=t pile (t .n (=row
+    t .cols (=p {'k p .k 'v p .v {'list (row nth) '_ (NIL)} case}) map #dict push) for) build) =l-rows
+'l-list [val] [val list] effect (=v v {'nil (drop NO-VALS) 'list ()
+   'dict (l-values-of) 'str (l-letters) 'table (l-rows) '_ ([v] list)} case) =l-list
 [int] [val list] (=n pile (n 0 max (l-whole push) for) build) effect =l-counted
 (=vs =ks pile (ks (=i =k {'k k 'v vs i get (drop NIL) else} push) each-at) build) =l-zip
-[val] [pair list] (=v v {'dict () 'table (.cols) 'list (=l l len l-counted l l-zip)
-   'str (=s s len l-counted s l-letters l-zip) '_ (NO-PAIRS)} case) effect =l-dict
+'l-dict [val] [pair list] effect (=v v {'dict () 'table (.cols) 'list (=l l len l-counted l l-zip)
+   'str (=s s len l-counted s l-letters l-zip) '_ (NO-PAIRS)} case) =l-dict
 (=vs [{'k "value" #str 'v vs #list}] list =cols {'n vs len 'cols cols}) =l-value-tab
-[val] [tab]
+'l-tab [val] [tab] effect
 (=v v {'table () 'nil (drop {'n 0 'cols NO-PAIRS}) 'list (l-value-tab)
  'dict (=d [{'k "key" #str 'v d l-keys-of #list} {'k "value" #str 'v d l-values-of #list}] list =cols
-   {'n d len 'cols cols}) '_ (v l-list l-value-tab)} case) effect =l-tab
+   {'n d len 'cols cols}) '_ (v l-list l-value-tab)} case) =l-tab
 
 'l-same [val val] [bool] effect   'l-same-pairs [pair list pair list] [bool] effect
 (=y =x

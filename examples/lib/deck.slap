@@ -410,10 +410,10 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 -- that it does not know. Alternative: a list of spans. They read better here, but each read and write by a script turns
 -- them over, and such a deck comes back changed.
 ["text" "font" "arg" "pat"] list =DK-SPAN
-[tab str] [{'ok val list 'no {}} either] (=k .cols k dk-get (l-list ok) then) effect =dk-column
+'dk-column [tab str] [{'ok val list 'no {}} either] effect (=k .cols k dk-get (l-list ok) then) =dk-column
 [str] [tab] (=s [{'k "text" #str 'v [s #str] list #list} {'k "font" #str 'v ["" #str] list #list} {'k "arg" #str
     'v ["" #str] list #list} {'k "pat" #str 'v [1 l-whole] list #list}] list =cols {'n 1 'cols cols}) effect =dk-span
-[tab] [tab]
+'dk-cast-rich [tab] [tab] effect
 (=t (=k t k dk-column) =column
  DK-SPAN (column {'ok (drop true) 'no (drop false)} case) every =whole
  (=k =i k column (drop NO-VALS) else i get (drop NIL) else) =cell
@@ -427,7 +427,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
   u .cols (=p p .k l-str =k {'k p .k 'v pile (p .v l-list (=i =e links i nth dk-is-image =pic {
     (k "pat" eq) (e l-is-num (e l-float 0.0 255.0 clamp l-num) (1 l-whole) if) (k "font" eq)
      (e l-str #str) (pic not) (e l-str #str) (k "text" eq) ("i" #str) (e)} if push) each-at) build #list}) map =cols
-  {'n u .n 'cols cols}) if) effect =dk-cast-rich
+  {'n u .n 'cols cols}) if) =dk-cast-rich
 [deck val] [deck tab]
 (dk-own =v v {'str (dk-span) '_ (v l-dict =d
   d "arg" dk-get {'ok (l-list =links (count) 'vals ask =from

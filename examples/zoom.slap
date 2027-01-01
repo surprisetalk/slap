@@ -15,21 +15,54 @@ W H add =P P W H mul add =SIZE
 
 [float] [float] (LOG-F mul exp) effect =f-to  -- 1.1 to a power
 [int] [float] (itof f-to 3.0 H itof div swap div) effect =pixel-size  -- a pixel's side at a keyframe
-2.0 log =LOG-2 1000000000 =ESC
--- the smooth count of steps that x, y takes to escape, or -1 if it does not within so many. Each turn
--- makes two steps and tests the first, since the count comes out the same from either. An escape adds ESC, which ends
--- the loop
-'escape [float float int] [float] effect
-(=lim =cy =cx cx 0.25 sub =xm cy cy mul =cy2 xm xm mul cy2 add =q cx 1.0 add =x1
- -- the main heart and the circle left of it never escape
- q q xm add mul cy2 0.25 mul lt x1 x1 mul cy2 add 0.0625 lt or (-1.0) (
-  0.0 0.0 0 (dup lim lt) (=i =zy =zx zx zx mul zy zy mul sub cx add =x
-    zx zy mul dup add cy add =y x x mul =xx y y mul =yy
-   xx yy add 256.0 gt (xx yy add 0.0 i inc ESC add)
-    (xx yy sub cx add x y mul dup add cy add i 2 add) if) while =i drop =far
-  i ESC lt (-1.0) (i ESC sub itof 1.0 add far log 0.5 mul log LOG-2 div sub) if) if) =escape
+2.0 log =LOG-2
 -- a count's level. Black inside, and a wave in the count's root outside, so that the bands widen as the counts grow
 [float] [float] (=n n 0.0 lt (0.0) (n sqrt 0.5 mul =u u u floor sub 2.0 mul 1.0 sub abs 3.0 mul) if) effect =shade
+
+-- ===== the pixels that are computed, 16 at a time =====
+-- NOTE: A lane whose point is done takes the next one. Alternative: 16 points that start and end together. Half of the
+-- work then goes to lanes that wait for the slowest. Second alternative: one point at a time. It is a fifth faster in
+-- the first keyframes, where a point escapes in some steps, but the deep ones then take too long for 60 ticks a second
+-1.0 =UNKNOWN                                           -- the level of a pixel that is still to be computed
+(=v 16 slots 16 (drop v push) for) =all-of
+0.0 all-of =NIL 256.0 all-of =FAR 0 all-of =ZERO 2 all-of =TWO false all-of =OFF
+'reals [float 16 slots] type
+-- each lane's point c, its z, how many steps that took, and whether it is still near. 'far is the square of z's length
+-- at the first test that found it far
+'orbits [{'cx reals 'cy reals 'zx reals 'zy reals 'far reals 'n int 16 slots 'near bool 16 slots}] type
+-- 'place is the pixel of each lane, -1 before its first and -2 after its last
+'crew [{'orbits orbits 'place int 16 slots 'next int 'busy int}] type
+-- 32 steps of each. Every second one is tested, since the count comes out the same from either. What is far stays so
+[orbits] [orbits]
+(=o o .cx =cx o .cy =cy FAR =far2 TWO =two ZERO =zero OFF =off
+ o .zx o .zy o .far o .n o .near 16 (drop =near =n =far =zy =zx
+  zx zx mul zy zy mul sub cx add =x zx zy mul =xy xy xy add cy add =y x x mul =xx y y mul =yy
+  xx yy add =size x y mul =xy2
+  xx yy sub cx add xy2 xy2 add cy add near size far pick near size far2 below off pick =near2
+  near2 two zero pick n add near2) for
+ =near =n =far =zy =zx {'cx cx 'cy cy 'zx zx 'zy zy 'far far 'n n 'near near}) effect =orbit
+-- whether a point lies in the main heart or the circle left of it, which never escape
+[float float] [bool]
+(=cy =cx cx 0.25 sub =xm cy cy mul =cy2 xm xm mul cy2 add =q cx 1.0 add =x1
+ q q xm add mul cy2 0.25 mul lt x1 x1 mul cy2 add 0.0625 lt or) effect =is-inside
+(put (fail) else drop) =set-at
+-- computes each pixel between two places that is UNKNOWN. start is the place of the image's first
+[float pile float list float list int int int int] [float pile]
+(=lim =to =from =start =ys =xs lim all-of =lims
+ (=i xs i start sub W mod nth) =x-of (=i ys i start sub W div nth) =y-of
+ -- lane k is done: its level goes into the image, and it takes the next pixel
+ (=k =c c .orbits =o c .place k nth =mine o .n k nth =n
+  mine 0 ge (n lim lt (n itof 2.0 add o .far k nth log 0.5 mul log LOG-2 div sub) (-1.0) if shade mine set-at) when
+  mine -2 eq (c) (
+   c .next (=i i to lt (i peek (fail) else UNKNOWN eq (i x-of i y-of is-inside =in in (-1.0 shade i set-at) when in)
+     (true) if) (false) if i swap) (inc) while =i
+   i to lt ({'orbits {'cx o .cx i x-of k set-at 'cy o .cy i y-of k set-at 'zx o .zx 0.0 k set-at
+      'zy o .zy 0.0 k set-at 'far o .far 'n o .n 0 k set-at 'near o .near true k set-at}
+     'place c .place i k set-at 'next i inc 'busy c .busy})
+    (c (-2 k set-at) 'place edit (dec) 'busy edit i 'next set) if) if) =relieve
+ {'orbits {'cx NIL 'cy NIL 'zx NIL 'zy NIL 'far NIL 'n ZERO 'near OFF} 'place -1 all-of 'next from 'busy 16}
+ (dup .busy 0 gt) ((orbit) 'orbits edit dup .orbits =o
+  o .near o .n lims below OFF pick (=k =goes-on goes-on () (k relieve) if) each-at) while drop) effect =compute
 
 -- One axis of the next keyframe, as XaoS does it: the lines of the last one that lie within a pixel of a free place are
 -- kept.
@@ -62,7 +95,7 @@ W H add =P P W H mul add =SIZE
 [state int] [state]
 (=t t STEPS mod =part t STEPS div inc need =n n pixel-size =s 100 8 n mul add =lim 'at of =old SIZE old sub =new
  (old dup W add copy-out TX s lines =xs =cols old W add old P add copy-out TY s lines =ys =rows
-  part H mul STEPS div (dup part inc H mul STEPS div lt) (=y rows y nth =r ys y nth =cy r 0 ge =kept
+  part H mul STEPS div (dup part inc H mul STEPS div lt) (=y rows y nth =r r 0 ge =kept
    y 0 gt (rows y dec nth) (-1) if =up y H dec lt (rows y inc nth) (-1) if =down up 0 ge down 0 ge and =between
    (=line old P add line W mul add) =row-at r row-at =here up row-at =above down row-at =under new P add y W mul add =to
    W (=x cols x nth =c
@@ -71,8 +104,9 @@ W H add =P P W H mul add =SIZE
      {(kept left 0 ge and right 0 ge and) (here left add peek (fail) else =a here right add peek (fail) else a swap)
       (kept not between and c 0 ge and) (above c add peek (fail) else =a
         under c add peek (fail) else a swap) (GUESS GUESS)} if =b =a
-     a b x y n agree (a b add 0.5 mul GUESS add) (xs x nth cy lim escape shade) if) if =level
+     a b x y n agree (a b add 0.5 mul GUESS add) (UNKNOWN) if) if =level
     level to x add put (fail) else drop) for y inc) while drop
+  new P add =start (H mul STEPS div W mul start add) =row-of xs ys start part row-of part inc row-of lim compute
   part STEPS dec eq (new [xs ys] ((=v =k (drop v) k edit-at k inc) each) each drop) when) 'levels edit
  part STEPS dec eq (new 'at set) when) effect =build-part
 

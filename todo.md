@@ -24,11 +24,7 @@
      slices, `dice`, sets, GPU, go-like threads with input queues, a
      charm-like UI framework with a WYSIWYG editor, a graphics stack
      language, a query language. Each: the readme row, a test, then slap.c.
-  4. Move zoom.slap's `escape` to slots of 16: a part first lists the
-     pixels to compute, then each lane that is done takes the next one.
-     Without that, half of the work goes to lanes that are done. It halves
-     a deep keyframe and slows the first few, so keep `escape` for those.
-  5. Move the blog and all projects into sauce. taylor.town serves its
+  4. Move the blog and all projects into sauce. taylor.town serves its
      pages (indexed) and assets (not indexed) from sauce.
 
 - [ ] You see the name of each part's preset in midi, beside its number.
