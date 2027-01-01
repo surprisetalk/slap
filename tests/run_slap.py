@@ -836,7 +836,7 @@ def lua_cases():
         if f == "tests/tic80/pads.lua": continue      # it needs a window
         cases.append((f, [re.search(r"^-- frames: (\d+)$", open(f).read(), re.M).group(1)], open(os.path.splitext(f)[0] + ".ref", "rb").read(), 0, BINS[1]))
     return cases + [(write(name, text), [], want.encode(), code, BINS[0]) for name, text, want, code in LUA]
-# no window sets 'buttons yet, so this holds button 0 from the start: btnp is true at the first frame, then after half a second 7.5 times a second
+# lua-run.slap has no buttons, so this holds button 0 from the start: btnp is true at the first frame, then after half a second 7.5 times a second
 def held(_):
     if LUA_RUN.count("'buttons 0 ") != 1: return "lua.slap: expected one 'buttons 0 in the machine's first record"
     for update, want in (("_update60", "1\n31\n39\n47\n"), ("_update", "1\n16\n20\n24\n")):
@@ -1089,6 +1089,16 @@ DUSK = [
 ("ldrsb", "e1d100d1", 0x10004, 0, "ffffffbe 00010004 ffffffff 6"),
 ("ldr r0, [r1, r2]", "e7910002", 0x10000, 5, "8977beef 00010000 ffffffff 6"),
 ("bl over a word, and bx back", "eb000000 ea000002 e3a00007 e1a0300e e12fff13 e3a00001", 0, 0, "00000001 00000000 00000ad8 6"),
+("cmp, then eq and ne", "e1510002 03a00001 13a00002", 2, 2, "00000001 00000002 00000ad8 6"),
+("cmp, then cs and cc", "e1510002 23a00001 33a00002", 1, 2, "00000002 00000001 00000ad8 9"),
+("cmp, then le and gt", "e1510002 d3a00003 c3a00004", 3, 3, "00000003 00000003 00000ad8 6"),
+("strb r2, [r1], 1 and ldr r0, [r1, -1]!", "e4c12001 e5310001", 0x10004, 0x5a5a5a5a, "8977be5a 00010004 00000ad8 6"),
+("strh r2, [r1, 2]! and ldrh", "e1e120b2 e1d100b0", 0x10004, 0x1234beef, "0000beef 00010006 00000ad8 6"),
+("(/mod), r0 by r8", "e1a08002 e1a00001 f000001d e1a03008", 100, 7, "0000000e 00000064 00000002 6"),
+("and of Forth's stack, then eq and ne", "e52a1004 e1a09002 f0000021 03a00001 13a00002", 0xf0, 0xf, "00000001 000000f0 00000002 6"),
+("rshift of Forth's stack", "e52a1004 e1a09002 f0000027 e1a00009", 0x80000010, 3, "10000002 80000010 00000002 2"),
+("ldr r0, [r1, 4]!", "e5b10004", 0x10000, 0, "beefbe5a 00010004 00000002 2"),
+("(s/mod), r0 by r8", "e1a08002 e1a00001 f000001e e1a03008", 0xffffff9c, 7, "fffffff2 ffffff9c fffffffe 2"),
 ]
 DUSK_WORDS = ("""create text $6c6c6568 , $6f , text $5 (rtype)
 : double dup + ; : quad double double $12345 ;
@@ -1104,7 +1114,7 @@ R00 00000000 R01 00000000 R02 00000000 R03 00000000 R04 00000000 R05 00000000 R0
 R08 00000000 R09 00000000 R10 01ffeec4 R11 00000000 R12 00000000 R13 01ffff00 R14 00000000 R15 0000022c CPSR 00000000
 PS 000006c4 00000658 00000000 6c6c6541 00000068 0000000a 00000000 00000005 00000000 00000007 e2933b15 e293378d 00012345 00000084 
 RS \n""")
-DUSK_STOPS = [("$40 @", "expected an address from 0x00000100 to 0x01ffffff, got 0x00000040, in the page that stays dead"), ("$7 $2000000 c!", "got 0x02000000"), ("$fffffff0 execute", "or a jump to 0xfffffff0"),
+DUSK_STOPS = [("$40 @", "expected an address from 0x00000100 to 0x01ffffff, got 0x00000040, in the page that stays dead"), ("$7 $2000000 c!", "got 0x02000000"), ("$1ffffff $2 (rtype)", "expected bytes that end by 0x01ffffff, got 0x00000002 of them from 0x01ffffff on"), ("create name $61757104 , $64 , name $ffffff00 findentry", "expected an address from 0x00000100 to 0x01ffffff, got 0xfffffefc"), ("$fffffff0 execute", "expected the program to end with bye, got a jump to 0xfffffff0"),
     ("byefail", "expected the program to end with bye, got byefail"), ("create t $e0200392 , t execute", "expected an instruction of the machine, got 0xe0200392 at 0x"), ("create t $ef000000 , t execute", "got 0xef000000"), ("create t $f000001f , t execute", "got 0xf000001f"),
     ("create t $5a000000 , t execute", "got 0x5a000000"), ("create t $e4900004 , t execute", "got 0xe4900004"), ("create t $e3a01011 , $e1d100b0 , t execute", "expected an even address for two bytes, got 0x00000011"), ("$1 $21 lshift", "a shift by at most 32 bits, got 33"),
     ("create t $f000001d , t execute", "expected a divisor, got 0"), ("$0 $10000 bootdrv@", "expected a sector of an fs.tar of 0 bytes, got sector 0"), ("$10000 $0 findentry", "expected a name of at least one byte")]

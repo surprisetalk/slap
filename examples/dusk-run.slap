@@ -13,5 +13,6 @@ args 1 get (drop "dusk: expected a text of Forth as argument 2, got none" fail) 
 ["fs/xcomp/lo.fs" "fs/xcomp/arm/hallo.fs" "fs/xcomp/hallo.fs" "fs/xcomp/arm/hal.fs" "fs/xcomp/boot.fs"
  "fs/lib/str.fs" "fs/lib/type.fs" "fs/lib/struct.fs" "fs/io/blk.fs" "fs/fs/lo.fs" "fs/ar/tarlo.fs" "fs/fs/tarlo.fs"
  "posix/blk.fs" "posix/boot.fs"] list =BOOT-FILES
-pile (BOOT-FILES (=f FOLDER "/" cat f cat whole append) each FORTH append " bye" append) build
+-- bye has a line of its own, since a text may end in a comment
+pile (BOOT-FILES (=f FOLDER "/" cat f cat whole append) each FORTH append "\nbye" append) build
 FOLDER "/posix/fs.tar" cat whole dusk-run

@@ -439,7 +439,7 @@ IS-TIC
    "__check" {} #check named  "__mathtype" {} #math-type named  "__tointeger" {} #tointeger named  "__random" {} #random named  "__randomseed" {} #randomseed named  "__log" {} #log named  "__atan" {} #atan named
    "__sqrt" {} #sqrt #of-float named  "__exp" {} #exp #of-float named  "__sin" {} #sin #of-float named  "__cos" {} #cos #of-float named  "__tan" {} #tan #of-float named
    "__asin" {} #asin #of-float named  "__acos" {} #acos #of-float named] list
-  ["font" "sfx" "music" "clip" "elli" "ellib" "trib" "ttri" "textri" "peek1" "peek2" "peek4"
+  ["font" "sfx" "music" "clip" "elli" "ellib" "trib" "ttri" "peek1" "peek2" "peek4"
    "poke1" "poke2" "poke4" "memcpy" "memset" "pmem" "sync" "reset" "exit" "vbank" "fget" "fset" "mouse" "key" "keyp" "tstamp"
    "setmetatable" "getmetatable" "pcall" "xpcall" "load" "loadfile" "dofile" "require" "collectgarbage" "_G" "debug" "package"
    "__string_dump" "__string_pack" "__string_packsize" "__string_unpack" "__math_cosh" "__math_sinh" "__math_tanh" "__math_frexp" "__math_ldexp" "__isyieldable" "__create" "__resume" "__running" "__status" "__wrap" "__yield"] list)
@@ -818,7 +818,7 @@ PROGRAM .code (=x
 -- first frame, and 'dt is a frame's: 1 with _update60, else 2. 'buttons has a bit for each button that is down, and
 -- 'held says for how many frames each has been. Only a window sets 'buttons, so here every button is up.
 'mach [{'strs strs 'loop val 'vals val stack 'calls {'pc int 'base int 'top int 'up int 'at int 'want int} stack 'globals val pile
-        'tabs {'at int 'cap int 'n int 'high int} pile 'ents {'k val 'v val} pile 'idx int pile
+        'tabs {'at int 'cap int 'n int 'high int 'first int} pile 'ents {'k val 'v val} pile 'idx int pile
         'fns {'at int 'params int 'slots int 'ups int} pile 'ups int pile 'cells val pile
         'pc int 'base int 'top int 'up int 'more int 'steps int 'rng-a int 'rng-b int
         'px byte pile 'mem byte pile 'clip {'x0 int 'y0 int 'x1 int 'y1 int} 'color int 'cam-x int 'cam-y int 'cur-x int 'cur-y int
@@ -965,7 +965,8 @@ PROGRAM .code (=x
 [mach int val val] [mach]
 (=v =k =t
  t k entry-of =e
- e 0 ge (((v 'v set) e edit-at) 'ents edit) (
+ e 0 ge (((v 'v set) e edit-at) 'ents edit
+  (t lua-peek) 'tabs ask =r e r .at sub =place place r .first lt (((place 'first set) t edit-at) 'tabs edit) when) (
  v NIL eq () (
   (t lua-peek) 'tabs ask =r r .n r .cap eq (t grow) when
   (t lua-peek) 'tabs ask =q q .n =n
@@ -984,12 +985,16 @@ PROGRAM .code (=x
  k NIL eq ("table index is nil" die) when  k k eq not ("table index is NaN" die) when
  v NIL eq (0) (k {'num () '_ (0)} case) if =whole
  whole 0 gt ((t lua-peek) 'tabs ask .n 1 add 2 mul whole ge (t whole raise-high) when) when t k v put-entry) =tic-set
+-- NOTE: All entries before a table's 'first are nil, so a queue that takes `next(t)` and clears it passes over them once. Alternative: start
+-- at the first entry made. Each call then walks all that were cleared, and a queue of a few thousand reaches the step limit.
+-- NOTE: The keys come in the order they were made. Alternative: 1 to n first, as Lua's array part gives. It needs that part, and differs only when a list was not filled from 1 up.
 -- the entry after the key's, or two nils
 'table-next [mach int val] [mach val val] effect
 (as-key =k =t (t lua-peek) 'tabs ask =r r .at r .n add =end
- k NIL eq (r .at) (t k entry-of =e e 0 lt ("invalid key to 'next'" die) when e 1 add) if =from
+ k NIL eq (r .at r .first add) (t k entry-of =e e 0 lt ("invalid key to 'next'" die) when e 1 add) if =from
  from (=i i end lt ((i lua-peek) 'ents ask .v NIL eq) (false) if i swap) (1 add) while =i
  i from gt (i from sub work) when
+ k NIL eq i from gt and (((i r .at sub 'first set) t edit-at) 'tabs edit) when
  i end lt ((i lua-peek) 'ents ask =e e .k e .v) (NIL NIL) if) =table-next
 -- where t[n] is not nil and t[n+1] is, walking down from the highest whole key ever set, or from how many items the table was written with. A key of
 -- tic80 can be 2^53, so there the walk starts from the highest that was at most twice the entries, and it goes up when others came below that one
@@ -1392,7 +1397,6 @@ SCREEN-PAL 16 add =TIC-PAL
 
 -- The quotient and the rest as C gives them, cut toward zero: div and mod round down.
 (=b =a a a b quot b mul sub) =crem
-[float] [int] (=x x ftoi =n x n itof lt (n 1 sub) (n) if) effect =floor-int
 -- the nearest int, and a half goes away from zero, as C's round does
 [float] [int] (=x x ftoi =n x n itof sub =f {(f 0.5 lt not) (n 1 add) (-0.5 f lt not) (n 1 sub) (n)} if) effect =round-int
 
@@ -1752,7 +1756,7 @@ SCREEN-PAL 16 add =TIC-PAL
 -- a place in a text of that size: a negative one counts from the end
 (=size =i {(i 0 ge) (i) (i size add 0 lt) (0) (i size add 1 add)} if) =from-end
 'new-table [mach] [mach int] effect
-((count swap {'at 0 'cap 0 'n 0 'high 0} push) 'tabs edit swap =t t 1 add "tables" in-bounds t) =new-table
+((count swap {'at 0 'cap 0 'n 0 'high 0 'first 0} push) 'tabs edit swap =t t 1 add "tables" in-bounds t) =new-table
 
 'add-text [mach str] [mach] effect
 (=x ((x append) 'new edit) 'strs edit) =add-text

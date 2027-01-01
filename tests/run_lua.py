@@ -258,6 +258,18 @@ CARTS_TIC = sorted(set(glob.glob("tests/tic80/*.lua")) - {"tests/tic80/pads.lua"
 CART_DIFFS = {path: slap(path, frames(path)) for path in CARTS_P8 + CARTS_TIC}
 TIC_RUNS = [slap(write("tic-" + name.replace(" ", "-") + ".lua", "-- title: t\n-- script: lua\n" + text + "\n"), "1") for name, text, _ in TIC_ERRORS]
 TIC_RAM_RUN = slap(write("tic-ram.lua", "-- script: lua\nfunction TIC() poke(16320, 7) trace(peek(16320)) trace(peek(16321)) trace(time()) trace(nil) end trace(time())\n"), "3")
+# a queue that takes its first key and clears it passes over the cleared ones once. It reached the step limit at 6800 of them
+TIC_QUEUE_RUN = slap(write("tic-queue.lua", """-- script: lua
+function TIC()
+  local open, sum = {}, 0
+  for i = 1, 9000 do open[i] = i end
+  while next(open) do local k = next(open) sum = sum + k open[k] = nil end
+  local t, s = {a = 1, b = 2, c = 3}, ""
+  t.a = nil next(t) t.a = 9
+  for k, v in pairs(t) do s = s .. k .. v end
+  trace(sum .. " " .. s)
+end
+"""), "1")
 # (12, 23) lies on an edge, within TIC-80's DBL_EPSILON of it
 TIC_TRI_RUN = slap(write("tic-tri.lua", "-- script: lua\nfunction TIC() tri(8, 2, 12, 23, 27, 38, 5) trace(pix(12, 23)) end\n"), "1")
 LONG_RUN = slap(write("long.lua", "local s = 0\n" + "".join(f"function u{i}(a) local c = a * 2 return c end s = s + u{i}(2)\n" for i in range(4000)) + "print(s)\n"))
@@ -338,6 +350,8 @@ for (name, text, want), r in zip(TIC_ERRORS, TIC_RUNS):
 r = TIC_RAM_RUN.result()
 check("tic80 palette in RAM", r.returncode == 0 and r.stdout.split(b"\n")[:9] == [b"0.0", b"7", b"28", b"0.0", b"nil", b"7", b"28", b"16.666666666667", b"nil"], r.stdout[:200] + r.stderr[-600:])
 r = TIC_TRI_RUN.result()
+q = TIC_QUEUE_RUN.result()
+check("tic80 queue of next", q.returncode == 0 and q.stdout.startswith(b"40504500 a9b2c3\n"), q.stdout[:100] + q.stderr[-600:])
 check("tic80 triangle edge", r.returncode == 0 and r.stdout.startswith(b"5\n"), r.stdout[:200] + r.stderr[-600:])
 
 # A read of the code or of a token copies neither, so a long program compiles in about the time its length takes.

@@ -64,7 +64,8 @@ VARS 40 add =IN-PTR  VARS 72 add =PS-TOP  VARS 76 add =PS-SIZE  VARS 80 add =RS-
 -- n bytes of memory from a on, as a text
 [dusk int int] [dusk str]
 (=n =a n 0 eq ("") (
- a DEAD lt (a bad-address) when a n add SIZE gt (a n add bad-address) when
+ a DEAD lt (a bad-address) when
+ a n add SIZE gt ("dusk: expected bytes that end by 0x01ffffff, got 0x" n hex8 cat " of them from 0x" cat a hex8 cat " on" cat fail) when
  a 2 shr a n add 3 add 2 shr copy-out =words
  pile (n (a 3 band add =i words i 2 shr get (fail) else i 3 band 3 shl shr 255 band itob push) for) build) if) effect =text-at
 [int] [int] (=n n 255 gt ("dusk: expected a name of at most 255 bytes, got " n int-str cat fail) when n) effect =name-size
@@ -81,8 +82,8 @@ VARS 40 add =IN-PTR  VARS 72 add =PS-TOP  VARS 76 add =PS-SIZE  VARS 80 add =RS-
  n 24 shl 3 n min (=i name n dec i sub get (fail) else btoi 16 i 3 shl sub shl bor) for =key
  from
  (=e {(e 0 eq) (false) (e DEAD lt) (e bad-address)
-   (e 2 shr dec peek sure 1073741823 band key eq) (e dec n sub n text-at name neq) (true)} if =more e more)
- (2 shr peek sure) while) =find-entry
+   (e 4 sub load4 1073741823 band key eq) (e dec n sub n text-at name neq) (true)} if =more e more)
+ (load4) while) =find-entry
 
 -- bx lr, and push and pop of a register on the return stack
 3778019102 =RETURN   3844931588 =PUSH-R   3835494404 =POP-R
@@ -133,7 +134,7 @@ VARS 40 add =IN-PTR  VARS 72 add =PS-TOP  VARS 76 add =PS-SIZE  VARS 80 add =RS-
  {} #str-before {} #ldr-before {} #strb-before {} #ldrb-before] list =MOVES
 -- what each instruction does, by its bits 20 to 27
 pile (256 (=i
- {(i 18 eq) ({} #bx) (i 29 band 20 eq i 64 lt and i 1 band 0 eq and) ({} #none)
+ {(i 18 eq) ({} #bx) (i 29 band 20 eq i 64 lt and) ({} #none)
   (i 64 lt) (DATA i 1 shr 15 band get (fail) else)
   (i 128 lt) (MOVES i 1 band i 4 band 1 shr bor i 2 band 1 shl bor i 16 band 1 shr bor get (fail) else)
   (i 160 ge i 192 lt and) ({} #branch) ({} #none)} if push) for) build =KINDS
@@ -415,6 +416,8 @@ pile (256 (=i
  SYSTEM (=s s .at s .name kernel-entry drop) each) effect =start
 [str str] []
 (=tar =text
+ VARS STACK-SIZE sub BOOT-AT sub =most
+ text len most gt ("dusk: expected a boot text of at most " most int-str cat " bytes, got " cat text len int-str cat fail) when
  text pile (4 text len 4 mod sub (drop 0 itob push) for) build cat =padded
  pile (tar append
   pile (
@@ -423,5 +426,5 @@ pile (256 (=i
    count (dup SIZE 4 div lt) (=n ZEROS 0 SIZE 4 div n sub ZEROS-N min slice append count) while drop
    start RPC cell call
    RPC cell =end end SIZE neq
-   (out-state "dusk: expected the program to end with bye, got byefail or a jump to 0x" end hex8 cat fail) when) build drop)
+   (out-state "dusk: expected the program to end with bye, got " end SIZE 1 add eq ("byefail") ("a jump to 0x" end hex8 cat) if cat fail) when) build drop)
  build drop) effect =dusk-run
