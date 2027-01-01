@@ -1,12 +1,13 @@
 -- uxn.slap: a Uxn/Varvara emulator. All 32 opcodes in all eight modes, BRK, JCI, JMI, JSI and the LIT forms.
--- Its devices are System, Console, Screen, Controller, Mouse and Datetime. A port of any other device reads 0, and a write to
--- it only stays in the device page:
+-- Its devices are System, Console, Screen, Controller, Mouse and Datetime. A port of any other device reads 0, and a
+-- write to it only stays in the device page:
 --   Audio is left out, so a ROM with sound runs in silence.
 --   File is left out: it would let any ROM write to the disk.
 --   Console/read never comes, since stdin holds the slap program.
 -- Datetime matters more than its size suggests: a ROM that takes a random seed from a missing clock gets 0, which every
 -- xorshift keeps for ever, so the ROM runs and does nothing.
--- NOTE: The screen is 320 by 240, and writes to its size are ignored. Alternative: a canvas of any size. A ROM made for 512 by
+-- NOTE: The screen is 320 by 240, and writes to its size are ignored. Alternative: a canvas of any size. A ROM made for
+-- 512 by
 -- 320 shows without its right and bottom edges here.
 -- `make test-uxn-refs` compares nine ROMs with mkeeter/raven's renders, pixel for pixel.
 -- uxn-run.slap tests it and prints a ROM's screen, and uxn-sdl.slap puts it in a window.
@@ -20,7 +21,8 @@ SCR-N 2 mul 65280 max zeros =ZEROS                          -- as many as the la
 -- pop moves in keep mode. 'src is the stack an instruction works on, 0 or 1, and 'from the pointer its pops move.
 -- 'px holds the background, then the foreground. 'x0 to 'y1 is the part of the screen that changed.
 'mach [{'mem byte pile 'stk byte pile 'dev byte pile 'px byte pile 'ptr int 3 slots 'shade int 4 slots
-  'pc int 'run bool 'halt int 'steps int 'short bool 'src int 'from int 'con-open bool 'x0 int 'y0 int 'x1 int 'y1 int}] type
+  'pc int 'run bool 'halt int 'steps int 'short bool
+   'src int 'from int 'con-open bool 'x0 int 'y0 int 'x1 int 'y1 int}] type
 
 -- a machine with this ROM in its memory
 [str] [mach]
@@ -68,9 +70,11 @@ SCR-N 2 mul 65280 max zeros =ZEROS                          -- as many as the la
 
 (=y =x (x min) 'x0 edit (y min) 'y0 edit (x max) 'x1 edit (y max) 'y1 edit) =mark
 -- a layer is 0 or SCR-N
-[mach int int int int] [mach] (=c =y =x =lay (c itob lay y SCR-W mul add x add put (fail) else drop) 'px edit) effect =dot
+[mach int int int int] [mach] (=c =y =x =lay
+  (c itob lay y SCR-W mul add x add put (fail) else drop) 'px edit) effect =dot
 
--- Screen/pixel: colour in the low 2 bits, 0x40 layer, 0x80 fill, 0x10 and 0x20 flips. A flipped fill stops before x and y.
+-- Screen/pixel: colour in the low 2 bits, 0x40 layer, 0x80 fill, 0x10 and 0x20 flips. A flipped fill stops before x and
+-- y.
 'screen-pixel [mach int] [mach] effect
 (=w w 3 band =c w 64 band 0 gt (SCR-N) (0) if =lay
  40 dev-at2 =x 42 dev-at2 =y
@@ -85,7 +89,8 @@ SCR-N 2 mul 65280 max zeros =ZEROS                          -- as many as the la
   au 1 band 0 gt (40 x 1 add dev2!) when
   au 2 band 0 gt (42 y 1 add dev2!) when) if) =screen-pixel
 
--- one 8x8 sprite from an address at (x, y). A place past 65535 wraps, so x = 0xfffc shows the right half at the left edge.
+-- one 8x8 sprite from an address at (x, y). A place past 65535 wraps, so x = 0xfffc shows the right half at the left
+-- edge.
 'blit [mach {'addr int 'x int 'y int 'lay int 'blend int 'fx bool 'fy bool 'two bool}] [mach] effect
 (=s s .addr =addr s .x =x s .y =y s .lay =lay s .blend =blend
  s .fx =fx s .fy =fy s .two =two
@@ -257,11 +262,13 @@ SCR-N 2 mul 65280 max zeros =ZEROS                          -- as many as the la
   23   0  24  60 126 255 255 126  60  24   0   0   0   0   0   0
    0   0] (itob) map =DEMO
 
--- what raven's harness does before it draws: it runs the reset vector, puts the mouse in the middle, presses its button,
+-- what raven's harness does before it draws: it runs the reset vector, puts the mouse in the middle, presses its
+-- button,
 -- then right and a. Some ROMs draw nothing without it. Only the steps after it are counted
 [mach] [mach]
 (256 2000000 run-at
- 60 (drop 2000000 run-more) for                                   -- mandelbrot draws for long before its first BRK. For a machine that stopped, this does nothing
+ -- mandelbrot draws for long before its first BRK. For a machine that stopped, this does nothing
+ 60 (drop 2000000 run-more) for
  146 SCR-W 2 div dev2! 148 SCR-H 2 div dev2! 150 1 dev! 144 dev-at2 2000000 run-at
  130 128 dev! 128 dev-at2 2000000 run-at
  131 97 dev! 128 dev-at2 2000000 run-at 131 0 dev!

@@ -6,7 +6,8 @@
 "./lib/keys.slap" import
 "./lib/uxn.slap" import
 
-'shell [{'w int 'h int 'm mach 'head int 'queue {'btn int 'key int 'x int 'y int 'ms int 'port int 'move bool} stack 'btn int 'x int 'y int 'ms int}] type
+'shell [{'w int 'h int 'm mach 'head int 'queue {'btn int 'key int 'x int 'y int 'ms int 'port int 'move bool} stack
+   'btn int 'x int 'y int 'ms int}] type
 [shell] [shell bool] (((dup) 'run edit) 'm edit swap not) effect =idle  -- no vector is unfinished
 [shell] [shell bool] ((dup) 'head edit swap =i (count) 'queue ask i gt) effect =waits  -- an event waits
 

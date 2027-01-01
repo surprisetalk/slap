@@ -437,8 +437,8 @@ These take a list, so they work on a text too. The first three of them share it,
 | `cat` | `xs ys cat` |
 | `reverse` | |
 | `sort` | `xs (before) sort`. The body says whether one element goes before another. Equal ones keep their order |
-| `seek` | `xs i (test) seek` is the first place from i on whose element passes, or the length of xs when none does |
-| `any` `every` | `xs (test) any` and `xs (test) every` give a `bool`, and stop at the element that settles it |
+| `seek` | `xs i (test) seek` is the first place from i on whose element passes, or the length of xs when none does. An i past the end comes back as it is |
+| `any` `every` | `xs (test) any` and `xs (test) every` give a `bool`, and run no test after the element that settles it |
 | `find` | `xs ys find` gives where ys first starts in xs, as an optional |
 | `has` `starts-with` `ends-with` | `xs ys has` gives a `bool` |
 | `sum` | of ints |

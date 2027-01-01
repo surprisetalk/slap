@@ -3,39 +3,49 @@
 'state [{'w int 'h int 'at int 'levels float pile}] type
 640 =W W 3 mul 4 div =H                             -- the image, which the window shows as large as it fits
 1.1 log =LOG-F                                         -- a keyframe is 1.1 times as deep as the last
-120 =DEEP                                               -- the deepest one, at about 1e5. There a small copy of the set comes up
+-- the deepest one, at about 1e5. There a small copy of the set comes up
+120 =DEEP
 4 =STEPS                                                -- how many ticks it takes to build a keyframe
 -0.743643887037151 =TX 0.131825904205330 =TY        -- what the zoom goes to: a point on a spiral
-4.0 =GUESS                                              -- a level runs from 0 to 3, so a guessed one, stored 4 higher, keeps its level mod 4
-W H add =P P W H mul add =SIZE                    -- a keyframe's columns' and rows' coordinates, then its levels row by row
+-- a level runs from 0 to 3, so a guessed one, stored 4 higher, keeps its level mod 4
+4.0 =GUESS
+-- a keyframe's columns' and rows' coordinates, then its levels row by row
+W H add =P P W H mul add =SIZE
 
 [float] [float] (LOG-F mul exp) effect =f-to  -- 1.1 to a power
 [int] [float] (itof f-to 3.0 H itof div swap div) effect =pixel-size  -- a pixel's side at a keyframe
 2.0 log =LOG-2 1000000000 =ESC
 -- the smooth count of steps that x, y takes to escape, or -1 if it does not within so many. Each turn
--- makes two steps and tests the first, since the count comes out the same from either. An escape adds ESC, which ends the loop
+-- makes two steps and tests the first, since the count comes out the same from either. An escape adds ESC, which ends
+-- the loop
 'escape [float float int] [float] effect
 (=lim =cy =cx cx 0.25 sub =xm cy cy mul =cy2 xm xm mul cy2 add =q cx 1.0 add =x1
  -- the main heart and the circle left of it never escape
  q q xm add mul cy2 0.25 mul lt x1 x1 mul cy2 add 0.0625 lt or (-1.0) (
-  0.0 0.0 0 (dup lim lt) (=i =zy =zx zx zx mul zy zy mul sub cx add =x zx zy mul dup add cy add =y x x mul =xx y y mul =yy
-   xx yy add 256.0 gt (xx yy add 0.0 i inc ESC add) (xx yy sub cx add x y mul dup add cy add i 2 add) if) while =i drop =far
+  0.0 0.0 0 (dup lim lt) (=i =zy =zx zx zx mul zy zy mul sub cx add =x
+    zx zy mul dup add cy add =y x x mul =xx y y mul =yy
+   xx yy add 256.0 gt (xx yy add 0.0 i inc ESC add)
+    (xx yy sub cx add x y mul dup add cy add i 2 add) if) while =i drop =far
   i ESC lt (-1.0) (i ESC sub itof 1.0 add far log 0.5 mul log LOG-2 div sub) if) if) =escape
 -- a count's level. Black inside, and a wave in the count's root outside, so that the bands widen as the counts grow
 [float] [float] (=n n 0.0 lt (0.0) (n sqrt 0.5 mul =u u u floor sub 2.0 mul 1.0 sub abs 3.0 mul) if) effect =shade
 
--- One axis of the next keyframe, as XaoS does it: the lines of the last one that lie within a pixel of a free place are kept.
--- Each old line, in order, takes the nearest place right of the last one taken. In the first list, place i has the old line that
--- it keeps, or -1, and in the second its coordinate
+-- One axis of the next keyframe, as XaoS does it: the lines of the last one that lie within a pixel of a free place are
+-- kept.
+-- Each old line, in order, takes the nearest place right of the last one taken. In the first list, place i has the old
+-- line that it keeps, or -1, and in the second its coordinate
 'lines [float list float float] [int list float list] effect
 (=s =t =old old len =n n dec itof 0.5 mul =mid
- pile (n (drop -1 push) for 0 -1 ((dup) dip swap n lt) (=taken =k old k nth t sub s div mid add =p p round ftoi taken inc max =place
-   place n lt p place itof sub abs 1.0 lt and ((drop k) place edit-at place) (taken) if k inc swap) while drop drop) build =kept
+ pile (n (drop -1 push) for 0 -1 ((dup) dip swap n lt)
+   (=taken =k old k nth t sub s div mid add =p p round ftoi taken inc max =place
+   place n lt p place itof sub abs 1.0 lt and ((drop k) place edit-at place) (taken) if
+    k inc swap) while drop drop) build =kept
  kept pile (kept (=i =k k 0 lt (i itof mid sub s mul t add) (old k nth) if push) each-at) build) =lines
 
 -- whether a new pixel takes the mean of two neighbours. Both were computed and lie within half
--- a level. One pixel in 8 is computed anyway, so that a detail that both neighbours missed comes up. A guess from guesses would
--- drift into streaks. 2654435761 is Knuth's multiplicative hash, and bits 29 to 31 of the product pick the pixels
+-- a level. One pixel in 8 is computed anyway, so that a detail that both neighbours missed comes up. A guess from
+-- guesses would drift into streaks. 2654435761 is Knuth's multiplicative hash, and bits 29 to 31 of the product pick
+-- the pixels
 [float float int int int] [bool]
 (=n =y =x =b =a a GUESS lt b GUESS lt and a b sub abs 0.5 lt and
  n H mul y add W mul x add 2654435761 mul 29 shr 7 band 0 neq and) effect =agree
@@ -58,7 +68,8 @@ W H add =P P W H mul add =SIZE                    -- a keyframe's columns' and r
     c 0 ge kept and (here c add peek (fail) else) (
      x 0 gt (cols x dec nth) (-1) if =left x W dec lt (cols x inc nth) (-1) if =right
      {(kept left 0 ge and right 0 ge and) (here left add peek (fail) else =a here right add peek (fail) else a swap)
-      (kept not between and c 0 ge and) (above c add peek (fail) else =a below c add peek (fail) else a swap) (GUESS GUESS)} if =b =a
+      (kept not between and c 0 ge and) (above c add peek (fail) else =a
+        below c add peek (fail) else a swap) (GUESS GUESS)} if =b =a
      a b x y n agree (a b add 0.5 mul GUESS add) (xs x nth cy lim escape shade) if) if =level
     level to x add put (fail) else drop) for y inc) while drop
   part STEPS dec eq (new [xs ys] ((=v =k (drop v) k edit-at k inc) each) each drop) when) 'levels edit
@@ -66,7 +77,8 @@ W H add =P P W H mul add =SIZE                    -- a keyframe's columns' and r
 
 -- thresholds for four levels of grey, from 0 to 1
 [0 32 8 40 2 34 10 42  48 16 56 24 50 18 58 26  12 44 4 36 14 46 6 38  60 28 52 20 62 30 54 22
- 3 35 11 43 1 33 9 41  51 19 59 27 49 17 57 25  15 47 7 39 13 45 5 37  63 31 55 23 61 29 53 21] list (itof 0.5 add 64.0 div) map =BAYER
+ 3 35 11 43 1 33 9 41  51 19 59 27 49 17 57 25  15 47 7 39 13 45 5 37  63 31 55 23 61 29 53 21] list
+  (itof 0.5 add 64.0 div) map =BAYER
 -- the finished keyframe, enlarged to the view's depth. Pixels side by side with one colour are one rect
 [state int] [state]
 (=t 'w of =w 'h of =h 'at of P add =from w H mul h W mul lt (w w H mul W div) (h W mul H div h) if =high =wide
@@ -76,11 +88,13 @@ W H add =P P W H mul add =SIZE                    -- a keyframe's columns' and r
  (H (=y rows y nth W mul from add =row y 7 band 8 mul =shades y down =y0 y inc down y0 sub 1 max =tall
    0 -1 0 (dup W le) (=x =colour =start
     x W lt (cols x nth row add peek (fail) else BAYER x 7 band shades add nth add floor ftoi 3 band) (-1) if =next
-    next colour eq (start colour) (colour 0 lt () (start across =x0 x0 y0 x across x0 sub 1 max tall colour rect) if x next) if x inc) while drop drop drop) for) 'levels edit) effect =draw
+    next colour eq (start colour) (colour 0 lt () (start across =x0 x0 y0 x across x0 sub 1 max tall colour rect) if
+      x next) if x inc) while drop drop drop) for) 'levels edit) effect =draw
 
 ({'resize (=size size .w 'w set size .h 'h set)
  'tick (=t t draw t build-part)
  '_ ()} case) =react
 
 -- the first keyframe is built from coordinates far from any view, so nothing is kept
-{'w 0 'h 0 'at 0 'levels pile SIZE 2 mul (drop 1000.0 push) for} (0 STEPS range (DEEP 2 mul dec STEPS mul add build-part) each (react) events) build drop
+{'w 0 'h 0 'at 0 'levels pile SIZE 2 mul (drop 1000.0 push) for}
+ (0 STEPS range (DEEP 2 mul dec STEPS mul add build-part) each (react) events) build drop

@@ -1,20 +1,24 @@
 -- fetch.slap: an HTTP/1.0 client, and https with -s. A very small curl.
 --   ./slap HOST PORT PATH [-i|-I] [-s] < examples/fetch.slap      as in: 127.0.0.1 8080 /index.html -i
---   no flag prints the body, -i the status line and headers too, -I those alone, and -s asks over TLS, with the certificate checked
+--   no flag prints the body, -i the status line and headers too, -I those alone, and -s asks over TLS, with the
+--     certificate checked
 -- It reads until the peer closes, and reports a redirect without following it.
 "./lib/http.slap" import
 
 1048576 =REPLY-MAX
 ("fetch: usage: HOST PORT PATH [-i|-I] [-s]\n  as in: 127.0.0.1 8080 /index.html -i" fail) =usage
-args 0 get (drop usage) else =HOST  args 1 get (drop usage) else =port-text  args 2 get (drop usage) else =PATH  args 3 skip =flags
+args 0 get (drop usage) else =HOST  args 1 get (drop usage) else =port-text
+ args 2 get (drop usage) else =PATH  args 3 skip =flags
 PATH breaks-word ("fetch: the path has a space or a control byte" fail) when
 port-text parse-port ("fetch: " swap cat fail) else =PORT
 (=flag flags (flag eq) any) =given
-flags (=flag flag "-i" eq flag "-I" eq flag "-s" eq or or () ("fetch: unknown flag; only -i, -I and -s are understood" fail) if) each
+flags (=flag flag "-i" eq flag "-I" eq flag "-s" eq or or ()
+  ("fetch: unknown flag; only -i, -I and -s are understood" fail) if) each
 "-I" given =BARE
 -- Host carries the port, so a server on anything but 80 sees where it was reached. HTTP/1.0 gets no chunked body, and a
 -- server that keeps 1.0 connections alive hangs up after Connection: close
-"GET " PATH cat " HTTP/1.0\r\nHost: " cat HOST in-brackets cat ":" cat port-text cat "\r\nConnection: close\r\n\r\n" cat =REQUEST
+"GET " PATH cat " HTTP/1.0\r\nHost: " cat HOST in-brackets cat
+ ":" cat port-text cat "\r\nConnection: close\r\n\r\n" cat =REQUEST
 millis =START HOST PORT "-s" given (connect-tls) (connect) if (fail) else
 REQUEST send {'ok (drop) 'no ("fetch: send failed: " swap cat fail)} case
 pile ((swap 65536 recv ("fetch: read failed: " swap cat fail) else =got swap got append
@@ -22,7 +26,9 @@ pile ((swap 65536 recv ("fetch: read failed: " swap cat fail) else =got swap got
   got len 0 gt START too-long and ("fetch: " TOO-LONG cat fail) when got len 0 gt) () while) build =REPLY
 close
 REPLY len 0 eq ("fetch: " HOST cat " closed the connection without replying" cat fail) when
-REPLY parse-http (=why ["fetch: " HOST ":" port-text PATH " did not send an HTTP response: " why] "" join fail) else =PAGE
+REPLY parse-http (=why ["fetch: " HOST ":" port-text PATH " did not send an HTTP response: " why]
+  "" join fail) else =PAGE
 PAGE framed {'ok (drop) 'no ("fetch: " swap cat fail)} case
-"-i" given BARE or (["HTTP/1.0 " PAGE .status int-str] "" join say PAGE .headers (=h h .key ": " cat h .value cat say) each BARE () ("" say) if) when
+"-i" given BARE or (["HTTP/1.0 " PAGE .status int-str]
+  "" join say PAGE .headers (=h h .key ": " cat h .value cat say) each BARE () ("" say) if) when
 BARE () (PAGE .body out) if

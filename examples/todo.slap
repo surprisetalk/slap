@@ -5,9 +5,9 @@
 --   done N            marks item N done
 --   undone N          marks item N not done
 --   rm N              deletes item N
--- The file is {"items":[{"text":"...","done":false}, ...]}. A command changes the values that were read and writes them back, so
--- the keys and fields that this program does not use stay. A missing file is an empty list. A file that can't be read, or that is
--- no todo list, is refused and left alone: to start empty would write over it.
+-- The file is {"items":[{"text":"...","done":false}, ...]}. A command changes the values that were read and writes them
+-- back, so the keys and fields that this program does not use stay. A missing file is an empty list. A file that can't
+-- be read, or that is no todo list, is refused and left alone: to start empty would write over it.
 "./lib/strings.slap" import
 "./lib/nodes.slap" import
 "./lib/json.slap" import
@@ -16,20 +16,26 @@ args 0 get (drop "todo: usage: FILE [list | add TEXT... | done N | undone N | rm
 args 1 get (drop "list") else =CMD
 args 2 skip =REST
 
-FILE read (=why why FILE ": No such file or directory" cat eq ("{\"items\":[]}") ("todo: cannot read " why cat fail) if) else =RAW
-(=decoder RAW decoder jd-run (=why ["todo: " FILE " is not a todo file\n  " why "\n  expected {\"items\":[{\"text\":\"...\",\"done\":false}]}"] "" join fail) else) =decoded
-("items" "text" jd-str jd-field jd-list jd-field) =texts-in  ("items" "done" jd-bool jd-field jd-list jd-field) =dones-in
+FILE read (=why why FILE ": No such file or directory" cat eq ("{\"items\":[]}")
+  ("todo: cannot read " why cat fail) if) else =RAW
+(=decoder RAW decoder jd-run (=why ["todo: " FILE " is not a todo file\n  "
+    why "\n  expected {\"items\":[{\"text\":\"...\",\"done\":false}]}"] "" join fail) else) =decoded
+("items" "text" jd-str jd-field jd-list jd-field) =texts-in
+ ("items" "done" jd-bool jd-field jd-list jd-field) =dones-in
 texts-in decoded =TEXTS  dones-in decoded =DONES  "items" (ok) jd-list jd-field decoded =ITEMS  (ok) decoded =DOC
 
 -- the object with another value under a key that it has
 [json str json] [json]
 (=new =key =obj {} #obj pile (obj (=part
-  part node-is key #key eq ([new] list key #key node-over) (part) if push) each-part) build swap node-over) effect =with-value
+  part node-is key #key eq ([new] list key #key node-over) (part) if push) each-part) build
+   swap node-over) effect =with-value
 -- the place of the item that the argument numbers from 1
 [] [int]
 (REST len 1 neq (["todo: " CMD " needs exactly one item number -- try: " CMD " 1"] "" join fail) when
- REST 0 nth =text text "-" starts-with (none) (text to-int) if (drop ["todo: " CMD ": \"" text "\" is not an item number"] "" join fail) else =n
- TEXTS len =all n 1 lt n all gt or (["todo: no item " n int-str "; the list holds " all int-str] "" join all 1 eq (" item") (" items") if cat fail) when
+ REST 0 nth =text text "-" starts-with (none) (text to-int) if
+  (drop ["todo: " CMD ": \"" text "\" is not an item number"] "" join fail) else =n
+ TEXTS len =all n 1 lt n all gt or (["todo: no item " n int-str "; the list holds " all int-str]
+   "" join all 1 eq (" item") (" items") if cat fail) when
  n dec) effect =item-named
 (=flag item-named =n pile (ITEMS (n eq ("done" flag je-bool with-value) when push) each-at) build) =marked
 CMD {"list" (REST len 0 neq ("todo: list takes no argument" fail) when ITEMS)
@@ -41,6 +47,8 @@ CMD {"list" (REST len 0 neq ("todo: list takes no argument" fail) when ITEMS)
 
 -- the list is shown from what was written, not from what was meant
 CMD "list" eq (TEXTS DONES) (DOC "items" NEW je-list with-value json-render =TEXT
-  FILE TEXT write {'ok (drop) 'no ("todo: cannot write " swap cat fail)} case TEXT texts-in jd-run (fail) else TEXT dones-in jd-run (fail) else) if =flags =texts
+  FILE TEXT write {'ok (drop) 'no ("todo: cannot write " swap cat fail)} case
+   TEXT texts-in jd-run (fail) else TEXT dones-in jd-run (fail) else) if =flags =texts
 texts len 0 eq ("todo: nothing to do -- try: add buy milk" say) (
- pile (0 texts (=text =i i inc int-str append flags i nth (". [x] ") (". [ ] ") if append text append 10 itob push i inc) each drop) build out) if
+ pile (0 texts (=text =i i inc int-str append flags i nth (". [x] ") (". [ ] ") if append
+    text append 10 itob push i inc) each drop) build out) if

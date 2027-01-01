@@ -7,21 +7,24 @@
 "./reader.slap" import
 'header [{'key str 'value str}] type
 'response [{'status int 'headers header list 'body str}] type
-'fetched [{'status int 'headers header list 'body str 'whole bool}] type      -- 'whole: true when close_notify or a matching Content-Length vouches for the body, false when it may be cut
+-- 'whole: true when close_notify or a matching Content-Length vouches for the body, false when it may be cut
+'fetched [{'status int 'headers header list 'body str 'whole bool}] type
 16777216 =HTTPS-MAX                                                       -- bytes of a response that https-get holds
--- NOTE: A client gives a server this long for the whole reply. Alternative: recv's 30 s alone. It starts again with each byte, so
--- a server that sends one now and then holds the client for days
+-- NOTE: A client gives a server this long for the whole reply. Alternative: recv's 30 s alone. It starts again with
+-- each byte, so a server that sends one now and then holds the client for days
 120000 =REPLY-MS
 (=start millis start sub REPLY-MS gt) =too-long
 ["no whole reply within " REPLY-MS 1000 div int-str " s"] "" join =TOO-LONG
 "\r\n" =CRLF
 (nth btoi) =http-byte
-[str ([int int] [int bool])] [int] (=test 0 swap (btoi test apply (inc) when) each) effect =count-bytes  -- the bytes that pass a test
+-- the bytes that pass a test
+[str ([int int] [int bool])] [int] (=test 0 swap (btoi test apply (inc) when) each) effect =count-bytes
 -- whether a text would end a word of the request line
 [str] [bool] ((=c c 33 lt c 127 eq or) count-bytes 0 gt) effect =breaks-word
 -- a whole text of digits as a number, or -1. It reads at most 9 digits
 [str] [int]
-(=s s len 0 eq s len 9 gt or s (=c c digit? not) count-bytes 0 gt or (-1) (0 s (btoi 48 sub swap 10 mul add) each) if) effect =digits
+(=s s len 0 eq s len 9 gt or s (=c c digit? not) count-bytes 0 gt or (-1)
+  (0 s (btoi 48 sub swap 10 mul add) each) if) effect =digits
 ((btoi =c c 65 90 within (c 32 add) (c) if itob) map) =lower
 (=c c SPACE eq c TAB eq or) =ows?
 -- without the spaces and tabs at its ends
@@ -35,8 +38,10 @@
 
 -- the lines of a head after its first
 'headers-of [str] [{'ok header list 'no str} either] effect
-(=head pile (0 head CRLF find-or-end 2 add (dup head len lt) (=from =bad head from skip CRLF find-or-end =size head from skip size take =line
-   size 0 eq (bad) (line ":" find {'no (drop 1) 'ok (=colon {'key line colon take 'value line colon inc skip trim} push bad)} case) if from size add 2 add) while drop swap) build =headers
+(=head pile (0 head CRLF find-or-end 2 add (dup head len lt)
+   (=from =bad head from skip CRLF find-or-end =size head from skip size take =line
+   size 0 eq (bad) (line ":" find {'no (drop 1) 'ok (=colon {'key line colon take 'value line colon inc skip trim} push
+       bad)} case) if from size add 2 add) while drop swap) build =headers
  1 eq ("header line has no colon" no) (headers ok) if) =headers-of
 'parse-http [str] [{'ok response 'no str} either] effect
 (=raw raw "\r\n\r\n" find {'no (drop "no header/body separator" no) 'ok (=cut
@@ -45,18 +50,24 @@
  head first-end take =first first " " find {'ok (inc first swap skip) 'no (drop "")} case =rest
  rest 3 take len 3 eq rest 3 skip =more more "" eq more " " starts-with or and (rest 3 take digits) (-1) if =status
  {(status 0 lt) ("status line has no 3-digit code" no)
-  (head headers-of (=headers {'status status 'headers headers 'body raw cut 4 add skip} ok) then)} if)} case) =parse-http
+  (head headers-of (=headers {'status status 'headers headers 'body raw cut 4 add skip} ok) then)} if)} case)
+   =parse-http
 
 -- the values of a header, by its name in lower case
-[header list str] [str list] (=name =all pile (all (=h h .key lower name eq (h .value push) when) each) build) effect =values-of
+[header list str] [str list] (=name =all
+  pile (all (=h h .key lower name eq (h .value push) when) each) build) effect =values-of
 -- the Content-Length headers that do not name the body's length in plain digits
-[response] [str list] (=r r .body len int-str =length r .headers "content-length" values-of (length neq) filter) effect =wrong-lengths
+[response] [str list] (=r r .body len int-str =length
+  r .headers "content-length" values-of (length neq) filter) effect =wrong-lengths
 -- HTTP/1.0 asked for no chunked body, so Transfer-Encoding is refused rather than handed over as framing
 'framed [response] [{'ok response 'no str} either] effect
 (=r r .headers =headers
- {(0 headers (.key (ows?) count-bytes add) each 0 gt) ("a header name contains a space or a tab, so its meaning is unclear" no)
-  (headers "transfer-encoding" values-of len 0 gt) ("the server sent Transfer-Encoding, which a reply to HTTP/1.0 may not use" no)
-  (r wrong-lengths 0 peek {'ok (=wrong ["Content-Length is \"" wrong "\", which does not name the body's " r .body len int-str " bytes"] "" join no) 'no (drop r ok)} case swap drop)} if) =framed
+ {(0 headers (.key (ows?) count-bytes add) each
+    0 gt) ("a header name contains a space or a tab, so its meaning is unclear" no)
+  (headers "transfer-encoding" values-of len 0 gt)
+   ("the server sent Transfer-Encoding, which a reply to HTTP/1.0 may not use" no)
+  (r wrong-lengths 0 peek {'ok (=wrong ["Content-Length is \"" wrong "\", which does not name the body's "
+       r .body len int-str " bytes"] "" join no) 'no (drop r ok)} case swap drop)} if) =framed
 -- a reply outside 2xx passes as it is, so https-get's caller reports its status rather than its framing
 (=r r .status 200 299 within not (r ok) (r framed) if) =framed-if-good
 
@@ -69,17 +80,20 @@
 'fetch-once [str int str] [{'ok fetched 'no str} either] effect
 (=path =port =host
  host path cat breaks-word ("the host or the path has a space or a control byte" refuse) (
- millis =start host port connect-tls ("GET " path cat " HTTP/1.0\r\nHost: " cat host in-brackets cat port 443 eq ("") ([":" port int-str] "" join) if cat "\r\nUser-Agent: slap\r\nConnection: close\r\n\r\n" cat send {
+ millis =start host port connect-tls ("GET " path cat " HTTP/1.0\r\nHost: " cat host in-brackets cat port 443 eq ("")
+   ([":" port int-str] "" join) if cat "\r\nUser-Agent: slap\r\nConnection: close\r\n\r\n" cat send {
     'no (=why close why refuse)
     'ok (drop
-      -- [socket pile size end]: end is 1 to read on, 0 for a clean end, 2 for one without close_notify, and -1 for a failure,
+      -- [socket pile size end]: end is 1 to read on, 0 for a clean end, 2 for one without close_notify, and -1 for a
+      -- failure,
       -- whose reason then lies in the pile from size on
       pile (0 1 (dup 1 eq) (drop drop count =size swap 65536 recv =got swap got {
           'ok (=bytes bytes append count =size2
             {(bytes len 0 eq) (size2 0) (size2 HTTPS-MAX gt) ("the response is larger than 16 MiB" append size2 -1)
              (start too-long) (TOO-LONG append size2 -1) (size2 1)} if)
           -- OpenSSL's own words for an end without close_notify
-          'no (=why why "unexpected eof while reading" has (size 2) (why append size -1) if)} case) while (swap) dip swap) build =got =end =size
+          'no (=why why "unexpected eof while reading" has (size 2) (why append size -1) if)} case) while
+           (swap) dip swap) build =got =end =size
       close
       end 0 lt (got size skip refuse) (
       got parse-http (framed-if-good) then {'no (refuse) 'ok (=r
@@ -97,14 +111,16 @@
     to 8 skip =rest
     rest 0 (btoi =c c SLASH eq c QUESTION eq or) seek =slash
     rest slash take =place rest slash skip =tail tail "/" starts-with (tail) ("/" tail cat) if =path
-    {(place (=c c 64 eq c OPEN-BRACKET eq or) count-bytes 0 gt) (" names a user or an IPv6 address, which https-get does not follow" refuse-to)
+    {(place (=c c 64 eq c OPEN-BRACKET eq or) count-bytes 0 gt)
+      (" names a user or an IPv6 address, which https-get does not follow" refuse-to)
      (path breaks-word) (" has a space or a control byte in its path" refuse-to)
      (place ":" find {'no (drop {'host place 'port 443 'path path} ok) 'ok (=colon
        place colon inc skip =port-text port-text len 6 lt (port-text digits) (-1) if =n
        {(n 0 lt) (" has a port that is not a number" refuse-to)
         (n 0 eq n 65535 gt or) (" names port " port-text cat ", outside 1-65535" cat refuse-to)
         ({'host place colon take 'port n 'path path} ok)} if)} case)} if)
-  ("/" starts "//" starts not and) (to breaks-word (" has a space or a control byte in its path" refuse-to) ({'host host 'port port 'path to} ok) if)
+  ("/" starts "//" starts not and) (to breaks-word (" has a space or a control byte in its path" refuse-to)
+    ({'host host 'port port 'path to} ok) if)
   ("http://" starts) (host " redirects to " cat to cat ", which drops TLS" cat refuse)
   (host " redirects to " cat to cat ", which is not an https URL or an absolute path" cat refuse)} if) =redirect
 
@@ -115,7 +131,8 @@
    r .headers "location" values-of 0 get {
     'no (drop host path cat " sent status " cat status int-str cat " with no Location" cat refuse)
     'ok (=to hops 5 eq ("more than 5 redirects; the last went to " to cat refuse) (
-      to host port redirect (=place place .host place .port place .path hops inc follow) then) if)} case) if) then) effect =follow
+      to host port redirect (=place place .host place .port place .path hops inc follow) then) if)} case) if) then)
+       effect =follow
 (0 follow) =https-fetch
 (443 swap https-fetch) =https-get
 
@@ -129,15 +146,19 @@
 [str] [str]
 (=s pile (0 (dup s len lt) (=i s i http-byte =c
    c 37 eq i 2 add s len lt and (s i inc http-byte hex? s i 2 add http-byte hex? and) (false) if
-     (s i inc http-byte hex-value 16 mul s i 2 add http-byte hex-value add itob push i 3 add) (c itob push i inc) if) while drop) build) effect =url-decode
+     (s i inc http-byte hex-value 16 mul s i 2 add http-byte hex-value add itob push
+       i 3 add) (c itob push i inc) if) while drop) build) effect =url-decode
 -- a text inside HTML, or inside a quoted attribute
 [str] [str]
-(=s pile (s (=b b btoi {38 ("&amp;" append) 60 ("&lt;" append) 62 ("&gt;" append) 34 ("&quot;" append) '_ (b push)} case) each) build) effect =escape
+(=s pile (s (=b b btoi {38 ("&amp;" append) 60 ("&lt;" append) 62 ("&gt;" append) 34 ("&quot;" append)
+     '_ (b push)} case) each) build) effect =escape
 -- up to a whole request, as the body judges it, a hang-up, so many bytes, or 30 s. The last
 -- read may take 30 s more
 [socket str int ([socket byte pile str] [socket byte pile bool])] [socket str]
-(=whole? =most =name millis =start pile ((swap 4096 recv (=why name "recv failed: " why cat log-line "") else =got swap got append
-   {(got len 0 eq) (false) (count most ge) (false) (view whole? apply) (false) (millis start sub 30000 lt) (true) (name "recv failed: no whole request within 30 s" log-line false)} if) () while) build) effect =recv-until
+(=whole? =most =name millis =start
+  pile ((swap 4096 recv (=why name "recv failed: " why cat log-line "") else =got swap got append
+   {(got len 0 eq) (false) (count most ge) (false) (view whole? apply) (false) (millis start sub 30000 lt) (true)
+     (name "recv failed: no whole request within 30 s" log-line false)} if) () while) build) effect =recv-until
 -- a request's first line, without the query
 'parse-request [str] [{'ok {'method str 'path str} 'no str} either] effect
 (=text text CRLF find {'no (drop "bad request: no request line" no) 'ok (=end
@@ -145,18 +166,22 @@
  {'method parts 0 nth 'path parts 1 nth "?" split 0 nth} ok) if)} case) =parse-request
 -- 'headers holds whole lines, all but Content-Length and Connection
 'reply [{'code int 'headers str 'body str}] type
-[{'code 200 'text "OK"} {'code 303 'text "See Other"} {'code 400 'text "Bad Request"} {'code 403 'text "Forbidden"} {'code 404 'text "Not Found"}
- {'code 405 'text "Method Not Allowed"} {'code 413 'text "Content Too Large"} {'code 500 'text "Internal Server Error"}] list =STATUSES
+[{'code 200 'text "OK"} {'code 303 'text "See Other"}
+  {'code 400 'text "Bad Request"} {'code 403 'text "Forbidden"} {'code 404 'text "Not Found"}
+ {'code 405 'text "Method Not Allowed"} {'code 413 'text "Content Too Large"}
+  {'code 500 'text "Internal Server Error"}] list =STATUSES
 -- HEAD names the length that the body would have had, so only the body itself is left out
 'respond [socket str reply bool] [socket] effect
 (=bare =r =name
  ["HTTP/1.0 " r .code int-str " "] "" join STATUSES (.code r .code eq) filter 0 nth .text cat CRLF cat r .headers cat
  "Content-Length: " cat r .body len int-str cat "\r\nConnection: close\r\n\r\n" cat
  -- the body goes on its own: a copy of a large file behind its header would not fit
- send (drop bare ({} ok) (r .body send) if) then {'ok (drop) 'no (=why name "send failed: " why cat log-line)} case) =respond
+ send (drop bare ({} ok) (r .body send) if) then
+  {'ok (drop) 'no (=why name "send failed: " why cat log-line)} case) =respond
 -- hands each client to the body. A failure to accept is a fault of the host, such as no free file
 -- descriptor. On Linux it repeats without end, so 100 in a row stop the server
 [listener str ([listener socket] [listener])] [listener]
 (=serve =name 0 (true) (=fails accept {
   'ok (serve apply 0)
-  'no (=why fails 99 ge (name ": accept failed 100 times in a row; the last: " cat why cat fail) (name "accept failed: " why cat log-line) if fails inc)} case) while drop) effect =accept-loop
+  'no (=why fails 99 ge (name ": accept failed 100 times in a row; the last: " cat why cat fail)
+    (name "accept failed: " why cat log-line) if fails inc)} case) while drop) effect =accept-loop

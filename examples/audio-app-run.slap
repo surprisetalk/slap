@@ -4,25 +4,33 @@
 "./lib/flac.slap" import
 "./lib/mp3.slap" import
 
-"a" "b" str-lt assert  "b" "a" str-lt not assert  "a" "ab" str-lt assert  "ab" "a" str-lt not assert  "ab" "ab" str-lt not assert  "" "a" str-lt assert  "a" "" str-lt not assert
-["b.mp3" "notes.txt" "A.FLAC" "a.wav" "mp3" "c.Mp3" "cover.jpg"] list audio-tracks ["A.FLAC" "a.wav" "b.mp3" "c.Mp3"] list expect
+"a" "b" str-lt assert  "b" "a" str-lt not assert  "a" "ab" str-lt assert
+ "ab" "a" str-lt not assert  "ab" "ab" str-lt not assert  "" "a" str-lt assert  "a" "" str-lt not assert
+["b.mp3" "notes.txt" "A.FLAC" "a.wav" "mp3" "c.Mp3"
+  "cover.jpg"] list audio-tracks ["A.FLAC" "a.wav" "b.mp3" "c.Mp3"] list expect
 "x.tar.gz" track-ext "gz" expect  "README" track-ext "" expect  "a@Z[z.@AZ[" track-ext "@az[" expect
 -- a track of tests/audio, open
 [str] [audio-file] ("tests/audio/" swap cat open-track (fail) else) effect =opened
 -- its audio from a place, a chunk and the one after it
 [audio-file int] [str {'ok str 'no str} either]
-(=ms =track track .file =file file track .dec track .rate ms seek-frame seek-dec file swap next-dec (fail) else =one file swap next-dec =two drop one two) effect =chunks
-"tone.wav" opened =wav-track wav-track .rate 44100 expect wav-track .total 4410 expect wav-track 0 chunks "" ok expect =tone tone len 17640 expect
+(=ms =track track .file =file file track .dec track .rate ms seek-frame seek-dec file swap next-dec (fail) else =one
+  file swap next-dec =two drop one two) effect =chunks
+"tone.wav" opened =wav-track wav-track .rate 44100 expect
+ wav-track .total 4410 expect wav-track 0 chunks "" ok expect =tone tone len 17640 expect
 -- the FLAC and the WAV hold the same tone. 50 ms in is frame 2205, and the rest follows
 "tone.flac" opened =flac-track flac-track .total 4410 expect flac-track 0 chunks "" ok expect tone expect
-wav-track 50 chunks drop tone 8820 skip expect  flac-track 50 chunks drop tone 8820 skip expect  wav-track 100 chunks drop "" expect
-"tone.mp3" opened =mp3-track mp3-track .total 0 expect mp3-track 0 chunks drop "tests/audio/tone.mp3" read (fail) else mp3-decode (fail) else .pcm expect
-"mono48.flac" opened =mono mono .rate 48000 expect mono .total 2400 expect mono 0 chunks drop "tests/audio/mono48.flac" read (fail) else flac-decode (fail) else .pcm expect
+wav-track 50 chunks drop tone 8820 skip expect  flac-track 50 chunks drop
+ tone 8820 skip expect  wav-track 100 chunks drop "" expect
+"tone.mp3" opened =mp3-track mp3-track .total 0 expect
+ mp3-track 0 chunks drop "tests/audio/tone.mp3" read (fail) else mp3-decode (fail) else .pcm expect
+"mono48.flac" opened =mono mono .rate 48000 expect mono .total 2400 expect
+ mono 0 chunks drop "tests/audio/mono48.flac" read (fail) else flac-decode (fail) else .pcm expect
 44100 100 seek-frame 4410 expect  44100 1 62 shl seek-frame 1000000000000 44100 mul 1000 div expect
 -- why a track does not open
 ("tests/audio/" swap cat open-track {'ok (drop "it opened") 'no ()} case) =refusal
 "nope.wav" refusal "tests/audio/nope.wav: No such file or directory" expect
 "bad/rate4k.wav" refusal "tests/audio/bad/rate4k.wav: 4000 Hz; play takes 8000 to 384000" expect
-"pizzicato.sf2" refusal "tests/audio/pizzicato.sf2: wav: not a WAV file: it starts RIFF ... sfbk, not RIFF ... WAVE" expect
+"pizzicato.sf2"
+ refusal "tests/audio/pizzicato.sf2: wav: not a WAV file: it starts RIFF ... sfbk, not RIFF ... WAVE" expect
 0 clock "0:00" expect  61999 clock "1:01" expect  600000 clock "10:00" expect
 "audio-selftest-ok" print

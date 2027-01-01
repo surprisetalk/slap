@@ -7,22 +7,26 @@
 "geneva12.uf2" load-font =BODY 18 =LINE             -- the text's font, 16 pixels high, and a line's height
 20 =BAR 26 =TOP 16 =SIDE                        -- the title bar's height, the first line's place, and the margins
 
--- NOTE: The text is ASCII, since each key edits one byte: a save would split a longer character. Typed text past ASCII is left
--- out, and shows nothing. Alternative: edit whole UTF-8 characters. It costs a scan for each key, click and drawing, and the
--- fonts hold only 256 glyphs
+-- NOTE: The text is ASCII, since each key edits one byte: a save would split a longer character. Typed text past ASCII
+-- is left out, and shows nothing. Alternative: edit whole UTF-8 characters. It costs a scan for each key, click and
+-- drawing, and the fonts hold only 256 glyphs
 args 0 get =FILE
 FILE {'ok (=name name read ("scratch: cannot read " swap cat fail) else =str
-  str (btoi 127 gt) filter len 0 gt ("scratch: " name cat ": expected ASCII text, received a byte past 127. Fix: convert the file to ASCII, or edit it elsewhere." cat fail) when str)
+  str (btoi 127 gt) filter len 0 gt ("scratch: "
+    name cat ": expected ASCII text, received a byte past 127. Fix: convert the file to ASCII, or edit it elsewhere."
+    cat fail) when str)
  'no (drop "")} case =START
 
 -- The state: 'before holds the text before the cursor, and 'after the rest, from its end back to the cursor
 -- the whole text
 [state] [state str]
-((count 0 swap copy-out) 'before ask =left (count 0 swap copy-out) 'after ask =right left right reverse cat) effect =whole
+((count 0 swap copy-out) 'before ask =left (count 0 swap copy-out) 'after ask =right
+  left right reverse cat) effect =whole
 (whole =str FILE {'ok (str write {'ok (drop) 'no ("scratch: cannot save " swap cat print)} case) 'no (drop)} case) =save
 -- where the next character goes in a window of this width
 [int int byte int] [int int]
-(=w =c =y =x x BODY c char-width add inc =x1 c btoi 10 eq x1 w SIDE sub gt or (SIDE y LINE add) (x1 y) if) effect =after-char
+(=w =c =y =x x BODY c char-width add inc =x1
+  c btoi 10 eq x1 w SIDE sub gt or (SIDE y LINE add) (x1 y) if) effect =after-char
 
 -- the cursor goes to the start of the nearest character, or to the end
 [state {'x int 'y int 'b}] [state]

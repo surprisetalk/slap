@@ -1,9 +1,11 @@
 -- ui.slap: text in the bitmap fonts of fonts/, measured, wrapped and drawn. Run from the repo root.
 
--- A ufx file holds 256 widths, one for each byte, and then the glyphs. A glyph is n by n tiles, column by column, and a tile is
+-- A ufx file holds 256 widths, one for each byte, and then the glyphs. A glyph is n by n tiles, column by column, and a
+-- tile is
 -- 8 rows of 8 pixels, the leftmost in the high bit. The last character of the file's name is n
 [str] [{'n int 'raw str}]
-(=name "fonts/" name cat read ("cannot read " swap cat fail) else =raw {'raw raw 'n name name len dec nth btoi 48 sub}) effect =load-font
+(=name "fonts/" name cat read ("cannot read " swap cat fail) else =raw
+  {'raw raw 'n name name len dec nth btoi 48 sub}) effect =load-font
 "chicago12.uf2" load-font =FONT
 [{'raw str 'a} byte] [int] (btoi =c =face face .raw c nth btoi) effect =char-width
 -- a rect for each run of lit pixels in a row
@@ -13,11 +15,13 @@
   -- the row's pixels, and a dark one after them that ends the last run
   0 0 n range (=col 8 shl face .raw at0 col n mul 8 mul add nth btoi bor) each 1 shl =bits
   -1 0 (dup side le) (=i =start bits side i sub shr 1 band 0 neq (start 0 lt (i) (start) if) (
-   start 0 lt () (start scale mul x add row scale mul y add i start sub scale mul scale colour rect) if -1) if i inc) while drop drop) each) effect =draw-char
+   start 0 lt () (start scale mul x add row scale mul y add i start sub scale mul scale colour rect) if -1) if
+    i inc) while drop drop) each) effect =draw-char
 
--- NOTE: The fonts have a glyph for each byte, so a text shows its UTF-8 as one ? for a character past ASCII, and a control byte
--- as a space. Alternative: fonts with more glyphs. Nobody has drawn them
-[str] [str] (=str str (btoi =b b 128 lt b 192 ge or) filter (btoi =b {(b 192 ge) (63) (b 32 lt) (32) (b)} if itob) map) effect =ascii
+-- NOTE: The fonts have a glyph for each byte, so a text shows its UTF-8 as one ? for a character past ASCII, and a
+-- control byte as a space. Alternative: fonts with more glyphs. Nobody has drawn them
+[str] [str] (=str str (btoi =b b 128 lt b 192 ge or) filter (btoi =b
+   {(b 192 ge) (63) (b 32 lt) (32) (b)} if itob) map) effect =ascii
 -- text of the apps, in FONT
 [str] [int] (ascii 0 swap (FONT swap char-width add) each) effect =text-width
 -- each pixel is scale by scale, and characters past end are left out
@@ -26,13 +30,16 @@
  x2 end le (FONT c x1 y scale colour draw-char) when x2) each drop) effect =draw-text
 -- in the middle of a span
 [str int int int int int] []
-(=scale =colour =y =span =x =str str x span str text-width scale mul sub 2 quot add y colour scale x span add draw-text) effect =centred
-[int int] [int] (=h =w w 640 div h 360 div min 1 max) effect =text-scale  -- for a window of text, whose lines are 18 pixels at scale 1
+(=scale =colour =y =span =x =str
+  str x span str text-width scale mul sub 2 quot add y colour scale x span add draw-text) effect =centred
+-- for a window of text, whose lines are 18 pixels at scale 1
+[int int] [int] (=h =w w 640 div h 360 div min 1 max) effect =text-scale
 -- a word joins the line while it fits, and a word wider than the line has a line of its own
 [str int] [str list]
 (=most ascii " " split (len 0 gt) filter =words
  pile ("" words (=word =line line len 0 eq (word) (line " " cat word cat) if =more
-  more text-width most le line len 0 eq or (more) (line push word) if) each =line line len 0 gt (line push) when) build) effect =wrap-text
+  more text-width most le line len 0 eq or (more) (line push word) if) each =line
+   line len 0 gt (line push) when) build) effect =wrap-text
 -- a text in any font, with a pixel between two characters. A character without a width is not there
 [{'n int 'raw str 'a} str int int int] []
 (=colour =y =x =str =face x str (=c =x1 face c char-width =wide

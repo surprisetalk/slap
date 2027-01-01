@@ -5,7 +5,8 @@
 "./lib/formats.slap" import
 
 args 0 get (drop "plasma.tga") else =OUT
-args 1 get {'ok (=text text to-int (drop "plasma: expected a whole number as the size, got " text cat fail) else) 'no (drop 64)} case =N
+args 1 get {'ok (=text text to-int (drop "plasma: expected a whole number as the size, got " text cat fail) else)
+  'no (drop 64)} case =N
 N 1 lt ("plasma: size must be at least 1" fail) when
 
 3.141592653589793 =PI  6.283185307179586 =TAU
@@ -26,11 +27,13 @@ N 1 lt ("plasma: size must be at least 1" fail) when
  ny nx atan2 3.0 mul r 1.0 add log 6.0 mul add fsin add) effect =field
 
 N itof 2.0 div =HALF
-(itof HALF sub HALF div) =unit                                                            -- a pixel's place, from -1.0 to 1.0
+-- a pixel's place, from -1.0 to 1.0
+(itof HALF sub HALF div) =unit
 pile (0 N range (unit =y 0 N range (unit =x
   0.0 x x mul y y mul add sqrt dup mul sub exp =light                                -- dark at the edges
   x y field 5.0 div PI mul =v
-  [TAU 2.0 mul 3.0 div TAU 3.0 div 0.0] (=phase 0.5 0.5 v phase add fsin mul add light mul chan push) each) each) each) build =PIXELS
+  [TAU 2.0 mul 3.0 div TAU 3.0 div 0.0] (=phase
+    0.5 0.5 v phase add fsin mul add light mul chan push) each) each) each) build =PIXELS
 {'width N 'height N 'depth 24 'pixels PIXELS} =IMAGE
 OUT IMAGE tga-encode write {'ok (drop) 'no ("plasma: cannot write " swap cat fail)} case
 OUT read (tga-decode) then IMAGE ok expect

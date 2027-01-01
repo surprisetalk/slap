@@ -1,6 +1,7 @@
 -- nodes.slap: what json.slap, cbor.slap and xml.slap share.
--- A value is a list of nodes in reading order, itself first: {'is ... 'size int}. A node's size counts it and all that lies under
--- it, so a part of a value is a slice, and the next part starts right after it. 'is tells a node's kind and what it holds.
+-- A value is a list of nodes in reading order, itself first: {'is ... 'size int}. A node's size counts it and all that
+-- lies under it, so a part of a value is a slice, and the next part starts right after it. 'is tells a node's kind and
+-- what it holds.
 "./reader.slap" import
 [{'size int 'a} list int] [{'size int 'a} list] (=i =v v i v i nth .size i add slice) effect =node-part
 -- every part of a value. The body sees the stack below, such as a pile
@@ -13,8 +14,8 @@
 (=is pile ({'is is 'size 1} push) build) =node-one
 
 -- ===== a reader of values =====
--- It is a reader of reader.slap with 'nodes pile and 'keys node-key pile beside the rest: what it read, and the names that must
--- differ under a node.
+-- It is a reader of reader.slap with 'nodes pile and 'keys node-key pile beside the rest: what it read, and the names
+-- that must differ under a node.
 'node-key [{'in int 'pos int 'key str}] type
 (=v ({'is v 'size 1} push) 'nodes edit) =rd-leaf
 [{'nodes {'is 'a 'size int} pile 'b} 'a] [{'nodes {'is 'a 'size int} pile 'b} int]
@@ -22,35 +23,42 @@
 (=n (count n sub =size (size 'size set) n edit-at) 'nodes edit) =rd-close
 [byte pile int] [byte pile]
 (=cp
- {(cp 128 lt) (cp itob push) (cp 2048 lt) (cp 6 shr 192 bor itob push) (cp 65536 lt) (cp 12 shr 224 bor itob push) (cp 18 shr 240 bor itob push cp 12 shr 63 band 128 bor itob push)} if
+ {(cp 128 lt) (cp itob push) (cp 2048 lt) (cp 6 shr 192 bor itob push)
+   (cp 65536 lt) (cp 12 shr 224 bor itob push) (cp 18 shr 240 bor itob push cp 12 shr 63 band 128 bor itob push)} if
  cp 2048 ge (cp 6 shr 63 band 128 bor itob push) when cp 128 ge (cp 63 band 128 bor itob push) when) effect =utf8-push
 
 -- an order of texts for a sort, not the one of a dictionary: a shorter text goes first
 [str str] [bool]
 (=b =a a len =n b len =m n m neq (n m lt) (
- 0 (dup n lt (dup a swap nth (dup) dip swap b swap nth eq) (false) if) (inc) while =i i n lt (a i nth btoi b i nth btoi lt) (false) if) if) effect =text-before
+ 0 (dup n lt (dup a swap nth (dup) dip swap b swap nth eq) (false) if) (inc) while =i
+  i n lt (a i nth btoi b i nth btoi lt) (false) if) if) effect =text-before
 -- the first name that lies under its node already
--- NOTE: Sort the names once, after the reading, so that equal ones lie side by side. Alternative: a hash table. It is faster on a
--- large object, but whoever writes the text can pick names that share a slot, and each then walks past all the others.
+-- NOTE: Sort the names once, after the reading, so that equal ones lie side by side. Alternative: a hash table. It is
+-- faster on a large object, but whoever writes the text can pick names that share a slot, and each then walks past all
+-- the others.
 [node-key list] [{'ok node-key 'no {}} either]
 ((=b =a a .in b .in neq (a .in b .in lt) (a .key b .key text-before) if) sort =all
  none 1 all len 1 max range (=i =found all i dec nth =a all i nth =b
-  a .in b .in eq (a .key b .key eq) (false) if (found {'ok (=f f .pos b .pos lt (f) (b) if) 'no (drop b)} case ok) (found) if) each) effect =node-twice
+  a .in b .in eq (a .key b .key eq) (false) if
+   (found {'ok (=f f .pos b .pos lt (f) (b) if) 'no (drop b)} case ok) (found) if) each) effect =node-twice
 -- what the body reads, from the first byte to the last. The second text says
 -- what a name found twice is
-[str str ([{'src str 'pos int 'nodes 'n pile 'keys node-key pile 'why str}] [{'src str 'pos int 'nodes 'n pile 'keys node-key pile 'why str}])] [{'ok 'n list 'no str} either]
+[str str ([{'src str 'pos int 'nodes 'n pile 'keys node-key pile 'why str}]
+   [{'src str 'pos int 'nodes 'n pile 'keys node-key pile 'why str}])] [{'ok 'n list 'no str} either]
 (=reader =twice =text {'src text 'pos 0 'nodes pile 'keys pile 'why ""} (reader apply) build =r
- r .why "" eq (r .keys node-twice {'ok (=k twice " \"" cat k .key cat "\" at byte " cat k .pos int-str cat no) 'no (drop r .nodes ok)} case)
+ r .why "" eq (r .keys node-twice {'ok (=k twice " \"" cat k .key cat "\" at byte " cat k .pos int-str cat no)
+    'no (drop r .nodes ok)} case)
   (r .why no) if) effect =rd-whole
 
 -- ===== decoders =====
--- A decoder is a body, [nodes] [{'ok value 'no str list}]. A reason starts with the path below the decoder, and each decoder on the
--- way out puts its own step before it: "$.a.b[0].c: expected int, got string". A d-or gives the reasons of both. All bodies are
--- known before the program starts, so a decoder can't be picked by an `if`, or lie in a list.
+-- A decoder is a body, [nodes] [{'ok value 'no str list}]. A reason starts with the path below the decoder, and each
+-- decoder on the way out puts its own step before it: "$.a.b[0].c: expected int, got string". A d-or gives the reasons
+-- of both. All bodies are known before the program starts, so a decoder can't be picked by an `if`, or lie in a list.
 [str] [{'no str list 'r} either] (=why [why] list no) effect =d-no
 [str list str] [{'no str list 'r} either] (=step (step swap cat) map no) effect =d-under
 [str list str] [{'no str 'a} either]
-(=step =reasons pile (0 reasons (=why 0 gt ("; or " append) when step append why append 1) each drop) build no) effect =d-top
+(=step =reasons pile (0 reasons (=why 0 gt ("; or " append) when
+    step append why append 1) each drop) build no) effect =d-top
 [(['n] [{'ok 'a 'no 'e} either]) (['a] ['b])] [(['n] [{'ok 'b 'no 'e} either])]
 (=f =d (d apply (f apply ok) then)) effect =d-map
 -- a record's decoder and one for a field more, whose body puts what it read into the record:

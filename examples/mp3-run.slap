@@ -3,21 +3,26 @@
 
 (mp3-decode {'ok (drop "") 'no ()} case) =why
 (mp3-decode (fail) else .pcm) =pcm-of
-[str int int] [str] (=i =v pile swap append (drop v itob) i edit-at () build) effect =with-byte  -- a copy with another byte at a place
+-- a copy with another byte at a place
+[str int int] [str] (=i =v pile swap append (drop v itob) i edit-at () build) effect =with-byte
 (=i =f f i mp3-byte) =nth-byte
 ((itob) map) =bytes  (=f pile (f apply) build) =made  (=n pile (n (drop 0 itob push) for) build) =zeros
-[str] [str] (=text pile (text (btoi =c c 32 gt (c itob push) when) each) build 2 0 hex bytes) effect =bytes-of  -- hex text, on as many lines as it takes
+-- hex text, on as many lines as it takes
+[str] [str] (=text pile (text (btoi =c c 32 gt (c itob push) when) each) build 2 0 hex bytes) effect =bytes-of
 [str] [int] (0 swap (btoi swap 31 mul add 4294967295 band) each) effect =print-of  -- h = h * 31 + byte, modulo 2^32
 -- the file decodes to what minimp3 gave for it
 [str int int int] [str]
-(=hash =n =rate mp3-decode (fail) else =d d .rate rate expect d .pcm =pcm pcm len 4 div n expect pcm print-of hash expect pcm) effect =gives
+(=hash =n =rate mp3-decode (fail) else =d d .rate rate expect
+  d .pcm =pcm pcm len 4 div n expect pcm print-of hash expect pcm) effect =gives
 (swap why expect) =refused-as
 -- the file stays under its mp3: [str] [str mp3], [str mp3] [str mp3 result], [str mp3 int] [str mp3]
-(=f f f mp3-open (fail) else) =opened  ((dup) dip swap swap mp3-next) =try-chunk  (try-chunk (fail) else) =next-chunk  (=k (dup) dip swap swap k mp3-seek) =seek-to
+(=f f f mp3-open (fail) else) =opened  ((dup) dip swap swap mp3-next) =try-chunk
+ (try-chunk (fail) else) =next-chunk  (=k (dup) dip swap swap k mp3-seek) =seek-to
 'self-test [] [] effect
 (
 -- The streams are cut from LAME and ffmpeg output; every expected frame count and hash is what minimp3 gave.
--- MPEG-1 stereo: an Info frame that names 2 frames, a delay of 1105 and a padding of 303, then 2 frames; 896 samples play
+-- MPEG-1 stereo: an Info frame that names 2 frames, a delay of 1105 and a padding of 303, then 2 frames; 896 samples
+-- play
 "
 fffb58440000000000000000000000000000000000000000000000000000000000000000496e666f0000000f00000002
 000005a00040404040404040404040404040404040404040404040404080808080808080808080808080808080808080
@@ -111,41 +116,55 @@ G 32000 2304 388419004 gives drop
 -- the mode extension 3, intensity and mid/side stereo, set in the frame after the Info frame
 A 576 take =info-one info-one info-one 291 nth-byte 207 band 48 bor 291 with-byte 32000 47 2957104693 gives drop
 -- tags around the stream do not change it: ID3v2 in front, APE and ID3v1 behind
-"ID3" [3 0 0 0 0 2 44] bytes cat 300 zeros cat B 288 take cat 64 zeros cat "APETAGEX" cat [208 7 0 0 64 0 0 0 1 0 0 0 0 0 0 160 0 0 0 0 0 0 0 0] bytes cat "TAG" cat 125 zeros cat pcm-of B1 expect
+"ID3" [3 0 0 0 0 2 44] bytes cat 300 zeros cat B 288 take cat 64 zeros cat "APETAGEX" cat
+ [208 7 0 0 64 0 0 0 1 0 0 0 0 0 0 160 0 0 0 0 0 0 0 0] bytes cat "TAG" cat 125 zeros cat pcm-of B1 expect
 -- bytes before the first header are skipped, and the Info frame behind them plays as audio
 (100 (drop 85 itob push) for) made A 576 take cat 32000 2304 2929211667 gives drop
 -- a frame cut short at the end does not hide the frames before it
 B 32000 2304 3350373602 gives drop
 -- junk that is no tag after the last frame hides it from a short file; a gap does not
-B 288 take 128 zeros cat "mp3: not an MP3 stream: no header repeats at its frame length in the 416 bytes from byte 0" refused-as
-B 100 take B 150 skip cat "mp3: not an MP3 stream: no header repeats at its frame length in the 338 bytes from byte 0" refused-as
+B 288 take 128 zeros cat "mp3: not an MP3 stream: no header repeats at its frame length in the 416 bytes from byte 0"
+ refused-as
+B 100 take B 150 skip cat "mp3: not an MP3 stream: no header repeats at its frame length in the 338 bytes from byte 0"
+ refused-as
 -- four free-format layer I headers with padding: a frame of size 0 is no frame
-[255 255 2 0] bytes dup cat dup cat "mp3: not an MP3 stream: no header repeats at its frame length in the 16 bytes from byte 0" refused-as
+[255 255 2 0] bytes dup cat dup cat
+ "mp3: not an MP3 stream: no header repeats at its frame length in the 16 bytes from byte 0" refused-as
 -- a file too short or without a run of headers
 "" "mp3: not an MP3 stream: 0 bytes; the ID3 check alone reads 10" refused-as
 20 zeros "mp3: not an MP3 stream: no header repeats at its frame length in the 20 bytes from byte 0" refused-as
 -- layer II frames, three of 522 bytes: refused by name
 [255 253 144 0] bytes 518 zeros cat dup dup cat cat "mp3: layer 2 frame at byte 0; mp3-decode reads layer 3" refused-as
 -- a stream keeps its channel count: a stereo frame after a mono frame
-B 144 take A 288 skip 576 take cat "mp3: the frame at byte 144 has 2 channels; the first frame has 1 and a stream keeps its channel count" refused-as
+B 144 take A 288 skip 576 take cat
+ "mp3: the frame at byte 144 has 2 channels; the first frame has 1 and a stream keeps its channel count" refused-as
 -- an Info frame alone holds no audio
-A 288 take "mp3: holds no audio: expected at least 1 sample after the delay and padding are cut, received 0 of 2304 samples per channel (delay 1105, padding 303); the stream holds only an Info frame or its LAME tag cuts all of it" refused-as
+A 288 take
+ "mp3: holds no audio: expected at least 1 sample after the delay and padding are cut, received 0 of 2304 samples per channel (delay 1105, padding 303); the stream holds only an Info frame or its LAME tag cuts all of it"
+ refused-as
 -- the same frame with its frame count flagged absent names the samples that decoded
-A 288 take 14 43 with-byte "mp3: holds no audio: expected more than 0 samples per channel (the delay that is cut) in the frames that decode, received 0" refused-as
--- the stream and its Info frame cut after the Info frame: mp3-open succeeds, and the first chunk and a seek then refuse it as mp3-decode does
+A 288 take 14 43 with-byte
+ "mp3: holds no audio: expected more than 0 samples per channel (the delay that is cut) in the frames that decode, received 0"
+ refused-as
+-- the stream and its Info frame cut after the Info frame: mp3-open succeeds, and the first chunk and a seek then refuse
+-- it as mp3-decode does
 A 288 take =I
 I why =message
 I opened try-chunk {'ok (drop "") 'no ()} case message expect drop drop
 I opened 5 seek-to try-chunk {'ok (drop "") 'no ()} case message expect drop drop
--- chunks: 4 frames of 576 samples come as one chunk, then "". A seek starts the next chunk at its sample, one frame after the 2 that rebuild the filter; a seek past the end gives "".
+-- chunks: 4 frames of 576 samples come as one chunk, then "". A seek starts the next chunk at its sample, one frame
+-- after the 2 that rebuild the filter; a seek past the end gives "".
 D 104 take =D1
 D1 D1 cat dup cat =D4
 D4 opened next-chunk dup len 9216 expect print-of 1398251394 expect next-chunk "" expect drop drop
 D4 opened 1828 seek-to next-chunk dup len 1904 expect print-of 3787455122 expect drop drop
 D4 opened 99999 seek-to next-chunk "" expect drop drop
--- rounding: ARM minimp3 cuts x + 1/2 toward zero and takes 1 more when that sum is below 0; the 4 samples per slot it converts one by one take the 1 when the cut result is below 0
-0.4 to-pcm 0 expect -0.3 to-pcm 0 expect -0.7 to-pcm -1 expect -1.5 to-pcm -2 expect 40000.0 to-pcm 32767 expect -40000.0 to-pcm -32768 expect
--0.7 to-pcm-alone 0 expect -1.7 to-pcm-alone -2 expect 32767.0 to-pcm-alone 32767 expect -40000.0 to-pcm-alone -32768 expect
+-- rounding: ARM minimp3 cuts x + 1/2 toward zero and takes 1 more when that sum is below 0; the 4 samples per slot it
+-- converts one by one take the 1 when the cut result is below 0
+0.4 to-pcm 0 expect -0.3 to-pcm 0 expect -0.7 to-pcm -1 expect
+ -1.5 to-pcm -2 expect 40000.0 to-pcm 32767 expect -40000.0 to-pcm -32768 expect
+-0.7 to-pcm-alone 0 expect -1.7 to-pcm-alone -2 expect
+ 32767.0 to-pcm-alone 32767 expect -40000.0 to-pcm-alone -32768 expect
 -- the tables: x^(4/3), by interpolation past 128, and a power of two by quarter steps
 (=far =b =a a b sub =d d far lt far fneg d lt and assert) =near
 8 pow43 16.0 0.000001 near 1000 pow43 10000.0 0.02 near 8206 pow43 165516.775 1.0 near 4096 pow43 65536.0 0.01 near

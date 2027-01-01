@@ -6,49 +6,63 @@
 'self-test [] [] effect
 (
 "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\nhello body" parsed =one
-one .status 200 expect  one .headers [{'key "Content-Type" 'value "text/html"}] list expect  one .body "hello body" expect
+one .status 200 expect  one .headers [{'key "Content-Type" 'value "text/html"}] list expect
+ one .body "hello body" expect
 "HTTP/1.1 200 OK\r\nA: 1\r\nB:\t 2: x\r\n\r\n" parsed =two
 two .headers [{'key "A" 'value "1"} {'key "B" 'value "2: x"}] list expect  two .body "" expect
 "HTTP/1.1 200 OK\r\nContent-Length:5\r\n\r\n" parsed .headers [{'key "Content-Length" 'value "5"}] list expect
 "HTTP/1.1 404\r\n\r\n" parsed .status 404 expect
 "HTTP/1.1 200 OK\r\n\r\n" parsed .headers len 0 expect
 "HTTP/1.1 200 OK" why "no header/body separator" expect  "" why "no header/body separator" expect
-["HTTP/1.1 OK\r\n\r\n" "HTTP/1.1 20\r\n\r\n" "HTTP/1.1 2000 OK\r\n\r\n" "HTTP/1.1 2x0 OK\r\n\r\n" "\r\n\r\n" "HTTP/1.1 2/0 OK\r\n\r\n" "HTTP/1.1 2:0 OK\r\n\r\n"]
+["HTTP/1.1 OK\r\n\r\n" "HTTP/1.1 20\r\n\r\n" "HTTP/1.1 2000 OK\r\n\r\n"
+  "HTTP/1.1 2x0 OK\r\n\r\n" "\r\n\r\n" "HTTP/1.1 2/0 OK\r\n\r\n" "HTTP/1.1 2:0 OK\r\n\r\n"]
   (why "status line has no 3-digit code" expect) each
 "HTTP/1.1 200 OK\r\ngarbage line\r\n\r\n" why "header line has no colon" expect
 "x" "/\r\n" https-get {'ok (drop "") 'no ()} case "https-get: the host or the path has a space or a control byte" expect
 "x\r" "/" https-get {'ok (drop "") 'no ()} case "https-get: the host or the path has a space or a control byte" expect
 -- a body is whole when it matches each Content-Length. A reply outside 2xx passes as it is
 (parsed framed-if-good {'ok (drop "") 'no ()} case) =unframed
-"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nab" unframed "Content-Length is \"3\", which does not name the body's 2 bytes" expect
-"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Length: 3\r\n\r\nab" unframed "Content-Length is \"3\", which does not name the body's 2 bytes" expect
-"HTTP/1.1 200 OK\r\nContent-Length: +2\r\n\r\nab" unframed "Content-Length is \"+2\", which does not name the body's 2 bytes" expect
+"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nab"
+ unframed "Content-Length is \"3\", which does not name the body's 2 bytes" expect
+"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Length: 3\r\n\r\nab"
+ unframed "Content-Length is \"3\", which does not name the body's 2 bytes" expect
+"HTTP/1.1 200 OK\r\nContent-Length: +2\r\n\r\nab"
+ unframed "Content-Length is \"+2\", which does not name the body's 2 bytes" expect
 "HTTP/1.1 200 OK\r\ncontent-length: 2 \r\n\r\nab" unframed "" expect
-"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2" unframed "the server sent Transfer-Encoding, which a reply to HTTP/1.0 may not use" expect
-"HTTP/1.1 200 OK\r\nTransfer-Encoding : chunked\r\n\r\n2" unframed "a header name contains a space or a tab, so its meaning is unclear" expect
+"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2"
+ unframed "the server sent Transfer-Encoding, which a reply to HTTP/1.0 may not use" expect
+"HTTP/1.1 200 OK\r\nTransfer-Encoding : chunked\r\n\r\n2"
+ unframed "a header name contains a space or a tab, so its meaning is unclear" expect
 "HTTP/1.1 404 Not Found\r\nTransfer-Encoding: chunked\r\n\r\n9" unframed "" expect
 "HTTP/1.1 404 Not Found\r\nContent-Length: 100\r\n\r\nab" parsed wrong-lengths len 1 expect
 "HTTP/1.1 404 Not Found\r\nContent-Length: 2\r\n\r\nab" parsed wrong-lengths len 0 expect
 -- where a redirect leads, as one text, or why it is not followed
-[str str int] [str] (redirect {'ok (=to to .host " " cat to .port int-str cat " " cat to .path cat) 'no ()} case) effect =leads
+[str str int] [str] (redirect {'ok (=to to .host " " cat to .port int-str cat " " cat to .path cat)
+   'no ()} case) effect =leads
 "https://e.com:8443/a" "x" 443 leads "e.com 8443 /a" expect
 "https://e.com" "x" 443 leads "e.com 443 /" expect
 "HTTPS://e.com/a?q=1#frag" "x" 443 leads "e.com 443 /a?q=1" expect
 "https://e.com?x=1" "x" 443 leads "e.com 443 /?x=1" expect
 "https://e.com/a:9" "x" 443 leads "e.com 443 /a:9" expect
 "/b" "x" 9 leads "x 9 /b" expect
-"HTTP/1.1 301 Moved\r\nLocation: \t https://e.com/a  \t\r\n\r\n" parsed .headers "location" values-of 0 nth "x" 443 leads "e.com 443 /a" expect
+"HTTP/1.1 301 Moved\r\nLocation: \t https://e.com/a  \t\r\n\r\n"
+ parsed .headers "location" values-of 0 nth "x" 443 leads "e.com 443 /a" expect
 "" "x" 443 leads "https-get: x sent a redirect with an empty Location" expect
 "http://e.com/a" "x" 443 leads "https-get: x redirects to http://e.com/a, which drops TLS" expect
 "feed.xml" "x" 443 leads "https-get: x redirects to feed.xml, which is not an https URL or an absolute path" expect
 "//e.com/a" "x" 443 leads "https-get: x redirects to //e.com/a, which is not an https URL or an absolute path" expect
 "https://e.com:0/a" "x" 443 leads "https-get: the redirect to https://e.com:0/a names port 0, outside 1-65535" expect
-"https://e.com:65536/a" "x" 443 leads "https-get: the redirect to https://e.com:65536/a names port 65536, outside 1-65535" expect
-"https://e.com:8a/a" "x" 443 leads "https-get: the redirect to https://e.com:8a/a has a port that is not a number" expect
+"https://e.com:65536/a" "x"
+ 443 leads "https-get: the redirect to https://e.com:65536/a names port 65536, outside 1-65535" expect
+"https://e.com:8a/a" "x"
+ 443 leads "https-get: the redirect to https://e.com:8a/a has a port that is not a number" expect
 "/a b" "x" 443 leads "https-get: the redirect to /a b has a space or a control byte in its path" expect
-"https://e.com/a\tb" "x" 443 leads "https-get: the redirect to https://e.com/a\tb has a space or a control byte in its path" expect
-"https://u@e.com/" "x" 443 leads "https-get: the redirect to https://u@e.com/ names a user or an IPv6 address, which https-get does not follow" expect
+"https://e.com/a\tb" "x"
+ 443 leads "https-get: the redirect to https://e.com/a\tb has a space or a control byte in its path" expect
+"https://u@e.com/" "x" 443 leads
+ "https-get: the redirect to https://u@e.com/ names a user or an IPv6 address, which https-get does not follow" expect
 "65535" parse-port 65535 ok expect
-["0" "65536" "" "8a" "-1" "99999999999"] (=s s parse-port {'ok (drop "") 'no ()} case "expected a port from 1 to 65535, got " s cat expect) each
+["0" "65536" "" "8a" "-1" "99999999999"] (=s s parse-port {'ok (drop "") 'no ()} case
+  "expected a port from 1 to 65535, got " s cat expect) each
 "http-selftest-ok" print) =self-test
 self-test

@@ -1,10 +1,12 @@
 -- strings.slap: what programs that read a file share.
 -- stops a program that did not get so many arguments
-[int str] [] (=usage =n args len n eq () (["expected " n int-str " argument(s): " usage] "" join fail) if) effect =arg-count
+[int str] [] (=usage =n args len n eq ()
+  (["expected " n int-str " argument(s): " usage] "" join fail) if) effect =arg-count
 -- the bytes of the file that an argument names
 [int] [str]
 (=i args i get {'ok (read ("cannot read " swap cat fail) else)
-  'no (drop ["expected a file name as argument " i int-str ", got " args len int-str " argument(s)"] "" join fail)} case) effect =arg-bytes
+  'no (drop ["expected a file name as argument " i int-str ", got " args len int-str " argument(s)"]
+    "" join fail)} case) effect =arg-bytes
 -- a final newline ends the last line; it does not start another
 [str] [str list] ("\n" split =all all all len dec get "" ok eq (all all len dec take) (all) if) effect =lines
 -- each on a line of its own, in one write
@@ -12,7 +14,8 @@
 -- a whole number of up to 18 digits, with a minus or without
 [str] [{'ok int 'no {}} either]
 (=text text "-" starts-with =minus text minus (1) (0) if skip =digits digits len =n
- digits (btoi =c c 48 57 within not) any n 0 eq n 18 gt or or (none) (0 digits (btoi 48 sub swap 10 mul add) each minus (neg) when ok) if) effect =to-int
+ digits (btoi =c c 48 57 within not) any n 0 eq n 18 gt or or (none)
+  (0 digits (btoi 48 sub swap 10 mul add) each minus (neg) when ok) if) effect =to-int
 -- whether a text sorts before another, byte by byte
 [str str] [bool]
 (=b =a a len b len min =n 0 (dup n lt (dup a swap nth (dup) dip swap b swap nth eq) (false) if) (inc) while =i

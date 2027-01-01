@@ -5,38 +5,55 @@
 ((itob) map) =bytes
 ({'ok (drop "") 'no ()} case) =why
 [60 66 129 129 129 129 66 60] bytes =ring
-ring icn-decode =ring-px ring-px 0 8 slice [0 0 1 1 1 1 0 0] bytes expect ring-px len 64 expect ring-px icn-encode ring expect
+ring icn-decode =ring-px ring-px 0 8 slice [0 0 1 1 1 1 0 0] bytes expect
+ ring-px len 64 expect ring-px icn-encode ring expect
 [255 0 0 0 0 0 0 0 255 128 0 0 0 0 0 1] bytes =both
-both chr-decode (fail) else =both-px both-px 0 16 slice [3 3 3 3 3 3 3 3 2 0 0 0 0 0 0 0] bytes expect both-px 63 get 2 itob ok expect both-px chr-encode both expect
+both chr-decode (fail) else =both-px both-px 0 16 slice [3 3 3 3 3 3 3 3 2 0 0 0 0 0 0 0] bytes expect
+ both-px 63 get 2 itob ok expect both-px chr-encode both expect
 [1 2 3] bytes chr-decode why "chr: a tile is exactly 16 bytes" expect
 [0 1 2 3 4 5] bytes =two-cells
-two-cells nmt-decode [{'addr 256 'color 2} {'addr 1027 'color 5}] list ok expect two-cells nmt-decode (fail) else nmt-encode two-cells expect
+two-cells nmt-decode [{'addr 256 'color 2} {'addr 1027 'color 5}] list ok expect
+ two-cells nmt-decode (fail) else nmt-encode two-cells expect
 [0 1 2 3] bytes nmt-decode why "nmt: cells are 3 bytes each, and the length is not a multiple of 3" expect
 
 "D?" gly-decode {'width 2 'height 4 'pixels [1 0 0 0 1 0 0 0] bytes} ok expect
-["D?" "H" "D\nH" "D?\nHN\n" "" "A\n\nB"] list (gly-decode (fail) else gly-encode) map ["D?" "H" "D\nH" "D?\nHN" "" "A\n?\nB"] list expect
+["D?" "H" "D\nH" "D?\nHN\n" "" "A\n\nB"] list (gly-decode (fail) else gly-encode) map ["D?"
+  "H" "D\nH" "D?\nHN" "" "A\n?\nB"] list expect
 ["D 1" "O"] list (gly-decode why "gly: a byte outside ? to N, space and newline" expect) each
 
 pile (0 256 range (drop 4 itob push) each ring append) build =one-glyph
-one-glyph ufx-decode (fail) else =one-font one-font .widths len 256 expect one-font .glyphs [ring-px] list expect one-font ufx-encode one-glyph expect
+one-glyph ufx-decode (fail) else =one-font one-font .widths len 256 expect
+ one-font .glyphs [ring-px] list expect one-font ufx-encode one-glyph expect
 "fonts/atari8.uf1" read (fail) else =atari atari ufx-decode (fail) else ufx-encode atari expect
 "abc" ufx-decode why "ufx: shorter than the 256-byte width table" expect
 one-glyph "x" cat ufx-decode why "ufx: glyph data is not a whole number of 8-byte tiles" expect
 
 [0 0 2 0 0 0 0 0 0 0 0 0 2 0 2 0 24 0 255 0 0 0 255 0 0 0 255 128 128 128] bytes =four-px
-four-px tga-decode (fail) else =four four .width 2 expect four .height 2 expect four .depth 24 expect four .pixels four-px 18 skip expect four tga-encode four-px expect
-[2 0 2 0 0 0 0 0 0 0 0 0 1 0 1 0 32 0 9 9 1 2 3 4 7] bytes tga-decode {'width 1 'height 1 'depth 32 'pixels [1 2 3 4] bytes} ok expect                          -- 2 bytes of ID, and one byte too many
-{'width 300 'height 2 'depth 24 'pixels pile (1800 (drop 7 itob push) for) build} =wide wide tga-encode tga-decode wide ok expect              -- a side takes two bytes
+four-px tga-decode (fail) else =four four .width 2 expect
+ four .height 2 expect four .depth 24 expect four .pixels four-px 18 skip expect four tga-encode four-px expect
+-- 2 bytes of ID, and one byte too many
+[2 0 2 0 0 0 0 0 0 0 0 0 1 0 1 0 32 0 9 9 1 2 3 4 7] bytes
+ tga-decode {'width 1 'height 1 'depth 32 'pixels [1 2 3 4] bytes} ok expect
+-- a side takes two bytes
+{'width 300 'height 2 'depth 24 'pixels pile (1800 (drop 7 itob push) for) build} =wide
+ wide tga-encode tga-decode wide ok expect
 (=v =i four-px i take v itob pile (swap push) build cat four-px i inc skip cat tga-decode why) =with-byte
 four-px 17 take tga-decode why "tga: shorter than the 18-byte header" expect
-2 10 with-byte "tga: only uncompressed true-colour (type 2) is supported" expect  1 1 with-byte "tga: only uncompressed true-colour (type 2) is supported" expect
-17 16 with-byte "tga: byte 17 puts the first pixel at a corner other than the bottom left" expect  17 32 with-byte "tga: byte 17 puts the first pixel at a corner other than the bottom left" expect
-16 16 with-byte "tga: pixel depth must be 24 or 32" expect  12 3 with-byte "tga: pixel data is shorter than width x height x depth" expect
+2 10 with-byte "tga: only uncompressed true-colour (type 2) is supported" expect
+ 1 1 with-byte "tga: only uncompressed true-colour (type 2) is supported" expect
+17 16 with-byte "tga: byte 17 puts the first pixel at a corner other than the bottom left" expect
+ 17 32 with-byte "tga: byte 17 puts the first pixel at a corner other than the bottom left" expect
+16 16 with-byte "tga: pixel depth must be 24 or 32" expect
+ 12 3 with-byte "tga: pixel data is shorter than width x height x depth" expect
 
-[2 65 66 67] bytes ulz-decode "ABC" ok expect  [2 65 66 67 128 2] bytes ulz-decode "ABCABCA" ok expect  [2 65 66 67 128 2 0 90] bytes ulz-decode "ABCABCAZ" ok expect  "" ulz-decode "" ok expect
-[0 65 193 0 0] bytes ulz-decode pile (261 (drop 65 itob push) for) build ok expect                                                                 -- a long copy, from the byte that it has just written
+[2 65 66 67] bytes ulz-decode "ABC" ok expect  [2 65 66 67 128 2] bytes ulz-decode "ABCABCA" ok expect
+ [2 65 66 67 128 2 0 90] bytes ulz-decode "ABCABCAZ" ok expect  "" ulz-decode "" ok expect
+-- a long copy, from the byte that it has just written
+[0 65 193 0 0] bytes ulz-decode pile (261 (drop 65 itob push) for) build ok expect
 [0 65 191 0] bytes ulz-decode pile (68 (drop 65 itob push) for) build ok expect
 pile (127 itob push 128 (drop 66 itob push) for) build ulz-decode pile (128 (drop 66 itob push) for) build ok expect
-[5 65] bytes ulz-decode why "ulz: a literal run goes past the end" expect  [128] bytes ulz-decode why "ulz: a copy is missing its offset" expect
-[192 1] bytes ulz-decode why "ulz: a copy is missing its offset" expect  [0 65 128 5] bytes ulz-decode why "ulz: a copy reaches back before the start" expect
+[5 65] bytes ulz-decode why "ulz: a literal run goes past the end" expect
+ [128] bytes ulz-decode why "ulz: a copy is missing its offset" expect
+[192 1] bytes ulz-decode why "ulz: a copy is missing its offset" expect
+ [0 65 128 5] bytes ulz-decode why "ulz: a copy reaches back before the start" expect
 "formats-selftest-ok" print

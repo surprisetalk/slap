@@ -2884,7 +2884,8 @@ pile (254 itob push) build =DW-MARK
  (.to-order) ('to-order set) int (.order-by) ('order-by set) whole-val (.to-link) ('to-link set) int
  (.link-to) ('link-to set) whole-val
  (.to-change) ('to-change set) int (.changed) ('changed set) whole-val (.change-now) ('change-now set) flag
- (.to-run) ('to-run set) int (.run-what) ('run-what set) whole-val (.to-cell) ('to-cell set) int (.cell-is) ('cell-is set)
+ (.to-run) ('to-run set) int (.run-what) ('run-what set) whole-val (.to-cell)
+  ('to-cell set) int (.cell-is) ('cell-is set)
  whole-val
  (.to-navigate) ('to-navigate set) int (.navigate-to) ('navigate-to set) whole-val
  (.to-scroll) ('to-scroll set) int (.scroll-by) ('scroll-by set) int

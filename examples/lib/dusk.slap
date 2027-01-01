@@ -1,48 +1,56 @@
--- dusk.slap: the machine that Dusk OS (duskos.org) runs on under POSIX, a port of its posix/vm.c. It is a small part of a 32-bit
--- ARM, little-endian, with 32 MiB of memory. An instruction whose condition is 15 is no ARM's: its low bits pick one of the
--- kernel's words, such as `word` or `:`, which C holds there and slap here.
+-- dusk.slap: the machine that Dusk OS (duskos.org) runs on under POSIX, a port of its posix/vm.c. It is a small part of
+-- a 32-bit
+-- ARM, little-endian, with 32 MiB of memory. An instruction whose condition is 15 is no ARM's: its low bits pick one of
+-- the kernel's words, such as `word` or `:`, which C holds there and slap here.
 -- A user passes the text of Dusk's boot files with the Forth to run after them, and the bytes of its fs.tar:
 --   text tar dusk-run
--- It goes on until Forth says `bye`, and stops slap when Forth says `byefail`. What Forth types goes to stdout. dusk-run.slap
--- does this from the command line, and tests/dusk-refs.py compares it with C's machine.
--- A program with a window gives words of its own, as dusk-sdl.slap does: their names, and a body that takes each name that Dusk
--- calls and lies over the machine and the stack of its tasks.
+-- It goes on until Forth says `bye`, and stops slap when Forth says `byefail`. What Forth types goes to stdout.
+-- dusk-run.slap does this from the command line, and tests/dusk-refs.py compares it with C's machine.
+-- A program with a window gives words of its own, as dusk-sdl.slap does: their names, and a body that takes each name
+-- that Dusk calls and lies over the machine and the stack of its tasks.
 --   text tar ["(snooze)" "?getnkc"] list (body) dusk-with
 -- "(snooze)" has to be one of them. The body also gets "(busy)", each million branches or so, for a look at the window.
 -- What is not here:
 --   stdin is always at its end, since it holds the slap program.
 --   The option -m, a mounted disk. `mountedseccnt` gives 0, as C's does without one.
 --   With dusk-run, (snooze) returns at once. (ticks) counts in steps of a millisecond.
--- NOTE: (now) is the local time, where C gives UTC. Alternative: UTC. No word of slap gives that, or how far it is away.
--- NOTE: Where C does something else than an ARM, this does what C does, and a comment there says so. Alternative: do what an
+-- NOTE: (now) is the local time, where C gives UTC. Alternative: UTC. No word of slap gives that, or how far it is
+-- away.
+-- NOTE: Where C does something else than an ARM, this does what C does, and a comment there says so. Alternative: do
+-- what an
 -- ARM does. Dusk's tests pass on C's machine, and the two could then not be compared word for word.
--- NOTE: An instruction that C takes for another one stops this machine: a multiply that adds or sets flags, SWP, SWI, a compare
--- without its flag bit, and a load into the register that it also moves. So does a name of more than 255 bytes, whose length
+-- NOTE: An instruction that C takes for another one stops this machine: a multiply that adds or sets flags, SWP, SWI, a
+-- compare without its flag bit, and a load into the register that it also moves. So does a name of more than 255 bytes,
+-- whose length
 -- C cuts. Alternative: C's mistakes. Forth then goes on with a wrong number.
 
 (4294967295) =MASK  (2147483648) =SIGN
 (33554432) =SIZE  (2097152) =BOOT-AT  (256) =DEAD    -- bytes of memory, where the boot text lies, and the dead page
 4096 =STACK-SIZE  SIZE 256 sub =VARS
-VARS 4 add =COMPILING  VARS 8 add =HERE  VARS 12 add =DICT  VARS 16 add =FIND-NAME  VARS 20 add =RCNT  VARS 24 add =FIND-COMPILER
+VARS 4 add =COMPILING  VARS 8 add =HERE  VARS 12 add =DICT
+ VARS 16 add =FIND-NAME  VARS 20 add =RCNT  VARS 24 add =FIND-COMPILER
 VARS 40 add =IN-PTR  VARS 72 add =PS-TOP  VARS 76 add =PS-SIZE  VARS 80 add =RS-TOP
 
--- The machine is one pile of 32-bit words, its memory, over the stack of tasks. The dead page is never read as memory, so the
--- machine keeps its own numbers there. First come the 16 registers: 8 and 0 are what a division takes, 9 is W, the top of
+-- The machine is one pile of 32-bit words, its memory, over the stack of tasks. The dead page is never read as memory,
+-- so the machine keeps its own numbers there. First come the 16 registers: 8 and 0 are what a division takes, 9 is W,
+-- the top of
 -- Forth's stack, 10 points at the rest of it, 13 at the return stack, 14 is where a call returns to, and 15 the next
--- instruction. The flags are kept as what they are made of: Z is a 0 at Z-OF, N is bit 31 at N-OF, C is the 1 or 0 at C-OF,
+-- instruction. The flags are kept as what they are made of: Z is a 0 at Z-OF, N is bit 31 at N-OF, C is the 1 or 0 at
+-- C-OF,
 -- and V is bit 31 at V-OF. Then come the places of the five words that the machine calls by itself,
 -- and a count of branches.
--- NOTE: The pile lies on top of the stack. Alternative: a record with the pile and the registers as fields, as in uxn.slap. Each
--- read then takes the field out and puts it back, and a boot takes about a third longer.
--- NOTE: A word of memory is an int of 8 bytes that holds 4. Alternative: a byte pile. It takes half the memory, and four reads
--- and three shifts for each instruction.
+-- NOTE: The pile lies on top of the stack. Alternative: a record with the pile and the registers as fields, as in
+-- uxn.slap. Each read then takes the field out and puts it back, and a boot takes about a third longer.
+-- NOTE: A word of memory is an int of 8 bytes that holds 4. Alternative: a byte pile. It takes half the memory, and
+-- four reads and three shifts for each instruction.
 'dusk [int pile] type
 -- A constant of the hot loop is a body, so that it stands in the code as a number, and not as a name to read.
 (0) =R0  (8) =R8  (9) =RW  (10) =RPS  (13) =RRS  (14) =RLR  (15) =RPC
 (24) =BRANCHES  (1048576) =BUSY    -- about 0.4 s of them
 (16) =Z-OF  (17) =N-OF  (18) =C-OF  (19) =V-OF  20 =DO-WORD  21 =DO-PARSE  22 =DO-UNKNOWN  23 =DO-CHECK  25 =DO-DIV0
 
-[int] [str] (=n pile (8 (=i n 28 i 4 mul sub shr 15 band =d d d 10 lt (48) (87) if add itob push) for) build) effect =hex8
+[int] [str] (=n pile (8 (=i n 28 i 4 mul sub shr 15 band =d
+    d d 10 lt (48) (87) if add itob push) for) build) effect =hex8
 
 -- ===== memory and registers =====
 (=a "dusk: expected an address from 0x00000100 to 0x01ffffff, got 0x" a hex8 cat
@@ -71,17 +79,21 @@ VARS 40 add =IN-PTR  VARS 72 add =PS-TOP  VARS 76 add =PS-SIZE  VARS 80 add =RS-
 [dusk int int] [dusk str]
 (=n =a n 0 eq ("") (
  a DEAD lt (a bad-address) when
- a n add SIZE gt ("dusk: expected bytes that end by 0x01ffffff, got 0x" n hex8 cat " of them from 0x" cat a hex8 cat " on" cat fail) when
+ a n add SIZE gt ("dusk: expected bytes that end by 0x01ffffff, got 0x"
+   n hex8 cat " of them from 0x" cat a hex8 cat " on" cat fail) when
  a 2 shr a n add 3 add 2 shr copy-out =words
  pile (n (a 3 band add =i words i 2 shr nth i 3 band 3 shl shr 255 band itob push) for) build) if) effect =text-at
-[int] [int] (=n n 255 gt (["dusk: expected a name of at most 255 bytes, got " n int-str] "" join fail) when n) effect =name-size
--- an entry: its name, its length with two flags in the high bits, and the place of the entry before. Then comes its code
+[int] [int] (=n n 255 gt (["dusk: expected a name of at most 255 bytes, got " n int-str] "" join fail) when
+  n) effect =name-size
+-- an entry: its name, its length with two flags in the high bits, and the place of the entry before. Then comes its
+-- code
 'add-entry [dusk int str] [dusk] effect
 (=name =dict name len name-size =n align-here 0 comma 0 4 sub allot 3 n sub 3 band allot
  name (btoi =b here =h b h save1 1 allot) each
  here =h n h save1 1 allot
  dict load4 =before before comma here =end end 4 sub dict save4) =add-entry
--- The last three letters and the length are one word of memory, and the search compares that first. It gives 0 for no entry
+-- The last three letters and the length are one word of memory, and the search compares that first. It gives 0 for no
+-- entry
 'find-entry [dusk int str] [dusk int] effect
 (=name =from name len =n
  n 0 eq ("dusk: expected a name of at least one byte to look for, got none" fail) when
@@ -94,9 +106,11 @@ VARS 40 add =IN-PTR  VARS 72 add =PS-TOP  VARS 76 add =PS-SIZE  VARS 80 add =RS-
 -- bx lr, and push and pop of a register on the return stack
 3778019102 =RETURN   3844931588 =PUSH-R   3835494404 =POP-R
 -- n as eight bits turned right by an even number, as an instruction holds it, and the bits that are left
-[int] [int int] (=n n 0 (=rot dup 0 neq (dup 3 band 0 eq) (false) if =more rot more) (inc swap 2 shr swap) while =rot =low
+[int] [int int] (=n n 0 (=rot dup 0 neq (dup 3 band 0 eq) (false) if =more
+   rot more) (inc swap 2 shr swap) while =rot =low
  low 4294967040 band rot 2 mul shl MASK band   16 rot sub 15 band 8 shl low 255 band bor) effect =turned
--- the instructions that bring n into a register: the first one is given, and an `adds` follows for each eight bits more.
+-- the instructions that bring n into a register: the first one is given, and an `adds` follows for each eight bits
+-- more.
 -- That is so after a `subs` too, where a second part would have to be taken away. C does the same
 [dusk int int int] [dusk]
 (=to =first =n n first true
@@ -110,14 +124,15 @@ VARS 40 add =IN-PTR  VARS 72 add =PS-TOP  VARS 76 add =PS-SIZE  VARS 80 add =RS-
 (=code here =h code h sub =hop hop 2 shr 2 sub 16777215 band 3942645760 bor comma) =comma-call
 
 -- ===== the kernel's words =====
--- Each name is at the number that its instruction holds, and the empty ones have none. SYSTEM's words come after the rest in
--- the dictionary, though their numbers lie between, as in C
+-- Each name is at the number that its instruction holds, and the empty ones have none. SYSTEM's words come after the
+-- rest in the dictionary, though their numbers lie between, as in C
 ["bye" "byefail" "" "word" "alignhere" "findentry" "entry[]" "code" "run1" "parsehex" "parse" "dbg" "]" "" "create" ""
  "stdinrd" "stdoutwr" "(rtype)" "stdintty?" "" "" "(now)" "(ticks)"
  "swap" "dup" "over" "rot" "drop" "(/mod)" "(s/mod)" "" "or" "and" "xor" "invand" "+" "-" "lshift" "rshift"
  "bool" "not" "" "addlit," "immrot" "," "" "imm," "exit," "pushlr," "poplr," "popexit," "" "litn" "" ""
  "@" "c@" "!" "c!" "" "" "" "" ":" "[" ";" "execute" "main"] list =KERNEL
-[{'at 13 'name "bootdrv@"} {'at 15 'name "mountedseccnt"} {'at 20 'name "mounted@"} {'at 21 'name "mounted!"}] list =SYSTEM
+[{'at 13 'name "bootdrv@"} {'at 15 'name "mountedseccnt"}
+  {'at 20 'name "mounted@"} {'at 21 'name "mounted!"}] list =SYSTEM
 [2 31 42 46 52 54 55 60 61 62 63] list =HOST-AT    -- the #host places below, for the words that a program gives
 [{} #bye {} #byefail 0 #host {} #word {} #alignhere {} #findentry {} #entry {} #code
  {} #run1 {} #parsehex {} #parse {} #dbg {} #compile {} #disk {} #create {} #mounts
@@ -129,10 +144,10 @@ VARS 40 add =IN-PTR  VARS 72 add =PS-TOP  VARS 76 add =PS-SIZE  VARS 80 add =RS-
  {} #fetch {} #cfetch {} #store {} #cstore 7 #host 8 #host 9 #host 10 #host
  {} #colon {} #stop {} #semicolon {} #execute {} #main] list =KERNEL-OPS
 
--- The bits of an ARM's instruction: 28 to 31 are its condition, and 16 to 19 and 12 to 15 name registers. 26 is a load or a
--- store, whose 24 says that the register moves first, 23 up or down, 22 a byte, 21 that the register stays moved, and 20 a
--- load. Without 26 and 27, 21 to 24 are what it does to two numbers, and 20 says that it sets flags. In both, 25 says what
--- the last 12 bits hold
+-- The bits of an ARM's instruction: 28 to 31 are its condition, and 16 to 19 and 12 to 15 name registers. 26 is a load
+-- or a store, whose 24 says that the register moves first, 23 up or down, 22 a byte, 21 that the register stays moved,
+-- and 20 a load. Without 26 and 27, 21 to 24 are what it does to two numbers, and 20 says that it sets flags. In both,
+-- 25 says what the last 12 bits hold
 [{} #and {} #eor {} #sub {} #rsb {} #add {} #adc {} #sbc {} #rsc
  {} #none {} #none {} #cmp {} #none {} #orr {} #mov {} #bic {} #none] list =DATA
 [{} #str-after {} #ldr-after {} #strb-after {} #ldrb-after {} #none {} #none {} #none {} #none
@@ -145,10 +160,11 @@ pile (256 (=i
   (i 128 lt) (MOVES i 1 band i 4 band 1 shr bor i 2 band 1 shl bor i 16 band 1 shr bor nth)
   (i 160 ge i 192 lt and) ({} #branch) ({} #none)} if push) for) build =KINDS
 
--- NOTE: A word of the kernel that runs Forth, such as `:`, leaves what it does afterwards as a task, on a stack under the
--- machine. Alternative: a word of slap that calls itself, as C's callword() does. Such a word takes no body, so a program could
--- not give the machine words of its own.
-'task [{'wait {'back int 'lr int 'sp int} 'main {} 'run-parse {} 'run-found {} 'run-nip {} 'run-it {} 'check {} 'entry {}
+-- NOTE: A word of the kernel that runs Forth, such as `:`, leaves what it does afterwards as a task, on a stack under
+-- the machine. Alternative: a word of slap that calls itself, as C's callword() does. Such a word takes no body, so a
+-- program could not give the machine words of its own.
+'task [{'wait {'back int 'lr int 'sp int} 'main {}
+   'run-parse {} 'run-found {} 'run-nip {} 'run-it {} 'check {} 'entry {}
  'create {} 'colon {} 'compile {} 'compile-parse {} 'compile-found {} 'compile-it {}} either] type
 (=t (t push) dip) =later
 ((pop sure) dip swap) =next-task
@@ -184,21 +200,24 @@ pile (256 (=i
 (DICT push-w {} #entry later DO-WORD cell call) =new-entry
 
 (=op RPC cell =next
- "dusk: expected an instruction of the machine, got 0x" op hex8 cat " at 0x" cat next 4 sub hex8 cat fail) =bad-instruction
+ "dusk: expected an instruction of the machine, got 0x"
+  op hex8 cat " at 0x" cat next 4 sub hex8 cat fail) =bad-instruction
 -- ( name dict -- entry, or 0 )
 (pop-w =from pop-w =s s FIND-NAME save4 s load1 =n s inc n text-at =name from name find-entry push-w) =find-named
 -- one word of the text: its number goes on the stack, or its code runs
 ({} #run-parse later DO-WORD cell call) =run-word
--- the words of the text until `[`: a number becomes code that pushes it, an immediate word runs, and a call is written of any
--- other. An unknown one ends it
+-- the words of the text until `[`: a number becomes code that pushes it, an immediate word runs, and a call is written
+-- of any other. An unknown one ends it
 ({} #compile-parse later DO-WORD cell call) =compile-word
 
 (=f pop-w =n W n f apply MASK band =v v W! v Z-OF cell!) =with-two
--- NOTE: A shift by more than 32 stops the machine, and one by 32 does what an ARM does. Alternative: what C does. Its language
--- leaves that open, so one program gives two numbers on two computers
-[int] [int] (=by by 32 gt (["dusk: expected a shift by at most 32 bits, got " by int-str] "" join fail) when by) effect =shift-by
--- NOTE: A division by 0 goes to Dusk's word (div0), which says so and ends what runs, as on a real ARM. Until Dusk's boot
--- writes that word it only returns, and then the machine stops. Alternative: what C does, which is another thing on each computer
+-- NOTE: A shift by more than 32 stops the machine, and one by 32 does what an ARM does. Alternative: what C does. Its
+-- language leaves that open, so one program gives two numbers on two computers
+[int] [int] (=by by 32 gt (["dusk: expected a shift by at most 32 bits, got " by int-str] "" join fail) when
+  by) effect =shift-by
+-- NOTE: A division by 0 goes to Dusk's word (div0), which says so and ends what runs, as on a real ARM. Until Dusk's
+-- boot writes that word it only returns, and then the machine stops. Alternative: what C does, which is another thing
+-- on each computer
 (=f R0 cell =n R8 cell =by RPC cell =next
  by 0 neq (n by f apply) (
   DO-DIV0 cell load4 RETURN eq ("dusk: expected a divisor, got 0, before 0x" next hex8 cat fail) when
@@ -278,8 +297,8 @@ pile (256 (=i
 (=after after {
  'wait (=w
   RRS cell w .sp gt =torn
-  -- A word that takes more off the return stack than it put there has taken the 0 of the call outside this one, and then that
-  -- one is over too. Dusk's tests do so, and C prints a line
+  -- A word that takes more off the return stack than it put there has taken the 0 of the call outside this one, and
+  -- then that one is over too. Dusk's tests do so, and C prints a line
   torn ("callstack unwinding from underneath callword()!" say) when
   torn (0) (w .back) if RPC cell! torn (0) (w .lr) if RLR cell!)
  'main (drop {} #main later run-word)
@@ -313,7 +332,8 @@ pile (256 (=i
  op 4194304 band 0 neq (op 4 shr 240 band op 15 band bor) (op 15 band cell) if =size
  rn cell =from from op 8388608 band 0 eq (0 size sub) (size) if add MASK band =to
  op 16777216 band 0 neq =first  op 2097152 band 0 neq =moves  first (to) (from) if =a
- kind 0 eq loads not kind 1 neq and or first not moves and or loads rn rd eq and first not moves or and or (op bad-instruction) when
+ kind 0 eq loads not kind 1 neq and or first not moves and or
+  loads rn rd eq and first not moves or and or (op bad-instruction) when
  kind 2 neq a 1 band 1 eq and ("dusk: expected an even address for two bytes, got 0x" a hex8 cat fail) when
  {(loads not) (rd cell =v v a save1 v 8 shr a 1 add save1)
   (kind 2 eq) (a load1 128 bxor 128 sub MASK band rd cell!)
@@ -333,8 +353,8 @@ pile (256 (=i
 (=host =op
  (op 12 shr 15 band) =rd   (op 16 shr 15 band) =rn   (op 1048576 band 0 neq) =sets-flags
  -- what an instruction that works on two numbers takes as the second one. A shift leaves its last bit in C when the
- -- instruction sets flags. As in C's machine, a shift to the right by sign leaves the lowest bit there, a turn leaves 0, and
- -- a shift by a written 0 is none
+ -- instruction sets flags. As in C's machine, a shift to the right by sign leaves the lowest bit there, a turn leaves
+ -- 0, and a shift by a written 0 is none
  (op 33554432 band 0 neq (op 255 band =n op 7 shr 30 band =by by 0 eq (n) (n by shr n 32 by sub shl bor MASK band) if) (
    op 15 band =m m cell m RPC eq (4 add) () if =n
    op 16 band 0 eq (op 7 shr 31 band) (op 8 shr 15 band cell shift-by) if =by
@@ -372,7 +392,8 @@ pile (256 (=i
    'sbc (drop (less-borrow) (no-borrow) arithmetic)
    'rsb (drop (swap sub) (no-borrow) arithmetic)
    'rsc (drop (swap less-borrow) (no-borrow) arithmetic)
-   -- As in C's machine, V says that the result has another sign than the first number, also where an ARM leaves it clear
+   -- As in C's machine, V says that the result has another sign than the first number, also where an ARM leaves it
+   -- clear
    'cmp (drop second =b rn cell =a a b sub =w w MASK band =v
     v Z-OF cell! v N-OF cell! w no-borrow C-OF cell! a v bxor V-OF cell!)
    'str-after (drop (str) after)
@@ -407,7 +428,8 @@ pile (256 (=i
 (=host =names =disk RPC cell =p p DEAD lt (p 0 neq (p bad-address) when false) (p 2 shr peek {
   'no (drop false)
   'ok (=op p 4 add RPC cell! op 28 shr =k
-   {(k 14 eq) (op host arm) (k 15 eq) (op disk names host kernel-word) (op holds) (op host arm) ()} if true)} case) if) =step
+   {(k 14 eq) (op host arm) (k 15 eq) (op disk names host kernel-word) (op holds) (op host arm) ()} if
+    true)} case) if) =step
 
 -- ===== a machine, and its run =====
 65536 =ZEROS-N  pile (ZEROS-N (drop 0 push) for) build =ZEROS
@@ -434,9 +456,11 @@ pile (256 (=i
 -- the boot text as the words of memory that it fills, with a 0 at its end
 [str] [int list] (=text
  VARS STACK-SIZE sub BOOT-AT sub =most
- text len most gt (["dusk: expected a boot text of at most " most int-str " bytes, got " text len int-str] "" join fail) when
+ text len most gt (["dusk: expected a boot text of at most " most int-str " bytes, got " text len int-str]
+   "" join fail) when
  text pile (4 text len 4 mod sub (drop 0 itob push) for) build cat =padded
- pile (padded len 4 div (=i 0 4 (=j padded i 4 mul j add nth btoi j 8 mul shl bor) for push) for) build) effect =as-words
+ pile (padded len 4 div (=i 0 4 (=j padded i 4 mul j add nth btoi j 8 mul shl bor) for push) for) build) effect
+  =as-words
 -- a run with words of the program's own
 (=host =names =disk =text
  names len =given   HOST-AT len =most   names ("(snooze)" eq) any =snoozes
@@ -452,6 +476,7 @@ pile (256 (=i
    (disk names host step) () while
    alive (next-task go-on (next-task =t t {'wait (drop t later false) '_ (t go-on true)} case) () while) when) while
   RPC cell =end end SIZE neq
-  (out-state "dusk: expected the program to end with bye, got " end SIZE 1 add eq ("byefail") ("a jump to 0x" end hex8 cat) if cat fail) when) build drop) build drop) =dusk-with
+  (out-state "dusk: expected the program to end with bye, got "
+    end SIZE 1 add eq ("byefail") ("a jump to 0x" end hex8 cat) if cat fail) when) build drop) build drop) =dusk-with
 -- the same without a window
 (["(snooze)"] list (drop) dusk-with) =dusk-run

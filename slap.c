@@ -1438,10 +1438,11 @@ static const char *PRELUDE =
     "(() (\"assertion failed: expected true, got false\" fail) if) =assert\n"
     /* ['a 'a]: what a program got, and what it should be */
     "(=want =got got want eq () (\"expect: \" {'expected want 'got got} show cat fail) if) =expect\n"
-    /* the first place from i on whose element passes, or the length. any and every stop at the first element that settles them.
+    /* the first place from i on whose element passes, or the length. any and every run no body after the element that settles them.
+       NOTE: They still walk to the end, with each. Alternative: seek. It stops there, but takes 6 times as long when nothing settles them.
        NOTE: every, since many programs have a list that they call all. Alternative: all. Each of them then needs another name. */
     "(=f =i =xs xs len =n i (dup n lt (dup xs swap nth f apply not) (false) if) (inc) while) =seek\n"
-    "(=f =xs xs 0 (f apply) seek xs len lt) =any  (=f =xs xs 0 (f apply not) seek xs len eq) =every\n"
+    "(=f =xs false xs (=x (true) (x f apply) if) each) =any  (=f =xs true xs (=x (x f apply) (false) if) each) =every\n"
     "(=f =xs pile (xs (f apply push) each) build) =map  (=f =xs pile (xs (=x x f apply (x push) when) each) build) =filter\n"
     /* ('i let 'x let ...) each-at: each element, and its place above it. xs (f) i edit-at: the element there, as edit for a field */
     "(=f =xs 0 xs (swap =i i f apply i inc) each drop) =each-at  (=i =f i peek (fail) else f apply i put (fail) else drop) =edit-at  (=xs pile (xs append) build) =list  (0 swap (add) each) =sum\n"

@@ -620,7 +620,8 @@ SY-LOOK 1 add =SY-WIDE
 (=paths =song song .division =division song .events =cues cues len =n
  division 1 32767 within not (["render-midi: expected a division of 1 to 32767 ticks a quarter note, got "
   division int-str] "" join fail) when
- paths len 16 gt (["render-midi: expected a font for each channel, 16 at most, got " paths len int-str] "" join fail) when
+ paths len 16 gt (["render-midi: expected a font for each channel, 16 at most, got " paths len int-str]
+   "" join fail) when
  cues (=i =e e .status =status
   status 81 eq =tempo tempo status 192 eq or status 224 eq or =one
   {(tempo) (16777215) (status 224 eq) (16383) (127)} if =a-most
@@ -629,7 +630,8 @@ SY-LOOK 1 add =SY-WIDE
   e .a tempo (1) (0) if ge and e .a a-most le and e .b 0 ge and e .b one (0) (127) if le and () (
    ["render-midi: event " i int-str " is tick " e .tick int-str " status " status int-str
    " channel " e .channel int-str " a " e .a int-str " b " e .b int-str
-   "; expected a tick under 2^32 and status 128, 144 or 176 with a channel and two values under 128, 192 with a channel and a program, 224 with a channel and 0-16383, or 81 with channel 0 and a tempo of 1 to 2^24-1, and b 0 where it has no second value"] "" join fail) if) each-at
+   "; expected a tick under 2^32 and status 128, 144 or 176 with a channel and two values under 128, 192 with a channel and a program, 224 with a channel and 0-16383, or 81 with channel 0 and a tempo of 1 to 2^24-1, and b 0 where it has no second value"]
+    "" join fail) if) each-at
  -- At one tick, a later track may hold the program change for an earlier track's note, so all else comes before the
  -- notes. The notes keep
  -- their order, since a track may end a note at the tick where it starts it

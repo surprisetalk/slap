@@ -1,10 +1,12 @@
 -- audio-app.slap: a player. It plays the .mp3, .flac and .wav files of a directory, in byte order.
 --   ./slap-sdl state.cbor [DIR] < examples/audio-app.slap
--- With no directory named, it opens the one played last, at its track and place. j, k, down and up move the highlight, enter plays
--- the track there from its start, and space pauses and plays. A track plays to its end, then the next one, and after the last it
--- stops at the first. The state file gets the place at each pause, each new track and every 10 s of play.
+-- With no directory named, it opens the one played last, at its track and place. j, k, down and up move the highlight,
+-- enter plays the track there from its start, and space pauses and plays. A track plays to its end, then the next one,
+-- and after the last it stops at the first. The state file gets the place at each pause, each new track and every 10 s
+-- of play.
 "./audio-app-words.slap" import
 
 -- the file is written now too, so a path that can't be written stops the app before the first track
-{'w 0 'h 0 'sel START-AT 'at START-AT 'ms START-MS 'saved 0 'playing false 'dec {} #none 'rate 0 'sent 0 'done false 'total -1 'again false 'second -1 'changed false 'err stack}
+{'w 0 'h 0 'sel START-AT 'at START-AT 'ms START-MS 'saved 0 'playing false 'dec {}
+  #none 'rate 0 'sent 0 'done false 'total -1 'again false 'second -1 'changed false 'err stack}
  (START-MS save-at (session 'again of) () while) build drop

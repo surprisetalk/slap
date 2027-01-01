@@ -4,16 +4,23 @@
 
 (=d =m =y [{'y y 'm m 'd d 'text "x"}] list events-out events-in apply) =reads
 (=p p 0 nth p 1 nth p 2 nth) =three
-[[1900 0 1] [9999 11 31] [2024 1 29] [2026 1 28] [2026 0 31]] (three reads {'ok (0 nth .y 1899 gt) 'no (drop false)} case assert) each
-[[1899 11 31] [10000 0 1] [2026 1 29] [2026 -1 1] [2026 12 1] [2026 0 0] [2026 0 32] [2026 0 -1]] (three reads {'ok (drop true) 'no (drop false)} case not assert) each
+[[1900 0 1] [9999 11 31] [2024 1 29] [2026 1 28] [2026 0 31]]
+ (three reads {'ok (0 nth .y 1899 gt) 'no (drop false)} case assert) each
+[[1899 11 31] [10000 0 1] [2026 1 29] [2026 -1 1] [2026 12 1] [2026 0 0] [2026 0 32] [2026 0 -1]]
+ (three reads {'ok (drop true) 'no (drop false)} case not assert) each
 [int int int ([{'y int 'm int 'd int}] [{'y int 'm int 'd int}])] [int 3 slots]
 (=move =d =m =y {'y y 'm m 'd d} move apply =to [to .y to .m to .d]) effect =moved
-2026 9 31 (1 by-days) moved [2026 10 1] expect  2026 10 1 (-1 by-days) moved [2026 9 31] expect  2026 11 28 (7 by-days) moved [2027 0 4] expect
+2026 9 31 (1 by-days) moved [2026 10 1] expect  2026 10 1 (-1 by-days) moved [2026 9 31] expect
+ 2026 11 28 (7 by-days) moved [2027 0 4] expect
 -- the same day of another month, or its last
-2026 0 31 (1 by-months) moved [2026 1 28] expect  2024 2 31 (-1 by-months) moved [2024 1 29] expect  2026 0 15 (-1 by-months) moved [2025 11 15] expect
+2026 0 31 (1 by-months) moved [2026 1 28] expect  2024 2 31 (-1 by-months) moved [2024 1 29] expect
+ 2026 0 15 (-1 by-months) moved [2025 11 15] expect
 2026 11 15 (1 by-months) moved [2027 0 15] expect
 -- a move past 1900 or 9999 stays put, and one that doesn't goes
-1900 0 7 (-7 by-days) moved [1900 0 7] expect  1900 0 8 (-7 by-days) moved [1900 0 1] expect  1900 1 1 (-1 by-days) moved [1900 0 31] expect  1901 0 1 (-1 by-days) moved [1900 11 31] expect
-9999 11 25 (7 by-days) moved [9999 11 25] expect  9999 11 24 (7 by-days) moved [9999 11 31] expect  9999 10 30 (1 by-days) moved [9999 11 1] expect  9998 11 31 (1 by-days) moved [9999 0 1] expect
-1900 0 15 (-1 by-months) moved [1900 0 15] expect  1900 1 15 (-1 by-months) moved [1900 0 15] expect  9999 11 5 (1 by-months) moved [9999 11 5] expect  9999 10 5 (1 by-months) moved [9999 11 5] expect
+1900 0 7 (-7 by-days) moved [1900 0 7] expect  1900 0 8 (-7 by-days) moved [1900 0 1] expect
+ 1900 1 1 (-1 by-days) moved [1900 0 31] expect  1901 0 1 (-1 by-days) moved [1900 11 31] expect
+9999 11 25 (7 by-days) moved [9999 11 25] expect  9999 11 24 (7 by-days) moved [9999 11 31] expect
+ 9999 10 30 (1 by-days) moved [9999 11 1] expect  9998 11 31 (1 by-days) moved [9999 0 1] expect
+1900 0 15 (-1 by-months) moved [1900 0 15] expect  1900 1 15 (-1 by-months) moved [1900 0 15] expect
+ 9999 11 5 (1 by-months) moved [9999 11 5] expect  9999 10 5 (1 by-months) moved [9999 11 5] expect
 "cal-selftest-ok" print

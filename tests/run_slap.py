@@ -1367,6 +1367,12 @@ def options(_):
         if (got := go(*o, code="(add) =g (=x x .a not) =h (drop) =k"))[1].split("\n")[:3] != ["[number number] [number] (...) effect 'g let", "[{'a bool 'a}] [bool] (...) effect 'h let", "['a] [] (...) effect 'k let"]: return f"{o}: {got}"
         if "\n1\nstack 0 held at most" not in (got := go(*o, "a", code="args count print drop"))[1]: return f"{o}: {got}"
     # make slap-wasm embeds the files that --show names
+    # a text made for each chunk stays until the walk ends, so a WAV of many fmt chunks once filled a stack. This one has 480,000 bytes, and nothing else may pile up
+    many = """"./examples/lib/wav.slap" import
+pile ("RIFF0000WAVE" append 20000 (drop "fmt " append [16 0 0 0 1 0 2 0 68 172 0 0 16 177 2 0 4 0 16 0] (itob push) each) for "data" append [4 0 0 0 1 2 3 4] (itob push) each) build
+wav-open (fail) else .frames print"""
+    got = go("--show", code=many); held = re.search(r"stack 0 held at most (\d+) bytes", got[1])
+    if got[0] or "\n1\n" not in "\n" + got[1] or not held or int(held[1]) > 600000: return f"a WAV of 20000 fmt chunks: {got}"
     if (got := go("--show", "--check", code='"./examples/lib/json.slap" import "a" -- "./no.slap" import\ndrop')) != (0, "stacks: 0\nimports examples/lib/json.slap\nimports examples/lib/reader.slap\nimports examples/lib/nodes.slap\n", "type check passed\n"): return f"--show --check: {got}"
     # a word that stops the program has no effect to paste
     if (got := go("--show", code='("bye" fail) =usage (1) =one (apply) =h (=f pile (f apply) build) =made'))[1].split("\n")[:4] != ["'usage never comes back, so it has no effect", "[] [int] (...) effect 'one let", "['a (['a] ['b])] ['b] (...) effect 'h let", "['a (['a 'b pile] ['c 'b pile])] ['c 'b list] (...) effect 'made let"]: return f"--show: {got}"

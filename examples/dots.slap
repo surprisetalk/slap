@@ -24,7 +24,8 @@
   x vx add 0 w dec 0 max clamp =x1 y vy add 0 h dec 0 max clamp =y1
   -- one that nearly stopped takes a step home on every third tick, each at its own
   vx abs vy abs add 2 lt t d .i 7 mul add 3 mod 0 eq and =sneaks
-  d (drop x1 sneaks (hx x1 sub sign add) when) 'x edit (drop y1 sneaks (hy y1 sub sign add) when) 'y edit vx 'vx set vy 'vy set) effect =move
+  d (drop x1 sneaks (hx x1 sub sign add) when) 'x edit
+   (drop y1 sneaks (hy y1 sub sign add) when) 'y edit vx 'vx set vy 'vy set) effect =move
  (=d d .x =x d .y =y x mx sub =dx y my sub =dy
   {(mx -1 neq dx dx mul dy dy mul add 6400 lt and) (x y 3 1 square)
    (x d .hx sub abs y d .hy sub abs add 5 gt) (x y 5 2 square)
@@ -37,4 +38,5 @@
  'tick (drop (inc) 't edit frame)
  '_ ()} case) =react
 
-{'w 0 'h 0 'mx -1 'my -1 't 0 'dots pile COLS ROWS mul (=i {'i i 'hx 0 'hy 0 'x 0 'y 0 'vx 0 'vy 0} push) for} ((react) events) build drop
+{'w 0 'h 0 'mx -1 'my -1 't 0 'dots pile COLS ROWS mul (=i {'i i 'hx 0 'hy 0 'x 0 'y 0 'vx 0 'vy 0} push) for}
+ ((react) events) build drop

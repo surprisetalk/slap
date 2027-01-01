@@ -8,11 +8,13 @@
 --   tga-decode [str] [{'ok image 'no}] an uncompressed true-colour TGA
 --   ulz-decode [str] [{'ok str 'no}]   Uxn's LZ compression, only this way
 -- Each -encode word but ulz's gives the bytes back.
--- NOTE: A few bytes of gly or ulz can stand for a gigabyte, so both stop at 16 MiB, 256 times what a uxn can address. Alternative:
+-- NOTE: A few bytes of gly or ulz can stand for a gigabyte, so both stop at 16 MiB, 256 times what a uxn can address.
+-- Alternative:
 -- no limit. A small file then fills a stack, which ends the program.
 16777216 =FORMATS-MAX
 [int str] [int] (=text =i text i nth btoi) effect =fmt-byte
-[int str] [int] (=text =i i text fmt-byte i 1 add text fmt-byte 8 shl bor) effect =fmt-short  -- 2 bytes, the low one first
+-- 2 bytes, the low one first
+[int str] [int] (=text =i i text fmt-byte i 1 add text fmt-byte 8 shl bor) effect =fmt-short
 -- every n-th place from 0 up to an end, for a body that takes the place
 [int int] [int list] (=step =end pile (0 (dup end lt) (=i i push i step add) while drop) build) effect =steps-to
 
@@ -21,13 +23,15 @@
 (=tiles pile (tiles (btoi =row 0 8 range (=x row 7 x sub shr 1 band itob push) each) each) build) =icn-decode
 -- a byte for each 8 pixels, from one bit of each pixel. The pixels are whole rows of 8
 [str int] [str]
-(=bit =pixels pile (pixels len 8 steps-to (=o 0 pixels o o 8 add slice (btoi bit shr 1 band swap 1 shl bor) each itob push) each) build) effect =plane
+(=bit =pixels pile (pixels len 8 steps-to (=o 0 pixels o o 8 add slice (btoi bit shr 1 band swap 1 shl bor) each
+    itob push) each) build) effect =plane
 'icn-encode [str] [str] effect
 (0 plane) =icn-encode
 
 'chr-decode [str] [{'ok str 'no str} either] effect
 (=tile tile len 16 neq ("chr: a tile is exactly 16 bytes" no) (
- tile icn-decode =bits pile (0 64 range (=i i bits fmt-byte i 64 add bits fmt-byte 1 shl bor itob push) each) build ok) if) =chr-decode
+ tile icn-decode =bits
+  pile (0 64 range (=i i bits fmt-byte i 64 add bits fmt-byte 1 shl bor itob push) each) build ok) if) =chr-decode
 'chr-encode [str] [str] effect
 (=pixels pixels 0 plane pixels 1 plane cat) =chr-encode
 
@@ -36,7 +40,8 @@
 (=bytes bytes len 3 mod 0 neq ("nmt: cells are 3 bytes each, and the length is not a multiple of 3" no) (
  bytes len 3 steps-to (=o {'addr o bytes fmt-short 'color o 2 add bytes fmt-byte}) map ok) if) =nmt-decode
 'nmt-encode [cell list] [str] effect
-(=cells pile (cells (=c c .addr 255 band itob push c .addr 8 shr 255 band itob push c .color itob push) each) build) =nmt-encode
+(=cells pile (cells (=c c .addr 255 band itob push
+    c .addr 8 shr 255 band itob push c .color itob push) each) build) =nmt-encode
 
 -- ===== glyphs and fonts =====
 'image [{'width int 'height int 'pixels str}] type
@@ -44,23 +49,27 @@
 'gly-decode [str] [{'ok image 'no str} either] effect
 (=text text len FORMATS-MAX gt (gly-too-large) (
  text (btoi =c c 10 eq c 32 eq or c 63 78 within or not) any ("gly: a byte outside ? to N, space and newline" no) (
- text "\n" split =all all all len dec get "" ok eq (all all len dec take) (all) if =rows                      -- the last newline ends a row
+ -- the last newline ends a row
+ text "\n" split =all all all len dec get "" ok eq (all all len dec take) (all) if =rows
  0 rows (len max) each =width rows len 4 mul =height
  width 1 max height mul FORMATS-MAX gt (gly-too-large) (
  {'width width 'height height 'pixels pile (0 height range (=y rows y 4 div nth =row 0 width range (=x
-   x row len lt (x row fmt-byte) (32) if =c c 32 eq (0) (c 63 sub y 4 mod shr 1 band) if itob push) each) each) build} ok) if) if) if) =gly-decode
+   x row len lt (x row fmt-byte) (32) if =c c 32 eq (0) (c 63 sub y 4 mod shr 1 band) if
+    itob push) each) each) build} ok) if) if) if) =gly-decode
 'gly-encode [image] [str] effect
 (=im im .width =width im .pixels =pixels im .height =height
  height 4 mod 0 neq ("gly: gly-encode: the height is not a multiple of 4; pad the image with blank rows" fail) when
  pile (height 4 steps-to (=y y 0 gt (10 itob push) when
-   0 width range (=x 0 0 4 range (=bit y bit add width mul x add pixels fmt-byte bit shl bor) each 63 add itob push) each) each) build) =gly-encode
+   0 width range (=x 0 0 4 range (=bit y bit add width mul x add pixels fmt-byte bit shl bor) each
+     63 add itob push) each) each) build) =gly-encode
 
 'font [{'widths str 'glyphs str list}] type
 'ufx-decode [str] [{'ok font 'no str} either] effect
 (=bytes bytes len =size
  {(size 256 lt) ("ufx: shorter than the 256-byte width table" no)
   (size 8 mod 0 neq) ("ufx: glyph data is not a whole number of 8-byte tiles" no)
-  ({'widths bytes 256 take 'glyphs bytes 256 skip =tiles tiles len 8 steps-to (=o tiles o o 8 add slice icn-decode) map} ok)} if) =ufx-decode
+  ({'widths bytes 256 take 'glyphs bytes 256 skip =tiles
+     tiles len 8 steps-to (=o tiles o o 8 add slice icn-decode) map} ok)} if) =ufx-decode
 'ufx-encode [font] [str] effect
 (=f pile (f .widths append f .glyphs (icn-encode append) each) build) =ufx-encode
 
@@ -69,7 +78,8 @@
 -- byte 0 is the length of an ID field, which lies between the header and the pixels
 'tga-decode [str] [{'ok tga 'no str} either] effect
 (=bytes bytes len 18 lt ("tga: shorter than the 18-byte header" no) (
- 12 bytes fmt-short =width 14 bytes fmt-short =height 16 bytes fmt-byte =depth 18 0 bytes fmt-byte add =from from width height mul depth 8 div mul add =to
+ 12 bytes fmt-short =width 14 bytes fmt-short =height
+  16 bytes fmt-byte =depth 18 0 bytes fmt-byte add =from from width height mul depth 8 div mul add =to
  {(1 bytes fmt-byte 0 neq 2 bytes fmt-byte 2 neq or) ("tga: only uncompressed true-colour (type 2) is supported" no)
   (17 bytes fmt-byte 48 band 0 neq) ("tga: byte 17 puts the first pixel at a corner other than the bottom left" no)
   (depth 24 neq depth 32 neq and) ("tga: pixel depth must be 24 or 32" no)
@@ -78,7 +88,8 @@
 'tga-encode [tga] [str] effect
 (=im (=n n 255 band itob push n 8 shr 255 band itob push) =push-short
  im .width im .height max 65535 gt ("tga: tga-encode: a side is longer than 65535 pixels" fail) when
- pile ([0 0 2 0 0 0 0 0 0 0 0 0] (itob push) each im .width push-short im .height push-short im .depth itob push 0 itob push im .pixels append) build) =tga-encode
+ pile ([0 0 2 0 0 0 0 0 0 0 0 0] (itob push) each im .width push-short im .height push-short im .depth itob push
+   0 itob push im .pixels append) build) =tga-encode
 
 -- ===== ulz =====
 -- An op byte below 128 starts a run of op + 1 bytes to take as they are. Another copies from the output: (op & 63) + 4
@@ -87,7 +98,10 @@
 (=in in len =end
  pile (0 0 (=fault =o o fault fault 0 eq o end lt and) (drop =o o in fmt-byte =op o 1 add =next
    op 128 lt (next op add 1 add =to to end gt (o 1) (in next to slice append to 0) if) (
-     {(op 64 band 0 eq) (op 63 band 4 add next) (next end lt) (op 63 band 8 shl next in fmt-byte bor 4 add next 1 add) (0 end)} if =where =size
-     where end ge (o 2) (count size add FORMATS-MAX gt (o 4) (where in fmt-byte 1 add =back count back lt (o 3) (size (drop count back sub peek (fail) else push) for where 1 add 0) if) if) if) if) while swap drop swap) build =made {1 ("ulz: a literal run goes past the end" no) 2 ("ulz: a copy is missing its offset" no)
+     {(op 64 band 0 eq) (op 63 band 4 add next) (next end lt) (op 63 band 8 shl next in fmt-byte bor 4 add next 1 add)
+       (0 end)} if =where =size
+     where end ge (o 2) (count size add FORMATS-MAX gt (o 4) (where in fmt-byte 1 add =back count back lt (o 3)
+        (size (drop count back sub peek (fail) else push) for where 1 add 0) if) if) if) if) while swap drop
+      swap) build =made {1 ("ulz: a literal run goes past the end" no) 2 ("ulz: a copy is missing its offset" no)
   3 ("ulz: a copy reaches back before the start" no)
   4 (["ulz: more than " FORMATS-MAX int-str " bytes"] "" join no) '_ (made ok)} case) =ulz-decode

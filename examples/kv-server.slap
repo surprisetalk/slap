@@ -1,14 +1,16 @@
 -- kv-server.slap: a persistent key/value store over TCP. Port 4321 and kv.snap are what it takes without arguments.
 --   ./slap [port] [snapshot] < examples/kv-server.slap
--- Each connection sends one line, of 4095 bytes at most, gets one line back, and is closed. A CR before the LF is dropped.
+-- Each connection sends one line, of 4095 bytes at most, gets one line back, and is closed. A CR before the LF is
+-- dropped.
 --   SET k v...  OK                        GET k  VALUE v, or NIL      DEL k  OK
 --   KEYS        KEYS and each key         SAVE   OK                   PING   PONG
 --   SHUTDOWN    saves, answers BYE and ends with exit code 0
--- Anything else is answered with ERR and why. A key is 1 to 64 printable bytes and no space. A value may hold spaces and no
--- tab, since the snapshot is one key, tab and value on each line.
+-- Anything else is answered with ERR and why. A key is 1 to 64 printable bytes and no space. A value may hold spaces
+-- and no tab, since the snapshot is one key, tab and value on each line.
 
 4096 =LINE-CAP
--- NOTE: The store holds at most a million bytes of snapshot. Alternative: no cap. Any client could then fill the memory,
+-- NOTE: The store holds at most a million bytes of snapshot. Alternative: no cap. Any client could then fill the
+-- memory,
 -- and each SAVE writes the whole store while the other clients wait.
 1000000 =STORE-CAP
 
@@ -21,10 +23,11 @@
 
 -- ===== the store: a dict of texts, for a program that runs for months =====
 -- An entry's key and value lie one after the other in 'text. 'slots is a hash table, always a power of two long and at
--- most half full: a slot holds an entry's place plus one, or 0. 'live counts the bytes of 'text that an entry still uses.
--- NOTE: The hash is fixed, so a client can pick keys that share a slot and make each SET walk past all of them: 20,000 such
--- keys take 14 s instead of 0.1. Alternative: a hash with a secret start. The language has no random numbers yet, and
--- only programs on this machine can connect.
+-- most half full: a slot holds an entry's place plus one, or 0. 'live counts the bytes of 'text that an entry still
+-- uses.
+-- NOTE: The hash is fixed, so a client can pick keys that share a slot and make each SET walk past all of them: 20,000
+-- such keys take 14 s instead of 0.1. Alternative: a hash with a secret start. The language has no random numbers yet,
+-- and only programs on this machine can connect.
 -- NOTE: The text lies in a stack, and once most of it is dead the store packs it. Alternative: a pile of str. It is
 -- shorter, but a pile only grows, so each SET of an old key would take memory until the server stops.
 'entry [{'at int 'key int 'size int 'hash int}] type
@@ -35,7 +38,8 @@
 (=i (i peek (fail) else) 'slots ask) =slot-at
 (=i =v ((drop v) i edit-at) 'slots edit) =slot!
 [dict] [dict int] ((count) 'entries ask) effect =n-entries
-[dict] [dict int] (n-entries 2 mul swap (dup) 'live edit swap (swap) dip swap add) effect =dict-size  -- bytes of snapshot
+-- bytes of snapshot
+[dict] [dict int] (n-entries 2 mul swap (dup) 'live edit swap (swap) dip swap add) effect =dict-size
 (5381 swap (btoi swap 33 mul bxor 1073741823 band) each) =hash-of
 -- a copy of a stretch of a byte stack
 [{'text byte pile-or-stack 'r} {'at int 'key int 'e}] [{'text byte pile-or-stack 'r} str]
@@ -45,11 +49,13 @@
 -- the entry's key is this text
 [dict {'at int 'key int 'c} str] [dict bool]
 (=key =e
- (e .key key len eq (0 (=i i key len lt (e .at i add peek (fail) else key i nth eq) (false) if i swap) (inc) while key len eq) (false) if) 'text ask) effect =key-is
+ (e .key key len eq (0 (=i i key len lt (e .at i add peek (fail) else key i nth eq) (false) if i swap) (inc) while
+    key len eq) (false) if) 'text ask) effect =key-is
 -- the key's slot, or the free one where it would go
 [dict str int] [dict int]
 (=h =key (count) 'slots ask dec =mask h mask band
- (=i i slot-at =v v 0 eq (false) (v dec entry-at =e e .hash h eq (e key key-is not) (true) if) if i swap) (inc mask band) while) effect =slot-of
+ (=i i slot-at =v v 0 eq (false) (v dec entry-at =e e .hash h eq (e key key-is not) (true) if) if
+   i swap) (inc mask band) while) effect =slot-of
 -- the slot that holds v
 [dict int int] [dict int]
 (=h =v (count) 'slots ask dec =mask h mask band (=i i slot-at v neq i swap) (inc mask band) while) effect =slot-with
@@ -92,9 +98,11 @@
    (count) 'slots ask dec =mask
    s s inc mask band (=i =hole i slot-at 0 neq =go hole i go) (=i =hole
      i slot-at =w w dec entry-at .hash mask band =home
-     i home sub mask band i hole sub mask band ge (w hole slot! i) (hole) if i inc mask band) while drop =hole 0 hole slot!
+     i home sub mask band i hole sub mask band ge (w hole slot! i) (hole) if i inc mask band) while drop =hole
+      0 hole slot!
    -- the last entry takes its place
-   n-entries =n n v eq () (n dec entry-at =last n last .hash slot-with =t v t slot! ((drop last) v dec edit-at) 'entries edit) if
+   n-entries =n n v eq () (n dec entry-at =last n last .hash slot-with =t
+     v t slot! ((drop last) v dec edit-at) 'entries edit) if
    (pop (fail) else drop) 'entries edit tidy) if) =dict-del
 
 -- ===== snapshot: one line for each pair, key TAB value LF =====
@@ -126,11 +134,13 @@ args 1 get (drop "kv.snap") else =SNAP
  dict-size line len add inc =size size STORE-CAP gt (size full-text corrupt) when
  key val dict-set) =load-line
 
--- A missing file is a first run. Any other failure stops the start, since the save at the start would overwrite the store.
+-- A missing file is a first run. Any other failure stops the start, since the save at the start would overwrite the
+-- store.
 'restore [dict] [dict] effect
 (SNAP read {
   'no (=why why SNAP ": No such file or directory" cat eq () ("cannot read snapshot " why cat fail) if)
-  'ok (=text text len 0 gt text "\n" ends-with not and ("refusing to load corrupt snapshot " SNAP cat " -- the last line has no newline" cat fail) when
+  'ok (=text text len 0 gt text "\n" ends-with not and ("refusing to load corrupt snapshot "
+     SNAP cat " -- the last line has no newline" cat fail) when
     text "\n" split =lines 1 lines lines len dec take (=line =n line n load-line n inc) each drop)} case) =restore
 
 -- ===== protocol =====
@@ -149,7 +159,8 @@ args 1 get (drop "kv.snap") else =SNAP
      (key pair-size =old dict-size old sub key len add val len add 2 add =size
       size STORE-CAP gt ("ERR store full: " size full-text cat) (key val dict-set "OK") if)} if true)
   (cmd "DEL" eq) (rest valid-key (rest dict-del "OK") (BAD-KEY) if true)
-  (cmd "KEYS" eq) (n-entries =n pile ("KEYS" append n (=i swap i entry-at key-text =k swap 32 itob push k append) for) build true)
+  (cmd "KEYS" eq) (n-entries =n pile ("KEYS" append
+     n (=i swap i entry-at key-text =k swap 32 itob push k append) for) build true)
   (cmd "SAVE" eq) (save {'ok (drop "OK") 'no ("ERR save failed: " swap cat)} case true)
   (cmd "SHUTDOWN" eq) (save {'ok (drop "BYE" false) 'no ("ERR save failed: " swap cat "; still running" cat true)} case)
   (cmd len 0 eq) ("ERR empty command; try PING" true)
@@ -161,8 +172,10 @@ args 1 get (drop "kv.snap") else =SNAP
 'recv-line [socket] [socket str] effect
 (millis =start pile ((swap 4096 recv (=why "recv failed: " why cat note "") else =got swap got append
    got "\n" has not got len 0 gt and =more count LINE-CAP le more and
-   (millis start sub 30000 lt (true) ("recv failed: no whole line within 30 s" note false) if) (false) if) () while) build) =recv-line
-(=text pile (text append 10 itob push) build send {'ok (drop) 'no (=why "send failed: " why cat note)} case close) =reply
+   (millis start sub 30000 lt (true) ("recv failed: no whole line within 30 s" note false) if) (false) if)
+    () while) build) =recv-line
+(=text pile (text append 10 itob push) build
+  send {'ok (drop) 'no (=why "send failed: " why cat note)} case close) =reply
 
 -- one client, and false once the server must stop
 'client [dict socket] [dict bool] effect
@@ -173,12 +186,14 @@ args 1 get (drop "kv.snap") else =SNAP
   (swap got n take dup print answer =go =text swap text reply go)} if) =client
 
 dict-new (
-  restore save {'ok (drop) 'no (fail)} case   -- a snapshot that can't be written must stop the start, not the first SAVE
+  -- a snapshot that can't be written must stop the start, not the first SAVE
+  restore save {'ok (drop) 'no (fail)} case
   PORT print
   PORT listen (fail) else
   -- A failure to accept is a fault of the host, such as no free file descriptor. On Linux it repeats without end, so
   -- 100 in a row stop the server.
   0 (=fails accept {
     'ok (swap (client) dip swap =go 0 go)
-    'no (=why fails 99 ge ("kv-server: accept failed 100 times in a row; the last: " why cat fail) ("accept failed: " why cat note) if fails inc true)} case) () while
+    'no (=why fails 99 ge ("kv-server: accept failed 100 times in a row; the last: " why cat fail)
+      ("accept failed: " why cat note) if fails inc true)} case) () while
   drop close) build drop

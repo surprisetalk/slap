@@ -1,6 +1,7 @@
 -- serve.slap: a static file server for HTTP/1.0, one connection at a time, on this machine only.
 --   ./slap [port] [root] < examples/serve.slap      as in: 8080 .
--- A path that ends in "/" lists that directory. Anything else is a file, with a type guessed from its name. GET and HEAD only.
+-- A path that ends in "/" lists that directory. Anything else is a file, with a type guessed from its name. GET and
+-- HEAD only.
 "./lib/http.slap" import
 
 args 0 get {'ok (parse-port (fail) else) 'no (drop 8080)} case =PORT
@@ -9,15 +10,19 @@ args 1 get (drop ".") else =ROOT
 ("serve" swap log-line) =note
 
 -- ===== paths =====
--- The whole rule for a safe path. It runs after percent-decoding, so %2e%2e and .. are the same text by then. It names the
--- bytes that are allowed, not those that are not, so a NUL, a backslash or a newline is out from the start
-(=c c 65 90 within c 97 122 within or c 45 57 within or c 95 eq or) =path-byte?                -- 45 to 57 is - . / and the digits
+-- The whole rule for a safe path. It runs after percent-decoding, so %2e%2e and .. are the same text by then. It names
+-- the bytes that are allowed, not those that are not, so a NUL, a backslash or a newline is out from the start
+-- 45 to 57 is - . / and the digits
+(=c c 65 90 within c 97 122 within or c 45 57 within or c 95 eq or) =path-byte?
 (=p p len 512 le p "/" starts-with and p (path-byte? not) count-bytes 0 eq and p ".." has not and) =safe-path
 (=name name lower =low
  (low swap ends-with) =is
- {(".html" is ".htm" is or) ("text/html; charset=utf-8") (".css" is) ("text/css; charset=utf-8") (".js" is) ("text/javascript; charset=utf-8")
-  (".json" is) ("application/json") (".xml" is) ("application/xml") (".svg" is) ("image/svg+xml") (".png" is) ("image/png") (".gif" is) ("image/gif")
-  (".jpg" is) ("image/jpeg") (".tga" is) ("image/x-targa") (".txt" is ".md" is ".slap" is or or) ("text/plain; charset=utf-8")
+ {(".html" is ".htm" is or) ("text/html; charset=utf-8")
+   (".css" is) ("text/css; charset=utf-8") (".js" is) ("text/javascript; charset=utf-8")
+  (".json" is) ("application/json") (".xml" is) ("application/xml")
+   (".svg" is) ("image/svg+xml") (".png" is) ("image/png") (".gif" is) ("image/gif")
+  (".jpg" is) ("image/jpeg") (".tga" is) ("image/x-targa")
+   (".txt" is ".md" is ".slap" is or or) ("text/plain; charset=utf-8")
   ("application/octet-stream")} if) =type-of
 
 -- ===== pages =====
@@ -42,14 +47,17 @@ args 1 get (drop ".") else =ROOT
    'no (ROOT base cat base unread)
    'ok (=names 200
      pile ("<ul>" append names (=name
-       base name cat safe-path ("<li><a href=\"" base escape cat name escape cat "\">" cat name escape cat "</a></li>" cat) ("<li>" name escape cat "</li>" cat) if append) each
+       base name cat safe-path ("<li><a href=\"" base escape cat
+         name escape cat "\">" cat name escape cat "</a></li>" cat) ("<li>" name escape cat "</li>" cat) if append) each
        "</ul>" append) build "index of " base cat page)} case) =listing
--- NOTE: A symlink under the root is followed, wherever it leads. Alternative: resolve each path and refuse what lies outside.
+-- NOTE: A symlink under the root is followed, wherever it leads. Alternative: resolve each path and refuse what lies
+-- outside.
 -- Who can make a link there can as well put the file itself there.
 -- The file comes first: reading a directory fails with "Is a directory", and only then does the path get a listing
 'serve-path [str] [reply] effect
 (url-decode =path path safe-path not
-  (403 "<p>Refused: a path may hold letters, digits, dot, dash, underscore and slash, and may not contain \"..\".</p>" "403" page) (
+  (403 "<p>Refused: a path may hold letters, digits, dot, dash, underscore and slash, and may not contain \"..\".</p>"
+    "403" page) (
   ROOT path cat =file file read {
     'ok (=bytes {'code 200 'headers "Content-Type: " path type-of cat CRLF cat 'body bytes})
     'no (=why why file ": Is a directory" cat eq (path listing) (why file path unread) if)} case) if) =serve-path
@@ -61,7 +69,8 @@ args 1 get (drop ".") else =ROOT
  {(text whole-request) (text parse-request {
     'no (=why 400 "<p>" why cat "</p>" cat "400" page false answer)
     'ok (=r r .method " " cat r .path cat print r .method "HEAD" eq =bare
-      r .method "GET" eq bare or (r .path serve-path bare answer) (405 "<p>Only GET and HEAD are served.</p>" "405" page false answer) if)} case)
+      r .method "GET" eq bare or (r .path serve-path bare answer)
+       (405 "<p>Only GET and HEAD are served.</p>" "405" page false answer) if)} case)
   (text len REQUEST-MAX ge) (413 "<p>Request too large: 8192 byte cap.</p>" "413" page false answer)
   ()} if close) =client
 
@@ -71,15 +80,20 @@ args 1 get (drop ".") else =ROOT
 "" safe-path not assert                           -- GET ?x asks for an empty path
 "a/b" safe-path not assert                        -- it starts at the root
 "/../etc/passwd" safe-path not assert  "/a/../../etc" safe-path not assert
-"/a/..%2fb" url-decode safe-path not assert  "/%2e%2e/etc/passwd" url-decode safe-path not assert    -- decoded first, then tested
-"/a b" safe-path not assert  "/a\\b" safe-path not assert  "/a?b" safe-path not assert  "/%00" url-decode safe-path not assert
+-- decoded first, then tested
+"/a/..%2fb" url-decode safe-path not assert  "/%2e%2e/etc/passwd" url-decode safe-path not assert
+"/a b" safe-path not assert  "/a\\b" safe-path not assert
+ "/a?b" safe-path not assert  "/%00" url-decode safe-path not assert
 pile (47 itob push 512 (drop 97 itob push) for) build =long long safe-path not assert  long 512 take safe-path assert
 "%41%4a%4Az%2%zz%" url-decode "AJJz%2%zz%" expect
-"x.HTML" type-of "text/html; charset=utf-8" expect  "x.png" type-of "image/png" expect  "x" type-of "application/octet-stream" expect
+"x.HTML" type-of "text/html; charset=utf-8" expect
+ "x.png" type-of "image/png" expect  "x" type-of "application/octet-stream" expect
 "a<b" escape "a&lt;b" expect
-"GET /a?q=1 HTTP/1.1\r\n\r\n" parse-request (fail) else =one one .method "GET" expect one .path "/a" expect       -- the query goes
+-- the query goes
+"GET /a?q=1 HTTP/1.1\r\n\r\n" parse-request (fail) else =one one .method "GET" expect one .path "/a" expect
 "HEAD /x HTTP/1.0\r\n\r\n" parse-request (fail) else =two two .method "HEAD" expect two .path "/x" expect
-"junk\r\n\r\n" parse-request {'ok (drop false) 'no (drop true)} case assert  "nolinebreak" parse-request {'ok (drop false) 'no (drop true)} case assert
+"junk\r\n\r\n" parse-request {'ok (drop false) 'no (drop true)} case assert
+ "nolinebreak" parse-request {'ok (drop false) 'no (drop true)} case assert
 "GET / HTTP/1.0\r\n\r\n" whole-request assert  "GET / HTTP/1.0\r\n" whole-request not assert) =self-test
 self-test
 

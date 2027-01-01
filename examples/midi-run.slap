@@ -15,64 +15,95 @@
 
 -- ===== reading =====
 [0 192 45  0 144 60 100  131 96 60 0] list smf midi-decode (fail) else =one one .division 480 expect
-one .events [45 0 192 0 0 cue-of  60 100 144 0 0 cue-of  60 0 144 0 480 cue-of] list expect                                 -- a running status, and velocity 0 as a note off
--- a tempo, a control change, a pitch bend and a note off on channel 3. Key and channel pressure and sysex are passed over
-[0 255 81 3 7 161 32  0 179 7 100  10 227 127 127  0 163 60 50  0 211 9  0 131 60 64  0 240 2 1 247] list smf midi-decode (fail) else .events
+-- a running status, and velocity 0 as a note off
+one .events [45 0 192 0 0 cue-of  60 100 144 0 0 cue-of  60 0 144 0 480 cue-of] list expect
+-- a tempo, a control change, a pitch bend and a note off on channel 3. Key and channel pressure and sysex are passed
+-- over
+[0 255 81 3 7 161 32  0 179 7 100  10 227 127 127  0 163 60 50  0 211 9  0 131 60 64  0 240 2 1 247] list
+ smf midi-decode (fail) else .events
  [500000 0 81 0 0 cue-of  7 100 176 3 0 cue-of  16383 0 224 3 10 cue-of  60 64 128 3 10 cue-of] list expect
 -- two tracks, with an unknown chunk before the second and an empty one after it
-[0 1 0 2 0 96] header "MTrk" [0 144 60 1 0 255 47 0] list bytes chunk cat "XFIH" "x" chunk cat "MTrk" [5 145 61 2 0 255 47 0] list bytes chunk cat "XFIH" "" chunk cat midi-decode (fail) else =two
+[0 1 0 2 0 96] header "MTrk" [0 144 60 1 0 255 47 0] list bytes chunk cat "XFIH"
+ "x" chunk cat "MTrk" [5 145 61 2 0 255 47 0] list bytes chunk cat "XFIH" "" chunk cat midi-decode (fail) else =two
 two .division 96 expect  two .events [60 1 144 0 0 cue-of  61 2 144 1 5 cue-of] list expect
-"MThd" why-not "midi: shorter than the 14-byte header" expect  "MThx" [0 0 0 6 0 0 0 1 1 224] list bytes cat why-not "midi: not a MIDI file: it does not start with MThd" expect
+"MThd" why-not "midi: shorter than the 14-byte header" expect
+ "MThx" [0 0 0 6 0 0 0 1 1 224] list bytes cat why-not "midi: not a MIDI file: it does not start with MThd" expect
 -- a header may hold more than 6 bytes, and a meta event ends a running status
 "MThd" [0 0 0 8 0 0 0 1 1 224 9 9] list bytes cat "MTrk" END chunk cat midi-decode (fail) else .division 480 expect
 (=size "MThd" [0 0 0 size 0 0 0 1 1 224] list bytes cat why-not) =header-refusal
-5 header-refusal "midi: the header says 5 bytes; it holds 6 or more, within the file" expect  7 header-refusal "midi: the header says 7 bytes; it holds 6 or more, within the file" expect
+5 header-refusal "midi: the header says 5 bytes; it holds 6 or more, within the file" expect
+ 7 header-refusal "midi: the header says 7 bytes; it holds 6 or more, within the file" expect
 [0 144 60 1  0 255 1 0  0 60 1] list smf why-not "midi: a data byte at byte 31 has no running status" expect
-[60 100] list smf why-not "midi: a data byte at byte 23 has no running status" expect  [0 144 60 128] list smf why-not "midi: the event at byte 23 holds a data byte past 127" expect
-[0 144 60] list smf why-not "midi: the event at byte 28 runs past its track" expect                                              -- the end-of-track bytes became the velocity and a delta time
-[0 249] list smf why-not "midi: byte 23 holds status 249, which starts no event in a MIDI file" expect  [255 255 255 255 0] list smf why-not "midi: the delta time at byte 22 runs past its track or past 4 bytes" expect
-[0 255 81 2 1 1] list smf why-not "midi: the tempo at byte 23 holds 2 bytes, not 3" expect  [0 255 81 3 0 0 0] list smf why-not "midi: the tempo at byte 23 is 0; a tempo is 1 to 16777215 microseconds a quarter note" expect
-[0 255 1 9 65] list smf why-not "midi: the event at byte 23 says 9 bytes, but 5 remain in its track" expect  [0 255 1 255 255 255 255] list smf why-not "midi: the length at byte 25 runs past its track or past 4 bytes" expect
+[60 100] list smf why-not "midi: a data byte at byte 23 has no running status" expect
+ [0 144 60 128] list smf why-not "midi: the event at byte 23 holds a data byte past 127" expect
+-- the end-of-track bytes became the velocity and a delta time
+[0 144 60] list smf why-not "midi: the event at byte 28 runs past its track" expect
+[0 249] list smf why-not "midi: byte 23 holds status 249, which starts no event in a MIDI file" expect
+ [255 255 255 255 0] list smf why-not "midi: the delta time at byte 22 runs past its track or past 4 bytes" expect
+[0 255 81 2 1 1] list smf why-not "midi: the tempo at byte 23 holds 2 bytes, not 3" expect  [0 255 81 3 0 0 0] list
+ smf why-not "midi: the tempo at byte 23 is 0; a tempo is 1 to 16777215 microseconds a quarter note" expect
+[0 255 1 9 65] list smf why-not "midi: the event at byte 23 says 9 bytes, but 5 remain in its track" expect
+ [0 255 1 255 255 255 255] list smf why-not "midi: the length at byte 25 runs past its track or past 4 bytes" expect
 [0 255 47 0  0 144 60 1] list smf why-not "midi: the track goes on after its end-of-track event at byte 23" expect
-pile (17 (drop [255 255 255 127 144 60 1] append) for) build smf why-not "midi: track 0 runs past 2^32 ticks at byte 134" expect
+pile (17 (drop [255 255 255 127 144 60 1] append) for) build
+ smf why-not "midi: track 0 runs past 2^32 ticks at byte 134" expect
 (=body [0 0 0 1 1 224] header "MTrk" body list bytes chunk cat) =alone
-[0 144 60 1] alone why-not "midi: track 0 ends at byte 26 without an end-of-track event" expect  [0] alone why-not "midi: track 0 ends at byte 23 inside an event" expect
-[0 144 60 1 129] alone why-not "midi: the delta time at byte 26 runs past its track or past 4 bytes" expect  [0 240] alone why-not "midi: the event at byte 23 runs past its track" expect
-[0 1 0 2 1 224] header "MTrk" END chunk cat "MTrk" "" chunk cat why-not "midi: track 1 ends at byte 34 without an end-of-track event" expect
-[0 144 60 1 0 255 47 0] alone =whole whole whole len dec take why-not "midi: the chunk at byte 14 says 8 bytes, but 7 remain" expect  whole "x" cat why-not "midi: the 1 bytes at byte 30 are too few for a chunk header" expect
-[0 2 0 1 1 224] header why-not "midi: format 2 holds independent songs; render-midi plays format 0 and 1" expect  [0 0 0 1 231 40] header why-not "midi: SMPTE time division is not supported" expect
-[0 0 0 1 0 0] header why-not "midi: the time division is 0 ticks a quarter note" expect  [0 0 0 2 1 224] header why-not "midi: format 0 holds one track, but the header says 2" expect
+[0 144 60 1] alone why-not "midi: track 0 ends at byte 26 without an end-of-track event" expect
+ [0] alone why-not "midi: track 0 ends at byte 23 inside an event" expect
+[0 144 60 1 129] alone why-not "midi: the delta time at byte 26 runs past its track or past 4 bytes" expect
+ [0 240] alone why-not "midi: the event at byte 23 runs past its track" expect
+[0 1 0 2 1 224] header "MTrk" END chunk cat "MTrk"
+ "" chunk cat why-not "midi: track 1 ends at byte 34 without an end-of-track event" expect
+[0 144 60 1 0 255 47 0] alone =whole
+ whole whole len dec take why-not "midi: the chunk at byte 14 says 8 bytes, but 7 remain" expect
+ whole "x" cat why-not "midi: the 1 bytes at byte 30 are too few for a chunk header" expect
+[0 2 0 1 1 224] header why-not "midi: format 2 holds independent songs; render-midi plays format 0 and 1" expect
+ [0 0 0 1 231 40] header why-not "midi: SMPTE time division is not supported" expect
+[0 0 0 1 0 0] header why-not "midi: the time division is 0 ticks a quarter note" expect
+ [0 0 0 2 1 224] header why-not "midi: format 0 holds one track, but the header says 2" expect
 [0 1 0 2 1 224] header "MTrk" END chunk cat why-not "midi: the header says 2 tracks, but the file holds 1" expect
 
 -- ===== the whole file, and back =====
 -- a name, a device name, a tempo and a sysex. Then a running status, key pressure and a program change
-[0 1 0 2 1 224] header "MTrk" [0 255 3 4] list bytes "Song" cat [0 255 9 3] list bytes cat "Pno" cat [0 255 81 3 7 161 32  0 240 3 1 2 247  0 255 47 0] list bytes cat chunk cat
- "MTrk" [0 144 60 100  10 62 100  10 128 60 0  0 160 60 50  0 192 5  0 255 47 0] list bytes chunk cat midi-tracks (fail) else =kept
+[0 1 0 2 1 224] header "MTrk" [0 255 3 4] list bytes "Song" cat
+ [0 255 9 3] list bytes cat "Pno" cat [0 255 81 3 7 161 32  0 240 3 1 2 247  0 255 47 0] list bytes cat chunk cat
+ "MTrk" [0 144 60 100  10 62 100  10 128 60 0  0 160 60 50  0 192 5  0 255 47 0] list
+  bytes chunk cat midi-tracks (fail) else =kept
 kept .format 1 expect  kept .division 480 expect
 (=data =kind =status =tick {'tick tick 'status status 'type kind 'data data}) =event-of
-kept .tracks [[0 255 3 "Song" event-of  0 255 9 "Pno" event-of  0 255 81 [7 161 32] list bytes event-of  0 240 0 [1 2 247] list bytes event-of  0 255 47 "" event-of] list
- [0 144 0 "<d" event-of  10 144 0 ">d" event-of  20 128 0 [60 0] list bytes event-of  20 160 0 "<2" event-of  20 192 0 [5] list bytes event-of  20 255 47 "" event-of] list] list expect
+kept .tracks [[0 255 3 "Song" event-of  0 255 9 "Pno"
+   event-of  0 255 81 [7 161 32] list bytes event-of  0 240 0 [1 2 247] list bytes event-of  0 255 47 "" event-of] list
+ [0 144 0 "<d" event-of  10 144 0 ">d" event-of  20 128 0 [60 0] list bytes event-of  20 160 0 "<2"
+   event-of  20 192 0 [5] list bytes event-of  20 255 47 "" event-of] list] list expect
 kept midi-encode midi-tracks kept ok expect
 -- a sysex in two packets, the first without its 247, and a meta type past 127 come back as they were
-(=body body list smf dup midi-tracks (fail) else midi-encode expect) =same [0 240 2 67 18  10 247 2 0 247  0 255 200 1 9] same
+(=body body list smf dup midi-tracks (fail) else midi-encode expect) =same
+ [0 240 2 67 18  10 247 2 0 247  0 255 200 1 9] same
 -- delta times of 2, 3 and 4 bytes, and a track gets the end that it lacks
-{'other "" 'format 0 'division 96 'tracks [[5 192 0 "a" event-of  205 192 0 "b" event-of  20205 192 0 "c" event-of  3020205 192 0 "d" event-of] list] list} midi-encode
- [0 0 0 1 0 96] header "MTrk" [5 192 97  129 72 192 98  129 156 32 192 99  129 183 141 64 192 100  0 255 47 0] list bytes chunk cat expect
+{'other "" 'format 0 'division 96 'tracks [[5 192 0 "a"
+    event-of  205 192 0 "b" event-of  20205 192 0 "c" event-of  3020205 192 0 "d" event-of] list] list} midi-encode
+ [0 0 0 1 0 96] header "MTrk"
+  [5 192 97  129 72 192 98  129 156 32 192 99  129 183 141 64 192 100  0 255 47 0] list bytes chunk cat expect
 -- 500000 times 3/2 is 750000, and times 1/3 it is 166667, rounded to nearest
 (=den =num kept num den midi-stretch .tracks) =stretched  (=k =n =tracks tracks n nth k nth .data) =data-at
-3 2 stretched =slow slow 0 2 data-at [11 113 176] list bytes expect  slow 0 0 data-at "Song" expect  slow 1 get kept .tracks 1 get expect
+3 2 stretched =slow slow 0 2 data-at [11 113 176] list bytes expect
+ slow 0 0 data-at "Song" expect  slow 1 get kept .tracks 1 get expect
 1 3 stretched 0 2 data-at [2 139 11] list bytes expect
 -- track 0 gets a tempo at tick 0 when no track has one there
 (=tracks {'other "" 'format 1 'division 96 'tracks tracks} 3 2 midi-stretch .tracks 0 nth) =first-track
-[[0 144 0 "<d" event-of] list] list first-track [0 255 81 [11 113 176] list bytes event-of  0 144 0 "<d" event-of] list expect
-[[0 255 3 "a" event-of] list  [0 255 81 [7 161 32] list bytes event-of] list] list first-track len 1 expect  [[5 255 81 [7 161 32] list bytes event-of] list] list first-track len 2 expect
+[[0 144 0 "<d" event-of] list] list first-track [0 255 81 [11 113 176] list bytes event-of  0 144 0 "<d"
+  event-of] list expect
+[[0 255 3 "a" event-of] list  [0 255 81 [7 161 32] list bytes event-of] list] list first-track len 1 expect
+ [[5 255 81 [7 161 32] list bytes event-of] list] list first-track len 2 expect
 
--- a scanned piano roll marks its start and its end with keys 1 and 0 at velocity 1, and they are no music. Louder, they are notes
+-- a scanned piano roll marks its start and its end with keys 1 and 0 at velocity 1, and they are no music. Louder, they
+-- are notes
 [0 144 1 1  5 60 100  5 1 0  5 0 1  5 0 2] list smf midi-decode (fail) else .events (=c [c .status c .a c .b] list) map
  [[144 60 100] list [144 1 0] list [144 0 2] list] list expect
 
 -- ===== render-midi =====
-"tests/audio/pizzicato.sf2" =PZ                                                                -- a font that holds preset 45 alone
+-- a font that holds preset 45 alone
+"tests/audio/pizzicato.sf2" =PZ
 ([PZ] list render-midi) =on-pz  ({'ok (drop "it played") 'no ()} case) =refusal
 (=all {'division 480 'events all list}) =play-of  (play-of on-pz (fail) else) =played
 -- half a second of middle C, then its release until a block is silent, in whole blocks of 64 frames
@@ -82,87 +113,136 @@ kept midi-encode midi-tracks kept ok expect
 [16777215 0 81 0 0 cue-of 60 100 144 0 86900 cue-of] play-of on-pz refusal "lasts past 50:" starts-with assert
 -- without the hall a note ends sooner
 91 0 176 0 0 cue-of =dry  [dry program on off] played =dry-note dry-note len 94208 expect
-[dry 0 0 224 0 0 cue-of program on off] played dry-note neq assert  [dry 8192 0 224 0 0 cue-of program on off] played dry-note expect       -- a bend, and none
--- no sample passes 1 dB below full scale: 8 keys at full velocity sum past it. The loudest comes in the first third of a second
+-- a bend, and none
+[dry 0 0 224 0 0 cue-of program on off] played dry-note neq assert
+ [dry 8192 0 224 0 0 cue-of program on off] played dry-note expect
+-- no sample passes 1 dB below full scale: 8 keys at full velocity sum past it. The loudest comes in the first third of
+-- a second
 'loudest [str] [int] effect
-(=pcm 0 0 30000 range (=i pcm i 2 mul nth btoi pcm i 2 mul inc nth btoi 8 shl bor dup 32767 gt (65536 sub) when abs max) each) =loudest
+(=pcm 0 0 30000 range (=i pcm i 2 mul nth btoi pcm i 2 mul inc nth btoi 8 shl bor dup 32767 gt (65536 sub) when
+   abs max) each) =loudest
 note loudest 29204 expect
-pile (program push dry push [48 52 55 60 64 67 72 76] (=key key 127 144 0 0 cue-of push key 64 128 0 480 cue-of push) each) build =chord {'division 480 'events chord} on-pz (fail) else loudest 29204 expect
--- a note off lies before its note on in the list, and a tempo of 1000000 makes the note 1 s. A program change that comes after the note at its tick still leads
+pile (program push dry push [48 52 55 60 64 67 72 76] (=key key 127 144 0 0 cue-of push
+   key 64 128 0 480 cue-of push) each) build =chord {'division 480 'events chord} on-pz (fail) else loudest 29204 expect
+-- a note off lies before its note on in the list, and a tempo of 1000000 makes the note 1 s. A program change that
+-- comes after the note at its tick still leads
 [dry 1000000 0 81 0 0 cue-of program off on] played len 176384 expect  [dry on off program] played dry-note expect
 -- a note that ends at the tick where it starts, and one released later: the first must end too
 [dry program 62 100 144 0 0 cue-of 62 64 128 0 0 cue-of on off] played len 0 gt assert
-[7 0 176 0 0 cue-of program on off] play-of on-pz refusal "renders only silence: no sample reaches one step of 16 bits. A note's velocity may fall outside every region of its preset, or its channel's volume may be 0" expect
-[dry program on] play-of on-pz refusal "notes still sound 10 s after the last event at 0:00: a note on lacks its note off, or the sustain pedal stays down" expect
-[program 127 100 144 0 0 cue-of off] play-of on-pz refusal "channel 0 plays key 127 at 0:00, but tests/audio/pizzicato.sf2's preset 45 in bank 0 holds no sample for that key" expect
-[on off] play-of on-pz refusal "channel 0 plays a note at 0:00 before any program change, and tests/audio/pizzicato.sf2 has no preset 0" expect
-[19 0 192 0 0 cue-of on off] play-of on-pz refusal "channel 0 asks for preset 19 in bank 0 at 0:00, which tests/audio/pizzicato.sf2 lacks" expect
-[0 1 176 0 0 cue-of program on off] play-of on-pz refusal "channel 0 asks for preset 45 in bank 1 at 0:00, which tests/audio/pizzicato.sf2 lacks" expect              -- tsf alone falls back to bank 0
-["" "" "" "" "" "" "" "" "" PZ] list =drums [45 0 192 9 0 cue-of 60 100 144 9 0 cue-of] play-of drums render-midi refusal "channel 9 asks for preset 45 in bank 128 at 0:00, which tests/audio/pizzicato.sf2 lacks" expect
-[60 100 144 9 0 cue-of] play-of drums render-midi refusal "channel 9 plays a note at 0:00 before any program change, and tests/audio/pizzicato.sf2 has no preset 0 in bank 128" expect
-[45 0 192 1 0 cue-of 60 100 144 1 960 cue-of] play-of on-pz refusal "channel 1 plays a note at 0:01, but it has no font" expect  [on] play-of [""] list render-midi refusal "channel 0 plays a note at 0:00, but it has no font" expect
+[7 0 176 0 0 cue-of program on off] play-of on-pz refusal
+ "renders only silence: no sample reaches one step of 16 bits. A note's velocity may fall outside every region of its preset, or its channel's volume may be 0"
+ expect
+[dry program on] play-of on-pz refusal
+ "notes still sound 10 s after the last event at 0:00: a note on lacks its note off, or the sustain pedal stays down"
+ expect
+[program 127 100 144 0 0 cue-of off] play-of on-pz refusal
+ "channel 0 plays key 127 at 0:00, but tests/audio/pizzicato.sf2's preset 45 in bank 0 holds no sample for that key"
+ expect
+[on off] play-of on-pz refusal
+ "channel 0 plays a note at 0:00 before any program change, and tests/audio/pizzicato.sf2 has no preset 0" expect
+[19 0 192 0 0 cue-of on off] play-of on-pz refusal
+ "channel 0 asks for preset 19 in bank 0 at 0:00, which tests/audio/pizzicato.sf2 lacks" expect
+-- tsf alone falls back to bank 0
+[0 1 176 0 0 cue-of program on off] play-of on-pz refusal
+ "channel 0 asks for preset 45 in bank 1 at 0:00, which tests/audio/pizzicato.sf2 lacks" expect
+["" "" "" "" "" "" "" "" "" PZ] list =drums [45 0 192 9 0 cue-of 60 100 144 9 0 cue-of] play-of drums
+ render-midi refusal "channel 9 asks for preset 45 in bank 128 at 0:00, which tests/audio/pizzicato.sf2 lacks" expect
+[60 100 144 9 0 cue-of] play-of drums render-midi refusal
+ "channel 9 plays a note at 0:00 before any program change, and tests/audio/pizzicato.sf2 has no preset 0 in bank 128"
+ expect
+[45 0 192 1 0 cue-of 60 100 144 1 960 cue-of] play-of
+ on-pz refusal "channel 1 plays a note at 0:01, but it has no font" expect
+ [on] play-of [""] list render-midi refusal "channel 0 plays a note at 0:00, but it has no font" expect
 [program] play-of on-pz refusal "holds no notes" expect
 [16777215 0 81 0 0 cue-of 60 100 144 0 1 32 shl dec cue-of] play-of on-pz refusal "lasts past 50:" starts-with assert
 (=name [on] play-of [name] list render-midi refusal) =font-refusal
-"no.sf2" font-refusal "no.sf2: No such file or directory" expect  "readme.md" font-refusal "readme.md: not a SoundFont" expect  [97 0 98] list bytes font-refusal "the path holds a NUL byte" expect
+"no.sf2" font-refusal "no.sf2: No such file or directory" expect  "readme.md"
+ font-refusal "readme.md: not a SoundFont" expect  [97 0 98] list bytes font-refusal "the path holds a NUL byte" expect
 pile (5000 (drop 97 itob push) for) build =far-name far-name font-refusal far-name ": File name too long" cat expect
 -- a long file
-pile (200000 (drop [0 144 60 100] (itob push) each) for) build =long pile ([0 0 0 1 0 96] header append "MTrk" long END cat chunk append) build midi-decode (fail) else .events len 200000 expect
+pile (200000 (drop [0 144 60 100] (itob push) each) for) build =long pile ([0 0 0 1 0 96] header append
+  "MTrk" long END cat chunk append) build midi-decode (fail) else .events len 200000 expect
 -- ===== parts =====
 (=tick =status =meta =data {'tick tick 'status status 'type meta 'data data}) =ev
 (=k =song song .tracks k nth) =track-of
-{'other "" 'format 0 'division 96 'tracks [["Duo" 3 255 0 ev  [7 161 32] list bytes 81 255 0 ev  [40] list bytes 0 192 0 ev  [32] list bytes 0 193 5 ev  "<d" 0 144 10 ev  "0d" 0 145 10 ev  [7 9] list bytes 0 176 20 ev  "" 47 255 40 ev] list] list} =duo
-duo midi-split =split-duo split-duo .format 1 expect  split-duo .tracks len 3 expect  split-duo midi-split split-duo expect
+{'other "" 'format 0 'division 96 'tracks [["Duo"
+    3 255 0 ev  [7 161 32] list bytes 81 255 0 ev  [40] list bytes 0 192 0 ev  [32] list bytes 0 193 5 ev  "<d"
+    0 144 10 ev  "0d" 0 145 10 ev  [7 9] list bytes 0 176 20 ev  "" 47 255 40 ev] list] list} =duo
+duo midi-split =split-duo split-duo .format 1 expect
+ split-duo .tracks len 3 expect  split-duo midi-split split-duo expect
 split-duo 0 track-of ["Duo" 3 255 0 ev  [7 161 32] list bytes 81 255 0 ev  "" 47 255 40 ev] list expect
 split-duo 1 track-of [[40] list bytes 0 192 0 ev  "<d" 0 144 10 ev  [7 9] list bytes 0 176 20 ev] list expect
 -- what each program plays does not change, though the events lie in another order
-(midi-encode midi-decode (fail) else .events (=b =a a .channel b .channel lt a .channel b .channel eq a .tick b .tick lt and or) sort) =by-channel
+(midi-encode midi-decode (fail) else .events (=b =a
+   a .channel b .channel lt a .channel b .channel eq a .tick b .tick lt and or) sort) =by-channel
 duo by-channel split-duo by-channel expect
-{'font "" 'bank 0 'program 0 'gain 127 'pan 64 'reverb 40} =plain-part  split-duo 1 midi-part-of plain-part 40 'program set expect  split-duo 0 midi-part-of plain-part expect
+{'font "" 'bank 0 'program 0 'gain 127 'pan 64 'reverb 40} =plain-part
+ split-duo 1 midi-part-of plain-part 40 'program set expect  split-duo 0 midi-part-of plain-part expect
 -- what a part is given comes back, once, and the notes stay. A controller after the first note stays too
 {'font "Jeux14.sf2" 'bank 8 'program 19 'gain 90 'pan 20 'reverb 70} =organ
-split-duo 1 organ midi-set-part 1 organ midi-set-part =set-duo set-duo 1 midi-part-of organ expect  set-duo 1 track-of len 8 expect
-set-duo 1 track-of 6 skip split-duo 1 track-of 1 skip expect  set-duo 2 track-of split-duo 2 track-of expect  set-duo midi-encode =written written midi-tracks (fail) else midi-encode written expect
+split-duo 1 organ midi-set-part 1 organ midi-set-part =set-duo
+ set-duo 1 midi-part-of organ expect  set-duo 1 track-of len 8 expect
+set-duo 1 track-of 6 skip split-duo 1 track-of 1 skip expect  set-duo 2 track-of split-duo 2 track-of expect
+ set-duo midi-encode =written written midi-tracks (fail) else midi-encode written expect
 (=song song .tracks len =n 0 n range (song swap midi-part-of) map) =parts-of
 (=tracks {'other "" 'format 1 'division 96 'tracks tracks}) =song-of
 -- two tracks on one channel change together
-{'other "" 'format 1 'division 96 'tracks [["<d" 0 144 0 ev] list ["0d" 0 145 0 ev] list ["Cd" 0 144 0 ev] list] list} 0 organ midi-set-part parts-of [organ plain-part organ] list expect
+{'other "" 'format 1 'division 96 'tracks [["<d" 0 144 0 ev] list ["0d" 0 145 0 ev] list ["Cd" 0 144 0 ev] list] list}
+ 0 organ midi-set-part parts-of [organ plain-part organ] list expect
 -- a bank from controllers 0 and 32 together, and a device name that is no font
-[["Synth 1" 9 255 0 ev  [0 1] list bytes 0 176 1 ev  [32 2] list bytes 0 176 1 ev  "<d" 0 144 9 ev] list] list song-of =wide-bank
-wide-bank 0 midi-part-of plain-part 130 'bank set expect  wide-bank 0 wide-bank 0 midi-part-of midi-set-part midi-encode midi-tracks (fail) else 0 midi-part-of plain-part 130 'bank set expect
+[["Synth 1" 9 255 0 ev  [0 1] list bytes 0 176 1 ev  [32 2] list bytes 0 176 1 ev  "<d"
+   0 144 9 ev] list] list song-of =wide-bank
+wide-bank 0 midi-part-of plain-part 130 'bank set expect  wide-bank 0 wide-bank
+ 0 midi-part-of midi-set-part midi-encode midi-tracks (fail) else 0 midi-part-of plain-part 130 'bank set expect
 -- a reset before the first note comes before the settings, in its own track or another
-[["" 3 255 0 ev  [126 127 9 1 247] list bytes 0 240 5 ev] list  [[121 0] list bytes 0 176 0 ev  [7 50] list bytes 0 176 0 ev  "<d" 0 144 9 ev] list] list song-of =with-resets
+[["" 3 255 0 ev  [126 127 9 1 247] list bytes 0 240 5 ev] list
+  [[121 0] list bytes 0 176 0 ev  [7 50] list bytes 0 176 0 ev  "<d" 0 144 9 ev] list] list song-of =with-resets
 with-resets 1 midi-part-of plain-part 50 'gain set expect
-with-resets 1 organ midi-set-part 1 track-of (=e e .status 176 eq (e .data 0 nth btoi) (-1) if =a [e .tick a] list) map [[0 121] list [5 -1] list [5 0] list [5 -1] list [5 7] list [5 10] list [5 91] list [9 -1] list] list expect
+with-resets 1 organ midi-set-part 1 track-of (=e e .status 176 eq (e .data 0 nth btoi) (-1) if =a [e .tick a] list) map
+ [[0 121] list [5 -1] list [5 0] list [5 -1] list [5 7] list [5 10] list [5 91] list [9 -1] list] list expect
 -- a part is its channel, wherever its tracks say what it is. What comes after the channel's first note stays
-[[[7 90] list bytes 0 176 0 ev  "0d" 0 144 0 ev] list  [[45] list bytes 0 192 0 ev  [46] list bytes 0 192 90 ev  "<d" 0 144 96 ev] list  [[7 80] list bytes 0 176 50 ev] list] list song-of =shared
+[[[7 90] list bytes 0 176 0 ev  "0d" 0 144 0 ev] list  [[45] list bytes 0 192 0 ev  [46] list bytes 0 192 90 ev  "<d"
+   0 144 96 ev] list  [[7 80] list bytes 0 176 50 ev] list] list song-of =shared
 shared 2 midi-part-of plain-part 90 'gain set 45 'program set expect
 shared 0 shared 0 midi-part-of midi-set-part =shared-set  shared-set parts-of shared parts-of expect
-shared-set 1 track-of 5 skip [[46] list bytes 0 192 90 ev  "<d" 0 144 96 ev] list expect  shared-set 2 track-of 5 skip [[7 80] list bytes 0 176 50 ev] list expect
+shared-set 1 track-of 5 skip [[46] list bytes 0 192 90 ev  "<d" 0 144 96 ev] list expect
+ shared-set 2 track-of 5 skip [[7 80] list bytes 0 176 50 ev] list expect
 -- three parts sit left, middle and right, and one alone in the middle
-(=channels {'other "" 'format 1 'division 96 'tracks channels (=c [{'tick 0 'status 144 c bor 'type 0 'data "<d"}] list) map}) =trio
-[0 1 2] list trio midi-seat parts-of (.pan) map [32 64 96] list expect  [5] list trio midi-seat parts-of (.pan) map [64] list expect
+(=channels {'other "" 'format 1 'division 96 'tracks channels (=c
+    [{'tick 0 'status 144 c bor 'type 0 'data "<d"}] list) map}) =trio
+[0 1 2] list trio midi-seat parts-of (.pan) map [32 64 96] list expect
+ [5] list trio midi-seat parts-of (.pan) map [64] list expect
 [5 2 9] list trio midi-seat parts-of (.pan) map [32 64 96] list expect
 -- a seed is kept in the file, once, and 0 takes it out
-split-duo midi-seed 0 expect  split-duo 7 midi-set-seed 12 midi-set-seed =seeded seeded midi-seed 12 expect  seeded 0 midi-set-seed split-duo expect
--- 480 ticks last half a second, so 20 ms are 19 ticks. A key struck again never starts before its last note ends, and no note gets shorter or longer
-{'other "" 'format 1 'division 480 'tracks [pile (200 (=i "<d" 0 144 i 48 mul ev push  [60 0] list bytes 0 144 i inc 48 mul ev push) for "" 47 255 9600 ev push) build] list} =score
+split-duo midi-seed 0 expect  split-duo 7 midi-set-seed 12 midi-set-seed =seeded
+ seeded midi-seed 12 expect  seeded 0 midi-set-seed split-duo expect
+-- 480 ticks last half a second, so 20 ms are 19 ticks. A key struck again never starts before its last note ends, and
+-- no note gets shorter or longer
+{'other "" 'format 1 'division 480 'tracks [pile (200 (=i "<d" 0 144 i 48 mul ev push
+     [60 0] list bytes 0 144 i inc 48 mul ev push) for "" 47 255 9600 ev push) build] list} =score
 (=seed score seed midi-human .tracks 0 nth) =played-by
 -- on and off take turns: each starts up to 19 ticks late, lasts 48, and follows the one before
 1 played-by 400 take =ups
 0 200 range (=i ups i 2 mul nth =up-on ups i 2 mul inc nth =up-off up-on .tick i 48 mul sub =late
- late 0 19 within assert  up-off .tick up-on .tick sub 48 expect  up-off .data [60 0] list bytes expect  up-on .data 1 nth btoi 100 sub abs 6 le assert) each
-1 played-by 1 played-by expect  1 played-by 2 played-by neq assert  score 1 midi-human midi-encode midi-tracks {'ok (drop true) 'no (drop false)} case assert
+ late 0 19 within assert  up-off .tick up-on .tick sub 48 expect
+  up-off .data [60 0] list bytes expect  up-on .data 1 nth btoi 100 sub abs 6 le assert) each
+1 played-by 1 played-by expect  1 played-by 2 played-by neq assert
+ score 1 midi-human midi-encode midi-tracks {'ok (drop true) 'no (drop false)} case assert
 -- two overlapping notes of one key move together, so no note ends before it starts
-[["<d" 0 144 0 ev  "<Z" 0 144 2 ev  [60 0] list bytes 0 128 4 ev  [60 0] list bytes 0 128 6 ev] list] list song-of 480 'division set =overlapping
+[["<d" 0 144 0 ev  "<Z" 0 144 2 ev  [60 0] list bytes 0 128 4 ev  [60 0] list bytes 0 128 6 ev] list] list
+ song-of 480 'division set =overlapping
 40 (=seed-in overlapping seed-in midi-human .tracks 0 nth (.status) map [144 144 128 128] list expect) for
 [["slap human -5" 1 255 0 ev] list] list song-of midi-seed 0 expect
 -- a chunk that is no track comes back
-"XFIH" [0 0 0 2 7 8] list bytes cat =extra  split-duo midi-encode extra cat midi-tracks (fail) else midi-encode split-duo midi-encode extra cat expect
+"XFIH" [0 0 0 2 7 8] list bytes cat =extra
+ split-duo midi-encode extra cat midi-tracks (fail) else midi-encode split-duo midi-encode extra cat expect
 -- ===== the font of each channel =====
 (=to pile (16 (=c c 0 eq (to) ("fonts/pz.sf2") if push) for) build ok) =first-font
-set-duo "fonts/pz.sf2" midi-fonts "fonts/Jeux14.sf2" first-font expect  split-duo "pz.sf2" midi-fonts pile (16 (drop "pz.sf2" push) for) build ok expect
+set-duo "fonts/pz.sf2" midi-fonts "fonts/Jeux14.sf2" first-font expect
+ split-duo "pz.sf2" midi-fonts pile (16 (drop "pz.sf2" push) for) build ok expect
 [["Two" 3 255 0 ev  "<d" 0 144 10 ev] list] list =more
-set-duo (more cat) 'tracks edit "fonts/pz.sf2" midi-fonts "midi: track 1 plays on Jeux14.sf2 and track 3 \"Two\" on pz.sf2, but both use channel 0, which has one font" no expect
-split-duo 1 organ "../x.sf2" 'font set midi-set-part "pz.sf2" midi-fonts "midi: a part's font is a file name beside the default font, not a path: ../x.sf2" no expect
+set-duo (more cat) 'tracks edit "fonts/pz.sf2" midi-fonts
+ "midi: track 1 plays on Jeux14.sf2 and track 3 \"Two\" on pz.sf2, but both use channel 0, which has one font" no expect
+split-duo 1 organ "../x.sf2" 'font set midi-set-part "pz.sf2"
+ midi-fonts "midi: a part's font is a file name beside the default font, not a path: ../x.sf2" no expect
 "midi-selftest-ok" print

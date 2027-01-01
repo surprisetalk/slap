@@ -1,4 +1,5 @@
--- audio-app-words.slap: audio-app.slap without the line that opens its window, so that audio-app-run.slap can test the words.
+-- audio-app-words.slap: audio-app.slap without the line that opens its window, so that audio-app-run.slap can test the
+-- words.
 "./lib/keys.slap" import
 "./lib/nodes.slap" import
 "./lib/json.slap" import
@@ -12,8 +13,10 @@
 -- ===== tracks =====
 -- what follows the last dot, in lower case, or "" for a name without one
 [str] [str]
-("." split =parts parts len 2 lt ("") (parts parts len dec nth (btoi =c c 65 90 within (c 32 add) (c) if itob) map) if) effect =track-ext
-[str list] [str list] ((track-ext =ext ext "mp3" eq ext "flac" eq or ext "wav" eq or) filter (str-lt) sort) effect =audio-tracks
+("." split =parts parts len 2 lt ("") (parts parts len dec nth (btoi =c
+    c 65 90 within (c 32 add) (c) if itob) map) if) effect =track-ext
+[str list] [str list] ((track-ext =ext
+   ext "mp3" eq ext "flac" eq or ext "wav" eq or) filter (str-lt) sort) effect =audio-tracks
 
 -- ===== decoders =====
 'decoder [{'wav wav 'flac flac 'mp3 mp3 'none {}} either] type
@@ -25,52 +28,67 @@
  ext {"mp3" (file mp3-open (=d {'file file 'dec d #mp3 'rate d .rate 'total 0} ok) then)
   "flac" (file flac-open (=d {'file file 'dec d #flac 'rate d .rate 'total d .total} ok) then)
   '_ (file wav-open (=d {'file file 'dec d #wav 'rate d .rate 'total d .frames} ok) then)} case
- {'ok (=track track .rate =rate rate 8000 384000 within not (path ": " cat rate int-str cat " Hz; play takes 8000 to 384000" cat no) (track ok) if)
+ {'ok (=track track .rate =rate
+    rate 8000 384000 within not (path ": " cat rate int-str cat " Hz; play takes 8000 to 384000" cat no) (track ok) if)
   'no (=why path ": " cat why cat no)} case) then) =open-track
 'seek-dec [str decoder int] [decoder] effect
-(=to =was =file was {'wav (file swap to wav-seek #wav) 'flac (file swap to flac-seek #flac) 'mp3 (file swap to mp3-seek #mp3) 'none (#none)} case) =seek-dec
+(=to =was =file was {'wav (file swap to wav-seek #wav)
+   'flac (file swap to flac-seek #flac) 'mp3 (file swap to mp3-seek #mp3) 'none (#none)} case) =seek-dec
 -- the next audio, and "" after the last
 'next-dec [str decoder] [decoder {'ok str 'no str} either] effect
-(=was =file was {'wav (file swap wav-next swap #wav swap) 'flac (file swap flac-next swap #flac swap) 'mp3 (file swap mp3-next swap #mp3 swap)
+(=was =file was {'wav (file swap wav-next swap #wav swap)
+   'flac (file swap flac-next swap #flac swap) 'mp3 (file swap mp3-next swap #mp3 swap)
  'none (#none "" ok)} case) =next-dec
 -- the frame at a place in ms. A place past 10^12 ms lies past any file, and its product with the rate could wrap
 [int int] [int] (=ms =rate ms 1000000000000 min rate mul 1000 div) effect =seek-frame
 
 -- ===== the state file =====
 -- {"dir": path, "track": name, "ms": int}: the directory played last, its track, and the place in it
-(=s [{'key "dir" 'value s .dir je-str} {'key "track" 'value s .track je-str} {'key "ms" 'value s .ms je-int}] list je-obj) =state-out
-({} d-succeed "dir" jd-str jd-field ('dir with) d-and "track" jd-str jd-field ('track with) d-and "ms" jd-int jd-field ('ms with) d-and) =state-in
-[int] [str] (1000 div =s s 60 div int-str ":" cat s 60 mod 10 lt ("0") ("") if cat s 60 mod int-str cat) effect =clock  -- ms as m:ss
+(=s [{'key "dir" 'value s .dir je-str} {'key "track" 'value s .track je-str}
+   {'key "ms" 'value s .ms je-int}] list je-obj) =state-out
+({} d-succeed "dir" jd-str jd-field ('dir with) d-and
+  "track" jd-str jd-field ('track with) d-and "ms" jd-int jd-field ('ms with) d-and) =state-in
+-- ms as m:ss
+[int] [str] (1000 div =s s 60 div int-str ":" cat s 60 mod 10 lt ("0") ("") if cat s 60 mod int-str cat) effect =clock
 
 ("audio: usage: STATE.cbor [DIR]" fail) =usage
 args len 2 gt (usage) when args 0 get (drop usage) else =STATE
 "audio" STATE {'dir "" 'track "" 'ms 0} state-in load-state =STATE0
 args 1 get (drop STATE0 .dir) else =DIR
-DIR len 0 eq ("audio: no directory named, and " STATE cat " names none played before. Usage: STATE.cbor [DIR]" cat fail) when
+DIR len 0 eq ("audio: no directory named, and "
+  STATE cat " names none played before. Usage: STATE.cbor [DIR]" cat fail) when
 DIR ls ("audio: " swap cat fail) else audio-tracks =TRACKS
 TRACKS len 0 eq ("audio: " DIR cat " holds no .mp3, .flac or .wav file" cat fail) when
 -- the state's place, in the directory that it names. Another directory starts at its first track
 STATE0 .dir DIR eq (
- TRACKS [STATE0 .track] list find (drop ["audio: " STATE " places " STATE0 .track ", which " DIR " no longer holds. Delete " STATE " to start from the first track."] "" join fail) else STATE0 .ms) (0 0) if =START-MS =START-AT
-START-MS 0 lt (["audio: " STATE " places " STATE0 .track " at " START-MS int-str " ms, but a place counts from 0. Fix or delete the state file."] "" join fail) when
+ TRACKS [STATE0 .track] list find (drop ["audio: " STATE " places " STATE0 .track ", which "
+    DIR " no longer holds. Delete " STATE " to start from the first track."] "" join fail) else STATE0 .ms)
+  (0 0) if =START-MS =START-AT
+START-MS 0 lt (["audio: " STATE " places " STATE0 .track " at "
+   START-MS int-str " ms, but a place counts from 0. Fix or delete the state file."] "" join fail) when
 
 -- ===== the player =====
--- 'sel is the highlighted row and 'at the track. 'ms is where the track last started or paused, and 'saved the place in the state
--- file. While it plays, 'sent counts the bytes given to play since then, and 'done is true once the decoder gave its last. 'total is the
--- track's length in ms, or -1. 'err says why a track did not play. 'again ends the session, and 'second is the one on the clock
-'player [{'w int 'h int 'sel int 'at int 'ms int 'saved int 'playing bool 'dec decoder 'rate int 'sent int 'done bool 'total int 'again bool 'second int 'changed bool 'err byte stack}] type
+-- 'sel is the highlighted row and 'at the track. 'ms is where the track last started or paused, and 'saved the place in
+-- the state file. While it plays, 'sent counts the bytes given to play since then, and 'done is true once the decoder
+-- gave its last. 'total is the track's length in ms, or -1. 'err says why a track did not play. 'again ends the
+-- session, and 'second is the one on the clock
+'player [{'w int 'h int 'sel int 'at int 'ms int 'saved int 'playing bool
+   'dec decoder 'rate int 'sent int 'done bool 'total int 'again bool 'second int 'changed bool 'err byte stack}] type
 -- the place in ms. While a track plays, that is its start and the audio that the speakers took, at 4 bytes a frame
 [player] [player int]
-('ms of =ms 'playing of ('sent of =sent 'rate of =rate sent queued sub 1000 mul rate 4 mul div) (0) if ms add) effect =place
+('ms of =ms 'playing of ('sent of =sent 'rate of =rate sent queued sub 1000 mul rate 4 mul div) (0) if
+  ms add) effect =place
 [player str] [player] (=text (empty text append) 'err edit) effect =tell
 [player int] [player]
-(=ms 'at of =here "audio" STATE {'dir DIR 'track TRACKS here nth 'ms ms} state-out save-state ms 'saved set) effect =save-at
+(=ms 'at of =here "audio" STATE {'dir DIR 'track TRACKS here nth 'ms ms} state-out
+  save-state ms 'saved set) effect =save-at
 [player] [player] (true 'again set true 'changed set) effect =leave  -- ends the session
 (place =ms ms 'ms set ms save-at false 'playing set leave) =pause
 -- the next track, or the first one, paused, after the last. The highlight follows unless it was moved away
 [player] [player]
 ('at of =here 'sel of here eq =follow here inc TRACKS len lt (here inc) (0) if =next
- next 'at set 0 'ms set next 0 gt 'playing set -1 'total set follow (next 'sel set) when 0 save-at leave) effect =advance
+ next 'at set 0 'ms set next 0 gt 'playing set -1 'total set
+  follow (next 'sel set) when 0 save-at leave) effect =advance
 -- gives the speakers the track's next audio. A chunk that fails stops the track there and says why
 [player str] [player]
 (=file (file swap next-dec) 'dec ask {
@@ -79,12 +97,16 @@ START-MS 0 lt (["audio: " STATE " places " STATE0 .track " at " START-MS int-str
 
 -- the highlight is inverted, the track that plays lies on dark grey, and the last row holds the status
 [player] [player]
-(place =ms ms 1000 div 'second set false 'changed set 'w of =w 'h of =h 'sel of =sel 'at of =here 'total of =total 'playing of =playing (count 0 swap copy-out) 'err ask =err
- w h text-scale =scale 18 scale mul =line h line 3 mul sub line div 1 max =rows sel rows div rows mul =top w line sub =end 0 clear
+(place =ms ms 1000 div 'second set false 'changed set 'w of =w
+  'h of =h 'sel of =sel 'at of =here 'total of =total 'playing of =playing (count 0 swap copy-out) 'err ask =err
+ w h text-scale =scale 18 scale mul =line h line 3 mul sub line div 1 max =rows
+  sel rows div rows mul =top w line sub =end 0 clear
  top top rows add TRACKS len min range (=i i top sub inc line mul =y
   (=back line scale sub y w line 2 mul sub scale 2 mul add line back rect) =bar
-  {(i sel eq) (3 bar 0) (i here eq) (1 bar 3) (3)} if =colour TRACKS i nth line y scale add colour scale end draw-text) each
- err len 0 gt (err) (playing ("playing ") ("paused ") if ms clock cat total 0 lt () (" / " cat total clock cat) if) if line h line 2 mul sub 2 scale end draw-text) effect =draw
+  {(i sel eq) (3 bar 0) (i here eq) (1 bar 3) (3)} if =colour
+   TRACKS i nth line y scale add colour scale end draw-text) each
+ err len 0 gt (err) (playing ("playing ") ("paused ") if ms clock cat total 0 lt () (" / " cat total clock cat) if) if
+  line h line 2 mul sub 2 scale end draw-text) effect =draw
 
 [player {'resize {'w int 'h int} 'keydown int 'tick int 'r} either str] [player]
 (=file {
@@ -100,8 +122,9 @@ START-MS 0 lt (["audio: " STATE " places " STATE0 .track " at " START-MS int-str
    ms 1000 div =second 'second of second neq (true 'changed set) when) if)
  '_ ()} case) effect =react
 
--- NOTE: A session runs from one start or pause to the next, and gives back the track's file and decoder at its end. Alternative: the
--- file's bytes in the player. A loop that carries a list releases nothing, so it would keep each track that it has played.
+-- NOTE: A session runs from one start or pause to the next, and gives back the track's file and decoder at its end.
+-- Alternative: the file's bytes in the player. A loop that carries a list releases nothing, so it would keep each track
+-- that it has played.
 'session [player] [player] effect
 (0 "" play false 'again set 'playing of (
   'at of =here DIR "/" cat TRACKS here nth cat open-track {

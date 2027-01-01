@@ -1,18 +1,21 @@
--- clock-app-words.slap: clock-app.slap without the line that opens its window, so that clock-app-run.slap can test the words.
+-- clock-app-words.slap: clock-app.slap without the line that opens its window, so that clock-app-run.slap can test the
+-- words.
 "./lib/keys.slap" import
 "./lib/ui.slap" import
 
 'stopwatch [{'stopped int 'running {'since int 'before int}} either] type
 'state [{'w int 'h int 'watch stopwatch}] type
 ["Sunday" "Monday" "Tuesday" "Wednesday" "Thursday" "Friday" "Saturday"] list =DAYS
-["January" "February" "March" "April" "May" "June" "July" "August" "September" "October" "November" "December"] list =MONTHS
+["January" "February" "March" "April" "May" "June"
+  "July" "August" "September" "October" "November" "December"] list =MONTHS
 
 [int] [str] (int-str =digits digits len 2 lt ("0" digits cat) (digits) if) effect =two  -- at least two digits
 (=t t .hour two ":" cat t .minute two cat ":" cat t .second two cat) =clock-time  -- a leap second shows as 60
-(=t DAYS t .weekday nth " " cat t .day int-str cat " " cat MONTHS t .month nth cat " " cat t .year int-str cat) =clock-date
+(=t DAYS t .weekday nth " " cat t .day int-str cat
+  " " cat MONTHS t .month nth cat " " cat t .year int-str cat) =clock-date
 
--- A stopwatch is 'stopped with the milliseconds that it counted, or 'running since a reading of millis, on top of those before
--- what it shows now
+-- A stopwatch is 'stopped with the milliseconds that it counted, or 'running since a reading of millis, on top of those
+-- before what it shows now
 [stopwatch int] [int] (=now {'stopped () 'running (=r now r .since sub r .before add)} case) effect =counted
 -- "01:02.34", or "1:01:02.34" from an hour on
 [int] [str]
@@ -20,11 +23,13 @@
  secs 60 div 60 mod two cat ":" cat secs 60 mod two cat "." cat ms 1000 mod 10 div two cat) effect =watch-text
 -- where the state has the stopwatch as 'watch
 [{'watch stopwatch 'r} int] [{'watch stopwatch 'r}]
-(=now (=watch watch now counted =ms watch {'stopped (drop {'since now 'before ms} #running) 'running (drop ms #stopped)} case) 'watch edit) effect =start-stop
+(=now (=watch watch now counted =ms watch {'stopped (drop {'since now 'before ms} #running)
+    'running (drop ms #stopped)} case) 'watch edit) effect =start-stop
 -- the stopwatch has one while it runs or has counted
 [stopwatch {'day int 'hour int 'minute int 'month int 'second int 'weekday int 'year int 'b} int] [str list]
 (=now =date =watch watch {'stopped (0 gt) 'running (drop true)} case =shows
- pile (date clock-time push date clock-date push shows (watch now counted watch-text push) when) build) effect =clock-lines
+ pile (date clock-time push date clock-date push
+   shows (watch now counted watch-text push) when) build) effect =clock-lines
 
 -- the first line takes 9/10 of the width or half of the height. The others are a third as large, or less if
 -- one of them would be too wide, and a quarter of a line apart. A line is 16 pixels high, times its scale

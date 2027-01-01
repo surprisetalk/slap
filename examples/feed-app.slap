@@ -1,8 +1,8 @@
 -- feed-app.slap: a feed reader. It fetches feeds over https, lists their items and remembers which ones were read.
 --   ./slap-sdl state.cbor HOST PATH [HOST PATH ...] < examples/feed-app.slap
 --   as in: state.cbor github.com /surprisetalk/slap/commits/main.atom
--- j, k and the arrows move and scroll. Enter opens an item and marks it read, and escape goes back to the list. A feed that can't be
--- read stops the app at the start, since it would look like an empty one.
+-- j, k and the arrows move and scroll. Enter opens an item and marks it read, and escape goes back to the list. A feed
+-- that can't be read stops the app at the start, since it would look like an empty one.
 "./lib/keys.slap" import
 "./lib/json.slap" import
 "./lib/cbor.slap" import
@@ -17,13 +17,16 @@
 'state [{'w int 'h int 'at int 'top int 'open bool 'scroll int 'changed bool 'marks bool pile}] type
 4096 =SUMMARY-MAX                                                         -- bytes of a summary that the item view wraps
 18 =LINE
--- markup as a text. What xml-render wrote has only entities it knows. Tags in a summary stay: taking them out means reading HTML
+-- markup as a text. What xml-render wrote has only entities it knows. Tags in a summary stay: taking them out means
+-- reading HTML
 [str] [str] (xml-unescape (fail) else) effect =plain
 -- a feed's items, with its name and its url. An item is known by its id, or else by its link
 [feed str str] [entry list]
 (=url =name .items (=item
- item .id (drop item .link (drop "feed: " url cat ": an item has no id and no link, so it cannot be marked read" cat fail) else) else =id
- {'feed name 'title item .title {'ok (plain) 'no (drop "(no title)")} case 'id id 'summary item .summary {'ok (plain SUMMARY-MAX take) 'no (drop "")} case}) map) effect =entries
+ item .id (drop item .link (drop
+    "feed: " url cat ": an item has no id and no link, so it cannot be marked read" cat fail) else) else =id
+ {'feed name 'title item .title {'ok (plain) 'no (drop "(no title)")} case
+   'id id 'summary item .summary {'ok (plain SUMMARY-MAX take) 'no (drop "")} case}) map) effect =entries
 [str list str] [bool] (=id (id eq) any) effect =has-id
 
 -- ===== the state file =====
@@ -41,17 +44,20 @@ pile (0 args len dec 2 div range (=i args i 2 mul inc nth =host args i 2 mul 2 a
  page .status 200 neq (["feed: " url ": status " page .status int-str] "" join fail) when
  -- a body that nothing vouched for counts only when it parses, since one that was cut lost its last end tag
  page .body rss-parse (=why "feed: " url cat ": " cat
-  page .whole not ("the reply may be cut (no close_notify, no Content-Length), and it does not parse: ") ("") if cat why cat fail) else =found
+  page .whole not ("the reply may be cut (no close_notify, no Content-Length), and it does not parse: ")
+   ("") if cat why cat fail) else =found
  found found .title plain url entries append) each) build =ITEMS
 ITEMS len =COUNT
 
 -- ===== the list and an item =====
--- The state: 'at is the chosen row and 'top the first one on the screen. 'open is true while the item is shown, from its line 'scroll on.
+-- The state: 'at is the chosen row and 'top the first one on the screen. 'open is true while the item is shown, from
+-- its line 'scroll on.
 -- 'marks holds true for each item that was read
 [state] [state bool list] ((0 COUNT copy-out) 'marks ask) effect =marks-of
 [int] [int] (LINE div 1 max) effect =rows  -- of a window so many pixels high
 [state] [state]
-('at of =here 'h of rows =n (=top {(here top lt) (here) (here top n add ge) (here n sub inc) (top)} if) 'top edit) effect =in-view
+('at of =here 'h of rows =n (=top {(here top lt) (here) (here top n add ge) (here n sub inc) (top)} if)
+  'top edit) effect =in-view
 [state] [state str list] ('at of =here 'w of =w ITEMS here nth .summary w 16 sub wrap-text) effect =summary-of
 -- the item from another line on, and no further than its last
 [state int] [state] (=by summary-of len =n (by add n dec min 0 max) 'scroll edit) effect =scroll-by
@@ -66,7 +72,8 @@ ITEMS len =COUNT
  true 'open set 0 'scroll set save) effect =open-item
 
 -- rows of text from a y on, and the y below them
-[int str list int int] [int] (=wide =colour =lines lines (=line =y line 8 y colour 1 wide draw-text y LINE add) each) effect =draw-lines
+[int str list int int] [int] (=wide =colour =lines
+  lines (=line =y line 8 y colour 1 wide draw-text y LINE add) each) effect =draw-lines
 ('w of =w 'h of =h 'at of =here 'top of =top marks-of =marks
  COUNT 0 eq ("no items" 8 4 3 1 w draw-text) (
   0 ITEMS top skip h rows take (=item =row row top add =i row LINE mul =y
@@ -86,4 +93,5 @@ ITEMS len =COUNT
  -- the canvas keeps what was drawn
  'tick (drop 'changed of (0 clear 'open of (draw-item) (draw-list) if false 'changed set) when) '_ ()} case) =react
 
-{'w 0 'h 0 'at 0 'top 0 'open false 'scroll 0 'changed true 'marks pile} (ITEMS (.id =id READ id has-id push) each) 'marks edit ((react) events) build drop
+{'w 0 'h 0 'at 0 'top 0 'open false 'scroll 0 'changed true 'marks pile}
+ (ITEMS (.id =id READ id has-id push) each) 'marks edit ((react) events) build drop

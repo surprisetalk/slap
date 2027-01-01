@@ -1,23 +1,29 @@
 -- decker-sdl.slap: a window for the decks of Decker (beyondloom.com/decker), to use one and not to change it.
 --   ./slap-sdl tour.deck < examples/decker-sdl.slap
--- The argument is a .deck file, or a page with a deck in it. The deck works as a locked one does in Decker: its buttons, links, sliders, fields, grids and canvases
--- answer, its scripts run, and the arrow keys go to the cards beside this one. Nothing that is typed or drawn is written back to the file.
+-- The argument is a .deck file, or a page with a deck in it. The deck works as a locked one does in Decker: its
+-- buttons, links, sliders, fields, grids and canvases answer, its scripts run, and the arrow keys go to the cards
+-- beside this one. Nothing that is typed or drawn is written back to the file.
 -- The head of lib/decker.slap says what its scripts can't do here.
--- NOTE: The window shows the deck scaled by the largest whole number that fits, in the middle. Alternative: any scale. Then the patterns of single pixels, which Decker draws its greys with, get stripes.
+-- NOTE: The window shows the deck scaled by the largest whole number that fits, in the middle. Alternative: any scale.
+-- Then the patterns of single pixels, which Decker draws its greys with, get stripes.
 "./lib/deck.slap" import   "./lib/lil.slap" import   "./lib/decker.slap" import
 
 args 0 get (drop "decker-sdl: expected the path of a deck as argument 1, got none" fail) else =path
-path read (=why ["decker-sdl: cannot read " path ": " why] "" join fail) else dw-open (=why ["decker-sdl: cannot open " path ": " why] "" join fail) else =held
+path read (=why ["decker-sdl: cannot read " path ": " why] "" join fail) else dw-open (=why
+  ["decker-sdl: cannot open " path ": " why] "" join fail) else =held
 
--- NOTE: Each of Decker's 16 colours becomes the grey of its luminance, and only black is black. Alternative: the nearest grey. Then its dark blue and its dark purple look like ink.
-pile ([16777215 16776960 16737536 14417920 16711831 3539095 202 38911 43008 25856 6632960 9926198 12171705 8816262 4539717 0] list (=c
+-- NOTE: Each of Decker's 16 colours becomes the grey of its luminance, and only black is black. Alternative: the
+-- nearest grey. Then its dark blue and its dark purple look like ink.
+pile ([16777215 16776960 16737536 14417920 16711831
+   3539095 202 38911 43008 25856 6632960 9926198 12171705 8816262 4539717 0] list (=c
  c 65536 quot 299 mul c 256 quot 255 band 587 mul add c 255 band 114 mul add 1000 div =luma
  {(c 0 eq) (0) (luma 128 lt) (1) (luma 213 lt) (2) (3)} if push) each) build =GREYS
 4 =NOTHING      -- no grey, so a pixel that the window does not show yet
 
 -- 'shown has the grey of each pixel of the deck, as the window shows it
 'shell [{'w int 'h int 'shown int stack}] type
-[int int dk-point] [int int int] (=d =h =w w d .x div h d .y div min 1 max =s w d .x s mul sub 2 quot h d .y s mul sub 2 quot s) effect =fit
+[int int dk-point] [int int int] (=d =h =w w d .x div h d .y div min 1 max =s
+  w d .x s mul sub 2 quot h d .y s mul sub 2 quot s) effect =fit
 'paint [shell str dk-point] [shell] effect
 (=d =px 'w of =w 'h of =h w h d fit =s =top =left
  (count 0 eq (d .x d .y mul (drop NOTHING push) for) when
@@ -28,13 +34,17 @@ pile ([16777215 16776960 16737536 14417920 16711831 3539095 202 38911 43008 2585
     left x s mul add top y s mul add to x sub s mul s grey rect to) if) while drop) for) 'shown edit) =paint
 [dw] [dw dk-point] (DW-DECK "size" dw-point) effect =deck-size
 'spot [{'x int 'y int 's int}] type
-[shell dw] [shell dw spot] (deck-size =d ('w of =w 'h of =h w h d fit =s =top =left {'x left 'y top 's s}) dip swap) effect =where
+[shell dw] [shell dw spot] (deck-size =d
+  ('w of =w 'h of =h w h d fit =s =top =left {'x left 'y top 's s}) dip swap) effect =where
 -- It also says whether to wait for more: a tick comes when nothing else waits
 (=e (where) dip swap =sp (=p p .x sp .x sub sp .s div p .y sp .y sub sp .s div) =in-deck
  e {'tick (drop false)
-  'resize (=size ((size .w 'w set size .h 'h set (count (=i NOTHING i put (fail) else drop) for) 'shown edit 0 clear) dip (true 'fresh set) 'course edit) dip true)
-  'keydown (=k (k dw-key-down) dip true) 'keyup (=k (k dw-key-up) dip true) 'text (=t (t dw-text-in) dip true) 'mousemove (=p (p in-deck dw-point-at) dip true)
-  'mousedown (=p (p in-deck dw-point-at dw-press) dip true) 'mouseup (=p (p in-deck dw-point-at dw-let-go) dip true) '_ (true)} case) =react
+  'resize (=size ((size .w 'w set size .h 'h set (count (=i NOTHING i put (fail) else drop) for) 'shown edit
+      0 clear) dip (true 'fresh set) 'course edit) dip true)
+  'keydown (=k (k dw-key-down) dip true) 'keyup (=k
+    (k dw-key-up) dip true) 'text (=t (t dw-text-in) dip true) 'mousemove (=p (p in-deck dw-point-at) dip true)
+  'mousedown (=p (p in-deck dw-point-at dw-press) dip true)
+   'mouseup (=p (p in-deck dw-point-at dw-let-go) dip true) '_ (true)} case) =react
 -- one turn of the deck: shows it, plays it, and says whether the deck goes on
 'step [shell dw lil-vm] [shell dw lil-vm bool] effect
 (dw-turn dw-hear =pcm pcm len 0 gt (8000 pcm play) when
@@ -45,5 +55,6 @@ pile ([16777215 16776960 16737536 14417920 16711831 3539095 202 38911 43008 2585
  swap dw-new (lil-machine (was len 0 eq ((held dw-take) dip dw-start) (was dw-unpack) if
   true () (
    (event {'ok (react) 'no (drop ((true 'quits set) 'course edit) dip false)} case) () while
-   step =goes dw-is-full goes and (dw-pack {'ok (=text (((text append) dip) dip) dip false) 'no (drop true)} case) (goes) if) while
+   step =goes dw-is-full goes and (dw-pack {'ok (=text (((text append) dip) dip) dip false) 'no (drop true)} case)
+    (goes) if) while
   ('course of .quits not) dip) build drop swap) build drop =on swap on) while) build drop) build drop

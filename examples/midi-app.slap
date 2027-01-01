@@ -1,9 +1,11 @@
--- midi-app.slap: it lists the parts of a MIDI file, changes the font and the sound of each, and writes the music as a WAV beside it.
+-- midi-app.slap: it lists the parts of a MIDI file, changes the font and the sound of each, and writes the music as a
+-- WAV beside it.
 --   ./slap-sdl state.cbor [song.mid [font.sf2]] < examples/midi-app.slap
--- With no file named, it opens the last one, and with no font named, it keeps the last one. Up and down choose a part. f gives it the
--- next font of that font's directory, p the next preset, c the next bank, g more gain, a pans it right, r adds reverb, and a capital
--- goes the other way. s seats the parts from left to right. h plays the notes as loosely as a hand does, another way at each h, and H
--- goes back, to the notes as written. Each change is written into song.mid at once, which then has a track for each part. b writes the WAV.
+-- With no file named, it opens the last one, and with no font named, it keeps the last one. Up and down choose a part.
+-- f gives it the next font of that font's directory, p the next preset, c the next bank, g more gain, a pans it right,
+-- r adds reverb, and a capital goes the other way. s seats the parts from left to right. h plays the notes as loosely
+-- as a hand does, another way at each h, and H goes back, to the notes as written. Each change is written into song.mid
+-- at once, which then has a track for each part. b writes the WAV.
 -- The last row says what came of it. The window waits while it renders.
 "./midi-app-words.slap" import
 

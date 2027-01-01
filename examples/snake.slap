@@ -4,10 +4,11 @@
 'state [{'w int 'h int 't int 'mode int 'died int 'dir int 'moved int 'food int 'body int pile 'tail int}] type
 20 =S                                                   -- a cell's side in pixels
 
--- The stack holds the seed, then the state: a board of 'w by 'h cells, numbered row by row. 'body holds each cell that a head
--- was on, and the snake is those from 'tail on. 'mode is 0 before the game, 1 in it and 2 for a while after it, from tick
--- 'died on. NOTE: 'body only grows, by 8 bytes for each step, or 7 MB for a day of play. Alternative: a ring of cells. It takes a
--- second index, and a size known before the window is. 'dir is where the snake heads, 0 up, 1 right, 2 down and 3 left, and 'moved is where it went last
+-- The stack holds the seed, then the state: a board of 'w by 'h cells, numbered row by row. 'body holds each cell that
+-- a head was on, and the snake is those from 'tail on. 'mode is 0 before the game, 1 in it and 2 for a while after it,
+-- from tick 'died on. NOTE: 'body only grows, by 8 bytes for each step, or 7 MB for a day of play. Alternative: a ring
+-- of cells. It takes a second index, and a size known before the window is. 'dir is where the snake heads, 0 up, 1
+-- right, 2 down and 3 left, and 'moved is where it went last
 ('w of =w 'h of =h (w h mul random) dip swap =cell (drop cell) 'food edit) =feed
 -- three cells that end in the middle of the board, or fewer on a narrow one
 ('w of =w 'h of =h w 2 div 2 max w dec min =x h 2 div w mul x add =head
@@ -24,7 +25,8 @@
   (next push) 'body edit 'food of next eq (feed) ((inc) 'tail edit) if) if) =step
 
 (snake-of =snake 'w of =w 't of =t 'mode of =mode 'died of =died 'food of =food 0 clear
- [int int int] [] (=size =c =n S size sub 2 div =gap n w mod S mul gap add n w div S mul gap add size size c rect) effect =cell
+ [int int int] [] (=size =c =n S size sub 2 div =gap
+   n w mod S mul gap add n w div S mul gap add size size c rect) effect =cell
  mode 2 eq (snake (t died sub 4 div 2 mod 1 eq (3) (1) if 20 cell) each) (
   snake (2 16 cell) each snake count dec nth 3 16 cell
   mode 0 eq t 20 div 2 mod 0 eq and (food 3 20 cell) (food 1 16 cell) if) if

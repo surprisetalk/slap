@@ -65,7 +65,7 @@ LOW int-str "-9223372036854775808" expect  HIGH int-str "9223372036854775807" ex
 -- seek stops at the first that passes from its place on, or at the end, and any and every look no further than they must
 [5 6 7] 0 (6 ge) seek 1 expect  [5 6 7] 2 (6 ge) seek 2 expect  [5 6 7] 0 (9 eq) seek 3 expect  [5 6 7] 9 (true swap drop) seek 9 expect  "a b" 0 (btoi 32 eq) seek 1 expect
 [1 2] (2 eq) any assert  [1 2] (3 eq) any not assert  [] list (1 eq) any not assert  [1 2] (0 gt) every assert  [1 2] (1 gt) every not assert  [] list (1 eq) every assert
-[1 0] (1 swap div 1 eq) any assert  [0 1] (=x x 0 eq (false) (1 x div 1 eq) if) every not assert
+[1 0] (1 swap div 1 eq) any assert  [2 0] (1 swap div 1 eq) every not assert
 
 -- ===== records =====
 {'x 1 'y 2} 'y at 2 expect  {'x 1 'y 2} (5 add) 'x edit {'x 6 'y 2} expect  {'x 1} 'x of 1 expect {'x 1} expect

@@ -11,61 +11,101 @@
 [str] [] (=s s again s expect) effect =as-is  -- is written as it was
 (xd-text xd-run (fail) else) =text-of
 
-["<a/>" "<a>hi</a>" "<a><b>1</b><c>2</c></a>" "<a id=\"1\"><b>hi &amp; bye</b><c/></a>" "<a>1 &lt; 2 &amp; 3 &gt; 0</a>" "<a x=\"a &amp; &quot;b&quot;\"/>" "<a k=\"x&#10;y&#9;z&#13;\"/>"] (as-is) each
-"<a id=\"1\" cls='x'/>" again "<a id=\"1\" cls=\"x\"/>" expect  "<atom:link href='x'/>" again "<atom:link href=\"x\"/>" expect  "<a  b = 'c'  ></a  >" again "<a b=\"c\"/>" expect
-"<a><![CDATA[<not>xml</not>&amp;]]></a>" text-of "<not>xml</not>&amp;" expect  "<a>&amp;&lt;&gt;&quot;&apos;</a>" text-of "&<>\"'" expect
-"<a>&#65;&#x41;&#X4a;</a>" text-of "AAJ" expect  "<a>&#8217;&#x7f;&#x80;&#x7ff;&#x800;&#xffff;&#x10000;&#x10FFFF;</a>" text-of [226 128 153 127 194 128 223 191 224 160 128 239 191 191 240 144 128 128 244 143 191 191] bytes expect
+["<a/>" "<a>hi</a>" "<a><b>1</b><c>2</c></a>" "<a id=\"1\"><b>hi &amp; bye</b><c/></a>"
+  "<a>1 &lt; 2 &amp; 3 &gt; 0</a>" "<a x=\"a &amp; &quot;b&quot;\"/>" "<a k=\"x&#10;y&#9;z&#13;\"/>"] (as-is) each
+"<a id=\"1\" cls='x'/>" again "<a id=\"1\" cls=\"x\"/>" expect
+ "<atom:link href='x'/>" again "<atom:link href=\"x\"/>" expect  "<a  b = 'c'  ></a  >" again "<a b=\"c\"/>" expect
+"<a><![CDATA[<not>xml</not>&amp;]]></a>" text-of "<not>xml</not>&amp;" expect
+ "<a>&amp;&lt;&gt;&quot;&apos;</a>" text-of "&<>\"'" expect
+"<a>&#65;&#x41;&#X4a;</a>" text-of "AAJ" expect  "<a>&#8217;&#x7f;&#x80;&#x7ff;&#x800;&#xffff;&#x10000;&#x10FFFF;</a>"
+ text-of [226 128 153 127 194 128 223 191 224 160 128 239 191 191 240 144 128 128 244 143 191 191] bytes expect
 "<a>x<!-- skip <me> -->y<?pi ?>z</a>" text-of "xyz" expect
-"hello & friends" xe-text xml-render "hello &amp; friends" expect  "p" [] list ["hi" xe-text] list xe-elem xml-render "<p>hi</p>" expect
-"p" [{'name "id" 'value "a&b"} {'name "k" 'value "\"v\""}] list [] list xe-elem xml-render "<p id=\"a&amp;b\" k=\"&quot;v&quot;\"/>" expect
-"p" [{'name "id" 'value ""}] list ["q" [] list [] list xe-elem "x" xe-text] list xe-elem xml-render "<p id=\"\"><q/>x</p>" expect
+"hello & friends" xe-text xml-render "hello &amp; friends" expect
+ "p" [] list ["hi" xe-text] list xe-elem xml-render "<p>hi</p>" expect
+"p" [{'name "id" 'value "a&b"} {'name "k" 'value "\"v\""}] list
+ [] list xe-elem xml-render "<p id=\"a&amp;b\" k=\"&quot;v&quot;\"/>" expect
+"p" [{'name "id" 'value ""}] list ["q" [] list [] list xe-elem "x"
+  xe-text] list xe-elem xml-render "<p id=\"\"><q/>x</p>" expect
 
 -- ===== decoders =====
-"<a>42</a>" xd-text xd-run "42" ok expect  "<a>  4 2\n </a>" text-of "4 2" expect  "<a> </a>" text-of "" expect  "<a/>" text-of "" expect  "<item/>" xd-tag xd-run "item" ok expect
-"<a id=\"7\"/>" "id" xd-attr xd-run "7" ok expect  "<a k=\"x\ny\tz&#10;\"/>" "k" xd-attr xd-run "x y z\n" ok expect  "<a><b>hi</b><b>no</b></a>" "b" xd-text xd-child xd-run "hi" ok expect
+"<a>42</a>" xd-text xd-run "42" ok expect  "<a>  4 2\n </a>" text-of "4 2" expect
+ "<a> </a>" text-of "" expect  "<a/>" text-of "" expect  "<item/>" xd-tag xd-run "item" ok expect
+"<a id=\"7\"/>" "id" xd-attr xd-run "7" ok expect  "<a k=\"x\ny\tz&#10;\"/>" "k" xd-attr xd-run "x y z\n" ok expect
+ "<a><b>hi</b><b>no</b></a>" "b" xd-text xd-child xd-run "hi" ok expect
 "<a x=\"b\">b<b>1</b><b>2</b><c><b>9</b></c><b>3</b></a>" "b" xd-text xd-children xd-run ["1" "2" "3"] list ok expect
 "<a/>" "x" xd-maybe-attr xd-run none ok expect  "<a y=\"2\" x=\"1\"/>" "x" xd-maybe-attr xd-run "1" ok ok expect
-"<a/>" "b" xd-text xd-maybe-child xd-run none ok expect  "<a><b>1</b></a>" "b" xd-text xd-maybe-child xd-run "1" ok ok expect
+"<a/>" "b" xd-text xd-maybe-child xd-run none ok expect
+ "<a><b>1</b></a>" "b" xd-text xd-maybe-child xd-run "1" ok ok expect
 "<a><b><c/></b></a>" "b" xd-text xd-maybe-child xd-run why "/a/b/text(): element has non-text children" expect
 "<a><b/></a>" "b" "c" xd-text xd-child xd-maybe-child xd-run why "/a/b: missing <c>" expect
-"<a> AT&amp;T </a>" xd-markup xd-run "AT&amp;T" ok expect  "<a x=\"1\">A <b>bold</b> post</a>" xd-markup xd-run "A <b>bold</b> post" ok expect
+"<a> AT&amp;T </a>" xd-markup xd-run "AT&amp;T" ok expect
+ "<a x=\"1\">A <b>bold</b> post</a>" xd-markup xd-run "A <b>bold</b> post" ok expect
 "<a/>" "id" xd-attr xd-run why "/a: missing @id" expect  "<a/>" "b" xd-text xd-child xd-run why "/a: missing <b>" expect
-"<a><b>1</b><b><c/></b><b>3</b></a>" "b" xd-text xd-children xd-run why "/a/b[1]/text(): element has non-text children" expect
-"<a y=\"1\"/>" "x" xd-attr "y" xd-attr d-or xd-run "1" ok expect  "<a/>" "x" xd-attr "y" xd-attr d-or xd-run why "/a: missing @x; or /a: missing @y" expect
-"<a><b/><b/></a>" "b" "x" xd-attr "c" xd-text xd-child d-or xd-children xd-run why "/a/b[0]: missing @x; or /a/b[0]: missing <c>" expect
-"<a>7</a>" xd-text (len) d-map xd-run 1 ok expect  "<a>" xd-text xd-run why "xml: unexpected end of input inside <a> at byte 3" expect
+"<a><b>1</b><b><c/></b><b>3</b></a>" "b"
+ xd-text xd-children xd-run why "/a/b[1]/text(): element has non-text children" expect
+"<a y=\"1\"/>" "x" xd-attr "y" xd-attr d-or xd-run "1" ok expect
+ "<a/>" "x" xd-attr "y" xd-attr d-or xd-run why "/a: missing @x; or /a: missing @y" expect
+"<a><b/><b/></a>" "b" "x" xd-attr "c"
+ xd-text xd-child d-or xd-children xd-run why "/a/b[0]: missing @x; or /a/b[0]: missing <c>" expect
+"<a>7</a>" xd-text (len) d-map xd-run 1 ok expect
+ "<a>" xd-text xd-run why "xml: unexpected end of input inside <a> at byte 3" expect
 "A <b x=\"&quot;\">AT&amp;T &#65;&lt;</b>" xml-unescape "A <b x=\"\"\">AT&T A<</b>" ok expect
-"a & b" xml-unescape why "xml: unterminated entity" expect  "&bogus;" xml-unescape why "xml: unknown entity &bogus;" expect
+"a & b" xml-unescape why "xml: unterminated entity" expect
+ "&bogus;" xml-unescape why "xml: unknown entity &bogus;" expect
 
 -- ===== what is not XML =====
-"" "xml: expected < at byte 0" refused  "hello" "xml: expected < at byte 0, found 'h'" refused  "<a>" "xml: unexpected end of input inside <a> at byte 3" refused
-"<a></b>" "xml: expected </a> but found </b> at byte 3" refused  "<a></a x>" "xml: expected > to close </a> at byte 7, found 'x'" refused  "<a></1>" "xml: expected a name at byte 5, found '1'" refused
-"<a b=1/>" "xml: attribute value must be quoted at byte 5, found '1'" refused  "<a b=\"1/>" "xml: unterminated attribute value at byte 9" refused
-"<a b/>" "xml: expected = after attribute b at byte 4, found '/'" refused  "<a b=\"1\"" "xml: unexpected end of input in a tag at byte 8" refused
-"<a /x>" "xml: expected > or /> after <a at byte 3, found '/'" refused  "<1/>" "xml: expected a name at byte 1, found '1'" refused  "<" "xml: expected a name at byte 1" refused
-"<a>&bogus;</a>" "xml: unknown entity &bogus; at byte 3" refused  "<a>x&amp</a>" "xml: unterminated entity at byte 4" refused  "<a>&#xZZ;</a>" "xml: bad digit in a numeric entity at byte 3" refused
-"<a>&;</a>" "xml: empty entity &; at byte 3" refused  "<a>&#;</a>" "xml: empty numeric entity at byte 3" refused  "<a>&#x;</a>" "xml: empty numeric entity at byte 3" refused  "<a>&#a;</a>" "xml: bad digit in a numeric entity at byte 3" refused
+"" "xml: expected < at byte 0" refused  "hello" "xml: expected < at byte 0, found 'h'"
+ refused  "<a>" "xml: unexpected end of input inside <a> at byte 3" refused
+"<a></b>" "xml: expected </a> but found </b> at byte 3"
+ refused  "<a></a x>" "xml: expected > to close </a> at byte 7, found 'x'"
+ refused  "<a></1>" "xml: expected a name at byte 5, found '1'" refused
+"<a b=1/>" "xml: attribute value must be quoted at byte 5, found '1'"
+ refused  "<a b=\"1/>" "xml: unterminated attribute value at byte 9" refused
+"<a b/>" "xml: expected = after attribute b at byte 4, found '/'"
+ refused  "<a b=\"1\"" "xml: unexpected end of input in a tag at byte 8" refused
+"<a /x>" "xml: expected > or /> after <a at byte 3, found '/'"
+ refused  "<1/>" "xml: expected a name at byte 1, found '1'" refused  "<" "xml: expected a name at byte 1" refused
+"<a>&bogus;</a>" "xml: unknown entity &bogus; at byte 3" refused  "<a>x&amp</a>"
+ "xml: unterminated entity at byte 4" refused  "<a>&#xZZ;</a>" "xml: bad digit in a numeric entity at byte 3" refused
+"<a>&;</a>" "xml: empty entity &; at byte 3" refused  "<a>&#;</a>"
+ "xml: empty numeric entity at byte 3" refused  "<a>&#x;</a>"
+ "xml: empty numeric entity at byte 3" refused  "<a>&#a;</a>" "xml: bad digit in a numeric entity at byte 3" refused
 "<a>&#123456789;</a>" "xml: numeric entity longer than 8 digits at byte 3" refused
-["0" "xD800" "xDFFF" "x110000"] (=n "<a>&#" n cat ";</a>" cat "xml: numeric entity is not a character at byte 3" refused) each
-"<a b=\"&bogus;\"/>" "xml: unknown entity &bogus; at byte 6" refused  "<a><![CDATA[x</a>" "xml: expected ]]> not found after byte 12" refused  "<a><!-- x</a>" "xml: expected --> not found after byte 7" refused
-"<a/><b/>" "xml: trailing input after the root element at byte 4, found '<'" refused  257 "<a>" times "xml: elements nested deeper than 256 at byte 768" refused
+["0" "xD800" "xDFFF" "x110000"] (=n
+  "<a>&#" n cat ";</a>" cat "xml: numeric entity is not a character at byte 3" refused) each
+"<a b=\"&bogus;\"/>" "xml: unknown entity &bogus; at byte 6" refused  "<a><![CDATA[x</a>"
+ "xml: expected ]]> not found after byte 12" refused  "<a><!-- x</a>" "xml: expected --> not found after byte 7" refused
+"<a/><b/>" "xml: trailing input after the root element at byte 4, found '<'"
+ refused  257 "<a>" times "xml: elements nested deeper than 256 at byte 768" refused
 256 "<a>" times 256 "</a>" times cat again 255 "<a>" times "<a/>" cat 255 "</a>" times cat expect
-"<a b=\"1\" b=\"2\"/>" "xml: duplicate attribute \"b\" at byte 9" refused  "<a b=\"1\" c=\"2\" b=\"3\">x</a>" "xml: duplicate attribute \"b\" at byte 15" refused  "<a b=\"1\"><c b=\"2\"/></a>" as-is
+"<a b=\"1\" b=\"2\"/>" "xml: duplicate attribute \"b\" at byte 9" refused  "<a b=\"1\" c=\"2\" b=\"3\">x</a>"
+ "xml: duplicate attribute \"b\" at byte 15" refused  "<a b=\"1\"><c b=\"2\"/></a>" as-is
 
 -- ===== encodings and the prolog =====
 (=rest =encoding "<?xml version=\"1.0\" encoding=\"" encoding cat "\"?><a>" cat rest bytes cat "</a>" cat) =in-encoding
-"ISO-8859-1" [233] in-encoding text-of [195 169] bytes expect  "Latin1" [233 255] in-encoding text-of [195 169 195 191] bytes expect
-"ISO-8859-1" [147 128 148] in-encoding text-of [226 128 156 226 130 172 226 128 157] bytes expect  "Windows-1252" [140 159 129] in-encoding text-of [197 146 197 184 194 129] bytes expect
-[239 187 191] bytes "latin1" [233] in-encoding cat text-of [195 169] bytes expect  " " "latin1" [233] in-encoding cat text-of [195 169] bytes expect
+"ISO-8859-1" [233] in-encoding text-of [195 169] bytes expect
+ "Latin1" [233 255] in-encoding text-of [195 169 195 191] bytes expect
+"ISO-8859-1" [147 128 148] in-encoding text-of [226 128 156 226 130 172 226 128 157] bytes expect
+ "Windows-1252" [140 159 129] in-encoding text-of [197 146 197 184 194 129] bytes expect
+[239 187 191] bytes "latin1" [233] in-encoding cat text-of [195 169] bytes expect
+ " " "latin1" [233] in-encoding cat text-of [195 169] bytes expect
 "UTF-8" [195 169] in-encoding text-of [195 169] bytes expect  "us-ascii" [97] in-encoding text-of "a" expect
 "<?xml-stylesheet href=\"latin1.xsl\"?><a>" [195 169] bytes cat "</a>" cat text-of [195 169] bytes expect
-["<?xml version=\"1.0\"?><a/>" "<?xml version='1.0' encoding='utf-8' standalone = \"yes\" ?><a/>" "<?xml version=\"1.0\"?><?xml-stylesheet href=\"a\"?><a/><?pi x?><!-- c --> \n" "\n<!-- c --><!DOCTYPE a SYSTEM \"a.dtd\"> <?pi?><a/>"] (again "<a/>" expect) each
+["<?xml version=\"1.0\"?><a/>" "<?xml version='1.0' encoding='utf-8' standalone = \"yes\" ?><a/>"
+  "<?xml version=\"1.0\"?><?xml-stylesheet href=\"a\"?><a/><?pi x?><!-- c --> \n"
+  "\n<!-- c --><!DOCTYPE a SYSTEM \"a.dtd\"> <?pi?><a/>"] (again "<a/>" expect) each
 "<!--c--><?xml version=\"1.0\"?><a/>" "xml: the <?xml declaration must come first at byte 8" refused
-"UTF-16" [] in-encoding "xml: unsupported encoding \"UTF-16\"; expected UTF-8, US-ASCII, ISO-8859-1, latin1 or windows-1252 at byte 30" refused
+"UTF-16" [] in-encoding
+ "xml: unsupported encoding \"UTF-16\"; expected UTF-8, US-ASCII, ISO-8859-1, latin1 or windows-1252 at byte 30" refused
 "<?xml version=\"1.0\" encoding=UTF-8?><a/>" "xml: encoding value must be quoted at byte 29, found 'U'" refused
-"<?xml version=\"1.0\" ENCODING=\"latin1\"?><a/>" "xml: unknown attribute \"ENCODING\" in the declaration; expected version, encoding or standalone at byte 20" refused
-"<?xml version=\"1.0\" encoding=\"UTF-8\" encoding=\"UTF-8\"?><a/>" "xml: duplicate encoding in the declaration at byte 37" refused
-"<?xml version=\"1.0\" encoding=\"UTF-8\"?\"><a/>" "xml: expected version, encoding, standalone or ?> in the declaration at byte 36, found '?'" refused
-"<?xml version=\"1.0\"" "xml: expected version, encoding, standalone or ?> in the declaration at byte 19" refused  "<!DOCTYPE a" "xml: expected > not found after byte 9" refused
+"<?xml version=\"1.0\" ENCODING=\"latin1\"?><a/>"
+ "xml: unknown attribute \"ENCODING\" in the declaration; expected version, encoding or standalone at byte 20" refused
+"<?xml version=\"1.0\" encoding=\"UTF-8\" encoding=\"UTF-8\"?><a/>"
+ "xml: duplicate encoding in the declaration at byte 37" refused
+"<?xml version=\"1.0\" encoding=\"UTF-8\"?\"><a/>"
+ "xml: expected version, encoding, standalone or ?> in the declaration at byte 36, found '?'" refused
+"<?xml version=\"1.0\"" "xml: expected version, encoding, standalone or ?> in the declaration at byte 19"
+ refused  "<!DOCTYPE a" "xml: expected > not found after byte 9" refused
 
-args 0 get {'ok (read (fail) else xml-parse {'ok (xml-render say) 'no (say)} case) 'no (drop "xml-selftest-ok" print)} case
+args 0 get {'ok (read (fail) else xml-parse {'ok (xml-render say) 'no (say)} case)
+  'no (drop "xml-selftest-ok" print)} case

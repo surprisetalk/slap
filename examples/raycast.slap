@@ -1,4 +1,5 @@
--- raycast.slap: a walk through a walled map in 3D. W and S or up and down walk, A and D step sideways, left and right turn.
+-- raycast.slap: a walk through a walled map in 3D. W and S or up and down walk, A and D step sideways, left and right
+-- turn.
 --   ./slap-sdl < examples/raycast.slap
 "./lib/keys.slap" import
 'state [{'w int 'h int 'x float 'y float 'angle float 'keys int 6 slots}] type
@@ -21,7 +22,8 @@
 " =MAP
 17 =ROW                                                 -- a row's bytes, with its line end
 
-3.14159265358979323846 =PI PI 2.0 mul =TAU PI 3.0 div =VIEW                          -- how wide the player sees, 60 degrees
+-- how wide the player sees, 60 degrees
+3.14159265358979323846 =PI PI 2.0 mul =TAU PI 3.0 div =VIEW
 1000000.0 =FAR                                          -- as good as never
 -- NOTE: Bhaskara's formula, off by less than 0.002. Alternative: C's sin as a primitive. No other program needs it.
 [float] [float]
@@ -31,16 +33,18 @@
 [int int] [bool] (=y =x MAP y ROW mul x add nth btoi 35 eq) effect =wall?  -- the map has a wall all around
 
 -- how far a ray goes from there to a wall, or 0 from inside one. It steps from one edge between two cells
--- to the next, so it is exact, and takes a step for each cell. 'to-x is how far along the ray its next edge across x lies, and
--- 'per-x how far it goes from one such edge to the next
+-- to the next, so it is exact, and takes a step for each cell. 'to-x is how far along the ray its next edge across x
+-- lies, and 'per-x how far it goes from one such edge to the next
 [float float float] [float]
 (=angle =y =x angle cosine =dx angle sine =dy x floor ftoi =col0 y floor ftoi =row0
  (=d d abs 0.0000001 lt (FAR) (1.0 d abs div) if) =per dx per =per-x dy per =per-y
  dx 0.0 lt =west dy 0.0 lt =north
  col0 row0 wall? (0.0) (
-  col0 row0 west (x col0 itof sub) (col0 inc itof x sub) if per-x mul north (y row0 itof sub) (row0 inc itof y sub) if per-y mul 0.0
+  col0 row0 west (x col0 itof sub) (col0 inc itof x sub) if
+   per-x mul north (y row0 itof sub) (row0 inc itof y sub) if per-y mul 0.0
   (drop =to-y =to-x =row =col
-   to-x to-y lt (col west (dec) (inc) if row to-x per-x add to-y to-x) (col row north (dec) (inc) if to-x to-y per-y add to-y) if
+   to-x to-y lt (col west (dec) (inc) if row to-x per-x add to-y to-x)
+    (col row north (dec) (inc) if to-x to-y per-y add to-y) if
    =gone =next-y =next-x =r =c c r next-x next-y gone c r wall? not) () while
   =gone drop drop drop drop gone) if) effect =cast
 
@@ -62,8 +66,11 @@
 
 [{'key 119 'at 0} {'key KEY-UP 'at 0} {'key 115 'at 1} {'key KEY-DOWN 'at 1} {'key 97 'at 2} {'key 100 'at 3}
  {'key KEY-LEFT 'at 4} {'key KEY-RIGHT 'at 5}] =KEYS
-[state int int] [state] (=down =key (KEYS (=k k .key key eq ((drop down) k .at edit-at) when) each) 'keys edit) effect =press
-({'resize (=size size .w 'w set size .h 'h set) 'keydown (1 press) 'keyup (0 press) 'tick (drop walk draw) '_ ()} case) =react
+[state int int] [state] (=down =key (KEYS (=k k .key key eq ((drop down) k .at edit-at) when) each)
+  'keys edit) effect =press
+({'resize (=size size .w 'w set size .h 'h set) 'keydown (1 press)
+   'keyup (0 press) 'tick (drop walk draw) '_ ()} case) =react
 
 -- each run starts in another direction
-{'w 0 'h 0 'x 3.5 'y 3.5 'angle millis 1000000 random swap drop itof 1000000.0 div TAU mul 'keys [0 0 0 0 0 0]} (react) events drop
+{'w 0 'h 0 'x 3.5 'y 3.5 'angle millis 1000000 random swap drop
+  itof 1000000.0 div TAU mul 'keys [0 0 0 0 0 0]} (react) events drop

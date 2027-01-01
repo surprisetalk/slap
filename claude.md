@@ -79,3 +79,8 @@ A new primitive needs its name in `prim_names`, its `P_` in the same place of th
 - A loop whose state holds a list, a ref or a body keeps what every turn makes. `--show` names such loops. Keep numbers in the state instead, such as a place in a pile.
 - A word that calls itself sees only the names bound before its effect.
 - A program that runs for months keeps what changes in a `stack`, since a pile never shrinks.
+- A line of a program or a library has 120 columns at most, but for a text that is longer, and a check and its body stay on one line. `slap.c` keeps its long lines.
+- A text of many parts is a row: `["track " k int-str ": " why] "" join`. A chain of `cat` is for two or three parts, or for a loop that runs often.
+- A format is read with `reader.slap`: each check is a line that ends in `rd-refuse`, and nothing nests inside it. After a failure a number is 0 or -1, so test one before you divide by it.
+- A record's decoder is `{} d-succeed`, then `"x" jd-int jd-field ('x with) d-and` for each field.
+- A byte or a key has a name: `QUOTE` and the like in reader.slap, `KEY-LEFT` and the like in keys.slap. A named number costs nothing.

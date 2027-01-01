@@ -3,8 +3,10 @@
 -- stops, since the next save would write over it. The first text is the app's name, which leads each message
 "./cbor.slap" import
 
-[str str 'a ([{'is {'arr {} 'bool bool 'bytes str 'float float 'int int 'key str 'null {} 'obj {} 'str str} either 'size int} list] [{'no str list 'ok 'a} either])] ['a]
+[str str 'a ([{'is {'arr {} 'bool bool 'bytes str 'float float 'int int 'key str 'null {}
+      'obj {} 'str str} either 'size int} list] [{'no str list 'ok 'a} either])] ['a]
 (=decoder =start =path =app path read {
  'ok (decoder cbor-run (=why app ": " cat path cat ": " cat why cat ". Fix or delete it." cat fail) else)
  'no (=why why path is-missing (start) (app ": " cat why cat fail) if)} case) effect =load-state
-[str str cbor] [] (=value =path =app path value cbor-render write {'ok (drop) 'no (=why app ": " cat why cat fail)} case) effect =save-state
+[str str cbor] [] (=value =path =app
+  path value cbor-render write {'ok (drop) 'no (=why app ": " cat why cat fail)} case) effect =save-state
