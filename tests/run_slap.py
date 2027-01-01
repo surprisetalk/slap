@@ -672,6 +672,8 @@ C=[ # (program, text the refusal must hold)
 ("'pick [int pile int list bool] [int pile int ref] effect ('c let 'l let 0 ref (fail) else 'r let c (r) (l 0 ref (fail) else swap drop) if) 'pick let pile (1 push [3] list false pick 5 swap store) build print","stands in one place with a ref into a finished list"),
 ("'lay [int pile int ref int] [int pile] effect (swap store) 'lay let [3] list 'xs let pile (1 push count dec ref (fail) else 'r let false (xs 0 ref (fail) else swap drop) (r) if 'm let m 5 lay) build print","stands in one place with a ref into a finished list"),
 ("'lay [int pile int ref int] [int pile] effect (swap store) 'lay let [3] list 'xs let pile (1 push count dec ref (fail) else drop xs 0 ref (fail) else swap drop 5 lay) build print","stands in one place with a ref into a finished list"),
+# a word with an effect that hands out a ref into a list: its caller once stored through it
+("[1 2] list =l l 0 ref (fail) else swap drop =a 'f [int] [int ref] effect (drop none {'ok (=q q load drop true (a) (q) if) 'no (drop a)} case) =f 5 1 f store l print","points into a pile that only the word's caller knows"),
 ]
 
 # programs that once went wrong, and what they print
@@ -685,6 +687,7 @@ RUNS = [
 ("'link [{'at int 'to {'ok link ref 'no {}} either}] type 'chain [link pack link ref int] [link pack link ref] effect (=n =r n 0 le (r) ({'at n 'to r ok} push-ref n dec chain) if) =chain 'total [link ref] [int] effect (load =l l .to {'ok (total) 'no (drop 0)} case l .at add) =total pack ({'at 7 'to none} push-ref 300 chain total print) build =xs pack (xs (push) each xs append) build (.to {'ok (total) 'no (drop 0)} case) map sum 2 div print", "45157\n9002000\n"),
 ("pack (\"ab\" push-ref =a \"cd\" push-ref =b pack (a push b push a push) build (load print) each) build print pile (3 push-ref =r 4 r store r load print) build print pile (\"ab\" append 99 itob push-ref load print) build print", "ab\ncd\nab\n[\"ab\" \"cd\"]\n4\n[4]\n99\nabc\n"),
 ("none [1 2 3] (=i =old pack (i push-ref =r old {'ok (load print) 'no (drop)} case r ok swap) build drop) each drop pack (none [1 2 3] (=i =old i push-ref =r old {'ok (load print) 'no (drop)} case r ok) each drop) build print", "1\n2\n1\n2\n[1 2 3]\n"),
+("[1 2] list =l l 0 ref (fail) else swap drop =a 'f [int] [int ref] effect (drop none {'ok (=q q load drop true (a) (q) if) 'no (drop a)} case) =f 1 f load print l print 'n [{'v int 'up {'ok n ref 'no {}} either}] type 'same [n int] [n] effect (=k k 0 le () (k dec same) if) =same pile ({'v 1 'up none} 3 same push {'v 2 'up none} 3 same push-ref =r {'v 5 'up r ok} 3 same r store) build (.v) map print", "1\n[1 2]\n[1 5]\n"),
 # one pack is finished and the other open
 ("pack (1 push-ref swap) build drop =a pack (2 push-ref =b true (a) (b) if load print false (b) (a) if load print [a b] (load print) each) build print pile (a push pack (3 push-ref swap) build drop push) build (load print) each", "1\n1\n1\n2\n[2]\n1\n3\n"),
 ("'n [{'v int 'up {'ok n ref 'no {}} either}] type 'ak [n pack n] [n pack n ref] effect (push-ref) =ak 'sum-up [n ref] [int] effect (load =l l .up {'ok (sum-up) 'no (drop 0)} case l .v add) =sum-up pack ({'v 9 'up none} ak =a {'v 8 'up a ok} ak swap) build =k =top pack (k append {'v 3 'up none} ak =j {'v 4 'up j ok} ak sum-up print {'v 5 'up top ok} ak sum-up print) build len print", "7\n22\n5\n"),
