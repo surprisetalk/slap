@@ -34,7 +34,8 @@
 'headers-of [str] [{'ok header list 'no str} either] effect
 (=head pile (0 head CRLF find-or-end 2 add (dup head len lt)
    (=from =bad head from skip CRLF find-or-end =size head from skip size take =line
-   size 0 eq (bad) (line ":" find {'no (drop 1) 'ok (=colon {'key line colon take 'value line colon inc skip (ows?) trim-by} push
+   size 0 eq (bad) (line ":" find {'no (drop 1) 'ok (=colon {'key line colon take 'value line colon inc skip
+  (ows?) trim-by} push
        bad)} case) if from size add 2 add) while drop swap) build =headers
  1 eq ("header line has no colon" no) (headers ok) if) =headers-of
 'parse-http [str] [{'ok response 'no str} either] effect
@@ -155,6 +156,22 @@
   {'code 400 'text "Bad Request"} {'code 403 'text "Forbidden"} {'code 404 'text "Not Found"}
  {'code 405 'text "Method Not Allowed"} {'code 413 'text "Content Too Large"}
   {'code 500 'text "Internal Server Error"}] list =STATUSES
+-- the value of a cookie, by its name, of the headers that a client sent
+[header list str] [{'ok str 'no {}} either] (=name =headers
+ headers "cookie" values-of ("; " split) map [] list join (name "=" cat starts-with) filter 0 get
+  {'ok (name len inc skip ok) 'no (drop none)} case) effect =cookie
+-- "name" "value" 1209600 set-cookie is the header line that keeps it in a browser for so many seconds, or drops it
+-- for 0
+-- NOTE: It goes back over https alone, no script of the page can read it, and a form of another site does not send it.
+-- Alternative: a choice of each. Nobody has needed a weaker one. A browser takes localhost for https.
+[str str int] [str] (=seconds =value =name
+ (btoi =c c 33 126 within c QUOTE eq c COMMA eq or c 59 eq or c BACKSLASH eq or not and) =plain?
+ name "" eq name "=" has or name (plain?) every not or value (plain?) every not or seconds 0 lt or
+  (["set-cookie: expected a name and a value of ASCII without blanks, quotes, commas, semicolons and backslashes,"
+    " no = in the name, and 0 seconds or more, got " name show ", " value show " and " seconds int-str]
+  "" join fail) when
+ ["Set-Cookie: " name "=" value "; Path=/; Max-Age=" seconds int-str "; HttpOnly; Secure; SameSite=Lax" CRLF] "" join)
+  effect =set-cookie
 -- HEAD names the length that the body would have had, so only the body itself is left out
 'respond [socket str reply bool] [socket] effect
 (=bare =r =name

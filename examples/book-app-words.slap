@@ -73,8 +73,7 @@ START .p PARAS len ge (true) (START .w 0 gt START .w PARAS START .p nth words le
 -- ===== the window =====
 -- the place goes into what the file holds now, so a window on another book keeps its place too
 [reading] [reading]
-('at of =here "book" STATE "book"
-  STATE STATE0 state-codec load-state BOOK here with-place state-codec save-state) effect =save
+('at of =here "book" STATE STATE0 state-codec (BOOK here with-place) update-state drop) effect =save
 -- a column of about 70 characters, with a margin of a line or more. The last row says how far the page is
 [reading] [reading {'left int 'line int 'rows int 'scale int 'wide int}]
 ('w of =w 'h of =h w h text-scale =scale 18 scale mul =line w line 2 mul sub 480 scale mul min 1 max =wide

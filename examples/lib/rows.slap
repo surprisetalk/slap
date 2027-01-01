@@ -1,0 +1,41 @@
+-- rows.slap: lists of records joined and summed up by a key, in the way of Acadia's Rows. CSV and JSON give such lists.
+--   animals (.zoo) zoos (.id) intersect   each animal with each zoo whose id it names: [{'left animal 'right zoo}]
+--   animals (.zoo) zoos (.id) diff        the same, with every animal: 'right is an optional
+--   animals (.zoo) zoos (.id) exclude     the animals that no zoo matches
+--   animals (.zoo) zoos (.id) union       all of both: 'left animal, 'right zoo, or 'both {'left 'right}
+--   animals (.zoo) (len) group-by         [{'key 'value}]: what a body makes of the animals of each zoo
+--   zoos (.id "a" eq) filter only         the one there is, or a 'no with how many there are
+-- The order is that of the left list, and then of the right one.
+-- A key is a text, so an int is (.zoo int-str). A body for group-by takes the whole list of a group, so each word on
+-- lists is a summary, and a record holds several: (=g {'n g len 'oldest g (.age) max-by}) group-by
+-- NOTE: The right list gets a dict of its keys, so a join takes the time of both lists added up. Alternative: compare
+-- each left key with each right one. It takes any type as a key, and a minute for 100,000 rows.
+"./lists.slap" import
+"./dict.slap" import
+
+-- the keys in order of arrival, each with the places of its rows
+'rows-index [{'names {'keys str list 'vals {} list 'slots int list} 'places int list list}] type
+[str list] [rows-index] (=keys dict-new (keys ({} dict-put) each) build =names
+ keys (=k names k dict-slot =place drop drop place dec) map =group-of
+ 0 keys len range (group-of swap nth) sort-by (=b =a group-of a nth group-of b nth eq) group-while =places
+ {'names names 'places places}) effect =rows-by
+-- the places of the rows with a key
+[rows-index str] [int list]
+(=key =ix ix .names key dict-slot =place drop drop place 0 eq ([] list) (ix .places place dec nth) if) effect =rows-at
+
+(=right-key =right =left-key =left  left (left-key apply) map =keys  right (right-key apply) map rows-by =ix
+ pile (left (=i =a ix keys i nth rows-at (=j {'left a 'right right j nth} push) each) each-at) build) =intersect
+(=right-key =right =left-key =left  left (left-key apply) map =keys  right (right-key apply) map rows-by =ix
+ pile (left (=i =a ix keys i nth rows-at =found  found (=j {'left a 'right right j nth ok} push) each
+   found len 0 eq ({'left a 'right none} push) when) each-at) build) =diff
+(=right-key =right =left-key =left  left (left-key apply) map =keys  right (right-key apply) map rows-by =ix
+ pile (left (=i =a ix keys i nth rows-at len 0 eq (a push) when) each-at) build) =exclude
+(=right-key =right =left-key =left  left (left-key apply) map =left-keys  right (right-key apply) map =right-keys
+ left-keys rows-by =left-ix  right-keys rows-by =ix
+ pile (left (=i =a ix left-keys i nth rows-at =found  found (=j {'left a 'right right j nth} #both push) each
+   found len 0 eq (a #left push) when) each-at
+  right (=i =b left-ix right-keys i nth rows-at len 0 eq (b #right push) when) each-at) build) =union
+(=f =key =xs  xs (key apply) map rows-by =ix
+ pile (ix .places (=i =places  places (xs swap nth) map f apply =value
+   {'key ix .names .keys i nth 'value value} push) each-at) build) =group-by
+['a list] [{'ok 'a 'no int} either] (=xs xs len 1 eq (xs 0 nth ok) (xs len no) if) effect =only

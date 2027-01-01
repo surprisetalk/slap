@@ -26,7 +26,7 @@
 -- most half full: a slot holds an entry's place plus one, or 0. 'live counts the bytes of 'text that an entry still
 -- uses.
 -- NOTE: The hash is fixed, so a client can pick keys that share a slot and make each SET walk past all of them: 20,000
--- such keys take 14 s instead of 0.1. Alternative: a hash with a secret start. The language has no random numbers yet,
+-- such keys take 14 s instead of 0.1. Alternative: a stronger hash, with a secret start from entropy. It is slower,
 -- and only programs on this machine can connect.
 -- NOTE: The text lies in a stack, and once most of it is dead the store packs it. Alternative: a pile of str. It is
 -- shorter, but a pile only grows, so each SET of an old key would take memory until the server stops.

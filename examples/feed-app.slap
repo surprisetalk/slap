@@ -61,9 +61,9 @@ ITEMS len =COUNT
 [state int] [state] (=by summary-of len =n (by add n dec min 0 max) 'scroll edit) effect =scroll-by
 -- the ids of the marked items join what the file holds now, so a second window on it keeps its marks too
 [state] [state]
-(marks-of =marks "feed" STATE [] list ids-codec load-state =old
- dict-new (old ({} dict-put) each marks (=i (ITEMS i nth .id {} dict-put) when) each-at) build .keys =ids
- "feed" STATE ids ids-codec save-state) effect =save
+(marks-of =marks "feed" STATE [] list ids-codec (=old
+ dict-new (old ({} dict-put) each marks (=i (ITEMS i nth .id
+  {} dict-put) when) each-at) build .keys) update-state drop) effect =save
 -- every item with the same id is read too
 [state] [state]
 ('at of =here ITEMS here nth .id =id (ITEMS (=i .id id eq (true i put drop) when) each-at) 'marks edit

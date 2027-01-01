@@ -1,0 +1,30 @@
+-- rows-run.slap: tests rows.slap.
+--   ./slap < examples/rows-run.slap
+"./lib/rows.slap" import
+
+[{'name "ant" 'zoo 2} {'name "bee" 'zoo 1} {'name "cat" 'zoo 2} {'name "dog" 'zoo 9}] list =animals
+[{'id 1 'city "Rome"} {'id 2 'city "Oslo"} {'id 2 'city "Bonn"} {'id 3 'city "Lima"}] list =zoos
+(.zoo int-str) =zoo-of  (.id int-str) =id-of
+(=p p .left .name " " cat p .right .city cat) =pair
+animals (zoo-of) zoos (id-of) intersect (pair) map ["ant Oslo" "ant Bonn" "bee Rome" "cat Oslo" "cat Bonn"] list expect
+animals (zoo-of) zoos (id-of) diff (=p p .left .name p .right {'ok (.city) 'no (drop "-")} case cat) map
+  ["antOslo" "antBonn" "beeRome" "catOslo" "catBonn" "dog-"] list expect
+animals (zoo-of) zoos (id-of) exclude (.name) map ["dog"] list expect
+zoos (id-of) animals (zoo-of) exclude (.city) map ["Lima"] list expect
+animals (zoo-of) zoos (id-of) union ({'both (pair) 'left (.name) 'right (.city)} case) map
+  ["ant Oslo" "ant Bonn" "bee Rome" "cat Oslo" "cat Bonn" "dog" "Lima"] list expect
+animals (zoo-of) (len) group-by [{'key "2" 'value 2} {'key "1" 'value 1} {'key "9" 'value 1}] list expect
+animals (zoo-of) (=g {'n g len 'names g (.name) map "+" join}) group-by 0 nth .value {'n 2 'names "ant+cat"} expect
+-- with no rows on either side
+animals 0 take =none-of  zoos 0 take =no-zoos
+none-of (zoo-of) zoos (id-of) intersect len 0 expect  animals (zoo-of) no-zoos (id-of) intersect len 0 expect
+animals (zoo-of) no-zoos (id-of) exclude animals expect  none-of (zoo-of) zoos (id-of) union len 4 expect
+none-of (zoo-of) (len) group-by len 0 expect
+zoos (.id 1 eq) filter only (.city ok) then "Rome" ok expect  zoos (.id 2 eq) filter only {'ok (drop 0) 'no
+  ()} case 2 expect
+none-of only {'ok (drop 9) 'no ()} case 0 expect
+-- many rows
+0 2000 range =many
+many (7 mod int-str) (sum) group-by (.value) map sum many sum expect
+many (int-str) many (2 mul int-str) intersect len 1000 expect
+"rows-selftest-ok" print

@@ -19,6 +19,7 @@
 #include <sys/mman.h>
 #include <time.h>
 #include <unistd.h>
+#include <sys/random.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -428,7 +429,7 @@ static Bind *bind_(Bind **e, int s) { Bind *o = lookup(*e, s); const char *w = s
     Bind *b = calloc(1, sizeof *b); b->sym = s; b->at = user_at; b->scheme = -1; b->prelude = prelude_on; b->stamp = ++stamps; b->next = *e; *e = b; return b; }
 
 /* ---- the plan: what the second pass leaves for the code writer ---- */
-enum { IR_CONST, IR_STR, IR_NAME, IR_LET, IR_SWAP, IR_BIN, IR_UN, IR_EQ, IR_IF, IR_WHILE, IR_EACH, IR_DIP, IR_EDIT, IR_FIELD, IR_AT, IR_REC, IR_TAG, IR_CASE, IR_LIST, IR_PILE, IR_BUILD, IR_PUSH, IR_POUR, IR_EMPTY, IR_POP, IR_PEEK, IR_PUT, IR_COUNT, IR_SLICE, IR_VIEW, IR_REF, IR_LOAD, IR_STORE, IR_SLOTS, IR_WRITE, IR_READ, IR_ARGS, IR_MILLIS, IR_DATETIME, IR_EVENT, IR_FILL, IR_PLAY, IR_QUEUED, IR_TCP, IR_FAIL, IR_SCOPE, IR_CALL };
+enum { IR_CONST, IR_STR, IR_NAME, IR_LET, IR_SWAP, IR_BIN, IR_UN, IR_EQ, IR_IF, IR_WHILE, IR_EACH, IR_DIP, IR_EDIT, IR_FIELD, IR_AT, IR_REC, IR_TAG, IR_CASE, IR_LIST, IR_PILE, IR_BUILD, IR_PUSH, IR_POUR, IR_EMPTY, IR_POP, IR_PEEK, IR_PUT, IR_COUNT, IR_SLICE, IR_VIEW, IR_REF, IR_LOAD, IR_STORE, IR_SLOTS, IR_WRITE, IR_READ, IR_ARGS, IR_MILLIS, IR_DATETIME, IR_UTCPOSIX, IR_EVENT, IR_FILL, IR_PLAY, IR_QUEUED, IR_TCP, IR_FAIL, IR_SCOPE, IR_CALL };
 typedef struct IR IR; typedef struct { IR **v; int n, c; } IRs;
 struct IR { int k, s0, s1, a, b, nres, at, t, who; I i; char *w; Var *var; IRs x, y; Bind *f; IRs *cl; int ncl; int *cs; };
 static IRs *out; static int cur, low, dead; static U used;
@@ -473,11 +474,11 @@ static int opt(int t) { return mk(T_TAG, rext(sym("ok"), t, rext(sym("no"), tuni
 /* The same for a place in a container. Its 'no holds {'of int 'place int}: how many there are, and which was asked for */
 static int opt_at(int t) { int row = field_in(sym("of"), tint, field_in(sym("place"), tint, rnil)), no_ = mk(T_REC, row, 0); return mk(T_TAG, rext(sym("ok"), t, rext(sym("no"), no_, rnil)), 0); }
 
-enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PUSH, P_POUR, P_EMPTY, P_POP, P_COUNT, P_PEEK, P_PUT, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_TRUE, P_FALSE, P_AND, P_OR, P_SHOW, P_WRITE, P_READ, P_LS, P_STRFLT, P_UTF8, P_READAT, P_ARGS, P_MILLIS, P_DATETIME, P_CALENDAR, P_EVENT, P_FILL, P_PLAY, P_QUEUED, P_CONNECT, P_TLS, P_LISTEN, P_ACCEPT, P_RECV, P_SEND, P_CLOSE, P_BIN };
+enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PUSH, P_POUR, P_EMPTY, P_POP, P_COUNT, P_PEEK, P_PUT, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_TRUE, P_FALSE, P_AND, P_OR, P_SHOW, P_WRITE, P_READ, P_LS, P_STRFLT, P_UTF8, P_READAT, P_ARGS, P_MILLIS, P_DATETIME, P_CALENDAR, P_POSIXUTC, P_POSIXLOCAL, P_UTCPOSIX, P_POSIX, P_ENTROPY, P_EVENT, P_FILL, P_PLAY, P_QUEUED, P_CONNECT, P_TLS, P_LISTEN, P_ACCEPT, P_RECV, P_SEND, P_CLOSE, P_BIN };
 static const char *date_names[] = { "year", "month", "day", "hour", "minute", "second", "weekday", "yearday", "dst" };
 static const char *event_names[] = { "tick", "keydown", "keyup", "text", "mousedown", "mouseup", "mousemove", "resize" };
 static int headless, windows; /* windows: this run may use event and rect */
-static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pour", "empty", "pop", "count", "peek", "put", "each", "slice", "view", "ref", "load", "store", "eq", "true", "false", "and", "or", "show", "write", "read", "ls", "str-float", "str-utf8", "read-at", "args", "millis", "datetime", "calendar", "event", "rect", "play", "queued", "connect", "connect-tls", "listen", "accept", "recv", "send", "close",
+static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pour", "empty", "pop", "count", "peek", "put", "each", "slice", "view", "ref", "load", "store", "eq", "true", "false", "and", "or", "show", "write", "read", "ls", "str-float", "str-utf8", "read-at", "args", "millis", "datetime", "calendar", "posix-utc", "posix-local", "utc-posix", "posix", "entropy", "event", "rect", "play", "queued", "connect", "connect-tls", "listen", "accept", "recv", "send", "close",
     "add", "sub", "mul", "band", "bor", "bxor", "shl", "shr", "lt", "div", "mod", "ge", "atan2", "itof", "ftoi", "sqrt", "exp", "log", "itob", "neg", "btoi", "float-bits", "bits-float", NULL };
 enum { B_ADD, B_SUB, B_MUL, B_BAND, B_BOR, B_BXOR, B_SHL, B_SHR, B_LT, B_DIV, B_MOD, B_GE, B_ATAN2, U_ITOF, U_FTOI, U_SQRT, U_EXP, U_LOG, U_ITOB, U_NEG, U_BTOI, U_FBITS, U_BITSF }; /* from U_BTOI on, only the type changes */
 static int *prim_of, cprim;
@@ -534,8 +535,10 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
     case P_STRFLT: want(pop(w), tstr(), w); push(opt(tflt)); r = emit(IR_READ, s0); r->i = p; r->a = lane(); break;
     case P_UTF8: want(pop(w), tstr(), w); push(mk(T_TAG, rext(sym("ok"), tstr(), rext(sym("no"), tint, rnil)), 0)); r = emit(IR_READ, s0); r->i = p; r->a = lane(); break;
     case P_ARGS: push(seq(tstr(), done)); r = emit(IR_ARGS, s0); r->a = lane(); break;
-    case P_MILLIS: push(tint); emit(IR_MILLIS, s0); break;
-    case P_DATETIME: case P_CALENDAR: { if (p == P_CALENDAR) for (int i = 0; i < 3; i++) want(pop(w), tint, w); int row = rnil; for (int i = 0; i < 9; i++) row = field_in(sym(date_names[i]), i == 8 ? tbool : tint, row); push(mk(T_REC, row, 0)); r = emit(IR_DATETIME, s0); r->t = row; r->i = p; break; }
+    case P_MILLIS: case P_POSIX: push(tint); r = emit(IR_MILLIS, s0); r->i = p; break;
+    case P_UTCPOSIX: for (int i = 0; i < 6; i++) want(pop(w), tint, w); push(tint); emit(IR_UTCPOSIX, s0); break;
+    case P_ENTROPY: want(pop(w), tint, w); push(tstr()); r = emit(IR_READ, s0); r->i = p; r->a = lane(); break;
+    case P_DATETIME: case P_CALENDAR: case P_POSIXUTC: case P_POSIXLOCAL: { for (int i = p == P_CALENDAR ? 3 : p != P_DATETIME; i; i--) want(pop(w), tint, w); int row = rnil; for (int i = 0; i < 9; i++) row = field_in(sym(date_names[i]), i == 8 ? tbool : tint, row); push(mk(T_REC, row, 0)); r = emit(IR_DATETIME, s0); r->t = row; r->i = p; break; }
     case P_CONNECT: case P_TLS: case P_LISTEN: case P_ACCEPT: case P_RECV: case P_SEND: case P_CLOSE: {
 #ifdef __EMSCRIPTEN__
         err("'%s' is not in the wasm build: a browser has no TCP sockets", w);
@@ -723,7 +726,7 @@ static U touched(IRs *l) { U m = 0; if (stops(l)) return 0; for (int i = 0; i < 
     X(ADDK) X(SUBK) X(MULK) X(BANDK) X(BORK) X(BXORK) X(SHLK) X(SHRK) X(LTK) X(DIVK) X(MODK) X(EQK) \
     X(ITOF) X(FTOI) X(SQRT) X(EXP) X(LOG) X(ITOB) X(EQB) X(EQS) X(EQT) X(JMP) X(JZ) X(JNLT) X(JNLTK) X(JNEQ) X(JNEQK) X(JNZ) X(JNTAG) X(SWITCH) \
     X(EACHI) X(EACHN) X(EACHB) X(PILE) X(TOP) X(PUSH1) X(PUSHN) X(PUSHB) X(PUSHALL) X(POUR) X(POP) X(GET) X(GETB) X(SET) X(SLICE) X(REF) X(LOAD) X(LOADB) X(STORE) X(FPUSH) X(FPOP) X(FGET) X(FSET) X(FEACH) \
-    X(TEXT) X(WRITE) X(READ) X(LS) X(STRFLT) X(UTF8) X(READAT) X(ARGS) X(MILLIS) X(DATETIME) X(EVENT) X(FILL) X(PLAY) X(QUEUED) X(TCP) X(FAIL) X(MARK) X(REWIND) X(CALL) X(RET) X(HALT)
+    X(TEXT) X(WRITE) X(READ) X(LS) X(STRFLT) X(UTF8) X(READAT) X(ARGS) X(MILLIS) X(DATETIME) X(UTCPOSIX) X(ENTROPY) X(EVENT) X(FILL) X(PLAY) X(QUEUED) X(TCP) X(FAIL) X(MARK) X(REWIND) X(CALL) X(RET) X(HALT)
 enum {
 #define X(n) O_##n,
 OPS(X)
@@ -824,15 +827,16 @@ static void ir(IR *r, IR *nx, int *skip) { user_at = r->at; int o = E(r->s0), e 
     case IR_STORE: { int n = size(r->t); op(O_STORE); sl(o-n-1); raw(elems(r->t)); barrier(); break; }
     case IR_SLICE: op(O_SLICE); sl(o-4); raw(elems(r->t)); break;
     case IR_WRITE: op(O_WRITE); raw(r->a); sl(e-3); break;
-    case IR_READ: { int p = (int)r->i; if (p == P_SHOW) { op(O_TEXT); raw(r->a); sl(e-2); raw(r->t); break; } op(p == P_LS ? O_LS : p == P_STRFLT ? O_STRFLT : p == P_UTF8 ? O_UTF8 : p == P_READAT ? O_READAT : O_READ); raw(r->a); sl(p == P_STRFLT || p == P_UTF8 ? o-2 : e-3); break; }
+    case IR_READ: { int p = (int)r->i; if (p == P_SHOW) { op(O_TEXT); raw(r->a); sl(e-2); raw(r->t); break; } op(p == P_LS ? O_LS : p == P_STRFLT ? O_STRFLT : p == P_UTF8 ? O_UTF8 : p == P_READAT ? O_READAT : p == P_ENTROPY ? O_ENTROPY : O_READ); raw(r->a); sl(p == P_ENTROPY ? o-1 : p == P_STRFLT || p == P_UTF8 ? o-2 : e-3); break; }
     case IR_ARGS: op(O_ARGS); raw(r->a); sl(o); break;
-    case IR_MILLIS: op(O_MILLIS); sl(o); break;
+    case IR_MILLIS: op(O_MILLIS); sl(o); raw(r->i == P_POSIX); break;
+    case IR_UTCPOSIX: op(O_UTCPOSIX); sl(o-6); break;
     case IR_EVENT: op(O_EVENT); raw(r->a); sl(o); break;
     case IR_TCP: { int in = (int)r->i == P_CONNECT || (int)r->i == P_TLS || (int)r->i == P_SEND ? 3 : (int)r->i == P_RECV ? 2 : 1; op(O_TCP); raw(r->a); sl(o - in); raw((int)r->i); break; }
     case IR_FILL: op(O_FILL); sl(e); break;
     case IR_PLAY: op(O_PLAY); sl(e); break;
     case IR_QUEUED: op(O_QUEUED); sl(o); break;
-    case IR_DATETIME: { int day = r->i == P_CALENDAR; op(O_DATETIME); sl(day ? o-3 : o); raw(r->t); raw(day); break; }
+    case IR_DATETIME: { int p = (int)r->i; op(O_DATETIME); sl(p == P_CALENDAR ? o-3 : p == P_DATETIME ? o : o-1); raw(r->t); raw(p); break; }
     case IR_FAIL: op(O_FAIL); sl(o-2); raw(!is_text(r->t)); break; /* what the list holds may be settled only now */
     case IR_SCOPE: { U m = holds_top(r->s1, r->nres) < 0 ? spare(&r->x, &r->y) : 0; int k = mark(m); write_(&r->x); rewind_(m, k); break; }
     case IR_CALL: { int n = 0; Fn *f = fns[r->t]; for (int i = 0; i < f->nin; i++) n += size(f->in[i]); op(O_CALL); raw(r->t); sl(o - n); raw((int)r->i); raw(cfn); barrier(); break; }
@@ -1298,6 +1302,12 @@ static void start_profile(void) {
     spots = calloc((size_t)(cspots = 1024), sizeof *spots); pthread_t t;
     int er = pthread_create(&t, NULL, ticks, NULL); if (er) err("--profile can't start its clock: %s", strerror(er));
     charge(); atexit(report); }
+/* seconds since 1970 for a time at UTC. timegm carries a month, a day or an hour past its end over into the next, so nothing here needs arithmetic of its own.
+   It gives -1 for a second of 1969 too, and sets the weekday only when it knows the time */
+static int day_at(I y, I m, I day, I h, I min, I s, I *t) { I v[6] = { y, m, day, h, min, s }; for (int i = 0; i < 6; i++) if (v[i] < -10000000 || v[i] > 10000000) return 0;
+    struct tm d = { .tm_year = (int)(y - 1900), .tm_mon = (int)m, .tm_mday = (int)day, .tm_hour = (int)h, .tm_min = (int)min, .tm_sec = (int)s, .tm_wday = -1 }; *t = (I)timegm(&d); return d.tm_wday >= 0; }
+/* macOS counts no year before 1900, so no platform does. The first check keeps a day on each side for the time zone, and the year settles it */
+static int at_time(I s, int local, struct tm *d) { if (s < -2209075200 || s > 253402387199) return 0; time_t t = (time_t)s; return (local ? localtime_r(&t, d) : gmtime_r(&t, d)) && d->tm_year >= 0 && d->tm_year <= 8099; }
 /* where the program goes on. In a browser, event leaves vm with 1 to let the page draw, and the next frame calls it again */
 typedef struct { int *pc; I *fp; char **L; Call *cs; int nc; } Vm; static Vm held;
 static int vm(void) {
@@ -1378,14 +1388,19 @@ static int vm(void) {
     Z_STRFLT: { I *d = &F(2); at_pc = pc; double v; TEST(reads(d[0], d[1]);) if (text_float((char *)d[0], d[1], L[pc[1]], &v)) { d[0] = oks; d[1] = B(v); } else d[0] = nos; pc += 3; NEXT; }
     Z_UTF8: { I *d = &F(2); at_pc = pc; TEST(reads(d[0], d[1]);) I at = utf8_bad((char *)d[0], d[1]); if (at < 0) { d[2] = d[1]; d[1] = d[0]; d[0] = oks; } else { d[0] = nos; d[1] = at; } pc += 3; NEXT; }
     Z_ARGS: { I h[512]; int n = gargc; at_pc = pc; if (n > 256) die("args: %d arguments; the limit is 256", n); for (int i = 0; i < n; i++) { h[2*i+1] = (I)strlen(gargv[i]); h[2*i] = (I)bytes_to(pc[1], L, gargv[i], strlen(gargv[i])); } I *p = words_at(pc[1], L); memcpy(p, h, sizeof(I) * 2 * (size_t)n); L[pc[1]] = (char *)(p + 2*n); F(2) = (I)p; fp[pc[2]+1] = n; pc += 3; NEXT; }
-    Z_MILLIS: { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); F(1) = (I)t.tv_sec * 1000 + t.tv_nsec / 1000000; pc += 2; NEXT; }
-    Z_DATETIME: { at_pc = pc; struct tm d; I *v = &F(1); if (!pc[3]) { time_t t = time(NULL); if (t == (time_t)-1 || !localtime_r(&t, &d)) die("datetime: the system clock cannot be read"); } else {
-            /* a day at midnight UTC. timegm carries a month or a day past its end over into the next, so a calendar needs no arithmetic of
-               its own. macOS counts no year before 1900, so no platform does */
-            I y = v[0], m = v[1], day = v[2], most = 10000000; struct tm in = {0}; time_t t = -1; if (y >= -most && y <= most && m >= -most && m <= most && day >= -most && day <= most) { in.tm_year = (int)(y - 1900); in.tm_mon = (int)m; in.tm_mday = (int)day; t = timegm(&in); }
-            if (t == (time_t)-1 || !gmtime_r(&t, &d) || d.tm_year < 0 || d.tm_year > 8099) die("calendar: expected a day in the years 1900 to 9999, got year %lld, month %lld (0 is January), day %lld", (long long)y, (long long)m, (long long)day); }
+    Z_MILLIS: { struct timespec t; clock_gettime(pc[2] ? CLOCK_REALTIME : CLOCK_MONOTONIC, &t); F(1) = (I)t.tv_sec * 1000 + t.tv_nsec / 1000000; pc += 3; NEXT; }
+    Z_DATETIME: { at_pc = pc; struct tm d; I *v = &F(1); int p = pc[3];
+        if (p == P_DATETIME) { time_t t = time(NULL); if (t == (time_t)-1 || !localtime_r(&t, &d)) die("datetime: the system clock cannot be read"); }
+        else if (p == P_CALENDAR) { I t; if (!day_at(v[0], v[1], v[2], 0, 0, 0, &t) || !at_time(t, 0, &d)) die("calendar: expected a day in the years 1900 to 9999, got year %lld, month %lld (0 is January), day %lld", (long long)v[0], (long long)v[1], (long long)v[2]); }
+        else if (!at_time(v[0] / 1000 - (v[0] % 1000 < 0), p == P_POSIXLOCAL, &d)) die("%s: expected a time in the years 1900 to 9999, as milliseconds since 1970, got %lld", prim_names[p], (long long)v[0]);
         I w[9] = { (I)d.tm_year + 1900, d.tm_mon, d.tm_mday, d.tm_hour, d.tm_min, d.tm_sec, d.tm_wday, d.tm_yday, d.tm_isdst > 0 };
         Field f[256]; int n = fields(pc[2], f); for (int i = 0; i < n; i++) for (int k = 0; k < 9; k++) if (!strcmp(syms[f[i].s], date_names[k])) v[f[i].o] = w[k]; pc += 4; NEXT; }
+    Z_UTCPOSIX: { at_pc = pc; I *v = &F(1), t; struct tm d; if (!day_at(v[0], v[1], v[2], v[3], v[4], v[5], &t) || !at_time(t, 0, &d))
+            die("utc-posix: expected a time in the years 1900 to 9999, got year %lld, month %lld (0 is January), day %lld, %lld:%lld:%lld", (long long)v[0], (long long)v[1], (long long)v[2], (long long)v[3], (long long)v[4], (long long)v[5]);
+        v[0] = t * 1000; pc += 2; NEXT; }
+    /* NOTE: The kernel's own source, and 256 bytes at most, as getentropy has it. Alternative: a seed for random. Whoever sees a few of its numbers knows the next ones */
+    Z_ENTROPY: { at_pc = pc; I *d = &F(2), n = d[0]; char b[256]; if (n < 1 || n > 256) die("entropy: expected 1 to 256 bytes, got %lld", (long long)n); if (getentropy(b, (size_t)n)) die("entropy: the system gives no random bytes: %s", strerror(errno));
+        d[0] = (I)bytes_to(pc[1], L, b, (size_t)n); d[1] = n; pc += 3; NEXT; }
     Z_EVENT: { at_pc = pc; I *d = &F(2); Event v; TEST(if (!scripted(&v))) v = next_event(); if (v.k == WAIT) { held = (Vm){ pc, fp, L, cs, nc }; return 1; } if (v.k < 0) d[0] = nos; else { d[0] = oks; d[1] = sym(event_names[v.k]);
         if (v.k == 3) { d[2] = (I)bytes_to(pc[1], L, v.text, strlen(v.text)); d[3] = (I)strlen(v.text); } else if (v.k < 3) d[2] = v.a; else { d[2] = v.k == 7 ? v.b : v.a; d[3] = v.k == 7 ? v.a : v.b; } } /* {'h 'w} and {'x 'y} */ pc += 3; NEXT; }
 #ifdef __EMSCRIPTEN__

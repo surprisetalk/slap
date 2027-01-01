@@ -1,0 +1,20 @@
+-- uuid-run.slap: tests uuid.slap.
+--   ./slap < examples/uuid-run.slap
+"./lib/dict.slap" import
+"./lib/strings.slap" import
+"./lib/uuid.slap" import
+
+pile (200 (drop uuid push) for) build =ids
+ids (uuid?) every assert  ids (14 15 slice "4" eq) every assert  ids (19 20 slice "89ab" swap has) every assert
+dict-new (ids ({} dict-put) each) build .keys len 200 expect
+"F47AC10B-58cc-4372-a567-0e02b2c3d479" uuid? assert
+["" "f47ac10b-58cc-4372-a567-0e02b2c3d47" "f47ac10b-58cc-4372-a567-0e02b2c3d4790" "g47ac10b-58cc-4372-a567-0e02b2c3d479"
+  "f47ac10b058cc-4372-a567-0e02b2c3d479" "f47ac10b-58cc-4372-a567-0e02b2c3d4-9"] (uuid? not assert) each
+pile (500 (drop token push) for) build =tokens
+tokens (len 22 eq) every assert
+dict-new (tokens ({} dict-put) each) build .keys len 500 expect
+-- all 64 letters come up, so each of the six bits is used, and the last letter holds two bits alone
+dict-new (tokens (21 take (=c pile (c push) build {} dict-put) each) each) build .keys (str-lt) sort "" join
+  "-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz" expect
+dict-new (tokens (21 22 slice {} dict-put) each) build .keys len 4 expect
+"uuid-selftest-ok" print

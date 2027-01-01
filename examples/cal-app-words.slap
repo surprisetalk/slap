@@ -35,11 +35,8 @@ args len 1 gt (usage) when args 0 get (drop usage) else =EVENTS
 ((count 0 swap copy-out) 'texts ask =texts (count 0 swap copy-out) 'events ask
  (=e {'y e .y 'm e .m 'd e .d 'text texts e .from e .to slice}) map) effect =all-events
 -- makes a change to what the file holds now, so a second window on it keeps its events too
--- NOTE: Two saves in the same instant can still lose one. Alternative: a lock file. A crash leaves it behind, and the
--- app then waits for no one
 [state ([day-event list] [day-event list])] [state]
-(=change all-events =mine "cal" EVENTS mine events-codec load-state change apply =all
-  "cal" EVENTS all events-codec save-state
+(=change all-events =mine "cal" EVENTS mine events-codec (change apply) update-state =all
  (empty) 'texts edit (empty) 'events edit all (add-event) each) effect =save
 
 -- chooses a day. One past the end of its month is in the next

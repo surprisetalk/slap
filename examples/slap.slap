@@ -47,7 +47,8 @@
  'choose {} 'if {} 'while {} 'for {} 'each {} 'build {} 'pile {} 'stack {}
   'push {} 'pour {} 'empty {} 'append {} 'count {} 'len {} 'slice {} 'cat {} 'view {} 'load {} 'store {} 'eq {}
  'neq {} 'not {} 'and {} 'or {} 'say-so bool 'show {} 'print {}
-  'write {} 'read {} 'read-at {} 'ls {} 'str-float {} 'str-utf8 {} 'args {} 'millis {} 'datetime {} 'calendar {} 'add {}
+  'write {} 'read {} 'read-at {} 'ls {} 'str-float {} 'str-utf8 {} 'args {} 'millis {} 'datetime {} 'calendar {}
+ 'posix {} 'posix-utc {} 'posix-local {} 'utc-posix {} 'entropy {} 'add {}
  'sub {} 'mul {} 'div {} 'mod {} 'lt {} 'gt {} 'le {}
   'ge {} 'neg {} 'inc {} 'dec {} 'band {} 'bor {} 'bxor {} 'shl {} 'shr {} 'atan2 {} 'itof {} 'ftoi {} 'sqrt {}
  'exp {} 'log {} 'itob {} 'btoi {} 'float-bits {} 'bits-float {}} either] type
@@ -77,7 +78,9 @@
   {'name "read-at" 'word U #read-at} {'name "ls" 'word U #ls} {'name "str-float" 'word U #str-float}
  {'name "str-utf8" 'word U #str-utf8} {'name "args" 'word U #args}
   {'name "millis" 'word U #millis} {'name "datetime" 'word U #datetime}
- {'name "calendar" 'word U #calendar} {'name "add" 'word U #add}
+ {'name "calendar" 'word U #calendar} {'name "posix" 'word U #posix} {'name "posix-utc" 'word U #posix-utc}
+  {'name "posix-local" 'word U #posix-local} {'name "utc-posix" 'word U #utc-posix} {'name "entropy" 'word U #entropy}
+  {'name "add" 'word U #add}
   {'name "sub" 'word U #sub} {'name "mul" 'word U #mul} {'name "div" 'word U #div}
  {'name "mod" 'word U #mod} {'name "lt" 'word U #lt}
   {'name "gt" 'word U #gt} {'name "le" 'word U #le} {'name "ge" 'word U #ge} {'name "neg" 'word U #neg}
@@ -718,6 +721,11 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i
   'str-utf8 (drop "str-utf8" m-text str-utf8 {'ok (#text m-push OK m-tag) 'no (#int m-push NO m-tag)} case)
   'millis (drop millis #int m-push) 'datetime (drop datetime m-date)
    'calendar (drop "calendar" m-int =day "calendar" m-int =month "calendar" m-int =year year month day calendar m-date)
+  'posix (drop posix #int m-push) 'posix-utc (drop "posix-utc" m-int posix-utc m-date)
+   'posix-local (drop "posix-local" m-int posix-local m-date)
+  'utc-posix (drop "utc-posix" m-int =second "utc-posix" m-int =minute "utc-posix" m-int =hour "utc-posix" m-int =day
+    "utc-posix" m-int =month "utc-posix" m-int =year year month day hour minute second utc-posix #int m-push)
+  'entropy (drop "entropy" m-int entropy #text m-push)
   'add (drop "add" (add #int) (add #float) with-two)
    'sub (drop "sub" (sub #int) (sub #float) with-two) 'mul (drop "mul" (mul #int) (mul #float) with-two)
   'div (drop "div" m-over-zero "div" (div #int) (div #float) with-two)

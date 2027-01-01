@@ -117,6 +117,9 @@ file "/x" cat 0 1 read-at {'ok (drop false) 'no (file "/x" cat is-missing)} case
 -- a day past its month is in a later one, and a month past December in a later year
 ('n let 'd let 'm let 'y let y m d n add calendar 'c let [c 'year at c 'month at c 'day at c 'weekday at c 'yearday at]) 'days-on let
 2026 0 1 0 days-on [2026 0 1 4 0] expect  2024 1 28 1 days-on [2024 1 29 4 59] expect  2023 1 28 1 days-on [2023 2 1 3 59] expect  1999 11 31 1 days-on [2000 0 1 6 0] expect  2026 14 1 0 days-on [2027 2 1 1 59] expect  1970 0 1 -1 days-on [1969 11 31 3 364] expect
+0 posix-utc .weekday 4 expect  -1 posix-utc .second 59 expect  1969 11 31 23 59 59 utc-posix -1000 expect  2026 12 1 25 0 0 utc-posix posix-utc .day 2 expect
+posix dup posix-utc .year 2025 gt assert posix-local .hour datetime .hour sub abs dup 1 le swap 23 eq or assert  posix 1700000000000 gt assert
+1 entropy len 1 expect  256 entropy len 256 expect  32 entropy 32 entropy neq assert
 millis 'then-ms let millis then-ms ge assert  datetime 'now let now 'year at 2025 gt assert  now 'month at dup 0 11 clamp expect
 
 -- ===== chance =====

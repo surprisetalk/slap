@@ -1,0 +1,22 @@
+-- time-run.slap: tests time.slap.
+--   ./slap < examples/time-run.slap
+"./lib/time.slap" import
+
+({'ok (show) 'no ()} case) =why
+0 posix-iso "1970-01-01T00:00:00Z" expect  -1 posix-iso "1969-12-31T23:59:59.999Z" expect
+1798826589123 =t  t posix-iso "2027-01-01T18:03:09.123Z" expect  t posix-iso iso-posix t ok expect
+"2027-01-01" iso-posix (posix-iso ok) then "2027-01-01T00:00:00Z" ok expect
+"2027-01-01T10:03:09.123-08:00" iso-posix t ok expect  "2027-01-01 23:33:09.1239+05:30" iso-posix t ok expect
+"2027-01-01T18:03Z" iso-posix (posix-iso ok) then "2027-01-01T18:03:00Z" ok expect
+"2024-02-29" iso-posix (28 DAY mul add posix-iso ok) then "2024-03-28T00:00:00Z" ok expect
+"2026-02-29" iso-posix why "line 1, column 1: expected a day that its month has, found \"2\"" expect
+"2026-13-01" iso-posix why "line 1, column 6: expected a month from 01 to 12, found \"1\"" expect
+"2026-1-01" iso-posix why "line 1, column 6: expected a month from 01 to 12, found \"1\"" expect
+"2026-01-01T10:00:00" iso-posix why "line 1, column 20: expected \"Z\" or \"+\" or \"-\", found the end" expect
+["" "2026" "2026-01-01T" "2026-01-01T24:00Z" "2026-01-01T10:60Z" "2026-01-01T10:00:60Z" "2026-01-01T10:00:00.Z" "x"
+  "2026-01-01Z" "2026-01-01T10:00+0100" "2026-01-01T10:00Zx"]
+  (iso-posix {'ok (posix-iso) 'no (drop "refused")} case "refused" expect) each
+-- days of many years, there and back
+0 1000 range (=i i 97 mul DAY mul =ms ms posix-iso iso-posix ms ok expect) each
+WEEK 604800000 expect  posix posix-iso iso-posix {'ok (drop true) 'no (drop false)} case assert
+"time-selftest-ok" print

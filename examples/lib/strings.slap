@@ -33,3 +33,5 @@
 [str str] [bool]
 (=b =a a len b len min =n 0 (dup n lt (dup a swap nth (dup) dip swap b swap nth eq) (false) if) (inc) while =i
  i n lt (a i nth btoi b i nth btoi lt) (a len b len lt) if) effect =str-lt
+-- sort-by for texts: people (.name) sort-by-text, byte by byte, so capitals go first
+(=key (=b =a a key apply =m b key apply =n m n str-lt) sort) =sort-by-text

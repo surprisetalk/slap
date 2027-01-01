@@ -2,7 +2,8 @@
 --   ({} r-constant 1 6 r-int ('a with) r-and  1 6 r-int ('b with) r-and) =two-dice
 --   millis two-dice r-step   leaves the next seed under {'a 3 'b 5}
 -- A generator is a body, [int] [int 'a]: it takes a seed and gives the next one under a value. One that has a name is a
--- word, a body that builds it. The same seed gives the same value. It is no source of secrets.
+-- word, a body that builds it. The same seed gives the same value. It is no source of secrets:
+-- entropy is one, and uuid.slap.
 (apply) =r-step
 (=x (x)) =r-constant
 -- an int from low to high, both ends in. Each is as likely as the others to within n / 2^63, for a range of n ints

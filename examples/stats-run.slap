@@ -1,0 +1,20 @@
+-- stats-run.slap: tests stats.slap.
+--   ./slap < examples/stats-run.slap
+"./lib/stats.slap" import
+
+[2.0 4.0 4.0 4.0 5.0 5.0 7.0 9.0] list =xs  [] list (1.0 mul) map =nothing
+xs mean 5.0 ok expect  xs variance 4.0 ok expect  xs deviation 2.0 ok expect  xs median 4.5 ok expect
+xs sample-variance (fail) else 32.0 7.0 div sub abs 0.000000001 lt assert
+xs 0.0 percentile 2.0 ok expect  xs 1.0 percentile 9.0 ok expect  [1.0 2.0 3.0 4.0 5.0] list 0.9 percentile (fail) else
+  4.6 sub abs 0.000000001 lt assert
+[3.0 1.0 2.0] list median 2.0 ok expect  [7.0] list median 7.0 ok expect  [7.0] list variance 0.0 ok expect
+nothing mean none expect  nothing median none expect  nothing variance none expect 
+  [1.0] list sample-variance none expect
+-- far from 0 and close together
+[1000000000.0 1000000001.0 1000000002.0] list sample-variance 1.0 ok expect
+[0.0 1.0 2.0 3.0] list (=x {'x x 'y x 2.0 mul 1.0 add}) map =line
+line line-fit {'slope 2.0 'intercept 1.0} ok expect  line correlation (fail) else 1.0 sub abs 0.000000001 lt assert
+line (=p p p .y neg 'y set) map correlation (fail) else 1.0 add abs 0.000000001 lt assert
+[{'x 1.0 'y 1.0} {'x 1.0 'y 2.0}] list =upright  upright line-fit none expect  upright correlation none expect
+["b" "a" "b"] list mode "b" ok expect  [1 2 2 1] list mode 1 ok expect  nothing mode none expect
+"stats-selftest-ok" print

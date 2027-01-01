@@ -64,5 +64,9 @@ two .headers [{'key "A" 'value "1"} {'key "B" 'value "2: x"}] list expect  two .
 "65535" parse-port 65535 ok expect
 ["0" "65536" "" "8a" "-1" "99999999999"] (=s s parse-port {'ok (drop "") 'no ()} case
   "expected a port from 1 to 65535, got " s cat expect) each
+-- cookies, in one header or several
+[{'key "Cookie" 'value "a=1; id=x=y"} {'key "cookie" 'value "b="}] list =sent
+sent "a" cookie "1" ok expect  sent "id" cookie "x=y" ok expect  sent "b" cookie "" ok expect  sent "i" cookie none expect
+"id" "x=y" 60 set-cookie "Set-Cookie: id=x=y; Path=/; Max-Age=60; HttpOnly; Secure; SameSite=Lax\r\n" expect
 "http-selftest-ok" print) =self-test
 self-test

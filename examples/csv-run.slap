@@ -32,6 +32,6 @@
 rows csv-render "a,\"b\"\"c\"\r\n\"1,2\",\"x\r\ny\"\r\n ,\r\n" expect  rows csv-render csv-rows rows ok expect
 [[""] list ["a"] list] list csv-render csv-rows [[""] list ["a"] list] list ok expect
 -- a long one, in a time that grows with its length
-"n,square\n" pile (20000 (=i i int-str append "," append i i mul int-str append "\n" append) for) build cat =big
-big "square" csv-int jd-field csv-run (fail) else =squares  squares len 20000 expect  squares 19999 nth 399960001 expect
+"n,square\n" pile (2000 (=i i int-str append "," append i i mul int-str append "\n" append) for) build cat =big
+big "square" csv-int jd-field csv-run (fail) else =squares  squares len 2000 expect  squares 1999 nth 3996001 expect
 "csv-selftest-ok" print

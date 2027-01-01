@@ -1,12 +1,12 @@
 -- dict.slap: values under keys that are texts, in the way of Elm's Dict. One whose values are {} is a set.
 --   dict-new ("ant" 1 dict-put  "bee" 0 (inc) dict-edit) build =D   D "ant" dict-get   D "bee" dict-has   D .keys
 -- It is open inside a build, where it grows. dict-peek looks a key up there and leaves the dict. The build finishes it
--- into a value that a name can hold, for dict-get and dict-has. Its 'keys and 'vals are lists, in the order in which the
--- keys first came.
+-- into a value that a name can hold, for dict-get and dict-has. Its 'keys and 'vals are lists, in the order in which
+-- the keys first came.
 -- NOTE: It can't drop a key, since a pile only grows. Alternative: stacks, as in kv-server.slap. It moves slots and
 -- packs texts, for a program that runs for months.
--- NOTE: The hash is fixed, so whoever picks the keys can make each lookup walk past all of them. Alternative: a hash with
--- a secret start. slap has no source of secrets.
+-- NOTE: The hash is fixed, so whoever picks the keys can make each lookup walk past all of them. Alternative: a hash
+-- with a secret start from entropy. This one is too plain for that to help, so it needs a stronger one too.
 'dict [{'keys str pile 'vals 'v pile 'slots int pile}] type
 -- Open addressing: 'slots is a power of two long, and a slot holds an entry's place plus one, or 0
 ({'keys pile 'vals pile 'slots pile} (8 (drop 0 push) for) 'slots edit) =dict-new
@@ -20,7 +20,8 @@
 [dict] [dict]
 ((count) 'slots ask =cap (count) 'keys ask =n n inc 2 mul cap gt (
   ((drop 0) update cap (drop 0 push) for) 'slots edit
-  n (=j (j peek (fail) else) 'keys ask dict-slot drop =i ((drop j inc) i edit-at) 'slots edit) for) when) effect =dict-room
+  n (=j (j peek (fail) else) 'keys ask dict-slot drop =i ((drop j inc) i edit-at) 'slots edit) for) when) effect
+  =dict-room
 
 -- changes what is under a key in place. A new key gets what the body makes of the start
 [dict str 'v (['v] ['v])] [dict]

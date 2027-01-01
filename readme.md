@@ -180,6 +180,14 @@ A word that can fail gives `'ok` with the answer or `'no` with the reason. `ok` 
 [10 20 30] 5 get print                     --> {'of 3 'place 5} 'no
 ```
 
+A tag with one kind tells two values of one type apart. A `user` can't go where a `team` should:
+
+```slap
+'user [{'user int} either] type
+[user] [str] ({'user (int-str "user " swap cat)} case) effect 'user-name let
+7 #user user-name print                    --> user 7
+```
+
 ### four containers
 
 ```slap
@@ -330,7 +338,7 @@ These stop a running program, with a message. Ints wrap at 64 bits.
 - division by zero, and a shift outside of 0 to 63
 - `itob` outside of 0 to 255, and `ftoi` of a float that no int holds
 - `split` at an empty text
-- `random` below 1, a year of `calendar` outside of 1900 to 9999, a port outside of 0 to 65535, a colour outside of 0 to 3, and drawing before the first event
+- `random` below 1, a year of `calendar` and the words on `posix` outside of 1900 to 9999, `entropy` outside of 1 to 256, a port outside of 0 to 65535, a colour outside of 0 to 3, and drawing before the first event
 - a rate or a length that `play` can't take
 - a stack that passes 512 MiB, or more than a million calls inside each other
 
@@ -368,7 +376,7 @@ These stop a running program, with a message. Ints wrap at 64 bits.
 | `not` | `[bool] [bool]` | |
 | `band` `bor` `bxor` | `[int int] [int]` | bitwise |
 | `shl` `shr` | `[int int] [int]` | `shr` brings in zeros. A shift by 64 or more stops the program |
-| `random` | `[int int] [int int]` | `seed n random` gives the next seed and a number from 0 to n - 1. No source of secrets |
+| `random` | `[int int] [int int]` | `seed n random` gives the next seed and a number from 0 to n - 1. No source of secrets: `entropy` is |
 | `floor` `round` `sqrt` `exp` `log` | `[float] [float]` | |
 | `atan2` | `[float float] [float]` | `y x atan2` |
 | `itof` | `[int] [float]` | |
@@ -506,6 +514,10 @@ A word can't take the name as an argument, since its type is found before any ca
 | `is-missing` | `[str str] [bool]` | `why path is-missing`: whether `'no` came because the path names no file |
 | `millis` | `[] [int]` | a clock that never goes back |
 | `datetime` | | the local time as `{'year 'month 'day 'hour 'minute 'second 'weekday 'yearday 'dst}`. Months and weekdays count from 0, and Sunday is 0. `'dst` is a `bool` |
+| `posix` | `[] [int]` | now, as milliseconds since 1970 at UTC: what a file keeps of a moment. `time.slap` reads and writes it as a text |
+| `posix-local` `posix-utc` | | the fields of such a moment, as `datetime` has them: on a clock here, and at UTC |
+| `utc-posix` | `[int int int int int int] [int]` | `2027 0 31 18 30 0 utc-posix` is the moment of those fields at UTC. One past its end is carried over into the next, as in `calendar` |
+| `entropy` | `[int] [str]` | so many random bytes from the system, 1 to 256, which nobody can guess |
 | `calendar` | | `2026 9 23 calendar` gives that day at midnight as such a record. A day past the end of its month is one of the next. The years 1900 to 9999 work |
 
 ### windows and sound
@@ -593,6 +605,19 @@ Parsers, generators and CSV combine in the same way:
 1 two-dice r-step print drop                                    --> {'a 3 'b 4}
 ```
 
+Rows of CSV or JSON join by a key, and each word on lists sums up a group:
+
+```slap
+"./examples/lib/rows.slap" import
+"./examples/lib/time.slap" import
+[{'name "ant" 'zoo "a"} {'name "bee" 'zoo "b"} {'name "cat" 'zoo "a"}] list =animals
+[{'id "a" 'city "Rome"}] list =zoos
+animals (.zoo) zoos (.id) intersect (=p p .left .name " in " cat p .right .city cat) map print    --> ["ant in Rome" "cat in Rome"]
+animals (.zoo) zoos (.id) exclude (.name) map print              --> ["bee"]
+animals (.zoo) (len) group-by print                              --> [{'key "a" 'value 2} {'key "b" 'value 1}]
+"2027-01-01T10:00:00-08:00" iso-posix (fail) else 14 DAY mul add posix-iso print     --> 2027-01-15T18:00:00Z
+```
+
 A path starts with `./` or `../`, from the directory of the file that says it, or from the working directory in a pipe and in the shell. `import` brings in each name that the file defines outside of all brackets, but not what that file imports itself. A name that is here already is an error, and so are two files that import each other. A file runs once, however many import it, and it leaves nothing on the stack.
 
 ```bash
@@ -605,7 +630,7 @@ The first lines of each file say what it does and how to run it. A file that end
 
 | File | |
 |---|---|
-| `http.slap` | reads requests and responses, `https-get`, and what a small server shares |
+| `http.slap` | reads requests and responses, `https-get`, and what a small server shares, such as cookies |
 | `reader.slap` | reads a text or a file's bytes, and keeps the first reason that it can't be read |
 | `nodes.slap` | the values that JSON, CBOR and XML share |
 | `json.slap` `cbor.slap` `xml.slap` | readers, decoders in Elm's way, and writers |
@@ -625,6 +650,10 @@ The first lines of each file say what it does and how to run it. A file that end
 | `url.slap` | takes http and https URLs, their queries and paths apart, and makes them |
 | `random.slap` | generators of random values: `r-int`, `r-pick`, `r-weighted`, `r-shuffle`, and records and lists of them |
 | `lists.slap` | `map2`, `scan`, `filter-map`, `partition`, `chunks`, `windows`, `group-while`, `unique`, `gather-by` and more |
+| `rows.slap` | lists of records joined by a key, as `intersect`, `diff`, `exclude` and `union`, and summed up by one with `group-by` |
+| `stats.slap` | `mean`, `median`, `percentile`, `deviation`, `line-fit` and the like |
+| `time.slap` | ISO 8601 texts of a moment, and `DAY` and the like to add to one |
+| `uuid.slap` | UUIDs, and tokens that nobody can guess |
 | `codec.slap` | one description of a record that both reads and writes it, as JSON or CBOR |
 | `state.slap` | the file in which an app keeps its state |
 | `strings.slap` | `words`, `trim`, `lower`, `pad-left` and the like, and what the command-line programs share |
@@ -775,6 +804,7 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - `NOTE:` `float-str` and `str-float` are C's. Alternative: slap over `exp` and `log`. It is off in the last digits.
 - `NOTE:` Each conversion has a word of its own, named from its source to its result, and `show` gives the text of any value for a message. Alternative: one `str` that takes any value. A program then prints a text of bytes in one way or another, as its bytes fall.
 - `NOTE:` `calendar` is C's `timegm`. Alternative: days from a date in slap, for any year. It costs date arithmetic written by hand, where `timegm` is the established routine.
+- `NOTE:` A moment is an int of milliseconds, and only `posix-local` knows the time zone of the machine. Alternative: keep the fields of `datetime`. They name another moment in each zone, and twice a year two or none here.
 - `NOTE:` `random` keeps its seed in the program, `(6 random swap) 'seed edit`, and starts from `millis`. Alternative: a primitive that hides it. A run could then not be repeated in a test.
 
 ### windows and sound
@@ -802,6 +832,7 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - `NOTE:` A word of Elm's packages that every program may use, such as `repeat`, `sort-by` and `max-by`, is a word of the language once several programs here had written it. The others are in libraries, by what people reach for. Alternative: whole modules in the prelude, as Elm's core has them. Names never shadow, so each word is then taken from every program.
 - `NOTE:` `parser.slap`, `csv.slap` and `url.slap` refuse what they don't read whole: text after the parser's end, a row that is longer or shorter than the header, a host with a user name. Alternative: Elm's, which leaves the rest be or gives `Nothing`. The program then never hears why.
 - `NOTE:` An app reads and writes its state through one codec. Alternative: a decoder and a writer beside each other, as before. They name each key twice, and a key that only one of them knows loses what it holds.
+- `NOTE:` A summary in `rows.slap` is a body on the whole list of a group, so each word on lists is one. Alternative: reducers that take a row at a time and combine, as in Acadia. They save the lists, and need a second word for each of `len`, `sum` and `max-by`.
 - `NOTE:` A pixel is a byte, so an image is a `str`. Alternative: an int each. It takes eight times the memory, and saves a `btoi` where a program adds pixels up.
 - `NOTE:` An import brings all names of a file in as they are. Alternative: names that carry their file, as in `json.parse`. It costs every line that uses a library, and `.x` is a field here. So where two libraries used one name, it starts with the library's own, as `flac-byte` does, and a test imports them all at once.
 - `NOTE:` A file sees only what it imports itself. Alternative: also what its imports import. A library could then not change what it uses without breaking the programs above it.
