@@ -46,6 +46,19 @@
      before any call. Alternative: check such a word only where it is called,
      as `generic` did.
 
+- [ ] TODO: You leave a deck of Decker open for days, also one whose scripts
+      hold very large or very deep values. `dw-pack` in
+      examples/lib/decker.slap writes a shared list once for each place that
+      holds it, so it gives up past 96 MB of values or 15,000 levels, and the
+      deck then runs until a stack is full.
+  1. Give Lil's machine in lil.slap a number for each list that it makes, so
+     that a pack writes each list once. Measure what that costs each step on
+     `make test` and on Decker's sokoban deck first.
+  2. Alternative: a word in slap.c that says whether two lists are the same
+     one. It is smaller, but shows a program where its values lie, which
+     nothing else in slap does.
+  3. Then drop DW-PACK-MOST, DW-PACK-DEEP and 'tries from decker.slap.
+
 ## Blocked on you
 
 - [ ] You read a post series on slap: 001 why I built it; 002 API,

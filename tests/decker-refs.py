@@ -209,9 +209,9 @@ ACTS = ["L[W.K]", "L[W.K]", "W.K2:V", "L[deck.K]", "L[deck.add[V]]", "L[deck.rem
         "L[G.value.k[0][4]] L[(first keys G.value.k[0])[4]]", "on h x do N+x end e:eval[\"h[x]\" (\"h\",\"x\") dict (list h),4] sleep[N] L[e.value]", "on h x do L[x] x+N end sleep[N] L[h[h[1]]]",
         "j:0 while j<N j:j+1 sleep[1] end L[j]", "each x in range 3000 y:x end L[y]", "card.event[\"click\"]", 'go["nxt" "SlideLeft" N]', 'go["nxt"]', "i:C.copy[] i.invert[] C.paste[i] L[i.size]", "C.line[(N,N) (30,20)]", "C.pattern:V C.rect[(N,N) (20,20)] C.outline[N]",
         'brush[on br dx dy frame p do image[2,2].map[0 dict 1] end] C.brush:"br" C.line[(1,1) (20,9)]', "deck.remove[card]", "W.toggle[\"solid\" N%2]",
-        'L[card.add[TYPED].name]', 'x:card.add[TYPED "C"] L[x.name] x.name:"f" L[x.name] x.name:"" L[x.name]', "L[card.add[W].name]", "L[(first card.paste[card.copy[W]]).name]", 'L[deck.add["card"].name]', 'L[deck.add["card" "nxt"].name]',
+        'L[card.add[TYPED].name]', 'x:card.add[TYPED "C"] L[x.name] x.name:"f" L[x.name] x.name:"" L[x.name]', "L[card.add[W].name]", "L[(first card.paste[card.copy[W]]).name]", 'L[deck.add["card"].name]', 'L[deck.add["card" "nxt"].name]', 'L[deck.add["card" ""].name]',
         "x:W card.remove[x] y:card.add[x] L[y.name,y.type] L[y.size]", 'a:array[16 "u8"] b:a.slice[(N,8)] c:b.slice[(N,4)] b[1]:5 c[0]:N L[a[(0,16)]] b.size:N L[b.size] a.size:N L[b[(0,8)]] c[1]:7 L[a[(0,16)]]',
-        "C.scale:V C.lsize:(N,2*N) L[C.size] L[C.lsize]", "W.scale:N W.lsize:V L[W.size]", "L[image[(0,N)].size] L[image[((N-1),N)].size] i:image[3,3] i.size:(N-3),5 L[i.size]", "s:sound[each v in range 2000 v%90 end] play[s] sleep[N] s[each v in range 99 9*v end]:N s[1500]:99 sleep[N] s.map[N dict 50] play[s]",
+        "C.scale:V C.lsize:(N,2*N) L[C.size] L[C.lsize]", "W.scale:N W.lsize:V L[W.size]", "L[image[(0,N)].size] L[image[((N-1),N)].size] L[C.copy[(0,0) ((N-1),3)].size] i:image[3,3] i.size:(N-3),5 L[i.size]", "s:sound[each v in range 2000 v%90 end] play[s] sleep[N] s[each v in range 99 9*v end]:N s[1500]:99 sleep[N] s.map[N dict 50] play[s]",
         's:sound[each v in range 200*N v%70 end] play[s "loop"] sleep[N] s[N]:9 play[s "loop"] sleep[9] play[0 "loop"]', "a:image[N,N] b:array[9] sleep[N] L[a.size,b.size]"]
 READS = ["name", "locked", "animated", "volatile", "show", "pos", "size", "index", "draggable", "offset", "text", "style", "align", "border", "scrollbar", "scroll", "value", "pattern", "interval", "step", "format", "scale", "widths", "row", "col", "lsize", "data", "images", "cell", "cellvalue", "rowvalue", "shortcut", "headers", "lines", "bycell", "brush", "font", "script", "zork", "a", "x"]
 VALUES = ["nil", "3", "47.9", "-1", '"abc"', '"card"', '"sound"', "()", "(2,30)", '"invert"', "deck.sounds.nosuch", "list 1"]
@@ -374,6 +374,9 @@ if k~"slider" w.value:9 end if k~"button" w.text:"q" w.value:1 end if k~"canvas"
     yield "a limit of a function", *page("""n:0 brush[on slow dx dy frame p do each x in range 100 y:x end image[2,2].map[0 dict 1] end] brush[on fast dx dy frame p do n:n+1 image[2,2].map[0 dict 1] end]
 C.brush:"slow" C.line[(1,1) (40,9)] C.brush:"fast" C.line[(1,20) (40,29)] L[n]""")
     yield "what a list of lists holds", *page('d:() each i in range 3000 d:d,i end x:list 1 each i in range 21 x:(list x),(list x) end a:image[5,5] sleep[3] L[count x] L[count d] L[a.size] x:0 d:0 sleep[3] L[a.size]')
+    yield "a value for the second try", *page('x:list 1 each i in range 17 x:(list x),(list x) end a:image[5,5] sleep[40] L[count x] L[a.size]', ["tick 3", "dump"] * 16)
+    yield "a key right after a transition", *page("", ["move 30 120", "down", "tick 1", "up", "text hi", "tick 16", "keydown 1073741904", "tick 1", "keyup 1073741904", "tick 15", "dump", "text z", "tick 2", "dump"],
+        more='w:{"type":"canvas","size":[9,9],"pos":[280,2],"animated":1,"script":"home.w"}\n\n{script:home.w}\non view do if sys.frame~20 go["nxt" "SlideLeft" 9] end end\n{end}\n')
     # A removed field that still has the focus keeps its number, so no new one may have it. 40 new ones take each number that is free, and the first of them the place where the focus is
     more = """gone:{"type":"field","size":[60,30],"pos":[60,2],"script":"home.g"}
 v:{"type":"button","size":[9,9],"pos":[260,2]}
@@ -424,6 +427,18 @@ def uses(own, source, scratch):
             if why or how != "end":
                 bad += 1
                 print(f"{name}, packed each {gap} lines: {why or 'Decker did not get to the end: ' + how}")
+    # what is too long for the first pack but not for the next, as `packs` says. A deck that holds this for ever would never be packed otherwise
+    deck, lines = next((deck, lines) for name, deck, lines in fixed() if name == "a value for the second try")
+    with open(scratch + "/fixed.deck", "w") as f:
+        f.write(deck)
+    with open(scratch + "/events", "w") as f:
+        f.write("\n".join(lines[:5] + ["tick 4", "packs", "pack", "packs"]) + "\n")
+    with open("tests/decker-play.slap") as f:
+        r = subprocess.run(["./slap", scratch + "/fixed.deck", scratch + "/events", scratch + "/slap", "1000000"], stdin=f, capture_output=True, timeout=120)
+    sizes = r.stdout.split()
+    if r.returncode or len(sizes) != 2 or sizes[0] != b"-1" or sizes[1] == b"-1":
+        bad += 1
+        print(f"a value for the second try: wanted -1 and then a number of bytes, got {sizes}, exit {r.returncode} {r.stderr.decode()[-400:]}")
     dead = 0
     for i in range(PROGRAMS // 5):
         rng = random.Random(f"busy {SEED} {i}")
