@@ -1,0 +1,13 @@
+-- args.slap: what a small program with a file's name as its argument needs, as those in utils/ do. cli.slap has options.
+'terminal platform  'files platform
+
+-- stops a program that did not get so many arguments
+[int str] [] (=usage =n args len n eq ()
+  (["expected " n int-str " argument(s): " usage] "" join fail) if) effect =arg-count
+-- the bytes of the file that an argument names
+[int] [str]
+(=i args i get {'ok (read ("cannot read " swap cat fail) else)
+  'no (drop ["expected a file name as argument " i int-str ", got " args len int-str " argument(s)"]
+    "" join fail)} case) effect =arg-bytes
+-- each on a line of its own, in one write
+[str list] [] (=all pile (all (append 10 itob push) each) build out) effect =say-all

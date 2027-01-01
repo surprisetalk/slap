@@ -1,19 +1,8 @@
--- strings.slap: texts, and what programs that read a file share.
-'terminal platform  'files platform
+-- strings.slap: words on texts.
 "./reader.slap" import
 
--- stops a program that did not get so many arguments
-[int str] [] (=usage =n args len n eq ()
-  (["expected " n int-str " argument(s): " usage] "" join fail) if) effect =arg-count
--- the bytes of the file that an argument names
-[int] [str]
-(=i args i get {'ok (read ("cannot read " swap cat fail) else)
-  'no (drop ["expected a file name as argument " i int-str ", got " args len int-str " argument(s)"]
-    "" join fail)} case) effect =arg-bytes
 -- a final newline ends the last line; it does not start another
 [str] [str list] ("\n" split =all all all len dec get "" ok eq (all all len dec take) (all) if) effect =lines
--- each on a line of its own, in one write
-[str list] [] (=all pile (all (append 10 itob push) each) build out) effect =say-all
 -- A to Z become small letters, and no other byte changes
 [str] [str] ((btoi =c c 65 90 within (c 32 add) (c) if itob) map) effect =lower
 -- without the bytes at both ends that pass a test, and without blanks. The rest shares the text

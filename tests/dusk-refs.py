@@ -232,7 +232,7 @@ with tempfile.TemporaryDirectory() as scratch:
     subprocess.run(["make", "-B", "dusk"], cwd=dusk, check=True, capture_output=True, timeout=120)
     subprocess.run(["cc", "-w", "-o", "dusk", *(f"posix/{n}.c" for n in ("dusk-stream", "vm", "opts", "tardrv", "io", "time"))], cwd=bare, check=True, timeout=120)
     with open(bare + "/run.slap", "w") as f:
-        f.write(f'"{os.path.relpath("examples/lib/dusk.slap", os.path.realpath(bare))}" import\n'terminal platform args 0 get (fail) else " bye" cat "" dusk-run\n')
+        f.write(f'"{os.path.relpath("examples/lib/dusk.slap", os.path.realpath(bare))}" import\n\'terminal platform args 0 get (fail) else " bye" cat "" dusk-run\n')
     for i in range(PROGRAMS):
         compare(f"random program {i} of seed {SEED}", program(random.Random(f"{SEED} {i}")), bare + "/dusk", [bare + "/run.slap"])
     for i, line in enumerate(LINES):

@@ -1,7 +1,7 @@
 -- head.slap: print the first 10 lines of a file.
 --   ./slap FILE < examples/utils/head.slap
 'terminal platform
-"../lib/strings.slap" import
+"../lib/args.slap" import
 
 1 "FILE" arg-count
 0 arg-bytes =text

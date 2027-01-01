@@ -1,6 +1,7 @@
 -- grep.slap: print the lines of a file that contain a fixed string, like grep -F.
 --   ./slap PATTERN FILE < examples/utils/grep.slap
 'terminal platform
+"../lib/args.slap" import
 "../lib/strings.slap" import
 
 2 "PATTERN FILE" arg-count

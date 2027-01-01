@@ -13,6 +13,7 @@
 --                                                              lays out no parts and does not look whether the name is
 --                                                              taken
 -- A deck owns its stacks, so a program keeps it on the stack, and `(...) build drop` ends it:
+--   'terminal platform  'files platform
 --   deck-new ("tour.deck" read (fail) else deck-read (fail) else drop      -- 'no says that its images are too large,
 --     and nothing else does
 --    'author of print                                                      -- a field of the deck

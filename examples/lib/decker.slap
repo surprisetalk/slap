@@ -21,6 +21,7 @@
 -- says that the text would be too long now: go on in this world
 --   dw-is-full   [dw lil-vm] [dw lil-vm bool]             whether it is time to pack
 -- A deck on its first card, and the picture of it:
+--   'terminal platform  'files platform
 --   "tour.deck" read (fail) else dw-open (fail) else =held
 --   dw-new (held dw-take lil-machine (dw-start dw-turn) build drop dw-shown-screen len print) build drop
 -- which prints 175104

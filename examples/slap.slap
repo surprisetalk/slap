@@ -100,8 +100,8 @@
   "connect-tls" "listen" "accept" "recv" "send" "close"
   "env-var" "read-line" "command" "sleep" "delete" "make-dir" "file-info" "exit"] list =ABSENT
 -- the words of the platforms that are here, whose names a program may take
-["print" "say" "out" "warn" "args" "read" "read-at" "write" "ls" "is-missing" "millis" "datetime" "calendar" "posix"
-  "posix-utc" "posix-local" "utc-posix" "entropy"] list ABSENT cat =PLATFORM-WORDS
+["print" "say" "out" "warn" "args" "read" "read-at" "write" "ls" "millis" "datetime" "posix"
+  "posix-local" "entropy"] list ABSENT cat =PLATFORM-WORDS
 -- the first symbols, so their places here are their numbers
 ["let" "effect" "type" "import" "slots" "case" "fail" "else" "if" "_" "ok" "no" "of" "place"
  "year" "month" "day" "hour" "minute" "second" "weekday" "yearday" "dst" "platform"] list =FIRST

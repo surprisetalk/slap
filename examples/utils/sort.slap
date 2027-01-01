@@ -1,5 +1,6 @@
 -- sort.slap: print the lines of a file in byte order, like LC_ALL=C sort.
 --   ./slap FILE < examples/utils/sort.slap
+"../lib/args.slap" import
 "../lib/strings.slap" import
 
 1 "FILE" arg-count

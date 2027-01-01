@@ -46,6 +46,8 @@ $ ./slap
 3
 ```
 
+To print in the shell, say `'terminal platform` once.
+
 What a line leaves has its last type at the line's end. An empty `pile` holds `{}` from then on, so push to it on the line that makes it.
 
 A file whose first line is `#!/usr/bin/env -S slap --run` runs by its name, once `chmod +x` has made it a program.
@@ -62,7 +64,8 @@ slap [--check] [--headless] [--profile] [--show] [args...] < file.slap
   --check      check the types and run nothing. It takes a window's words on any build
   --headless   run a program with a window without one: no keys, and frames as fast as they come
   --profile    at exit, print one `word;word;word nanoseconds` line for each call path to stderr
-  --show       print the loops that keep what each turn makes, and the bytes that each stack held
+  --show       print what the program imports, which platforms it and they are given, the loops that
+               keep what each turn makes, and the bytes that each stack held
   --run FILE   the last flag: runs FILE, and leaves stdin to the program, as in slap --run prog.slap a b < data.txt
 ```
 
@@ -308,7 +311,7 @@ For two words that call each other, `'name [takes] [gives] effect` stands before
 
 ### platforms
 
-`'files platform` gives a file the words that read and write files, and so for each thing outside of a program that it can touch. So the first lines of a file say what it may do, and `slap --show` says it of all that a program imports.
+`'files platform` gives a file the words that read and write files, and so for each thing outside of a program that it can touch. So the first lines of a file say what it may do, and `slap --check --show < prog.slap` says it of all that a program imports, and runs none of it.
 
 ```slap
 'files platform
@@ -533,6 +536,17 @@ A word can't take the name as an argument, since its type is found before any ca
 | `str-utf8` | `[str] [{'ok str 'no int} either]` | the text itself when all of it is UTF-8. `'no` holds the place of the first byte that is not |
 | `show` | `['a] [str]` | the text of any value, for a message. A text is itself when each byte is printable ASCII, and its numbers otherwise, so a stranger's text can't forge a line of a log. |
 
+### dates and reasons
+
+These work on what they are given, so no platform has them.
+
+| Word | Type | |
+|---|---|---|
+| `posix-utc` | | the fields of a moment at UTC, as `datetime` of `'clock` has them. A moment is the milliseconds since 1970, as `posix` gives it |
+| `utc-posix` | `[int int int int int int] [int]` | `2027 0 31 18 30 0 utc-posix` is the moment of those fields at UTC. One past its end is carried over into the next, as in `calendar` |
+| `calendar` | | `2026 9 23 calendar` gives that day at midnight as such a record. A day past the end of its month is one of the next. The years 1900 to 9999 work |
+| `is-missing` | `[str str] [bool]` | `why path is-missing`: whether `'no` came because the path names no file |
+
 ## platforms
 
 What reaches outside of a program is a word of a platform, and a file has the words of those that it asks for. In every other file their names are free.
@@ -560,7 +574,6 @@ What reaches outside of a program is a word of a platform, and a file has the wo
 | `delete` | `[str] [{'ok {} 'no str} either]` | a file, a link or an empty directory. A link with a `/` at its end is the directory that it leads to |
 | `make-dir` | `[str] [{'ok {} 'no str} either]` | a directory, and each one on the way to it. One that is there already is fine |
 | `file-info` | `[str] [{'ok {'size int 'changed int 'dir bool} 'no str} either]` | `'changed` is a moment, as `posix` gives it |
-| `is-missing` | `[str str] [bool]` | `why path is-missing`: whether `'no` came because the path names no file |
 
 ### `'process platform`
 
@@ -576,10 +589,8 @@ What reaches outside of a program is a word of a platform, and a file has the wo
 | `millis` | `[] [int]` | a clock that never goes back |
 | `sleep` | `[int] []` | waits so many milliseconds |
 | `datetime` | | the local time as `{'year 'month 'day 'hour 'minute 'second 'weekday 'yearday 'dst}`. Months and weekdays count from 0, and Sunday is 0. `'dst` is a `bool` |
-| `calendar` | | `2026 9 23 calendar` gives that day at midnight as such a record. A day past the end of its month is one of the next. The years 1900 to 9999 work |
 | `posix` | `[] [int]` | now, as milliseconds since 1970 at UTC: what a file keeps of a moment. `time.slap` reads and writes it as a text |
-| `posix-local` `posix-utc` | | the fields of such a moment, as `datetime` has them: on a clock here, and at UTC |
-| `utc-posix` | `[int int int int int int] [int]` | `2027 0 31 18 30 0 utc-posix` is the moment of those fields at UTC. One past its end is carried over into the next, as in `calendar` |
+| `posix-local` | | the fields of such a moment on a clock here, as `datetime` has them |
 
 ### `'entropy platform`
 
@@ -738,7 +749,8 @@ The first lines of each file say what it does and how to run it. A file that end
 | `uuid.slap` | UUIDs, and tokens that nobody can guess |
 | `codec.slap` | one description of a record that both reads and writes it, as JSON or CBOR |
 | `state.slap` | the file in which an app keeps its state |
-| `strings.slap` | `words`, `trim`, `lower`, `pad-left` and the like, and what the command-line programs share |
+| `strings.slap` | `words`, `trim`, `lines`, `lower`, `pad-left` and the like |
+| `args.slap` | the file that an argument names, for the programs in `utils/` |
 | `uxn.slap` `lua.slap` `dusk.slap` `lil.slap` | the four machines below |
 
 ```bash
@@ -815,7 +827,7 @@ make slap-wasm FILE=examples/scratch.slap
 make clean
 ```
 
-`slap-wasm` writes `scratch.html`, `scratch.js` and `scratch.wasm`, in the frame of `shell.html`. On a page a stack takes 64 MiB instead of 512, and the socket words are refused.
+`slap-wasm` writes `scratch.html`, `scratch.js` and `scratch.wasm`, in the frame of `shell.html`. On a page a stack takes 64 MiB instead of 512, and `'net platform`, `'process platform`, `read-line` and `sleep` are refused.
 
 ## testing
 
@@ -892,7 +904,7 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 
 ### platforms
 
-- `NOTE:` What reaches outside of a program comes from a platform that the file asks for. Alternative: words that are always there, as until v2.3. Each of some 35 names is then taken from every program, and nothing but a reading of all of it says whether a program can delete a file.
+- `NOTE:` What reaches outside of a program comes from a platform that the file asks for. Alternative: words that are always there, as until v2.3. Each of their names is then taken from every program, and nothing but a reading of all of it says whether a program can delete a file.
 - `NOTE:` `print` is no exception, so a program of one line has two. Alternative: keep the few that most programs use. A file's first line then says less than all that it can touch.
 - `NOTE:` A file asks for several platforms, and they are all part of slap. Alternative: one platform for each program, built apart, as in Roc. It needs a way to load C, and the run time trusts each type that the checker proves: a platform that says a wrong one would damage memory.
 - `NOTE:` A platform is named by a symbol, `'files platform`, and a file by a path, `"./files.slap" import`. Alternative: `"files" import`. A path that is relative then has an exception.

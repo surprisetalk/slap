@@ -430,8 +430,8 @@ static int tnamed(int s) { Bind *b = lookup(tenv, s), *o = tenv; if (!b || !b->t
    The words that reach outside of a program, by what they reach. A file has those of the platforms that it asks for, as it has the names of what it imports, and their names are free in every other.
    NOTE: So the first lines of a file say what it can touch, and --show says it of all that a program imports. Alternative: every word everywhere. Each name is then taken from every program.
    NOTE: They are all in this file. Alternative: a platform of C that is loaded, as Roc has it. The run time trusts each type that the checker proves, so a wrong one there damages memory instead of giving an error. */
-static const char *platforms[][2] = { { "", "" }, { "terminal", "args read-line exit out say print warn" }, { "files", "read read-at write ls delete make-dir file-info is-missing" }, { "process", "command env-var" },
-    { "clock", "millis sleep datetime calendar posix posix-utc posix-local utc-posix" }, { "net", "listen accept connect connect-tls recv send close" }, { "window", "event rect play queued clear events" }, { "entropy", "entropy" }, { NULL, NULL } };
+static const char *platforms[][2] = { { "", "" }, { "terminal", "args read-line exit out say print warn" }, { "files", "read read-at write ls delete make-dir file-info" }, { "process", "command env-var" },
+    { "clock", "millis sleep datetime posix posix-local" }, { "net", "listen accept connect connect-tls recv send close" }, { "window", "event rect play queued clear events" }, { "entropy", "entropy" }, { NULL, NULL } };
 static Bind *world[2], *language[2]; /* each pass's words of all platforms, over those of the language */
 static int platform_of(const char *w) { size_t n = strlen(w); for (int i = 1; platforms[i][0]; i++) for (const char *p = platforms[i][1]; p; p = strchr(p, ' ') ? strchr(p, ' ') + 1 : NULL) if (!strncmp(p, w, n) && (!p[n] || p[n] == ' ')) return i; return 0; }
 /* who defined a name */
@@ -1568,15 +1568,15 @@ static const char *PRELUDE =
     /* splitmix64 (Steele, Lea & Flood 2014): a seed and n give the next seed and a number from 0 to n - 1. Not for secrets.
        NOTE: The seed is a value of the program. Alternative: a primitive that hides it. A run could then not be repeated. */
     "(=n n 1 lt (\"random: expected at least 1, got \" n int-str cat fail) when -7046029254386353131 add dup dup 30 shr 17179869183 band bxor -4658895280553007687 mul dup 27 shr 137438953471 band bxor\n"
-    " -7723592293110705685 mul dup 31 shr 8589934591 band bxor 1 shr 9223372036854775807 band n mod) =random\n";
+    " -7723592293110705685 mul dup 31 shr 8589934591 band bxor 1 shr 9223372036854775807 band n mod) =random\n"
+    /* [str str] [bool]: whether a read, a write or an ls failed, for this reason, because the path names no file.
+       NOTE: read's 'no holds a text, as each parser's does, so then can join them. Alternative: a tag 'missing. Each read then needs a clause for it before a parser can follow. */
+    "(=path =why [\"No such file or directory\" \"Not a directory\" \"File name too long\"] (=part why path \": \" cat part cat eq) any) =is-missing\n";
 /* the words of the platforms that are slap */
 static const char *PLATFORM_WORDS =
     /* print is show say, so it stops when stdout is closed */
     "(\"/dev/stdout\" swap write (fail) else drop) =out  (\"\\n\" cat out) =say  (show say) =print  (\"/dev/stderr\" swap \"\\n\" cat write (fail) else drop) =warn\n"
-    "(=c 0 0 1000000 1000000 c rect) =clear  (=f (event {'ok (f apply true) 'no (drop false)} case) () while) =events\n"
-    /* [str str] [bool]: whether a read, a write or an ls failed, for this reason, because the path names no file.
-       NOTE: read's 'no holds a text, as each parser's does, so then can join them. Alternative: a tag 'missing. Each read then needs a clause for it before a parser can follow. */
-    "(=path =why [\"No such file or directory\" \"Not a directory\" \"File name too long\"] (=part why path \": \" cat part cat eq) any) =is-missing\n";
+    "(=c 0 0 1000000 1000000 c rect) =clear  (=f (event {'ok (f apply true) 'no (drop false)} case) () while) =events\n";
 static void loops(IR *r, void *p) { (void)p; if ((r->k != IR_WHILE && r->k != IR_EACH) || !r->at || !(touched(&r->x) | touched(&r->y))) return; int t = holds_top(r->k == IR_WHILE ? r->t : r->a, r->nres); const char *w = r->k == IR_WHILE ? "while" : "each";
     if (t >= 0) printf("%s: %s keeps what each turn makes, because its state holds %s\n", place(r->at), w, str_of(t)); else if (!spare(&r->x, &r->y)) printf("%s: %s keeps what each turn makes, because it stores a list or a ref into a pile from outside\n", place(r->at), w); }
 #ifdef __EMSCRIPTEN__

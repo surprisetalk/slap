@@ -25,6 +25,7 @@
 -- A host's function is the val {'id 3 'self 0} #nat, and its interface is {'name "card" 'id 7} #iface. Ids from 0 up
 -- are the host's, and `self` is for a function that belongs to one.
 -- Name the body, with its effect, so that it is compiled once:
+--   'terminal platform
 --   [lil-vm want] [lil-vm val] ({'get (=g g .key l-str "size" eq (512 l-whole) (NIL) if) 'call (.args 0 get (drop NIL)
 --     else) '_ (NIL)} case) effect =host
 --   lil-machine ("card" {'name "card" 'id 7} #iface lil-let "card.size+1" lil-load (fail) else lil-start 1000 (host)
@@ -34,7 +35,7 @@
 -- What is not here:
 --   The interfaces of a deck, and `app`, `rtext`, `image`, `sound`, `array`, `pointer` and `gamepad`. A host can give
 --     them.
---   sys.now and sys.z stop the program, since slap has no clock for the date. sys.ms counts from some moment before the
+--   sys.now and sys.z stop the program here, and decker.slap has them. sys.ms counts from some moment before the
 --     start, and not from 1970. sys.platform is "other", and sys.workspace has only `depth`.
 -- Copyright (c) 2022 John Earnest
 -- Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
