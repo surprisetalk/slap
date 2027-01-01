@@ -23,7 +23,7 @@
 (=url =name .items (=item
  item .id (drop item .link (drop "feed: " url cat ": an item has no id and no link, so it cannot be marked read" cat fail) else) else =id
  {'feed name 'title item .title {'ok (plain) 'no (drop "(no title)")} case 'id id 'summary item .summary {'ok (plain SUMMARY-MAX take) 'no (drop "")} case}) map) effect =entries
-[str list str] [bool] (=id false swap (id eq or) each) effect =has-id
+[str list str] [bool] (=id (id eq) any) effect =has-id
 
 -- ===== the state file =====
 -- {"read": [id, ...]}

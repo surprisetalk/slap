@@ -288,7 +288,7 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
  -- the highest such band of each window
  [-1 -1 -1] 0 0 ((dup) dip swap n-of lt) (=o =b
    widths b nth =n
-   false r o o n add slice (=x x 0.0 lt x 0.0 gt or or) each ((drop b) b 3 mod edit-at) when b inc o n add) while drop drop =tops0
+   r o o n add slice (=x x 0.0 lt x 0.0 gt or) any ((drop b) b 3 mod edit-at) when b inc o n add) while drop drop =tops0
  g .long 0 neq (-1 tops0 (max) each =top [top top top]) (tops0) if =tops
  -- the top bands take the default position, or the one three bands down
  spots0 windows (=k

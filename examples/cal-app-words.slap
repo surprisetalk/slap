@@ -21,7 +21,7 @@ args len 1 gt (usage) when args 0 get (drop usage) else =EVENTS
  [{'key "events" 'value all}] list je-obj) effect =events-out
 -- a day that no month has is refused. No other key is kept, so a save drops any
 ("events" (=v v "y" jd-int jd-field apply (=y v "m" jd-int jd-field apply (=m v "d" jd-int jd-field apply (=d v "text" jd-str jd-field apply (=text
-  y 1900 lt y 9999 gt or m 1 lt or m 12 gt or d 1 lt or (false) (y m 0 calendar .day d ge) if ({'y y 'm m dec 'd d 'text text} ok)
+  y 1900 9999 within not m 1 lt or m 12 gt or d 1 lt or (false) (y m 0 calendar .day d ge) if ({'y y 'm m dec 'd d 'text text} ok)
    (": expected a day in the years 1900 to 9999, got " y int-str cat "-" cat m int-str cat "-" cat d int-str cat d-no) if) then) then) then) then) jd-list jd-field) =events-in
 
 -- ===== the state =====

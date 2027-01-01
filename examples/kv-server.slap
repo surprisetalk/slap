@@ -14,8 +14,8 @@
 
 -- ===== text =====
 (=s 0 s (btoi 32 lt (inc) when) each 0 gt) =has-control
-(=s s len 1 ge s len 64 le and 0 s (btoi =c c 33 ge c 126 le and () (inc) if) each 0 eq and) =valid-key
-((btoi =c c 97 ge c 122 le and (c 32 sub) (c) if itob) map) =upper
+(=s s len 1 ge s len 64 le and 0 s (btoi =c c 33 126 within () (inc) if) each 0 eq and) =valid-key
+((btoi =c c 97 122 within (c 32 sub) (c) if itob) map) =upper
 (=b =a pile (a append b append "\n" append) build "/dev/stderr" swap write (fail) else drop) =log2
 ("kv-server: " swap log2) =note
 
@@ -99,7 +99,7 @@
 
 -- ===== snapshot: one line for each pair, key TAB value LF =====
 args 0 get {'no (drop 4321) 'ok (=s
-  0 s (btoi =c c 48 ge c 57 le and (10 mul c add 48 sub 70000 min) (drop 70000) if) each =p
+  0 s (btoi =c c 48 57 within (10 mul c add 48 sub 70000 min) (drop 70000) if) each =p
   p 0 gt p 65536 lt and (p) ("expected a port from 1 to 65535, got " s cat fail) if)} case =PORT
 args 1 get (drop "kv.snap") else =SNAP
 

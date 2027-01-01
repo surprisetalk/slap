@@ -53,8 +53,8 @@
 [float] [int] (=x {(x 9223372036854775807.0 ge) (9223372036854775807) (x -9223372036854775808.0 le) (-9223372036854775808) (x ftoi)} if) effect =l-long
 [float] [val] (=x x x sub 0.0 eq (x 0.0 add) (0.0) if #num) effect =l-num     -- no infinity, no nan and no minus 0
 (itof #num) =l-whole   ((1.0) (0.0) if #num) =l-flag
-(=c c 32 eq c 9 ge c 13 le and or) =l-space   (=c c 48 ge c 57 le and) =l-digit
-(=c {(c 48 ge c 57 le and) (c 48 sub) (c 97 ge c 102 le and) (c 87 sub) (c 65 ge c 70 le and) (c 55 sub) (-1)} if) =l-hex
+(=c c 32 eq c 9 13 within or) =l-space   (=c c 48 57 within) =l-digit
+(=c {(c 48 57 within) (c 48 sub) (c 97 102 within) (c 87 sub) (c 65 70 within) (c 55 sub) (-1)} if) =l-hex
 -- takes what lies above a place off the stack: as a list, and as pairs
 [vals int] [vals val list] (=from count =to from to copy-out swap to from sub (drop pop (fail) else drop) for swap) effect =l-gather
 [vals int] [vals pair list] (l-gather =all pile (all len 2 div (=i {'k all i 2 mul nth 'v all i 2 mul inc nth} push) for) build) effect =l-gather-pairs
@@ -83,7 +83,7 @@ HIGH l-chars =HIGH-CHARS
 pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
    ACCENT i l-byte =a a 46 eq () ({'text [LIL-PLAIN i nth 204 itob a 63 add itob] list 'is i 127 add} push) if) each-at
  [{'text "“" 'is 34} {'text "”" 'is 34} {'text "‘" 'is 39} {'text "’" 'is 39} {'text "º" 'is 240} {'text "−" 'is 45}] append) build =SPELLINGS
-[str int] [int] (=i =s 0 (dup SPELLINGS len lt (dup SPELLINGS swap nth .text =t s i skip t starts-with not) (false) if) (inc) while) effect =l-spelled
+[str int] [int] (=i =s SPELLINGS 0 (.text =t s i skip t starts-with) seek) effect =l-spelled
 -- adds a byte as Lil keeps it
 (=c {(c 13 eq) () (c 9 eq) (32 itob push) (c 32 ge c 10 eq or) (c itob push) (255 itob push)} if) =l-put
 [str] [str]
@@ -91,7 +91,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
  {(c 126 gt s i inc l-byte 204 eq or) (s i l-spelled =k
     {(k SPELLINGS len lt) (SPELLINGS k nth =p p .is l-put i p .text len add) (c 126 gt) (255 l-put i c l-wide add) (c l-put i inc)} if)
   (c l-put i inc)} if) while drop) build) effect =l-from-utf8
-[str] [str] (=s pile (s (btoi =c {(c 127 ge c 240 le and) (HIGH-CHARS c 127 sub nth append) (c 32 ge c 126 le and c 10 eq or) (c itob push) ("�" append)} if) each) build) effect =l-to-utf8
+[str] [str] (=s pile (s (btoi =c {(c 127 240 within) (HIGH-CHARS c 127 sub nth append) (c 32 126 within c 10 eq or) (c itob push) ("�" append)} if) each) build) effect =l-to-utf8
 
 -- ===== numbers =====
 -- The number that a text starts with, and how many bytes it takes. The digits are added one by one as in C, so the last bit is the same. From 17 digits on C may fuse two steps on an ARM, and then
@@ -139,7 +139,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
  have inc all len sub 0 max l-zeros all cat after have sub 0 max l-zeros cat =ds ds len have after max sub =whole whole after add =k
  ds 0 k slice =kept
  k ds len lt (false) (true) if (kept) (
-   ds k nth btoi =c false ds k inc skip (btoi 48 neq or) each =more
+   ds k nth btoi =c ds k inc skip (btoi 48 neq) any =more
    c 53 gt c 53 eq more kept k dec nth btoi 1 band 1 eq or and or (
      k (dup 0 gt (dup dec kept swap nth btoi 57 eq) (false) if) (dec) while =nines
      nines 0 eq ("1") (pile (kept 0 nines dec slice append kept nines dec nth btoi inc itob push) build) if k nines sub l-zeros cat) (kept) if) if =digits
@@ -244,7 +244,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
   'nat (=a y {'nat (a eq) '_ (false)} case) 'iface (=a y {'iface (a eq) '_ (false)} case) 'block (drop false)} case) =l-same
 (=b =a a len =n n b len eq (0 (dup n lt (dup =i a i nth =p b i nth =q p .v q .v l-same (p .k q .k l-same) (false) if) (false) if) (inc) while n eq) (false) if) =l-same-pairs
 -- where a key lies, or -1. A later pair never has the key of an earlier one
-[pair list val] [int] (=k =d 0 (dup d len lt (dup d swap nth .k k l-same not) (false) if) (inc) while dup d len eq (drop -1) when) effect =l-place
+[pair list val] [int] (=k =d d 0 (.k k l-same) seek dup d len eq (drop -1) when) effect =l-place
 [pair list val] [val] (=k =d d k l-place =i i 0 lt (NIL) (d i nth .v) if) effect =l-look
 [pair pile val val] [pair pile]
 (=v =k count =n 0 (=i i n lt (i peek (fail) else .k k l-same not) (false) if i swap) (inc) while =i
@@ -301,7 +301,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 'l-vector [vals val bool] [vals val] effect
 (=size =v
  (=l size (0.0 l (l-float =x x x mul add) each sqrt) (l 1 get (drop NIL) else l-float l 0 get (drop NIL) else l-float atan2) if l-num) =measure
- v {'list (=l true l (l-is-num and) each (l measure) (count =from l (size l-vector push) each from l-gather #list) if) '_ (v l-list measure)} case) =l-vector
+ v {'list (=l l (l-is-num) every (l measure) (count =from l (size l-vector push) each from l-gather #list) if) '_ (v l-list measure)} case) =l-vector
 
 -- ===== lists, dicts and tables =====
 (=rows =l rows (l swap nth) map) =l-pick
@@ -317,14 +317,14 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 (=cols 0 cols (.v {'list (len) 'nil (drop 0) '_ (1)} case max) each =n
  cols (=p {'k p .k 'v p .v l-column n l-take-list #list}) map =even {'n n 'cols even}) effect =l-even
 [val val] [bool]
-(=y =x x y {'list (false swap (x l-same or) each) 'str (x l-str has) 'dict (x l-place 0 ge) 'table (.cols x l-place 0 ge) '_ (false)} case swap drop) effect =l-is-in
+(=y =x x y {'list ((x l-same) any) 'str (x l-str has) 'dict (x l-place 0 ge) 'table (.cols x l-place 0 ge) '_ (false)} case swap drop) effect =l-is-in
 [val] [val list] (=v v {'str (drop [v] list) 'nil (drop [v] list) '_ (v l-list)} case) effect =l-part      -- as what joins a list: a text stays whole
 'l-filter [val val bool] [val] effect
 (=keep =y =x
  x l-part =l l #list =wanted
  (wanted l-is-in keep eq) =kept
  y {'dict ((.k kept) filter #dict)
-  'table (=t true l (l-is-num and) each
+  'table (=t l (l-is-num) every
    (keep (pile (l (l-int-of =i i 0 ge i t .n lt and (i push) when) each) build) (0 t .n range (=i i l-whole wanted l-is-in not) filter) if =rows t rows l-pick-rows #table)
    (t .cols (.k kept) filter =cols {'n t .n 'cols cols} #table) if)
   '_ (y l-list (kept) filter #list)} case) =l-filter
@@ -357,7 +357,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 (=l l len 0 eq (NIL) (
   l 0 nth =first (first l 1 skip (l-comma) each) =join-all
   first {'dict (drop join-all) 'table (drop join-all)
-   '_ (true l (=v v l-is-num v l-is-str or and) each (l #list)
+   '_ (l (=v v l-is-num v l-is-str or) every (l #list)
      (pile (l (=v v {'str (drop v push) 'nil (drop v push) '_ (v l-list append)} case) each) build #list) if)} case) if) =l-raze-list
 [val] [val]
 (=v v {'table (.cols =c (=i c i get {'ok (.v l-list) 'no (drop NO-VALS)} case) =col pile (0 col (=i =k k 1 col i get (drop NIL) else l-set) each-at) build #dict)
@@ -465,7 +465,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 'l-like [val val] [val] effect
 (=y =x
  y {'list () 'nil (drop [NIL] list) '_ ([y] list)} case (l-str l-marks) map =all
- (l-str =s false all (=m s m l-fits or) each l-flag) =test
+ (l-str =s all (=m s m l-fits) any l-flag) =test
  x {'list ((test) map #list) '_ (x test)} case) =l-like
 
 -- ===== queries =====
@@ -473,7 +473,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 'l-open-tab [val] [tab] effect
 (l-tab .cols l-even =t t .n =n
  t .cols "index" n l-counted l-with-col "gindex" n l-counted l-with-col "group" n l-counted (drop 0 l-whole) map l-with-col =cols {'n n 'cols cols}) =l-open-tab
-'l-close-tab [tab] [tab] effect (=t t .cols (.k =k ["index" "gindex" "group"] list true swap (#str k l-same not and) each) filter =cols {'n t .n 'cols cols}) =l-close-tab
+'l-close-tab [tab] [tab] effect (=t t .cols (.k =k ["index" "gindex" "group"] list (#str k l-same not) every) filter =cols {'n t .n 'cols cols}) =l-close-tab
 [tab int list] [tab] (l-pick-rows =t t .cols "gindex" t .n l-counted l-with-col =cols {'n t .n 'cols cols}) effect =l-regroup
 (=t l-list t .n l-take-list) =l-fit       -- a column as long as the table
 [val tab] [tab] (=t t l-fit =w t pile (w (=i l-true (i push) when) each-at) build l-regroup) effect =l-where
@@ -483,7 +483,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
  -- the rows of each group lie together when they are sorted by group
  keys (=k k l-hash =h 0 (dup =i h hashes i nth eq (k groups i nth l-same) (false) if not) (inc) while) map =of-row
  0 t .n range (=b =a of-row a nth of-row b nth lt) sort =order
- pile (0 groups len (=g =from from (dup order len lt (dup order swap nth of-row swap nth g eq) (false) if) (inc) while =to
+ pile (0 groups len (=g =from order from (of-row swap nth g neq) seek =to
    t order from to slice l-regroup =u u .cols "group" to from sub l-counted (drop g l-whole) map l-with-col =cols {'n u .n 'cols cols} #table push to) for drop) build #list) =l-by
 -- -1 when a value goes before another, 1 when it goes after. Two lists go by their first parts that differ, and C asks of a list and anything else only whether it has a part
 'l-sign [val val] [int] effect
@@ -511,7 +511,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 (=keys0 =groups0 =t t l-close-tab =old
  -- a name in a list is that of a column which is the index itself. It stays so when one group is left and no column is longer, since C then makes no new lists
  groups0 (l-dict INDEX l-look l-list len 0 neq) filter =left-over
- left-over len 1 eq (left-over 0 nth l-dict =g g INDEX l-look l-list len =tall true g (.v {'list (len) 'nil (drop 0) '_ (1)} case tall le and) each) (false) if =alone
+ left-over len 1 eq (left-over 0 nth l-dict =g g INDEX l-look l-list len =tall g (.v {'list (len) 'nil (drop 0) '_ (1)} case tall le) every) (false) if =alone
  groups0 (l-dict (.k l-is-list not alone not or) filter (=p p .k l-is-list ({'k p .k l-list 0 nth 'v p .v}) (p) if) map #dict) map =groups
  keys0 (l-is-list not alone not or) filter (=k k l-is-list (k l-list 0 nth) (k) if) map =keys
  groups keys true l-merge =r =places
@@ -709,9 +709,9 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 'l-parse-hole [vals place str hole str] [vals place] effect
 (=s =o =p =st
  o .type =t o .n =n st .h =from st .fits =fitted p o .next l-byte =stop
- (=i n 0 eq i from sub n lt or) =within
+ (=i n 0 eq i from sub n lt or) =in-part
  -- as far as all bytes pass a test
- (=test =good (=i good s i l-byte =c2 c2 0 neq and i within and (c2 test apply) (false) if i swap) (inc) while) =span
+ (=test =good (=i good s i l-byte =c2 c2 0 neq and i in-part and (c2 test apply) (false) if i swap) (inc) while) =span
  "%mnzsluqarojJ" [t itob] list has (from) (from fitted (l-space) span) if =at-h   s at-h l-byte =c
  c 45 eq (at-h inc) (at-h) if =digits-at   s digits-at l-byte =d
  (c 45 eq (neg) when) =signed
@@ -725,12 +725,12 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
    fitted to pile (s at-h to slice (btoi t {108 (l-lower) 117 (l-upper) '_ ()} case l-put) each) build #str ok)
   (t 97 eq) (at-h fitted (before-stop) span =to fitted to s at-h to slice (btoi l-whole) map #list ok)
   -- C reads on past the text's end when the next byte of the pattern never comes, and this stops there
-  (t 98 eq) (at-h (=i s i l-byte =b b 0 neq (fitted n 0 neq and i within and b stop neq or) (false) if i swap) (inc) while =to
+  (t 98 eq) (at-h (=i s i l-byte =b b 0 neq (fitted n 0 neq and i in-part and b stop neq or) (false) if i swap) (inc) while =to
    fitted to c 0 eq (true) ("tTyYx1" [c itob] list has) if l-flag ok)
   (t 106 eq t 74 eq or) (fitted (s at-h n 0 eq (s len) (n) if t 74 eq l-read-value =to =v fitted to v ok) (fitted at-h NIL ok) if)
   (t 118 eq) (fitted c l-digit not and =good at-h good (=c3 c3 10 neq c3 l-name-char and) span =to good to s at-h to slice #str ok)
   (t 113 eq) (fitted c 34 eq and =open   at-h open (inc) when =start
-   start open (=good =i i good good s i l-byte =b b 0 neq and b 34 neq and i within and)
+   start open (=good =i i good good s i l-byte =b b 0 neq and b 34 neq and i in-part and)
     (=good =i s i inc l-byte =b s i l-byte 92 eq (i 2 add b 110 eq b 92 eq or b 34 eq or) (i inc good) if) while =good =to
    good s to l-byte 34 eq and =closed
    closed to closed (inc) when closed (
@@ -738,16 +738,16 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
       b 92 eq (inside i inc l-byte =b2 b2 110 eq (10) (b2) if l-put i 2 add) (b l-put i inc) if) while drop) build #str) (NIL) if ok)
   (o l-takes-chars) (o .d 1 max =many o .next =from-set from-set many add =to-set
    fitted to-set p len le and =good
-   (itob =b p from-set to-set p len min slice false swap (b eq or) each) =in-set
+   (itob =b p from-set to-set p len min slice (b eq) any) =in-set
    at-h good (=c3 c3 in-set o .left neq) span =e   t 111 eq (e at-h inc min) (e) if =to
    -- it has stopped at a byte that does not belong, when the size asks for more
-   good s to l-byte 0 neq and to within and t 111 eq to at-h gt and not and n 0 neq and not good and =still
+   good s to l-byte 0 neq and to in-part and t 111 eq to at-h gt and not and n 0 neq and not good and =still
    still to still (s at-h to slice) ("") if #str ok)
   (t 102 eq t 99 eq t 67 eq or or) (
    digits-at t 99 eq fitted and d 36 eq and (inc) when =whole-at   s whole-at l-byte =w
    fitted w l-digit w 46 eq or and =good
    whole-at good (l-digit) span =point
-   good s point l-byte 46 eq and point within and =pointed   pointed (point inc) (point) if =part-at
+   good s point l-byte 46 eq and point in-part and =pointed   pointed (point inc) (point) if =part-at
    part-at good (l-digit) span =to
    good to to part-at gt point whole-at gt or (
     0.0 s whole-at point slice (btoi 48 sub itof swap 10.0 mul add) each 10.0 s part-at to slice (btoi 48 sub itof =digit =ten digit ten div add ten 10.0 mul) each drop
@@ -759,7 +759,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
    t 101 eq (good (0 part 1 part 2 part 3 part 4 part 5 part l-epoch) (0) if l-whole) (
     pile (["year" "month" "day" "hour" "minute" "second"] (=i =k {'k k #str 'v good (i part) (0) if l-whole} push) each-at) build #dict) if ok)
   (false at-h none)} if =made =to =fits
- n 0 neq s to l-byte 0 neq and to within and =short       -- a size takes all of its bytes
+ n 0 neq s to l-byte 0 neq and to in-part and =short       -- a size takes all of its bytes
  short (from n add s len min) (to) if =end   fits short not and =fits-now
  {(made {'ok (drop false) 'no (drop true)} case o .skips or) (st fits-now 'fits set)
   (made {'ok () 'no (drop NIL)} case =v
@@ -819,7 +819,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
   t .n (=row 10 itob push shown-cols (=i =c i between
    spec c nth btoi l-csv-type =letter
    pile ({'name "" 'named false 'skips false 'left false 'zero false 'n 0 'd 0 'type letter 'next 0} t .cols c get {'ok (.v l-list row nth) 'no (drop "" #str)} case [] list l-fill-hole) build =text
-   false text (btoi =b b 10 eq b 34 eq b delim eq or or or) each =quoted
+   text (btoi =b b 10 eq b 34 eq b delim eq or or) any =quoted
    quoted (34 itob push) when text (=b b btoi 34 eq (b push) when b push) each quoted (34 itob push) when) each-at) for) build) =l-write-csv
 
 -- xml: a tag is a dict of its name, its attributes and its children. What reads it takes the text and a place, and gives the place after it
@@ -900,7 +900,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
  {'name "like" 'is {} #like} {'name "window" 'is {} #window} {'name "fill" 'is {} #fill}] list =DUOS
 [str] [{'ok mono 'no {}} either] (=w none MONOS (=m m .name w eq (drop m .is ok) when) each) effect =mono-of
 [str] [{'ok duo 'no {}} either] (=w none DUOS (=m m .name w eq (drop m .is ok) when) each) effect =duo-of
-(=w false ["while" "each" "send" "on" "if" "elseif" "else" "end" "do" "with" "local" "select" "extract" "update" "insert" "into" "from" "where" "by" "orderby" "asc" "desc"] (w eq or) each) =is-keyword
+(=w ["while" "each" "send" "on" "if" "elseif" "else" "end" "do" "with" "local" "select" "extract" "update" "insert" "into" "from" "where" "by" "orderby" "asc" "desc"] (w eq) any) =is-keyword
 'is-ident [str] [bool] effect (=w w is-keyword w mono-of {'ok (drop true) 'no (drop false)} case or w duo-of {'ok (drop true) 'no (drop false)} case or not) =is-ident
 
 -- A token's type is a byte: d number, n name, s string, m symbol, e the end, or the character itself. 0 is none
@@ -913,7 +913,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 [comp] [comp bool] ('why of len 0 neq) effect =c-failed
 [comp] [comp int] ('src of =s 'i of =i i s len lt (s i nth btoi) (32) if) effect =c-char      -- a blank past the end
 'c-take [comp] [comp int] effect (c-char =c 'src of len =n 'i of n lt ((inc) 'i edit c 10 eq ((inc) 'row edit 0 'column set) ((inc) 'column edit) if) when c) =c-take
-(=c =s c 32 ge c 126 le and (s c 32 sub nth btoi) (32) if) =class-of
+(=c =s c 32 126 within (s c 32 sub nth btoi) (32) if) =class-of
 (c-char =c CLASSES c class-of) =c-class
 (c-char =c c l-blank c 9 eq or c 35 eq or) =c-at-space
 ('i of =i 'src of len i gt) =c-more
@@ -1061,7 +1061,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
     ("member" c-name =m [m #str] list #list c-lit c-part-end 0) if) (0) if) while =state
  base c-marks-from =calls
  state 2 neq (58 c-sees) (false) if (
-  from c-cut (=i =o false calls (i from add eq or) each not (o c-emit) when) each-at
+  from c-cut (=i =o calls (i from add eq) any not (o c-emit) when) each-at
   calls len =n n #bundle c-emit {} #over c-emit n dec 0 max (=i i #before c-emit i #after c-emit) for c-expr name #amend c-emit) when) =c-index
 
 [comp] [comp int] (c-here =at-op 0 #jump c-emit at-op) effect =c-jump
@@ -1412,7 +1412,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 'm-goes-on [lil-vm] [lil-vm bool] effect      -- leaves each block that has ended. Is there one left?
 (('pc of =i 'now of len i le =ended (count) 'callers ask 0 gt ended and) (m-leave) while 'pc of =i 'now of len i gt) =m-goes-on
 -- the interfaces that a pattern may write as a text
-'l-asks-json [val] [bool] effect (=x pile (x l-is-list (x l-list (l-str append) each) (x l-str append) if) build =s false s (btoi =c c 74 eq c 106 eq or or) each) =l-asks-json
+'l-asks-json [val] [bool] effect (=x pile (x l-is-list (x l-list (l-str append) each) (x l-str append) if) build =s s (btoi =c c 74 eq c 106 eq or) any) =l-asks-json
 (l-list 0 arg-at) =first-of
 -- Runs a machine until its program is done, or for at most so many instructions, and says whether it is done. host is [lil-vm want] [lil-vm val]
 (=host =at-most

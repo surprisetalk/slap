@@ -9,7 +9,7 @@
 args 0 get (drop usage) else =HOST  args 1 get (drop usage) else =port-text  args 2 get (drop usage) else =PATH  args 3 skip =flags
 PATH breaks-word ("fetch: the path has a space or a control byte" fail) when
 port-text parse-port ("fetch: " swap cat fail) else =PORT
-(=flag false flags (flag eq or) each) =given
+(=flag flags (flag eq) any) =given
 flags (=flag flag "-i" eq flag "-I" eq flag "-s" eq or or () ("fetch: unknown flag; only -i, -I and -s are understood" fail) if) each
 "-I" given =BARE
 -- Host carries the port, so a server on anything but 80 sees where it was reached. HTTP/1.0 gets no chunked body, and a

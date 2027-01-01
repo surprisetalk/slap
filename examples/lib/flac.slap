@@ -176,7 +176,7 @@
  1 wide dec shl =top
  {(whole not) (none)
   -- dr_flac refuses a frame of a 32-bit stream with a sample outside its width
-  (stream 32 eq (false samples (=v v top neg lt v top ge or or) each) (false) if) (none)
+  (stream 32 eq (samples (=v v top neg lt v top ge or) any) (false) if) (none)
   (waste 0 eq) (samples ok) (samples (waste shl) map ok)} if) if) =subframe
 
 -- ===== a frame =====

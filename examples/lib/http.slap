@@ -20,12 +20,12 @@
 [str] [bool] ((=c c 33 lt c 127 eq or) count-bytes 0 gt) effect =breaks-word
 -- a whole text of digits as a number, or -1. It reads at most 9 digits
 [str] [int]
-(=s s len 0 eq s len 9 gt or s (=c c 48 lt c 57 gt or) count-bytes 0 gt or (-1) (0 s (btoi 48 sub swap 10 mul add) each) if) effect =digits
-((btoi =c c 65 ge c 90 le and (c 32 add) (c) if itob) map) =lower
+(=s s len 0 eq s len 9 gt or s (=c c 48 57 within not) count-bytes 0 gt or (-1) (0 s (btoi 48 sub swap 10 mul add) each) if) effect =digits
+((btoi =c c 65 90 within (c 32 add) (c) if itob) map) =lower
 (=c c 32 eq c 9 eq or) =ows?
 -- without the spaces and tabs at its ends
 [str] [str]
-(=s 0 (dup s len lt (dup s swap http-byte ows?) (false) if) (inc) while =a
+(=s s 0 (btoi ows? not) seek =a
  s len (dup a gt (dup s swap dec http-byte ows?) (false) if) (dec) while =b s a b slice) effect =trim
 (=s s digits =n n 0 gt n 65535 le and (n ok) ("expected a port from 1 to 65535, got " s cat no) if) =parse-port
 
@@ -57,7 +57,7 @@
   (headers "transfer-encoding" values-of len 0 gt) ("the server sent Transfer-Encoding, which a reply to HTTP/1.0 may not use" no)
   (r wrong-lengths 0 peek {'ok (=wrong "Content-Length is \"" wrong cat "\", which does not name the body's " cat r .body len int-str cat " bytes" cat no) 'no (drop r ok)} case swap drop)} if) =framed
 -- a reply outside 2xx passes as it is, so https-get's caller reports its status rather than its framing
-(=r r .status 200 lt r .status 299 gt or (r ok) (r framed) if) =framed-if-good
+(=r r .status 200 299 within not (r ok) (r framed) if) =framed-if-good
 
 -- ===== fetching =====
 -- a host as Host names it: an IPv6 address stands in brackets, since a colon ends the name there
@@ -96,7 +96,7 @@
  {(to len 0 eq) (host " sent a redirect with an empty Location" cat refuse)
   ("https://" starts) (
     to 8 skip =rest
-    0 (dup rest len lt (dup rest swap http-byte =c c 47 neq c 63 neq and) (false) if) (inc) while =slash
+    rest 0 (btoi =c c 47 eq c 63 eq or) seek =slash
     rest slash take =place rest slash skip =tail tail "/" starts-with (tail) ("/" tail cat) if =path
     {(place (=c c 64 eq c 91 eq or) count-bytes 0 gt) (" names a user or an IPv6 address, which https-get does not follow" refuse-to)
      (path breaks-word) (" has a space or a control byte in its path" refuse-to)
@@ -112,7 +112,7 @@
 [str int str int] [{'ok fetched 'no str} either]
 (=hops =path =port =host
  host port path fetch-once {'no (no) 'ok (=r r .status =status
-   false [301 302 303 307 308] (status eq or) each not (r ok) (
+   [301 302 303 307 308] (status eq) any not (r ok) (
    r .headers "location" values-of 0 get {
     'no (drop host path cat " sent status " cat status int-str cat " with no Location" cat refuse)
     'ok (=to hops 5 eq ("more than 5 redirects; the last went to " to cat refuse) (
@@ -123,9 +123,9 @@
 -- ===== serving =====
 -- a line of the log, which starts with the program's name
 [str str] [] (=text =name "/dev/stderr" name ": " cat text cat "\n" cat write (fail) else drop) effect =log-line
-(=c c 65 ge c 90 le and c 97 ge c 122 le and or c 48 ge c 57 le and or) =letter-or-digit?
+(=c c 65 90 within c 97 122 within or c 48 57 within or) =letter-or-digit?
 (=c {(c 57 le) (c 48 sub) (c 90 le) (c 55 sub) (c 87 sub)} if) =hex-value
-(=c c 48 ge c 57 le and c 65 ge c 70 le and or c 97 ge c 102 le and or) =hex?
+(=c c 48 57 within c 65 70 within or c 97 102 within or) =hex?
 -- percent-decoding. A malformed '%' stays as it is, so a bad escape can't join two parts of a path
 [str] [str]
 (=s pile (0 (dup s len lt) (=i s i http-byte =c

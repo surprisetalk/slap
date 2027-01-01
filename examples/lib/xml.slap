@@ -11,17 +11,17 @@
 'xml-node [{'is {'elem str 'attr {'name str 'value str} 'text str} either 'size int}] type
 'xml [xml-node list] type
 'xml-reader [{'src str 'pos int 'nodes xml-node pile 'keys node-key pile 'why str}] type
-(=c c 65 ge c 90 le and c 97 ge c 122 le and or c 95 eq or c 58 eq or) =name-start?
-(=c c name-start? c 45 ge c 57 le and c 47 neq and or) =name-more?                       -- the bytes from - to 9 are - . / and the digits
+(=c c 65 90 within c 97 122 within or c 95 eq or c 58 eq or) =name-start?
+(=c c name-start? c 45 57 within c 47 neq and or) =name-more?                       -- the bytes from - to 9 are - . / and the digits
 
 -- ===== entities =====
 -- the character of a number written in a base, or the reason that it is none
 [byte pile str int] [byte pile str]
 (=base =figures figures len =n 0 figures (btoi =c =value
-  {(c 48 ge c 57 le and) (c 48 sub) (base 16 eq c 97 ge c 102 le and and) (c 87 sub) (base 16 eq c 65 ge c 70 le and and) (c 55 sub) (-1)} if =digit
+  {(c 48 57 within) (c 48 sub) (base 16 eq c 97 102 within and) (c 87 sub) (base 16 eq c 65 70 within and) (c 55 sub) (-1)} if =digit
   value 0 lt digit 0 lt or n 8 gt or (-1) (value base mul digit add) if) each =value
  {(n 0 eq) ("xml: empty numeric entity") (n 8 gt) ("xml: numeric entity longer than 8 digits") (value 0 lt) ("xml: bad digit in a numeric entity")
-  (value 0 eq value 1114111 gt or value 55296 ge value 57343 le and or) ("xml: numeric entity is not a character") (value utf8-push "")} if) effect =xml-number
+  (value 0 eq value 1114111 gt or value 55296 57343 within or) ("xml: numeric entity is not a character") (value utf8-push "")} if) effect =xml-number
 -- a text with each entity as its character. One without any is given back as it is
 'xml-expand [str] [{'ok str 'no {'why str 'at int}} either] effect
 (=text text "&" has not (text ok) (
@@ -75,15 +75,15 @@
 -- ===== the document =====
 -- a name and then a blank, as only the declaration starts
 [xml-reader] [xml-reader bool] ('src of =src 'pos of =i "<?xml" rd-at? (src i 5 add rd-byte blank?) (false) if) effect =xml-declared?
-[byte] [byte] (btoi =c c 65 ge c 90 le and (c 32 add) (c) if itob) effect =low-case
+[byte] [byte] (btoi =c c 65 90 within (c 32 add) (c) if itob) effect =low-case
 -- NOTE: ISO-8859-1 and latin1 read as windows-1252, as the WHATWG Encoding Standard says, so quotes and dashes from 0x80 to 0x9F
 -- survive. Alternative: refuse those bytes. It keeps Latin-1 exact, but refuses the many feeds that hold windows-1252 text.
 ["iso-8859-1" "latin1" "windows-1252"] list =ONE-BYTE
 [8364 129 8218 402 8222 8230 8224 8225 710 8240 352 8249 338 141 381 143 144 8216 8217 8220 8221 8226 8211 8212 732 8482 353 8250 339 157 382 376] list =CP1252
 [239 187 191] list (itob) map =BYTE-ORDER
-(=text text BYTE-ORDER starts-with (3) (0) if (dup text swap rd-byte blank?) (inc) while =from text from skip =rest
+(=text text text BYTE-ORDER starts-with (3) (0) if (btoi blank? not) seek =from text from skip =rest
  rest "<?xml" starts-with rest 5 rd-byte blank? and (rest "?>" find {'ok (rest swap take (low-case) map) 'no (drop "")} case) ("") if =head
- false ONE-BYTE (head swap has or) each (
+ ONE-BYTE (head swap has) any (
   pile (text from take append rest (btoi =c c 128 lt (c itob push) (c 160 lt (CP1252 c 128 sub nth) (c) if utf8-push) if) each) build) (text) if) =xml-recode
 
 -- version, encoding and standalone, each once, up to ?>
@@ -94,7 +94,7 @@
    {(bit 0 eq) ("xml: unknown attribute \"" name cat "\" in the declaration; expected version, encoding or standalone" cat i rd-stop)
     (seen bit band 0 neq) ("xml: duplicate " name cat " in the declaration" cat i rd-stop)
     ("xml: expected = after " name cat xml-equals 'pos of inc =at-value name xml-quoted =value value (low-case) map =low
-     bit 2 eq low "utf-8" eq low "us-ascii" eq or ONE-BYTE (low eq or) each not and (
+     bit 2 eq low "utf-8" eq low "us-ascii" eq or ONE-BYTE (low eq) any or not and (
       "xml: unsupported encoding \"" value cat "\"; expected UTF-8, US-ASCII, ISO-8859-1, latin1 or windows-1252" cat at-value rd-stop) when)} if
    seen bit bor true)} if) while drop) effect =xml-declaration
 -- blanks, comments and processing instructions
@@ -120,7 +120,7 @@
   ("</" append name append ">" append) ("/>" append) if)} case) effect =xml-write
 'xml-render [xml] [str] effect
 (=v pile (v xml-write) build) =xml-render
-[str] [bool] (=s s len 0 gt s 0 rd-byte name-start? and s (btoi name-more? and) each) effect =xml-name?
+[str] [bool] (=s s len 0 gt s 0 rd-byte name-start? and s (btoi name-more?) every and) effect =xml-name?
 [str] [xml] (#text node-one) effect =xe-text
 -- a name, attributes and children
 'xe-elem [str {'name str 'value str} list xml list] [xml] effect
@@ -132,7 +132,7 @@
 
 -- ===== decoders =====
 [str] [str]
-(=text 0 (dup text swap rd-byte blank?) (inc) while =from text len (dup from gt (dup dec text swap rd-byte blank?) (false) if) (dec) while =to
+(=text text 0 (btoi blank? not) seek =from text len (dup from gt (dup dec text swap rd-byte blank?) (false) if) (dec) while =to
  text from to slice) effect =trimmed  -- without the blanks at both ends
 [xml] [str] (node-is {'elem () '_ ("")} case) effect =xml-tag
 -- the first child element with a name, and the value of an attribute

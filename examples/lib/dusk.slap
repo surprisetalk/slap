@@ -439,7 +439,7 @@ pile (256 (=i
  pile (padded len 4 div (=i 0 4 (=j padded i 4 mul j add nth btoi j 8 mul shl bor) for push) for) build) effect =as-words
 -- a run with words of the program's own
 (=host =names =disk =text
- names len =given   HOST-AT len =most   false names ("(snooze)" eq or) each =snoozes
+ names len =given   HOST-AT len =most   names ("(snooze)" eq) any =snoozes
  given most gt snoozes not or ("dusk-with: expected at most " most int-str cat " names with \"(snooze)\" among them, got " cat
   given int-str cat ": " cat names " " join cat fail) when
  text as-words =words

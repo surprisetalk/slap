@@ -618,7 +618,7 @@ SY-LOOK 1 add =SY-WIDE
 'render-midi [{'division int 'events {'tick int 'status int 'channel int 'a int 'b int} list} str list]
  [{'ok str 'no str} either] effect
 (=paths =song song .division =division song .events =cues cues len =n
- division 1 lt division 32767 gt or ("render-midi: expected a division of 1 to 32767 ticks a quarter note, got "
+ division 1 32767 within not ("render-midi: expected a division of 1 to 32767 ticks a quarter note, got "
   division int-str cat fail) when
  paths len 16 gt ("render-midi: expected a font for each channel, 16 at most, got " paths len int-str cat fail) when
  cues (=i =e e .status =status
@@ -644,7 +644,7 @@ SY-LOOK 1 add =SY-WIDE
    (frame) if 'status e .status 'channel e .channel 'a e .a 'b e .b} push
   e .status 81 eq ({'tempo e .a 'base e .tick 'base-us us}) (t) if) each drop) build =played
  n 0 eq (0) (played n 1 sub nth .frame) if =end
- false played (=e e .status 144 eq e .b 0 gt and or) each =has-notes
+ played (=e e .status 144 eq e .b 0 gt and) any =has-notes
  -- each font once, and for each channel the place of its font, or -1
  pile (paths (=i =path path "" neq paths i take [path] list has not and (path push) when) each-at) build =distinct
  pile ("" 0 distinct (=path =first =why why "" eq (path first sy-load

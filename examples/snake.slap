@@ -18,7 +18,7 @@
 -- one step on
 (snake-of =snake 'w of =w 'h of =h 'dir of =dir dir 'moved set snake count dec nth =head
  head w mod [0 1 0 -1] dir nth add =x head w div [-1 0 1 0] dir nth add =y y w mul x add =next
- x 0 lt x w ge or y 0 lt or y h ge or false snake (next eq or) each or (
+ x 0 lt x w ge or y 0 lt or y h ge or snake (next eq) any or (
   't of =t t 'died set 2 'mode set) (
   (next push) 'body edit 'food of next eq (feed) ((inc) 'tail edit) if) if) =step
 

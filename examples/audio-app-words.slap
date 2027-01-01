@@ -10,7 +10,7 @@
 -- ===== tracks =====
 -- what follows the last dot, in lower case, or "" for a name without one
 [str] [str]
-("." split =parts parts len 2 lt ("") (parts parts len dec nth (btoi =c c 65 ge c 90 le and (c 32 add) (c) if itob) map) if) effect =track-ext
+("." split =parts parts len 2 lt ("") (parts parts len dec nth (btoi =c c 65 90 within (c 32 add) (c) if itob) map) if) effect =track-ext
 [str list] [str list] ((track-ext =ext ext "mp3" eq ext "flac" eq or ext "wav" eq or) filter (str-lt) sort) effect =audio-tracks
 
 -- ===== decoders =====
@@ -23,7 +23,7 @@
  ext {"mp3" (file mp3-open {'ok (=d {'file file 'dec d #mp3 'rate d .rate 'total 0} ok) 'no (no)} case)
   "flac" (file flac-open {'ok (=d {'file file 'dec d #flac 'rate d .rate 'total d .total} ok) 'no (no)} case)
   '_ (file wav-open {'ok (=d {'file file 'dec d #wav 'rate d .rate 'total d .frames} ok) 'no (no)} case)} case
- {'ok (=track track .rate =rate rate 8000 lt rate 384000 gt or (path ": " cat rate int-str cat " Hz; play takes 8000 to 384000" cat no) (track ok) if)
+ {'ok (=track track .rate =rate rate 8000 384000 within not (path ": " cat rate int-str cat " Hz; play takes 8000 to 384000" cat no) (track ok) if)
   'no (=why path ": " cat why cat no)} case)} case) =open-track
 'seek-dec [str decoder int] [decoder] effect
 (=to =was =file was {'wav (file swap to wav-seek #wav) 'flac (file swap to flac-seek #flac) 'mp3 (file swap to mp3-seek #mp3) 'none (#none)} case) =seek-dec

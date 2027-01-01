@@ -12,7 +12,7 @@
 -- a whole number of up to 18 digits, with a minus or without
 [str] [{'ok int 'no {}} either]
 (=text text "-" starts-with =minus text minus (1) (0) if skip =digits digits len =n
- false digits (btoi =c c 48 lt c 57 gt or or) each n 0 eq n 18 gt or or (none) (0 digits (btoi 48 sub swap 10 mul add) each minus (neg) when ok) if) effect =to-int
+ digits (btoi =c c 48 57 within not) any n 0 eq n 18 gt or or (none) (0 digits (btoi 48 sub swap 10 mul add) each minus (neg) when ok) if) effect =to-int
 -- whether a text sorts before another, byte by byte
 [str str] [bool]
 (=b =a a len b len min =n 0 (dup n lt (dup a swap nth (dup) dip swap b swap nth eq) (false) if) (inc) while =i

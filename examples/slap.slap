@@ -73,7 +73,7 @@
 (=why =where =sources sources where FILE div nth =file file .text =text where FILE mod =spot
  1 spot (=i text i byte-at 10 eq (inc) when) for =line
  spot (=i i 0 gt (text i dec byte-at 10 neq) (false) if i swap) (dec) while =from
- spot (=i i text len lt (text i byte-at 10 neq) (false) if i swap) (inc) while =to
+ text spot (btoi 10 eq) seek =to
  spot (=i i to lt (text i byte-at ends-word not) (false) if i swap) (inc) while =past
  pile (file .path append ", line " append line int-str append ": " append why append "\n\n    " append text from to slice append "\n    " append
   spot from sub (drop " " append) for   past spot sub 1 max (drop "^" append) for) build) effect =blame
@@ -108,10 +108,10 @@
 -- a number, or what is wrong with it
 [str] [{'ok val 'no str} either]
 (=w w 0 byte-at 45 eq =minus minus (w 1 skip) (w) if =digits
- true digits (btoi =c c 48 ge c 57 le and and) each (
+ digits (btoi =c c 48 57 within) every (
   0 digits (btoi 48 sub swap 10 mul add) each =sum-of minus (sum-of neg) (sum-of) if =n
   -- it has wrapped when it does not read back as it was
-  0 (=i i digits len dec lt (digits i byte-at 48 eq) (false) if i swap) (inc) while =zeros
+  digits 0 (btoi 48 neq) seek digits len dec 0 max min =zeros
   minus n 0 neq and ("-") ("") if digits zeros skip cat n int-str eq (n #int ok) (w " does not fit in 64 bits" cat no) if) (
   w str-float {'ok (#float ok) 'no (drop "'" w cat "' is not a number, or lies outside of what a float holds" cat no)} case) if) effect =number-of
 -- what a string holds, once its escapes are read
@@ -125,7 +125,7 @@
 (=where =is ({'is is 'where where 'shut -1} push) 'tokens edit) =c-token
 -- the word at a place, which may be short for two
 'c-word [compiler str int] [compiler] effect
-(=where =w w 0 byte-at =a w len 1 gt (w 1 byte-at) (0) if =b   (=c c 48 ge c 57 le and) =digit
+(=where =w w 0 byte-at =a w len 1 gt (w 1 byte-at) (0) if =b   (=c c 48 57 within) =digit
  {(a digit a 45 eq b digit and or) (w number-of {'ok (#lit where c-token) 'no (where c-stop)} case)
   (a 39 eq) (w 1 skip c-sym #sym where c-token)
   (a 46 eq b 0 neq and b digit not and) (w 1 skip c-sym #sym where c-token "at" c-sym #word where c-token)
@@ -292,13 +292,15 @@
 
 -- ===== the words that are not primitives =====
 -- slap's own text for them, which it keeps in slap.c. The ones that are left out are instructions here, since programs use them most
-"(=b =a a b lt (b) (a) if) =max  (=b =a a b lt (a) (b) if) =min  (=hi =lo lo max hi min) =clamp  (=x x neg =y {(x y lt) (y) (y x lt) (x) (y x sub x add)} if) =abs
+"(=b =a a b lt (b) (a) if) =max  (=b =a a b lt (a) (b) if) =min  (=hi =lo lo max hi min) =clamp  (=hi =lo =x x lo ge x hi le and) =within  (=x x neg =y {(x y lt) (y) (y x lt) (x) (y x sub x add)} if) =abs
 (=x {(x 0 lt) (-1) (0 x lt) (1) (0)} if) =sign  (=b =a a b div a 0 lt a b mod 0 neq and (b sign add) () if) =quot
 (=x x x mul 20282409603651670423947251286016.0 lt (x ftoi itof =whole {(x whole lt) (whole 1.0 sub) (whole x lt) (whole) (x)} if) (x) if) =floor
 (=x x x mul 20282409603651670423947251286016.0 lt (x ftoi itof =whole x whole sub =rest {(rest 0.5 ge) (whole 1.0 add) (-0.5 rest ge) (whole 1.0 sub) (whole 0.0 eq) (x 0.0 mul) (whole)} if) (x) if) =round
 (#ok) =ok  (#no) =no  ({} no) =none  (=f {'ok (f apply) 'no (no)} case) =then  (=f {'ok () 'no (f apply)} case) =else  (get (fail) else) =nth  (0 add show) =int-str  (1.0 mul show) =float-str
 (\"/dev/stdout\" swap write (fail) else drop) =out  (\"\\n\" cat out) =say  (() (\"assertion failed: expected true, got false\" fail) if) =assert
 (=want =got got want eq () (\"expect: \" {'expected want 'got got} show cat fail) if) =expect  (=f =xs pile (xs (f apply push) each) build) =map
+(=f =i =xs xs len =n i (dup n lt (dup xs swap nth f apply not) (false) if) (inc) while) =seek
+(=f =xs xs 0 (f apply) seek xs len lt) =any  (=f =xs xs 0 (f apply not) seek xs len eq) =every
 (=f =xs pile (xs (=x x f apply (x push) when) each) build) =filter  (=f =xs 0 xs (swap =i i f apply i inc) each drop) =each-at
 (=i =f i peek (fail) else f apply i put (fail) else drop) =edit-at  (=xs pile (xs append) build) =list  (0 swap (add) each) =sum
 (=xs xs len =n pile (n (=i xs n i sub dec get (fail) else push) for) build) =reverse  (=b =a pile (a (dup b lt) (=i i push i inc) while drop) build) =range
@@ -312,7 +314,7 @@
 (=b =a pile (a b pour) build) =copy-out
 (=f count (=i i peek (fail) else f apply i put (fail) else drop) for) =update
 (=n n 1 lt (\"random: expected at least 1, got \" n int-str cat fail) when -7046029254386353131 add dup dup 30 shr 17179869183 band bxor -4658895280553007687 mul dup 27 shr 137438953471 band bxor -7723592293110705685 mul dup 31 shr 8589934591 band bxor 1 shr 9223372036854775807 band n mod) =random
-(=path =why false [\"No such file or directory\" \"Not a directory\" \"File name too long\"] (=part why path \": \" cat part cat eq or) each) =is-missing" =LANGUAGE
+(=path =why [\"No such file or directory\" \"Not a directory\" \"File name too long\"] (=part why path \": \" cat part cat eq) any) =is-missing" =LANGUAGE
 
 -- ===== the program =====
 args 0 get (drop "slap.slap: expected the path of a slap program as argument 1, got none" fail) else =PROGRAM
@@ -494,7 +496,7 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i at-
 'm-over-zero [machine str] [machine] effect
 (=word m-pop =by m-pop =x x m-push by m-push
  by {'int (=b x {'int (=a b 0 eq a a neg eq a 0 neq and b -1 eq and or (word ": " cat a int-str cat " by " cat b int-str cat m-stop) when) '_ ()} case) '_ ()} case) =m-over-zero
-'m-shift [machine str] [machine int] effect (=word word m-int =by by 0 lt by 63 gt or (word ": a shift by " cat by int-str cat m-stop) when by) =m-shift
+'m-shift [machine str] [machine int] effect (=word word m-int =by by 0 63 within not (word ": a shift by " cat by int-str cat m-stop) when by) =m-shift
 -- a word of PRIMS
 'm-word [machine verb] [machine] effect
 ({'say-so (#bool m-push)
@@ -566,7 +568,7 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i at-
   'atan2 (drop "atan2" m-float =x "atan2" m-float x atan2 #float m-push) 'itof (drop "itof" m-int itof #float m-push)
   'ftoi (drop "ftoi" m-float =x x -9223372036854775808.0 ge x 9223372036854775808.0 lt and (x ftoi #int m-push) ("ftoi: " x float-str cat " does not fit an int" cat m-stop) if)
   'sqrt (drop "sqrt" m-float sqrt #float m-push) 'exp (drop "exp" m-float exp #float m-push) 'log (drop "log" m-float log #float m-push)
-  'itob (drop "itob" m-int =i i 0 lt i 255 gt or ("itob: " i int-str cat " is not a byte: 0 to 255" cat m-stop) when i #byte m-push)
+  'itob (drop "itob" m-int =i i 0 255 within not ("itob: " i int-str cat " is not a byte: 0 to 255" cat m-stop) when i #byte m-push)
   'btoi (drop m-pop =v v {'byte () '_ ("btoi" "a byte" v m-wrong 0)} case #int m-push)
   'float-bits (drop "float-bits" m-float float-bits #int m-push) 'bits-float (drop "bits-float" m-int bits-float #float m-push)} case) =m-word
 -- one instruction. 'pc is past it already

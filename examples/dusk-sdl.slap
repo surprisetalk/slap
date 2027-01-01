@@ -70,7 +70,7 @@ pile (65536 (=c
  code CONTROL eq (released 0 eq 'control set) when
  'control of =control
  {(code 0 neq) (code released bor key-in)
-  (control key 128 lt and) (key 97 ge key 122 le and (key 32 sub) (key) if released bor key-in) ()} if) effect =press
+  (control key 128 lt and) (key 97 122 within (key 32 sub) (key) if released bor key-in) ()} if) effect =press
 [shell {'x int 'y int}] [shell]
 (=p 'w of =w 'h of =h w h fit =s =top =left p .x left sub s quot 'x set p .y top sub s quot 'y set) effect =point
 -- NOTE: A letter beyond ASCII is left out. Alternative: a code for it, as C sends. Dusk has no such letters, and shows another.

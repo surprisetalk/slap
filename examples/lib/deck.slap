@@ -273,10 +273,10 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
    'bits pile (places (=i i 0 lt (blank) (b i inc dup size add slice) if append) each) build} ok) if) effect =dk-read-font
 [dk-font] [str]
 (=f f .widths =widths f .w f .h dk-glyph-size =size
- true widths (=i btoi 0 neq i 32 ge i 127 le and eq and) each-at =dense
+ true widths (=i btoi 0 neq i 32 127 within eq and) each-at =dense
  dense ("%%FNT0") ("%%FNT1") if
  pile (f .w itob push f .h itob push f .space itob push
-  widths (=i =wide dense (i 32 ge i 127 le and) (wide btoi 0 neq) if (dense () (i itob push) if wide push f .bits i size mul dup size add slice append) when) each-at) build dk-block) effect =dk-write-font
+  widths (=i =wide dense (i 32 127 within) (wide btoi 0 neq) if (dense () (i itob push) if wide push f .bits i size mul dup size add slice append) when) each-at) build dk-block) effect =dk-write-font
 
 -- ===== from Lil's values =====
 -- what Decker makes of a %% block that stands without quotes: nil when it knows no such kind, and no value at all of a sound that is none
@@ -300,7 +300,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 -- a name that none of these has: the one asked for, or a root with a number. C cuts it to 63 bytes, and then never ends when the number is gone, so here the root is cut
 [str list {'ok val 'no {}} either str] [str]
 (=root =asked =taken
- (=s false taken (s eq or) each) =is-taken
+ (=s taken (s eq) any) =is-taken
  (=i i 1 eq (root "1" cat 63 take) (i int-str =n root 63 n len sub take n cat) if) =numbered
  asked {'ok ({'str (=s s is-taken (none) (s ok) if) '_ (none)} case) 'no (no)} case
  {'ok () 'no (drop 1 (dup numbered is-taken) (inc) while numbered)} case) effect =dk-free-name
@@ -329,7 +329,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 [str] [tab] (=s [{'k "text" #str 'v [s #str] list #list} {'k "font" #str 'v ["" #str] list #list} {'k "arg" #str 'v ["" #str] list #list} {'k "pat" #str 'v [1 l-whole] list #list}] list =cols {'n 1 'cols cols}) effect =dk-span
 [tab] [tab]
 (=t (=k t k dk-column) =column
- true DK-SPAN (column {'ok (drop true) 'no (drop false)} case and) each =whole
+ DK-SPAN (column {'ok (drop true) 'no (drop false)} case) every =whole
  (=k =i k column (drop NO-VALS) else i get (drop NIL) else) =cell
  whole (t .n 0 eq (true) (
   0 "pat" cell =p p l-float =f 0 "arg" cell =a
@@ -349,7 +349,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
   (=i =e links i get (drop NIL) else dk-is-image () (e l-add-text) if) each-at) build) effect =dk-rich-text
 [tab] [bool]
 (=t (=k t k dk-column (drop NO-VALS) else 0 get (drop NIL) else) =cell
- {(true DK-SPAN (=k t k dk-column {'ok (drop true) 'no (drop false)} case and) each not) (false) (t .n 1 gt) (false) (t .n 0 eq) (true)
+ {(DK-SPAN (=k t k dk-column {'ok (drop true) 'no (drop false)} case) every not) (false) (t .n 1 gt) (false) (t .n 0 eq) (true)
   ("font" cell l-str len 0 eq "arg" cell =a a dk-is-image not and a l-str len 0 eq and "pat" cell l-float 1.0 eq and)} if) effect =dk-is-plain
 (=i (i peek (fail) else) 'things ask) =dk-thing-at
 'dk-encoded [deck val] [deck str] effect
@@ -358,7 +358,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 (=t (count) 'vals ask =from
  t "arg" dk-column (drop NO-VALS) else (=a a dk-is-image (a dk-encoded #str) (a) if =e (e push) 'vals edit) each (from l-gather swap) 'vals edit swap =links
  t .cols "arg" #str links #list l-with =d
- true t "pat" dk-column (drop NO-VALS) else (l-float 1.0 eq and) each (d (.k "pat" #str l-same not) filter) (d) if) effect =dk-write-rich
+ t "pat" dk-column (drop NO-VALS) else (l-float 1.0 eq) every (d (.k "pat" #str l-same not) filter) (d) if) effect =dk-write-rich
 
 
 -- ===== widgets =====
@@ -535,7 +535,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
   '_ ("style" field dk-text {"rect" ({} #rect) "check" ({} #check) "invisible" ({} #invisible) '_ ({} #round)} case =style
    "shortcut" field dk-text 0 l-byte l-lower =c
    {'text "text" field dk-text 'value "value" field dk-flag 'style style
-    'shortcut c l-digit c 97 ge c 122 le and or c 32 eq or ([c itob] list) ("") if} #button =kind
+    'shortcut c l-digit c 97 122 within or c 32 eq or ([c itob] list) ("") if} #button =kind
    {'kind kind 'size given-size (drop {'x 60 'y 20}) else} ok)} case
  {'ok (=made
    "font" field (drop NIL) else dk-font-name =given-font   "font" field {'ok (drop given-font ok) 'no (no)} case =font

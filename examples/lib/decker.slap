@@ -200,7 +200,7 @@
  {'n 1 'cols ["text" text cell-of "font" "" #str cell-of "arg" arg cell-of "pat" 1 l-whole
    cell-of] list}) effect =dw-rich
 "" #str "" #str dw-rich #table =DW-NO-TEXT
-['a 'a list] [bool] (=words =word false words (word eq or) each) effect =dw-among
+['a 'a list] [bool] (=words =word words (word eq) any) effect =dw-among
 -- the place of a value in a list, or -1
 ['a list 'a] [int] (=x =l -1 l (=i =y y x eq (drop i) when) each-at) effect =dw-place-in
 -- what a widget has that was given nothing
@@ -560,7 +560,7 @@
  (k .shortcut 0 l-byte dw-key-of) (DW-NO-KEY) if =key
  b dw-pressed =p b dw-over p and awake and =a
  'hand of .action sel and =by-key by-key key .released or =now
- 'hand of .mu a and now or =clicked ink 2 ge ink 27 le and =busy
+ 'hand of .mu a and now or =clicked ink 2 27 within =busy
  t dw-is-hot =hot dw-down-or-held a and hot and by-key or key .down key .released not and or =low
  'hand of .md a and t 0 ge and ((t 'ask-hot set) 'said edit) when
  b 2 dw-inset =inner
@@ -1147,7 +1147,7 @@
 [val list] [int list] (=z z 0 arg-at l-dict =d
  pile (256 (=i z len 1 gt (z 1 nth l-int-of 255 band) (i) if push) for
   d (=p p .k l-int-of =k
-   k -128 ge k 255 le and (p .v l-int-of 255 band k 255 band put (fail) else drop) when) each) build)
+   k -128 255 within (p .v l-int-of 255 band k 255 band put (fail) else drop) when) each) build)
    effect =dw-map-of
 [dw int val list] [dw] (dw-map-of =m =id id dw-thing-at =t id dw-bytes-of =s
  id t .w t .h s (btoi m swap nth itob) map dw-set-bytes) effect =dw-map-colours
@@ -1209,7 +1209,7 @@
   wraps (s y h mod w mul x w mod add l-byte) (s w h x y dw-pixel-of) if) dw-raster dw-set-bytes) when) =dw-move
 -- a line around what is there, or with colour 0 the edge away
 'dw-outline [dw int int] [dw] effect
-(=p =id p 0 ge p 255 le and (id dw-thing-at =t t .w =w t .h =h id dw-bytes-of =s
+(=p =id p 0 255 within (id dw-thing-at =t t .w =w t .h =h id dw-bytes-of =s
  id w h pile (s (=i =b i w mod =x i w quot =y p 0 eq =erodes erodes (1) (0) if =beyond
   x 0 gt (s i dec l-byte) (beyond) if =l x w dec lt (s i inc l-byte) (beyond) if =r
   y 0 gt (s i w sub l-byte) (beyond) if =u y h dec lt (s i w add l-byte) (beyond) if =d
@@ -1281,7 +1281,7 @@
 'dw-corner [{'x float 'y float}] type
 [val] [dw-corner] ({'list () '_ (NO-VALS)} case =l {'x l 0 arg-at l-float 'y l 1 arg-at l-float}) effect =dw-corner-of
 [val list] [dw-corner list] (=z
- pile (z (=a a {'list (=l false l (l-is-num or) each not) '_ (false)} case (a l-list (dw-corner-of push) each)
+ pile (z (=a a {'list (=l l (l-is-num) any not) '_ (false)} case (a l-list (dw-corner-of push) each)
   (a dw-corner-of push) if) each
   count 1 eq (0 peek (fail) else push) when) build) effect =dw-corners-of
 'dw-polygon [dw dw-corner list int] [dw] effect
@@ -1294,7 +1294,7 @@
    a .y y ge b .y y ge neq (b .x a .x sub y a .y sub b .y a .y sub dw-over-zero mul a .x add
     push) when) each-at) build =cuts
   r .w (r .x add =col col itof =x false cuts (x ge (not) when) each =inside
-   inside (true) (false ps (=a a .x x eq a .y y eq and or) each) if (col row p dw-dot) when) for) for) =dw-polygon
+   inside (true) (ps (=a a .x x eq a .y y eq and) any) if (col row p dw-dot) when) for) for) =dw-polygon
 
 -- ===== rich text, as spans =====
 [val] [val list] (=v v l-is-list (v l-list) ([v] list) if) effect =dw-as-list
@@ -1356,7 +1356,7 @@
     pile (0 s [d] list false dw-finds (=f =from ys from f .at part push f .at f .n add) each =from
      ys from s len part push) build #list) if)
   "trim" (xs false dw-letters =s z len 1 gt (z 1 nth l-str) ("\n ") if =gaps
-   (=c false gaps (btoi c eq or) each) =is-gap s len =n
+   (=c gaps (btoi c eq) any) =is-gap s len =n
    0 (=i i i n lt (s i l-byte is-gap) (false) if) (inc) while =a
    n dec (=i i i 0 gt (s i l-byte is-gap) (false) if) (dec) while =b xs a b inc part)
   "find" (z 1 arg-at dw-as-list (l-str) map =keys
@@ -1486,7 +1486,7 @@
  {'kind "module" 'has ["name" "data" "script" "value" "description" "version" "error"] list}
  {'kind "prototype" 'has ["name" "description" "version" "script" "template" "font" "pattern" "show" "parent" "size"
    "margin" "resizable" "image" "widgets" "attributes" "offset" "pos" "add" "remove"] list}] list =DW-HAS
-[str str] [bool] (=k =kind false DW-HAS (=e e .kind kind eq (k e .has dw-among) (false) if or) each) effect =dw-has
+[str str] [bool] (=k =kind DW-HAS (=e e .kind kind eq (k e .has dw-among) (false) if) any) effect =dw-has
 -- what a widget has, or none for an attribute of its own that a contraption makes up
 'dw-read-widget [dw int str] [dw {'ok val 'no {}} either] effect
 (=k =w w dw-node-at =n n .kind =kind n .up =up k {
@@ -1592,13 +1592,13 @@
  w f .h (=y =x f .bits ch f .h mul y add row mul x 3 shr add l-byte 7 x 7 band sub shr 1 band) dw-raster dw-hold
  dw-image-val) effect =dw-glyph-of
 [dw int val] [dw val] (=k =id id dw-font-at =f k dw-word-of =word {
- (k l-is-num) (k l-int-of =c c 0 lt c 255 gt or (0 0 dw-new-image dw-image-val) (id c dw-glyph-of) if)
+ (k l-is-num) (k l-int-of =c c 0 255 within not (0 0 dw-new-image dw-image-val) (id c dw-glyph-of) if)
  (word len 1 eq) (id word 0 l-byte dw-glyph-of)
  (word {"size" (f .w f .h dw-pair) "space" (f .space l-whole) "textsize" (id "font" word dw-fn)
   "glyphs" (pile (f .widths (=i btoi 0 neq (i l-whole push) when) each-at) build #list)
   '_ (NIL)} case)} if) effect =dw-read-font
 -- a pattern as a picture, a pattern that changes as a list of patterns, and a colour as a number
-[dw val] [dw val] (l-int-of =p {(p 0 lt p 47 gt or) (NIL) (p 31 gt) ('sheet of .colors p 32 sub nth l-whole) (p 27 gt)
+[dw val] [dw val] (l-int-of =p {(p 0 47 within not) (NIL) (p 31 gt) ('sheet of .colors p 32 sub nth l-whole) (p 27 gt)
   ('sheet of .anims p 28 sub nth (l-whole) map #list)
  ('sheet of .pats =pats DW-IMAGE 8 8 pile (64 (=i p {0 (0) 1 (1) '_ (pats p 64 mul i add l-byte)} case itob
     push) for) build dw-hold dw-image-val)} if) effect =dw-read-pattern
@@ -1663,7 +1663,7 @@
    "button" (k {"value" (puts-flag) "text" (puts-text)
     "style" (x ["round" "rect" "check" "invisible"] list dw-enum puts)
     "shortcut" (x l-str =s s len 0 eq (0) (s 0 l-byte l-lower) if =c
-     c 48 ge c 57 le and c 97 ge c 122 le and or c 32 eq or (pile (c itob push) build) ("") if #str puts)
+     c 48 57 within c 97 122 within or c 32 eq or (pile (c itob push) build) ("") if #str puts)
     '_ (done)} case)
    "field" (k {"value" (w x dw-set-text done) "text" (w x l-str #str dw-set-text done)
     "data" (x dw-to-love =t w t #str dw-set-text done)
@@ -1731,7 +1731,7 @@
  (new id put (fail) else drop) 'fonts edit) effect =dw-set-glyph
 'dw-write-font [dw int val val] [dw] effect
 (=x =k =id id dw-font-at =f x "image" dw-id-of =pic k dw-word-of =word {
- (k l-is-num) (k l-int-of =c c 0 ge c 255 le and (id c pic dw-set-glyph) when)
+ (k l-is-num) (k l-int-of =c c 0 255 within (id c pic dw-set-glyph) when)
  (word len 1 eq) (id word 0 l-byte pic dw-set-glyph)
  (word "space" eq) (((x l-int-of 0 255 clamp 'space set) id edit-at) 'fonts edit)
  (word "size" eq) (x dk-point-of =p p .x 1 max =w p .y 1 max =h
@@ -1744,10 +1744,10 @@
   pile (old 0 p 64 mul slice append
    64 (=i i 8 mod =x1 i 8 quot =y1 x1 t .w lt y1 t .h lt and (s y1 t .w mul x1 add l-byte 0 neq (1) (0) if)
     (0) if itob push) for old p inc 64 mul skip append) build ('pats set) in-sheet)
- (p 28 ge p 31 le and) (pile (x l-list 256 take (l-int-of 0 255 clamp =c
-  c 28 ge c 31 le and (0) (c) if push) each) build =new 'sheet of .anims =old
+ (p 28 31 within) (pile (x l-list 256 take (l-int-of 0 255 clamp =c
+  c 28 31 within (0) (c) if push) each) build =new 'sheet of .anims =old
   pile (old (=i =l i p 28 sub eq (new) (l) if push) each-at) build ('anims set) in-sheet)
- (p 32 ge p 47 le and) (x l-int-of =c 'sheet of .colors =old
+ (p 32 47 within) (x l-int-of =c 'sheet of .colors =old
   pile (old (=i =l i p 32 sub eq (c) (l) if push) each-at) build ('colors set) in-sheet)
  ()} if dw-redraw) =dw-write-pattern
 'dw-go [dw val list] [dw] effect
@@ -1805,7 +1805,7 @@ DW-NO-TEXT l-to-tab =DW-BLANK
 'dw-leave-card [dw val list int] [dw] effect
 (=to =z 'course of .change len 0 eq =still
  z 0 arg-at {'str (=s pile (s (btoi l-lower itob push) each) build =low
-  false ["http://" "https://" "ftp://" "gopher://" "gemini://"] list (=p low p starts-with or) each) '_ (false)} case
+  ["http://" "https://" "ftp://" "gopher://" "gemini://"] list (=p low p starts-with) any) '_ (false)} case
  (6 "This link leads out of the deck:\n\n" z 0 arg-at l-str cat #str dw-tell) (
   0 "card" dw-int =here to here neq =moved z 1 arg-at =how DW-TRANSITIONS dw-node-at .is =known
   {(z len 2 lt) (NIL) (how dw-is-code) (how) (known how l-look)} if =f
@@ -2480,7 +2480,7 @@ pile (254 itob push) build =DW-MARK
  cut 'clip set cut 1 false -1 dw-draw-lines old 'clip set r) effect =dw-say-dialog
 -- closes the dialog, and gives the program its answer
 'dw-answer-dialog [dw lil-vm val] [dw lil-vm] effect
-(=v (dw-close-dialog) dip swap =d d .kind 1 ge d .kind 4 le and (m-pop drop v m-push) when) =dw-answer-dialog
+(=v (dw-close-dialog) dip swap =d d .kind 1 4 within (m-pop drop v m-push) when) =dw-answer-dialog
 [dw] [dw] ('pen of .scrolled =to (to 'scroll set) in-dialog) effect =dw-keep-scroll
 'dw-draw-dialog [dw] [dw {'ok val 'no {}} either] effect
 ('course of .dialog 0 nth =d 'hand of =hh hh   .exit =left
@@ -2876,32 +2876,32 @@ pile (254 itob push) build =DW-MARK
  (.dir) ('dir set) int (.click-time) ('click-time set) int (.click-last) ('click-last set) int
  (.held-now) ('held-now set) flag (.new-at) ('new-at set) flag
  (.went-down) ('went-down set) flag (.came-up) ('came-up set) flag) =dw-hand-fields
-(=on-val =on-int (on-int apply) =int (on-val apply) =any (on-int dw-as-flag) =flag (on-int dw-as-spot) =spot
+(=on-val =on-int (on-int apply) =int (on-val apply) =whole-val (on-int dw-as-flag) =flag (on-int dw-as-spot) =spot
  (.hot) ('hot set) int (.ask-hot) ('ask-hot set) int (.held) ('held set) int (.held-off) ('held-off set) spot
  (.to-click) ('to-click set) int (.click-at) ('click-at set) spot (.click-now) ('click-now set) flag
  (.to-drag) ('to-drag set) int (.drag-at) ('drag-at set) spot (.last-drag) ('last-drag set) spot
  (.to-release) ('to-release set) int (.release-at) ('release-at set) spot
- (.to-order) ('to-order set) int (.order-by) ('order-by set) any (.to-link) ('to-link set) int
- (.link-to) ('link-to set) any
- (.to-change) ('to-change set) int (.changed) ('changed set) any (.change-now) ('change-now set) flag
- (.to-run) ('to-run set) int (.run-what) ('run-what set) any (.to-cell) ('to-cell set) int (.cell-is) ('cell-is set)
- any
- (.to-navigate) ('to-navigate set) int (.navigate-to) ('navigate-to set) any
+ (.to-order) ('to-order set) int (.order-by) ('order-by set) whole-val (.to-link) ('to-link set) int
+ (.link-to) ('link-to set) whole-val
+ (.to-change) ('to-change set) int (.changed) ('changed set) whole-val (.change-now) ('change-now set) flag
+ (.to-run) ('to-run set) int (.run-what) ('run-what set) whole-val (.to-cell) ('to-cell set) int (.cell-is) ('cell-is set)
+ whole-val
+ (.to-navigate) ('to-navigate set) int (.navigate-to) ('navigate-to set) whole-val
  (.to-scroll) ('to-scroll set) int (.scroll-by) ('scroll-by set) int
  (.to-pick) ('to-pick set) int (.pick-at) ('pick-at set) spot) =dw-said-fields
-(=on-val =on-int (on-int apply) =int (on-val apply) =any (on-int dw-as-flag) =flag (on-int dw-as-spot) =spot
+(=on-val =on-int (on-int apply) =int (on-val apply) =whole-val (on-int dw-as-flag) =flag (on-int dw-as-spot) =spot
  (.active) ('active set) int (.count) ('count set) int (.scrolls) ('scrolls set) int
  (.thumb) ('thumb set) int (.thumb-off) ('thumb-off set) int
  (.col-drag) ('col-drag set) flag (.col-num) ('col-num set) int (.col-from) ('col-from set) int
  (.in-grid) ('in-grid set) int (.in-field) ('in-field set) int (.grid-on) ('grid-on set) flag
  (.field-on) ('field-on set) flag
- (.typed #table) (l-to-tab 'typed set) any (.mark-a) ('mark-a set) int
+ (.typed #table) (l-to-tab 'typed set) whole-val (.mark-a) ('mark-a set) int
  (.mark-b) ('mark-b set) int (.blink) ('blink set) int
  (.change-in) ('change-in set) int (.edited) ('edited set) flag
  (.scrolled) ('scrolled set) int (.slid float-bits) (bits-float 'slid set) int
  (.on-row) ('on-row set) int (.on-col) ('on-col set) int (.lit-row) ('lit-row set) int (.lit-col) ('lit-col set) int
  (.picks) ('picks set) flag (.clicks) ('clicks set) flag (.cell-of) ('cell-of set) int (.cell-at) ('cell-at set) spot
- (.cell-box dk-box-val) (dk-box-of 'cell-box set) any (.cell-rich) ('cell-rich set) flag) =dw-pen-fields
+ (.cell-box dk-box-val) (dk-box-of 'cell-box set) whole-val (.cell-rich) ('cell-rich set) flag) =dw-pen-fields
 (=on-val =on-int (on-int apply) =int (on-int dw-as-flag) =flag
  (.sleeps) ('sleeps set) int (.sleeps-for-sound) ('sleeps-for-sound set) flag (.attr-deep) ('attr-deep set) int
  (.drew) ('drew set) flag (.running) ('running set) flag (.overran) ('overran set) flag (.overshot) ('overshot set)

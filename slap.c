@@ -1419,7 +1419,7 @@ static const char *PRELUDE_WINDOW =
 /* NOTE: A word here is a verb where it can be, since names never shadow. Alternative: nouns like size. Each is then taken from every program. */
 static const char *PRELUDE =
     "(=x) =drop  (=x x x) =dup  (false eq) =not  (swap lt) =gt  (swap ge) =le  (eq not) =neq\n"
-    "(1 add) =inc  (1 sub) =dec  (=b =a a b lt (b) (a) if) =max  (=b =a a b lt (a) (b) if) =min  (=hi =lo lo max hi min) =clamp\n"
+    "(1 add) =inc  (1 sub) =dec  (=b =a a b lt (b) (a) if) =max  (=b =a a b lt (a) (b) if) =min  (=hi =lo lo max hi min) =clamp  (=hi =lo =x x lo ge x hi le and) =within\n"
     /* what is left at the end is a zero, which loses its minus, the least int, or a nan */
     "(=x x neg =y {(x y lt) (y) (y x lt) (x) (y x sub x add)} if) =abs  (=x {(x 0 lt) (-1) (0 x lt) (1) (0)} if) =sign\n"
     /* C's division, which rounds toward 0. div leaves a rest that is never negative */
@@ -1438,6 +1438,10 @@ static const char *PRELUDE =
     "(() (\"assertion failed: expected true, got false\" fail) if) =assert\n"
     /* ['a 'a]: what a program got, and what it should be */
     "(=want =got got want eq () (\"expect: \" {'expected want 'got got} show cat fail) if) =expect\n"
+    /* the first place from i on whose element passes, or the length. any and every stop at the first element that settles them.
+       NOTE: every, since many programs have a list that they call all. Alternative: all. Each of them then needs another name. */
+    "(=f =i =xs xs len =n i (dup n lt (dup xs swap nth f apply not) (false) if) (inc) while) =seek\n"
+    "(=f =xs xs 0 (f apply) seek xs len lt) =any  (=f =xs xs 0 (f apply not) seek xs len eq) =every\n"
     "(=f =xs pile (xs (f apply push) each) build) =map  (=f =xs pile (xs (=x x f apply (x push) when) each) build) =filter\n"
     /* ('i let 'x let ...) each-at: each element, and its place above it. xs (f) i edit-at: the element there, as edit for a field */
     "(=f =xs 0 xs (swap =i i f apply i inc) each drop) =each-at  (=i =f i peek (fail) else f apply i put (fail) else drop) =edit-at  (=xs pile (xs append) build) =list  (0 swap (add) each) =sum\n"
@@ -1472,7 +1476,7 @@ static const char *PRELUDE =
     " -7723592293110705685 mul dup 31 shr 8589934591 band bxor 1 shr 9223372036854775807 band n mod) =random\n"
     /* [str str] [bool]: whether a read, a write or an ls failed, for this reason, because the path names no file.
        NOTE: read's 'no holds a text, as each parser's does, so then can join them. Alternative: a tag 'missing. Each read then needs a clause for it before a parser can follow. */
-    "(=path =why false [\"No such file or directory\" \"Not a directory\" \"File name too long\"] (=part why path \": \" cat part cat eq or) each) =is-missing\n";
+    "(=path =why [\"No such file or directory\" \"Not a directory\" \"File name too long\"] (=part why path \": \" cat part cat eq) any) =is-missing\n";
 static void loops(IR *r, void *p) { (void)p; if ((r->k != IR_WHILE && r->k != IR_EACH) || !r->at || !(touched(&r->x) | touched(&r->y))) return; int t = holds_top(r->k == IR_WHILE ? r->t : r->a, r->nres); const char *w = r->k == IR_WHILE ? "while" : "each";
     if (t >= 0) printf("%s: %s keeps what each turn makes, because its state holds %s\n", place(r->at), w, str_of(t)); else if (!spare(&r->x, &r->y)) printf("%s: %s keeps what each turn makes, because it stores a list or a ref into a pile from outside\n", place(r->at), w); }
 #ifdef __EMSCRIPTEN__

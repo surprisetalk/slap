@@ -151,7 +151,7 @@ split-duo midi-seed 0 expect  split-duo 7 midi-set-seed 12 midi-set-seed =seeded
 -- on and off take turns: each starts up to 19 ticks late, lasts 48, and follows the one before
 1 played-by 400 take =ups
 0 200 range (=i ups i 2 mul nth =up-on ups i 2 mul inc nth =up-off up-on .tick i 48 mul sub =late
- late 0 ge late 19 le and assert  up-off .tick up-on .tick sub 48 expect  up-off .data [60 0] list bytes expect  up-on .data 1 nth btoi 100 sub abs 6 le assert) each
+ late 0 19 within assert  up-off .tick up-on .tick sub 48 expect  up-off .data [60 0] list bytes expect  up-on .data 1 nth btoi 100 sub abs 6 le assert) each
 1 played-by 1 played-by expect  1 played-by 2 played-by neq assert  score 1 midi-human midi-encode midi-tracks {'ok (drop true) 'no (drop false)} case assert
 -- two overlapping notes of one key move together, so no note ends before it starts
 [["<d" 0 144 0 ev  "<Z" 0 144 2 ev  [60 0] list bytes 0 128 4 ev  [60 0] list bytes 0 128 6 ev] list] list song-of 480 'division set =overlapping

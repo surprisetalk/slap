@@ -11,11 +11,11 @@
 -- ===== the reader =====
 'json-reader [{'src str 'pos int 'nodes node pile 'keys node-key pile 'why str}] type
 'json-like [{'is {'null {} 'bool bool 'int int 'float float 'str str 'arr {} 'obj {} 'key str 'more} either 'size int} list] type  -- what CBOR reads and writes too, so there may be more kinds of nodes
-((=c c 48 ge c 57 le and) rd-skip) =json-digits
+((=c c 48 57 within) rd-skip) =json-digits
 -- the four hex digits at an index, or -1
 [str int] [int]
 (=i =s 0 i i 4 add range (=k =n s k rd-byte =c
- {(n 0 lt) (-1) (c 48 ge c 57 le and) (n 16 mul c add 48 sub) (c 97 ge c 102 le and) (n 16 mul c add 87 sub) (c 65 ge c 70 le and) (n 16 mul c add 55 sub) (-1)} if) each) effect =json-hex4
+ {(n 0 lt) (-1) (c 48 57 within) (n 16 mul c add 48 sub) (c 97 102 within) (n 16 mul c add 87 sub) (c 65 70 within) (n 16 mul c add 55 sub) (-1)} if) each) effect =json-hex4
 -- from the opening quote. Without an escape it is a slice of the text
 [json-reader] [json-reader str]
 ('src of =src rd-next 'pos of =from (dup 34 neq (dup) dip swap 92 neq and swap 31 gt and) rd-skip 'pos of =to
@@ -24,10 +24,10 @@
    to "" (=why =i i why  why "" eq src i rd-byte 34 neq and) (drop =i src i rd-byte =c src i inc rd-byte =e
     "json: bad \\u escape in string" =bad
     {(c 0 lt c 92 eq e 0 lt and or) (i "json: unterminated string")
-     (c 92 eq e 117 eq and) (src i 2 add json-hex4 =hi hi 55296 ge hi 56319 le and =first
+     (c 92 eq e 117 eq and) (src i 2 add json-hex4 =hi hi 55296 56319 within =first
        first src i 6 add rd-byte 92 eq and src i 7 add rd-byte 117 eq and (src i 8 add json-hex4) (-1) if =low
-       {(hi 0 lt hi 56320 ge hi 57343 le and or) (i bad) (first not) (hi utf8-push i 6 add "")
-        (low 56320 ge low 57343 le and) (hi 55296 sub 10 shl low 56320 sub add 65536 add utf8-push i 12 add "") (i bad)} if)
+       {(hi 0 lt hi 56320 57343 within or) (i bad) (first not) (hi utf8-push i 6 add "")
+        (low 56320 57343 within) (hi 55296 sub 10 shl low 56320 sub add 65536 add utf8-push i 12 add "") (i bad)} if)
      (c 92 eq) ({(e 110 eq) (10) (e 116 eq) (9) (e 114 eq) (13) (e 98 eq) (8) (e 102 eq) (12) (e 34 eq e 92 eq or e 47 eq or) (e) (-1)} if =b
        b 0 lt (i "json: unknown escape in string") (b itob push i 2 add "") if)
      (c 32 lt) (i "json: control byte in a string; escape it as \\u00XX") (c itob push i inc "")} if) while (swap) dip swap) build =text =why =end
@@ -70,7 +70,7 @@
        ("json: expected \" to start an object key" at-key rd-found) if
       125 "json: unexpected end of input in an object" "json: expected , or } in an object" json-more) while) if n rd-close)
   (c 116 eq) ("true" json-word true #bool rd-leaf) (c 102 eq) ("false" json-word false #bool rd-leaf) (c 110 eq) ("null" json-word {} #null rd-leaf)
-  (c 45 eq c 48 ge c 57 le and or) (json-number) ("json: expected a value: { [ \" - a digit true false or null" i rd-found)} if) effect =json-value
+  (c 45 eq c 48 57 within or) (json-number) ("json: expected a value: { [ \" - a digit true false or null" i rd-found)} if) effect =json-value
 
 'json-parse [str] [{'ok json 'no str} either] effect
 ("json: duplicate key" (0 json-value rd-spaces 'pos of =end 'src of len end gt ("json: expected the end of input after the value" end rd-found) when) rd-whole) =json-parse

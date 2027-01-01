@@ -360,6 +360,7 @@ These stop a running program, with a message. Ints wrap at 64 bits.
 | `inc` `dec` `sign` | `[int] [int]` | |
 | `min` `max` | `[number number] [number]` | |
 | `clamp` | `[number number number] [number]` | `x lo hi clamp` |
+| `within` | `[number number number] [bool]` | `c 48 57 within` is whether c lies from 48 to 57, both ends in |
 | `lt` `gt` `le` `ge` | `[number number] [bool]` | |
 | `eq` `neq` | `['a 'a] [bool]` | any two values of one type, but no bodies |
 | `true` `false` | `[] [bool]` | |
@@ -436,6 +437,8 @@ These take a list, so they work on a text too. The first three of them share it,
 | `cat` | `xs ys cat` |
 | `reverse` | |
 | `sort` | `xs (before) sort`. The body says whether one element goes before another. Equal ones keep their order |
+| `seek` | `xs i (test) seek` is the first place from i on whose element passes, or the length of xs when none does |
+| `any` `every` | `xs (test) any` and `xs (test) every` give a `bool`, and stop at the element that settles it |
 | `find` | `xs ys find` gives where ys first starts in xs, as an optional |
 | `has` `starts-with` `ends-with` | `xs ys has` gives a `bool` |
 | `sum` | of ints |
@@ -446,6 +449,8 @@ These take a list, so they work on a text too. The first three of them share it,
 "a,b,,c" "," split print                                    --> ["a" "b" "" "c"]
 ["bb" "a"] list ('b let 'a let a len b len lt) sort print             --> ["a" "bb"]
 "hello" (btoi 32 sub itob) map print                        --> HELLO
+"  two words" 0 (btoi 32 neq) seek print                    --> 2
+"2027" (btoi 48 57 within) every print                      --> true
 ```
 
 ### records, tags and types

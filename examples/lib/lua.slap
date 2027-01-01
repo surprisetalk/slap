@@ -78,13 +78,13 @@ IS-TIC
 (=w =l l [w] list find (drop l len) else) =index-of
 (KW swap index-of 10 add) =kw   (SY swap index-of 40 add) =sy
 1 =T-NAME  2 =T-NUM  3 =T-STR  4 =T-EOF  5 =T-FLOAT
-0 128 range (=c 0 (=i i i SY len lt (SY i nth 0 nth btoi c eq not) (false) if) (1 add) while) map =SYS
+0 128 range (=c SY 0 (0 nth btoi c eq) seek) map =SYS
 SY len =SY-LEN
 
-(=c {(c 48 ge c 57 le and) (c 48 sub) (c 97 ge c 102 le and) (c 87 sub) (c 65 ge c 70 le and) (c 55 sub) (-1)} if) =hex-digit
+(=c {(c 48 57 within) (c 48 sub) (c 97 102 within) (c 87 sub) (c 65 70 within) (c 55 sub) (-1)} if) =hex-digit
 [int int] [int] (=b hex-digit =d d b lt (d) (-1) if) effect =digit-in  -- or -1
-(=c c 97 ge c 122 le and c 65 ge c 90 le and or c 95 eq or) =alpha
-(=c c 48 ge c 57 le and) =digit
+(=c c 97 122 within c 65 90 within or c 95 eq or) =alpha
+(=c c 48 57 within) =digit
 (=n n 2147483648 add 4294967295 band 2147483648 sub) =wrap32
 (=e =x x e abs (drop e 0 lt (0.5) (2.0) if mul) for) =scale-by  -- x times 2^e
 
@@ -95,7 +95,7 @@ IS-TIC (1) (65536) if =ONE   ONE 1 sub =FRACTION      -- how a 'num holds 1, and
 -- the number that a text holds, as Lua 5.3's luaO_str2num reads it: a sign, digits or 0x and hex digits, a point, an exponent, and blanks around it all
 'str-number [str] [{'ok val 'no {}} either] effect
 (=s s len =end (=i i 0 ge i end lt and (s i nth btoi) (-1) if) =at-c
- ((=i i i at-c =c c 32 eq c 9 ge c 13 le and or) (1 add) while) =blanks
+ ((=i i i at-c =c c 32 eq c 9 13 within or) (1 add) while) =blanks
  -- the digits from a place on, as an int that wraps, and where they end
  [int int] [int int] (=b 0 swap (=i =n n i i at-c b digit-in 0 ge) (=i =n n b mul i at-c b digit-in add i 1 add) while) effect =digits-from
  0 blanks =i0 i0 at-c =c0 c0 45 eq =minus  minus c0 43 eq or (i0 1 add) (i0) if =i1
@@ -109,7 +109,7 @@ IS-TIC (1) (65536) if =ONE   ONE 1 sub =FRACTION      -- how a 'num holds 1, and
   -- a decimal int past 64 bits is a float. 19 digits fit in 64 bits without a sign, so one that is too large reads as negative
   dot has-e or not hex p1 p-first sub 19 lt or p1 p-first sub 19 eq whole 0 ge minus whole 0 whole sub eq and or and or and
   (whole minus (0 swap sub) when #num) (
-   e-size 0 lt e-size 99999 gt or (99999) (e-size) if e-minus (0 swap sub) when =e
+   e-size 0 99999 within not (99999) (e-size) if e-minus (0 swap sub) when =e
    hex (0.0 p0 (dup p2 lt) (=i =x x i at-c 16 digit-in =d d 0 ge (16.0 mul d itof add) when i 1 add) while drop
      dot (p2 p1 sub 1 sub 4 mul) (0) if =less has-e (e) (0) if less sub -5000 max 5000 min scale-by)
     ("0" s p0 p1 slice cat "." cat s p1 dot (1 add) when p2 slice cat "0" cat has-e (s p2 p3 slice cat) when str-float
@@ -135,7 +135,7 @@ FILE "\n" split (=l l "\r" ends-with (l 0 l len 1 sub slice) (l) if) map =LINES
 -- the lines of the section with that header and the number of the first, or 0 and none
 [str] [int str list]
 (=name LINES name index-of =i i LINES len eq (0 i) (i 2 add i 1 add) if =a
- a (=j j j LINES len lt (LINES j nth header not) (false) if) (1 add) while =b LINES a b slice) effect =section
+ LINES a (header) seek =b LINES a b slice) effect =section
 -- rows of hex, that many digits a value. Empty rows at the end do not count.
 'hex-rows [str int int int] [str] effect
 (=digits =width =rows =name name section =found =line0
@@ -250,7 +250,7 @@ args 1 get (drop "0") else =COUNT
       {(e 0 lt) ("unfinished string" l0 refuse)
        (e 10 eq e 13 eq or) (10 add-byte i 1 add newline l 1 add)
        (e 122 eq) (i 2 add l
-         (=m =j j byte =z j m z 32 eq z 9 ge z 13 le and or)
+         (=m =j j byte =z j m z 32 eq z 9 13 within or)
          (=m =j j byte =z z 10 eq z 13 eq or (j newline m 1 add) (j 1 add m) if) while)
        (e 120 eq) (0 i 2 add 16 2 digits =n =j =v n 2 eq (v add-byte) ("\\x needs two hex digits" l0 refuse) if j l)
        (e digit) (0 i 1 add 10 3 digits drop =j =v v 255 gt ("escape \\" v int-str cat " is past 255" cat l0 refuse) (v add-byte) if j l)
@@ -870,7 +870,7 @@ PROGRAM .code (=x
 (=k =ds
  {(k 0 lt) ("") (k ds len ge) (ds k ds len sub zero-text cat)
   (ds k nth btoi =c
-   k 1 add (dup =i i ds len lt (ds i nth btoi 48 eq) (false) if) (1 add) while ds len lt =rest
+   ds k 1 add (btoi 48 neq) seek ds len lt =rest
    k 0 gt (ds k 1 sub nth btoi 1 band 1 eq) (false) if =odd
    c 53 gt c 53 eq rest odd or and or (
     k (dup =i i 0 gt (ds i 1 sub nth btoi 57 eq) (false) if) (1 sub) while =nines
@@ -1674,9 +1674,9 @@ SCREEN-PAL 16 add =TIC-PAL
      j 1 add d 37 eq (1 add) when =j2 p j2 byte-at 93 eq (j2 1 add false) (j2 true) if) while)
   '_ (i 1 add)} case) =class-end
 'in-class [int int] [bool] effect
-(=letter =c letter 32 bor =class  c 32 bor 97 ge c 32 bor 122 le and =is-alpha  is-alpha c 48 ge c 57 le and or =is-alnum  letter 65 ge letter 90 le and =other
- class {97 (is-alpha) 100 (c digit) 119 (is-alnum) 103 (c 33 ge c 126 le and) 108 (is-alpha c 97 ge and) 117 (is-alpha c 97 lt and)
-  112 (c 33 ge c 126 le and is-alnum not and) 115 (c 32 eq c 9 ge c 13 le and or) 99 (c 0 ge c 32 lt and c 127 eq or) 120 (c hex-digit 0 ge) 122 (c 0 eq)
+(=letter =c letter 32 bor =class  c 32 bor 97 ge c 32 bor 122 le and =is-alpha  is-alpha c 48 57 within or =is-alnum  letter 65 90 within =other
+ class {97 (is-alpha) 100 (c digit) 119 (is-alnum) 103 (c 33 126 within) 108 (is-alpha c 97 ge and) 117 (is-alpha c 97 lt and)
+  112 (c 33 126 within is-alnum not and) 115 (c 32 eq c 9 13 within or) 99 (c 0 ge c 32 lt and c 127 eq or) 120 (c hex-digit 0 ge) 122 (c 0 eq)
   '_ (letter c eq other neq)} case other neq) =in-class                                      -- a capital is the class's opposite
 'in-set [int str int int] [bool] effect
 (=to =from =p =c p from 1 add byte-at 94 eq =negated
@@ -1786,7 +1786,7 @@ SCREEN-PAL 16 add =TIC-PAL
    {(flags 2 band 0 gt) ("+") (flags 1 band 0 gt) (" ") ("")} if =plus
    (=ds prec 0 eq ds "0" eq and ("") (prec ds len sub 0 max zero-text ds cat) if) =to-prec
    prec 0 lt =zeros-fill
-   (=ds letter 97 lt (ds (=ch ch btoi =c c 97 ge c 122 le and (c 32 sub itob) (ch) if) map) (ds) if) =in-case
+   (=ds letter 97 lt (ds (=ch ch btoi =c c 97 122 within (c 32 sub itob) (ch) if) map) (ds) if) =in-case
    -- what stands before the zeros that fill, the text, and whether zeros may fill
    {(letter 100 eq letter 105 eq or) (v k "format" whole-arg =x x int-str =ds x 0 lt ("-" ds 1 skip to-prec) (plus ds to-prec) if zeros-fill)
     (letter 117 eq) (v k "format" whole-arg =x "" x 10 base-text to-prec zeros-fill)
@@ -1800,7 +1800,7 @@ SCREEN-PAL 16 add =TIC-PAL
          (ch push)} if) each-at "\"" append) build)
       'num (=x x 0 lt x 0 x sub eq and ("0x8000000000000000") (x int-str) if) 'nil (drop "nil") 'bool (("true") ("false") if) 'float (drop "string.format's %q of a float is not supported" die "")
       '_ (k "format" "value has no literal form" bad-arg "")} case =s "" s false)
-    (letter 32 bor =low low 101 ge low 103 le and letter 70 eq not and) (v k "format" num-arg as-float =x
+    (letter 32 bor =low low 101 103 within letter 70 eq not and) (v k "format" num-arg as-float =x
       x float-bits 0 lt ("-") (plus) if x finite (x letter 32 bor prec 0 lt (6) (prec) if flags 8 band 0 gt float-digits) (x x eq ("inf") ("nan") if) if in-case x finite)
     ("invalid option '%" letter 32 ge letter 127 lt and (letter byte-text) ("<\\" letter 0 max int-str cat ">" cat) if cat "' to 'format'" cat die "" "" false)} if =may-fill =body =before
    width before len sub body len sub 0 max =gap
@@ -2006,16 +2006,16 @@ SCREEN-PAL 16 add =TIC-PAL
     0 lib-int =i {(i 0 lt) (n i add) (i n min)} if =at-i at-i 1 lt (0 "select" "index out of range" bad-arg) when n at-i sub (at-i add arg vpush) for) if)
   'tonumber (drop n 0 eq (0 "tonumber" "value expected" bad-arg) when 1 given
     (1 lib-int =base 0 arg =v v {'str (drop) '_ (0 "tonumber" "string expected, got " v type-name cat bad-arg)} case
-     base 2 ge base 36 le and () (1 "tonumber" "base out of range" bad-arg) if
+     base 2 36 within () (1 "tonumber" "base out of range" bad-arg) if
      0 lib-str =s ((=i i s i byte-at 115 in-class) (1 add) while) =blanks-from
      0 blanks-from =i0 s i0 byte-at =c0 c0 45 eq =minus minus c0 43 eq or (i0 1 add) (i0) if =i1
-     (=i s i byte-at =c {(c digit) (c 48 sub) (c 32 bor =low low 97 ge low 122 le and) (c 32 bor 87 sub) (-1)} if =d d base lt (d) (-1) if) =digit-of
+     (=i s i byte-at =c {(c digit) (c 48 sub) (c 32 bor =low low 97 122 within) (c 32 bor 87 sub) (-1)} if =d d base lt (d) (-1) if) =digit-of
      0 i1 (dup digit-of 0 ge) (=i base mul i digit-of add i 1 add) while =i2 =whole
      i2 i1 gt i2 blanks-from s len eq and (whole minus (0 swap sub) when push-num) (NIL vpush) if)
     (0 arg =w w {'num (drop w) 'float (drop w) 'str (text-num (drop NIL) else) '_ (NIL)} case vpush) if)
   'byte-of (drop 0 lib-str =s 1 given (1 lib-int s len from-end) (1) if =i 2 given (2 lib-int s len from-end) (i) if s len min =j
     i 1 max =i1 j i1 sub 1 add 0 max =size size work size (=k s i1 k add 1 sub byte-at push-num) for)
-  'char-of (drop n (=i i lib-int =c c 0 ge c 255 le and () (i "char" "value out of range" bad-arg) if c byte-text add-text) for (take-new) 'strs ask push-str)
+  'char-of (drop n (=i i lib-int =c c 0 255 within () (i "char" "value out of range" bad-arg) if c byte-text add-text) for (take-new) 'strs ask push-str)
   'find (=finding 0 lib-str =s 1 lib-str =p 2 given (2 lib-int s len from-end 1 max) (1) if 1 sub =from
     {(from s len gt) (NIL vpush)
      (finding (3 truthy false "^$*+?.([%-" (=ch p [ch] list has or) each not or) (false) if)
@@ -2054,7 +2054,7 @@ SCREEN-PAL 16 add =TIC-PAL
     t at-i e max #num NIL tic-set)
   'pack (drop new-table =t t n raise-high n (=i i arg =v t i 1 add #num v tic-set) for "n" new-str =key t key n #num tic-set t #tab vpush)
   'unpack (drop 0 lib-table =t 1 given (1 lib-int) (1) if =i 2 given (2 lib-int) (t table-len) if =j
-    i j gt () (j i sub =more more 0 lt more 999999 gt or ("too many results to unpack" die) when more work more 1 add (=k t i k add #num table-get vpush) for) if)
+    i j gt () (j i sub =more more 0 999999 within not ("too many results to unpack" die) when more work more 1 add (=k t i k add #num table-get vpush) for) if)
   'abs (drop 0 typed-num {'num (=x x 0 lt (0 x sub) (x) if push-num) 'float (float-bits 9223372036854775807 band bits-float push-float) '_ ()} case)
   'to-whole (=up 0 lib-num {'num (push-num) 'float (=x up (x -1.0 mul floor -1.0 mul) (x floor) if #float as-key vpush) '_ ()} case)
   'fmod (drop 0 typed-num =v 1 typed-num =w (v as-float w as-float float-rem push-float) =of-floats

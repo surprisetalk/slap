@@ -117,9 +117,9 @@
   done ("an event follows the end-of-track event" bad) when
   tick last lt ("'tick " tick int-str cat " is before the previous tick " cat last int-str cat bad) when
   tick last sub 1 28 shl ge ("'tick " tick int-str cat " is over 268435455 ticks after the previous tick " cat last int-str cat bad) when
-  status 128 ge status 240 le and status 247 eq or is-meta or () ("'status " status int-str cat " is not a channel message (128-239), sysex (240, 247) or meta (255)" cat bad) if
+  status 128 240 within status 247 eq or is-meta or () ("'status " status int-str cat " is not a channel message (128-239), sysex (240, 247) or meta (255)" cat bad) if
   is-meta meta 0 eq or () ("'type " meta int-str cat " must be 0 unless 'status is 255" cat bad) if
-  meta 0 lt meta 255 gt or ("'type " meta int-str cat " is outside 0-255" cat bad) when
+  meta 0 255 within not ("'type " meta int-str cat " is outside 0-255" cat bad) when
   status 240 lt (status 240 band =kind kind 192 eq kind 208 eq or (1) (2) if =takes
    size takes neq ("'data holds " size int-str cat " bytes; status " cat status int-str cat " takes " cat takes int-str cat bad) when
    0 data (btoi max) each 127 gt ("'data holds a byte outside 0-127" bad) when) when
@@ -129,8 +129,8 @@
   tick n inc meta 47 eq) each =done drop drop done () (0 itob push 255 itob push 47 itob push 0 itob push) if) build) =track-bytes
 'midi-encode [midi-song] [str] effect
 (=song song .format =format song .division =division song .tracks =tracks tracks len =n-tracks
- format 0 lt format 1 gt or ("midi-encode: 'format " format int-str cat " is not 0 or 1" cat fail) when
- division 1 lt division 32767 gt or ("midi-encode: 'division " division int-str cat " is outside 1-32767 ticks a quarter note" cat fail) when
+ format 0 1 within not ("midi-encode: 'format " format int-str cat " is not 0 or 1" cat fail) when
+ division 1 32767 within not ("midi-encode: 'division " division int-str cat " is outside 1-32767 ticks a quarter note" cat fail) when
  n-tracks 65535 gt ("midi-encode: 'tracks holds " n-tracks int-str cat " tracks; a file holds at most 65535" cat fail) when
  format 0 eq n-tracks 1 neq and ("midi-encode: 'format 0 holds one track, but 'tracks holds " n-tracks int-str cat fail) when
  pile ("MThd" append 6 be32 0 itob push format itob push n-tracks 16 shl division bor be32
@@ -147,9 +147,9 @@
  -- a track's tempo at a tick, scaled and rounded to nearest
  [int int int] [midi-event]
  (=tick =k =tempo tempo num mul 2 mul den add den 2 mul div =new
-  new 1 lt new 16777215 gt or ("midi-stretch: track " k int-str cat ", tick " cat tick int-str cat ": tempo " cat tempo int-str cat " times " cat num int-str cat "/" cat den int-str cat " is " cat new int-str cat ", outside 1-16777215" cat fail) when
+  new 1 16777215 within not ("midi-stretch: track " k int-str cat ", tick " cat tick int-str cat ": tempo " cat tempo int-str cat " times " cat num int-str cat "/" cat den int-str cat " is " cat new int-str cat ", outside 1-16777215" cat fail) when
   {'tick tick 'status 255 'type 81 'data pile (new be32) build 1 skip}) effect =scaled
- false tracks (=track track (=e e .type 81 eq e .tick 0 eq and or) each) each =has-tempo
+ tracks ((=e e .type 81 eq e .tick 0 eq and) any) any =has-tempo
  pile (0 tracks (=track =k
   pile (k 0 eq has-tempo not and (500000 0 0 scaled push) when
    track (=e e .type 81 eq (
@@ -162,7 +162,7 @@
 'midi-part [{'font str 'bank int 'program int 'gain int 'pan int 'reverb int}] type
 [midi-event] [int] (.status =status status 240 lt (status 15 band) (-1) if) effect =midi-channel
 -- the channels that a track plays on, from 0 up
-[midi-event list] [int list] (=track pile (16 (=c false track (midi-channel c eq or) each (c push) when) for) build) effect =midi-channels
+[midi-event list] [int list] (=track pile (16 (=c track (midi-channel c eq) any (c push) when) for) build) effect =midi-channels
 -- NOTE: A part's font is a device name (meta event 9, RP-019) that ends in .sf2. Alternative: any device name. Sequencers write
 -- names of their own there, such as "SmartMusic SoftSynth 1", and such a file would then ask for a font that no one has.
 [midi-event] [bool] (=e e .type 9 eq e .data ".sf2" ends-with and) effect =names-font
@@ -213,7 +213,7 @@
 -- NOTE: Channels sit from pan 32 to pan 96, as a score lists them from top to bottom, and one alone in the middle. Alternative: a plan for each kind of group, such as an
 -- orchestra's. It needs to know what each part is, and a track's name says so in many languages. Second alternative: delays and filters for headphones. They sound wrong on speakers.
 'midi-seat [midi-song] [midi-song] effect
-(=song pile (song .tracks (midi-channels append) each) build =all pile (all (=i =c false all i take (c eq or) each () (c push) if) each-at) build =seats seats len =n
+(=song pile (song .tracks (midi-channels append) each) build =all pile (all (=i =c all i take (c eq) any () (c push) if) each-at) build =seats seats len =n
  song seats (=i =c (=s s .tracks (midi-channels [c] list eq) map [true] list find (fail) else =k
   s k s k midi-part-of n 1 eq (64) (32 i 64 mul n dec div add) if 'pan set midi-set-part) apply) each-at) =midi-seat
 

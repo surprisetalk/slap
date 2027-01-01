@@ -2,7 +2,7 @@
 --   ./slap PORT COMMAND [ARGS...] < examples/kv-client.slap      as in: 4321 get greeting
 ("kv-client: expected PORT COMMAND [ARGS...], as in: 4321 get greeting" fail) =usage
 args len 2 lt (usage) when args 0 get (drop usage) else =s
-0 s (btoi =c c 48 ge c 57 le and (10 mul c add 48 sub 70000 min) (drop 70000) if) each =PORT
+0 s (btoi =c c 48 57 within (10 mul c add 48 sub 70000 min) (drop 70000) if) each =PORT
 PORT 0 gt PORT 65536 lt and () ("expected a port from 1 to 65535, got " s cat fail) if
 args 1 skip " " join =LINE
 0 LINE (btoi 32 lt (inc) when) each 0 gt ("kv-client: an argument holds a control byte, and a command is one line, so a newline or tab would split it" fail) when

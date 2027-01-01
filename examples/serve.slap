@@ -11,7 +11,7 @@ args 1 get (drop ".") else =ROOT
 -- ===== paths =====
 -- The whole rule for a safe path. It runs after percent-decoding, so %2e%2e and .. are the same text by then. It names the
 -- bytes that are allowed, not those that are not, so a NUL, a backslash or a newline is out from the start
-(=c c 65 ge c 90 le and c 97 ge c 122 le and or c 45 ge c 57 le and or c 95 eq or) =path-byte?                -- 45 to 57 is - . / and the digits
+(=c c 65 90 within c 97 122 within or c 45 57 within or c 95 eq or) =path-byte?                -- 45 to 57 is - . / and the digits
 (=p p len 512 le p "/" starts-with and p (path-byte? not) count-bytes 0 eq and p ".." has not and) =safe-path
 (=name name lower =low
  (low swap ends-with) =is
