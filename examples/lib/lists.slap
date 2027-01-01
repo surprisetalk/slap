@@ -1,0 +1,31 @@
+-- lists.slap: more words for lists, picked from Elm's List and List.Extra.
+--   map2 [xs ys (f)]        [1 2] list [10 20] list (add) map2 is [11 22]. It ends with the shorter one
+--   scan [start xs (f)]     0 [1 2 3] list (add) scan is [1 3 6]: what a fold holds after each element
+--   filter-map flat-map     the body gives an optional, whose 'no leaves the element out, or a list to join
+--   partition count-if      {'yes those that pass 'no the others}, and how many pass
+--   take-while skip-while   up to the first element that fails, and from it on. They share the list
+--   chunks windows          [1 2 3] list 2 chunks is [[1 2] [3]], and 2 windows is [[1 2] [2 3]]
+--   group-while             runs of elements, each of which goes with the one before it: (=b =a a b eq) for equal ones
+--   unique gather-by        each element once, and [{'key 'all}] by what a body makes of each, both in order of arrival
+-- A list is also a text, and folds, sums, any, every, seek, sort-by and max-by are words of the language.
+-- NOTE: unique and gather-by compare each element with each different one before it, since any type may come.
+-- Alternative: dict.slap, for keys that are texts and many of them.
+(=f =ys =xs pile (xs len ys len min (=i xs i nth ys i nth f apply push) for) build) =map2
+(=f =xs =start pile (start xs (=x =so-far so-far x f apply =next next push next) each drop) build) =scan
+(=f =xs pile (xs (f apply {'ok (push) 'no (drop)} case) each) build) =filter-map
+(=f =xs pile (xs (f apply append) each) build) =flat-map
+(=f =xs {'yes pile 'no pile} (xs (=x x f apply ((x push) 'yes edit) ((x push) 'no edit) if) each) build) =partition
+(=f =xs 0 xs (f apply (inc) when) each) =count-if
+(=f =xs xs 0 xs 0 (f apply not) seek slice) =take-while
+(=f =xs xs xs 0 (f apply not) seek skip) =skip-while
+(=n =xs n 1 lt (["chunks: expected a size of at least 1, got " n int-str] "" join fail) when
+ pile (0 (dup xs len lt) (=i xs i skip n take push i n add) while drop) build) =chunks
+(=n =xs n 1 lt (["windows: expected a size of at least 1, got " n int-str] "" join fail) when
+ pile (xs len n sub inc (=i xs i i n add slice push) for) build) =windows
+(=f =xs pile (0 (dup xs len lt) (=from
+  from inc (dup xs len lt (dup dec xs swap nth =a dup xs swap nth =b a b f apply) (false) if) (inc) while =to
+  xs from to slice push to) while drop) build) =group-while
+(=xs pile (xs (=i =x xs i take (x eq) any () (x push) if) each-at) build) =unique
+(=f =xs xs (f apply) map =keys keys unique (=key {'key key 'all pile (xs (=i =x keys i nth key eq
+  (x push) when) each-at) build}) map)
+  =gather-by

@@ -438,7 +438,7 @@ These take a list, so they work on a text too. The first three of them share it,
 | `reverse` | |
 | `sort` | `xs (before) sort`. The body says whether one element goes before another. Equal ones keep their order |
 | `sort-by` | `people (.age) sort-by` puts the one with the least number first. Equal ones keep their order |
-| `max-by` | `people (.age) max-by` is the one with the greatest number, as an optional, and the first of several. For the least, `(.age neg) max-by` |
+| `max-by` | `people (.age) max-by` is the one with the greatest number, as an optional, and the first of several. For the least, `(.age neg) max-by`. A NaN has no order, so neither word can place one |
 | `seek` | `xs i (test) seek` is the first place from i on whose element passes, or the length of xs when none does. An i past the end comes back as it is |
 | `any` `every` | `xs (test) any` and `xs (test) every` give a `bool`, and run no test after the element that settles it |
 | `find` | `xs ys find` gives where ys first starts in xs, as an optional |
@@ -575,6 +575,24 @@ COUNTS "the" dict-get print                                     --> 2 'ok
 COUNTS .keys print                                              --> ["the" "cat" "and" "dog"]
 ```
 
+Parsers, generators and CSV combine in the same way:
+
+```slap
+"./examples/lib/nodes.slap" import
+"./examples/lib/json.slap" import
+"./examples/lib/csv.slap" import
+"./examples/lib/parser.slap" import
+"./examples/lib/random.slap" import
+"./examples/lib/url.slap" import
+({} d-succeed "name" jd-str jd-field ('name with) d-and "age" csv-int jd-field ('age with) d-and) =person
+"name,age\nAnn,41\n" person csv-run print                       --> [{'age 41 'name "Ann"}] 'ok
+("/blog/" p-token p-int (swap drop) p-keep) =post-route
+"https://a.com/blog/42?q=x" url-parse (fail) else .path post-route p-run print     --> 42 'ok
+"/blog/x" post-route p-run print      --> "line 1, column 7: expected an int, found "x"" 'no
+({} r-constant 1 6 r-int ('a with) r-and 1 6 r-int ('b with) r-and) =two-dice
+1 two-dice r-step print drop                                    --> {'a 3 'b 4}
+```
+
 A path starts with `./` or `../`, from the directory of the file that says it, or from the working directory in a pipe and in the shell. `import` brings in each name that the file defines outside of all brackets, but not what that file imports itself. A name that is here already is an error, and so are two files that import each other. A file runs once, however many import it, and it leaves nothing on the stack.
 
 ```bash
@@ -602,6 +620,11 @@ The first lines of each file say what it does and how to run it. A file that end
 | `deck.slap` | reads Decker's decks into cards, widgets, images and sounds, and writes them as Decker does |
 | `decker.slap` | uses such a deck: draws its cards, runs its scripts, and takes clicks and keys |
 | `dict.slap` | values under keys that are texts, and sets of texts |
+| `csv.slap` | CSV, read row by row with `json.slap`'s decoders, and written |
+| `parser.slap` | small parsers that combine, for a small language, a path or a line that somebody types |
+| `url.slap` | takes http and https URLs, their queries and paths apart, and makes them |
+| `random.slap` | generators of random values: `r-int`, `r-pick`, `r-weighted`, `r-shuffle`, and records and lists of them |
+| `lists.slap` | `map2`, `scan`, `filter-map`, `partition`, `chunks`, `windows`, `group-while`, `unique`, `gather-by` and more |
 | `codec.slap` | one description of a record that both reads and writes it, as JSON or CBOR |
 | `state.slap` | the file in which an app keeps its state |
 | `strings.slap` | `words`, `trim`, `lower`, `pad-left` and the like, and what the command-line programs share |
@@ -776,7 +799,8 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 
 - `NOTE:` A JSON value is a list of nodes in reading order, each with the number of nodes that it spans, so a part of a document is a slice, and a decoder copies nothing. Alternative: a type that contains itself behind `list`. A part is then as cheap, but the reader needs an open pile for each level of nesting.
 - A decoder that takes decoders is a word that takes bodies and gives one, so nothing is made at run time.
-- `NOTE:` A word of Elm's packages comes over once it takes the place of code that several programs here had written. So there is `repeat`, `sort-by` and `max-by`, and no `zip`, `partition` or `shuffle`. Alternative: whole modules, as Elm has them. Names never shadow, so each word of a module is then taken from every program that imports it.
+- `NOTE:` A word of Elm's packages that every program may use, such as `repeat`, `sort-by` and `max-by`, is a word of the language once several programs here had written it. The others are in libraries, by what people reach for. Alternative: whole modules in the prelude, as Elm's core has them. Names never shadow, so each word is then taken from every program.
+- `NOTE:` `parser.slap`, `csv.slap` and `url.slap` refuse what they don't read whole: text after the parser's end, a row that is longer than the header, a host with a user name. Alternative: Elm's, which leaves the rest be or gives `Nothing`. The program then never hears why.
 - `NOTE:` An app reads and writes its state through one codec. Alternative: a decoder and a writer beside each other, as before. They name each key twice, and a key that only one of them knows loses what it holds.
 - `NOTE:` A pixel is a byte, so an image is a `str`. Alternative: an int each. It takes eight times the memory, and saves a `btoi` where a program adds pixels up.
 - `NOTE:` An import brings all names of a file in as they are. Alternative: names that carry their file, as in `json.parse`. It costs every line that uses a library, and `.x` is a field here. So where two libraries used one name, it starts with the library's own, as `flac-byte` does, and a test imports them all at once.

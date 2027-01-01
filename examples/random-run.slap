@@ -1,0 +1,29 @@
+-- random-run.slap: tests random.slap.
+--   ./slap < examples/random-run.slap
+"./lib/random.slap" import
+
+-- what a generator gives from seed 1, without the next seed
+(r-step swap drop) =from-1
+1 7 r-constant from-1 7 expect
+-- every face comes about as often as the others, and none past the ends
+1 1 6 r-int 6000 r-list from-1 =rolls  rolls len 6000 expect
+rolls (1 6 within) every assert  1 7 range (=face rolls (face eq) filter len 850 1150 within assert) each
+1 -3 -3 r-int from-1 -3 expect
+1 -2.0 2.0 r-float 2000 r-list from-1 =floats
+floats (=x x -2.0 ge x 2.0 lt and) every assert  0.0 floats (add) each 2000.0 div abs 0.1 lt assert
+-- the same seed gives the same, and the next seed something else
+1 1 1000 r-int r-step =a =next  1 1 1000 r-int from-1 a expect  next 1 1000 r-int from-1 a neq assert
+1 {} r-constant 1 6 r-int ('a with) r-and 1 6 r-int (10 mul) r-map ('b with) r-and from-1 =pair
+pair .a 1 6 within assert  pair .b 10 mod 0 expect
+1 1 3 r-int (=n 0 9 r-int n r-list r-step) r-and-then from-1 len 1 3 within assert
+1 ["a" "b"] list r-pick 100 r-list from-1 =picks  picks ("a" eq) any picks ("b" eq) any and assert
+
+ 1 [{'weight 0.0 'value 0} {'weight 3.0 'value 1} {'weight 1.0 'value 2} {'weight 0.0 'value 3}] list
+  r-weighted 4000 r-list
+  from-1 =weighed  weighed (1 2 within) every assert  weighed (1 eq) filter len 2850 3150 within assert
+-- each of the 6 orders of 3 comes about as often
+1 [1 2 3] list r-shuffle 6000 r-list from-1 =orders
+orders ((lt) sort [1 2 3] list eq) every assert
+[[1 2 3] [1 3 2] [2 1 3] [2 3 1] [3 1 2] [3 2 1]] (list =order orders (order eq) filter len 850 1150 within assert) each
+1 [] list (inc) map r-shuffle from-1 len 0 expect
+"random-selftest-ok" print

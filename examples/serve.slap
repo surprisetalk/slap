@@ -4,6 +4,7 @@
 -- HEAD only.
 "./lib/http.slap" import
 "./lib/strings.slap" import
+"./lib/url.slap" import
 
 args 0 get {'ok (parse-port (fail) else) 'no (drop 8080)} case =PORT
 args 1 get (drop ".") else =ROOT

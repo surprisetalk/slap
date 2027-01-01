@@ -133,14 +133,6 @@
 -- a line of the log, which starts with the program's name
 [str str] [] (=text =name "/dev/stderr" name ": " cat text cat "\n" cat write (fail) else drop) effect =log-line
 (=c c letter? c digit? or) =letter-or-digit?
-(=c {(c 57 le) (c 48 sub) (c 90 le) (c 55 sub) (c 87 sub)} if) =hex-value
-(=c c digit? c 65 70 within or c 97 102 within or) =hex?
--- percent-decoding. A malformed '%' stays as it is, so a bad escape can't join two parts of a path
-[str] [str]
-(=s pile (0 (dup s len lt) (=i s i http-byte =c
-   c 37 eq i 2 add s len lt and (s i inc http-byte hex? s i 2 add http-byte hex? and) (false) if
-     (s i inc http-byte hex-value 16 mul s i 2 add http-byte hex-value add itob push
-       i 3 add) (c itob push i inc) if) while drop) build) effect =url-decode
 -- a text inside HTML, or inside a quoted attribute
 [str] [str]
 (=s pile (s (=b b btoi {38 ("&amp;" append) 60 ("&lt;" append) 62 ("&gt;" append) 34 ("&quot;" append)

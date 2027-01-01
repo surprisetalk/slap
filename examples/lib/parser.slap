@@ -1,0 +1,115 @@
+-- parser.slap: small parsers that combine into large ones, in the way of Elm's elm/parser.
+--   ({} p-succeed "(" p-token p-skip  p-int ('x with) p-keep  "," p-token p-skip  p-int ('y with) p-keep
+--     ")" p-token p-skip) =point      "(3,4)" point p-run  is  {'x 3 'y 4} 'ok
+-- A parser is a body, [text-at] [text-at {'ok value 'no str}]: it starts at 'pos, and a reason is the name of what it
+-- expected. Like a decoder, one that has a name is a word, a body that builds it. None goes past blanks by itself, so
+-- p-spaces says where they may be: (p-int p-spaces p-skip) =int
+-- One that fails stays at the place where it found something else. p-or tries its second parser only when the first one
+-- failed where it started, so a reason is about the way that the text took. p-backtrack takes a failed one back.
+-- A parser of what lies inside itself is a word with an effect, and (total) is then that parser:
+--   'total [text-at] [text-at {'ok int 'no str} either] effect
+-- NOTE: For a file format, reader.slap. It reads bytes into piles and keeps its first reason in the reader, with no
+-- optional for each part. This is for a small language, a path, or a line that somebody types.
+"./reader.slap" import
+"./strings.slap" import
+
+'text-at [{'src str 'pos int}] type
+(=x (x ok)) =p-succeed
+(=why (why no)) =p-problem
+[([text-at] [text-at {'ok 'a 'no str} either]) (['a] ['b])] [([text-at] [text-at {'ok 'b 'no str} either])]
+(=f =p (p apply (f apply ok) then)) effect =p-map
+-- a further check of what was read, which gives 'ok, or the name of what should be there. It then fails at the start
+[([text-at] [text-at {'ok 'a 'no str} either]) (['a] [{'ok 'b 'no str} either])]
+ [([text-at] [text-at {'ok 'b 'no str} either])]
+(=f =p ('pos of =from p apply {'no (no) 'ok (f apply {'ok (ok) 'no (=why from 'pos set why no)} case)} case))
+  effect =p-check
+
+-- ===== one after the other =====
+-- so-far parser (put-it) p-keep: the body puts what was read into what there is, as ('x with) does
+[([text-at] [text-at {'ok 'a 'no str} either]) ([text-at] [text-at {'ok 'b 'no str} either]) (['a 'b] ['c])]
+ [([text-at] [text-at {'ok 'c 'no str} either])]
+(=put-it =p =so-far (so-far apply {'no (no) 'ok (=a p apply {'no (no) 'ok (=b a b put-it apply ok)} case)} case))
+ effect =p-keep
+-- what the second one reads counts for nothing
+(=p =so-far so-far p (drop) p-keep) =p-skip
+[([text-at] [text-at {'ok 'a 'no str} either]) ([text-at] [text-at {'ok 'a 'no str} either])]
+ [([text-at] [text-at {'ok 'a 'no str} either])]
+(=q =p ('pos of =from p apply {'ok (ok) 'no (=why 'pos of from eq
+  (q apply {'ok (ok) 'no (=or-why 'pos of from eq (why " or " cat or-why cat) (or-why) if no)} case)
+  (why no) if)} case))
+ effect =p-or
+[([text-at] [text-at {'ok 'a 'no str} either])] [([text-at] [text-at {'ok 'a 'no str} either])]
+(=p ('pos of =from p apply {'ok (ok) 'no (=why from 'pos set why no)} case)) effect =p-backtrack
+("parser: what repeats passed and read nothing, so it would never end" fail) =p-stuck
+-- none, one or more, up to the first that fails where it started
+[([text-at] [text-at {'ok 'a 'no str} either])] [([text-at] [text-at {'ok 'a list 'no str} either])]
+(=p (pile ("" true () (=why swap 'pos of =from p apply =got 'pos of =to swap got {
+   'ok (push to from eq (p-stuck) when why true)
+   'no (to from eq (drop "") () if false)} case) while swap) build =all =why why "" eq (all ok) (why no) if))
+  effect =p-many
+-- a first value, and then each that the second parser gives, taken in by the body: products "+" p-token ... (add)
+-- p-fold
+-- NOTE: It holds no pile, so the second parser may be a word that calls itself. p-many and p-list can't take one, since
+-- each call would need another stack. A list of such parts grows by cat: (=part [part] list cat) p-fold
+[([text-at] [text-at {'ok 'a 'no str} either]) ([text-at] [text-at {'ok 'b 'no str} either]) (['a 'b] ['a])]
+ [([text-at] [text-at {'ok 'a 'no str} either])]
+(=f =p =start (start apply {'no (no) 'ok ("" true () (drop =so-far 'pos of =from p apply =got 'pos of =to got {
+   'ok (=part to from eq (p-stuck) when so-far part f apply "" true)
+   'no (=why so-far to from eq ("") (why) if false)} case) while =why =all why "" eq (all ok) (why no) if)} case))
+ effect =p-fold
+
+-- ===== pieces of text =====
+-- what the bytes from here on that pass a test are, maybe none
+[([int] [bool])] [([text-at] [text-at {'ok str 'no str} either])]
+(=test ('src of =src 'pos of =from src from (btoi test apply not) seek =to to 'pos set src from to slice ok))
+  effect =p-while
+((blank?) p-while) =p-spaces
+-- the same, with at least one. The text names them, as in (digit?) "digits" p-some
+(=what =test test p-while (=s s "" eq (what no) (s ok) if) p-check) =p-some
+-- a name: its first byte passes one test, and the others another: (letter?) (letter-or-digit?) "a name" p-name
+(=what =rest =first ('src of =src 'pos of =from src from rd-byte =c c 0 lt (false) (c first apply) if
+  ((inc) 'pos edit rest p-while apply {'ok (drop 'pos of =to src from to slice ok) 'no (no)} case) (what no) if))
+  =p-name
+[str] [str] (=word ["\"" word "\""] "" join) effect =p-quoted
+-- goes past this text when it stands here
+[text-at str] [text-at bool]
+(=word 'src of =src 'pos of =from src from skip word starts-with =is is ((word len add) 'pos edit) when is)
+  effect =p-eat
+-- exactly this text. What follows it may belong to a longer word, so p-name and p-check serve for a keyword
+[str] [([text-at] [text-at {'ok str 'no str} either])] (=word (word p-eat (word ok) (word p-quoted no) if))
+  effect =p-token
+-- what lies before this text, which stays
+[str] [([text-at] [text-at {'ok str 'no str} either])]
+(=word ('src of =src 'pos of =from src from skip =rest rest word find {
+  'ok (=n (n add) 'pos edit rest n take ok) 'no (drop ["a later \"" word "\""] "" join no)} case)) effect =p-until
+-- a number without a sign, of up to 18 digits
+((digit?) "an int" p-some (to-int {'ok (ok) 'no (drop "an int of at most 18 digits" no)} case) p-check) =p-int
+-- 3, 0.25 or 6e-7, as a float
+((digit?) "a number" p-some
+  "." p-token (digit?) "digits after the point" p-some (cat) p-keep  "" p-succeed p-or  (cat) p-keep
+  "e" p-token "E" p-token p-or  "-" p-token "+" p-token p-or "" p-succeed p-or  (cat) p-keep
+    (digit?) "digits in the exponent" p-some (cat) p-keep  "" p-succeed p-or  (cat) p-keep
+  (str-float {'ok (ok) 'no (drop "a number in the float range" no)} case) p-check) =p-float
+-- nothing more
+(('src of =src 'pos of src len ge ({} ok) ("the end" no) if)) =p-end
+
+-- item "[" "," "]" p-list: items between two marks, with blanks around each, and none after the last separator
+[([text-at] [text-at {'ok 'a 'no str} either]) str str str] [([text-at] [text-at {'ok 'a list 'no str} either])]
+(=closer =between =opener =p (opener p-eat (rd-spaces closer p-eat ([] list ok) (
+   pile ("" true () (drop swap p apply =got rd-spaces swap got {'no (false) 'ok (push
+     swap between p-eat =more more (rd-spaces) when swap "" more)} case) while swap) build =all =why
+   {(why "" neq) (why no) (closer p-eat) (all ok) ([between p-quoted " or " closer p-quoted] "" join no)} if) if)
+  (opener p-quoted no) if)) effect =p-list
+
+-- ===== running one =====
+-- the whole text, or a reason as in: line 2, column 5: expected "]", found "x"
+-- NOTE: The parser must reach the end of the text. Alternative: what stands after it is let be, as in Elm. A program
+-- then never hears of it.
+[str ([text-at] [text-at {'ok 'a 'no str} either])] [{'ok 'a 'no str} either]
+(=p =text {'src text 'pos 0} p p-end p-skip apply swap .pos =to {'ok (ok) 'no (=why
+  text to take "\n" split =before  text to skip =rest
+  -- a character starts at a byte that is not 128 to 191
+  before before len dec nth (btoi 128 191 within not) filter len inc =column
+  rest 1 (btoi 128 191 within not) seek rest swap take =next
+  ["line " before len int-str ", column " column int-str ": expected " why ", found "
+    next "" eq ("the end") (next p-quoted) if] "" join no)} case) effect =p-run

@@ -1,0 +1,80 @@
+-- url.slap: takes http and https URLs apart, and makes them, in the way of Elm's elm/url.
+--   url-parse  [str] [{'ok url 'no str}]   url-render [url] [str]
+--   url-port   [url] [int]                 its port, or the usual one: u .host u url-port u url-target https-fetch
+--   url-target [url] [str]                 the path and the query, as a request names them
+--   url-params [str] [{'ok param list 'no str}]   a query as texts, and url-query makes one of them
+--   url-path   [str list] [str]            ["blog" "a b"] list url-path is "/blog/a%20b"
+-- Nothing in a url record is decoded, so a %2F in a path is no slash. For routes, a parser of parser.slap on .path:
+--   ("/blog/" p-token p-int (swap drop) p-keep) =post-route     "/blog/42" post-route p-run is 42 'ok
+"./reader.slap" import
+"./strings.slap" import
+
+'url [{'scheme {'http {} 'https {}} either 'host str 'port {'ok int 'no {}} either 'path str
+  'query {'ok str 'no {}} either 'fragment {'ok str 'no {}} either}] type
+'param [{'key str 'value str}] type
+
+-- ===== percent-encoding =====
+(=c {(c 57 le) (c 48 sub) (c 90 le) (c 55 sub) (c 87 sub)} if) =hex-value
+(=c c digit? c 65 70 within or c 97 102 within or) =hex?
+-- percent-decoding. A malformed '%' stays as it is, so a bad escape can't join two parts of a path
+[str] [str]
+(=s pile (0 (dup s len lt) (=i s i rd-byte =c
+   c 37 eq i 2 add s len lt and (s i inc rd-byte hex? s i 2 add rd-byte hex? and) (false) if
+     (s i inc rd-byte hex-value 16 mul s i 2 add rd-byte hex-value add itob push
+       i 3 add) (c itob push i inc) if) while drop) build) effect =url-decode
+-- whether each % stands before two hex digits
+[str] [bool] (=s true s (=i btoi 37 eq (s i inc rd-byte hex? s i 2 add rd-byte hex? and and) when) each-at)
+  effect =escaped-well
+-- the same, but 'no for a malformed '%'
+[str] [{'ok str 'no {}} either] (=s s escaped-well (s url-decode ok) (none) if) effect =percent-decode
+(dup 10 lt (48) (55) if add itob) =hex-digit
+-- letters, digits and - . _ ~ stay, so what it gives can stand in any part of a URL
+[str] [str] (=s pile (s (btoi =c c letter? c digit? or c MINUS eq or c DOT eq or c UNDERSCORE eq or c 126 eq or
+  (c itob push) (37 itob push c 4 shr hex-digit push c 15 band hex-digit push) if) each) build) effect =percent-encode
+
+-- ===== parts =====
+-- what lies before a mark, and what after it when it is there
+[str str] [str {'ok str 'no {}} either]
+(=mark =s s mark find {'ok (=i s i take s i mark len add skip ok) 'no (drop s none)} case) effect =url-cut
+-- NOTE: A URL holds printable ASCII alone, and its host letters, digits, - . and _. Alternative: take more, as a
+-- browser does, which mends what it reads. Two programs then see two hosts in one text, and a check by one does not
+-- hold for the other. So a user name, an IPv6 address and a backslash are refused too.
+[str] [{'ok url 'no str} either]
+(=text (=why ["url: " why ", in " text show] "" join no) =bad
+ (=start text start len take lower start eq) =starts
+ "https://" starts =tls   text tls (8) (7) if skip "#" url-cut =fragment "?" url-cut =query =rest
+ rest 0 (btoi SLASH eq) seek =slash   rest slash take ":" url-cut =port-text =host   rest slash skip =path
+ port-text {'ok (=p p len 1 5 within (p (btoi digit?) every (p to-int) (none) if) (none) if (drop -1) else)
+    'no (drop 0)} case =n
+ {(tls "http://" starts or not) ("expected http:// or https:// at the start" bad)
+  (text (btoi 33 126 within) every not) ("a space, or a byte that is not ASCII; percent-encode it" bad)
+  (text escaped-well not) ("a % without two hex digits after it" bad)
+  (host "" eq) ("no host" bad)
+  (host (btoi =c c letter? c digit? or c MINUS eq or c DOT eq or c UNDERSCORE eq or) every not)
+    ("the host may hold letters, digits, - . and _" bad)
+  (n 0 lt n 65535 gt or n 0 eq port-text none neq and or) ("expected a port from 1 to 65535" bad)
+  ({'scheme tls ({} #https) ({} #http) if 'host host lower 'port n 0 eq (none) (n ok) if
+    'path path "" eq ("/") (path) if 'query query 'fragment fragment} ok)} if) effect =url-parse
+[url] [int] (=u u .port (drop u .scheme {'http (drop 80) 'https (drop 443)} case) else) effect =url-port
+[url] [str] (=u u .path u .query {'ok ("?" swap cat) 'no (drop "")} case cat) effect =url-target
+[url] [str] (=u [u .scheme {'http (drop "http://") 'https (drop "https://")} case u .host
+  u .port {'ok (int-str ":" swap cat) 'no (drop "")} case u url-target
+  u .fragment {'ok ("#" swap cat) 'no (drop "")} case] "" join) effect =url-render
+
+-- ===== queries and paths =====
+[param list] [str] ((=p p .key percent-encode "=" cat p .value percent-encode cat) map "&" join) effect =url-query
+-- the text of each key and value, in order. A + is a space, as forms write it, and a key without = has the value ""
+[str] [{'ok param list 'no str} either]
+(=query query escaped-well not (["url: a % without two hex digits after it, in the query " query show] "" join no) (
+ (=s s (=c c btoi PLUS eq (32 itob) (c) if) map url-decode) =plain
+ query "&" split (len 0 gt) filter (=s s "=" url-cut (drop "") else =value =key {'key key plain 'value value plain}) map
+ ok) if) effect =url-params
+-- the first value under a key
+[param list str] [{'ok str 'no {}} either]
+(=key =all all 0 (.key key eq) seek =i all i get {'ok (.value ok) 'no (drop none)} case) effect =url-param
+[str list] [str] ((percent-encode "/" swap cat) map "" join =path path "" eq ("/") (path) if) effect =url-path
+-- the decoded parts between the slashes, without an empty one at the end
+[str] [{'ok str list 'no str} either] (=path
+ path escaped-well not (["url: a % without two hex digits after it, in the path " path show] "" join no) (
+ path "/" starts-with (path 1 skip) (path) if =s s "/" ends-with (s s len dec take) (s) if =s2
+ s2 "" eq ([] list) (s2 "/" split (url-decode) map) if ok) if) effect =url-segments

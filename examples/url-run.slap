@@ -1,0 +1,41 @@
+-- url-run.slap: tests url.slap.
+--   ./slap < examples/url-run.slap
+"./lib/parser.slap" import
+"./lib/url.slap" import
+
+"HTTPS://Example.com:8443/a/b%20c?q=1&r#top" url-parse (fail) else =u
+u {'scheme {} #https 'host "example.com" 'port 8443 ok 'path "/a/b%20c" 'query "q=1&r" ok 'fragment "top" ok} expect
+u url-render "https://example.com:8443/a/b%20c?q=1&r#top" expect  u url-target "/a/b%20c?q=1&r" expect
+u url-port 8443 expect
+"http://a.b" url-parse (fail) else =bare
+bare .path "/" expect  bare .query none expect  bare url-port 80 expect  bare url-render "http://a.b/" expect
+"https://a?x" url-parse (fail) else url-target "/?x" expect
+"https://a#x/y?z" url-parse (fail) else url-render "https://a/#x/y?z" expect
+-- an empty query is not the same as none
+"https://a/?" url-parse (fail) else url-render "https://a/?" expect
+({'ok (show) 'no ()} case) =why
+"ftp://a/" url-parse why "url: expected http:// or https:// at the start, in ftp://a/" expect
+"https:///a" url-parse why "url: no host, in https:///a" expect
+
+["https://u@a/" "https://u:p@a/" "https://[::1]/" "https://a\\b/" "https://a%2eb/" "https://a b/" "https://a/é"
+ "https://a/%2"
+ "https://a/%zz" "https://a:/" "https://a:0/" "https://a:65536/" "https://a:-1/" "https://a:1:2/" "a" ""]
+  (url-parse {'ok (.host) 'no (drop "refused")} case "refused" expect) each
+
+0 256 range (itob) map =all-bytes  all-bytes percent-encode percent-decode all-bytes ok expect
+"a b/é~" percent-encode "a%20b%2F%C3%A9~" expect  ["%" "%4" "%g0" "a%"] (percent-decode none expect) each
+"%2%41" url-decode "%2A" expect
+[{'key "q" 'value "a&b=c d"} {'key "é" 'value ""}] list =params
+params url-query "q=a%26b%3Dc%20d&%C3%A9=" expect  params url-query url-params params ok expect
+"a=1+2&&b&a=3" url-params (fail) else =got
+got [{'key "a" 'value "1 2"} {'key "b" 'value ""} {'key "a" 'value "3"}] list expect
+got "a" url-param "1 2" ok expect  got "b" url-param "" ok expect  got "c" url-param none expect
+"a=%" url-params why "url: a % without two hex digits after it, in the query a=%" expect
+"" url-params (len ok) then 0 ok expect
+["blog" "a/b c"] list url-path "/blog/a%2Fb%20c" expect  [] list url-path "/" expect
+"/blog/a%2Fb%20c/" url-segments ["blog" "a/b c"] list ok expect  "/" url-segments (len ok) then 0 ok expect
+
+-- a route
+("/blog/" p-token p-int (swap drop) p-keep (#post) p-map) =post-route
+"/blog/42" post-route p-run 42 #post ok expect
+"url-selftest-ok" print

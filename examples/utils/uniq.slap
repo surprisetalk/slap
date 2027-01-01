@@ -1,7 +1,7 @@
 -- uniq.slap: print a file, dropping each line that repeats the one before it.
 --   ./slap FILE < examples/utils/uniq.slap
+"../lib/lists.slap" import
 "../lib/strings.slap" import
 
 1 "FILE" arg-count
-0 arg-bytes lines =all
-pile (all (=i =line all i dec get {'ok (line eq) 'no (drop false)} case () (line push) if) each-at) build say-all
+0 arg-bytes lines (eq) group-while (0 nth) map say-all

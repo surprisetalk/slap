@@ -1,0 +1,35 @@
+-- csv-run.slap: tests csv.slap.
+--   ./slap < examples/csv-run.slap
+"./lib/json.slap" import
+"./lib/nodes.slap" import
+"./lib/csv.slap" import
+
+({'ok (show) 'no ()} case) =why
+(=want csv-rows want ok expect) =reads
+"a,b\r\n1,2\r\n" [["a" "b"] list ["1" "2"] list] list reads  "a,b\n1,2" [["a" "b"] list ["1" "2"] list] list reads
+"\"a,\"\"b\"\"\n\",\"\"\n,\n" [["a,\"b\"\n" ""] list ["" ""] list] list reads
+"\"\"" [[""] list] list reads  "a\n\nb" [["a"] list [""] list ["b"] list] list reads
+"" csv-rows (len ok) then 0 ok expect  "a," [["a" ""] list] list reads
+"a,\"b" csv-rows why "csv: a quote that no quote ends at byte 2" expect
+"\"a\"b,c" csv-rows why "csv: expected a comma or the end of the line at byte 3, found 'b'" expect
+"a\"b" csv-rows why "csv: expected a comma or the end of the line at byte 1, found '\"'" expect
+"a\rb" csv-rows why "csv: expected a comma or the end of the line at byte 1, found byte 13" expect
+
+({} d-succeed "name" jd-str jd-field ('name with) d-and "age" csv-int jd-field ('age with) d-and) =person
+"age,name\n41,Ann\n-7,\"B, C\"\n" person csv-run [{'name "Ann" 'age 41} {'name "B, C" 'age -7}] list ok expect
+"name,age\n" person csv-run (len ok) then 0 ok expect
+"name,age\nAnn,1\nBob,x\n" person csv-run why "$[1].age: expected an int, got x" expect
+"name\nAnn\n" person csv-run why "$[0]: missing field \"age\"" expect
+"name,age\nAnn,1\nBob\n" person csv-run why "csv: row 1 has 1 fields, and the header has 2" expect
+"a,b,a\n" person csv-run why "csv: two fields are named a" expect
+"" person csv-run why "csv: expected a first row that names the fields, got an empty text" expect
+"x\n1.5\n\n" "x" csv-float csv-maybe jd-field csv-run [1.5 ok none] list ok expect
+"x\nz\n" "x" csv-float jd-field csv-run why "$[0].x: expected a number, got z" expect
+
+[["a" "b\"c"] list ["1,2" "x\r\ny"] list [" " ""] list] list =rows
+rows csv-render "a,\"b\"\"c\"\r\n\"1,2\",\"x\r\ny\"\r\n ,\r\n" expect  rows csv-render csv-rows rows ok expect
+[[""] list ["a"] list] list csv-render csv-rows [[""] list ["a"] list] list ok expect
+-- a long one, in a time that grows with its length
+"n,square\n" pile (20000 (=i i int-str append "," append i i mul int-str append "\n" append) for) build cat =big
+big "square" csv-int jd-field csv-run (fail) else =squares  squares len 20000 expect  squares 19999 nth 399960001 expect
+"csv-selftest-ok" print

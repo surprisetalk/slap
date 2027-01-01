@@ -20,6 +20,7 @@
 --                                                          plays on the font given
 -- An event's 'tick counts from its track's start. 'status is the whole status byte, 128 to 239 with the channel in it,
 -- 240 or 247 for sysex and 255 for meta. 'type is the meta type, or 0, and 'data the bytes after them.
+"./lists.slap" import
 "./strings.slap" import
 "./reader.slap" import
 
@@ -267,7 +268,7 @@
 -- name says so in many languages. Second alternative: delays and filters for headphones. They sound wrong on speakers.
 'midi-seat [midi-song] [midi-song] effect
 (=song pile (song .tracks (midi-channels append) each) build =all
-  pile (all (=i =c all i take (c eq) any () (c push) if) each-at) build =seats seats len =n
+  all unique =seats seats len =n
  song seats (=i =c (=s s .tracks (midi-channels [c] list eq) map [true] list find (fail) else =k
   s k s k midi-part-of n 1 eq (64) (32 i 64 mul n dec div add) if 'pan set midi-set-part) apply) each-at) =midi-seat
 

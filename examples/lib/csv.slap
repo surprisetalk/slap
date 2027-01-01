@@ -1,0 +1,70 @@
+-- csv.slap: reads and writes CSV (RFC 4180), in the way of Brian Hicks' elm-csv.
+--   csv-run    [str decoder] [{'ok row list 'no str}]   each row through a decoder, by the names in the first row
+--   csv-rows   [str] [{'ok str list list 'no str}]      the fields as texts, the first row with the others
+--   csv-render [str list list] [str]
+-- A row is a JSON object of texts, so json.slap's decoders take it apart, and csv-int and csv-float read a number:
+--   "name,age\nAnn,41\n"  {} d-succeed "name" jd-str jd-field ('name with) d-and
+--     "age" csv-int jd-field ('age with) d-and  csv-run
+-- A reason counts the rows from 0 after the header: $[0].age
+"./reader.slap" import
+"./strings.slap" import
+"./nodes.slap" import
+"./json.slap" import
+
+'csv-reader [{'src str 'pos int 'why str 'fields str pile 'ends int pile}] type
+-- a field that starts with a quote, up to the one that ends it. Two of them are one of the text
+[csv-reader] [csv-reader]
+(rd-next 'src of =src 'pos of =from
+ from true () (src swap (btoi QUOTE eq) seek =i  src i inc rd-byte QUOTE eq (i 2 add true) (i false) if) while =to
+ src len to gt ((src from to slice =raw raw "\"\"" has (raw "\"\"" split "\"" join) (raw) if push) 'fields edit
+  to inc 'pos set) ("csv: a quote that no quote ends" from dec rd-stop) if) effect =csv-quoted
+-- NOTE: A quote inside a field that does not start with one is refused, and so is a CR that no LF follows. Alternative:
+-- take them as they are. Programs differ on what they mean, so a wrong guess moves the fields of a row.
+[csv-reader] [csv-reader]
+(rd-here QUOTE eq (csv-quoted) ('src of =src 'pos of =from
+  src from (btoi =c c COMMA eq c QUOTE eq or c NEWLINE eq or c RETURN eq or) seek =to
+  (src from to slice push) 'fields edit to 'pos set) if) effect =csv-field
+-- goes past what ends a field, and says whether another one of its row follows
+[csv-reader] [csv-reader bool]
+(rd-here =c 'src of =src 'pos of =i
+ {(c COMMA eq) (rd-next true) (c NEWLINE eq) (rd-next false) (c 0 lt) (false)
+  (c RETURN eq src i inc rd-byte NEWLINE eq and) (rd-next rd-next false)
+  ("csv: expected a comma or the end of the line" i rd-found false)} if) effect =csv-more
+-- a last line may end with a newline or not, and an empty text has no rows
+[str] [{'ok str list list 'no str} either]
+(=text {'src text 'pos 0 'why "" 'fields pile 'ends pile}
+ ((rd-here 0 ge) (true () (csv-field csv-more) while
+   (count) 'fields ask =n (n push) 'ends edit) while) build =r
+ r (r .fields =all r .ends =ends
+   pile (ends (=i =to all i 0 eq (0) (ends i dec nth) if to slice push) each-at) build) rd-end) effect =csv-rows
+
+-- ===== rows by name =====
+-- an array with an object for each row after the first, whose fields name the keys
+[str] [{'ok json 'no str} either]
+(csv-rows (=rows rows 0 get {'no (drop "csv: expected a first row that names the fields, got an empty text" no) 'ok
+  (=names
+  names len =n
+  0 n range 0 (=i names i take (names i nth eq) any) seek =again  rows 0 (len n neq) seek =uneven
+  {(again n lt) (["csv: two fields are named " names again nth show] "" join no)
+   (uneven rows len lt) (["csv: row " uneven dec int-str " has " rows uneven nth len int-str
+     " fields, and the header has " n int-str] "" join no)
+   (pile ({'is {} #arr 'size rows len dec n 2 mul inc mul inc} push rows 1 skip (=row
+      {'is {} #obj 'size n 2 mul inc} push
+      row
+  (=i =text {'is names i nth #key 'size 2} push {'is text #str 'size 1} push) each-at) each) build ok)} if)} case)
+  then) effect =csv-parse
+(jd-list =d csv-parse d jd-from) =csv-run
+-- an int in a field, and a float
+(jd-str (=s s to-int {'ok (ok) 'no (drop "expected an int, got " s show cat no)} case) d-and-then) =csv-int
+(jd-str (=s s str-float {'ok (ok) 'no (drop "expected a number, got " s show cat no)} case) d-and-then) =csv-float
+-- a field that may be empty: none for "", or what the decoder gives
+[([json-like] [{'ok 'a 'no str list} either])] [([json-like] [{'ok {'ok 'a 'no {}} either 'no str list} either])]
+(=d (=v v node-is {'str ("" eq) '_ (false)} case (none ok) (v d apply (ok ok) then) if)) effect =csv-maybe
+
+-- ===== writing =====
+-- a field in quotes when it needs them
+[str] [str] (=s s (btoi =c c COMMA eq c QUOTE eq or c NEWLINE eq or c RETURN eq or) any
+  (["\"" s "\"" split "\"\"" join "\""] "" join) (s) if) effect =csv-quote
+-- rows that end in CR LF, as the RFC says. A row that is one empty field is "", since an empty line would say nothing
+[str list list] [str] ((=row row [""] list eq ("\"\"") (row (csv-quote) map "," join) if "\r\n" cat) map "" join) effect
+  =csv-render

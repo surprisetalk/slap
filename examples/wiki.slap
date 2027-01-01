@@ -3,6 +3,7 @@
 -- A page is a text file, NAME.txt. [PageName] in a page is a link to /PageName, and /edit/NAME edits a page or makes a
 -- new one.
 "./lib/http.slap" import
+"./lib/url.slap" import
 
 args 0 get {'ok (parse-port (fail) else) 'no (drop 8080)} case =PORT
 args 1 get (drop "examples/wiki-pages") else =DIR
