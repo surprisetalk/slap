@@ -605,6 +605,7 @@ END
 | `feed.slap` | prints a feed |
 | `todo.slap` | a list in a JSON file |
 | `banner.slap` `plasma.slap` | text as ASCII art, and a picture |
+| `slap.slap` | slap itself: it runs a program, and can run itself. It checks no types, and has no windows, sound or sockets |
 | `utils/` | `cat`, `wc`, `head`, `grep`, `uniq` and `sort` |
 | `euler/` | [Project Euler](https://projecteuler.net/), 1 to 52 |
 
@@ -612,6 +613,7 @@ END
 ./slap 4321 kv.snap < examples/kv-server.slap
 ./slap 8080 examples/wiki-pages < examples/wiki.slap     # http://localhost:8080
 ./slap example.com 443 / -s < examples/fetch.slap
+./slap examples/euler/1.slap < examples/slap.slap
 ```
 
 ### four machines
