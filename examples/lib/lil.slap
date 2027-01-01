@@ -1284,9 +1284,11 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 (=f =a a len 2 lt (a 0 arg-at l-list) (a) if =l
  (l 0 arg-at 1 l len range (=i l i l-nth f l-each-two) each) 'vals ask m-push) =m-bits
 (l-int-of 0 max 32 min) =l-width
-'l-decode [val val] [val] effect (=x l-width =w pile (x l-list #list l-raze l-list (l-bits =b w (=i b w dec i sub shr 1 band l-whole push) for) each) build #list) =l-decode
+-- what bits.decode and bits.encode walk: the elements of a razed value, and the columns of a table
+[val] [val list] (l-list #list l-raze =v v {'table (.cols (.v) map) '_ (v l-list)} case) effect =l-flat
+'l-decode [val val] [val] effect (=x l-width =w pile (x l-flat (l-bits =b w (=i b w dec i sub shr 1 band l-whole push) for) each) build #list) =l-decode
 'l-encode [val val] [val] effect
-(=x l-width =w x l-list #list l-raze l-list =l
+(=x l-width =w x l-flat =l
  pile (w 0 gt (l len w add dec w quot (=k 0 w (=b l k w mul b add arg-at l-true (1) (0) if swap 2 mul add) for l-whole push) for) when) build #list) =l-encode
 [{'name "and" 'id AND-ID} {'name "or" 'id OR-ID} {'name "xor" 'id XOR-ID} {'name "decode" 'id DECODE-ID} {'name "encode" 'id ENCODE-ID}] list =BITS
 'm-sys [lil-vm str] [lil-vm val] effect

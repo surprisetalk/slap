@@ -22,11 +22,17 @@ b:{"type":"field","value":12,"scroll":-3,"align":"left","style":"rich","unknown"
 g:{"type":"grid","value":{"a":[1,2,3],"b":"x"},"row":-9,"col":"zz","widths":["3",-4]}
 k:{"type":"canvas","image":"%%IMG3AAMAAwI","scale":0,"clip":[5,5],"def":"two"}
 c:{"type":"contraption","def":"missing"}
+e:{"type":"canvas","size":[1000,-40],"clip":[3,4,10,10]}
+f:{"type":"canvas","size":[-1,1],"clip":[1,2,10,10]}
+h:{"type":"canvas","size":[-7,-5],"clip":[1,2,10,10]}
+i:{"type":"canvas","image":["%%IMG0AAgAAf8="],"clip":[1,0]}
 d:{"type":"contraption","def":"two","size":[10,500],"widgets":{"p":{"pos":[3,3]},"q":{}}}
 t:{"text":"no type","size":[50,50
 {card:card1}
 name:""
 {card:card1}
+{card:listed}
+image:["%%IMG0","AAgAAf8="]
 {contraption:two}
 size:[60,40]
 margin:[50,50,50,50]
@@ -38,6 +44,17 @@ p:{"type":"button","pos":[5,5]}
 {module:}
 {data}
 x:nope
+w0:%%DAT0AQIDBAUGBwgJ
+w1:%%DAT1AQIDBAUGBwgJ
+w2:%%DAT2AQIDBAUGBwgJ
+w3:%%DAT3AQIDBAUGBwgJ
+w4:%%DAT4AQIDBAUGBwgJ
+w5:%%DAT5AQIDBAUGBwgJ
+w6:%%DAT6AQIDBAUGBwgJ
+w7:%%DAT7AQIDBAUGBwgJ
+w8:%%DAT8AQIDBAUGBwgJ
+w9:%%DAT9AQIDBAUGBwgJ
+wA:%%DATAAQIDBAUGBwgJ
 y:[1,,2
 {script}
 never ends

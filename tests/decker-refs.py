@@ -420,7 +420,7 @@ def decks(paths, lilt, lilt_cwd, names):
         with open(path + ".lil", "w") as f:
             f.write(f'write["{path}.lilt" newdeck[read["{path}" "text"]]]' if not path.endswith(".deck") else f'write["{path}.lilt" read["{path}"]]')
         try:
-            r = subprocess.run([lilt, path + ".lil"], capture_output=True, timeout=20, cwd=lilt_cwd, env={**os.environ, "ASAN_OPTIONS": "detect_leaks=0"})
+            r = subprocess.run([lilt, path + ".lil"], capture_output=True, timeout=20, cwd=lilt_cwd, env={**os.environ, "ASAN_OPTIONS": "detect_leaks=0:allocator_may_return_null=1"})
         except subprocess.TimeoutExpired:
             r = None
         if r is None or r.returncode or not os.path.exists(path + ".lilt"):
@@ -433,7 +433,11 @@ def decks(paths, lilt, lilt_cwd, names):
             with open(path + ".no", encoding="utf-8") as f:
                 got = f.read().encode()
             if b"pixels at most" in got:
-                refused += 1
+                if name == path:  # one of Decker's own, which are all small enough
+                    bad += 1
+                    print(f"{name}: deck.slap refuses it: {got.decode()}")
+                else:
+                    refused += 1
                 continue
         if os.path.exists(path + ".slap"):
             with open(path + ".slap", "rb") as f:
@@ -512,4 +516,6 @@ with tempfile.TemporaryDirectory() as scratch:
 print(f"decker-refs: {len(tests)} tests, {PROGRAMS} random programs, {len(own)} decks and {PROGRAMS} random decks, {bad} differ, {refused} have more pixels than deck.slap takes, and {lost} broke lilt itself")
 if lost > 3 + PROGRAMS // 20:  # normal is 1 of 120
     sys.exit(f"decker-refs: lilt broke on {lost} of {len(tests)} tests and {PROGRAMS} random programs and decks, and this expects at most {3 + PROGRAMS // 20}. So they say too little. Look at what class Maker and class Decks make, or at how lilt was built")
+if refused > 3 + PROGRAMS // 100:  # normal is 1 of 1200
+    sys.exit(f"decker-refs: deck.slap refused {refused} of {PROGRAMS} random decks for their pixels, and this expects at most {3 + PROGRAMS // 100}. Look at DK-ROOM, or at what class Decks makes")
 sys.exit(bool(bad))

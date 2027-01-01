@@ -1,8 +1,10 @@
 -- deck.slap: reads a deck of Decker (beyondloom.com/decker) into a typed value and writes it back, as Decker 1.73 does. tests/decker-refs.py compares it with Decker's own in C.
 --   deck-new     [] [deck]                                   what Decker makes of an empty text: one card with the name home
---   deck-read    [deck str] [deck {'ok {} 'no str} either]   fills a deck from the text of a .deck file, or of a page with one in it. What it held before is gone
+--   deck-read    [deck str] [deck {'ok {} 'no str} either]   fills a deck from the text of a .deck file, or of a page with one in it. What it held before is gone,
+--                                                            but its memory stays until the end, so a program that opens many decks makes a deck-new for each
 --   deck-write   [deck] [deck str]                           the text of a .deck file
---   dk-widget-at, dk-put-widget and dk-proto-at              a widget or a prototype by its place, and dk-named finds a widget of a card by its name
+--   dk-widget-at, dk-put-widget and dk-proto-at              a widget or a prototype by its place, and dk-named finds a widget of a card by its name. dk-put-widget
+--                                                            takes a size and a name as they are: it cuts no image, lays out no parts and frees no name
 -- A deck owns its stacks, so a program keeps it on the stack, and `(...) build drop` ends it:
 --   deck-new ("tour.deck" read (fail) else deck-read (fail) else drop      -- 'no says that its images are too large, and nothing else does
 --    'author of print                                                      -- a field of the deck
@@ -170,8 +172,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 (=b b 8 shr 255 band itob push b 255 band itob push) =dk-push2
 {'w 0 'h 0 'pixels ""} =DK-NO-IMAGE
 
--- what LZW is unpacked with. 'old is -1 after a clear
-'dk-unpack [{'out byte pile 'prefix int pile 'suffix int pile 'chain byte stack 'i int 'held int 'bits int 'size int 'next int 'old int 'first int 'on bool}] type
+-- unpacks LZW. 'old is -1 after a clear
 [str int int] [str]
 (=full-size =least =s   1 least shl =reset
  {'out pile 'prefix pile 'suffix pile 'chain stack 'i 0 'held 0 'bits 0 'size least inc 'next reset 2 add 'old -1 'first 0 'on true} (
@@ -217,15 +218,16 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
   'bits of 0 gt ('held of =v (v 255 band itob push) 'out edit) when) build .out) effect =dk-packed
 
 -- ===== images, sounds and arrays =====
--- NOTE: What does not fit in an image is white, and so is what a broken block leaves out, as in C. A deck may have DK-ROOM pixels in all its images together, and dk-room-less counts them.
+-- NOTE: What does not fit in an image is white, and so is what a broken block leaves out, as in C. A deck may have DK-ROOM pixels in all its images together, and dk-room-less counts them, below 0 too.
 -- Alternative: no limit, as in C. A block of 20 bytes then asks for 4 GiB, and the program stops where deck-read could say why.
-[deck int] [deck bool] (=n 'room of =left n left le (left n sub 'room set true) (-1 'room set false) if) effect =dk-room-less
+[deck int] [deck bool] (=n 'room of n sub =left left 'room set left 0 ge) effect =dk-room-less
 [deck int int] [deck dk-image]
 (=h =w {(w 0 le h 0 le or) (DK-NO-IMAGE) (w h mul dk-room-less) ({'w w 'h h 'pixels "" w h mul dk-fitted}) (DK-NO-IMAGE)} if) effect =dk-blank
-[dk-image] [bool] (.pixels =s s len =n 0 (dup n lt (dup s swap l-nth btoi 0 eq) (false) if) (inc) while n eq) effect =dk-is-blank
+(.pixels =s s len 0 eq (true) (s 0 l-nth btoi 0 eq s 1 skip s 0 s len dec slice eq and) if) =dk-is-blank      -- the first is 0, and each equals the one before it
 [dk-image int int] [str]
 (=h =w =m m .w =mw m .h =mh m .pixels =s
  pile (h (=y y mh lt (s y mw mul dup mw w min add slice append w mw sub 0 max) (w) if (drop 0 itob push) for) for) build) effect =dk-cut
+({'str () '_ ("")} case) =dk-image-text      -- an image that is no text is an empty one
 'dk-read-image [deck str] [deck dk-image] effect
 (=s s "%%IMG" starts-with s len 5 gt and (s dk-bytes) ("") if =b
  (=i b i l-byte 8 shl b i inc l-byte bor) =word   0 word =w 2 word =h w h mul =n b len 4 sub =have
@@ -499,14 +501,14 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
    "style" field dk-text =s {(s "vert" eq) ({} #vert) (s "bar" eq) ({} #bar) (s "compact" eq) ({} #compact) ({} #horiz)} if =style
    {'interval interval 'step step 'value value 'format "format" field (drop "%f" #str) else l-str 'style style} #slider =kind   {'kind kind 'size given-size (drop {'x 100 'y 25}) else} ok)
   (type-name "canvas" eq) (
-   "image" field {'ok (l-str dk-read-image ok) 'no (no)} case =image
+   "image" field {'ok (dk-image-text dk-read-image ok) 'no (no)} case =image
    "size" field {'ok (dk-point-of) 'no (drop image {'ok (=m {'x m .w 'y m .h} dk-small) 'no (drop {'x 100 'y 100})} case)} case =size
    "scale" field (l-float 0.1 max ok) then =scale
    "clip" field {'ok (=v scale (drop 1.0) else =z
       size .x z dk-scaled =w0 size .y z dk-scaled =h0
       image {'ok () 'no (drop w0 h0 dk-blank)} case =m
-      -- Decker takes two sides below 0 as they are
-      image {'ok (drop false) 'no (drop w0 0 lt h0 0 lt and)} case (w0 h0) (m .w m .h) if =frame-h =frame-w
+      -- Decker takes sides below 0 as they are, unless one of them is 0
+      image {'ok (drop false) 'no (drop w0 h0 mul 0 neq)} case (w0 h0) (m .w m .h) if =frame-h =frame-w
       (=n n v l-take) =start   2 l-whole v l-take l-list =a   2 l-whole v l-drop l-list =b
       a #list dk-point-of =from   b #list dk-point-of =by
       (=n =c n 0 lt (c n add inc n neg) (c n) if) =turned   from .x by .x turned =w =x   from .y by .y turned =h =y
@@ -548,7 +550,6 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 -- its widgets, or what a module has for data. Lines go to the last card, and so on, which C's dicts keep at the end, so each part's lines and items lie together
 'dk-part [{'name str 'fields dk-run 'items dk-run}] type
 'dk-book [{'parts dk-part stack 'fields pair stack 'items pair stack}] type
-'dk-pages [{'parts dk-part list 'fields pair list 'items pair list}] type
 'dk-mode [{'none {} 'deck {} 'fonts {} 'sounds {} 'widgets {} 'card {} 'module {} 'proto {}} either] type
 'dk-text-reader [{'text str 'i int 'mode dk-mode 'late bool 'in-data bool 'deck pair stack 'fonts pair stack 'sounds pair stack 'scripts pair stack
   'cards dk-book 'protos dk-book 'modules dk-book 'vals vals}] type
@@ -628,7 +629,9 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
    {(s "bool" eq) ({} #bool ok) (s "number" eq) ({} #number ok) (s "string" eq) ({} #string ok) (s "code" eq) ({} #code ok) (s "rich" eq) ({} #rich ok) (s "data" eq) ({} #data ok) (s "note" eq) ({} #note ok) (none)} if
    {'ok (=sort-of v l-is-str v l-str len 0 neq and ({'name v l-str 'label t "label" dk-column (drop ns) else i l-nth l-str 'type sort-of} push) when) 'no (drop)} case) each-at) 'no (drop)} case) 'no (drop)} case) build) effect =dk-read-attributes
 'dk-fill [deck str] [deck] effect
-(=raw raw [239 itob 187 itob 191 itob] list starts-with (raw 3 skip) (raw) if l-from-utf8 =s
+(=raw raw [239 itob 187 itob 191 itob] list starts-with (raw 3 skip) (raw) if =raw-text
+ -- a NUL ends a text in C
+ raw-text [0 itob] list find {'ok (raw-text swap take) 'no (drop raw-text)} case l-from-utf8 =s
  ({'parts stack 'fields stack 'items stack}) =book
  {'text s 'i 0 'mode {} #none 'late false 'in-data false 'deck stack 'fonts stack 'sounds stack 'scripts stack 'cards book 'protos book 'modules book 'vals stack} (
   "<meta charset=\"utf-8\">" dk-sees drop "<body><script language=\"decker\">" dk-sees drop
@@ -649,7 +652,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
   (=k r .protos .fields part .fields dk-of-run k dk-get) =line
   part r .protos .fields dk-name-of dk-not-empty "prototype" dk-new-name =name
   "size" line {'ok (dk-point-of dk-small) 'no (drop {'x 100 'y 100})} case =size
-  "image" line {'ok (l-str dk-read-image) 'no (drop size .x size .y dk-blank)} case =image
+  "image" line {'ok (dk-image-text dk-read-image) 'no (drop size .x size .y dk-blank)} case =image
   r .protos .items part .items dk-of-run scripts dk-read-widgets =widgets
   "margin" line (drop NIL) else dk-box-of =m
   {'name name 'size size 'resizable "resizable" line dk-true
@@ -662,7 +665,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
  r .cards .parts len 0 eq ([{'name "home" 'fields {'from 0 'n 0} 'items {'from 0 'n 0}}] list) (r .cards .parts) if (=part
   (=k r .cards .fields part .fields dk-of-run k dk-get) =line
   part r .cards .fields dk-name-of dk-not-empty "card" dk-new-name =name
-  "image" line {'ok (l-str dk-read-image) 'no (drop white)} case =image
+  "image" line {'ok (dk-image-text dk-read-image) 'no (drop white)} case =image
   r .cards .items part .items dk-of-run scripts dk-read-widgets =widgets
   {'name name 'script scripts "script" line dk-script-of dk-text 'image image 'widgets widgets} =card (card push) 'cards edit) each
  (count) 'cards ask =n "card" field (drop NIL) else l-int-of 0 n dec clamp 'card set
@@ -677,7 +680,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 ({'card 0 'size {'x 512 'y 342} 'esize {'x 512 'y 342} 'locked false 'script "" 'name "" 'author "" 'corners 1.0 'patterns {'pixels "" 'colors DK-COLORS 'anims DK-ANIMS}
   'fonts stack 'sounds stack 'cards stack 'protos stack 'modules stack 'widgets stack 'things stack 'room DK-ROOM 'vals stack 'waiting stack 'names stack} "" dk-fill) =deck-new
 'deck-read [deck str] [deck {'ok {} 'no str} either] effect
-(dk-fill 'room of 0 lt ("" dk-fill ["deck: expected " DK-ROOM int-str " pixels at most in all images together, got more"] list "" join no) ({} ok) if) =deck-read
+(dk-fill 'room of =left left 0 lt ("" dk-fill ["deck: expected " DK-ROOM int-str " pixels at most in all images together, got " DK-ROOM left sub int-str ". Fix: make its images smaller"] list "" join no) ({} ok) if) =deck-read
 
 -- ===== the text from a deck =====
 -- 'scripts holds each script once, under the name of the first place that has it. 'told is how many of them stand in the text, and 'next the number of the next one of a part

@@ -1513,6 +1513,12 @@ deck-new (
  go {'x 70 'y 8} 'pos set first dk-put-widget "Ada" 'author set deck-write =text ["author:\"Ada\"" "go:{\"type\":\"button\",\"size\":[60,20],\"pos\":[70,8]," "\n{card:next}\n"] (=part text part find (fail) else drop) each
  "{card:a}\nimage:\"%%IMG0/////wA=\"" deck-read {'ok (drop) 'no (print)} case
  "{card:a}\nimage:\"%%IMG3AAgAAgI0PDSSyGUB\"" deck-read (fail) else drop (0 peek (fail) else .image .pixels len) 'cards ask print
+ -- what lilt does not survive, or does not read as lines: a name of 63 bytes that is taken, a sound that is too long, a text with a NUL. And a widget goes back to its own place
+ pile (63 (drop "n" append) for) build =long [long] list none long dk-free-name =free [free len] print free 61 skip print
+ ["{sounds}\ns:\"%%SND0" pile (120000 (drop "A" append) for) build "\"\n"] list "" join deck-read (fail) else drop (0 peek (fail) else .data len) 'sounds ask print
+ ["{deck}\nname:\"ab" [0 itob] list "cd\"\nauthor:\"x\"\n"] list "" join deck-read (fail) else drop 'name of print 'author of print
+ "{card:a}\n{widgets}\na:{\"type\":\"button\"}\nb:{\"type\":\"button\"}\nc:{\"type\":\"button\"}\n" deck-read (fail) else drop
+ 2 dk-widget-at "z" 'name set 2 dk-put-widget 3 (=i i dk-widget-at .name print) for
  "" deck-read (fail) else drop deck-write out) build drop"""
 DECKED = """tests/lil/whole as Decker writes it
 tests/lil/broken as Decker writes it
@@ -1520,8 +1526,16 @@ tests/lil/broken as Decker writes it
 next
 [10 60]
 g
-deck: expected 268435456 pixels at most in all images together, got more
+deck: expected 268435456 pixels at most in all images together, got 4295014961. Fix: make its images smaller
 16
+[63]
+n2
+80000
+ab
+
+a
+b
+z
 {deck}\nversion:1\ncard:0\nsize:[512,342]\n\n{card:home}\n\n"""
 def decked(_):
     r = subprocess.run([BINS[0], "tests/lil/whole", "tests/lil/broken"], input=DECK, capture_output=True, text=True, timeout=60)

@@ -24,6 +24,7 @@ n.a.b.c:5 n.a.d:"e" show[n n..d n.a["b"]]
 show[(t,insert name z with "Zed" 1 end) (2 take t) ("name","job") take t]
 sys.seed:7 show[random[10 5] random["abc"] random[1,2,3,4 -4] sys.seed sys]
 show[bits.and[12 10] bits.xor[12,10,1] bits.decode[4 5] bits.encode[4 0,1,0,1] colors.red pi]
+show[bits.decode[2 table @"text"] bits.decode[2 (insert a b with 1 2 3 4 end),(insert a b with 5 6 end)] bits.encode[2 table @"text"] bits.decode[3 (1 dict 2),(3 dict 1)] bits.encode[2 insert a b with 0 1 1 0 end]]
 
 # choices, loops and functions
 show[if 0 1 elseif 2 3 else 4 end if 0 1 end each v k i in "a","b" v,k,i end each v in ("a","b") dict 1,2 v*10 end]

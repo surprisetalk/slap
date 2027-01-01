@@ -37,6 +37,7 @@
 insert name age job z with "Ann" 30 "dev" nil "Bob" 25 "ops" nil "Cat" 41 "dev" nil "Dan" 25 nil nil "Zed" nil nil 1 end insert name age job with "Ann" 30 "dev" "Bob" 25 "ops" end insert name job with "Ann" "dev" "Bob" "ops" "Cat" "dev" "Dan" nil end
 (3,6,2,9,6) "b" (1,2,4,3) -801986925 <system>
 8 7 (0,1,0,1) (5) 35 3.141593
+(0,0) (0,1,1,0) (2) (0,1,0,0,0,1) (2)
 3 nil (("a",0,0),("b",1,1)) {"a":10,"b":20}
 16 4
 (0,1,1,2,3,5,8,13,21,34,55,89) "done" 3 0 on fib n do ... end

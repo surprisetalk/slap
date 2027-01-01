@@ -1,6 +1,6 @@
 {deck}
 version:1
-card:1
+card:2
 size:[8,4096]
 locked:1
 corners:0
@@ -20,6 +20,10 @@ slider1:{"type":"slider","size":[100,25],"pos":[0,0],"interval":[-1,9.5],"value"
 b:{"type":"field","size":[100,20],"pos":[0,0]}
 g:{"type":"grid","size":[100,50],"pos":[0,0],"widths":[3,-4],"value":{"a":[1,2,3],"b":["x","x","x"]}}
 k:{"type":"canvas","size":[3,3],"pos":[0,0],"scale":0.1,"clip":[5,5,-2,-2]}
+e:{"type":"canvas","size":[1000,-40],"pos":[0,0],"clip":[3,4,10,-44]}
+f:{"type":"canvas","size":[-1,1],"pos":[0,0],"clip":[1,2,-2,-1]}
+h:{"type":"canvas","size":[-7,-5],"pos":[0,0],"clip":[1,2,-8,-7]}
+i:{"type":"canvas","size":[0,0],"pos":[0,0],"clip":[1,0,-1,0]}
 d:{"type":"contraption","size":[60,40],"pos":[0,0],"def":"two","widgets":{"p":{}}}
 t:{"type":"button","size":[50,50],"pos":[0,0],"text":"no type"}
 card:{"type":"button","size":[60,20],"pos":[0,0]}
@@ -28,9 +32,22 @@ name:{"type":"button","size":[60,20],"pos":[0,0]}
 
 {card:card2}
 
+{card:listed}
+
 {module:}
 {data}
 nope
+w0:%%DAT0AQIDBAUGBwgJ
+w1:%%DAT1AQIDBAUGBwgJ
+w2:%%DAT2AQIDBAUGBwgJAAAAAAAAAAAA
+w3:%%DAT3AQIDBAUGBwgJAAAAAAAAAAAA
+w4:%%DAT4AQIDBAUGBwgJAAAAAAAAAAAA
+w5:%%DAT5AQIDBAUGBwgJAAAAAAAAAAAA
+w6:%%DAT6AQIDBAUGBwgJAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+w7:%%DAT7AQIDBAUGBwgJAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+w8:%%DAT8AQIDBAUGBwgJAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+w9:%%DAT9AQIDBAUGBwgJAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+wA:%%DAT>AQIDBAUGBwgJAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 y:[1,null]
 {script}
 
