@@ -489,6 +489,12 @@ def push():
     for fmt in ("flac", "mp3"):
         path = f"tests/audio/chord/5s.{fmt}"
         budget(f"{fmt}-decode decodes 5 s of stereo in under 1.25 s of CPU.", 1.25, ["./slap", path], harness.source(f"{fmt}-run"), lambda out: (len(out), hashlib.sha256(out).hexdigest()) == harness.PCM[path])
+    # Two notes 26 minutes apart: the sound and its WAV, 276 MB each, need a stack of their own. A tempo of 2 s a beat, one tick a beat.
+    song, font = os.path.join(SCRATCH, "long.mid"), "tests/audio/pizzicato.sf2"
+    track = bytes.fromhex("00c02d" "00ff51031e8480" "00903c40" "01803c00" "860c903c40" "01803c00" "00ff2f00")
+    with open(song, "wb") as f:
+        f.write(b"MThd" + bytes([0, 0, 0, 6, 0, 0, 0, 1, 0, 1]) + b"MTrk" + len(track).to_bytes(4, "big") + track)
+    budget("The midi app writes the WAV of 26 minutes of music in under 6 s of CPU.", 6, ["./slap", "--headless", os.path.join(SCRATCH, "long.cbor"), song, font], harness.source("midi-app-words") + "MID SF2 bounce print\n", lambda out: out.endswith(b"/long.wav | 26:04\n") and os.path.getsize(os.path.join(SCRATCH, "long.wav")) > 270_000_000)
     rng = random.Random(1)
     vocab = ["apple", "Apple", "banana", "cherry", "ö", "日本", "zeta", "alpha", "beta", "gamma", "delta"]
     text = "".join(" ".join(rng.choice(vocab) for _ in range(rng.randrange(1, 6))) + "\n" for _ in range(20000)).encode()

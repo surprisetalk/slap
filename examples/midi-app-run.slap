@@ -12,10 +12,10 @@ duo "a.sf2" part-lines ["ch   0  preset   0: 40  gain 127  pan  64  reverb  40  
 -- the fonts beside the default one go round, both ways, and an unknown one leads to the first
 FONTS ["a.sf2" "pz.sf2"] list expect  "" 1 font-by "a.sf2" expect  "a.sf2" 1 font-by "pz.sf2" expect  "a.sf2" -1 font-by "pz.sf2" expect  "gone.sf2" 1 font-by "a.sf2" expect
 120 8 nudge 127 expect  4 -8 nudge 0 expect
-"abcd" wav-bytes [82 73 70 70 40 0 0 0 87 65 86 69 102 109 116 32 16 0 0 0 1 0 2 0 68 172 0 0 16 177 2 0 4 0 16 0 100 97 116 97 4 0 0 0 97 98 99 100] list (itob) map expect
+pile ("abcd" append-wav) build [82 73 70 70 40 0 0 0 87 65 86 69 102 109 116 32 16 0 0 0 1 0 2 0 68 172 0 0 16 177 2 0 4 0 16 0 100 97 116 97 4 0 0 0 97 98 99 100] list (itob) map expect
 -- the WAV holds what render-midi gives, and the status line says how long it lasts
 MID SF2 bounce MID wav-path " | 0:03" cat expect
-MID read (fail) else midi-decode (fail) else pile (16 (drop SF2 push) for) build render-midi (fail) else wav-bytes MID wav-path read (fail) else expect
+MID read (fail) else midi-decode (fail) else pile (16 (drop SF2 push) for) build render-midi (fail) else =pcm pile (pcm append-wav) build MID wav-path read (fail) else expect
 "no.mid" SF2 bounce "no.mid: No such file or directory" expect  "tests/audio/tone.wav" SF2 bounce "tests/audio/tone.wav: midi: not a MIDI file: it does not start with MThd" expect
 MID "no.sf2" bounce MID ": no.sf2: No such file or directory" cat expect  MID "" bounce "midi: no font named. Run once with STATE.cbor FILE.mid FONT.sf2; the font is then kept" expect
 "midi-app-selftest-ok" print

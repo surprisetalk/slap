@@ -17,11 +17,11 @@
   "  " cat track k track-title cat "  " cat p .font "" eq (own) (p .font) if cat push) each) build) effect =part-lines
 -- song.mid becomes song.wav, and any other name gets .wav after it
 [str] [str] (=path path ".mid" ends-with path ".MID" ends-with or (path path len 4 sub take) (path) if ".wav" cat) effect =wav-path
--- 44.1 kHz 16-bit stereo, as render-midi gives it, in a WAV file
-[str] [str]
+-- puts 44.1 kHz 16-bit stereo, as render-midi gives it, in a pile as a WAV file
+[byte pile str] [byte pile]
 (=pcm pcm len =size (=k =n 0 k range (8 mul n swap shr 255 band itob push) each) =add-little
- pile ("RIFF" append size 36 add 4 add-little "WAVEfmt " append 16 4 add-little 1 2 add-little 2 2 add-little 44100 4 add-little
-  176400 4 add-little 4 2 add-little 16 2 add-little "data" append size 4 add-little pcm append) build) effect =wav-bytes
+ "RIFF" append size 36 add 4 add-little "WAVEfmt " append 16 4 add-little 1 2 add-little 2 2 add-little 44100 4 add-little
+  176400 4 add-little 4 2 add-little 16 2 add-little "data" append size 4 add-little pcm append) effect =append-wav
 [int] [str] (1000 div =s s 60 div int-str ":" cat s 60 mod 10 lt ("0") ("") if cat s 60 mod int-str cat) effect =clock  -- ms as m:ss
 -- a file's song with a track for each part, or why there is none
 [str] [{'ok midi-song 'no str} either] (=path path read {'no (no) 'ok (midi-tracks {'ok (midi-split ok) 'no (=why path ": " cat why cat no)} case)} case) effect =song-at
@@ -30,8 +30,10 @@
 [str str] [str]
 (=font =path (path ": " cat swap cat) =about
  font "" eq (NO-FONT) (path song-at {'no () 'ok (=song song font midi-fonts {'no (about) 'ok (=fonts
-  song midi-seed =seed seed 0 eq (song) (song seed midi-human) if midi-encode midi-decode (fail) else fonts render-midi {'no (about) 'ok (=pcm path wav-path =to
-   to pcm wav-bytes write {'no () 'ok (drop to " | " cat pcm len 1000 mul 176400 div clock cat)} case)} case)} case)} case) if) effect =bounce
+  song midi-seed =seed seed 0 eq (song) (song seed midi-human) if midi-encode midi-decode (fail) else =played path wav-path =to
+  -- the sound is made while the pile is open, so each lies on a stack of its own. One stack holds no 25 minutes of sound twice
+  pile (played fonts render-midi {'no (append false) 'ok (append-wav true)} case swap) build =bytes =made
+  made (to bytes write {'no () 'ok (drop to " | " cat bytes len 44 sub 1000 mul 176400 div clock cat)} case) (bytes about) if)} case)} case) if) effect =bounce
 
 -- ===== the state file =====
 -- {"mid": path, "font": path}: the file opened last, and the font. NOTE: The font comes from the command line. Alternative: a key that
