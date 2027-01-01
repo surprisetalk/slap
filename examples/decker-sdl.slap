@@ -45,6 +45,5 @@ pile ([16777215 16776960 16737536 14417920 16711831 3539095 202 38911 43008 2585
  swap dw-new (lil-machine (was len 0 eq ((held dw-take) dip dw-start) (was dw-unpack) if
   true () (
    (event {'ok (react) 'no (drop (true dw-to-quits) dip false)} case) () while
-   step =goes dw-is-full not goes and) while
-  dw-pack =text (((text append) dip) dip) dip
+   step =goes dw-is-full goes and (dw-pack {'ok (=text (((text append) dip) dip) dip false) 'no (drop true)} case) (goes) if) while
   ('course of .quits not) dip) build drop swap) build drop =on swap on) while) build drop) build drop

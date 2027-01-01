@@ -65,7 +65,7 @@ void script_go(char*name);
 int dump_=0; FILE*out_; pair wsize_={0,0};
 void write_frame(int frame,char*pal,lv*buffer){
 	pair size=buff_size(buffer);int h[2]={size.x,size.y};fwrite(h,4,2,out_);
-	for(int y=0;y<size.y;y++)for(int x=0;x<size.x;x++){int pix=0xFF&buffer->sv[x+y*size.x];if(!pix)pix=32;pix=anim_pattern(pal,pix,frame);fputc(get_color(pal,pix,frame,x,y),out_);}
+	for(int y=0;y<size.y;y++)for(int x=0;x<size.x;x++){int pix=0xFF&buffer->sv[x+y*size.x];if(!pix)pix=32;pix=anim_pattern(pal,pix,frame);fputc(get_color(pal,pix,frame,x,y),out_);}fflush(out_);
 }
 void process_events(pair disp,pair size,int scale){
 	(void)disp,(void)size,(void)scale; static char l[4096]; static int wait=0,mods=0; int x,y;
@@ -208,8 +208,12 @@ ACTS = ["L[W.K]", "L[W.K]", "W.K2:V", "L[deck.K]", "L[deck.add[V]]", "L[deck.rem
         "q:N on h x do q:q+1 x*q end G.value:insert k with h end", "q:N on h x do q:q+1 x*q end G.value:insert k with list ((list h) dict (list 7)) end", 'G.value:insert k with eval["n:N on h x do n:n+1 x*n end h"].value end',
         "L[G.value.k[0][4]] L[(first keys G.value.k[0])[4]]", "on h x do N+x end e:eval[\"h[x]\" (\"h\",\"x\") dict (list h),4] sleep[N] L[e.value]", "on h x do L[x] x+N end sleep[N] L[h[h[1]]]",
         "j:0 while j<N j:j+1 sleep[1] end L[j]", "each x in range 3000 y:x end L[y]", "card.event[\"click\"]", 'go["nxt" "SlideLeft" N]', 'go["nxt"]', "i:C.copy[] i.invert[] C.paste[i] L[i.size]", "C.line[(N,N) (30,20)]", "C.pattern:V C.rect[(N,N) (20,20)] C.outline[N]",
-        'brush[on br dx dy frame p do image[2,2].map[0 dict 1] end] C.brush:"br" C.line[(1,1) (20,9)]', "deck.remove[card]", "W.toggle[\"solid\" N%2]"]
-READS = ["name", "locked", "animated", "volatile", "show", "pos", "size", "index", "draggable", "offset", "text", "style", "align", "border", "scrollbar", "scroll", "value", "pattern", "interval", "step", "format", "scale", "widths", "row", "col", "zork", "a", "x"]
+        'brush[on br dx dy frame p do image[2,2].map[0 dict 1] end] C.brush:"br" C.line[(1,1) (20,9)]', "deck.remove[card]", "W.toggle[\"solid\" N%2]",
+        'L[card.add[TYPED].name]', 'x:card.add[TYPED "C"] L[x.name] x.name:"f" L[x.name] x.name:"" L[x.name]', "L[card.add[W].name]", "L[(first card.paste[card.copy[W]]).name]", 'L[deck.add["card"].name]', 'L[deck.add["card" "nxt"].name]',
+        "x:W card.remove[x] y:card.add[x] L[y.name,y.type] L[y.size]", 'a:array[16 "u8"] b:a.slice[(N,8)] c:b.slice[(N,4)] b[1]:5 c[0]:N L[a[(0,16)]] b.size:N L[b.size] a.size:N L[b[(0,8)]] c[1]:7 L[a[(0,16)]]',
+        "C.scale:V C.lsize:(N,2*N) L[C.size] L[C.lsize]", "W.scale:N W.lsize:V L[W.size]", "L[image[(0,N)].size] L[image[((N-1),N)].size] i:image[3,3] i.size:(N-3),5 L[i.size]", "s:sound[each v in range 2000 v%90 end] play[s] sleep[N] s[each v in range 99 9*v end]:N s[1500]:99 sleep[N] s.map[N dict 50] play[s]",
+        's:sound[each v in range 200*N v%70 end] play[s "loop"] sleep[N] s[N]:9 play[s "loop"] sleep[9] play[0 "loop"]', "a:image[N,N] b:array[9] sleep[N] L[a.size,b.size]"]
+READS = ["name", "locked", "animated", "volatile", "show", "pos", "size", "index", "draggable", "offset", "text", "style", "align", "border", "scrollbar", "scroll", "value", "pattern", "interval", "step", "format", "scale", "widths", "row", "col", "lsize", "data", "images", "cell", "cellvalue", "rowvalue", "shortcut", "headers", "lines", "bycell", "brush", "font", "script", "zork", "a", "x"]
 VALUES = ["nil", "3", "47.9", "-1", '"abc"', '"card"', '"sound"', "()", "(2,30)", '"invert"', "deck.sounds.nosuch", "list 1"]
 
 
@@ -226,7 +230,7 @@ def busy(rng):
             act = re.sub(r"\bK2\b", lambda m: rng.choice([k for k in READS if k not in ("name", "index")]), act)
             act = re.sub(r"\bK\b", lambda m: rng.choice(READS), act)
             act = re.sub(r"\bV\b", lambda m: rng.choice(VALUES), act)
-            act = act.replace("TYPE", rng.choice(['"none"', '"bool"', '"string"', '"choose" ("one","two")']))
+            act = act.replace("TYPED", json.dumps(rng.choice(kinds))).replace("TYPE", rng.choice(['"none"', '"bool"', '"string"', '"choose" ("one","two")']))
             acts.append(re.sub(r"\bN\b", lambda m: str(rng.randrange(1, 9)), act))
         made[f"B{i}"] = {"type": "button", "size": [40, 16], "pos": [4 + 42 * i, 2], "text": f"b{i}", "script": f"home.{i}", "shortcut": rng.choice(["", "", "c"])}
         scripts += "{script:home.%d}\non click do\non L x do f.text:(\"%%j\" format list x),\"\\n\",f.text end\n%s\nend\n{end}\n\n" % (i, "\n".join(acts))
@@ -256,32 +260,42 @@ def picture(data):
 
 
 def used(deck, lines, player, d, gap=40):
-    """What differs between the two after these events, or nothing, the seconds that slap took, and whether Decker went to the end"""
+    """What differs between the two after these events, or nothing, the seconds that slap took, and how Decker ended: at the `end`, with a `stop` before it, or `dead`. Slap goes on where Decker died, and must show the same until then. It is `refused` where slap
+    stopped at a second deck, which the head of decker.slap leaves out, and what it showed before that must be the same"""
+    for name in os.listdir(d):
+        if re.fullmatch(r"slap\d+", name):
+            os.remove(f"{d}/{name}")
     with open(d + "/events", "w") as f:
         f.write("\n".join(lines) + "\n")
     with open(d + "/events") as f:
         c = subprocess.run([player, deck, d + "/c"], stdin=f, capture_output=True, timeout=120)
-    if c.returncode:
-        return f"Decker ended with {c.returncode}: {c.stderr[-200:]!r}", 0, False
+    if c.returncode > 0:
+        return f"Decker ended with {c.returncode}: {c.stderr[-200:]!r}", 0, "stop"
+    dead = "dead" if c.returncode else ""
     start = time.monotonic()
     with open("tests/decker-play.slap") as f:
         r = subprocess.run(["./slap", deck, d + "/events", d + "/slap", str(gap)], stdin=f, capture_output=True, timeout=120)
     seconds = time.monotonic() - start
-    if r.returncode:
-        return f"slap ended with {r.returncode}: {r.stderr.decode()[-400:]}", seconds, False
+    refused = r.returncode == 1 and b"decker: no second deck: this program only uses the one that it opened" in r.stderr
+    if r.returncode and not refused:
+        return f"slap ended with {r.returncode}: {r.stderr.decode()[-400:]}", seconds, dead or "stop"
     with open(d + "/c", "rb") as f:
         pictures = f.read()
     at = 0
     for i, line in enumerate(lines):
         if line == "dump":
             if at == len(pictures):
-                return None, seconds, False
+                return None, seconds, dead or "stop"
+            if refused and not os.path.exists(f"{d}/slap{i}"):
+                return None, seconds, "refused"
             want = picture(pictures[at:])
             at += 8 + len(want[2])
             with open(f"{d}/slap{i}", "rb") as f:
                 got = picture(f.read())
             if want != got:
-                return f"event {i}: {sum(a != b for a, b in zip(want[2], got[2]))} pixels", seconds, False
+                return f"event {i}: {sum(a != b for a, b in zip(want[2], got[2]))} pixels", seconds, dead or "stop"
+    if dead or refused:
+        return None, seconds, dead or "refused"
     sounds, at, out = {}, 0, r.stdout
     while out[at:at + 4] == b"pcm ":
         end = out.index(b"\n", at)
@@ -295,9 +309,9 @@ def used(deck, lines, player, d, gap=40):
         turn = struct.unpack("<i", pcm[at:at + 4])[0]
         n = 2 * (134 if turn % 3 == 2 else 133)
         if pcm[at + 4:at + 4 + n] != sounds.get(turn, bytes(n)):
-            return f"turn {turn} sounds different", seconds, False
+            return f"turn {turn} sounds different", seconds, "end"
         at += 4 + n
-    return None, seconds, True
+    return None, seconds, "end"
 
 
 def window(deck, player, d):
@@ -330,6 +344,55 @@ def window(deck, player, d):
     return f"the window differs in {bad} pixels" if bad else None
 
 
+def fixed():
+    """Decks that each hold on to something over a pack, by name, with what the user does. Each runs packed after each line, and never"""
+    def page(click, rest=["tick 3", "dump"] * 8, top="", card="", more="", x=20):
+        text = "on L x do f.text:(\"%j\" format list x),\"\\n\",f.text end\n"
+        scripts = {"home.c": card.replace("HEAD\n", text), "home.0": top + "on click do\n" + text + click + "\nend"}
+        widgets = {"b": {"type": "button", "size": [40, 16], "pos": [4, 2], "text": "b", "script": "home.0"}, "f": {"type": "field", "size": [200, 80], "pos": [4, 110], "style": "plain"},
+                   "C": {"type": "canvas", "size": [60, 40], "pos": [215, 40]}, "D": {"type": "canvas", "size": [60, 40], "pos": [215, 90]}}
+        return ("{deck}\nversion:1\ncard:0\nsize:[300,200]\n\n{card:home}\nscript:\"home.c\"\n{widgets}\n" + "".join(f"{n}:{json.dumps(o)}\n" for n, o in widgets.items()) + more + "\n"
+                + "".join("{script:%s}\n%s\n{end}\n\n" % kv for kv in scripts.items()) + '{card:nxt}\n{widgets}\nf:{"type":"field","size":[60,20],"pos":[90,90]}\n'), ["tick 2", f"move {x} 8", "down", "tick 1", "up"] + rest
+    yield "operands", *page("""x:(list image[8,8].map[0 dict 1]),(list (on h y do y+n end)),(list card.add["canvas" "zz"]),(list array["hello"]),(list sound[9]),sleep[6]
+n:3 each i in range 9 image[3,3] end L[x[0].hist] L[x[1][4]] L[x[2].name] L[x[3].size] L[x[4].size] C.paste[x[0]] card.remove[x[2]] L[x[2].size]""")
+    yield "top level", *page('sleep[1] me.event["foo" image[6,6].map[0 dict 1] (on h z do z+9 end)]', ["tick 3", "dump"] * 12, 'zq:image[4,4].map[0 dict 1]\nsleep[3]\non foo x y do f.text:f.text,"%j" format list x.hist sleep[2] f.text:f.text,"%j" format list y[3],zq.size end\n', "sleep[2]\nww:image[2,2]")
+    yield "functions", *page("on mk n do on inc x do n:n+x n end on get do n end (list inc),list get end a:mk[1] b2:mk[5] a[0][4] sleep[2] b2[0][1] sleep[2] L[a[1][],b2[1][]] a:0 sleep[2] L[b2[0][3],b2[1][]]")
+    yield "one picture", *page('i:image[10,10] C.paste[i] j:C.copy[] k:list i,j f.value:rtext.cat["x" i "y"] z:f.images[0] sleep[3] i[2,2]:1 L[z[2,2],k[0][2,2],j[2,2],(z=i)] D.paste[f.images[0]]')
+    yield "slices", *page("""a:array[16 "u8"] b:a.slice[(4,8)] c:b.slice[(8,8)] d:a.slice[(2,4) "u16l"] e:a.slice[(12,9)] sleep[3] b[5]:77 d[1]:258 a[12]:9 e[6]:5 L[a[(0,16)]] a.size:20 a[13]:8 a:0 sleep[2]
+L[b[(0,8)]] L[c[(0,8)]] L[d[(0,4)]] L[e[(0,9)]] c[0]:5 L[b[4]] b.size:20 sleep[2] b[0]:3 L[b[(0,8)]] L[d[(0,4)]] L[e.size]""")
+    yield "a sound in two places", *page('s:sound[each v in range 2000 v%90 end] play[s] t:s sleep[3] t[1500]:55 s:0 each v in range 10 sound[9] end sleep["play"] L[t[1500]] play[t "loop"] t:0 sleep[20]')
+    yield "a loop that goes on", *page('s:sound[each v in range 300 v%70 end] play[s "loop"] s[3]:99 s:0 sleep[20] play[0 "loop"]', card="on loop x do if x.size~300 x end end")
+    yield "a transition", *page('go["nxt" (on tr c a b t do q:(0 unless q)+1 c.paste[b] c.paste[a 0,0,(200*t),100] end) 20]', ["tick 1", "dump"] * 20)
+    yield "the focus over a transition", *page("", ["move 30 120", "down", "tick 1", "up", "text hi", "tick 3", "text jk"] + ["tick 3", "dump"] * 9 + ["text z"] + ["tick 3", "dump"] * 9,
+        more='w:{"type":"canvas","size":[9,9],"pos":[280,2],"animated":1,"script":"home.w"}\n\n{script:home.w}\non view do if sys.frame~20 go["nxt" "SlideLeft" 5] end if sys.frame~40 go["home" "BoxIn" 5] end end\n{end}\n')
+    yield "a program of its own", *page("""e:eval["p:image[3,3] on look do p.size end look" ("image","zz") dict (list image),1].value sleep[2] L[e[]]""")
+    yield "a field that shows what it no longer holds", *page('f.style:"rich" f.value:rtext.cat["a" image[20,20].map[0 dict 1] "b"]', ["tick 2", "move 150 120", "down", "tick 1", "up"] + ["tick 4", "dump"] * 12,
+        more='w:{"type":"canvas","size":[9,9],"pos":[280,2],"animated":1,"script":"home.w"}\n\n{script:home.w}\non view do if sys.frame~25 f.value:"other" each i in range 20 image[9,9] end end end\n{end}\n')
+    yield "copies of widgets", *page("""t:1 each k i in "button","field","slider","grid","canvas" w:card.add[k] w.size:60,16 w.font:"body" w.volatile:t w.pattern:9 w.pos:60,20*i if k~"field" w.style:"code" w.text:"one\\ntwo" w.scroll:9 end if k~"grid" w.value:insert a with 1 2 end w.row:1 end
+if k~"slider" w.value:9 end if k~"button" w.text:"q" w.value:1 end if k~"canvas" w.rect[1,1 9,9] end v:card.add[w] v.pos:130,20*i u:first card.paste[card.copy[w]] u.pos:200,20*i L[u.font.size,u.volatile,u.pattern,u.scroll] L[u.value] t:!t end""")
+    yield "a handler that removes what it drew", *page('o:deck.add["card" "off"] w:o.add["field" "in"] i:image[2,2] deck.remove[o] o:0 sleep[1] each j in range 40 deck.cards.nxt.add["field"] image[9,9] end L[w.parent.name] L[w.name] L[i.size]')
+    yield "a limit of a function", *page("""n:0 brush[on slow dx dy frame p do each x in range 100 y:x end image[2,2].map[0 dict 1] end] brush[on fast dx dy frame p do n:n+1 image[2,2].map[0 dict 1] end]
+C.brush:"slow" C.line[(1,1) (40,9)] C.brush:"fast" C.line[(1,20) (40,29)] L[n]""")
+    yield "what a list of lists holds", *page('d:() each i in range 3000 d:d,i end x:list 1 each i in range 21 x:(list x),(list x) end a:image[5,5] sleep[3] L[count x] L[count d] L[a.size] x:0 d:0 sleep[3] L[a.size]')
+    # A removed field that still has the focus keeps its number, so no new one may have it. 40 new ones take each number that is free, and the first of them the place where the focus is
+    more = """gone:{"type":"field","size":[60,30],"pos":[60,2],"script":"home.g"}
+v:{"type":"button","size":[9,9],"pos":[260,2]}
+w:{"type":"canvas","size":[9,9],"pos":[280,2],"animated":1,"script":"home.w"}
+
+{script:home.g}
+on change do card.remove[me] end
+{end}
+
+{script:home.w}
+on view do
+ if sys.frame~60 each i in range 40 n:card.add["field" "n%i" format i] n.size:30,16 n.pos:(32*i%8),30+18*floor i/8 n.value:"x" if i~0 n.index:4 end end end
+ if sys.frame>70 f.text:"%j" format list (each w k in card.widgets if k like "n*" w.value end end) end
+end
+{end}
+"""
+    yield "a field that is gone and has the focus", *page("", ["move 80 8", "down", "tick 1", "up", "text h"] + ["tick 10", "dump"] * 7 + ["text y", "keydown 1073741905", "keyup 1073741905"] + ["tick 10", "dump"] * 6, more=more)
+
+
 def uses(own, source, scratch):
     global bad
     made, slowest, count, ends = player(source, scratch + "/player"), (0, ""), 0, 0
@@ -337,9 +400,11 @@ def uses(own, source, scratch):
         name = os.path.basename(path).split(".")[0]
         rest = ["tick 2", "dump", "tick 5", "dump", "tick 20", "dump"]
         for what, lines in [("untouched", rest)] + ([] if name in ALONE else [("clicked", events(random.Random(f"use {SEED} {name}")))]):
-            why, seconds, whole = used(path, lines, made, scratch)
-            count, ends = count + 1, ends + whole
+            why, seconds, how = used(path, lines, made, scratch)
+            count, ends = count + 1, ends + (how == "end")
             slowest = max(slowest, (seconds, name))
+            if how == "refused":
+                print(f"{name}, {what}: the same until it asked for a second deck, which decker.slap refuses")
             if why:
                 bad += 1
                 print(f"{name}, {what}: {why}")
@@ -351,6 +416,14 @@ def uses(own, source, scratch):
         if why:
             bad += 1
             print(f"dialogs {i} of seed {SEED}: {why}")
+    for name, deck, lines in fixed():
+        with open(scratch + "/fixed.deck", "w") as f:
+            f.write(deck)
+        for gap in (1, 1000000):
+            why, _, how = used(scratch + "/fixed.deck", lines, made, scratch, gap)
+            if why or how != "end":
+                bad += 1
+                print(f"{name}, packed each {gap} lines: {why or 'Decker did not get to the end: ' + how}")
     dead = 0
     for i in range(PROGRAMS // 5):
         rng = random.Random(f"busy {SEED} {i}")
@@ -358,10 +431,9 @@ def uses(own, source, scratch):
         gap = rng.choice([2, 7, 1000000])  # packed after each second line, after seven, and never
         with open(scratch + "/busy.deck", "w") as f:
             f.write(deck)
-        why = used(scratch + "/busy.deck", lines, made, scratch, gap)[0]
-        if why and why.startswith("Decker ended with -"):
-            dead += 1
-        elif why:
+        why, _, how = used(scratch + "/busy.deck", lines, made, scratch, gap)
+        dead += how == "dead"
+        if why:
             bad += 1
             print(f"odd deck {i} of seed {SEED}, packed each {gap} lines: {why}")
             if len(sys.argv) > 4:
