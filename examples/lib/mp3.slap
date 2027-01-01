@@ -440,28 +440,36 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
 -- samples of a slot that it converts one by one take the 1 when the cut result is below 0
 (0.5 add =x {(x 32767.0 gt) (32767) (x -32768.0 lt) (-32768) (x ftoi x 0.0 lt (dec) when)} if) =to-pcm
 (=x {(x 32766.5 gt) (32767) (x -32767.5 lt) (-32768) (x 0.5 add ftoi (dup 0 lt (dec) when) apply)} if) =to-pcm-alone
--- the polyphase filter for one channel of a granule
+16 slots 16 (drop 0.0 push) for =NO-SUMS
+-- WINDOW for 16 samples at a time: for each of a sample's 16 terms, its factor in samples 15 down to 1, and in
+-- samples 17 up to 31. The last of each 16 is no sample
+'window-term [{'down float 16 slots 'up float 16 slots}] type
+pile (16 (=k
+ {'down 16 slots 15 (=m WINDOW 14 m sub 16 mul k add nth push) for 0.0 push
+  'up 16 slots 15 (=m WINDOW 15 m add 16 mul k add nth push) for 0.0 push} push) for) build =WINDOWS
+-- the polyphase filter for one channel of a granule.
+-- NOTE: Each lane is a sample, so a sample's terms are added one after the other, as in minimp3. Alternative: a lane
+-- for each term. The sums then round in another way, and the output changes
 'filter-bank [float list float 480 slots] [int list float 480 slots] effect
 (=rows =x
  pile (18 (=t x t dct32) for 32 (drop 0.0 push) for) build =y
- -- 33 rows of 32: 14 from the granule before, one half from it, and one for each slot
- (=c =r r 32 mul c 1 band 32 mul add =here
-   {(c 31 eq) (r 32 mul) (r 1 band 0 eq) (here 31 add c 1 shr sub) (here inc c 1 shr add)} if) =from
- pile (rows list 448 take append
-   32 (=i i 1 band 1 eq i 30 lt and (y i 1 shr inc nth) (rows 448 i add nth) if push) for
-   18 (=r 32 (=c y r c from nth push) for) for) build =h
+ -- 33 rows of 32: 14 from the granule before, one half from it, and one for each slot. A row has its even columns
+ -- first, and then its odd ones, since a slot reads only one of the two
+ (=from y from dup 16 add slice append) =along   (=from 16 (=m y from m sub nth push) for) =back
+ pile (rows list =old old 464 take append y 1 16 slice append old 479 nth push
+   18 (=r r 32 mul =here
+    r 1 band 0 eq (here 31 add back here 63 add) (here inc along here 33 add) if =odd
+    r 1 band 0 eq (15 (=m y odd m sub nth push) for) (y odd dup 15 add slice append) if y here nth push) for) build =h
+ pile (18 (=slot slot 1 shr 64 mul slot 1 band 16 mul add =here
+   NO-SUMS NO-SUMS WINDOWS (=k =w =up =down 16 slots h k 32 mul here add dup 16 add slice append =column
+     column w .down mul down add column w .up mul up add) each-at =up =down down append up append) for) build =sums
  pile (18 (=slot
    slot 32 mul =here
-   0.0 8 (=k h here 478 add k 32 mul sub nth =a h here 30 add k 32 mul add nth =b
-     FIRST k nth k 7 eq (h here 254 add nth) (k 1 band 0 neq (a b add) (a b sub) if) if mul add) for to-pcm-alone push
-   0.0 8 (=k h here 479 add k 64 mul sub nth MIDDLE k nth mul add) for to-pcm-alone =middle
-   slot 1 shr 64 mul slot 1 band add =odd
-   (=row =col h odd col add dup 481 add slice =column WINDOW row 16 mul dup 16 add slice =window
-     (=k column k 32 mul nth window k nth mul) =term
-     0 term 1 term add 2 term add 3 term add 4 term add 5 term add 6 term add 7 term add
-     8 term add 9 term add 10 term add 11 term add 12 term add 13 term add 14 term add 15 term add to-pcm push) =sample
-   15 (=j 28 j 2 mul sub j sample) for middle push
-   15 (=j j 2 mul j 15 add sample) for) for) build
+   0.0 8 (=k h here 463 add k 32 mul sub nth =a h here 15 add k 32 mul add nth =b
+     FIRST k nth k 7 eq (h here 239 add nth) (k 1 band 0 neq (a b add) (a b sub) if) if mul add) for to-pcm-alone push
+   15 (=m sums here 14 add m sub nth to-pcm push) for
+   0.0 8 (=k h here 479 add k 64 mul sub nth MIDDLE k nth mul add) for to-pcm-alone push
+   sums here 16 add here 31 add slice (to-pcm push) each) for) build
  480 slots h 576 1056 slice append) =filter-bank
 
 -- ===== a frame =====
