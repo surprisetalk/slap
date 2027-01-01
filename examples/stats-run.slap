@@ -17,4 +17,7 @@ line line-fit {'slope 2.0 'intercept 1.0} ok expect  line correlation (fail) els
 line (=p p p .y neg 'y set) map correlation (fail) else 1.0 add abs 0.000000001 lt assert
 [{'x 1.0 'y 1.0} {'x 1.0 'y 2.0}] list =upright  upright line-fit none expect  upright correlation none expect
 ["b" "a" "b"] list mode "b" ok expect  [1 2 2 1] list mode 1 ok expect  nothing mode none expect
+-- squares past the float range, or under it, are no answer
+[{'x 1.0 'y 1e300} {'x 2.0 'y 3.0} {'x 3.0 'y 7.0}] list correlation none expect
+[{'x 1e200 'y 1.0} {'x 2e200 'y 2.0}] list line-fit none expect  [-1e308 1e308] list median none expect
 "stats-selftest-ok" print

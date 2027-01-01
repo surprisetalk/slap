@@ -862,8 +862,11 @@ def limits(_):
 REFUSED = [
 # no run of the suite gives it a ROM, since that needs the network once, so this is what checks its types
 ("uxn-refs", "", "uxn-refs: expected a name, a number of pixels and still or moves as arguments, got 0"),
-("http", '"id" "a;b" 1 set-cookie', "set-cookie: expected a name and a value of ASCII without blanks"),
-("http", '"id" "a\\r\\nX: y" 1 set-cookie', "set-cookie: expected a name and a value of ASCII without blanks"),
+("http", '"id" "a;b" 1 set-cookie', "set-cookie: the value of id, of 3 bytes, holds a byte that no cookie may: a blank"),
+("http", '"id" "a\\r\\nX: y" 1 set-cookie', "set-cookie: the value of id, of 7 bytes, holds"),
+("http", '"i=d" "a" 1 set-cookie', "set-cookie: expected a name of ASCII"),
+("stats", "0.0 dup div =N [N 1.0 3.0] list median", "stats: expected finite floats, got nan"),
+("stats", "1.0 0.0 div =I [{'x 1.0 'y 1.0} {'x I 'y 2.0}] list correlation", "stats: expected finite floats, got inf"),
 ("stats", "[1.0] list 1.5 percentile", "percentile: expected a share from 0.0 to 1.0, got 1.5"),
 ("random", "6 1 r-int", "r-int: expected a range that starts at or below its end"),
 ("random", "5000000000000000000 -5000000000000000000 r-int", "r-int: expected a range that starts at or below its end"),

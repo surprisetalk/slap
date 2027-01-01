@@ -18,5 +18,8 @@
   (iso-posix {'ok (posix-iso) 'no (drop "refused")} case "refused" expect) each
 -- days of many years, there and back
 0 1000 range (=i i 97 mul DAY mul =ms ms posix-iso iso-posix ms ok expect) each
+-- what it reads, posix-iso can write
+["1900-01-01T00:00:00+05:00" "9999-12-31T23:59:59-08:00"]
+  (iso-posix {'ok (posix-iso) 'no (drop "refused")} case "refused" expect) each
 WEEK 604800000 expect  posix posix-iso iso-posix {'ok (drop true) 'no (drop false)} case assert
 "time-selftest-ok" print

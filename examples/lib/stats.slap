@@ -7,35 +7,42 @@
 --   [{'x float 'y float} list]:     line-fit gives {'slope 'intercept}, and correlation a float from -1.0 to 1.0
 --   mode                            of any list: the element that comes most often, and the first of several
 -- For a column of rows, map it out first: rows (.age itof) map median
+-- A NaN or an infinity stops the program, since no answer with it is right. 'no also says that a square or a sum left
+-- the range of floats, for values past some 1e150. mode compares each element with each different one before it
 "./lists.slap" import
 
+(=x x x sub 0.0 eq) =finite?
+(=x x finite? (x ok) (none) if) =if-finite
+[float] [float] (=x x finite? () (["stats: expected finite floats, got " x float-str] "" join fail) if x) effect =finite
 -- the count, the means, and the sums of squares and products around them, by Youngs and Cramer: each value adds to them
 -- NOTE: Alternative: the sums of x and of x * x, and one less the other at the end. It loses most digits when the
 -- values lie close together and far from 0.
 'spread-of [{'n float 'x float 'y float 'xx float 'yy float 'xy float}] type
 [{'x float 'y float} list] [spread-of]
 ({'n 0.0 'x 0.0 'y 0.0 'xx 0.0 'yy 0.0 'xy 0.0} swap (=p =s s .n 1.0 add =n
-  p .x s .x sub =dx  p .y s .y sub =dy  s .x dx n div add =x  s .y dy n div add =y
-  {'n n 'x x 'y y 'xx s .xx dx p .x x sub mul add 'yy s .yy dy p .y y sub mul add
-  'xy s .xy dx p .y y sub mul add}) each)
+  p .x finite =px  p .y finite =py  px s .x sub =dx  py s .y sub =dy  s .x dx n div add =x  s .y dy n div add =y
+  {'n n 'x x 'y y 'xx s .xx dx px x sub mul add 'yy s .yy dy py y sub mul add
+  'xy s .xy dx py y sub mul add}) each)
   effect =spread
 [float list] [spread-of] ((=x {'x x 'y 0.0}) map spread) effect =spread-x
 
-[float list] [{'ok float 'no {}} either] (spread-x =s s .n 1.0 lt (none) (s .x ok) if) effect =mean
-[float list] [{'ok float 'no {}} either] (spread-x =s s .n 1.0 lt (none) (s .xx s .n div ok) if) effect =variance
+[float list] [{'ok float 'no {}} either] (spread-x =s s .n 1.0 lt (none) (s .x if-finite) if) effect =mean
+[float list] [{'ok float 'no {}} either] (spread-x =s s .n 1.0 lt (none) (s .xx s .n div if-finite) if) effect =variance
 [float list] [{'ok float 'no {}} either]
-(spread-x =s s .n 2.0 lt (none) (s .xx s .n 1.0 sub div ok) if) effect =sample-variance
+(spread-x =s s .n 2.0 lt (none) (s .xx s .n 1.0 sub div if-finite) if) effect =sample-variance
 (variance (sqrt ok) then) =deviation  (sample-variance (sqrt ok) then) =sample-deviation
 [float list float] [{'ok float 'no {}} either]
 (=p =xs p 0.0 1.0 within () (["percentile: expected a share from 0.0 to 1.0, got " p float-str] "" join fail) if
- xs len =n n 0 eq (none) (xs (lt) sort =all p n dec itof mul =place place floor ftoi =i
-   all i nth =low  all i inc n dec min nth =high  high low sub place i itof sub mul low add ok) if) effect =percentile
+ xs len =n n 0 eq (none) (xs (finite) map (lt) sort =all p n dec itof mul =place place floor ftoi =i
+   all i nth =low  all i inc n dec min nth =high  high low sub place i itof sub mul low add if-finite) if) effect
+  =percentile
 (0.5 percentile) =median
 -- 'no too when every x is the same, since no line stands upright
 [{'x float 'y float} list] [{'ok {'slope float 'intercept float} 'no {}} either]
-(spread =s s .n 2.0 lt s .xx 0.0 eq or (none)
+(spread =s s .n 2.0 lt s .xx 0.0 eq or s .xx s .xy add finite? not or (none)
   (s .xy s .xx div =slope {'slope slope 'intercept s .y slope s .x mul sub} ok) if) effect =line-fit
 [{'x float 'y float} list] [{'ok float 'no {}} either]
-(spread =s s .n 2.0 lt s .xx 0.0 eq s .yy 0.0 eq or or (none)
+(spread =s s .n 2.0 lt s .xx 0.0 eq s .yy 0.0 eq or or
+  s .xx s .yy add s .xy add finite? not or (none)
   (s .xy s .xx sqrt s .yy sqrt mul div -1.0 1.0 clamp ok) if) effect =correlation
 (() gather-by (.all len) max-by (.key ok) then) =mode

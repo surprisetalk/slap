@@ -2,10 +2,10 @@
 
 import os, re, resource, socket, struct, subprocess, sys, time
 
-# NOTE: But for one with a preexec_fn, no run closes the files of this process, so Python starts it with posix_spawn. Alternative: the default, which forks all of Python
+# NOTE: But for one with a preexec_fn, no run closes the files of this process, so Python starts it with posix_spawn, unless it has a cwd or no path. Alternative: the default, which forks all of Python
 # for each of some thousand runs and takes twice as long. Nothing leaks: a file or a socket that Python opens is not inherited (PEP 446).
 _popen = subprocess.Popen.__init__
-subprocess.Popen.__init__ = lambda self, *a, **k: _popen(self, *a, **({} if k.get("preexec_fn") else {"close_fds": False}), **k)
+subprocess.Popen.__init__ = lambda self, *a, **k: _popen(self, *a, **{"close_fds": bool(k.get("preexec_fn")), **k})
 
 BIN = "./slap"
 

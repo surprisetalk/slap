@@ -158,18 +158,22 @@
   {'code 500 'text "Internal Server Error"}] list =STATUSES
 -- the value of a cookie, by its name, of the headers that a client sent
 [header list str] [{'ok str 'no {}} either] (=name =headers
- headers "cookie" values-of ("; " split) map [] list join (name "=" cat starts-with) filter 0 get
+ headers "cookie" values-of (";" split) map [] list join (trim) map (name "=" cat starts-with) filter 0 get
   {'ok (name len inc skip ok) 'no (drop none)} case) effect =cookie
 -- "name" "value" 1209600 set-cookie is the header line that keeps it in a browser for so many seconds, or drops it
 -- for 0
--- NOTE: It goes back over https alone, no script of the page can read it, and a form of another site does not send it.
--- Alternative: a choice of each. Nobody has needed a weaker one. A browser takes localhost for https.
+-- NOTE: It goes back over https alone, no script of the page can read it, and a POST from another site does not send
+-- it. Alternative: a choice of each. Nobody has needed a weaker one. Some browsers take http://localhost for https,
+-- and the others drop it there.
 [str str int] [str] (=seconds =value =name
  (btoi =c c 33 126 within c QUOTE eq c COMMA eq or c 59 eq or c BACKSLASH eq or not and) =plain?
- name "" eq name "=" has or name (plain?) every not or value (plain?) every not or seconds 0 lt or
-  (["set-cookie: expected a name and a value of ASCII without blanks, quotes, commas, semicolons and backslashes,"
-    " no = in the name, and 0 seconds or more, got " name show ", " value show " and " seconds int-str]
-  "" join fail) when
+ name "" eq name "=" has or name (plain?) every not or (["set-cookie: expected a name of ASCII without blanks, quotes,"
+    " commas, semicolons, backslashes and =, got " name show] "" join fail) when
+ -- the value is often a secret, so no message shows it
+ value (plain?) every () (["set-cookie: the value of " name ", of " value len int-str
+  " bytes, holds a byte that no cookie"
+    " may: a blank, a quote, a comma, a semicolon, a backslash, or one that is not ASCII"] "" join fail) if
+ seconds 0 lt (["set-cookie: expected 0 seconds or more for " name ", got " seconds int-str] "" join fail) when
  ["Set-Cookie: " name "=" value "; Path=/; Max-Age=" seconds int-str "; HttpOnly; Secure; SameSite=Lax" CRLF] "" join)
   effect =set-cookie
 -- HEAD names the length that the body would have had, so only the body itself is left out

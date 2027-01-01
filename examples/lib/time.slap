@@ -45,4 +45,6 @@
  (=t t .h HOUR mul t .m MINUTE mul add t .s add t .ahead sub) p-map) =p-time-of-day
 -- NOTE: A time without a zone is refused. Alternative: take it as UTC, or as this machine's. Each is wrong for the
 -- other half of the files. A date alone is midnight at UTC
-[str] [{'ok int 'no str} either] (p-day p-time-of-day 0 p-succeed p-or (add) p-keep p-run) effect =iso-posix
+[str] [{'ok int 'no str} either] (p-day p-time-of-day 0 p-succeed p-or (add) p-keep
+ (=ms ms -2208988800000 253402300799999 within (ms ok) ("a time in the years 1900 to 9999 at UTC" no) if) p-check
+ p-run) effect =iso-posix
