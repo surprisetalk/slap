@@ -2,7 +2,7 @@
 -- the days that a file may hold, and those that it may not
 "./cal-app-words.slap" import
 
-(=d =m =y [{'y y 'm m 'd d 'text "x"}] list events-out events-in apply) =reads
+(=d =m =y [{'y y 'm m 'd d 'text "x"}] list events-codec .out apply events-codec .in apply) =reads
 (=p p 0 nth p 1 nth p 2 nth) =three
 [[1900 0 1] [9999 11 31] [2024 1 29] [2026 1 28] [2026 0 31]]
  (three reads {'ok (0 nth .y 1899 gt) 'no (drop false)} case assert) each

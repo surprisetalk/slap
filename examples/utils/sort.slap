@@ -3,9 +3,4 @@
 "../lib/strings.slap" import
 
 1 "FILE" arg-count
--- the first differing byte decides, and a text that ends there comes first
-[str str] [bool]
-(=b =a a len b len min =n
- 0 (dup n lt (=i i a i nth b i nth eq) (false) if) (inc) while =i
- i n lt (a i nth btoi b i nth btoi lt) (a len b len lt) if) effect =goes-before
-0 arg-bytes lines (goes-before) sort say-all
+0 arg-bytes lines (str-lt) sort say-all

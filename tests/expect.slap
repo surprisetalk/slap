@@ -84,11 +84,14 @@ pile (5 push count dec ref (fail) else 'r let r load 5 expect 8 r store 0 peek (
 -- each leaves what its body leaves, so a fold needs no word of its own
 0 [1 2 3] (add) each 6 expect  [1 2 3] sum 6 expect  [] list sum 0 expect  [1 2 3] (2 mul) map [2 4 6] list expect  [] list (inc) map [] list expect  [1 2 3 4 5] (2 mod 1 eq) filter [1 3 5] list expect
 [1 2] [3 4] cat [1 2 3 4] list expect  "ab" "" cat "ab" expect  [1 2 3] reverse [3 2 1] list expect  [] list reverse [] list expect  0 5 range [0 1 2 3 4] list expect  5 5 range [] list expect  6 5 range [] list expect
+7 3 repeat [7 7 7] list expect  "ab" 2 repeat "" join "abab" expect  1 0 repeat [] list expect  {'a 1} -2 repeat len 0 expect
 [1 2 3] list 1 3 slice [2 3] list expect  [1 2 3] list 1 1 slice [] list expect  [1 2 3] list 2 take [1 2] list expect  [1 2 3] list 9 take [1 2 3] list expect  [1 2 3] list 2 skip [3] list expect  [1 2 3] list 9 skip [] list expect
 [2 3 4] (dup mul) update [4 9 16] expect  pile (1 push 2 push 3 push 1 3 copy-out swap) build [1 2 3] list expect [2 3] list expect  stack (1 push 2 push empty 3 push) build [3] list expect
 stack ("hello" append pile ("ab" append 1 4 pour 5 5 pour 0 1 pour) build swap) build "hello" expect "abellh" expect
 pile ({'n 1 't "x"} push {'n 2 't "y"} push stack (1 2 pour) build swap) build len 2 expect [{'n 2 't "y"}] list expect
 [3 1 2] list (lt) sort [1 2 3] list expect  [3 1 2] list (gt) sort [3 2 1] list expect  [] list (lt) sort [] list expect
+[3 -1 2] list (neg) sort-by [3 2 -1] list expect  [{'n 2.5 't "a"} {'n 1.5 't "b"} {'n 2.5 't "c"}] list (.n) sort-by (.t) map "" join "bac" expect
+[1 -5 5 2] list (abs) max-by -5 ok expect  [1 -5 5 2] list (neg) max-by -5 ok expect  [] list (abs) max-by none expect  [-3] list (itof) max-by -3 ok expect
 -- equal elements keep their order
 [[1 0] [0 1] [1 2] [0 3] [1 4]] list ('b let 'a let a 0 get (fail) else b 0 get (fail) else lt) sort [[0 1] [0 3] [1 0] [1 2] [1 4]] list expect
 -- a long list, and one that lies inside another

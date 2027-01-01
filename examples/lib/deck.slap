@@ -212,7 +212,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
   18 digit 12 digit z 1 add n lt (6 digit) ("=" append) if
    z 2 add n lt (0 digit) ("=" append) if z 3 add) while drop) build) effect =dk-block
 -- with 0 behind it, or cut
-(=n =s s len n ge (s n take) (pile (s append n s len sub (drop 0 itob push) for) build) if) =dk-fitted
+(=n =s s len n ge (s n take) (s 0 itob n s len sub repeat cat) if) =dk-fitted
 (=b b 8 shr 255 band itob push b 255 band itob push) =dk-push2
 {'w 0 'h 0 'pixels ""} =DK-NO-IMAGE
 

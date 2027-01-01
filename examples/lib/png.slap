@@ -44,7 +44,7 @@
 'zlib-decode [str int] [{'ok str 'no str} either] effect
 (=most =in in len =size size 8 mul =end (=why "zlib: " why cat no) =refuse-zlib
  -- zeros behind the end, so that a block's header or a symbol can be read first and checked against the end afterwards
- in pile (16 (drop 0 itob push) for) build cat =padded
+ in 0 itob 16 repeat cat =padded
  (padded swap nth btoi) =padded-at
  -- 17 bits or more
  [int] [int] (=bit bit 3 shr =k

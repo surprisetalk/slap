@@ -161,7 +161,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
  small 0 neq (small 1000000 add int-str =ds 7 (dup dec ds swap nth btoi 48 eq) (dec) while =end
    "." append ds 1 end slice append) when) =l-write-num
 
-(=n pile (n (drop 48 itob push) for) build) =l-zeros
+(48 itob swap repeat) =l-zeros
 -- All the decimal digits of a float above 0, and how many of them lie after the point: m * 2^e has the digits of m *
 -- 5^-e when e is below 0
 'l-all-digits [float] [str int] effect
@@ -607,7 +607,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
  keys l-firsts =firsts   firsts keys swap l-pick =groups groups (l-hash) map =hashes
  -- the rows of each group lie together when they are sorted by group
  keys (=k k l-hash =h 0 (dup =i h hashes i nth eq (k groups i nth l-same) (false) if not) (inc) while) map =of-row
- 0 t .n range (=b =a of-row a nth of-row b nth lt) sort =order
+ 0 t .n range (of-row swap nth) sort-by =order
  pile (0 groups len (=g =from order from (of-row swap nth g neq) seek =to
    t order from to slice l-regroup =u u .cols "group" to from sub l-counted (drop g l-whole) map l-with-col =cols
     {'n u .n 'cols cols} #table push to) for drop) build #list) =l-by
@@ -940,7 +940,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
     c 45 eq (neg) when l-num) (drop from NIL) if ok)
   (t 101 eq t 112 eq or) (
    fitted (s at-h skip #str "%04i-%02i-%02iT%02i:%02i:%02iZ%n%m" #str swap l-parse l-list)
-    (pile (8 (drop 0 l-whole push) for) build) if =es
+    (0 l-whole 8 repeat) if =es
    (=i es i nth l-int-of) =part   7 part 0 neq =good
    good good (at-h 6 part add) (at-h) if
    t 101 eq (good (0 part 1 part 2 part 3 part 4 part 5 part l-epoch) (0) if l-whole) (
@@ -983,7 +983,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
  asked {'ok (=t width width t len max range (=n t n l-csv-has (n t len lt) (false) if
      (["c" n int-str] "" join #str push) when) each) 'no (drop)} case
  from l-gather =heads heads l-firsts heads swap l-pick =names
- asked (drop pile (names len (drop "s" append) for) build) else =spec
+ asked (drop "s" names len repeat "" join) else =spec
  0 spec len range (spec swap l-csv-has) filter len names len min =most
  rows-at 0 0 true (=go =slot =n =i i n slot go go i end le and) (drop =slot0 =n0 =i0
   i0 blanks =a   s a l-byte 34 eq =quoted
@@ -1473,7 +1473,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
     there (y {'dict () '_ (t .cols (=p {'k p .k 'v y}) map)} case) (NO-PAIRS) if =news
     t .cols (=p news p .k l-place =at-new at-new 0 lt (p) ({'k p .k 'v pile (p .v l-list append
          news at-new nth .v n put (fail) else drop) build #list}) if) map =cols {'n t .n 'cols cols} #table) (
-    y l-is-list (y l-list) (pile (t .n (drop y push) for) build) if =new-list
+    y l-is-list (y l-list) (y t .n repeat) if =new-list
     {'n t .n 'cols t .cols i pile (t .n (new-list swap get (drop NIL) else push) for) build #list l-with} #table) if)
   '_ (v l-dict i y l-with #dict)} case) =l-amend
 
@@ -1665,7 +1665,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
       i 0 lt (left) (left dec) if here up) while drop =found drop found m-push)
   (id READ-CSV-ID eq) ((x l-str y {'str (ok) '_ (none)} case
      a len 2 gt (a 2 nth l-str 0 l-byte) (44) if l-read-csv) 'vals ask m-push)
-  (id WRITE-CSV-ID eq) (x a len 1 gt (y l-str) (pile (x l-tab .cols len (drop "s" append) for) build) if
+  (id WRITE-CSV-ID eq) (x a len 1 gt (y l-str) ("s" x l-tab .cols len repeat "" join) if
     a len 2 gt (a 2 nth l-str 0 l-byte) (44) if l-write-csv #str m-push)
   (id READ-XML-ID eq) (m-height =from (x l-str 0 "" x-nodes drop) 'vals edit from m-list-up)
   (id WRITE-XML-ID eq) (pile (x 0 y l-true x-write) build #str m-push)

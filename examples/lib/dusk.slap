@@ -432,7 +432,7 @@ pile (256 (=i
     true)} case) if) =step
 
 -- ===== a machine, and its run =====
-65536 =ZEROS-N  pile (ZEROS-N (drop 0 push) for) build =ZEROS
+65536 =ZEROS-N  0 ZEROS-N repeat =ZEROS
 -- a memory that ends with zeros gets the kernel's numbers and words
 [dusk str list] [dusk]
 (=names 1 Z-OF cell!
@@ -458,7 +458,7 @@ pile (256 (=i
  VARS STACK-SIZE sub BOOT-AT sub =most
  text len most gt (["dusk: expected a boot text of at most " most int-str " bytes, got " text len int-str]
    "" join fail) when
- text pile (4 text len 4 mod sub (drop 0 itob push) for) build cat =padded
+ text 0 itob 4 text len 4 mod sub repeat cat =padded
  pile (padded len 4 div (=i 0 4 (=j padded i 4 mul j add nth btoi j 8 mul shl bor) for push) for) build) effect
   =as-words
 -- a run with words of the program's own

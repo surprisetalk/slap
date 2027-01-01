@@ -233,7 +233,7 @@
 [midi-song int] [midi-part]
 (=k =song song .tracks k nth midi-channels 0 get (drop -1) else =c song c note-from =first
  PLAIN pile (song .tracks (=track track midi-channels [c] list eq (track (=e
-      e .tick first le e sets-part e resets or and) filter append) when) each) build (=b =a a .tick b .tick lt) sort (=e
+      e .tick first le e sets-part e resets or and) filter append) when) each) build (.tick) sort-by (=e
   e names-font e .status 240 eq or (0) (e .data 0 nth btoi) if =a e .data 1 get (btoi ok) then (drop 0) else =b
   {(e names-font) (e .data 'font set) (e .status 240 eq) ()
     (e .status 240 band 192 eq) (a 'program set) (a 0 eq) (b 'bank set) (a 32 eq) ((7 shl b bor) 'bank edit)
@@ -301,7 +301,7 @@
    (is-note) (e .tick now .late key nth add =end  e end 'tick set push
      now ((drop end) key edit-at) 'ends edit ((dec 0 max) key edit-at) 'open edit)
    (e .type 47 eq) (e (most add) 'tick edit push now) (e push now)} if) each .seed swap) build =all =next
- all (=b =a a .tick b .tick lt) sort next) effect =human-track
+ all (.tick) sort-by next) effect =human-track
 'midi-human [midi-song int] [midi-song] effect
 (=seed =song
  500000 song .tracks ((.type 81 eq) filter 0 get {'ok (.data big-endian swap drop) 'no (drop)} case) each =tempo

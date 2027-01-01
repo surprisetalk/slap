@@ -5,7 +5,7 @@
 
 ({'ok (drop "") 'no ()} case) =why
 ((itob) map) =bytes
-[int str] [str] (=text =n pile (n (drop text append) for) build) effect =times
+[int str] [str] (swap repeat "" join) effect =times
 (=want xml-parse why want expect) =refused
 [str] [str] (xml-parse (fail) else xml-render) effect =again
 [str] [] (=s s again s expect) effect =as-is  -- is written as it was

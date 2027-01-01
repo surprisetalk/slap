@@ -1,6 +1,7 @@
 -- clock-app-words.slap: clock-app.slap without the line that opens its window, so that clock-app-run.slap can test the
 -- words.
 "./lib/keys.slap" import
+"./lib/strings.slap" import
 "./lib/ui.slap" import
 
 'stopwatch [{'stopped int 'running {'since int 'before int}} either] type
@@ -9,7 +10,7 @@
 ["January" "February" "March" "April" "May" "June"
   "July" "August" "September" "October" "November" "December"] list =MONTHS
 
-[int] [str] (int-str =digits digits len 2 lt ("0" digits cat) (digits) if) effect =two  -- at least two digits
+(int-str 2 "0" pad-left) =two
 (=t t .hour two ":" cat t .minute two cat ":" cat t .second two cat) =clock-time  -- a leap second shows as 60
 (=t DAYS t .weekday nth " " cat t .day int-str cat
   " " cat MONTHS t .month nth cat " " cat t .year int-str cat) =clock-date
@@ -34,11 +35,11 @@
 -- the first line takes 9/10 of the width or half of the height. The others are a third as large, or less if
 -- one of them would be too wide, and a quarter of a line apart. A line is 16 pixels high, times its scale
 [int int str list] []
-(=lines =h =w 0 clear w 9 mul 10 div =most (=n lines n nth text-width) =wide
- most 0 wide div h 32 div min 1 max =big big 3 div 1 lines len range (=n most n wide div min) each 1 max =small
- h 16 big mul sub 20 small mul lines len dec mul sub 2 div =top
- lines 0 nth 0 w top 3 big centred
- lines 1 skip (=n 0 w top 16 big mul add 4 small mul add n 20 small mul mul add 2 small centred) each-at) effect =draw
+(=texts =h =w 0 clear w 9 mul 10 div =most (=n texts n nth text-width) =wide
+ most 0 wide div h 32 div min 1 max =big big 3 div 1 texts len range (=n most n wide div min) each 1 max =small
+ h 16 big mul sub 20 small mul texts len dec mul sub 2 div =top
+ texts 0 nth 0 w top 3 big centred
+ texts 1 skip (=n 0 w top 16 big mul add 4 small mul add n 20 small mul mul add 2 small centred) each-at) effect =draw
 
 ({'resize (=size size .w 'w set size .h 'h set)
  'keydown (=key {(key KEY-SPACE eq) (millis start-stop) (key "r" key-in) ((drop 0 #stopped) 'watch edit) ()} if)

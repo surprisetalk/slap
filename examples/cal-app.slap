@@ -8,6 +8,6 @@
 "./cal-app-words.slap" import
 
 datetime =now {'w 0 'h 0 'y now .year 'm now .month 'd now .day 'typing false 'draft stack 'texts stack 'events stack}
-"cal" EVENTS [] list events-in load-state (add-event) each
+"cal" EVENTS [] list events-codec load-state (add-event) each
 -- a first run writes the file now, so a path that can't be written stops the app before the first event
 EVENTS read {'ok (drop) 'no (drop () save)} case ((react) events) build drop

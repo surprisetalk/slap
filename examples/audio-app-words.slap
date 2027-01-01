@@ -1,8 +1,7 @@
 -- audio-app-words.slap: audio-app.slap without the line that opens its window, so that audio-app-run.slap can test the
 -- words.
+"./lib/codec.slap" import
 "./lib/keys.slap" import
-"./lib/nodes.slap" import
-"./lib/json.slap" import
 "./lib/strings.slap" import
 "./lib/state.slap" import
 "./lib/flac.slap" import
@@ -13,8 +12,7 @@
 -- ===== tracks =====
 -- what follows the last dot, in lower case, or "" for a name without one
 [str] [str]
-("." split =parts parts len 2 lt ("") (parts parts len dec nth (btoi =c
-    c 65 90 within (c 32 add) (c) if itob) map) if) effect =track-ext
+("." split =parts parts len 2 lt ("") (parts parts len dec nth lower) if) effect =track-ext
 [str list] [str list] ((track-ext =ext
    ext "mp3" eq ext "flac" eq or ext "wav" eq or) filter (str-lt) sort) effect =audio-tracks
 
@@ -44,16 +42,14 @@
 
 -- ===== the state file =====
 -- {"dir": path, "track": name, "ms": int}: the directory played last, its track, and the place in it
-(=s [{'key "dir" 'value s .dir je-str} {'key "track" 'value s .track je-str}
-   {'key "ms" 'value s .ms je-int}] list je-obj) =state-out
-({} d-succeed "dir" jd-str jd-field ('dir with) d-and
-  "track" jd-str jd-field ('track with) d-and "ms" jd-int jd-field ('ms with) d-and) =state-in
+(c-record "dir" c-str (.dir) ('dir with) c-field  "track" c-str (.track) ('track with) c-field
+  "ms" c-int (.ms) ('ms with) c-field c-end) =state-codec
 -- ms as m:ss
-[int] [str] (1000 div =s s 60 div int-str ":" cat s 60 mod 10 lt ("0") ("") if cat s 60 mod int-str cat) effect =clock
+[int] [str] (1000 div =s s 60 div int-str ":" cat s 60 mod int-str 2 "0" pad-left cat) effect =clock
 
 ("audio: usage: STATE.cbor [DIR]" fail) =usage
 args len 2 gt (usage) when args 0 get (drop usage) else =STATE
-"audio" STATE {'dir "" 'track "" 'ms 0} state-in load-state =STATE0
+"audio" STATE {'dir "" 'track "" 'ms 0} state-codec load-state =STATE0
 args 1 get (drop STATE0 .dir) else =DIR
 DIR len 0 eq ("audio: no directory named, and "
   STATE cat " names none played before. Usage: STATE.cbor [DIR]" cat fail) when
@@ -80,7 +76,7 @@ START-MS 0 lt (["audio: " STATE " places " STATE0 .track " at "
   ms add) effect =place
 [player str] [player] (=text (empty text append) 'err edit) effect =tell
 [player int] [player]
-(=ms 'at of =here "audio" STATE {'dir DIR 'track TRACKS here nth 'ms ms} state-out
+(=ms 'at of =here "audio" STATE {'dir DIR 'track TRACKS here nth 'ms ms} state-codec
   save-state ms 'saved set) effect =save-at
 [player] [player] (true 'again set true 'changed set) effect =leave  -- ends the session
 (place =ms ms 'ms set ms save-at false 'playing set leave) =pause

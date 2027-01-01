@@ -1,4 +1,5 @@
 -- ui.slap: text in the bitmap fonts of fonts/, measured, wrapped and drawn. Run from the repo root.
+"./strings.slap" import
 
 -- A ufx file holds 256 widths, one for each byte, and then the glyphs. A glyph is n by n tiles, column by column, and a
 -- tile is
@@ -36,8 +37,8 @@
 [int int] [int] (=h =w w 640 div h 360 div min 1 max) effect =text-scale
 -- a word joins the line while it fits, and a word wider than the line has a line of its own
 [str int] [str list]
-(=most ascii " " split (len 0 gt) filter =words
- pile ("" words (=word =line line len 0 eq (word) (line " " cat word cat) if =more
+(=most ascii words =all
+ pile ("" all (=word =line line len 0 eq (word) (line " " cat word cat) if =more
   more text-width most le line len 0 eq or (more) (line push word) if) each =line
    line len 0 gt (line push) when) build) effect =wrap-text
 -- a text in any font, with a pixel between two characters. A character without a width is not there

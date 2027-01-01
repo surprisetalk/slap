@@ -1,0 +1,19 @@
+-- dict-run.slap: tests dict.slap.
+--   ./slap < examples/dict-run.slap
+"./lib/dict.slap" import
+
+-- an empty one has a slot to look in
+dict-new ("ant" dict-peek none expect) build =NONE  NONE .vals [1] list 0 take expect  NONE "ant" dict-has not assert
+dict-new ("ant" 1 dict-put "bee" 2 dict-put "ant" 3 dict-put "" 4 dict-put
+  "ant" dict-peek 3 ok expect "cat" dict-peek none expect) build =D
+D .keys ["ant" "bee" ""] list expect  D .vals [3 2 4] list expect
+D "ant" dict-get 3 ok expect  D "" dict-get 4 ok expect  D "an" dict-get none expect  D "bee" dict-has assert
+-- how often each word comes
+dict-new ("a b a c b a" " " split (0 (inc) dict-edit) each) build =COUNTS
+COUNTS .keys ["a" "b" "c"] list expect  COUNTS .vals [3 2 1] list expect
+-- a set keeps each key once
+dict-new (["x" "y" "x"] ({} dict-put) each) build .keys ["x" "y"] list expect
+-- through many growths, with keys that share slots
+dict-new (2000 (=i i int-str i dict-put) for 2000 (=i i int-str i (1 add) dict-edit) for) build =BIG
+BIG .keys len 2000 expect  0 2000 range (=i BIG i int-str dict-get i inc ok expect) each
+"dict-selftest-ok" print

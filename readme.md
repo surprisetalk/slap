@@ -245,7 +245,7 @@ A ref's type holds the pile it points into, so a ref can't outlive its pile, rea
 [1 'leaf tag wrap [2 'leaf tag wrap 3 'leaf tag wrap] list 'node tag wrap] list 'node tag total print       --> 6
 ```
 
-`examples/tree.slap` is a search tree with refs, and `examples/dict.slap` a hash table.
+`examples/tree.slap` is a search tree with refs, and `examples/lib/dict.slap` a hash table.
 
 ### effects
 
@@ -437,12 +437,15 @@ These take a list, so they work on a text too. The first three of them share it,
 | `cat` | `xs ys cat` |
 | `reverse` | |
 | `sort` | `xs (before) sort`. The body says whether one element goes before another. Equal ones keep their order |
+| `sort-by` | `people (.age) sort-by` puts the one with the least number first. Equal ones keep their order |
+| `max-by` | `people (.age) max-by` is the one with the greatest number, as an optional, and the first of several. For the least, `(.age neg) max-by` |
 | `seek` | `xs i (test) seek` is the first place from i on whose element passes, or the length of xs when none does. An i past the end comes back as it is |
 | `any` `every` | `xs (test) any` and `xs (test) every` give a `bool`, and run no test after the element that settles it |
 | `find` | `xs ys find` gives where ys first starts in xs, as an optional |
 | `has` `starts-with` `ends-with` | `xs ys has` gives a `bool` |
 | `sum` | of ints |
 | `range` | `2 5 range` is `[2 3 4]` |
+| `repeat` | `7 3 repeat` is `[7 7 7]`, and `"ab" 3 repeat "" join` is `"ababab"` |
 
 ```slap
 "key: value" ": " find print                                --> 3 'ok
@@ -557,6 +560,21 @@ A program is one file, and it imports the others:
 "{\"x\": 1, \"y\": 2}" point-in jd-run print                     --> {'x 1 'y 2} 'ok
 ```
 
+The libraries take their shape from Elm's packages. A codec says once how a record reads and writes, and a dict is a value once its `build` ends:
+
+```slap
+"./examples/lib/json.slap" import
+"./examples/lib/codec.slap" import
+"./examples/lib/dict.slap" import
+"./examples/lib/strings.slap" import
+(c-record "x" c-int (.x) ('x with) c-field "y" c-int (.y) ('y with) c-field c-end) =c-point
+"{\"x\": 1, \"y\": 2}" c-point .in jd-run (fail) else print       --> {'x 1 'y 2}
+{'x 3 'y 4} c-point .out apply json-render print                --> {"x":3,"y":4}
+dict-new ("the cat and the dog" words (0 (inc) dict-edit) each) build =COUNTS
+COUNTS "the" dict-get print                                     --> 2 'ok
+COUNTS .keys print                                              --> ["the" "cat" "and" "dog"]
+```
+
 A path starts with `./` or `../`, from the directory of the file that says it, or from the working directory in a pipe and in the shell. `import` brings in each name that the file defines outside of all brackets, but not what that file imports itself. A name that is here already is an error, and so are two files that import each other. A file runs once, however many import it, and it leaves nothing on the stack.
 
 ```bash
@@ -583,8 +601,10 @@ The first lines of each file say what it does and how to run it. A file that end
 | `ui.slap` | measures, wraps and draws text in the fonts of `fonts/` |
 | `deck.slap` | reads Decker's decks into cards, widgets, images and sounds, and writes them as Decker does |
 | `decker.slap` | uses such a deck: draws its cards, runs its scripts, and takes clicks and keys |
+| `dict.slap` | values under keys that are texts, and sets of texts |
+| `codec.slap` | one description of a record that both reads and writes it, as JSON or CBOR |
 | `state.slap` | the file in which an app keeps its state |
-| `strings.slap` | what the command-line programs share |
+| `strings.slap` | `words`, `trim`, `lower`, `pad-left` and the like, and what the command-line programs share |
 | `uxn.slap` `lua.slap` `dusk.slap` `lil.slap` | the four machines below |
 
 ```bash
@@ -710,7 +730,7 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - `NOTE:` Words are written out at each call with concrete types, and a word that calls itself is compiled once for each set of types. Alternative: tags at run time. They cost a header on each value. The cost here: which body runs must be known before the start, so an `if` cannot choose between two bodies. A program that grows past a million words, or eight million types, is refused.
 - `NOTE:` A body runs on the stack of the word that takes it, so under its arguments it finds what that word keeps there. `pile (9 push [3 1 2] list ('b let 'a let a push a b lt) sort print) build print` prints `[1 2 3]`, then `[9]`: the pushes went to a pile of `sort`, which drops them. Alternative: hide what lies under a body's arguments, unless the word says otherwise. A fold is an `each` whose body takes the value under the list, so most words that take a body would need to say it.
 - A word with an effect can read only names that are bound before the effect line, so its constants stand above it.
-- A decoder that is built and then named works in one place only, since its types are settled there: write `("a" jd-int jd-field) 'a-of let`, a body that builds it at each use.
+- A decoder or a codec that is built and then named works in one place only, since its types are settled there: write `("a" jd-int jd-field) 'a-of let`, a body that builds it at each use.
 - Each open pile or stack takes one of 32 stacks, and a call takes those of the word that it calls.
 - `NOTE:` `=x`, `.x` and `#x` are read as `'x let`, `'x at` and `'x tag`, so nothing past the parser knows of them. Alternative: only the long forms. It costs a token in fourteen of the programs here.
 - `NOTE:` A `bool` is a type of its own, one word that is 0 or 1 inside. Alternative: 0 is false and every other int is true. It saves a `0 neq` at each test of a bit, but `n 2 band 1 eq m lt` then means something, and a record's `'open` says nothing of what it holds.
@@ -728,7 +748,7 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - `NOTE:` What is outside a container is a `'no` that holds the place and the length. `nth` is `get (fail) else`, for a place that the program worked out itself. Alternative: no such word. Four libraries then each defined it under a name of their own. `peek`, `put` and `ref` keep the long form, since they leave what they look at too.
 - `NOTE:` A `case` by a number or a text is read as a name and the `{...} if` that compares it with each value in turn, so nothing past the parser knows of it. Alternative: a jump table for numbers. It is faster with many clauses, and a second kind of `case` in the checker and the code. A program that needs the speed turns the number into a tag, as `uxn.slap` does.
 - `NOTE:` No word turns the stack beyond `dup`, `drop`, `swap` and `dip`: a name reads better than `rot`. Alternative: `over`, `nip` and `rot`. Most lines that used them read shorter with a name.
-- `NOTE:` A dict is a file of slap over piles, `examples/dict.slap`, and no word of the language. The key/value server and Lua each hold their own, since one deletes and one keeps an order. Alternative: one dict in the prelude. It would carry both, and every program would compile it.
+- `NOTE:` A dict is a library over piles, `examples/lib/dict.slap`, and no word of the language. The key/value server and Lua each hold their own, since one deletes and one keeps an order. Alternative: one dict in the prelude. It would carry both, and every program would compile it.
 - `NOTE:` `float-str` and `str-float` are C's. Alternative: slap over `exp` and `log`. It is off in the last digits.
 - `NOTE:` Each conversion has a word of its own, named from its source to its result, and `show` gives the text of any value for a message. Alternative: one `str` that takes any value. A program then prints a text of bytes in one way or another, as its bytes fall.
 - `NOTE:` `calendar` is C's `timegm`. Alternative: days from a date in slap, for any year. It costs date arithmetic written by hand, where `timegm` is the established routine.
@@ -756,6 +776,8 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 
 - `NOTE:` A JSON value is a list of nodes in reading order, each with the number of nodes that it spans, so a part of a document is a slice, and a decoder copies nothing. Alternative: a type that contains itself behind `list`. A part is then as cheap, but the reader needs an open pile for each level of nesting.
 - A decoder that takes decoders is a word that takes bodies and gives one, so nothing is made at run time.
+- `NOTE:` A word of Elm's packages comes over once it takes the place of code that several programs here had written. So there is `repeat`, `sort-by` and `max-by`, and no `zip`, `partition` or `shuffle`. Alternative: whole modules, as Elm has them. Names never shadow, so each word of a module is then taken from every program that imports it.
+- `NOTE:` An app reads and writes its state through one codec. Alternative: a decoder and a writer beside each other, as before. They name each key twice, and a key that only one of them knows loses what it holds.
 - `NOTE:` A pixel is a byte, so an image is a `str`. Alternative: an int each. It takes eight times the memory, and saves a `btoi` where a program adds pixels up.
 - `NOTE:` An import brings all names of a file in as they are. Alternative: names that carry their file, as in `json.parse`. It costs every line that uses a library, and `.x` is a field here. So where two libraries used one name, it starts with the library's own, as `flac-byte` does, and a test imports them all at once.
 - `NOTE:` A file sees only what it imports itself. Alternative: also what its imports import. A library could then not change what it uses without breaking the programs above it.

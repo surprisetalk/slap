@@ -1,4 +1,6 @@
--- strings.slap: what programs that read a file share.
+-- strings.slap: texts, and what programs that read a file share.
+"./reader.slap" import
+
 -- stops a program that did not get so many arguments
 [int str] [] (=usage =n args len n eq ()
   (["expected " n int-str " argument(s): " usage] "" join fail) if) effect =arg-count
@@ -11,6 +13,17 @@
 [str] [str list] ("\n" split =all all all len dec get "" ok eq (all all len dec take) (all) if) effect =lines
 -- each on a line of its own, in one write
 [str list] [] (=all pile (all (append 10 itob push) each) build out) effect =say-all
+-- A to Z become small letters, and no other byte changes
+[str] [str] ((btoi =c c 65 90 within (c 32 add) (c) if itob) map) effect =lower
+-- without the bytes at both ends that pass a test, and without blanks. The rest shares the text
+[str ([int] [bool])] [str]
+(=test =text text 0 (btoi test apply not) seek =from
+ text len (dup from gt (dup dec text swap nth btoi test apply) (false) if) (dec) while =to text from to slice) effect =trim-by
+((blank?) trim-by) =trim
+-- the parts between blanks, none of them empty
+[str] [str list] ((=c c btoi blank? (32 itob) (c) if) map " " split (len 0 gt) filter) effect =words
+-- "7" 2 "0" pad-left is "07". A text that is as long already stays
+[str int str] [str] (=fill =n =text fill n text len sub repeat "" join text cat) effect =pad-left
 -- a whole number of up to 18 digits, with a minus or without
 [str] [{'ok int 'no {}} either]
 (=text text "-" starts-with =minus text minus (1) (0) if skip =digits digits len =n

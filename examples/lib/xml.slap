@@ -8,6 +8,7 @@
 -- DOCTYPE with declarations inside, keeps CR LF as it is, and reads some text that XML forbids (`<` in an attribute,
 -- `--` in a comment, control bytes).
 "./reader.slap" import
+"./strings.slap" import
 "./nodes.slap" import
 
 'xml-node [{'is {'elem str 'attr {'name str 'value str} 'text str} either 'size int}] type
@@ -94,7 +95,6 @@
 -- a name and then a blank, as only the declaration starts
 [xml-reader] [xml-reader bool] ('src of =src 'pos of =i
   "<?xml" rd-at? (src i 5 add rd-byte blank?) (false) if) effect =xml-declared?
-[byte] [byte] (btoi =c c 65 90 within (c 32 add) (c) if itob) effect =low-case
 -- NOTE: ISO-8859-1 and latin1 read as windows-1252, as the WHATWG Encoding Standard says, so quotes and dashes from
 -- 0x80 to 0x9F survive. Alternative: refuse those bytes. It keeps Latin-1 exact, but refuses the many feeds that hold
 -- windows-1252 text.
@@ -104,7 +104,7 @@
 [239 187 191] list (itob) map =BYTE-ORDER
 (=text text text BYTE-ORDER starts-with (3) (0) if (btoi blank? not) seek =from text from skip =rest
  rest "<?xml" starts-with rest 5 rd-byte blank? and (rest "?>"
-   find {'ok (rest swap take (low-case) map) 'no (drop "")} case) ("") if =head
+   find {'ok (rest swap take lower) 'no (drop "")} case) ("") if =head
  ONE-BYTE (head swap has) any (
   pile (text from take append rest (btoi =c
      c 128 lt (c itob push) (c 160 lt (CP1252 c 128 sub nth) (c) if utf8-push) if) each) build) (text) if) =xml-recode
@@ -118,7 +118,7 @@
    {(bit 0 eq) ("xml: unknown attribute \""
       name cat "\" in the declaration; expected version, encoding or standalone" cat i rd-stop)
     (seen bit band 0 neq) ("xml: duplicate " name cat " in the declaration" cat i rd-stop)
-    ("xml: expected = after " name cat xml-equals 'pos of inc =at-value name xml-quoted =value value (low-case) map =low
+    ("xml: expected = after " name cat xml-equals 'pos of inc =at-value name xml-quoted =value value lower =low
      bit 2 eq low "utf-8" eq low "us-ascii" eq or ONE-BYTE (low eq) any or not and (
       "xml: unsupported encoding \""
        value cat "\"; expected UTF-8, US-ASCII, ISO-8859-1, latin1 or windows-1252" cat at-value rd-stop) when)} if
@@ -166,10 +166,6 @@
  attrs (#attr node-one) map kids cat name #elem node-over) =xe-elem
 
 -- ===== decoders =====
-[str] [str]
-(=text text 0 (btoi blank? not) seek =from
-  text len (dup from gt (dup dec text swap rd-byte blank?) (false) if) (dec) while =to
- text from to slice) effect =trimmed  -- without the blanks at both ends
 [xml] [str] (node-is {'elem () '_ ("")} case) effect =xml-tag
 -- the first child element with a name, and the value of an attribute
 [xml str] [{'ok xml 'no {}} either]
@@ -181,10 +177,10 @@
 -- the texts under an element, joined
 ((=v pile (false v (=part =other part node-is {'text (append other)
       'attr (drop other) 'elem (drop true)} case) each-part swap) build =text
- ("/text(): element has non-text children" d-no) (text trimmed ok) if)) =xd-text
+ ("/text(): element has non-text children" d-no) (text trim ok) if)) =xd-text
 -- the children as XML: a text stays escaped, and an element stays markup, so <t>A <b>AT&amp;T</b></t> gives "A
 -- <b>AT&amp;T</b>"
-((=v pile (v (=part part node-is {'attr (drop) '_ (part xml-write)} case) each-part) build trimmed ok)) =xd-markup
+((=v pile (v (=part part node-is {'attr (drop) '_ (part xml-write)} case) each-part) build trim ok)) =xd-markup
 [str] [([xml] [{'ok str 'no str list} either])]
 (=name (name xml-attr {'ok (ok) 'no (drop ": missing @" name cat d-no)} case)) effect =xd-attr
 -- 'no when it is missing

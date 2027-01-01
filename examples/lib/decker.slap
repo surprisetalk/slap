@@ -139,7 +139,7 @@
  () while drop) =dw-fold
 -- asks for a new picture
 ((true 'fresh set) 'course edit) =dw-redraw
-(=n pile (n (drop 0 itob push) for) build) =dw-zeros
+(0 itob swap repeat) =dw-zeros
 {'x 0 'y 0} =DW-ORIGIN   {'x 0 'y 0 'w 0 'h 0} =DW-NO-BOX
 (=t {'x 0 'y 0 'w t .w 'h t .h}) =dw-whole      -- all of a picture, as a box
 536870912 =DW-HEAP-MOST
@@ -2384,7 +2384,7 @@ pile (254 itob push) build =DW-MARK
      0 n line-at sub 0 max (=m =so-far line-at m add dw-glyph-at .c 32 eq m so-far eq and (so-far inc)
       (so-far) if) for)
     (0) if =dents
-    pile (10 itob push dents (drop 32 itob push) for) build dw-write-in) if)
+    "\n" 32 itob dents repeat cat dw-write-in) if)
   (code 9 eq k .style "code" eq and) (marks shift or (shift dw-indent) (" " dw-write-in) if) ()} if) =dw-field-key
 [tab int] [tab] (=r =t {'n t .n dec 'cols t .cols (=c c .v l-list =l
    {'k c .k 'v pile (l 0 r slice append l r inc skip append) build #list}) map}) effect =dw-without-row

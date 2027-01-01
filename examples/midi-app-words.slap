@@ -1,8 +1,7 @@
 -- midi-app-words.slap: midi-app.slap without the line that opens its window, so that midi-app-run.slap can test the
 -- words.
+"./lib/codec.slap" import
 "./lib/keys.slap" import
-"./lib/nodes.slap" import
-"./lib/json.slap" import
 "./lib/state.slap" import
 "./lib/strings.slap" import
 "./lib/midi.slap" import
@@ -31,7 +30,7 @@
   16 4 add-little 1 2 add-little 2 2 add-little 44100 4 add-little
   176400 4 add-little 4 2 add-little 16 2 add-little "data" append size 4 add-little pcm append) effect =append-wav
 -- ms as m:ss
-[int] [str] (1000 div =s s 60 div int-str ":" cat s 60 mod 10 lt ("0") ("") if cat s 60 mod int-str cat) effect =clock
+[int] [str] (1000 div =s s 60 div int-str ":" cat s 60 mod int-str 2 "0" pad-left cat) effect =clock
 -- a file's song with a track for each part, or why there is none
 [str] [{'ok midi-song 'no str} either] (=path
   path read (midi-tracks {'ok (midi-split ok) 'no (=why path ": " cat why cat no)} case) then) effect =song-at
@@ -52,17 +51,16 @@
 -- {"mid": path, "font": path}: the file opened last, and the font. NOTE: The font comes from the command line.
 -- Alternative: a key that types its path in the window. It needs a text field with keys of its own, and the shell
 -- already completes a path.
-(=s [{'key "mid" 'value s .mid je-str} {'key "font" 'value s .font je-str}] list je-obj) =state-out
-({} d-succeed "mid" jd-str jd-field ('mid with) d-and "font" jd-str jd-field ('font with) d-and) =state-in
+(c-record "mid" c-str (.mid) ('mid with) c-field  "font" c-str (.font) ('font with) c-field c-end) =state-codec
 
 ("midi: usage: STATE.cbor [FILE.mid [FONT.sf2]]" fail) =usage
 args len 3 gt (usage) when args 0 get (drop usage) else =STATE
-"midi" STATE {'mid "" 'font ""} state-in load-state =STATE0
+"midi" STATE {'mid "" 'font ""} state-codec load-state =STATE0
 args 1 get (drop STATE0 .mid) else =MID
 args 2 get (drop STATE0 .font) else =SF2
 MID "" eq ("midi: no file named, and "
   STATE cat " names none opened before. Usage: STATE.cbor [FILE.mid [FONT.sf2]]" cat fail) when
-"midi" STATE {'mid MID 'font SF2} state-out save-state
+"midi" STATE {'mid MID 'font SF2} state-codec save-state
 -- the fonts beside the one given, whose names a part can hold
 SF2 SF2 "/" split =ways ways ways len dec nth =OWN 0 SF2 len OWN len sub slice =DIR
 DIR "" eq (".") (DIR) if ls {'ok ((".sf2" ends-with) filter (str-lt) sort) 'no (drop [] list)} case =FONTS
@@ -96,7 +94,7 @@ DIR "" eq (".") (DIR) if ls {'ok ((".sf2" ends-with) filter (str-lt) sort) 'no (
  status line h line 2 mul sub 2 scale end draw-text) effect =draw
 -- the keys come as text, so that a capital goes the other way
 [shown str] [shown]
-(=key key (btoi =c c 97 lt (c 32 add) (c) if itob) map =low key low eq (1) (-1) if =way
+(=key key lower =low key low eq (1) (-1) if =way
  low {"b" (MID SF2 bounce tell)  "f" ((=p p p .font way font-by 'font set) change-part)
   "p" (((way add 128 mod) 'program edit) change-part)  "c" (((way add 128 mod) 'bank edit) change-part)
   "g" (((way 8 mul nudge) 'gain edit) change-part)  "a" (((way 8 mul nudge) 'pan edit) change-part)

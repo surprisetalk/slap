@@ -6,6 +6,7 @@
 -- place.
 -- How a font becomes sound follows TinySoundFont (schellingb, MIT) and the SoundFont 2.04 standard, without
 -- modulators.
+"./strings.slap" import
 
 -- frames between two looks at envelopes, controllers and notes
 44100.0 =SY-RATE  64 =SY-BLOCK
@@ -465,7 +466,7 @@ pile (SY-BLOCK 16 add [0 23] (=more [1116 1188 1277 1356 1422 1491 1557 1617 556
 -- ===== the song, block by block =====
 -- a side of a frame is a number of 32 bits, 2^24 for 1.0
 16777216.0 =SY-FINE  4294967296 =SY-HALF  2147483648 =SY-MIDDLE
-pile (SY-BLOCK (drop 0.0 push) for) build =SY-SILENCE
+0.0 SY-BLOCK repeat =SY-SILENCE
 -- plays a block, and keeps it when it is not silent. It gives the largest sample
 [synth sy-font list] [synth float]
 (=fonts
@@ -490,8 +491,7 @@ pile (SY-BLOCK (drop 0.0 push) for) build =SY-SILENCE
   stored 1 add 'stored set   (stored push) 'blocks edit   (made .top push) 'peaks edit
   made .top) if) effect =sy-play-block
 
-[int] [str] (=frame frame 44100 div =s s 60 div int-str ":" cat s 60 mod 10 lt ("0")
- ("") if cat s 60 mod int-str cat) effect =sy-clock
+[int] [str] (=frame frame 44100 div =s s 60 div int-str ":" cat s 60 mod int-str 2 "0" pad-left cat) effect =sy-clock
 -- what a fault says
 [synth sy-font list sy-event list int] [synth str]
 (=end =played =fonts 'fault of =fault 'at-event of played len 1 sub min =k

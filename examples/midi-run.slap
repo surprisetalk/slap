@@ -158,7 +158,7 @@ pile (program push dry push [48 52 55 60 64 67 72 76] (=key key 127 144 0 0 cue-
 (=name [on] play-of [name] list render-midi refusal) =font-refusal
 "no.sf2" font-refusal "no.sf2: No such file or directory" expect  "readme.md"
  font-refusal "readme.md: not a SoundFont" expect  [97 0 98] list bytes font-refusal "the path holds a NUL byte" expect
-pile (5000 (drop 97 itob push) for) build =far-name far-name font-refusal far-name ": File name too long" cat expect
+97 itob 5000 repeat =far-name far-name font-refusal far-name ": File name too long" cat expect
 -- a long file
 pile (200000 (drop [0 144 60 100] (itob push) each) for) build =long pile ([0 0 0 1 0 96] header append
   "MTrk" long END cat chunk append) build midi-decode (fail) else .events len 200000 expect
@@ -239,7 +239,7 @@ split-duo midi-seed 0 expect  split-duo 7 midi-set-seed 12 midi-set-seed =seeded
 -- ===== the font of each channel =====
 (=to pile (16 (=c c 0 eq (to) ("fonts/pz.sf2") if push) for) build ok) =first-font
 set-duo "fonts/pz.sf2" midi-fonts "fonts/Jeux14.sf2" first-font expect
- split-duo "pz.sf2" midi-fonts pile (16 (drop "pz.sf2" push) for) build ok expect
+ split-duo "pz.sf2" midi-fonts "pz.sf2" 16 repeat ok expect
 [["Two" 3 255 0 ev  "<d" 0 144 10 ev] list] list =more
 set-duo (more cat) 'tracks edit "fonts/pz.sf2" midi-fonts
  "midi: track 1 plays on Jeux14.sf2 and track 3 \"Two\" on pz.sf2, but both use channel 0, which has one font" no expect

@@ -14,8 +14,8 @@ args 1 get (drop "examples/wiki-pages") else =DIR
 
 -- ===== names and text =====
 -- 1 to 64 letters, digits, dashes and underscores, so a name leads to no other directory
-(=name name len 1 64 clamp name len eq name (=c
-   c letter-or-digit? c 45 eq or c 95 eq or not) count-bytes 0 eq and) =valid-name
+(=name name len 1 64 clamp name len eq name (btoi =c
+   c letter-or-digit? c 45 eq or c 95 eq or) every and) =valid-name
 -- /index is the list of the pages
 (=name name valid-name name "index" neq and) =page-name
 (=name DIR "/" cat name cat ".txt" cat) =page-path
@@ -121,7 +121,7 @@ args 1 get (drop "examples/wiki-pages") else =DIR
 "a+b%21" form-decode "a b!" expect  "a%2Fb%2B" form-decode "a/b+" expect  "a%zz%" form-decode "a%zz%" expect
 "Home" valid-name assert  "a_b-9" valid-name assert
  "" valid-name not assert  "a/b" valid-name not assert  "a.b" valid-name not assert  "a%2E" valid-name not assert
-(=lines =line ["POST /edit/X?q HTTP/1.0\r\n" line "\r\n\r\n" lines] "" join request-in) =posted
+(=headers =line ["POST /edit/X?q HTTP/1.0\r\n" line "\r\n\r\n" headers] "" join request-in) =posted
 "Content-Length: 5" "hello, not this" posted {'ok (=r r {'method "POST" 'path "/edit/X" 'body "hello"} eq)
   '_ (false)} case assert
 "content-length:5 " "he" posted {'part (drop true) '_ (false)} case assert

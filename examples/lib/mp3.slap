@@ -465,7 +465,7 @@ pile (0.5 sqrt =half half sqrt =quarter 1.0 push quarter push half push quarter 
  480 slots h 576 1056 slice append) =filter-bank
 
 -- ===== a frame =====
-pile (576 (drop 0.0 push) for) build =SILENCE
+0.0 576 repeat =SILENCE
 -- one granule of both channels, as audio
 'granule-audio [byte pile int list int granule list mp3-head int int sound] [byte pile int sound] effect
 (=s =here =number =h =granules =limit =w

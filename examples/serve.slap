@@ -3,6 +3,7 @@
 -- A path that ends in "/" lists that directory. Anything else is a file, with a type guessed from its name. GET and
 -- HEAD only.
 "./lib/http.slap" import
+"./lib/strings.slap" import
 
 args 0 get {'ok (parse-port (fail) else) 'no (drop 8080)} case =PORT
 args 1 get (drop ".") else =ROOT
@@ -14,7 +15,7 @@ args 1 get (drop ".") else =ROOT
 -- the bytes that are allowed, not those that are not, so a NUL, a backslash or a newline is out from the start
 -- 45 to 57 is - . / and the digits
 (=c c 65 90 within c 97 122 within or c 45 57 within or c 95 eq or) =path-byte?
-(=p p len 512 le p "/" starts-with and p (path-byte? not) count-bytes 0 eq and p ".." has not and) =safe-path
+(=p p len 512 le p "/" starts-with and p (btoi path-byte?) every and p ".." has not and) =safe-path
 (=name name lower =low
  (low swap ends-with) =is
  {(".html" is ".htm" is or) ("text/html; charset=utf-8")
@@ -84,7 +85,7 @@ args 1 get (drop ".") else =ROOT
 "/a/..%2fb" url-decode safe-path not assert  "/%2e%2e/etc/passwd" url-decode safe-path not assert
 "/a b" safe-path not assert  "/a\\b" safe-path not assert
  "/a?b" safe-path not assert  "/%00" url-decode safe-path not assert
-pile (47 itob push 512 (drop 97 itob push) for) build =long long safe-path not assert  long 512 take safe-path assert
+"/" 97 itob 512 repeat cat =long long safe-path not assert  long 512 take safe-path assert
 "%41%4a%4Az%2%zz%" url-decode "AJJz%2%zz%" expect
 "x.HTML" type-of "text/html; charset=utf-8" expect
  "x.png" type-of "image/png" expect  "x" type-of "application/octet-stream" expect

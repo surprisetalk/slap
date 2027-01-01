@@ -35,7 +35,7 @@ four-px tga-decode (fail) else =four four .width 2 expect
 [2 0 2 0 0 0 0 0 0 0 0 0 1 0 1 0 32 0 9 9 1 2 3 4 7] bytes
  tga-decode {'width 1 'height 1 'depth 32 'pixels [1 2 3 4] bytes} ok expect
 -- a side takes two bytes
-{'width 300 'height 2 'depth 24 'pixels pile (1800 (drop 7 itob push) for) build} =wide
+{'width 300 'height 2 'depth 24 'pixels 7 itob 1800 repeat} =wide
  wide tga-encode tga-decode wide ok expect
 (=v =i four-px i take v itob pile (swap push) build cat four-px i inc skip cat tga-decode why) =with-byte
 four-px 17 take tga-decode why "tga: shorter than the 18-byte header" expect
@@ -49,9 +49,9 @@ four-px 17 take tga-decode why "tga: shorter than the 18-byte header" expect
 [2 65 66 67] bytes ulz-decode "ABC" ok expect  [2 65 66 67 128 2] bytes ulz-decode "ABCABCA" ok expect
  [2 65 66 67 128 2 0 90] bytes ulz-decode "ABCABCAZ" ok expect  "" ulz-decode "" ok expect
 -- a long copy, from the byte that it has just written
-[0 65 193 0 0] bytes ulz-decode pile (261 (drop 65 itob push) for) build ok expect
-[0 65 191 0] bytes ulz-decode pile (68 (drop 65 itob push) for) build ok expect
-pile (127 itob push 128 (drop 66 itob push) for) build ulz-decode pile (128 (drop 66 itob push) for) build ok expect
+[0 65 193 0 0] bytes ulz-decode 65 itob 261 repeat ok expect
+[0 65 191 0] bytes ulz-decode 65 itob 68 repeat ok expect
+[127] list (itob) map 66 itob 128 repeat cat ulz-decode 66 itob 128 repeat ok expect
 [5 65] bytes ulz-decode why "ulz: a literal run goes past the end" expect
  [128] bytes ulz-decode why "ulz: a copy is missing its offset" expect
 [192 1] bytes ulz-decode why "ulz: a copy is missing its offset" expect

@@ -142,7 +142,7 @@ IS-TIC (1) (65536) if =ONE   ONE 1 sub =FRACTION      -- how a 'num holds 1, and
 -- A .p8 cart is text: a header line, then sections that each start with a line such as __lua__. __gfx__ is up to
 -- 128 rows of 128 hex digits, a pixel each; __gff__ up to 2 rows of 256, two digits a sprite's flags; __map__ up
 -- to 32 rows of 256, two digits a tile. Missing rows are zero, as pico8's memory is.
-(=n pile (n (drop 0 itob push) for) build) =zeros
+(0 itob swap repeat) =zeros
 (=h h len 4 ge (h "__" starts-with h "__" ends-with and) (false) if) =header
 FILE "\n" split (=l l "\r" ends-with (l 0 l len 1 sub slice) (l) if) map =LINES
 -- the lines of the section with that header and the number of the first, or 0 and none
@@ -938,7 +938,7 @@ PROGRAM .code (=x
 (=v v {'nil (drop true) 'bool (not) '_ (false)} case) =falsy
 
 -- a float as C's printf writes it
-(=n pile (n (drop 48 itob push) for) build) =zero-text
+(48 itob swap repeat) =zero-text
 -- all the decimal digits of a float without its sign, and how many of them lie after the point: m * 2^e has the digits
 -- of m * 5^-e when e is below 0.
 -- NOTE: The digits come from whole numbers of any length, 9 digits each. Alternative: float-str and a second rounding.
@@ -1942,7 +1942,7 @@ SCREEN-PAL 16 add =TIC-PAL
 (=c pile (c itob push) build) =byte-text
 -- a text n times over, 64 at a time
 'repeated [str int] [str] effect
-(=n =s n 65 lt (pile (n (drop s append) for) build)
+(=n =s n 65 lt (s n repeat "" join)
   (s 64 repeated n 64 div repeated s n 64 mod repeated cat) if) =repeated
 -- a whole number without a sign in an even base
 'base-text [int int] [str] effect
@@ -1994,9 +1994,9 @@ SCREEN-PAL 16 add =TIC-PAL
     ("invalid option '%" letter 32 ge letter 127 lt and (letter byte-text)
       (["<\\" letter 0 max int-str ">"] "" join) if cat "' to 'format'" cat die "" "" false)} if =may-fill =body =before
    width before len sub body len sub 0 max =gap
-   {(flags 4 band 0 gt) (before body gap (=z pile (z (drop " " append) for) build) apply cat cat)
+   {(flags 4 band 0 gt) (before body 32 itob gap repeat cat cat)
     (flags 16 band 0 gt may-fill and) (before gap zero-text cat body cat)
-    (gap (=z pile (z (drop " " append) for) build) apply before cat body cat)} if add-text
+    (32 itob gap repeat before cat body cat)} if add-text
    j3 1 add k 1 add)} if) while drop drop) =format-args
 
 -- an argument of tic80's words: a number, or a text that reads as one

@@ -4,8 +4,8 @@
 -- j, k and the arrows move and scroll. Enter opens an item and marks it read, and escape goes back to the list. A feed
 -- that can't be read stops the app at the start, since it would look like an empty one.
 "./lib/keys.slap" import
-"./lib/json.slap" import
-"./lib/cbor.slap" import
+"./lib/codec.slap" import
+"./lib/dict.slap" import
 "./lib/xml.slap" import
 "./lib/rss.slap" import
 "./lib/state.slap" import
@@ -27,18 +27,16 @@
     "feed: " url cat ": an item has no id and no link, so it cannot be marked read" cat fail) else) else =id
  {'feed name 'title item .title {'ok (plain) 'no (drop "(no title)")} case
    'id id 'summary item .summary {'ok (plain SUMMARY-MAX take) 'no (drop "")} case}) map) effect =entries
-[str list str] [bool] (=id (id eq) any) effect =has-id
 
 -- ===== the state file =====
 -- {"read": [id, ...]}
-[str list] [cbor] (=ids [{'key "read" 'value ids (je-str) map je-list}] list je-obj) effect =ids-out
-("read" jd-str jd-list jd-field) =ids-in
+("read" c-str c-list c-at) =ids-codec
 
 ("feed: usage: STATE.cbor HOST PATH [HOST PATH ...]" fail) =usage
 args len 3 lt args len 2 mod 0 eq or (usage) when args 0 get (drop usage) else =STATE
-"feed" STATE [] list ids-in load-state =READ
+"feed" STATE [] list ids-codec load-state =READ
 -- the file is written now too, so a path that can't be written stops the app before the fetch
-"feed" STATE READ ids-out save-state
+"feed" STATE READ ids-codec save-state
 pile (0 args len dec 2 div range (=i args i 2 mul inc nth =host args i 2 mul 2 add nth =path host path cat =url
  host path https-get (=why ["feed: " url ": " why] "" join fail) else =page
  page .status 200 neq (["feed: " url ": status " page .status int-str] "" join fail) when
@@ -63,25 +61,25 @@ ITEMS len =COUNT
 [state int] [state] (=by summary-of len =n (by add n dec min 0 max) 'scroll edit) effect =scroll-by
 -- the ids of the marked items join what the file holds now, so a second window on it keeps its marks too
 [state] [state]
-(marks-of =marks "feed" STATE [] list ids-in load-state =old
- pile (old append marks (=i (ITEMS i nth .id =id view id has-id () (id push) if) when) each-at) build =ids
- "feed" STATE ids ids-out save-state) effect =save
+(marks-of =marks "feed" STATE [] list ids-codec load-state =old
+ dict-new (old ({} dict-put) each marks (=i (ITEMS i nth .id {} dict-put) when) each-at) build .keys =ids
+ "feed" STATE ids ids-codec save-state) effect =save
 -- every item with the same id is read too
 [state] [state]
 ('at of =here ITEMS here nth .id =id (ITEMS (=i .id id eq (true i put drop) when) each-at) 'marks edit
  true 'open set 0 'scroll set save) effect =open-item
 
 -- rows of text from a y on, and the y below them
-[int str list int int] [int] (=wide =colour =lines
-  lines (=line =y line 8 y colour 1 wide draw-text y LINE add) each) effect =draw-lines
+[int str list int int] [int] (=wide =colour =texts
+  texts (=line =y line 8 y colour 1 wide draw-text y LINE add) each) effect =draw-lines
 ('w of =w 'h of =h 'at of =here 'top of =top marks-of =marks
  COUNT 0 eq ("no items" 8 4 3 1 w draw-text) (
   0 ITEMS top skip h rows take (=item =row row top add =i row LINE mul =y
    i here eq (0 y w LINE 3 rect 0) (marks i nth (1) (3) if) if =colour
    item .feed ": " cat item .title cat 8 y inc colour 1 w 8 sub draw-text row inc) each drop) if) =draw-list
-(summary-of =lines 'w of =w 'h of =h 'at of =here 'scroll of =scroll
+(summary-of =texts 'w of =w 'h of =h 'at of =here 'scroll of =scroll
  4 ITEMS here nth .title w 16 sub wrap-text 3 w 8 sub draw-lines LINE add =y
- y lines scroll skip h y sub LINE quot 0 max take 2 w 8 sub draw-lines drop) =draw-item
+ y texts scroll skip h y sub LINE quot 0 max take 2 w 8 sub draw-lines drop) =draw-item
 
 ({'resize (=size size .w 'w set size .h 'h set true 'changed set in-view 'open of (0 scroll-by) when)
  'keydown (=key 'open of =open key "j" key-in key KEY-DOWN eq or =down key "k" key-in key KEY-UP eq or =up
@@ -93,5 +91,6 @@ ITEMS len =COUNT
  -- the canvas keeps what was drawn
  'tick (drop 'changed of (0 clear 'open of (draw-item) (draw-list) if false 'changed set) when) '_ ()} case) =react
 
+dict-new (READ ({} dict-put) each) build =READ-SET
 {'w 0 'h 0 'at 0 'top 0 'open false 'scroll 0 'changed true 'marks pile}
- (ITEMS (.id =id READ id has-id push) each) 'marks edit ((react) events) build drop
+ (ITEMS (.id =id READ-SET id dict-has push) each) 'marks edit ((react) events) build drop

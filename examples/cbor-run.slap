@@ -6,7 +6,7 @@
 
 ({'ok (drop "") 'no ()} case) =why
 ((itob) map) =bytes
-[int str] [str] (=text =n pile (n (drop text append) for) build) effect =times
+[int str] [str] (swap repeat "" join) effect =times
 (=c c 58 lt (c 48 sub) (c 87 sub) if) =digit
 (=hex pile (0 hex len 2 div range (2 mul =i
     hex i nth btoi digit 16 mul hex i inc nth btoi digit add itob push) each) build) =hx

@@ -6,7 +6,7 @@
 -- a copy with another byte at a place
 [str int int] [str] (=i =v pile swap append (drop v itob) i edit-at () build) effect =with-byte
 (=i =f f i mp3-byte) =nth-byte
-((itob) map) =bytes  (=f pile (f apply) build) =made  (=n pile (n (drop 0 itob push) for) build) =zeros
+((itob) map) =bytes  (=f pile (f apply) build) =made  (0 itob swap repeat) =zeros
 -- hex text, on as many lines as it takes
 [str] [str] (=text pile (text (btoi =c c 32 gt (c itob push) when) each) build 2 0 hex bytes) effect =bytes-of
 [str] [int] (0 swap (btoi swap 31 mul add 4294967295 band) each) effect =print-of  -- h = h * 31 + byte, modulo 2^32

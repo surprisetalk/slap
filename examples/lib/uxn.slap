@@ -14,8 +14,7 @@
 -- The machine is one record of piles and numbers, and each word below takes it and gives it back.
 
 320 =SCR-W  240 =SCR-H  SCR-W SCR-H mul =SCR-N
-(=n pile (n (drop 0 itob push) for) build) =zeros
-SCR-N 2 mul 65280 max zeros =ZEROS                          -- as many as the largest pile starts with
+0 itob SCR-N 2 mul 65280 max repeat =ZEROS                     -- as many as the largest pile starts with
 
 -- 'stk holds the working stack, then the return stack. 'ptr holds their two pointers, then the pointer that a
 -- pop moves in keep mode. 'src is the stack an instruction works on, 0 or 1, and 'from the pointer its pops move.

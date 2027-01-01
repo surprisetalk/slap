@@ -1447,7 +1447,7 @@ static const char *PRELUDE =
     /* ('i let 'x let ...) each-at: each element, and its place above it. xs (f) i edit-at: the element there, as edit for a field */
     "(=f =xs 0 xs (swap =i i f apply i inc) each drop) =each-at  (=i =f i peek (fail) else f apply i put (fail) else drop) =edit-at  (=xs pile (xs append) build) =list  (0 swap (add) each) =sum\n"
     "(=xs xs len =n pile (n (=i xs n i sub dec get (fail) else push) for) build) =reverse\n"
-    "(=b =a pile (a (dup b lt) (=i i push i inc) while drop) build) =range\n"
+    "(=b =a pile (a (dup b lt) (=i i push i inc) while drop) build) =range  (=n =x pile (n (drop x push) for) build) =repeat\n"
     /* at most n elements, as many as there are */
     "(=n =xs xs 0 n xs len min slice) =take  (=n =xs xs len =size xs n size min size slice) =skip\n"
     "(=p p len take p eq) =starts-with  (=p =xs xs xs len p len sub 0 max skip p eq) =ends-with\n"
@@ -1469,6 +1469,9 @@ static const char *PRELUDE =
     "  to w 2 mul) while drop swap) build =both =from both from dup n add slice) =sort\n"
     /* the elements from one place to another of a pile or a stack that goes on changing: a new list */
     "(=b =a pile (a b pour) build) =copy-out\n"
+    /* by a number that a body makes of each element: in order, and the first of those with the most */
+    "(=key (=b =a a key apply =m b key apply =n m n lt) sort) =sort-by\n"
+    "(=key =xs xs len 0 eq (none) (xs 0 nth key apply =first 0 first 1 xs len range (=i =most =best xs i nth key apply =k k most gt (i k) (best most) if) each drop xs swap nth ok) if) =max-by\n"
     /* each element of a pile, a stack or slots, changed in place */
     "(=f count (=i i peek (fail) else f apply i put (fail) else drop) for) =update\n"
     /* splitmix64 (Steele, Lea & Flood 2014): a seed and n give the next seed and a number from 0 to n - 1. Not for secrets.

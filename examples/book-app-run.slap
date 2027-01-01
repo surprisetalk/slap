@@ -1,5 +1,6 @@
 -- the self-test of book-app.slap
 "./book-app-words.slap" import
+"./lib/strings.slap" import
 "./lib/ui.slap" import
 
 "a\tb\r\n\n c  d \n" paragraphs (words) map [["a" "b"] list [] list ["c" "d"] list] list expect

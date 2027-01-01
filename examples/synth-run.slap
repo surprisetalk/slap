@@ -17,7 +17,7 @@
   288 176 3 123 0 cue  288 224 0 8192 0 cue  288 144 0 40 127 cue  300 176 0 120 0 cue  312 176 0 121 0 cue
   312 144 0 67 1 cue  330 128 0 67 0 cue
   336 144 3 48 90 cue  336 144 3 48 90 cue  350 128 3 48 0 cue  384 128 3 48 0 cue ] list =EVENTS
-pile (16 (drop FONT push) for) build =FONTS
+FONT 16 repeat =FONTS
 [{'tick int 'status int 'channel int 'a int 'b int} list str list] [{'ok str 'no str} either]
  (=fonts {'division 96 'events 0} swap 'events set fonts render-midi) effect =sound-of
 

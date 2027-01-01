@@ -1,0 +1,13 @@
+-- strings-run.slap: tests the words of strings.slap that change or cut a text.
+--   ./slap < examples/strings-run.slap
+"./lib/strings.slap" import
+
+"AZaz@[é09" lower "azaz@[é09" expect
+" \t a b\r\n" trim "a b" expect  "" trim "" expect  " \n " trim "" expect  "a" trim "a" expect
+"--a-b-" (45 eq) trim-by "a-b" expect
+"  two\twords\r\n" words ["two" "words"] list expect  " " words len 0 expect  "one" words ["one"] list expect
+"7" 2 "0" pad-left "07" expect  "123" 2 "0" pad-left "123" expect  "" 3 "ab" pad-left "ababab" expect
+"a\n\nb\n" lines ["a" "" "b"] list expect
+"-12" to-int -12 ok expect  ["" "-" "1x" "+1" "1234567890123456789"] (to-int none expect) each
+["b" "ab" "a" ""] list (str-lt) sort ["" "a" "ab" "b"] list expect
+"strings-selftest-ok" print

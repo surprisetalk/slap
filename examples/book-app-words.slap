@@ -1,9 +1,9 @@
 -- book-app-words.slap: book-app.slap without the line that opens its window, so that book-app-run.slap can test the
 -- words.
+"./lib/codec.slap" import
 "./lib/keys.slap" import
-"./lib/nodes.slap" import
-"./lib/json.slap" import
 "./lib/state.slap" import
+"./lib/strings.slap" import
 "./lib/ui.slap" import
 
 -- ===== paragraphs and pages =====
@@ -15,7 +15,6 @@
 [str] [str list]
 ((btoi =c c 9 eq c 13 eq or (32) (c) if itob) map =text
   text "\n" ends-with (text text len dec take) (text) if "\n" split) effect =paragraphs
-[str] [str list] (" " split (len 0 gt) filter) effect =words
 " " text-width =GAP
 -- how many of the words fit on a line, and at least one if there is one
 [str list int] [int]
@@ -30,8 +29,8 @@
  pile (here .p here .w 0 (=row =w =p p w row row rows lt p paras len lt and) (=row =w =p paras p nth words =all
    w row (=i =from all from skip =rest rest most fitting =n
      rest n take joined push from n add =to to i inc i inc rows lt to all len lt and) () while
-   =i =to to all len ge (p inc 0) (p to) if i) while drop =w =p {'p p 'w w} swap) build =lines =next
-    {'lines lines 'next next}) effect =page
+   =i =to to all len ge (p inc 0) (p to) if i) while drop =w =p {'p p 'w w} swap) build =shown =next
+    {'lines shown 'next next}) effect =page
 -- where the page before a place starts: so many rows before it, each paragraph wrapped from its
 -- start. Each has a row or more, so it looks at no more of them than there are rows
 [str list place int int] [place]
@@ -44,12 +43,9 @@
 -- ===== the state file =====
 -- {"last": path, "books": [{"path": str, "p": int, "w": int}, ...]}: the book read last, and the place in each book
 -- read
-(=state state .books (=book [{'key "path" 'value book .path je-str}
-    {'key "p" 'value book .p je-int} {'key "w" 'value book .w je-int}] list je-obj) map je-list =books
- [{'key "last" 'value state .last je-str} {'key "books" 'value books}] list je-obj) =state-out
-({} d-succeed "last" jd-str jd-field ('last with) d-and
-  "books" {} d-succeed "path" jd-str jd-field ('path with) d-and "p" jd-int jd-field ('p with) d-and
-   "w" jd-int jd-field ('w with) d-and jd-list jd-field ('books with) d-and) =state-in
+(c-record "last" c-str (.last) ('last with) c-field
+  "books" c-record "path" c-str (.path) ('path with) c-field  "p" c-int (.p) ('p with) c-field
+    "w" c-int (.w) ('w with) c-field c-end c-list (.books) ('books with) c-field c-end) =state-codec
 -- its start, for a book never read
 [shelf str] [place] (=path .books (.path path eq) filter 0 get {'ok (=b {'p b .p 'w b .w})
    'no (drop {'p 0 'w 0})} case) effect =place-of
@@ -60,7 +56,7 @@
 
 ("book: usage: STATE.cbor [BOOK.txt]" fail) =usage
 args len 2 gt (usage) when args 0 get (drop usage) else =STATE
-"book" STATE {'last "" 'books [] list} state-in load-state =STATE0
+"book" STATE {'last "" 'books [] list} state-codec load-state =STATE0
 STATE0 .books (=b STATE0 .books (.path b .path eq) filter len
   1 gt (["book: " STATE " has two entries for " b .path ". Delete one."] "" join fail) when) each
 args 1 get (drop STATE0 .last) else =BOOK
@@ -78,7 +74,7 @@ START .p PARAS len ge (true) (START .w 0 gt START .w PARAS START .p nth words le
 -- the place goes into what the file holds now, so a window on another book keeps its place too
 [reading] [reading]
 ('at of =here "book" STATE "book"
-  STATE STATE0 state-in load-state BOOK here with-place state-out save-state) effect =save
+  STATE STATE0 state-codec load-state BOOK here with-place state-codec save-state) effect =save
 -- a column of about 70 characters, with a margin of a line or more. The last row says how far the page is
 [reading] [reading {'left int 'line int 'rows int 'scale int 'wide int}]
 ('w of =w 'h of =h w h text-scale =scale 18 scale mul =line w line 2 mul sub 480 scale mul min 1 max =wide

@@ -385,6 +385,7 @@
 (=f =xs pile (xs (=x x f apply (x push) when) each) build) =filter  (=f =xs 0 xs (swap =i i f apply i inc) each drop) =each-at
 (=i =f i peek (fail) else f apply i put (fail) else drop) =edit-at  (=xs pile (xs append) build) =list  (0 swap (add) each) =sum
 (=xs xs len =n pile (n (=i xs n i sub dec get (fail) else push) for) build) =reverse  (=b =a pile (a (dup b lt) (=i i push i inc) while drop) build) =range
+(=n =x pile (n (drop x push) for) build) =repeat
 (=n =xs xs 0 n xs len min slice) =take  (=n =xs xs len =size xs n size min size slice) =skip  (=p p len take p eq) =starts-with
 (=p =xs xs xs len p len sub 0 max skip p eq) =ends-with
 (=what =in what len =n in len n sub =last 0 (dup last le (dup in swap dup n add slice what neq) (false) if) (inc) while dup last gt (drop none) (ok) if) =find
@@ -393,6 +394,8 @@
 (=sep =parts pile (parts (0 gt (sep) (sep 0 take) if swap =part append part append) each-at) build) =join
 (=before =xs xs len =n pile (xs append xs append 0 1 (dup n lt) (=w =from n from sub =to 0 (dup n lt) (=lo lo w add n min =mid mid w add n min =hi lo mid lo (dup hi lt) (=k =j =i {(i mid ge) (false) (j hi ge) (true) (from i add peek (fail) else =a from j add peek (fail) else =b b a before apply not)} if =left from left (i) (j) if add peek (fail) else =v v to k add put (fail) else drop left (i inc j) (i j inc) if k inc) while drop drop drop hi) while drop to w 2 mul) while drop swap) build =both =from both from dup n add slice) =sort
 (=b =a pile (a b pour) build) =copy-out
+(=key (=b =a a key apply =m b key apply =n m n lt) sort) =sort-by
+(=key =xs xs len 0 eq (none) (xs 0 nth key apply =first 0 first 1 xs len range (=i =most =best xs i nth key apply =k k most gt (i k) (best most) if) each drop xs swap nth ok) if) =max-by
 (=f count (=i i peek (fail) else f apply i put (fail) else drop) for) =update
 (=n n 1 lt (\"random: expected at least 1, got \" n int-str cat fail) when -7046029254386353131 add dup dup 30 shr 17179869183 band bxor -4658895280553007687 mul dup 27 shr 137438953471 band bxor -7723592293110705685 mul dup 31 shr 8589934591 band bxor 1 shr 9223372036854775807 band n mod) =random
 (=path =why [\"No such file or directory\" \"Not a directory\" \"File name too long\"] (=part why path \": \" cat part cat eq) any) =is-missing" =LANGUAGE

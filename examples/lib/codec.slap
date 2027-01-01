@@ -1,0 +1,24 @@
+-- codec.slap: reads and writes a value by one description of it, in the way of Elm's miniBill/elm-codec.
+--   (c-record "x" c-int (.x) ('x with) c-field  "y" c-int (.y) ('y with) c-field c-end) =c-point
+-- is the one of {'x int 'y int}. It is a word, a body that builds the codec, since a codec that is built and then named
+-- has its types settled by its first use.
+-- A codec is {'in decoder 'out encoder}: a decoder of json.slap, and a body that makes the same JSON value of what the
+-- decoder gives. So CBOR takes it too: text codec .in cbor-run, and value codec .out apply cbor-render.
+-- NOTE: A field names itself four times: its key, its codec, and how to get and to set it. Alternative: the name once.
+-- A word can't take a field's name as an argument, so that needs a new form in the language.
+"./nodes.slap" import
+"./json.slap" import
+
+({'in jd-int 'out (je-int)}) =c-int  ({'in jd-float 'out (je-float)}) =c-float
+({'in jd-str 'out (je-str)}) =c-str  ({'in jd-bool 'out (je-bool)}) =c-bool
+(=c {'in c .in jd-list 'out ((c .out apply) map je-list)}) =c-list
+-- a record takes its fields between c-record and c-end, and writes them in that order
+({'in {} d-succeed 'out (drop [] list)}) =c-record
+(=put-it =get-it =c =key =so-far {'in so-far .in key c .in jd-field put-it d-and
+  'out (=v v get-it apply c .out apply =value  v so-far .out apply [{'key key 'value value}] list cat)}) =c-field
+(=c {'in c .in 'out (c .out apply je-obj)}) =c-end
+-- a value that lies alone under a key: "read" c-str c-list c-at is {"read": ["a", "b"]}
+(=c =key {'in key c .in jd-field 'out (c .out apply =value [{'key key 'value value}] list je-obj)}) =c-at
+-- codec (check) (back) c-and-then: what was read goes through a body that gives 'ok or a reason, and what is written
+-- through one that undoes it
+(=back =check =c {'in c .in check d-and-then 'out (back apply c .out apply)}) =c-and-then
