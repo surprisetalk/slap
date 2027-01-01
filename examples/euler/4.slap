@@ -2,6 +2,7 @@
 -- Largest palindrome made from the product of two 3-digit numbers.
 -- Answer: 906609
 
+'terminal platform
 (int-str dup reverse eq) =palindrome?
 -- best i, then best i j: from the largest factors down, while a product can still beat the best
 0 999 ((dup) dip swap (dup) dip swap 999 mul lt)

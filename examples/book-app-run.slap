@@ -1,4 +1,5 @@
 -- the self-test of book-app.slap
+'terminal platform
 "./book-app-words.slap" import
 "./lib/strings.slap" import
 "./lib/ui.slap" import

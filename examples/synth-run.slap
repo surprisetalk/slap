@@ -1,5 +1,6 @@
 -- the self-test of synth.slap: how loud each part of a song is, and damaged fonts. midi-run.slap tests the rest of
 -- it. Its argument is a scratch file
+'terminal platform  'files platform
 "./lib/synth.slap" import
 
 "tests/audio/pizzicato.sf2" =FONT

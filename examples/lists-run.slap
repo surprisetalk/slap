@@ -1,5 +1,6 @@
 -- lists-run.slap: tests lists.slap.
 --   ./slap < examples/lists-run.slap
+'terminal platform
 "./lib/lists.slap" import
 
 [1 2 3] list =xs  [] list (inc) map =none-of

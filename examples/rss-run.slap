@@ -1,5 +1,6 @@
 -- rss-run.slap: tests rss.slap. With a file, prints its feed as XML again, or the reason that it is none.
 --   ./slap [FILE] < examples/rss-run.slap
+'terminal platform  'files platform
 "./lib/rss.slap" import
 
 ({'ok (drop "") 'no ()} case) =why

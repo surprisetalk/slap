@@ -2,6 +2,7 @@
 -- Prime below 1M that is sum of most consecutive primes
 -- Answer: 997651
 
+'terminal platform
 (=n 2 (dup dup mul n le (dup n swap mod 0 neq) (false) if) (inc) while dup mul n gt n 1 gt and) =prime?
 1000000 =limit
 -- the sum of the first n primes, for each n. The primes below 5000 add up to 1.5 times the limit

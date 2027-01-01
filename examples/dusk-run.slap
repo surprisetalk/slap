@@ -5,6 +5,7 @@
 -- makes its disk once. The second is the text to run. Dusk then says `bye`, as in C's `dusk -c`.
 -- NOTE: The boot files come one by one from that folder, in the order of its mk/common.mk. Alternative: one file that
 -- the user joins. It needs no list here, and it asks the user for a command that holds the same list.
+'terminal platform  'files platform
 "./lib/dusk.slap" import
 
 (=path path read (=why "dusk: cannot read " why cat fail) else) =whole

@@ -1,4 +1,5 @@
 -- a search tree in one pile: a node is 3 words, and its kids are refs into the pile it lies in
+'terminal platform
 'node [{'key int
         'left  {'ok node ref 'no {}} either
         'right {'ok node ref 'no {}} either}] type

@@ -2,6 +2,7 @@
 -- Find pair of pentagonal numbers whose sum and difference are pentagonal
 -- Answer: 5482660
 
+'terminal platform
 (=n 3 n mul dec n mul 2 div) =pentagon
 (=x 24 x mul inc itof sqrt ftoi inc 6 div pentagon x eq) =pentagon?
 -- P(j + m) - P(j) = D gives 6j = 2D/m - 3m + 1. So for each D, the smallest first, each divisor m of 2D gives a j, if any

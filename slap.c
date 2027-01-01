@@ -75,13 +75,13 @@ static void point(int at) { if (!at) return; const char *s = text + at - 1, *a =
 static void err(const char *f, ...) { va_list a; va_start(a, f); head(user_at); vfprintf(stderr, f, a); if (later) fputs("\n   The first turn of the loop is fine. A later turn may meet this, when the piles and names of the first are gone", stderr); fputc('\n', stderr); va_end(a); point(user_at); exit(1); }
 
 /* ---- reading ---- */
-enum { N_INT, N_FLT, N_STR, N_SYM, N_WORD, N_BODY, N_LIST, N_REC, N_LET, N_DEF, N_AT, N_EDIT, N_SET, N_WITH, N_TAG, N_CASE, N_SIG, N_TYPE, N_SLOTS, N_IMPORT };
+enum { N_INT, N_FLT, N_STR, N_SYM, N_WORD, N_BODY, N_LIST, N_REC, N_LET, N_DEF, N_AT, N_EDIT, N_SET, N_WITH, N_TAG, N_CASE, N_SIG, N_TYPE, N_SLOTS, N_IMPORT, N_PLATFORM };
 typedef struct Node Node; typedef struct { Node *v; int n, c; } Nodes;
 struct Node { int k, at, sym, prelude, learned; I i; char *w; Nodes x, y; };
 static Node *addn(Nodes *l, Node n) { if (l->n == l->c) l->v = realloc(l->v, (size_t)(l->c = l->c ? 2*l->c : 8) * sizeof *l->v); l->v[l->n] = n; return &l->v[l->n++]; }
 static const char *src;
 /* path is NULL for a program that is no file. env is each pass's names at the file's end, over those of the language */
-struct File { int from, to, open, walked[2]; char *path; Nodes nodes; struct Bind *env[2]; };
+struct File { int from, to, open, walked[2]; char *path; Nodes nodes; struct Bind *env[2]; unsigned given; /* the platforms that it asks for */ };
 static int file_at(int at) { for (int f = 1; f < nfiles; f++) if (files[f].from < at && at <= files[f].to + 1) return f; return 0; }
 static const char *shown_path(int f) { static char here[PATH_MAX]; size_t n = getcwd(here, sizeof here) ? strlen(here) : 0; const char *p = files[f].path; return n > 1 && !strncmp(p, here, n) && p[n] == '/' ? p + n + 1 : p; }
 static const char *place(int at) { static char two[2][PATH_MAX + 32]; static int turn; char *b = two[turn ^= 1]; int f = file_at(at), n = 1; for (int i = f ? files[f].from : 0; i < at - 1; i++) n += text[i] == '\n' && (f || !file_at(i + 1));
@@ -158,6 +158,7 @@ static Nodes parse(int close) {
             for (int i = 0; i < n.x.n; i += 2) if (n.x.v[i].k != N_SYM || n.x.v[i+1].k != N_BODY) err("case takes pairs of a 'tag and a (body)"); }
         else if (!strcmp(b, "import")) { if (!p || p->k != N_STR) err("import needs a written path right before it, as in: \"./nodes.slap\" import"); if (close) err("import stands outside of all brackets"); if (memchr(p->w, 0, (size_t)p->i) || p->i >= PATH_MAX) err("this can't be a path");
             char path[PATH_MAX]; snprintf(path, sizeof path, "%.*s", (int)p->i, p->w); l.n--; n.k = N_IMPORT; n.i = import(path); }
+        else if (!strcmp(b, "platform")) { if (!p || p->k != N_SYM) err("platform needs a written name right before it, as in: 'terminal platform"); if (close) err("platform stands outside of all brackets"); n.sym = p->sym; l.n--; n.k = N_PLATFORM; }
         else if (!strcmp(b, "slots")) { if (!p || p->k != N_INT || p->i < 0 || p->i > 4096) err("slots needs a written number right before it, 0 to 4096, as in: 4 slots. How many is part of the type"); n.k = N_SLOTS; n.i = p->i; l.n--; }
         else if (!strcmp(b, "effect") && l.n > 2 && p->k == N_BODY && p[-1].k == N_LIST && p[-2].k == N_LIST) { n = *p; n.y = (Nodes){0}; addn(&n.y, p[-2]); addn(&n.y, p[-1]); l.n -= 3; }
         else if (!strcmp(b, "effect")) { if (l.n < 3 || p->k != N_LIST || p[-1].k != N_LIST || p[-2].k != N_SYM) err("effect needs [takes] [gives] (body) before it, as in: [int int] [int] (mul) effect 'area let. For two words that call each other it takes 'name [takes] [gives], and the body follows later");
@@ -415,7 +416,7 @@ static int tsig(Node *n, int rigid) { nnm = npids = nshown = nkinds = 0; rigid_ 
 
 /* ---- names ---- */
 typedef struct { int t, slot, inst, stamp, sym; } Var;
-struct Bind { Bind *of; /* what an import brought here */ int *self, sym, at; Nodes *body, *type; Bind *env; int scheme; Node *sig; Var *var; Bind *next; int prelude, stamp; Nodes *in; /* the brackets that hold its effect */ };
+struct Bind { Bind *of; /* what an import brought here */ int *self, sym, at; Nodes *body, *type; Bind *env; int scheme; Node *sig; Var *var; Bind *next; int prelude, stamp, prim; /* a primitive of a platform */ Nodes *in; /* the brackets that hold its effect */ };
 static Nodes *brackets;
 static int stamps; static Bind *planning;
 static Bind *lookup(Bind *e, int s) { for (; e; e = e->next) if (e->sym == s) return e->of ? e->of : e; return NULL; }
@@ -425,9 +426,19 @@ static int endless(int t, int in) { in = find(in); Ty x = ty[in]; if (x.k == R_E
 static int has_self(int t) { t = find(t); Ty x = ty[t]; if (own(t)) return x.b; return t == self_ || ((x.k == R_EXT || x.k == T_SEQ || x.k == T_REF) && (has_self(x.b) || has_self(x.a))) || ((x.k == T_REC || x.k == T_TAG) && has_self(x.a)); }
 static int tnamed(int s) { Bind *b = lookup(tenv, s), *o = tenv; if (!b || !b->type) return -1; if (*b->self) return *b->self; int self = says(b->type, s), i = 0, t; if (self) *b->self = var(); tenv = self ? b : b->next; int was = in_type; if (self) in_type = 1; t = tparse(b->type, &i); in_type = was; if (i != b->type->n) err("'%s stands for more than one type", syms[s]); tenv = o;
     if (self) { t = find(t); if (ty[t].k != T_REC && ty[t].k != T_TAG) err("'%s names itself, so it must be a record or an either", syms[s]); ty[*b->self].to = t; if (endless(t, ty[t].a)) err("'%s lies inside itself, so it would have no end. Put it in a list: %s list", syms[s], syms[s]); ty[t].sym = s; ty[t].def = t; ty[t].b = has_self(ty[t].a) ? self_ : 0; only(ty[t].a, NOPILE|NOFN, syms[s]); *b->self = t; } return t; }
+/* ---- platforms ----
+   The words that reach outside of a program, by what they reach. A file has those of the platforms that it asks for, as it has the names of what it imports, and their names are free in every other.
+   NOTE: So the first lines of a file say what it can touch, and --show says it of all that a program imports. Alternative: every word everywhere. Each name is then taken from every program.
+   NOTE: They are all in this file. Alternative: a platform of C that is loaded, as Roc has it. The run time trusts each type that the checker proves, so a wrong one there damages memory instead of giving an error. */
+static const char *platforms[][2] = { { "", "" }, { "terminal", "args read-line exit out say print warn" }, { "files", "read read-at write ls delete make-dir file-info is-missing" }, { "process", "command env-var" },
+    { "clock", "millis sleep datetime calendar posix posix-utc posix-local utc-posix" }, { "net", "listen accept connect connect-tls recv send close" }, { "window", "event rect play queued clear events" }, { "entropy", "entropy" }, { NULL, NULL } };
+static Bind *world[2], *language[2]; /* each pass's words of all platforms, over those of the language */
+static int platform_of(const char *w) { size_t n = strlen(w); for (int i = 1; platforms[i][0]; i++) for (const char *p = platforms[i][1]; p; p = strchr(p, ' ') ? strchr(p, ' ') + 1 : NULL) if (!strncmp(p, w, n) && (!p[n] || p[n] == ' ')) return i; return 0; }
+/* who defined a name */
+static const char *owner(Bind *b) { static char q[40]; int i = b->prelude ? platform_of(syms[b->sym]) : 0; if (i) snprintf(q, sizeof q, "'%s platform", platforms[i][0]); return i ? q : b->prelude ? "the language" : NULL; }
 static Bind *bind_(Bind **e, int s) { Bind *o = lookup(*e, s); const char *w = syms[s];
     if (!w[0] || w[0] == '\'' || (w[w[0] == '-'] >= '0' && w[w[0] == '-'] <= '9')) err("'%s can't be a name: %s", w, !w[0] ? "it has no letters" : w[0] == '\'' ? "it would read as a symbol" : "it would read as a number");
-    int form = (strchr(".=#", w[0]) && w[0] && w[1]) || !strcmp(w, "let") || !strcmp(w, "at") || !strcmp(w, "edit") || !strcmp(w, "set") || !strcmp(w, "with") || !strcmp(w, "ask") || !strcmp(w, "tag") || !strcmp(w, "case") || !strcmp(w, "slots") || !strcmp(w, "of") || !strcmp(w, "effect") || !strcmp(w, "type") || !strcmp(w, "import"); if (o || form || is_prim(s)) { int f = o && !o->prelude ? file_at(o->at) : 0; err("'%s' is already defined%s%s. Names are never rebound; pick another", syms[s], !o || o->prelude ? " by the language" : f ? " in " : "", f ? place(o->at) : ""); }
+    int form = (strchr(".=#", w[0]) && w[0] && w[1]) || !strcmp(w, "let") || !strcmp(w, "at") || !strcmp(w, "edit") || !strcmp(w, "set") || !strcmp(w, "with") || !strcmp(w, "ask") || !strcmp(w, "tag") || !strcmp(w, "case") || !strcmp(w, "slots") || !strcmp(w, "of") || !strcmp(w, "effect") || !strcmp(w, "type") || !strcmp(w, "import") || !strcmp(w, "platform"); if (o || form || is_prim(s)) { int f = o && !o->prelude ? file_at(o->at) : 0; err("'%s' is already defined%s%s. Names are never rebound; pick another", syms[s], !o || o->prelude ? " by " : f ? " in " : "", !o ? "the language" : o->prelude ? owner(o) : f ? place(o->at) : ""); }
     Bind *b = calloc(1, sizeof *b); b->sym = s; b->at = user_at; b->scheme = -1; b->prelude = prelude_on; b->stamp = ++stamps; b->next = *e; *e = b; return b; }
 
 /* ---- the plan: what the second pass leaves for the code writer ---- */
@@ -542,7 +553,7 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
     case P_EXIT: want(pop(w), tint, w); r = emit(IR_FAIL, s0); r->i = p; cur = var(); dead = 1; break;
     case P_ENVVAR: case P_READLINE: case P_COMMAND: case P_SLEEP: case P_DELETE: case P_MAKEDIR: case P_FILEINFO: {
 #ifdef __EMSCRIPTEN__
-        if (p == P_COMMAND || p == P_READLINE || p == P_SLEEP) err("'%s' is not in the wasm build: a page has no programs to run, no stdin, and may not wait", w);
+        if (p == P_READLINE || p == P_SLEEP) err("'%s' is not in the wasm build: a page has no stdin, and may not wait", w);
 #endif
         int ok = tunit; if (p == P_COMMAND || p == P_SLEEP) want(pop(w), tint, w); if (p != P_READLINE && p != P_SLEEP) want(pop(w), tstr(), w); if (p == P_COMMAND) want(pop(w), seq(tstr(), done), "command's words");
         if (p == P_COMMAND) ok = mk(T_REC, field_in(sym("code"), tint, field_in(sym("out"), tstr(), field_in(sym("err"), tstr(), rnil))), 0); if (p == P_FILEINFO) ok = mk(T_REC, field_in(sym("size"), tint, field_in(sym("changed"), tint, field_in(sym("dir"), tbool, rnil))), 0);
@@ -551,14 +562,11 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
     case P_ENTROPY: want(pop(w), tint, w); push(tstr()); r = emit(IR_READ, s0); r->i = p; r->a = lane(); break;
     case P_DATETIME: case P_CALENDAR: case P_POSIXUTC: case P_POSIXLOCAL: { for (int i = p == P_CALENDAR ? 3 : p != P_DATETIME; i; i--) want(pop(w), tint, w); int row = rnil; for (int i = 0; i < 9; i++) row = field_in(sym(date_names[i]), i == 8 ? tbool : tint, row); push(mk(T_REC, row, 0)); r = emit(IR_DATETIME, s0); r->t = row; r->i = p; break; }
     case P_CONNECT: case P_TLS: case P_LISTEN: case P_ACCEPT: case P_RECV: case P_SEND: case P_CLOSE: {
-#ifdef __EMSCRIPTEN__
-        err("'%s' is not in the wasm build: a browser has no TCP sockets", w);
-#endif
         int own = p == P_ACCEPT ? tlisten : tsock, ok = p == P_CONNECT || p == P_TLS || p == P_ACCEPT ? tsock : p == P_LISTEN ? tlisten : p == P_RECV ? tstr() : tunit;
         if (p == P_CLOSE) { int q = find(pop(w)); if (ty[q].k != T_SOCK && (elab || ty[q].k != T_VAR)) want(q, tsock, w); /* or a listener: the second pass knows */ r = emit(IR_TCP, s0); r->i = p; r->a = lane(); break; }
         if (p == P_CONNECT || p == P_TLS || p == P_LISTEN || p == P_RECV) want(pop(w), tint, p == P_RECV ? "recv's most bytes" : "the port"); if (p == P_CONNECT || p == P_TLS || p == P_SEND) want(pop(w), tstr(), w);
         if (p >= P_ACCEPT) { want(pop(w), own, w); push(own); } push(mk(T_TAG, rext(sym("ok"), ok, rext(sym("no"), tstr(), rnil)), 0)); r = emit(IR_TCP, s0); r->i = p; r->a = lane(); break; }
-    case P_EVENT: case P_FILL: case P_PLAY: case P_QUEUED: if (!windows) err(shell_ ? "'%s' needs a window, and the shell has none. Put the program in a file" : "'%s' needs a window, and this is the terminal build. Build it with -DSLAP_SDL, or pass --headless to run without one", w);
+    case P_EVENT: case P_FILL: case P_PLAY: case P_QUEUED:
         if (p == P_FILL) { for (int i = 0; i < 5; i++) want(pop(w), tint, "rect"); emit(IR_FILL, s0); break; }
         if (p == P_PLAY) { want(pop(w), tstr(), w); want(pop(w), tint, w); emit(IR_PLAY, s0); break; } if (p == P_QUEUED) { push(tint); emit(IR_QUEUED, s0); break; }
         { int xy = mk(T_REC, field_in(sym("x"), tint, field_in(sym("y"), tint, rnil)), 0), wh = mk(T_REC, field_in(sym("w"), tint, field_in(sym("h"), tint, rnil)), 0), row = rnil;
@@ -581,8 +589,11 @@ static int walked; /* words, in this pass */
 static int name_of(Node *n) { static const char *words[] = { [N_LET] = "let", [N_AT] = "at", [N_EDIT] = "edit", [N_SET] = "set", [N_WITH] = "with", [N_TAG] = "tag" }; const char *w = n->w ? n->w : words[n->k]; int s0 = cur, k = known(), t = ty[find(cur)].k == S_NIL ? 0 : pop(w);
     if (!t || (ty[find(t)].k != T_SYM && ty[find(t)].k != T_VAR)) err("%s needs a 'name before it", w); if (!k) err("%s: which name this is must be known before the program runs, and this one comes from a call or a choice. Write it here, as in: 'x %s", w, w);
     Var *v = calloc(1, sizeof *v); v->t = tsym; v->slot = -1; v->inst = instn; IR *r = emit(IR_LET, s0); r->var = v; r->t = tsym; return k - 1; }
-static Bind *language[2]; /* each pass's names of the prelude */
 static void walk1(Node *n, Bind **env); static void bodies(Bind *b, Bind *to);
+/* a name of another file or of a platform joins those of this one */
+static void bring(Bind *v, Bind **env, int at) { Bind *o = lookup(*env, v->sym), *b; if (o == v) return;
+    if (o) { char by[PATH_MAX + 32]; snprintf(by, sizeof by, "%s%s", v->prelude ? "by " : "in ", v->prelude ? owner(v) : shown_path(file_at(v->at))); err("'%s' is defined twice for this file: %s, and %s%s. Names are never rebound, so one of them needs another", syms[v->sym], by, o->prelude ? "by " : "in ", o->prelude ? owner(o) : place(o->at)); }
+    b = calloc(1, sizeof *b); b->of = v; b->sym = v->sym; b->at = at; b->next = *env; *env = b; }
 static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; int y = n->sym < 0 ? name_of(n) : n->sym, s0 = cur; IR *r;
     if (++walked > WORDS_MAX) too_long(WORDS_MAX, "words");
     switch (n->k) {
@@ -612,9 +623,15 @@ static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; i
         if (!f->walked[elab]) { Nodes *outer = brackets; brackets = &f->nodes; Bind *e = language[elab]; for (int i = 0; i < f->nodes.n; i++) walk1(&f->nodes.v[i], &e); bodies(e, language[elab]); brackets = outer; user_at = n->at; if (dead) err("%s ends in code that fails", q); if (ty[find(cur)].k != S_NIL) err("%s leaves %s on the stack. A file that is imported only defines", q, str_of(cur)); f->env[elab] = e; f->walked[elab] = 1; }
         int m = 0; for (Bind *b = f->env[elab]; b != language[elab]; b = b->next) m += !b->of; Bind **v = calloc((size_t)m + 1, sizeof *v); for (Bind *b = f->env[elab]; b != language[elab]; b = b->next) if (!b->of) v[--m] = b;
         /* its own names, and not those that it imports */
-        for (; v[m]; m++) { Bind *o = lookup(*env, v[m]->sym); if (o == v[m]) continue; if (o) { err("'%s' is defined twice for this file: in %s, and in %s. Names are never rebound, so one of them needs another", syms[v[m]->sym], o->prelude ? "the language" : shown_path(file_at(v[m]->at)), place(o->at)); }
-            Bind *b = calloc(1, sizeof *b); b->of = v[m]; b->sym = v[m]->sym; b->at = n->at; b->next = *env; *env = b; }
+        for (; v[m]; m++) bring(v[m], env, n->at);
         free(v); break; }
+    case N_PLATFORM: { int p = 1; const char *w = syms[n->sym]; while (platforms[p][0] && strcmp(platforms[p][0], w)) p++;
+        if (!platforms[p][0]) { char all[200] = ""; for (int i = 1; platforms[i][0]; i++) { strcat(all, i > 1 ? ", '" : "'"); strcat(all, platforms[i][0]); } err("there is no platform '%s. They are %s", w, all); }
+        if (!windows && !strcmp(w, "window")) err(shell_ ? "'window needs a window, and the shell has none. Put the program in a file" : "'window needs a window, and this is the terminal build. Build it with -DSLAP_SDL, or pass --headless to run without one");
+#ifdef __EMSCRIPTEN__
+        if (!strcmp(w, "net") || !strcmp(w, "process")) err("'%s is not in the wasm build: a browser has no TCP sockets, and no programs to run", w);
+#endif
+        files[file_at(n->at)].given |= 1u << p; for (Bind *b = world[elab]; b != language[elab]; b = b->next) if (platform_of(syms[b->sym]) == p) bring(b, env, n->at); break; }
     case N_AT: { int q = pop("at"), t = var_f(NOPILE), rest = var_f(NOPILE); want(q, mk(T_REC, rext(y, t, rest), 0), "at"); push(t); r = emit(IR_AT, s0); r->a = y; r->t = q; break; }
     case N_EDIT: { const char *w = n->w ? n->w : "edit"; int f = pop(w), q = pop(w), t = var(), rest = var(); want(q, mk(T_REC, rext(y, t, rest), 0), w); r = emit(IR_EDIT, s0); r->i = y; r->t = q; int below = count(cur), l0 = low; push(t); r->a = cur; low = below + 1; run(f, &r->x, w); r->b = cur; int g = pop(w); r->nres = low < below; if (low > l0) low = l0; push(mk(T_REC, rext(y, g, rest), 0)); r->s1 = cur; break; }
     case N_SET: { int v = pop("set"), q = pop("set"), t = var_f(NOPILE), rest = var(); want(q, mk(T_REC, rext(y, t, rest), 0), "set"); push(mk(T_REC, rext(y, v, rest), 0)); r = emit(IR_FIELD, s0); r->i = y; r->t = q; break; }
@@ -627,8 +644,9 @@ static void walk_node(Node *n, Bind **env) { if (!n->prelude) user_at = n->at; i
         for (int i = 0; i < m; i++) { cur = c; dead = d0; used = u0; r->cs[2*i] = n->x.v[2*i].sym; if (n->x.v[2*i].sym != any) push(pt[i]); r->cs[2*i+1] = cur; Nodes *b = &n->x.v[2*i+1].x; int f; if (elab) { f = mk(T_FN, 0, 0); ty[f].body = b; ty[f].env = *env; } else f = infer(b, *env, 1);
             run(f, &r->cl[i], "case"); if (!dead) { alld = 0; ur = used; } if (res < 0) res = cur; else { nshown = 0; viol = NULL; if (!unify(res, cur)) { const char *vv = viol; err("case: '%s leaves %s, but the clauses before it leave %s%s%s", syms[n->x.v[2*i].sym], str_of(cur), str_of(res), vv ? ".\n   " : "", vv ? vv : ""); } } }
         dead = alld; used = ur; cur = find(res); r->s1 = cur; break; }
-    case N_WORD: { Bind *b = lookup(*env, n->sym); const char *w = syms[n->sym]; int p = is_prim(n->sym);
+    case N_WORD: { Bind *b = lookup(*env, n->sym); const char *w = syms[n->sym]; int p = b && b->prim ? b->prim : is_prim(n->sym);
         if (p) { prim(p, n->sym); break; }
+        if (!b) for (Bind *o = world[elab]; o && o != language[elab]; o = o->next) if (o->sym == n->sym) err("'%s' is not defined here. It is a word of '%s: say '%s platform first", w, platforms[platform_of(w)][0], platforms[platform_of(w)][0]);
         if (!b) for (int i = 1; i < nfiles; i++) for (Bind *o = files[i].env[elab]; o; o = o->next) if (o->sym == n->sym && !o->of && !o->prelude) err("'%s' is not defined here. %s defines it, and a file sees only what it imports itself", w, shown_path(i));
         if (!b) { const char *lib = library_of(w); if (lib) err("'%s' is not defined. examples/lib/%s defines it: import that file first", w, lib); }
         if (!b) err("'%s' is not defined. A word that calls itself says what it takes and gives: [takes] [gives] (body) effect '%s let", w, w);
@@ -1491,9 +1509,6 @@ static int vm(void) {
     Z_STEP: if (ticked) charge(); was.pc = pc; was.nc = nc; was.cs = cs; goto *real[*pc];
 }
 
-/* read only when the program may open a window */
-static const char *PRELUDE_WINDOW =
-    "(=c 0 0 1000000 1000000 c rect) =clear  (=f (event {'ok (f apply true) 'no (drop false)} case) () while) =events\n";
 /* NOTE: A word here is a verb where it can be, since names never shadow. Alternative: nouns like size. Each is then taken from every program. */
 static const char *PRELUDE =
     "(=x) =drop  (=x x x) =dup  (false eq) =not  (swap lt) =gt  (swap ge) =le  (eq not) =neq\n"
@@ -1510,9 +1525,7 @@ static const char *PRELUDE =
     /* a list or slots, which are values: count and peek leave what they look at, and so take a pile and a stack too */
     "(count swap drop) =len  (peek swap drop) =get  ((push) each) =append  (=b =a pile (a append b append) build) =cat\n"
     "(#ok) =ok  (#no) =no  ({} no) =none  (=f {'ok (f apply) 'no (no)} case) =then  (=f {'ok () 'no (f apply)} case) =else  (get (fail) else) =nth\n"
-    /* print is show say, so it stops when stdout is closed */
     "(0 add show) =int-str  (1.0 mul show) =float-str\n"
-    "(\"/dev/stdout\" swap write (fail) else drop) =out  (\"\\n\" cat out) =say  (show say) =print\n"
     "(() (\"assertion failed: expected true, got false\" fail) if) =assert\n"
     /* ['a 'a]: what a program got, and what it should be */
     "(=want =got got want eq () (\"expect: \" {'expected want 'got got} show cat fail) if) =expect\n"
@@ -1555,7 +1568,12 @@ static const char *PRELUDE =
     /* splitmix64 (Steele, Lea & Flood 2014): a seed and n give the next seed and a number from 0 to n - 1. Not for secrets.
        NOTE: The seed is a value of the program. Alternative: a primitive that hides it. A run could then not be repeated. */
     "(=n n 1 lt (\"random: expected at least 1, got \" n int-str cat fail) when -7046029254386353131 add dup dup 30 shr 17179869183 band bxor -4658895280553007687 mul dup 27 shr 137438953471 band bxor\n"
-    " -7723592293110705685 mul dup 31 shr 8589934591 band bxor 1 shr 9223372036854775807 band n mod) =random\n"
+    " -7723592293110705685 mul dup 31 shr 8589934591 band bxor 1 shr 9223372036854775807 band n mod) =random\n";
+/* the words of the platforms that are slap */
+static const char *PLATFORM_WORDS =
+    /* print is show say, so it stops when stdout is closed */
+    "(\"/dev/stdout\" swap write (fail) else drop) =out  (\"\\n\" cat out) =say  (show say) =print  (\"/dev/stderr\" swap \"\\n\" cat write (fail) else drop) =warn\n"
+    "(=c 0 0 1000000 1000000 c rect) =clear  (=f (event {'ok (f apply true) 'no (drop false)} case) () while) =events\n"
     /* [str str] [bool]: whether a read, a write or an ls failed, for this reason, because the path names no file.
        NOTE: read's 'no holds a text, as each parser's does, so then can join them. Alternative: a tag 'missing. Each read then needs a clause for it before a parser can follow. */
     "(=path =why [\"No such file or directory\" \"Not a directory\" \"File name too long\"] (=part why path \": \" cat part cat eq) any) =is-missing\n";
@@ -1647,19 +1665,22 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[a], "--run") && a + 1 < argc) { run_ = argv[a + 1]; a += 2; break; }
 #endif
         else { fprintf(stderr, "unknown flag: %s\nusage: slap [--check] [--headless] [--profile] [--show] [args...] < file.slap\n       slap [--check] [--headless] [--profile] [--show] --run file.slap [args...]\n", argv[a]); return 1; } } gargc = argc - a; gargv = argv + a;
-    sym(""); int np = 0; for (int i = 1; prim_names[i]; i++) { int s = sym(prim_names[i]); if (s >= np) np = s + 1; } prim_of = calloc((size_t)np, sizeof(int)); cprim = np; for (int i = 1; prim_names[i]; i++) prim_of[sym(prim_names[i])] = i;
+    sym(""); int np = 0; for (int i = 1; prim_names[i]; i++) { int s = sym(prim_names[i]); if (s >= np) np = s + 1; } prim_of = calloc((size_t)np, sizeof(int)); cprim = np; for (int i = 1; prim_names[i]; i++) if (!platform_of(prim_names[i])) prim_of[sym(prim_names[i])] = i;
     tint = mk(T_INT, 0, 0); tbool = mk(T_BOOL, 0, 0); tflt = mk(T_FLT, 0, 0); tsym = mk(T_SYM, 0, 0); tbyte = mk(T_BYTE, 0, 0); tsock = mk(T_SOCK, 0, 0); tlisten = mk(T_SOCK, 1, 0); snil = mk(S_NIL, 0, 0); rnil = mk(R_NIL, 0, 0); done = mk(ID_DONE, 0, 0); far = mk(ID_DONE, 0, 0); self_ = mk(T_RIGID, 0, 0); tunit = mk(T_REC, rnil, 0);
 #ifndef __EMSCRIPTEN__
     if (!run_) program_ = stdin; else if (!(program_ = fopen(run_, "rb"))) { fprintf(stderr, "--run: %s: %s\n", run_, strerror(errno)); return 1; }
     int by_line = !run_ && isatty(0) && !check; if (by_line && profile) { fputs("--profile expects a program on stdin, and this is a terminal. Run slap --profile < file.slap\n", stderr); return 1; } if (by_line && !headless) windows = 0;
 #endif
-    fns = malloc(sizeof *fns); fns[0] = &top_fn; nfns = 1; top_fn.s0 = seen[0].cur = seen[1].cur = snil; plan_text(PRELUDE); if (windows) plan_text(PRELUDE_WINDOW); prelude_on = 0; for (int k = 0; k < 2; k++) language[k] = seen[k].env;
+    fns = malloc(sizeof *fns); fns[0] = &top_fn; nfns = 1; top_fn.s0 = seen[0].cur = seen[1].cur = snil; plan_text(PRELUDE);
+    for (int k = 0; k < 2; k++) { language[k] = seen[k].env; for (int i = 1; prim_names[i]; i++) if (platform_of(prim_names[i])) { Bind *b = calloc(1, sizeof *b); b->sym = sym(prim_names[i]); b->prim = i; b->prelude = 1; b->scheme = -1; b->stamp = ++stamps; b->next = seen[k].env; seen[k].env = b; } }
+    plan_text(PLATFORM_WORDS); prelude_on = 0; for (int k = 0; k < 2; k++) { world[k] = seen[k].env; seen[k].env = language[k]; }
     files = calloc(1, sizeof *files); nfiles = 1; files[0].open = 1; files[0].path = own_path();
 #ifndef __EMSCRIPTEN__
     if (by_line) { make_stacks(); return shell(); }
 #endif
     add_text("", 0); { FILE *f = PROGRAM; slurp(f, "the program"); if (f != stdin) fclose(f); } plan_user(0); own_piles(cur, 0, 0, "the program"); write_text();
-    if (show_) for (int i = 1; i < nfiles; i++) printf("imports %s\n", shown_path(i));
+    if (show_) { for (int i = 1; i < nfiles; i++) printf("imports %s\n", shown_path(i));
+        for (int p = 1; platforms[p][0]; p++) for (int i = 0; i < nfiles; i++) if (files[i].given >> p & 1) printf("'%s is given to %s\n", platforms[p][0], i ? shown_path(i) : "the program"); }
     if (check) { fprintf(stderr, "type check passed\n"); return 0; }
     make_stacks(); if (profile) start_profile();
     start();

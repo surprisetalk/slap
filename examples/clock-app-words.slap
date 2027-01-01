@@ -1,5 +1,6 @@
 -- clock-app-words.slap: clock-app.slap without the line that opens its window, so that clock-app-run.slap can test the
 -- words.
+'clock platform  'window platform
 "./lib/keys.slap" import
 "./lib/strings.slap" import
 "./lib/ui.slap" import

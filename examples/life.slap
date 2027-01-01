@@ -1,5 +1,6 @@
 -- life.slap: Conway's Game of Life. The mouse draws cells while its button is down.
 --   ./slap-sdl < examples/life.slap
+'clock platform  'window platform
 'state [{'w int 'h int 'side int 'cells int stack 'now int 'drawing bool 'mx int 'my int 'changed bool 'seed int}] type
 3 =EVERY                                                -- a generation every third tick, 20 a second
 

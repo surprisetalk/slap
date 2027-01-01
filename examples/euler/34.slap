@@ -2,6 +2,7 @@
 -- Sum of numbers equal to the sum of factorial of their digits
 -- Answer: 40730
 
+'terminal platform
 [1 1 2 6 24 120 720 5040 40320 362880] =factorials
 -- 8 digits give at most 8 * 9! = 2903040, so 7 digits are the most. The sum of n is that of n / 10 and one digit more
 pile (0 push 0 1 (dup 2540161 lt) (=n =total

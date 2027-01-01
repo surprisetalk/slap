@@ -7,6 +7,7 @@
 -- Answer: 8
 -- The original problem uses words.txt (1786 words); the full-list answer is 162.
 
+'terminal platform
 (=v 0 1 ((dup) dip swap v lt) (=n n add n inc) while drop v eq) =triangle?
 ["SKY" "RUG" "LOG" "A" "AT" "IS" "WE" "IF" "HAS" "FOG" "HELLO" "WORLD" "CODE" "MATH" "TEST"] list
 (0 swap (btoi 64 sub add) each triangle?) filter len print

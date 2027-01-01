@@ -6,6 +6,8 @@
 -- each program gets in front.
 -- What is not here: windows, sound, sockets, and the words for the system around a program. A program
 -- stops when it comes to one of their words.
+-- NOTE: 'files platform and its like are read, and do nothing: the words of all platforms are there, and a program may
+-- use their names for its own. Alternative: give a file only those that it asks for, as slap does.
 -- NOTE: No types are checked. A word that meets a value it can't take stops the program there, and one that is never
 -- reached stops nothing.
 -- Alternative: slap's checker, which is most of slap.c. So check a program with `./slap --check` first: this runs what
@@ -31,6 +33,7 @@
 -- name or a container gives is a copy that is not its own, and a change then makes a new one.
 -- 'ref is a place in a box, in the heap when 'box is -1, or a copy of a byte of a text there when it is -2. A 'body is
 -- where its code starts, and the newest name that it sees
+'terminal platform  'files platform  'clock platform  'entropy platform
 'code [{'start int 'env int}] type
 'span [{'from int 'n int 'own bool}] type
 'val [{'int int 'float float 'bool bool 'byte int 'sym int
@@ -96,9 +99,13 @@
 ["event" "events" "rect" "clear" "play" "queued" "connect"
   "connect-tls" "listen" "accept" "recv" "send" "close"
   "env-var" "read-line" "command" "sleep" "delete" "make-dir" "file-info" "exit"] list =ABSENT
+-- the words of the platforms that are here, whose names a program may take
+["print" "say" "out" "warn" "args" "read" "read-at" "write" "ls" "is-missing" "millis" "datetime" "calendar" "posix"
+  "posix-utc" "posix-local" "utc-posix" "entropy"] list ABSENT cat =PLATFORM-WORDS
 -- the first symbols, so their places here are their numbers
 ["let" "effect" "type" "import" "slots" "case" "fail" "else" "if" "_" "ok" "no" "of" "place"
- "year" "month" "day" "hour" "minute" "second" "weekday" "yearday" "dst"] list =FIRST
+ "year" "month" "day" "hour" "minute" "second" "weekday" "yearday" "dst" "platform"] list =FIRST
+23 =PLATFORM
 0 =LET 1 =EFFECT 2 =TYPE 3 =IMPORT 4 =SLOTS 5 =CASE 6 =FAIL 7 =ELSE 8 =IF 9 =ANY 10 =OK 11 =NO 12 =OF 13 =PLACE 14 =YEAR
 
 -- ===== places and errors =====
@@ -226,7 +233,7 @@
   (b .holds b .name put (fail) else drop) 'holds edit) effect =c-known
 'c-bind [compiler bound int] [compiler] effect
 (=where =b b .name =name
- name c-means {'none (drop) '_ (name c-name =n
+ name c-name =text  PLATFORM-WORDS (text eq) any (U #none) (name c-means) if {'none (drop) '_ (name c-name =n
     "'" n cat "' is already defined. Names are never rebound; pick another" cat where c-stop)} case
  b c-known (b push) 'bound edit) =c-bind
 [compiler int] [compiler]
@@ -343,7 +350,8 @@
    'sym (=k next 91 c-past =p1   p1 0 ge (p1 91 c-past) (-1) if =p2
     next c-at .is {'word (c-means {'prim (=p p FIRST-FIELD ge p LAST-FIELD le and) '_ (false)} case)
       '_ (false)} case =for-a-field
-    {(next LET c-is) (i 0 gt (i dec c-at .is {'sym () '_ (-1)} case) (-1) if =holds
+    {(next PLATFORM c-is) (i 2 add 'now set)
+     (next LET c-is) (i 0 gt (i dec c-at .is {'sym () '_ (-1)} case) (-1) if =holds
        k holds where c-let i 2 add 'now set)
      (p1 0 ge (p1 TYPE c-is) (false) if) (p1 inc 'now set)
      (p2 0 ge (p2 EFFECT c-is) (false) if) ('seen of =seen (seen k put (fail) else drop) 'asked edit p2 inc 'now set)
@@ -383,7 +391,9 @@
 (=x x x mul 20282409603651670423947251286016.0 lt (x ftoi itof =whole {(x whole lt) (whole 1.0 sub) (whole x lt) (whole) (x)} if) (x) if) =floor
 (=x x x mul 20282409603651670423947251286016.0 lt (x ftoi itof =whole x whole sub =rest {(rest 0.5 ge) (whole 1.0 add) (-0.5 rest ge) (whole 1.0 sub) (whole 0.0 eq) (x 0.0 mul) (whole)} if) (x) if) =round
 (#ok) =ok  (#no) =no  ({} no) =none  (=f {'ok (f apply) 'no (no)} case) =then  (=f {'ok () 'no (f apply)} case) =else  (get (fail) else) =nth  (0 add show) =int-str  (1.0 mul show) =float-str
-(\"/dev/stdout\" swap write (fail) else drop) =out  (\"\\n\" cat out) =say  (() (\"assertion failed: expected true, got false\" fail) if) =assert
+(\"/dev/stdout\" swap write (fail) else drop) =out  (\"\\n\" cat out) =say
+(\"/dev/stderr\" swap \"\\n\" cat write (fail) else drop) =warn
+(() (\"assertion failed: expected true, got false\" fail) if) =assert
 (=want =got got want eq () (\"expect: \" {'expected want 'got got} show cat fail) if) =expect  (=f =xs pile (xs (f apply push) each) build) =map
 (=f =i =xs xs len =n i (dup n lt (dup xs swap nth f apply not) (false) if) (inc) while) =seek
 (=f =xs false xs (=x (true) (x f apply) if) each) =any  (=f =xs true xs (=x (x f apply) (false) if) each) =every

@@ -1,5 +1,6 @@
 -- maze.slap: a random maze, with the way from the top left to the bottom right. Any key makes another.
 --   ./slap-sdl < examples/maze.slap
+'clock platform  'window platform
 'state [{'w int 'h int 'map int stack 'from int pile}] type
 15 =COLS 11 =ROWS COLS ROWS mul =CELLS
 COLS 2 mul inc =W ROWS 2 mul inc =H                 -- the map, with a wall between two cells and around them all

@@ -3,5 +3,6 @@
 -- Answer: 31626
 
 -- the sum of the divisors of n below n, for n above 1: d and n/d come in pairs, except the root of a square
+'terminal platform
 (=n 1 2 (dup dup mul n lt) (=d n d mod 0 eq (d add n d div add) when d inc) while =d d d mul n eq (d add) when) =divisor-sum
 2 10000 range (=n n divisor-sum =m m n neq (m divisor-sum n eq) (false) if) filter sum print

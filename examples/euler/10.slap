@@ -3,6 +3,7 @@
 -- Answer: 142913828922
 
 -- true at each prime below n
+'terminal platform
 [int] [bool list]
 (=n pile (false push false push n 2 sub (drop true push) for
   2 (dup dup mul n lt) (=p p peek (fail) else (p p mul (dup n lt) (=k false k put (fail) else drop k p add) while drop) when p inc) while drop) build) effect =sieve

@@ -4,6 +4,7 @@
 --   https-get   [str str] [{'ok fetched 'no str}]       a host and a path. It follows up to 5 redirects to https
 --   https-fetch [str int str] [{'ok fetched 'no str}]   the same, with a port
 --   parse-port  [str] [{'ok int 'no str}]               a whole text of digits from 1 to 65535
+'terminal platform  'clock platform  'net platform
 "./reader.slap" import
 "./strings.slap" import
 'header [{'key str 'value str}] type
@@ -132,7 +133,7 @@
 
 -- ===== serving =====
 -- a line of the log, which starts with the program's name
-[str str] [] (=text =name "/dev/stderr" name ": " cat text cat "\n" cat write (fail) else drop) effect =log-line
+[str str] [] (=text =name name ": " cat text cat warn) effect =log-line
 (=c c letter? c digit? or) =letter-or-digit?
 -- a text inside HTML, or inside a quoted attribute
 [str] [str]

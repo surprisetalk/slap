@@ -2,6 +2,7 @@
 --   ./slap [TEXT] [FONT] < examples/banner.slap      as in: SLAP fonts/atari8.uf1
 -- A .uf1 file is 256 widths, then 256 tiles of 8 bytes. .uf2 and .uf3 have 32 and 72 bytes a glyph, and are refused by
 -- name.
+'terminal platform  'files platform
 "./lib/formats.slap" import
 
 args 0 get (drop "SLAP") else =TEXT

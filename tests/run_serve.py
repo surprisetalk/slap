@@ -373,7 +373,7 @@ with tempfile.TemporaryDirectory() as d:
               "127.0.0.1" {port} connect (fail) else "GET /a.txt HTTP/1.0" CRLF CRLF cat cat send (fail) else drop 8 recv (fail) else "HTTP/1.0" expect close
               "127.1" {tls_port} connect-tls {{'ok (close false) 'no (drop true)}} case assert
               i 1 add) while print"""
-            r = subprocess.run(["sh", "-c", 'ulimit -n 16; exec "$0"', os.path.abspath(harness.BIN)], input=code.encode(), capture_output=True, timeout=20, cwd=d,
+            r = subprocess.run(["sh", "-c", 'ulimit -n 16; exec "$0"', os.path.abspath(harness.BIN)], input=harness.given(code).encode(), capture_output=True, timeout=20, cwd=d,
                                env=dict(os.environ, SSL_CERT_FILE=os.path.join(d, "ca.pem")))
             check("tls-reused-descriptors", r.stdout == b"40\n", repr(r.stdout + r.stderr))
         finally:

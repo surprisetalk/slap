@@ -1,5 +1,6 @@
 -- wc.slap: count the lines, words and bytes of a file.
 --   ./slap FILE < examples/utils/wc.slap
+'terminal platform
 "../lib/strings.slap" import
 
 1 "FILE" arg-count

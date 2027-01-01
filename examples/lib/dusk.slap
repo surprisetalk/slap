@@ -24,6 +24,7 @@
 -- whose length
 -- C cuts. Alternative: C's mistakes. Forth then goes on with a wrong number.
 
+'terminal platform  'clock platform
 (4294967295) =MASK  (2147483648) =SIGN
 (33554432) =SIZE  (2097152) =BOOT-AT  (256) =DEAD    -- bytes of memory, where the boot text lies, and the dead page
 4096 =STACK-SIZE  SIZE 256 sub =VARS

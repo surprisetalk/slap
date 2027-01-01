@@ -1,5 +1,6 @@
 -- ant.slap: Langton's ant. On a black cell it turns right, on a white one left; it flips the cell and steps on.
 --   ./slap-sdl < examples/ant.slap
+'window platform
 'state [{'w int 'h int 'x int 'y int 'dir int 'steps int 'cells int stack}] type
 4 =S                                                    -- a cell's side in pixels
 [int int int] [] (=c =y =x x S mul y S mul S S c rect) effect =block

@@ -1,5 +1,6 @@
 -- the self-test of cal-app.slap
 -- the days that a file may hold, and those that it may not
+'terminal platform
 "./cal-app-words.slap" import
 
 (=d =m =y [{'y y 'm m 'd d 'text "x"}] list events-codec .out apply events-codec .in apply) =reads

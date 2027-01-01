@@ -1,5 +1,6 @@
 -- time-run.slap: tests time.slap.
 --   ./slap < examples/time-run.slap
+'terminal platform  'clock platform
 "./lib/time.slap" import
 
 ({'ok (show) 'no ()} case) =why

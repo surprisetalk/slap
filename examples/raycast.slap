@@ -1,6 +1,7 @@
 -- raycast.slap: a walk through a walled map in 3D. W and S or up and down walk, A and D step sideways, left and right
 -- turn.
 --   ./slap-sdl < examples/raycast.slap
+'clock platform  'window platform
 "./lib/keys.slap" import
 'state [{'w int 'h int 'x float 'y float 'angle float 'keys int 6 slots}] type
 "################

@@ -13,6 +13,7 @@
 -- uxn-run.slap tests it and prints a ROM's screen, and uxn-sdl.slap puts it in a window.
 -- The machine is one record of piles and numbers, and each word below takes it and gives it back.
 
+'terminal platform  'files platform  'clock platform
 320 =SCR-W  240 =SCR-H  SCR-W SCR-H mul =SCR-N
 0 itob SCR-N 2 mul 65280 max repeat =ZEROS                     -- as many as the largest pile starts with
 

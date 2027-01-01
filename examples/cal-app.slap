@@ -4,6 +4,7 @@
 -- h l or left right move a day, j k or down up a week, n p a month, t goes back to today. Enter starts an event on the
 -- chosen day:
 -- enter then adds it and escape drops it. x deletes the day's last event. Each change writes the file at once.
+'files platform  'clock platform  'window platform
 "./lib/state.slap" import
 "./cal-app-words.slap" import
 

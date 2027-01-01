@@ -1,4 +1,5 @@
 -- strings.slap: texts, and what programs that read a file share.
+'terminal platform  'files platform
 "./reader.slap" import
 
 -- stops a program that did not get so many arguments

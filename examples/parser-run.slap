@@ -1,5 +1,6 @@
 -- parser-run.slap: tests parser.slap.
 --   ./slap < examples/parser-run.slap
+'terminal platform
 "./lib/reader.slap" import
 "./lib/parser.slap" import
 

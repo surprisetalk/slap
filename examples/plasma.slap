@@ -1,6 +1,7 @@
 -- plasma.slap: renders a plasma and writes it as a 24-bit TGA.
 --   ./slap [OUT.tga] [SIZE] < examples/plasma.slap      as in: plasma.tga 64
 -- A TGA holds blue, green and red in that order, and its first row is the bottom one.
+'terminal platform  'files platform
 "./lib/strings.slap" import
 "./lib/formats.slap" import
 

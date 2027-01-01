@@ -1,5 +1,6 @@
 -- cli-run.slap: tests cli.slap, and is a small program that uses it.
 --   ./slap [NAME [--times N] [--loud] [PLACE] [MORE...]] < examples/cli-run.slap
+'terminal platform
 "./lib/cli.slap" import
 "./lib/strings.slap" import
 

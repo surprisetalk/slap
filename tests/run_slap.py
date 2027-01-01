@@ -1297,7 +1297,7 @@ def slap_expects(_):
 def slap_words(_):
     with open("slap.c") as f: c = f.read()
     with open("examples/slap.slap") as f: source = f.read()
-    names = re.search(r'prim_names\[\] = \{\s*"",\s*(.*?),\s*NULL', c, re.S)[1]; prelude = c[c.index("static const char *PRELUDE_WINDOW"):c.index("static void loops(")]
+    names = re.search(r'prim_names\[\] = \{\s*"",\s*(.*?),\s*NULL', c, re.S)[1]; prelude = c[c.index("static const char *PRELUDE ="):c.index("static void loops(")]
     words = re.findall(r'"([^"]+)"', names) + [w for w in re.findall(r"\) =([\w-]+)(?=  |\\n)", prelude)]
     got = in_slap("words", "(" + " ".join(words) + ") =all \"known\" print")
     if len(words) < 120 or got != (0, "known\n", ""): return f"slap.slap does not know each of the {len(words)} words: {(got[1] + got[2])[-500:]!r}"
@@ -1325,7 +1325,7 @@ def deep_words(_):
     if r.returncode != 1 or "'g takes 20 stacks and 13 are in use here" not in r.stderr: return f"{n} words before a call that lies too deep: exit {r.returncode} {r.stderr[-300:]!r}"
 def small_stack(_):
     nest = "'t [{'leaf int 'node t list} either] type 'wrap [t] [t] effect () 'wrap let 1 'leaf tag 200000 (drop 'v let [v] list 'node tag wrap) for print"
-    r = subprocess.run(["sh", "-c", 'ulimit -s 1024; echo "$1" | "$0"; echo "$2" | "$0"', BINS[0], "1 print", nest], capture_output=True, text=True, timeout=60)
+    r = subprocess.run(["sh", "-c", 'ulimit -s 1024; echo "$1" | "$0"; echo "$2" | "$0"', BINS[0], "'terminal platform 1 print", harness.given(nest)], capture_output=True, text=True, timeout=60)
     if not r.stdout.startswith("1\n") or "this is nested too deep" not in r.stderr: return f"a C stack of 1 MB: {r.stdout[:60]!r} {r.stderr[-300:]!r}"
 # files of zeros past the limits. read refuses more than 256 MiB, so a program has room for what it read once more, and a
 # player streams a WAV whose audio is too long for one list
@@ -1375,13 +1375,13 @@ def closed(_):
     for code, want in (("1 print", "-- line 1: /dev/stdout: Bad file descriptor\n"), ("\"/dev/stdout\" \"x\" write {'ok (drop \"said ok\") 'no ()} case \"/dev/stderr\" swap write (fail) else drop", "/dev/stdout: Bad file descriptor"), ("0 (dup 9999 lt) (dup print 1 add) while \"went on\" fail", "-- line 1: /dev/stdout: "),
         ("\"/dev/stdout\" \"x\" write {'ok (drop) 'no (drop)} case \"nofile\" read {'ok (drop) 'no (drop)} case 1 print", "-- line 1: /dev/stdout: Bad file descriptor\n"),
         ("1 print \"/dev/stderr\" \"\" write (fail) else drop \"nofile\" read {'ok (drop) 'no (drop)} case 2 print", "-- line 1: /dev/stdout: Bad file descriptor\n")):
-        r = subprocess.run(["sh", "-c", '"$0" >&-', BINS[0]], input=code, capture_output=True, text=True, timeout=60)
+        r = subprocess.run(["sh", "-c", '"$0" >&-', BINS[0]], input=harness.given(code), capture_output=True, text=True, timeout=60)
         if r.returncode != 1 or r.stderr != want + "cannot write to stdout: Bad file descriptor\n" and not (want[:2] == "--" and r.stderr.startswith(want)): return f"{code} with stdout closed: exit {r.returncode}, {r.stderr!r}"
 # the words for the system around a program, and a program from a file, which has stdin for itself
 def system(b):
     d = tempfile.mkdtemp(dir=TMP); here = os.path.join(d, "here.slap"); bad = []
     def go(code, *args, **k):
-        with open(here, "w") as f: f.write(code)
+        with open(here, "w") as f: f.write(harness.given(code))
         r = subprocess.run([b, "--run", here, *args], capture_output=True, text=True, timeout=60, **k); return r.returncode, r.stdout, said(r.stderr)
     for code, args, k, want in (
         ("#!/usr/bin/env -S slap --run\nargs print true () (read-line {'ok (print true) 'no (drop false)} case) while", ["--x", "y"], {"input": "a\n\nb"}, (0, '["--x" "y"]\na\n\nb\n', "")),
@@ -1396,7 +1396,7 @@ def system(b):
         got = go(code.replace("map-ok", "(fail) else") if False else re.sub(r"(\((?:=\w )?[^()]*(?:\([^()]*\)[^()]*)*\)) map-ok", r"(\1 apply ok) then (fail) else", code), *args, **k)
         if got != want: bad.append(f"{code}: wanted {want!r}, got {got!r}")
     # its text reaches a command when the program has no stdin of its own
-    with open(here, "w") as f: f.write('["cat"] list "my input" 20000 command (fail) else .out print')
+    with open(here, "w") as f: f.write(harness.given('["cat"] list "my input" 20000 command (fail) else .out print'))
     if (r := subprocess.run(["sh", "-c", 'exec "$0" --run "$1" <&-', os.path.abspath(b), here], capture_output=True, text=True, timeout=60)).stdout != "my input\n": bad.append(f"a command without a stdin: {r}")
     # a command gets none of the program's files and sockets
     got = go('[47123 47124 47125] list 0 swap (=p =held p listen {\'ok (["sh" "-c" "for i in 3 4 5 6 7 8 9; do [ -e /dev/fd/$i ] && echo $i; done; echo done"] list "" 20000 command (fail) else .out out close) \'no (drop "done" print)} case held) each drop', close_fds=True)
@@ -1404,6 +1404,28 @@ def system(b):
     for args, code, want in (([], "read-line print", "-- line 1: read-line: the program itself came on stdin, so nothing else can. Run it as slap --run file.slap\n"), (["--run", d + "/none"], "", f"--run: {d}/none: No such file or directory\n")):
         r = subprocess.run([b, *args], input=code, capture_output=True, text=True, timeout=60)
         if (r.returncode, said(r.stderr)) != (1, want): bad.append(f"{args} {code}: {r.stderr!r}")
+    return "\n".join(bad) or None
+# which words a file has: those of the platforms that it asks for itself, and the names of the others are free
+def platform_rules(_):
+    bad = []
+    for args, code, want in (([], "1 print", "-- line 1: 'print' is not defined here. It is a word of 'terminal: say 'terminal platform first\n"), ([], "\"x\" read", "-- line 1: 'read' is not defined here. It is a word of 'files: say 'files platform first\n"),
+        ([], "'terminal platform 'terminal platform 3 =read 4 =event read event add print", "7\n"), ([], "3 =print 'terminal platform", "-- line 1: 'print' is defined twice for this file: by 'terminal platform, and in line 1. Names are never rebound, so one of them needs another\n"),
+        ([], "'terminal platform (1) =out", "-- line 1: 'out' is already defined by 'terminal platform. Names are never rebound; pick another\n"), ([], "'disk platform", "-- line 1: there is no platform 'disk. They are 'terminal, 'files, 'process, 'clock, 'net, 'window, 'entropy\n"),
+        ([], "('files platform)", "-- line 1: platform stands outside of all brackets\n"), ([], "\"files\" platform", "-- line 1: platform needs a written name right before it, as in: 'terminal platform\n"), ([], "1 =platform", "-- line 1: 'platform' is already defined by the language. Names are never rebound; pick another\n"),
+        ([], "'window platform", "-- line 1: 'window needs a window, and this is the terminal build. Build it with -DSLAP_SDL, or pass --headless to run without one\n"), (["--headless"], "'window platform 'terminal platform event print 0 clear", "{'h 480 'w 640} 'resize 'ok\n"),
+        (["--show", "--check"], "'terminal platform \"./examples/lib/uuid.slap\" import", "stacks: 0\nimports examples/lib/uuid.slap\nimports examples/lib/reader.slap\n'terminal is given to the program\n'entropy is given to examples/lib/uuid.slap\n")):
+        r = subprocess.run([BINS[0], *args], input=code, bare=True, capture_output=True, text=True, timeout=60); got = r.stdout or said(r.stderr)
+        if got != want: bad.append(f"{code}: wanted {want!r}, got {got!r}")
+    # what a file imports was asked for by another one, so it gives this one none of it
+    with open(f"{TMP}/asks.slap", "w") as f: f.write("'terminal platform (print) =shown")
+    for code, want in (('"./asks.slap" import 1 shown', "1\n"), ('"./asks.slap" import 1 shown 2 print', "-- line 1: 'print' is not defined here. It is a word of 'terminal: say 'terminal platform first\n")):
+        r = subprocess.run([BINS[0]], input=code, bare=True, capture_output=True, text=True, timeout=60, cwd=TMP); got = r.stdout or said(r.stderr)
+        if got != want: bad.append(f"{code}: wanted {want!r}, got {got!r}")
+    # each file here asks for what it uses, and for no more
+    for path in glob.glob("examples/**/*.slap", recursive=True) + glob.glob("tests/*.slap"):
+        with open(path) as f: text = f.read()
+        asks = re.findall(r"^.*'([a-z]+) platform", "\n".join(l for l in text.split("\n") if not l.startswith("--") and " platform" in l).replace("  ", "\n"), re.M)
+        if set(asks) != set(harness.platforms_of(text)): bad.append(f"{path} asks for {sorted(asks)} and uses {sorted(harness.platforms_of(text))}")
     return "\n".join(bad) or None
 def options(_):
     def go(*args, code): r = subprocess.run([BINS[0], *args], input=code, capture_output=True, text=True, timeout=60); return r.returncode, r.stdout, said(r.stderr)
@@ -1426,7 +1448,7 @@ wav-open (fail) else .frames print"""
         (["--headless"], "event drop -9223372036854775807 0 9223372036854775807 1000000000 3 rect 0 0 1000000000 1000000000 3 rect 1 print", (0, "1\n", "")),
         (["--headless"], "0 0 1 1 1 1 rect", (1, "", "-- line 1: rect: there is no canvas yet. The first event makes it\n")),
         (["--headless"], '7999 "abcd" play', (1, "", "-- line 1: play: expected a rate of 8000 to 384000 Hz, got 7999\n")), (["--headless"], '8000 "abc" play', (1, "", "-- line 1: play: expected whole frames of 4 bytes, a 16-bit left and then right sample, got 3 bytes\n")),
-        ([], " " * (2 ** 24 + 1), (1, "", "-- the program is longer than 16 MiB. Data comes from read, not from the program's text\n")), ([], " " * (2 ** 24 - 7) + "1 print", (0, "1\n", "")),
+        ([], " " * (2 ** 24 + 1), (1, "", "-- the program is longer than 16 MiB. Data comes from read, not from the program's text\n")), ([], " " * (2 ** 24 - 6) + "1 drop", (0, "", "")),
         (["--chekc"], "1 print", (1, "", "unknown flag: --chekc\nusage: slap [--check] [--headless] [--profile] [--show] [args...] < file.slap\n       slap [--check] [--headless] [--profile] [--show] --run file.slap [args...]\n"))):
         if (got := go(*args, code=code)) != want: return f"{args} {code}: wanted {want}, got {got}"
     # a block copy to new memory takes no time beside a loop, and a timer's signals gave it a fifth
@@ -1440,12 +1462,12 @@ wav-open (fail) else .frames print"""
     if code != 1 or len(lines) == len(err.splitlines()) or not {"f;fib", "f;fib;if;add", "while;w"} <= paths or any(bad in p for p in paths for bad in ("fib;fib", "if;if", "w;")) or not all(re.fullmatch(r"\S+ [1-9]\d*", l) for l in lines): return f"--profile: exit {code} {err}"
 # The shell, a line at a time from a terminal: what it shows after each, as a text or, when it fails, a pattern. A failed line leaves everything as it was
 BY_LINE = [("1 2 add", "3"), ("dup", "3 3"), ("add 'x let", "(empty)"), ("x 1 add", "7"), ('"a" add', "-- line 5: add: expected number, got str.\n   it is neither an int nor a float\n7"), ("5 'y let 0 div", "-- line 6: div: 7 by 0\n7"), ("y", "-- line 7: 'y' is not defined.*\n7"),
-    ("(1 add) 'more let more", "8"), ("more (0 div) 'bad let bad", "-- line 9: div: 9 by 0\n8"), ("bad", "-- line 10: 'bad' is not defined.*\n8"), ("drop 0 listen (fail) else", "socket"), ("close 1 0 div", "-- line 12: div: 1 by 0\nsocket"), ("close", "(empty)"),
+    ("(1 add) 'more let more", "8"), ("more (0 div) 'bad let bad", "-- line 9: div: 9 by 0\n8"), ("bad", "-- line 10: 'bad' is not defined.*\n8"), ("drop 'net platform 0 listen (fail) else", "socket"), ("close 1 0 div", "-- line 12: div: 1 by 0\nsocket"), ("close", "(empty)"),
     # a list, a name and an open pile go on to later lines, and a word with a frame of its own runs from any
     ("[1 2 3] list 'xs let pile 4 push", "[4]"), ("xs append () build", "[4 1 2 3]"), ("'sq [int] [int] effect (dup mul) 'sq let (sq) map", "[16 1 4 9]"), ("drop xs (sq) map 'ys let xs ys", "[1 2 3] [1 4 9]"), ("drop drop 7 (1 add)", "7 (...)"), ("apply 'k let 'g [int] [int] effect (k add) 'g let 2 g", "10"),
     # what a line leaves is settled there: this tag has no other alternative
-    ("drop none", "{} 'no"), ("1 'ok tag", "{} 'no 1 'ok"), ("(fail) else", "-- line 22: else: it takes .*\n   only one of them has 'no\n{} 'no 1 'ok"), ("drop drop event", "-- line 23: 'event' needs a window, and the shell has none.*\n{} 'no 1 'ok"), ("(1 2", "-- line 24: the text ends before the closing \\) of this\n{} 'no 1 'ok"),
-    ('drop drop 1 print "a" 2', '1\n"a" 2'), ("'t [{'leaf int 'node t list} either] type 'id2 [t] [t] effect () 'id2 let drop drop 1 'leaf tag id2", "1 'leaf"), ("200000 (drop 'v let [v] list 'node tag id2) for", "\\[+-- line 27: this is nested too deep.*\n1 'leaf"), ("drop", "(empty)"),
+    ("drop none", "{} 'no"), ("1 'ok tag", "{} 'no 1 'ok"), ("(fail) else", "-- line 22: else: it takes .*\n   only one of them has 'no\n{} 'no 1 'ok"), ("drop drop 'window platform", "-- line 23: 'window needs a window, and the shell has none.*\n{} 'no 1 'ok"), ("(1 2", "-- line 24: the text ends before the closing \\) of this\n{} 'no 1 'ok"),
+    ('drop drop \'terminal platform 1 print "a" 2', '1\n"a" 2'), ("'t [{'leaf int 'node t list} either] type 'id2 [t] [t] effect () 'id2 let drop drop 1 'leaf tag id2", "1 'leaf"), ("200000 (drop 'v let [v] list 'node tag id2) for", "\\[+-- line 27: this is nested too deep.*\n1 'leaf"), ("drop", "(empty)"),
     # the line after an import is the shell's own
     ('"./examples/lib/strings.slap" import', "(empty)"), ("zork", "-- line 30: 'zork' is not defined.*\n\\(empty\\)"), ("(1) 'only let 2 'only let", "-- line 31: 'only' is already defined\\. Names.*\n\\(empty\\)"), ("1 drop", "(empty)")]
 # each step waits for a text and sends another, or None for ^C, which reaches every process of the shell
@@ -1467,7 +1489,7 @@ def by_line(b):
     code, got = talk(b, [(b"> ", l) for l in [b"0\n"] + [b"1 add\n", b"0 div\n"] * 20 + [b"\4"]])
     if code != 1 or not got.endswith("div: 20 by 0\n20\n> ~\n"): return f"shell: exit {code}, {got[-200:]!r}"
     # ^C ends the line that runs, and not the shell
-    code, got = talk(b, [(b"> ", b"7\n"), (b"7\n> ", b'"in it\\n" out 7 (true) () while\n'), (b"in it\n", None), (b"-- stopped\n7\n> ", b"1 add\n"), (b"8\n> ", None), (b"\n> ", b"1 add\n"), (b"9\n> ", b"\4")])
+    code, got = talk(b, [(b"> ", b"7\n"), (b"7\n> ", b'\'terminal platform "in it\\n" out 7 (true) () while\n'), (b"in it\n", None), (b"-- stopped\n7\n> ", b"1 add\n"), (b"8\n> ", None), (b"\n> ", b"1 add\n"), (b"9\n> ", b"\4")])
     if code != 0: return f"shell: ^C: exit {code}, {got!r}"
     code, got = talk(b, [], "--profile")
     if code != 1 or "--profile expects a program on stdin" not in got: return f"shell --profile: exit {code}, {got!r}"
@@ -1914,7 +1936,7 @@ IMPORTS = [
 ({f"f{i}.slap": f'"./f{(i + 1) % 101}.slap" import' for i in range(101)}, "leads here by its own imports"),
 ]
 def imports(c):
-    files, want = c; d = tempfile.mkdtemp(dir=TMP)
+    files, want = {p: harness.given(x) for p, x in c[0].items()}, c[1]; d = tempfile.mkdtemp(dir=TMP)
     for path, text in files.items():
         os.makedirs(os.path.dirname(f"{d}/{path}"), exist_ok=True)
         with open(f"{d}/{path}", "w") as f: f.write(text)
@@ -1973,7 +1995,7 @@ def main():
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         # the slowest cases go first
         sung = [p for p in progs if p[0] in ("midi-run", "synth-run", "midi-app-run")]; songs = ex.map(program, sung)
-        lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, odd_fonts, small_stack, deep_words, options, limits, decodes, plays, table, together, lil, decked, deck_used, huge, held, dusk_drawn, dusk_closed, slap_expects, slap_words, slap_self]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(slap_runs, SELF_RUNS), ex.map(slap_stops, SELF_STOPS), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(system, BINS), ex.map(dusk_runs, BINS), ex.map(dusk_stops, DUSK_STOPS), ex.map(dusk_names, DUSK_NAMES), ex.map(scale, SCALE), ex.map(imports, IMPORTS)]
+        lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, odd_fonts, small_stack, deep_words, options, platform_rules, limits, decodes, plays, table, together, lil, decked, deck_used, huge, held, dusk_drawn, dusk_closed, slap_expects, slap_words, slap_self]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(slap_runs, SELF_RUNS), ex.map(slap_stops, SELF_STOPS), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(system, BINS), ex.map(dusk_runs, BINS), ex.map(dusk_stops, DUSK_STOPS), ex.map(dusk_names, DUSK_NAMES), ex.map(scale, SCALE), ex.map(imports, IMPORTS)]
         bad = [b for m in [songs, lines, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, [p for p in progs if p not in sung]), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(cart_drawn, [("draw", 251, 300, 1), ("data", 500, 280, 2)]), ex.map(pads, [0]), ex.map(refusal, C), ex.map(marked, MARKS), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):

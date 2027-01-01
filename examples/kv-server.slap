@@ -8,6 +8,7 @@
 -- Anything else is answered with ERR and why. A key is 1 to 64 printable bytes and no space. A value may hold spaces
 -- and no tab, since the snapshot is one key, tab and value on each line.
 
+'terminal platform  'files platform  'clock platform  'net platform
 4096 =LINE-CAP
 -- NOTE: The store holds at most a million bytes of snapshot. Alternative: no cap. Any client could then fill the
 -- memory,
@@ -18,8 +19,7 @@
 (=s 0 s (btoi 32 lt (inc) when) each 0 gt) =has-control
 (=s s len 1 ge s len 64 le and 0 s (btoi =c c 33 126 within () (inc) if) each 0 eq and) =valid-key
 ((btoi =c c 97 122 within (c 32 sub) (c) if itob) map) =upper
-(=b =a pile (a append b append "\n" append) build "/dev/stderr" swap write (fail) else drop) =log2
-("kv-server: " swap log2) =note
+("kv-server: " swap cat warn) =note
 
 -- ===== the store: a dict of texts, for a program that runs for months =====
 -- An entry's key and value lie one after the other in 'text. 'slots is a hash table, always a power of two long and at

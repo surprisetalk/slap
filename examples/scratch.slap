@@ -1,5 +1,6 @@
 -- scratch.slap: a note pad that fills the window. Each change to the text is saved in the file.
 --   ./slap-sdl [file.txt] < examples/scratch.slap
+'terminal platform  'files platform  'window platform
 "./lib/keys.slap" import
 "./lib/ui.slap" import
 

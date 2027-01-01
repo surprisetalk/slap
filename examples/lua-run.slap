@@ -1,6 +1,7 @@
 -- lua-run.slap: runs a Lua program or a cart in the terminal.
 --   ./slap prog.lua < examples/lua-run.slap
 --   ./slap cart.p8 60     runs 60 frames, then prints the screen, a hex digit a pixel < examples/lua-run.slap
+'terminal platform
 "./lib/lua.slap" import
 
 boot (FRAMES (drop frame) for) build .px =SCREEN

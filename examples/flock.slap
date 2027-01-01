@@ -1,5 +1,6 @@
 -- flock.slap: 60 boids swirl around the mouse, and flee from a predator that comes by now and then.
 --   ./slap-sdl < examples/flock.slap
+'clock platform  'window platform
 'boid [{'x int 'y int 'x1 int 'y1 int 'x2 int 'y2 int 'x3 int 'y3 int 'vx int 'vy int 'size int}] type
 'state [{'w int 'h int 'mx int 'my int 'px int 'py int
    'px1 int 'py1 int 't int 'time int 'moved bool 'boids boid pile}] type

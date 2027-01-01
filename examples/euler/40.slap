@@ -2,5 +2,6 @@
 -- d1 * d10 * d100 * d1000 * d10000 * d100000 * d1000000
 -- Answer: 210
 
+'terminal platform
 pile (1 (=n count 1000000 lt n swap) (=n n int-str append n inc) while drop) build =digits
 1 [1 10 100 1000 10000 100000 1000000] (dec digits swap nth btoi 48 sub mul) each print

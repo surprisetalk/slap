@@ -3,6 +3,7 @@
 --   ./slap-sdl [game.rom] < examples/uxn-sdl.slap
 -- The shell is one record: 'm is the machine, 'w and 'h the window's size, 'btn, 'x, 'y and 'ms the buttons and the
 -- mouse now. 'queue holds the events that came, and 'head says which one is next.
+'window platform
 "./lib/keys.slap" import
 "./lib/uxn.slap" import
 

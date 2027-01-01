@@ -1,5 +1,6 @@
 -- fish.slap: a koi pond. The fish swim in curves and scatter from the mouse, which leaves ripples.
 --   ./slap-sdl < examples/fish.slap
+'clock platform  'window platform
 'one-fish [{'i int 'x int 'y int 'x0 int 'y0 int 'vx int 'vy int 'bx int 'by int 'size int}] type
 'state [{'w int 'h int 'mx int 'my int 't int 'turn int 'fish one-fish pile 'ripples {'x int 'y int 'age int}
    8 slots}] type

@@ -2,6 +2,33 @@
 
 import os, re, resource, socket, struct, subprocess, sys, time
 
+# The words of each platform, as slap.c lists them
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "slap.c")) as _f:
+    PLATFORMS = {n: set(w.split()) for n, w in re.findall(r'\{ "([a-z]+)", "([a-z -]+)" \}', _f.read().split("*platforms[][2] =")[1].split(";")[0])}
+
+
+def platforms_of(code):
+    """The platforms whose words a program uses, as its text says them. A name in a comment, a text or a symbol does not count."""
+    words = set(re.findall(r"[^\s()\[\]{}]+", re.sub(r'"(?:\\.|[^"\\])*"|--[^\n]*', " ", code)))
+    return [n for n, w in PLATFORMS.items() if words & w]
+
+
+def given(code):
+    """A snippet with its platforms before its first word, so the lines of its errors stay. Asking twice is no error."""
+    first, rest = re.match(r"(?s)(#![^\n]*\n)?(.*)", code).groups()
+    return (first or "") + "".join(f"'{n} platform " for n in platforms_of(rest)) + rest
+
+
+# NOTE: A program that a test hands over on stdin gets the platforms that it lacks, as each of some thousand snippets would say them alike.
+# Alternative: write them in each. What a file must say is tested where a test runs the file itself. bare=True hands a text over as it is.
+_run = subprocess.run
+def run(cmd, *a, bare=False, **k):
+    code = k.get("input")
+    if code and not bare and os.path.basename(cmd[0]).startswith("slap"):
+        k["input"] = given(code) if isinstance(code, str) else given(code.decode("latin1")).encode("latin1")
+    return _run(cmd, *a, **k)
+subprocess.run = run
+
 # NOTE: But for one with a preexec_fn or pass_fds, no run closes the files of this process, so Python starts it with posix_spawn, unless it has a cwd or no path. Alternative: the default, which forks all of Python
 # for each of some thousand runs and takes twice as long. Nothing leaks: a file or a socket that Python opens is not inherited (PEP 446).
 _popen = subprocess.Popen.__init__

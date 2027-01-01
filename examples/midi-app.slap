@@ -7,6 +7,7 @@
 -- as a hand does, another way at each h, and H goes back, to the notes as written. Each change is written into song.mid
 -- at once, which then has a track for each part. b writes the WAV.
 -- The last row says what came of it. The window waits while it renders.
+'window platform
 "./midi-app-words.slap" import
 
 {'w 0 'h 0 'row 0 'changed true 'status stack} (STATUS tell (react) events) build drop

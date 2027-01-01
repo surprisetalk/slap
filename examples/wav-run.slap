@@ -1,4 +1,5 @@
 -- wav-run.slap: writes the audio of a WAV file to stdout. Without a file it tests wav.slap.
+'terminal platform  'files platform
 "./lib/wav.slap" import
 
 (wav-decode {'ok (drop "") 'no ()} case) =why

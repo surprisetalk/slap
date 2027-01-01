@@ -6,6 +6,7 @@
 -- The head of lib/decker.slap says what its scripts can't do here.
 -- NOTE: The window shows the deck scaled by the largest whole number that fits, in the middle. Alternative: any scale.
 -- Then the patterns of single pixels, which Decker draws its greys with, get stripes.
+'terminal platform  'files platform  'window platform
 "./lib/deck.slap" import   "./lib/lil.slap" import   "./lib/decker.slap" import
 
 args 0 get (drop "decker-sdl: expected the path of a deck as argument 1, got none" fail) else =path

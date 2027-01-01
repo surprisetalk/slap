@@ -61,6 +61,7 @@
 -- collector, which must find each live value. A program that makes more than slap's 512 MiB of them stops with slap's
 -- message, and a host that runs for long opens a machine for each event, as Decker does, so all of it goes at the
 -- event's end.
+'clock platform
 'val [{'nil {} 'num float 'str str 'list val list 'dict {'k val 'v val} list 'table {'n int 'cols {'k val 'v val} list}
  'fn {'name str 'params val list 'ids int list 'rest bool 'block int 'scope int 'id int} list 'nat {'id int 'self int}
   'iface {'name str 'id int} 'block int} either] type

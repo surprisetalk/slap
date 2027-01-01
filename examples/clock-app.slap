@@ -1,6 +1,7 @@
 -- clock-app.slap: the time, as large as the window allows, with the date under it, and a stopwatch. Space starts and
 -- stops the stopwatch, and r sets it to zero.
 --   ./slap-sdl < examples/clock-app.slap
+'window platform
 "./clock-app-words.slap" import
 
 {'w 0 'h 0 'watch 0 #stopped} (react) events drop

@@ -2,6 +2,7 @@
 --   make test-uxn-refs        gives it each ROM, with uxn.slap's canvas set to that ROM's size. The arguments are the ROM's name, how
 --                             many pixels may differ, and `still` or `moves`: whether more frames change the picture
 -- uxn.slap passed every assertion of its own while Screen had three faults, and this found each one. The ROMs and the pictures come from GitHub once, and then stay in tests/.uxn-refs/, so make test leaves it out.
+'terminal platform  'files platform  'clock platform
 "../examples/lib/http.slap" import
 "../examples/lib/png.slap" import
 "../examples/lib/uxn.slap" import

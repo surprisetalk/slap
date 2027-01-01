@@ -6,6 +6,7 @@
 -- place.
 -- How a font becomes sound follows TinySoundFont (schellingb, MIT) and the SoundFont 2.04 standard, without
 -- modulators.
+'files platform
 "./strings.slap" import
 
 -- frames between two looks at envelopes, controllers and notes

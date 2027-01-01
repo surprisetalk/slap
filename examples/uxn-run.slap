@@ -1,6 +1,7 @@
 -- uxn-run.slap: tests the machine of uxn.slap, or prints what a ROM draws.
 --   ./slap < examples/uxn-run.slap                     prints uxn-selftest-ok
 --   ./slap game.rom [frames]    prints the palette and the screen < examples/uxn-run.slap
+'terminal platform  'clock platform
 "./lib/uxn.slap" import
 
 -- ===== self-test: each case is a ROM and what holds after it ran =====

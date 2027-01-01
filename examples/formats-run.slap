@@ -1,5 +1,6 @@
 -- formats-run.slap: tests formats.slap.
 --   ./slap < examples/formats-run.slap
+'terminal platform  'files platform
 "./lib/formats.slap" import
 
 ((itob) map) =bytes

@@ -14,6 +14,7 @@
 -- NOTE: Tables share three piles, and a Lua table is an index. Alternative: a pile for each table. It
 -- needs a stack for each, and there are as many tables as the program makes.
 
+'terminal platform  'files platform
 ['a stack int] ['a stack] (=n (count n gt) (pop (fail) else drop) while) effect =cut
 (peek (fail) else) =lua-peek  (put (fail) else drop) =lua-put
 

@@ -1,5 +1,6 @@
 -- rows-run.slap: tests rows.slap.
 --   ./slap < examples/rows-run.slap
+'terminal platform
 "./lib/rows.slap" import
 
 [{'name "ant" 'zoo 2} {'name "bee" 'zoo 1} {'name "cat" 'zoo 2} {'name "dog" 'zoo 9}] list =animals

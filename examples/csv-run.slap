@@ -1,5 +1,6 @@
 -- csv-run.slap: tests csv.slap.
 --   ./slap < examples/csv-run.slap
+'terminal platform
 "./lib/json.slap" import
 "./lib/nodes.slap" import
 "./lib/csv.slap" import

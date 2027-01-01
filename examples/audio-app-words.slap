@@ -1,5 +1,6 @@
 -- audio-app-words.slap: audio-app.slap without the line that opens its window, so that audio-app-run.slap can test the
 -- words.
+'terminal platform  'files platform  'window platform
 "./lib/codec.slap" import
 "./lib/keys.slap" import
 "./lib/strings.slap" import

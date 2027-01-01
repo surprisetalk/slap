@@ -1,5 +1,6 @@
 -- random-run.slap: tests random.slap.
 --   ./slap < examples/random-run.slap
+'terminal platform
 "./lib/random.slap" import
 
 -- what a generator gives from seed 1, without the next seed

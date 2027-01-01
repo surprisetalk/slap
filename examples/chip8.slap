@@ -1,6 +1,7 @@
 -- chip8.slap: a CHIP-8 machine in a window. 1234 qwer asdf zxcv are its keypad, and a bar above and below shows that it
 -- beeps.
 --   ./slap-sdl [game.ch8] < examples/chip8.slap
+'terminal platform  'files platform  'window platform
 "./chip8-words.slap" import
 
 {'w 0 'h 0 'chip blank FONT 80 load-at args 0 get {'ok (read (fail) else) 'no (drop DEMO)} case

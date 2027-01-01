@@ -2,6 +2,7 @@
 -- Sum of positive integers not expressible as sum of two abundant numbers
 -- Answer: 4179871
 
+'terminal platform
 28124 =limit                                                        -- every number from here on is such a sum
 -- the sum of the divisors of n below n, for each n
 pile (limit (drop 0 push) for

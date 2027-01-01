@@ -2,6 +2,7 @@
 --   ./slap-sdl < examples/gradient.slap
 
 -- a band holds the pixels whose x + y falls in its part, so a row is four rectangles
+'window platform
 [{'h int 'w int 'a}] [{'h int 'w int 'a}]
 (=size size .w =w size .h =h w h add 4 div inc =B
  h (=y [0 1 2 3] (=c c B mul y sub y B 1 c rect) each) for size) effect =draw

@@ -1,5 +1,6 @@
 -- fonts.slap: a font book. Up and down pick a font, and typing changes the sample text.
 --   ./slap-sdl < examples/fonts.slap
+'window platform
 "./lib/keys.slap" import
 "./lib/ui.slap" import
 

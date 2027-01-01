@@ -2,6 +2,7 @@
 -- Find the maximum total from top to bottom of the triangle.
 -- Answer: 1074
 
+'terminal platform
 [75
 95 64
 17 47 82

@@ -26,7 +26,7 @@ make slap                            # needs OpenSSL
 ## quick start
 
 ```bash
-echo '2 3 add print' | ./slap      # 5
+echo "'terminal platform 2 3 add print" | ./slap      # 5
 ./slap < examples/euler/1.slap      # 233168
 ```
 
@@ -69,6 +69,8 @@ slap [--check] [--headless] [--profile] [--show] [args...] < file.slap
 ## language tour
 
 In each sample, what follows `-->` is what that line prints. `make test` runs them all.
+
+Printing is not built in: it comes from a platform, which the first line of a file asks for. The samples here leave out `'terminal platform`, and name any other.
 
 ### the stack
 
@@ -286,7 +288,7 @@ The types are:
 | `T list-or-slots` | either of the two, and so for each such row of the four containers. `T container` is any of them. The body must take each, and each container that the word takes may be of another kind. So a word that needs two of one kind, as `eq` does, says which: `int list int list`. One in the result, or in a body's effect, is of the kind that the body gives it |
 | `(['a] ['b])` | a body |
 
-`'point [{'x int 'y int}] type` gives a type a name. `slap --show` prints the effect of each word that does not call itself, to paste around its body. A word that always stops the program has none, and one that applies a body may show an `'a` first that stands for all that lies below: leave it out. It also names each file that the program imports.
+`'point [{'x int 'y int}] type` gives a type a name. `slap --show` prints the effect of each word that does not call itself, to paste around its body. A word that always stops the program has none, and one that applies a body may show an `'a` first that stands for all that lies below: leave it out. It also names each file that the program imports, and who is given which platform.
 
 A word that calls itself needs an effect, since its type can't be found otherwise. It is compiled once for each set of types, and not written out at each call. So it can't take a body, make a pile and hand it back, or call itself inside an open `build`.
 
@@ -304,15 +306,41 @@ For two words that call each other, `'name [takes] [gives] effect` stands before
 10 even? print                             --> true
 ```
 
+### platforms
+
+`'files platform` gives a file the words that read and write files, and so for each thing outside of a program that it can touch. So the first lines of a file say what it may do, and `slap --show` says it of all that a program imports.
+
+```slap
+'files platform
+"no-such-file" read (drop "none") else print      --> none
+```
+
+```bash
+echo '1 print' | ./slap
+# -- line 1: 'print' is not defined here. It is a word of 'terminal: say 'terminal platform first
+```
+
+| Platform | |
+|---|---|
+| `'terminal` | `print` and its like, `args`, `read-line` and `exit` |
+| `'files` | files and directories |
+| `'process` | other programs, and the environment |
+| `'clock` | what time it is, and `sleep` |
+| `'entropy` | random bytes from the system, for secrets |
+| `'net` | sockets |
+| `'window` | a window, its keys and mouse, and sound |
+
+An import gives none of it on: a file that uses `print` asks for `'terminal` itself. A name that a platform gives can't be given again in that file, and in a file without it, `delete` or `exit` is a name like any other.
+
 ## errors
 
 An error names the line, says what was expected and what arrived, quotes the line and marks the word. A word of the prelude fails at its call in your program:
 
 ```slap
-[1 2] list 5 get (fail) else print
+[1 2] list 5 get (fail) else drop
 -- line 1: fail got {'of 2 'place 5}
 
-    [1 2] list 5 get (fail) else print
+    [1 2] list 5 get (fail) else drop
                       ^^^^
 ```
 
@@ -324,13 +352,14 @@ Everything in this list is refused before the program runs:
 - a ref that would outlive its pile, or change what a list shares
 - a loop that keeps a body or a ref which the next turn can't use
 - a name that is given twice, or used where it can't be seen
+- a word of a platform in a file that does not ask for it
 
 ```slap
-{'x 1} 'y at print
+{'x 1} 'y at drop
 -- line 1: at: expected {'x int 'y 'a 'b}, got {'x int}.
    only one of them has 'y
 
-    {'x 1} 'y at print
+    {'x 1} 'y at drop
               ^^
 ```
 
@@ -481,6 +510,7 @@ These take a list, so they work on a text too. The first three of them share it,
 | `effect` | `[takes] [gives] (body) effect`, or `'name [takes] [gives] effect` before two words that call each other |
 | `type` | `'name [T] type` |
 | `import` | `"./file.slap" import` |
+| `platform` | `'terminal platform` |
 | `slots` | `4 slots` takes a written number |
 
 `let`, `at`, `of`, `set`, `with`, `edit`, `ask` and `tag` take their name from the stack, as `swap` takes a value. So `'key` can stand elsewhere, as long as what it is can be known before the program runs: through a `swap`, or through a name of its own. `ask` needs its body and then `'key`, or a name that holds it, right before it. A body that gets its name this way is a value, so `apply` runs it.
@@ -502,46 +532,67 @@ A word can't take the name as an argument, since its type is found before any ca
 | `btoi` | `[byte] [int]` | |
 | `str-utf8` | `[str] [{'ok str 'no int} either]` | the text itself when all of it is UTF-8. `'no` holds the place of the first byte that is not |
 | `show` | `['a] [str]` | the text of any value, for a message. A text is itself when each byte is printable ASCII, and its numbers otherwise, so a stranger's text can't forge a line of a log. |
-| `print` | `['a] []` | `show say` |
-| `say` | `[str] []` | the bytes as they are, and a new line |
-| `out` | `[str] []` | the bytes as they are |
 
-### files and time
+## platforms
+
+What reaches outside of a program is a word of a platform, and a file has the words of those that it asks for. In every other file their names are free.
+
+### `'terminal platform`
 
 | Word | Type | |
 |---|---|---|
+| `print` | `['a] []` | `show say` |
+| `say` | `[str] []` | the bytes as they are, and a new line |
+| `out` | `[str] []` | the bytes as they are |
+| `warn` | `[str] []` | a line on stderr |
 | `args` | `[] [str list]` | what follows `slap` on the command line |
+| `read-line` | `[] [{'ok str 'no {}} either]` | the next line of stdin without the newline, though a CR before it stays, and `'no` after the last. The program must come from a file, `slap --run prog.slap` |
+| `exit` | | `2 exit` ends the program with that exit code, 0 to 255. Any stack may follow it, as with `fail` |
+
+### `'files platform`
+
+| Word | Type | |
+|---|---|---|
 | `read` | `[str] [{'ok str 'no str} either]` | a file of 256 MiB at most |
 | `read-at` | `[str int int] [{'ok str 'no str} either]` | `path from n read-at`: n bytes of a file of any size, from a place on, 256 MiB at most. Past the end there are fewer, or none |
 | `write` | `[str str] [{'ok {} 'no str} either]` | `path text write` replaces the file whole, so a crash leaves the old one |
 | `ls` | `[str] [{'ok str list 'no str} either]` | the names in a directory, in the order that the system gives them |
-| `is-missing` | `[str str] [bool]` | `why path is-missing`: whether `'no` came because the path names no file |
-| `millis` | `[] [int]` | a clock that never goes back |
-| `datetime` | | the local time as `{'year 'month 'day 'hour 'minute 'second 'weekday 'yearday 'dst}`. Months and weekdays count from 0, and Sunday is 0. `'dst` is a `bool` |
-| `posix` | `[] [int]` | now, as milliseconds since 1970 at UTC: what a file keeps of a moment. `time.slap` reads and writes it as a text |
-| `posix-local` `posix-utc` | | the fields of such a moment, as `datetime` has them: on a clock here, and at UTC |
-| `utc-posix` | `[int int int int int int] [int]` | `2027 0 31 18 30 0 utc-posix` is the moment of those fields at UTC. One past its end is carried over into the next, as in `calendar` |
-| `entropy` | `[int] [str]` | so many random bytes from the system, 1 to 256, which nobody can guess |
-| `calendar` | | `2026 9 23 calendar` gives that day at midnight as such a record. A day past the end of its month is one of the next. The years 1900 to 9999 work |
-
-### the system around a program
-
-| Word | Type | |
-|---|---|---|
-| `read-line` | `[] [{'ok str 'no {}} either]` | the next line of stdin without the newline, though a CR before it stays, and `'no` after the last. The program must come from a file, `slap --run prog.slap` |
-| `env-var` | `[str] [{'ok str 'no {}} either]` | an environment variable |
-| `command` | `[str list str int] [{'ok {'code int 'out str 'err str} 'no str} either]` | `["git" "status"] list "" 5000 command` runs a program with these words, a text on its stdin and 5000 ms at most. No shell reads the words |
-| `exit` | | `2 exit` ends the program with that exit code, 0 to 255. Any stack may follow it, as with `fail` |
-| `sleep` | `[int] []` | waits so many milliseconds |
 | `delete` | `[str] [{'ok {} 'no str} either]` | a file, a link or an empty directory. A link with a `/` at its end is the directory that it leads to |
 | `make-dir` | `[str] [{'ok {} 'no str} either]` | a directory, and each one on the way to it. One that is there already is fine |
 | `file-info` | `[str] [{'ok {'size int 'changed int 'dir bool} 'no str} either]` | `'changed` is a moment, as `posix` gives it |
+| `is-missing` | `[str str] [bool]` | `why path is-missing`: whether `'no` came because the path names no file |
 
-### windows and sound
+### `'process platform`
+
+| Word | Type | |
+|---|---|---|
+| `command` | `[str list str int] [{'ok {'code int 'out str 'err str} 'no str} either]` | `["git" "status"] list "" 5000 command` runs a program with these words, a text on its stdin and 5000 ms at most. No shell reads the words |
+| `env-var` | `[str] [{'ok str 'no {}} either]` | an environment variable |
+
+### `'clock platform`
+
+| Word | Type | |
+|---|---|---|
+| `millis` | `[] [int]` | a clock that never goes back |
+| `sleep` | `[int] []` | waits so many milliseconds |
+| `datetime` | | the local time as `{'year 'month 'day 'hour 'minute 'second 'weekday 'yearday 'dst}`. Months and weekdays count from 0, and Sunday is 0. `'dst` is a `bool` |
+| `calendar` | | `2026 9 23 calendar` gives that day at midnight as such a record. A day past the end of its month is one of the next. The years 1900 to 9999 work |
+| `posix` | `[] [int]` | now, as milliseconds since 1970 at UTC: what a file keeps of a moment. `time.slap` reads and writes it as a text |
+| `posix-local` `posix-utc` | | the fields of such a moment, as `datetime` has them: on a clock here, and at UTC |
+| `utc-posix` | `[int int int int int int] [int]` | `2027 0 31 18 30 0 utc-posix` is the moment of those fields at UTC. One past its end is carried over into the next, as in `calendar` |
+
+### `'entropy platform`
+
+| Word | Type | |
+|---|---|---|
+| `entropy` | `[int] [str]` | so many random bytes from the system, 1 to 256, which nobody can guess |
+
+### `'window platform`
 
 A window is a stream of events. It needs `slap-sdl`, or `--headless`:
 
 ```slap
+'window platform
 {'x 0}
 ({'keydown (drop (8 add) 'x edit) 'tick (drop 0 clear 'x of 50 1 1 3 rect) '_ ()} case) events
 drop
@@ -558,11 +609,12 @@ drop
 
 The events are `'tick int` for each frame, `'keydown int`, `'keyup int`, `'text str`, `'mousedown`, `'mouseup` and `'mousemove` with `{'x int 'y int}`, and `'resize` with `{'w int 'h int}`, which comes first.
 
-### sockets
+### `'net platform`
 
 A socket has one owner, as a pile has, and a program that could end with one open is refused. The words that take one leave it under their answer.
 
 ```slap
+'net platform
 4321 listen (fail) else accept (fail) else "hi\n" send (fail) else drop close close
 ```
 
@@ -691,6 +743,7 @@ The first lines of each file say what it does and how to run it. A file that end
 
 ```bash
 ./slap <<'END'                                       # [2 3 4] 'ok
+'terminal platform
 "./examples/lib/nodes.slap" import
 "./examples/lib/json.slap" import
 "{\"a\": [1, 2, 3]}" "a" jd-int (1 add) d-map jd-list jd-field jd-run print
@@ -836,6 +889,13 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - `NOTE:` `calendar` is C's `timegm`. Alternative: days from a date in slap, for any year. It costs date arithmetic written by hand, where `timegm` is the established routine.
 - `NOTE:` A moment is an int of milliseconds, and only `posix-local` knows the time zone of the machine. Alternative: keep the fields of `datetime`. They name another moment in each zone, and twice a year two or none here.
 - `NOTE:` `random` keeps its seed in the program, `(6 random swap) 'seed edit`, and starts from `millis`. Alternative: a primitive that hides it. A run could then not be repeated in a test.
+
+### platforms
+
+- `NOTE:` What reaches outside of a program comes from a platform that the file asks for. Alternative: words that are always there, as until v2.3. Each of some 35 names is then taken from every program, and nothing but a reading of all of it says whether a program can delete a file.
+- `NOTE:` `print` is no exception, so a program of one line has two. Alternative: keep the few that most programs use. A file's first line then says less than all that it can touch.
+- `NOTE:` A file asks for several platforms, and they are all part of slap. Alternative: one platform for each program, built apart, as in Roc. It needs a way to load C, and the run time trusts each type that the checker proves: a platform that says a wrong one would damage memory.
+- `NOTE:` A platform is named by a symbol, `'files platform`, and a file by a path, `"./files.slap" import`. Alternative: `"files" import`. A path that is relative then has an exception.
 
 ### windows and sound
 

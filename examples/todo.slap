@@ -8,6 +8,7 @@
 -- The file is {"items":[{"text":"...","done":false}, ...]}. A command changes the values that were read and writes them
 -- back, so the keys and fields that this program does not use stay. A missing file is an empty list. A file that can't
 -- be read, or that is no todo list, is refused and left alone: to start empty would write over it.
+'terminal platform  'files platform
 "./lib/strings.slap" import
 "./lib/nodes.slap" import
 "./lib/json.slap" import

@@ -1,5 +1,6 @@
 -- strings-run.slap: tests the words of strings.slap that change or cut a text.
 --   ./slap < examples/strings-run.slap
+'terminal platform
 "./lib/strings.slap" import
 
 "AZaz@[é09" lower "azaz@[é09" expect

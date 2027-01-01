@@ -1,5 +1,6 @@
 -- dict-run.slap: tests dict.slap.
 --   ./slap < examples/dict-run.slap
+'terminal platform
 "./lib/dict.slap" import
 
 -- an empty one has a slot to look in

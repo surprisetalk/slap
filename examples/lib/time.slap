@@ -5,6 +5,7 @@
 -- A moment is an int, the milliseconds since 1970 at UTC, as posix gives it. It is the same everywhere, so it is what a
 -- file keeps. posix-local makes the fields of a clock on the wall of it, only to show them.
 -- 14 DAY mul add is two weeks later. A day here has 24 hours, also where summer time begins
+'clock platform
 "./reader.slap" import
 "./strings.slap" import
 "./parser.slap" import

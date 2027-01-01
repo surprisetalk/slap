@@ -1,5 +1,6 @@
 -- web-run.slap: tests web.slap, but for its sockets, which the tests of serve.slap and wiki.slap use.
 --   ./slap < examples/web-run.slap
+'terminal platform
 "./lib/http.slap" import
 "./lib/json.slap" import
 "./lib/web.slap" import

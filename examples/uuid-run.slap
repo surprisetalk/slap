@@ -1,5 +1,6 @@
 -- uuid-run.slap: tests uuid.slap.
 --   ./slap < examples/uuid-run.slap
+'terminal platform
 "./lib/dict.slap" import
 "./lib/strings.slap" import
 "./lib/uuid.slap" import

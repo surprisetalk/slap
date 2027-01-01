@@ -4,6 +4,7 @@
 --   uuid? [str] [bool]   whether a text is a UUID, of any version, in small letters or capitals
 -- NOTE: A number that counts up says how many there are, and lets anyone try the next one. Alternative: such a number,
 -- for what never leaves the program. It is shorter, and sorts by age.
+'entropy platform
 "./reader.slap" import
 
 "0123456789abcdef" =UUID-HEX

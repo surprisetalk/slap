@@ -1,4 +1,5 @@
 -- the self-test of midi.slap and render-midi. It runs from the repo root, after midi.slap
+'terminal platform
 "./lib/midi.slap" import
 "./lib/synth.slap" import
 

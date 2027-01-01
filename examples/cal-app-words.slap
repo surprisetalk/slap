@@ -1,4 +1,5 @@
 -- cal-app-words.slap: cal-app.slap without the line that opens its window, so that cal-app-run.slap can test the words.
+'terminal platform  'clock platform  'window platform
 "./lib/codec.slap" import
 "./lib/keys.slap" import
 "./lib/state.slap" import

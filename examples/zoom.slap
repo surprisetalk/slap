@@ -1,5 +1,6 @@
 -- zoom.slap: a zoom into the Mandelbrot set, in and out again without end.
 --   ./slap-sdl < examples/zoom.slap
+'window platform
 'state [{'w int 'h int 'at int 'levels float pile}] type
 640 =W W 3 mul 4 div =H                             -- the image, which the window shows as large as it fits
 1.1 log =LOG-F                                         -- a keyframe is 1.1 times as deep as the last

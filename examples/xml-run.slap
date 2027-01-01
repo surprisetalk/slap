@@ -1,5 +1,6 @@
 -- xml-run.slap: tests xml.slap. With a file, prints its root element as XML again, or the reason that there is none.
 --   ./slap [FILE] < examples/xml-run.slap
+'terminal platform  'files platform
 "./lib/nodes.slap" import
 "./lib/xml.slap" import
 

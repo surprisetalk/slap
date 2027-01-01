@@ -632,7 +632,8 @@ class Maker:
 
 
 # Reads each deck of its arguments and writes it beside the first, or says why not
-DECK_PROGRAM = """"./examples/lib/deck.slap" import
+DECK_PROGRAM = """'terminal platform  'files platform
+"./examples/lib/deck.slap" import
 args (=path deck-new (path read (fail) else deck-read {'ok (drop deck-write =text path ".slap" cat text) 'no (=why path ".no" cat why)} case write (fail) else drop) build drop) each
 """
 # NOTE: A random deck runs on a lilt with ASan. Alternative: the plain one. It reads past the end of its memory where a value has the wrong type or a block is cut short,

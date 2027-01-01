@@ -5,6 +5,7 @@
 -- Simplification: we only replace *all* instances of a digit, not arbitrary
 -- subsets - this is sufficient to find 121313.
 
+'terminal platform
 (=n 2 (dup dup mul n le (dup n swap mod 0 neq) (false) if) (inc) while dup mul n gt n 1 gt and) =prime?
 -- the places of the digit d in n: 1 and 100 for the 1s in 121 give 101
 (=d =n 0 1 n (dup 0 neq) (=left =place left 10 mod d eq (place add) when place 10 mul left 10 div) while drop drop) =places

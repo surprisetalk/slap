@@ -2,5 +2,6 @@
 -- Smallest positive number evenly divisible by all numbers 1-20.
 -- Answer: 232792560
 
+'terminal platform
 ((dup 0 neq) (swap (dup) dip swap mod) while drop) =gcd
 1 1 21 range (=n dup n gcd div n mul) each print

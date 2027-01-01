@@ -2,6 +2,7 @@
 -- Total letters if 1-1000 written out in words (no spaces/hyphens).
 -- Answer: 21124
 
+'terminal platform
 [0 3 3 5 4 4 3 5 5 4 3 6 6 8 8 7 7 9 8 8] =below-20
 [0 0 6 6 5 5 5 7 6 6] =tens
 (=n below-20 n get (drop tens n 10 div nth below-20 n 10 mod nth add) else) =below-100

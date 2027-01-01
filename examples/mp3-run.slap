@@ -1,4 +1,5 @@
 -- mp3-run.slap: writes the audio of an MP3 file to stdout. Without a file it tests mp3.slap.
+'terminal platform  'files platform
 "./lib/mp3.slap" import
 
 (mp3-decode {'ok (drop "") 'no ()} case) =why

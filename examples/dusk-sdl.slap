@@ -7,6 +7,7 @@
 -- do nothing.
 -- NOTE: Dusk's screen is 640 by 480, scaled by the largest whole number that fits. Alternative: C's 800 by 600. Fewer
 -- windows then hold it twice as large, and a headless canvas, which is 640 by 480, can't show all of it.
+'terminal platform  'files platform  'window platform
 "./lib/dusk.slap" import
 
 640 =SCR-W   480 =SCR-H   127 =KEYS-MOST

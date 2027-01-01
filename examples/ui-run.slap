@@ -1,4 +1,5 @@
 -- the self-test of ui.slap
+'terminal platform
 "./lib/ui.slap" import
 
 FONT .raw len 256 256 32 mul add expect                                       -- the widths, and 4 tiles for each byte

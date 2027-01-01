@@ -5,6 +5,7 @@
 -- It answers on this machine only, one client at a time, over HTTP/1.0. A HEAD comes to the body as a GET.
 -- NOTE: A body that stops the program stops the server, with the error and its line. Alternative: a 500, as in Roc, and
 -- on. It would need a way to catch a failure, and the next request then meets what the last one left half done.
+'terminal platform  'net platform
 "./reader.slap" import
 "./strings.slap" import
 "./nodes.slap" import

@@ -1,5 +1,6 @@
 -- expect.slap: what each word of the language promises. An assertion that fails names its line.
 --   ./slap hello world SCRATCH-FILE < tests/expect.slap
+'terminal platform  'files platform  'clock platform  'entropy platform
 -9223372036854775808 'LOW let 9223372036854775807 'HIGH let
 
 -- ===== ints =====

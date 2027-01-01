@@ -1,5 +1,6 @@
 -- the self-test of chip8.slap: what each opcode does
 -- a machine that is prepared, runs a code so many steps, and must then answer 1
+'terminal platform
 "./chip8-words.slap" import
 
 [([machine] [machine]) str int ([machine] [machine bool])] []

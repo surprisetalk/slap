@@ -2,6 +2,7 @@
 -- also a and s. A cart runs a frame each tick, or each second one when it is pico8's and has no _update60, since pico8
 -- then runs at 30 frames a second.
 --   ./slap-sdl cart.p8 < examples/lua-sdl.slap
+'terminal platform  'window platform
 "./lib/keys.slap" import
 "./lib/lua.slap" import
 

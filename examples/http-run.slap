@@ -1,4 +1,5 @@
 -- http-run.slap: tests http.slap. What needs a server is in tests/run_serve.py.
+'terminal platform
 "./lib/http.slap" import
 
 'why [str] [str] effect (parse-http {'ok (drop "") 'no ()} case) =why

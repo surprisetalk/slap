@@ -2,6 +2,7 @@
 -- Largest 1-9 pandigital from concatenating n*1, n*2, ..., n*k
 -- Answer: 932718654
 
+'terminal platform
 [int int] [int] (=b 1 (dup b le) (10 mul) while mul b add) effect =glue  -- 12 34 gives 1234
 -- a bit for each digit: 9 digits with the bits 1 to 9 set are each of them once
 (int-str =digits digits len 9 eq 0 digits (btoi 48 sub 1 swap shl bor) each 1022 eq and) =pandigital?

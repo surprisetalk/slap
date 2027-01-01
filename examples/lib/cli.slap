@@ -9,6 +9,7 @@
 -- An option has two dashes and a name, so -t is none. It is --times 3 or --times=3, before or after the arguments.
 -- Behind -- each word is an argument. Like a codec, a command line that has a name is a word, a body that builds it.
 -- For commands, as in git add, a case on args 0 nth, and a command line for each on args 1 skip.
+'terminal platform
 "./reader.slap" import
 "./strings.slap" import
 "./lists.slap" import
@@ -100,5 +101,5 @@
    (n s .names len gt s .rest not and) (["unexpected argument " w .places s .names len nth show] "" join no)
    (w s .in apply {'ok (ok) 'no (no)} case)} if)} case) =cli-parse
 (=s s cli-parse {'ok () 'help (drop s cli-help out 0 exit)
-  'no (=why "/dev/stderr" [s .name ": " why "\n" s cli-usage "\nTry --help.\n"] "" join write drop 2 exit)} case)
+  'no (=why [s .name ": " why "\n" s cli-usage "\nTry --help."] "" join warn 2 exit)} case)
   =cli-run

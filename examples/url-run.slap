@@ -1,5 +1,6 @@
 -- url-run.slap: tests url.slap.
 --   ./slap < examples/url-run.slap
+'terminal platform
 "./lib/parser.slap" import
 "./lib/url.slap" import
 

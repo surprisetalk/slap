@@ -1,4 +1,5 @@
 -- the self-test of clock-app.slap
+'terminal platform  'clock platform
 "./clock-app-words.slap" import
 
 2026 9 23 calendar 9 'hour set 5 'minute set =NINE

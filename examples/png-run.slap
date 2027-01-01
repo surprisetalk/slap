@@ -1,5 +1,6 @@
 -- png-run.slap: tests png.slap. zlib wrote each stream here that is whole.
 --   ./slap < examples/png-run.slap
+'terminal platform
 "./lib/png.slap" import
 
 ((itob) map) =bytes

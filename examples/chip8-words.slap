@@ -2,6 +2,7 @@
 -- A machine has 4096 bytes of 'mem, the registers 'v and 'i, the next instruction's place 'pc, the return places in
 -- 'calls,
 -- the timers 'dt and 'st, the 16 'keys, and 64 by 32 'pixels row by row
+'clock platform  'window platform
 'machine [{'mem byte pile 'v int 16 slots 'i int 'pc int
    'calls int stack 'dt int 'st int 'keys int 16 slots 'pixels int pile 'seed int}] type
 'state [{'w int 'h int 'chip machine}] type

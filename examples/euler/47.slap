@@ -3,6 +3,7 @@
 -- Answer: 134043
 
 -- how many primes divide each number. 200000 is past the answer
+'terminal platform
 200000 =limit
 pile (limit (drop 0 push) for
   2 limit range (=p p peek (fail) else 0 eq (p (dup limit lt) (=m (inc) m edit-at m p add) while drop) when) each) build

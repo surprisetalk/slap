@@ -1,5 +1,6 @@
 -- the self-test of midi-app.slap. Its arguments are a state
 -- file, a MIDI file with one note and the pizzicato font
+'terminal platform  'files platform
 "./lib/midi.slap" import
 "./lib/synth.slap" import
 "./midi-app-words.slap" import

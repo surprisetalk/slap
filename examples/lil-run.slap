@@ -4,6 +4,7 @@
 -- NOTE: A program that does not parse, and `exit` with a number that is not 0, end with slap's own failure and code 1.
 -- Alternative: lilt's code, which is 0 for a program that does not parse. slap has no word that ends with a code of its
 -- own, and a script around it should see the failure.
+'terminal platform  'files platform
 "./lib/lil.slap" import
 
 args 0 get (drop "lil: expected the path of a Lil program as argument 1, got none" fail) else =PROGRAM
@@ -27,7 +28,7 @@ args 0 get (drop "lil: expected the path of a Lil program as argument 1, got non
   name {"show" (pile (a (=i =v i 0 gt (" " append) when
        a len 1 eq (v l-shown) (pile (v l-write-show) build) if l-to-utf8 append) each-at "\n" append) build out x)
    "print" (a message =s s out "\n" out a len 2 lt (a #list) (s l-from-utf8 #str) if)
-   "error" (a message =s "/dev/stderr" s "\n" cat write drop a len 2 lt (a #list) (s l-from-utf8 #str) if)
+   "error" (a message =s s warn a len 2 lt (a #list) (s l-from-utf8 #str) if)
    "input" (NIL)
    "read" (x l-str l-to-utf8 text-of #str)
    "write" (x l-str l-to-utf8 a 1 arg-at l-str l-to-utf8 write {'ok (drop true) 'no (drop false)} case l-flag)

@@ -1,5 +1,6 @@
 -- dots.slap: scared dots. They flee from the mouse, and sneak back home when it is gone.
 --   ./slap-sdl < examples/dots.slap
+'window platform
 'dot [{'i int 'hx int 'hy int 'x int 'y int 'vx int 'vy int}] type
 'state [{'w int 'h int 'mx int 'my int 't int 'dots dot pile}] type
 7 =COLS 5 =ROWS

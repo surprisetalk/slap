@@ -3,6 +3,7 @@
 -- Answer: 9183
 
 -- a is root^e with the smallest root, so two powers a^b are equal when their roots are and their e b
+'terminal platform
 (=root =a 1 root (dup a lt) (root mul (inc) dip) while a eq () (drop 0) if) =exponent          -- 0 when a is no power of root
 pile (101 601 mul (drop 0 push) for
   2 101 range (=a 2 (dup a swap exponent 0 eq) (inc) while =root a root exponent =e

@@ -3,6 +3,7 @@
 --   no flag prints the body, -i the status line and headers too, -I those alone, and -s asks over TLS, with the
 --     certificate checked
 -- It reads until the peer closes, and reports a redirect without following it.
+'terminal platform  'clock platform  'net platform
 "./lib/http.slap" import
 
 1048576 =REPLY-MAX

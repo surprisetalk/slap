@@ -3,4 +3,5 @@
 -- Answer: 6857
 
 -- n d: each factor d is divided out of n, so what is left at the end is the largest
+'terminal platform
 600851475143 2 ((dup) dip swap (dup) dip swap dup mul ge) (=d =n n d mod 0 eq (n d div d) (n d inc) if) while drop print

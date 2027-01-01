@@ -1,4 +1,5 @@
 -- an endless program in small: its text is new every turn, in a byte stack it empties and refills
+'terminal platform
 (=n 1 (dup 10 mul n gt not) (10 mul) while
  (dup 0 gt) (=d n d div 10 mod 48 add itob push d 10 div) while drop) =push-int
 

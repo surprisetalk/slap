@@ -2,4 +2,5 @@
 -- Find the sum of all multiples of 3 or 5 below 1000.
 -- Answer: 233168
 
+'terminal platform
 1 1000 range (=n n 3 mod 0 eq n 5 mod 0 eq or) filter sum print

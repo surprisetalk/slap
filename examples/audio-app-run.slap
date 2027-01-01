@@ -1,4 +1,5 @@
 -- the self-test of audio-app.slap
+'terminal platform  'files platform
 "./audio-app-words.slap" import
 "./lib/strings.slap" import
 "./lib/flac.slap" import

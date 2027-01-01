@@ -1,5 +1,6 @@
 -- cbor-run.slap: tests cbor.slap. The rows are from RFC 8949's Appendix A.
 --   ./slap < examples/cbor-run.slap
+'terminal platform
 "./lib/nodes.slap" import
 "./lib/json.slap" import
 "./lib/cbor.slap" import

@@ -2,6 +2,7 @@
 --   ./slap-sdl state.cbor [book.txt] < examples/book-app.slap
 -- With no book named, it opens the one read last. Space, l, j, right, down and page down turn a page on. b, h, k, left,
 -- up and page up turn back, and g goes to the start. Each turn writes the place to the state file.
+'window platform
 "./book-app-words.slap" import
 
 -- the file is written now too, so a path that can't be written stops the app before the first turn

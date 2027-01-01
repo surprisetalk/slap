@@ -1,5 +1,6 @@
 -- feed.slap: prints a digest of a feed.
 --   ./slap [feed.xml] < examples/feed.slap
+'terminal platform  'files platform
 "./lib/reader.slap" import
 "./lib/xml.slap" import
 "./lib/rss.slap" import

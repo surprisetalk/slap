@@ -2,6 +2,7 @@
 --   ./slap [port] [pages] < examples/wiki.slap      as in: 8080 examples/wiki-pages
 -- A page is a text file, NAME.txt. [PageName] in a page is a link to /PageName, and /edit/NAME edits a page or makes a
 -- new one.
+'terminal platform  'files platform
 "./lib/http.slap" import
 "./lib/url.slap" import
 "./lib/web.slap" import

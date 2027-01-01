@@ -3,6 +3,7 @@
 --   ./slap x.deck x.events out 20 < tests/decker-play.slap
 -- As in Decker, one turn comes before the first event. Line 7 of the events is `dump`, and writes the picture to out7: the width and the height in 4 bytes each, and a byte for each pixel. The sound goes to the output, as `pcm`, the turn, the
 -- number of its bytes, and these. After each so many lines as the last argument says the deck is packed, or before that when dw-is-full says so, and a new world goes on. After a pack that is given up the same world does.
+'terminal platform  'files platform
 "../examples/lib/deck.slap" import "../examples/lib/lil.slap" import "../examples/lib/decker.slap" import
 (=n pile (4 (8 mul n swap shr 255 band itob push) for) build) =le4
 args 0 nth read (fail) else dw-open (fail) else =held

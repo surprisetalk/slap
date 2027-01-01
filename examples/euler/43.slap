@@ -2,6 +2,7 @@
 -- Sum of 0-9 pandigital numbers with sub-string divisibility property
 -- Answer: 16695334890
 
+'terminal platform
 (0 swap (btoi 48 sub swap 10 mul add) each) =value
 -- the endings of the pandigitals, one digit longer each time; the first 3 digits of each divide by the next divisor
 [""] list [1 1 17 13 11 7 5 3 2 1] (=divisor =endings pile (endings (=ending "0123456789" (=digit

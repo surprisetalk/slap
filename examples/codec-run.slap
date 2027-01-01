@@ -1,5 +1,6 @@
 -- codec-run.slap: tests codec.slap.
 --   ./slap < examples/codec-run.slap
+'terminal platform
 "./lib/json.slap" import
 "./lib/cbor.slap" import
 "./lib/codec.slap" import
