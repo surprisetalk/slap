@@ -1,0 +1,17 @@
+-- dusk-run.slap: runs Forth in Dusk OS, in the terminal.
+--   ./slap duskos '."hello"' < examples/dusk-run.slap            prints hello
+--   ./slap duskos "$(cat program.fs)" < examples/dusk-run.slap
+-- The first argument is the folder of Dusk's source, from https://git.sr.ht/~vdupras/duskos. `make posix/fs.tar` there makes
+-- its disk once. The second is the text to run. Dusk then says `bye`, as in C's `dusk -c`.
+-- NOTE: The boot files come one by one from that folder, in the order of its mk/common.mk. Alternative: one file that the user
+-- joins. It needs no list here, and it asks the user for a command that holds the same list.
+"./lib/dusk.slap" import
+
+(=path path read (=why "dusk: cannot read " why cat fail) else) =whole
+args 0 get (drop "dusk: expected the path of Dusk's source folder as argument 1, got none" fail) else =FOLDER
+args 1 get (drop "dusk: expected a text of Forth as argument 2, got none" fail) else =FORTH
+["fs/xcomp/lo.fs" "fs/xcomp/arm/hallo.fs" "fs/xcomp/hallo.fs" "fs/xcomp/arm/hal.fs" "fs/xcomp/boot.fs"
+ "fs/lib/str.fs" "fs/lib/type.fs" "fs/lib/struct.fs" "fs/io/blk.fs" "fs/fs/lo.fs" "fs/ar/tarlo.fs" "fs/fs/tarlo.fs"
+ "posix/blk.fs" "posix/boot.fs"] list =BOOT-FILES
+pile (BOOT-FILES (=f FOLDER "/" cat f cat whole append) each FORTH append " bye" append) build
+FOLDER "/posix/fs.tar" cat whole dusk-run

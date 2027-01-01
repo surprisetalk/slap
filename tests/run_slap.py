@@ -1050,6 +1050,78 @@ def bad_rom(c):
     with open(path, "wb") as f: f.write(bytes.fromhex(c[0]))
     r = subprocess.run([BINS[0], "--headless", path], input=harness.source("chip8"), capture_output=True, text=True, timeout=60)
     if r.returncode != 1 or c[1] not in said(r.stderr): return f"chip8 {c[0][:8]}: wanted {c[1]!r}, got exit {r.returncode} {r.stderr[-300:]!r}"
+# dusk.slap without Dusk: what goes into r1 and r2, one or more instructions, and then r0, r1, r3 and the flags as N8 Z4 C2 V1, which
+# go on into the next line. C's machine gave them, and the text that `dbg` prints. tests/dusk-refs.py compares the two at length
+DUSK = [
+("adds", "e0910002", 0xffffffff, 1, "00000000 ffffffff 00000000 6"),
+("adds", "e0910002", 0x7fffffff, 1, "80000000 7fffffff 00000000 8"),
+("adcs, with the carry of the line before", "e0910002 e0b10002", 0xffffffff, 0xffffffff, "ffffffff ffffffff 00000000 a"),
+("subs", "e0510002", 5, 7, "fffffffe 00000005 00000000 8"),
+("subs", "e0510002", 7, 7, "00000000 00000007 00000000 6"),
+("sbcs after a borrow", "e0510002 e0d10002", 5, 7, "fffffffd 00000005 00000000 8"),
+("rsbs", "e0710002", 5, 7, "00000002 00000005 00000000 2"),
+("rscs", "e0f10002", 5, 7, "00000002 00000005 00000000 2"),
+("ands", "e0110002", 0xf0f0f0f0, 0x8000ffff, "8000f0f0 f0f0f0f0 00000000 a"),
+("eors", "e0310002", 0xff, 0xff, "00000000 000000ff 00000000 6"),
+("orrs", "e1910002", 1, 0x80000000, "80000001 00000001 00000000 a"),
+("bics", "e1d10002", 0xffff, 0xff, "0000ff00 0000ffff 00000000 2"),
+("cmp, whose V is C's own", "e1510002", 0xffffffff, 0xfffffffe, "0000ff00 ffffffff 00000000 3"),
+("cmp", "e1510002", 1, 2, "0000ff00 00000001 00000000 9"),
+("cmp, then lt and ge", "e1510002 b3a00001 a3a00002", 0xffffffff, 0xfffffffe, "00000001 ffffffff 00000000 3"),
+("cmp, then ls and hi", "e1510002 93a00002 83a00001", 2, 2, "00000002 00000002 00000000 6"),
+("movs r0, r2, lsl 1", "e1b00082", 0, 0xc0000001, "80000002 00000000 00000000 a"),
+("lsr 1", "e1b000a2", 0, 3, "00000001 00000000 00000000 2"),
+("asr 2", "e1b00142", 0, 0x80000002, "e0000000 00000000 00000000 8"),
+("ror 4", "e1b00262", 0, 0x1234567f, "f1234567 00000000 00000000 8"),
+("lsl r1", "e1b00112", 0x20, 3, "00000000 00000020 00000000 6"),
+("add r0, r1, 255 turned right by 8", "e28104ff", 0x1000000, 0, "00000000 01000000 00000000 6"),
+("add r0, pc, 0", "e28f0000", 0, 0, "00000920 00000000 00000000 6"),
+("mov r0, pc", "e1a0000f", 0, 0, "00000944 00000000 00000000 6"),
+("mul", "e0000291", 0xffffffff, 3, "fffffffd ffffffff 00000000 6"),
+("umull", "e0830291", 0xffffffff, 3, "fffffffd ffffffff 00000002 6"),
+("smull", "e0c30291", 0xffffffff, 3, "fffffffd ffffffff ffffffff 6"),
+("str r2, [r1, 4]!", "e5a12004", 0x10000, 0x89abcdef, "fffffffd 00010004 ffffffff 6"),
+("ldr r0, [r1], -4", "e4110004", 0x10004, 0, "89abcdef 00010000 ffffffff 6"),
+("ldrb r0, [r1, 1]", "e5d10001", 0x10004, 0, "000000cd 00010004 ffffffff 6"),
+("strb, ldr", "e5c12002 e5910000", 0x10004, 0x177, "8977cdef 00010004 ffffffff 6"),
+("strh, ldrh", "e1c120b0 e1d100b0", 0x10004, 0x8001beef, "0000beef 00010004 ffffffff 6"),
+("ldrsh", "e1d100f0", 0x10004, 0, "ffffbeef 00010004 ffffffff 6"),
+("ldrsb", "e1d100d1", 0x10004, 0, "ffffffbe 00010004 ffffffff 6"),
+("ldr r0, [r1, r2]", "e7910002", 0x10000, 5, "8977beef 00010000 ffffffff 6"),
+("bl over a word, and bx back", "eb000000 ea000002 e3a00007 e1a0300e e12fff13 e3a00001", 0, 0, "00000001 00000000 00000ad8 6"),
+]
+DUSK_WORDS = ("""create text $6c6c6568 , $6f , text $5 (rtype)
+: double dup + ; : quad double double $12345 ;
+$21 quad dbg $0 $ffffff01 addlit, $3 $12345678 imm, SYSVARS $8 + @ $8 - dup @ swap $4 - @ $7 immrot
+: now [ $5 ] $6 litn ;
+$64 $7 - $3 lshift $ff xor $f0 invand bool not $a swap over rot drop text c@ $41 text c! text @ nosuchword
+create name $61757104 , $64 , name SYSVARS $c + @ findentry name alignhere $7 , here dbg""",
+"""helloR00 00000000 R01 00000000 R02 00000000 R03 00000000 R04 00000000 R05 00000000 R06 00000000 R07 01ffff00 
+R08 00000000 R09 00012345 R10 01ffeef8 R11 00000000 R12 00000000 R13 01ffff00 R14 00000000 R15 0000022c CPSR 00000000
+PS 00000084 
+RS 
+R00 00000000 R01 00000000 R02 00000000 R03 00000000 R04 00000000 R05 00000000 R06 00000000 R07 01ffff00 
+R08 00000000 R09 00000000 R10 01ffeec4 R11 00000000 R12 00000000 R13 01ffff00 R14 00000000 R15 0000022c CPSR 00000000
+PS 000006c4 00000658 00000000 6c6c6541 00000068 0000000a 00000000 00000005 00000000 00000007 e2933b15 e293378d 00012345 00000084 
+RS \n""")
+DUSK_STOPS = [("$40 @", "expected an address from 0x00000100 to 0x01ffffff, got 0x00000040, in the page that stays dead"), ("$7 $2000000 c!", "got 0x02000000"), ("$fffffff0 execute", "or a jump to 0xfffffff0"),
+    ("byefail", "expected the program to end with bye, got byefail"), ("create t $e0200392 , t execute", "expected an instruction of the machine, got 0xe0200392 at 0x"), ("create t $ef000000 , t execute", "got 0xef000000"), ("create t $f000001f , t execute", "got 0xf000001f"),
+    ("create t $5a000000 , t execute", "got 0x5a000000"), ("create t $e4900004 , t execute", "got 0xe4900004"), ("create t $e3a01011 , $e1d100b0 , t execute", "expected an even address for two bytes, got 0x00000011"), ("$1 $21 lshift", "a shift by at most 32 bits, got 33"),
+    ("create t $f000001d , t execute", "expected a divisor, got 0"), ("$0 $10000 bootdrv@", "expected a sector of an fs.tar of 0 bytes, got sector 0"), ("$10000 $0 findentry", "expected a name of at least one byte")]
+def dusk(b, text): return subprocess.run([b, text], input='"./examples/lib/dusk.slap" import\nargs 0 get (fail) else " bye" cat "" dusk-run', capture_output=True, text=True, timeout=60)
+def dusk_runs(b):
+    ldr = lambda reg, n: [0xe59f0004 | reg << 12, 0xea000000, n]  # it reads the word after the next, which a branch passes over
+    words = [0xe52de004] + [w for _, ops, r1, r2, _ in DUSK for w in [*ldr(1, r1), *ldr(2, r2), *(int(o, 16) for o in ops.split()), 0xf000000b]] + [0xe49df004]
+    r = dusk(b, "create t " + "".join(f"${w:x} , " for w in words) + "t execute")
+    got = [" ".join(m) for m in re.findall(r"R00 (\S+) R01 (\S+) R02 \S+ R03 (\S+)[^C]*CPSR (.)", r.stdout)]
+    for (name, *_, want), line in zip(DUSK, got):
+        if line != want: return f"dusk, {name}: wanted {want}, got {line}"
+    if r.returncode or len(got) != len(DUSK): return f"dusk: {len(got)} of {len(DUSK)} lines, exit {r.returncode} {r.stderr[-300:]!r}"
+    text, want = DUSK_WORDS; r = dusk(b, text)
+    if (r.returncode, r.stdout, r.stderr) != (0, want, ""): return f"dusk's own words: wanted {want!r}, got exit {r.returncode} {(r.stdout + r.stderr)[-900:]!r}"
+def dusk_stops(c):
+    r = dusk(BINS[0], c[0])
+    if r.returncode != 1 or c[1] not in said(r.stderr): return f"dusk {c[0]}: wanted {c[1]!r}, got exit {r.returncode} {r.stderr[-300:]!r}"
 # a C stack of 1 MB runs a program, and names a value that is nested too deep for it
 # what names the call that lies too deep passes over the words once, whatever their order. It once took a pass for each word
 def deep_words(_):
@@ -1212,9 +1284,9 @@ def scale(section):
     text = harness.flat(TIMES + "\n" + section, "tests", set())
     r = subprocess.run([BINS[0]], input=text, capture_output=True, text=True, timeout=20)
     if r.returncode or r.stderr or r.stdout: return f"scale.slap, {section[3:section.index(chr(10))]}: {(r.stdout[-300:] + r.stderr[-300:])!r}"
-# no two libraries give one name, so a program can import them all. lua.slap and uxn.slap are each a whole machine
+# no two libraries give one name, so a program can import them all. lua.slap, uxn.slap and dusk.slap are each a whole machine
 def together(_):
-    libs = [f'"./{f}" import\n' for f in sorted(glob.glob("examples/lib/*.slap")) if "lua" not in f and "uxn" not in f]
+    libs = [f'"./{f}" import\n' for f in sorted(glob.glob("examples/lib/*.slap")) if not f.endswith(("lua.slap", "uxn.slap", "dusk.slap"))]
     for order in (libs, libs[::-1]):
         r = subprocess.run([BINS[0], "--headless"], input="".join(order) + "1 print", capture_output=True, text=True, timeout=60)
         if r.stdout != "1\n": return f"the libraries in one program: {r.stderr[-300:]!r}"
@@ -1305,7 +1377,7 @@ def main():
     luas = lua_cases()
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         # the slowest cases go first
-        lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, small_stack, deep_words, options, limits, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(scale, SCALE), ex.map(imports, IMPORTS)]
+        lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, small_stack, deep_words, options, limits, decodes, plays, table, together, huge, held]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(dusk_runs, BINS), ex.map(dusk_stops, DUSK_STOPS), ex.map(scale, SCALE), ex.map(imports, IMPORTS)]
         bad = [b for m in [lines, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(cart_drawn, [("draw", 251, 300, 1), ("data", 500, 280, 2)]), ex.map(pads, [0]), ex.map(refusal, C), ex.map(marked, MARKS), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):
@@ -1318,6 +1390,6 @@ def main():
     if done < (last - first) * .9: bad.append(f"only {done} of {last - first} random programs were short enough to check")
     if loose < (last - first) * .2: bad.append(f"only {loose} of {2 * (last - first)} loose programs were accepted, so the checker refuses too much")
     for b in bad: print(b)
-    print(f"run_slap: {len(progs) + 52} programs, {len(SHELL) + len(WINDOWS) + 2} window runs, {len(C) + len(REFUSED) + len(STATES) + len(ROMS)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {loose} of {2 * (last - first)} loose ones accepted, {len(bad)} failed")
+    print(f"run_slap: {len(progs) + 52} programs, {len(SHELL) + len(WINDOWS) + 2} window runs, {len(C) + len(REFUSED) + len(STATES) + len(ROMS) + len(DUSK_STOPS)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {loose} of {2 * (last - first)} loose ones accepted, {len(bad)} failed")
     sys.exit(bool(bad))
 main()
