@@ -1,0 +1,14 @@
+# The layout of slap.c: clang-format -i slap.c. On macOS it comes with Xcode: xcrun clang-format
+BasedOnStyle: LLVM
+IndentWidth: 4
+ContinuationIndentWidth: 4
+ColumnLimit: 100
+AlignAfterOpenBracket: DontAlign
+AlignEscapedNewlines: DontAlign
+AllowShortBlocksOnASingleLine: Always
+AllowShortCaseLabelsOnASingleLine: true
+AllowShortIfStatementsOnASingleLine: AllIfsAndElse
+AllowShortLoopsOnASingleLine: true
+SortIncludes: Never
+SpacesInLineCommentPrefix:
+  Minimum: 1

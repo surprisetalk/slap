@@ -14,7 +14,7 @@ os.environ["ASAN_OPTIONS"] = "detect_leaks=0"
 sys.setrecursionlimit(10000)
 import threading
 PRE=open('slap.c').read()
-PRE=PRE[PRE.index('PRELUDE ='):];PRE=PRE[:PRE.index(';\nstatic void loops')]
+PRE=PRE[PRE.index('PRELUDE ='):];PRE=PRE[:PRE.index(';\n/* clang-format on */')]
 PRE=''.join(m.replace('\\n','\n').replace('\\"','"') for m in re.findall(r'^    "((?:[^"\\]|\\.)*)"',PRE,re.M))
 # types: 'i','y','f','u' ; ('L',t) list ; ('S',t,n) slots ; ('P',t,id) pile ; ('K',t,id) stack ; ('F',t,id) a ref
 # into that pile, 0 once it is built ; ('R',((n,t),..)) record ; ('T',((n,t),..)) either
@@ -1279,14 +1279,14 @@ def slap_expects(_):
 def slap_words(_):
     with open("slap.c") as f: c = f.read()
     with open("examples/slap.slap") as f: source = f.read()
-    names = re.search(r'prim_names\[\] = \{ "", (.*?), NULL', c, re.S)[1]; prelude = c[c.index("static const char *PRELUDE_WINDOW"):c.index("static void loops(")]
+    names = re.search(r'prim_names\[\] = \{\s*"",\s*(.*?),\s*NULL', c, re.S)[1]; prelude = c[c.index("static const char *PRELUDE_WINDOW"):c.index("static void loops(")]
     words = re.findall(r'"([^"]+)"', names) + [w for w in re.findall(r"\) =([\w-]+)(?=  |\\n)", prelude)]
     got = in_slap("words", "(" + " ".join(words) + ") =all \"known\" print")
     if len(words) < 120 or got != (0, "known\n", ""): return f"slap.slap does not know each of the {len(words)} words: {(got[1] + got[2])[-500:]!r}"
     # its text of the language is that of slap.c, but for the words that are instructions in it
     said_so = lambda text: re.sub(r"\\(.)", lambda m: {"n": "\n"}.get(m[1], m[1]), text)
     flat = lambda text: re.sub(r"\s+", " ", text)
-    there = flat(said_so("".join(re.findall(r'^ *"(.*)"', re.sub(r"/\*.*?\*/", "", c[c.index("*PRELUDE ="):c.index(";\nstatic void loops")], flags=re.S), re.M))))
+    there = flat(said_so("".join(re.findall(r'^ *"(.*)"', re.sub(r"/\*.*?\*/", "", c[c.index("*PRELUDE ="):c.index(";\n/* clang-format on */")], flags=re.S), re.M))))
     for part in re.split(r"  |\n", said_so(source[source.index('\n"(') + 2:source.index('" =LANGUAGE')])):
         if flat(part).strip() not in there: return f"slap.slap has its own text of a word of slap.c's PRELUDE: {part[:300]!r}"
 def slap_self(_):
