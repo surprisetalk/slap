@@ -54,7 +54,7 @@
  'neq {} 'not {} 'and {} 'or {} 'say-so bool 'show {} 'print {}
   'write {} 'read {} 'read-at {} 'ls {} 'str-float {} 'str-utf8 {} 'args {} 'millis {} 'datetime {} 'calendar {}
  'posix {} 'posix-utc {} 'posix-local {} 'utc-posix {} 'entropy {} 'add {}
- 'sub {} 'mul {} 'div {} 'mod {} 'lt {} 'gt {} 'le {}
+ 'sub {} 'mul {} 'below {} 'pick {} 'div {} 'mod {} 'lt {} 'gt {} 'le {}
   'ge {} 'neg {} 'inc {} 'dec {} 'band {} 'bor {} 'bxor {} 'shl {} 'shr {} 'atan2 {} 'itof {} 'ftoi {} 'sqrt {}
  'exp {} 'log {} 'itob {} 'btoi {} 'float-bits {} 'bits-float {}} either] type
 {} =U   {'from 0 'n 0 'own false} =EMPTY
@@ -87,7 +87,8 @@
  {'name "calendar" 'word U #calendar} {'name "posix" 'word U #posix} {'name "posix-utc" 'word U #posix-utc}
   {'name "posix-local" 'word U #posix-local} {'name "utc-posix" 'word U #utc-posix} {'name "entropy" 'word U #entropy}
   {'name "add" 'word U #add}
-  {'name "sub" 'word U #sub} {'name "mul" 'word U #mul} {'name "div" 'word U #div}
+  {'name "sub" 'word U #sub} {'name "mul" 'word U #mul} {'name "below" 'word U #below}
+  {'name "pick" 'word U #pick} {'name "div" 'word U #div}
  {'name "mod" 'word U #mod} {'name "lt" 'word U #lt}
   {'name "gt" 'word U #gt} {'name "le" 'word U #le} {'name "ge" 'word U #ge} {'name "neg" 'word U #neg}
  {'name "inc" 'word U #inc} {'name "dec" 'word U #dec}
@@ -633,9 +634,21 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i
 'm-mixed [machine str val val] [machine] effect (=b =a =word
   word ": expected two ints or two floats, got " cat a kind-of cat " and " cat b kind-of cat m-stop) =m-mixed
 -- two numbers of one kind
-(=of-floats =of-ints =word m-pop =b m-pop =a
+(=of-floats =of-ints =word =b =a
  a {'int (=x b {'int (=y x y of-ints apply) '_ (word a b m-mixed a)} case) 'float (=x
-    b {'float (=y x y of-floats apply) '_ (word a b m-mixed a)} case) '_ (word a b m-mixed a)} case m-push) =with-two
+    b {'float (=y x y of-floats apply) '_ (word a b m-mixed a)} case) '_ (word a b m-mixed a)} case) =m-two
+(=of-floats =of-ints =word m-pop =b m-pop =a a b word of-ints of-floats m-two m-push) =with-two
+'m-as-many [machine str int int] [machine] effect
+(=b =a =word a b eq () ([word ": expected slots that hold as many on both sides, got " a int-str " and " b int-str] "" join
+  m-stop) if) =m-as-many
+-- the same for each two elements of two slots
+(=of-floats =of-ints =word =q =p word p .n q .n m-as-many p p .n m-slots =t
+ p .n (=i p #slots i m-element =x q #slots i m-element =y x y word of-ints of-floats m-two =v
+   (v t .from i add put (fail) else drop) 'heap edit) for t #slots) =m-lanes
+(=of-floats =of-ints =word m-pop =b m-pop =a
+ a {'slots (=p b {'slots (=q p q word of-ints of-floats m-lanes) '_ (word a b m-mixed a)} case)
+  '_ (a b word of-ints of-floats m-two)} case m-push) =with-lanes
+'m-span [machine str] [machine span] effect (=word m-pop =v v {'slots () '_ (word "slots" v m-wrong EMPTY)} case) =m-span
 'm-texts [machine str list] [machine] effect
  (=ts m-top =from ts (#text m-keep) each {'from from 'n ts len 'own false} #list m-push) =m-texts
 'm-date [machine {'year int 'month int 'day int 'hour int 'minute int 'second int 'weekday int 'yearday int 'dst bool}]
@@ -744,8 +757,13 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i
   'utc-posix (drop "utc-posix" m-int =second "utc-posix" m-int =minute "utc-posix" m-int =hour "utc-posix" m-int =day
     "utc-posix" m-int =month "utc-posix" m-int =year year month day hour minute second utc-posix #int m-push)
   'entropy (drop "entropy" m-int entropy #text m-push)
-  'add (drop "add" (add #int) (add #float) with-two)
-   'sub (drop "sub" (sub #int) (sub #float) with-two) 'mul (drop "mul" (mul #int) (mul #float) with-two)
+  'add (drop "add" (add #int) (add #float) with-lanes)
+   'sub (drop "sub" (sub #int) (sub #float) with-lanes) 'mul (drop "mul" (mul #int) (mul #float) with-lanes)
+  'below (drop "below" m-span =q "below" m-span =p p q "below" (lt #bool) (lt #bool) m-lanes m-push)
+   'pick (drop "pick" m-span =q "pick" m-span =p "pick" m-span =m
+    "pick" m .n p .n m-as-many "pick" p .n q .n m-as-many p p .n m-slots =t
+    p .n (=i m #slots i m-element m-push "pick" m-bool () (q #slots i m-element =v
+       (v t .from i add put (fail) else drop) 'heap edit) if) for t #slots m-push)
   'div (drop "div" m-over-zero "div" (div #int) (div #float) with-two)
    'mod (drop "mod" m-over-zero "mod" m-int =b "mod" m-int =a a b mod #int m-push)
   'lt (drop "lt" (lt #bool) (lt #bool) with-two) 'gt (drop "gt" (gt #bool) (gt #bool) with-two)

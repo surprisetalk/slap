@@ -2964,7 +2964,7 @@ pile (254 itob push) build =DW-MARK
   (=i seen i nth btoi 1 eq) =in-use
   (=n =from pile (n (=i from i add in-use (i push) when) for) build) =used-of
   -- how many of those below each place are kept, which is the new place of one that is kept
-  (=n =from pile (0 n (=i =below below push from i add in-use (below inc) (below) if) for push) build) =places-of
+  (=n =from pile (0 n (=i =under under push from i add in-use (under inc) (under) if) for push) build) =places-of
   (=from =es pile (es (=i =e from i add in-use (e push) when) each-at) build) =used-texts
   at-things things len used-of =used-things at-scopes scopes len used-of =used-scopes
   at-vars vars len used-of =used-vars

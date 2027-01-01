@@ -20,5 +20,5 @@
 04 62 98 27 23 09 70 98 73 93 38 53 60 04 23] list =triangle
 -- from the last row up, each number becomes the best sum from there down; below the last row all are 0
 0 16 repeat
-0 15 range reverse (=r =below
-  pile (triangle r r inc mul 2 div skip r inc take (=c below c nth below c inc nth max add push) each-at) build) each (print) each
+0 15 range reverse (=r =under
+  pile (triangle r r inc mul 2 div skip r inc take (=c under c nth under c inc nth max add push) each-at) build) each (print) each

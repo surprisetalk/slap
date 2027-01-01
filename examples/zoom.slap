@@ -64,13 +64,13 @@ W H add =P P W H mul add =SIZE
  (old dup W add copy-out TX s lines =xs =cols old W add old P add copy-out TY s lines =ys =rows
   part H mul STEPS div (dup part inc H mul STEPS div lt) (=y rows y nth =r ys y nth =cy r 0 ge =kept
    y 0 gt (rows y dec nth) (-1) if =up y H dec lt (rows y inc nth) (-1) if =down up 0 ge down 0 ge and =between
-   (=line old P add line W mul add) =row-at r row-at =here up row-at =above down row-at =below new P add y W mul add =to
+   (=line old P add line W mul add) =row-at r row-at =here up row-at =above down row-at =under new P add y W mul add =to
    W (=x cols x nth =c
     c 0 ge kept and (here c add peek (fail) else) (
      x 0 gt (cols x dec nth) (-1) if =left x W dec lt (cols x inc nth) (-1) if =right
      {(kept left 0 ge and right 0 ge and) (here left add peek (fail) else =a here right add peek (fail) else a swap)
       (kept not between and c 0 ge and) (above c add peek (fail) else =a
-        below c add peek (fail) else a swap) (GUESS GUESS)} if =b =a
+        under c add peek (fail) else a swap) (GUESS GUESS)} if =b =a
      a b x y n agree (a b add 0.5 mul GUESS add) (xs x nth cy lim escape shade) if) if =level
     level to x add put (fail) else drop) for y inc) while drop
   part STEPS dec eq (new [xs ys] ((=v =k (drop v) k edit-at k inc) each) each drop) when) 'levels edit

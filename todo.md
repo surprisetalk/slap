@@ -21,12 +21,13 @@
      photo, camera, print, map, steno, cast. Unplaced: query, debug, talk,
      claude, hypercard.
   3. Batteries to choose from as apps need them: sized ints and floats,
-     slices, `dice`, sets, SIMD, GPU, go-like threads with input queues, a
+     slices, `dice`, sets, GPU, go-like threads with input queues, a
      charm-like UI framework with a WYSIWYG editor, a graphics stack
      language, a query language. Each: the readme row, a test, then slap.c.
-  4. When SIMD, GPU or threads land, revisit zoom.slap: `escape` dominates
-     deep keyframes, and every pass is data-parallel. Time the ticks
-     first, then cut the tricks that no longer pay.
+  4. Move zoom.slap's `escape` to slots of 16: a part first lists the
+     pixels to compute, then each lane that is done takes the next one.
+     Without that, half of the work goes to lanes that are done. It halves
+     a deep keyframe and slows the first few, so keep `escape` for those.
   5. Move the blog and all projects into sauce. taylor.town serves its
      pages (indexed) and assets (not indexed) from sauce.
 

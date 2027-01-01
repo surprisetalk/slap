@@ -760,11 +760,11 @@ PRIM-0 =PRINT
 [comp int int] [comp]
 (=l =n
  n 1 eq ((pop (fail) else) 'targets ask to-set l emit) (
-  0 n 1 sub (=j =below below j j 0 ge)
-  (=j =below (pop (fail) else) 'targets ask =o
-   o {'gett (drop true) '_ (false)} case (j below add #settd l emit below 2 add) (o to-set l emit below) if
-    j 1 sub) while drop =below
-  below 0 gt (below #pop l emit) when) if) effect =store-all
+  0 n 1 sub (=j =under under j j 0 ge)
+  (=j =under (pop (fail) else) 'targets ask =o
+   o {'gett (drop true) '_ (false)} case (j under add #settd l emit under 2 add) (o to-set l emit under) if
+    j 1 sub) while drop =under
+  under 0 gt (under #pop l emit) when) if) effect =store-all
 
 (kind =k line =l 'one of =o k ends-block o 0 gt l o eq not and or) =ends-return
 (line =l next kind =k ends-return k S-SEMI eq or () (-1 0 explist drop drop) if

@@ -24,10 +24,10 @@
 [int int int] [int]
 (=bias =cut =x
  x cut shr bias 2 mul inc band =e x 1 cut shl dec band =m
- x cut shr bias inc 2 mul band 0 neq =below
+ x cut shr bias inc 2 mul band 0 neq =under
  {(e bias 2 mul inc eq m 0 neq and) (0)
-  (e bias ge) (below (-32768) (32767) if)
-  (cut bias add 15 sub e sub =by by cut gt (0) (m 1 cut shl bor by shr) if below (neg) when)} if) effect =float-sample
+  (e bias ge) (under (-32768) (32767) if)
+  (cut bias add 15 sub e sub =by by cut gt (0) (m 1 cut shl bor by shr) if under (neg) when)} if) effect =float-sample
 
 -- the next chunk, for the fmt chunk's data so far, or "". It gives the data chunk's size when it is that one, and -1
 -- for another

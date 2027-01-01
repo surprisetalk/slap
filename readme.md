@@ -233,6 +233,34 @@ stack (1 push 2 push pop (fail) else print) build print              --> 2
 [1 2] list 3 4 range cat print             --> [1 2 3]
 ```
 
+### arithmetic on slots
+
+`add`, `sub` and `mul` take two slots of one size as one value:
+
+```slap
+[1.0 2.0 3.0 4.0] [0.5 0.5 0.5 0.5] mul print                        --> [0.5 1.0 1.5 2.0]
+```
+
+That is one instruction, however many there are, so 16 floats take little longer than 8. An `if` can't go 16 ways. So compute both sides, and `pick` by what `below` says:
+
+```slap
+[1 7 3 9] =a [4 4 4 4] =b
+a b below print                                                      --> [true false true false]
+a b below a b pick print                                             --> [1 4 3 4]
+```
+
+`append` fills slots from a list in one copy, and adds them to a pile. Here are the squares of a list, 4 at a time:
+
+```slap
+0 8 range =xs
+pile (2 (4 mul =i 4 slots xs i dup 4 add slice append dup mul append) for) build print
+--> [0 1 4 9 16 25 36 49]
+```
+
+- Both sides hold as many elements, or the program stops.
+- A number doesn't mix with slots. Make slots of it once, outside the loop: `16 slots 16 (drop 0.5 push) for =HALF`.
+- It pays when each element takes many steps. In a loop that ends at another turn for each element, put a new one in the place of one that is done.
+
 ### packs
 
 A `pack` is a pile whose elements take only the room that each needs. In a pile, every `shape` takes the room of the largest, three words. In a pack, the tag is one byte and only its own payload follows, so these three take 27 bytes in place of 72:
@@ -437,7 +465,9 @@ These stop a running program, with a message. Ints wrap at 64 bits.
 
 | Word | Type | |
 |---|---|---|
-| `add` `sub` `mul` | `[number number] [number]` | both are ints or both are floats, and so is what comes out |
+| `add` `sub` `mul` | `[number number] [number]` | both are ints or both are floats, and so is what comes out. They also take two [slots of one size](#arithmetic-on-slots) |
+| `below` | `[number 8 slots number 8 slots] [bool 8 slots]` | `lt` for each two elements, of slots of any one size |
+| `pick` | `[bool 8 slots 'a 8 slots 'a 8 slots] ['a 8 slots]` | `m a b pick` has a's element where m's is true, and b's elsewhere |
 | `div` | `[number number] [number]` | of ints it rounds down when the divisor is above 0, so that the rest is never negative: `-7 2 div` is -4 and `7 -2 div` is -3 |
 | `mod` | `[int int] [int]` | that rest, which is 1 for both |
 | `quot` | `[int int] [int]` | C's division: `-7 2 quot` is -3 |
@@ -925,6 +955,8 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - A decoder or a codec that is built and then named works in one place only, since its types are settled there: write `("a" jd-int jd-field) 'a-of let`, a body that builds it at each use.
 - Each open pile or stack takes one of 32 stacks, and a call takes those of the word that it calls.
 - `NOTE:` `=x`, `.x` and `#x` are read as `'x let`, `'x at` and `'x tag`, so nothing past the parser knows of them. Alternative: only the long forms. It costs a token in fourteen of the programs here.
+- `NOTE:` `add`, `sub` and `mul` take slots, and `below` and `pick` stand for `lt` and `if` there. Alternative: arithmetic on lists. It reads as well, but each step makes a new list, and a body gives none back before it ends. Second alternative: a word for each loop, as `dot`. Four loops here wanted four such words.
+- `NOTE:` `below` is not `lt`. Alternative: `lt` for both. It would give a `bool` or slots of them by what it takes, and then `max`, `clamp` and `sort` have no one type.
 - `NOTE:` A `bool` is a type of its own, one word that is 0 or 1 inside. Alternative: 0 is false and every other int is true. It saves a `0 neq` at each test of a bit, but `n 2 band 1 eq m lt` then means something, and a record's `'open` says nothing of what it holds.
 - `NOTE:` No word runs different code for a pile and for a container of your own. Alternative: clauses by the kind of a value, as `generic` had. A word that used one was checked only where it was called, and no program wanted it. Pass the word that differs as a body.
 

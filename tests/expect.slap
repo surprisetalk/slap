@@ -79,6 +79,16 @@ LOW int-str "-9223372036854775808" expect  HIGH int-str "9223372036854775807" ex
 [10 20 30] list 'l let l 3 get {'of 3 'place 3} no expect  l 3 peek {'of 3 'place 3} no expect l expect  l -1 peek {'of 3 'place -1} no expect drop  l 4294967296 peek {'of 3 'place 4294967296} no expect drop  l count 3 expect l expect  l 2 get (fail) else 30 expect  l 0 get (fail) else 10 expect
 pile (7 push count 1 expect 0 peek (fail) else 7 expect) build [7] list expect  stack (1 push 2 push pop (fail) else 2 expect pop (fail) else 1 expect pop none expect) build [] list expect
 2 slots 5 push 6 push [5 6] expect  [1 2 3] pop (fail) else 3 expect count 2 expect drop  [1 2] 9 5 put {'of 2 'place 5} no expect [1 2] expect  [0 0 0] 7 1 put (fail) else drop [0 7 0] expect
+-- arithmetic on slots, for fewer than 8 elements and for more, and a loop over what it gives
+[1.0 2.0 3.0] [0.5 0.5 2.0] mul [0.5 1.0 6.0] expect  [1 2 3 4 5 6 7 8 9] dup add [2 4 6 8 10 12 14 16 18] expect  [5 5] [2 7] sub [3 -2] expect  4 slots 1 push 4 slots 2 push add 4 slots 3 push expect
+[1 5 3 9 2 2 8 1 7] [4 4 4 4 2 3 3 3 3] (=b =a a b below [true false true false false true false true false] expect a b below a b pick [1 4 3 4 2 2 3 1 3] expect) apply
+[1.5 2.5] [2.5 1.5] below [true false] expect  0.0 [1.0 2.0] [3.0 4.0] mul (add) each 11.0 expect
+[true false true] [[1 2] [3 4] [5 6]] [[7 7] [8 8] [9 9]] pick [[1 2] [8 8] [5 6]] expect  [false true] ["a" "b"] ["c" "d"] pick ["c" "b"] expect
+-- the same slots on both sides, from names and from a record's fields, and what comes out in a name
+{'u [1 2 3] 'v [10 20 30]} (=r r .u r .v add =s s s r .u sub add [21 42 63] expect r .v r .u sub r .u mul [9 36 81] expect r .u [1 2 3] expect) apply
+4 slots [1 2 3] list append [4] list append [1 2 3 4] expect  4 slots [[1 2] [3 4]] list append count 2 expect drop  2 slots [] list append count 0 expect drop  3 slots "ab" append 1 get (fail) else 98 itob expect
+(=x x x mul) =square 1.5 square 2.25 expect 3 square 9 expect [1 2 3] square [1 4 9] expect
+[number 4 slots number 4 slots] [number 4 slots] (=b =a a b below a b pick) effect =least [1 7 3 9] [4 4 4 4] least [1 4 3 4] expect [1.0 7.0 3.0 9.0] [4.0 4.0 4.0 4.0] least [1.0 4.0 3.0 4.0] expect
 -- a name copies slots, and a change to the copy is not seen by the other
 [1 2] 'pair let pair 9 0 put (fail) else drop [9 2] expect pair [1 2] expect  pair list (9 0 put (fail) else drop) drop [1 2] list expect
 pile (5 push count dec ref (fail) else 'r let r load 5 expect 8 r store 0 peek (fail) else 8 expect) build [8] list expect  [4 5] list 1 ref (fail) else load 5 expect drop  [4 5] list 2 ref {'ok (drop false) 'no ({'of 2 'place 2} eq)} case assert drop

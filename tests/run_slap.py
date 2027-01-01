@@ -497,6 +497,12 @@ def mixed(seed):
 DEEP = "'g [int] [int] effect (" + "pile (" * 20 + ") build drop" * 20 + ") 'g let "
 NODE="'node [{'key int 'next {'ok node ref 'no {}} either}] type 'new [node pile int] [node pile node ref] effect ('k let {'key k 'next none} push count dec ref (fail) else) 'new let "
 C=[ # (program, text the refusal must hold)
+("[1 2] list [1 2] list add","only slots will do here"),("pile (pile add) build","only slots will do here"),("['a list-or-slots] [] (dup add drop) effect =f","only slots will do here"),
+("[1 2] [1 2 3] add","how many slots is part of the type"),("[1 2] [1.0 2.0] mul","an int is not a float"),("[1 2] 1 add","expected int, got int 2 slots"),("[\"a\"] [\"b\"] add","nor slots of them"),("[[1] [2]] dup add","neither an int nor a float"),
+("[1 2] [1 2] lt","it is neither an int nor a float"),("1 2 below","below: expected number slots, got int"),("[true] dup below","neither an int nor a float"),("[1 2] list dup below","only slots will do here"),("[true] list [1] list [2] list pick","only slots will do here"),
+("[true] [1 2] [1 2] pick","pick: expected bool 2 slots, got bool 1 slots"),("[1 0] [1 2] [1 2] pick","pick: expected bool 2 slots, got int 2 slots"),("true 1 2 pick","pick: expected"),
+("4 slots 1 push 4 slots add print","add: expected slots that hold as many on both sides, got 1 and 0"),("4 slots 4 slots 1.0 push below print","below: expected slots that hold as many on both sides, got 0 and 1"),("2 slots true push [1 2] [3 4] pick print","pick: expected slots that hold as many in all three, got 1, 2 and 2"),
+("2 slots 7 push [1 2] list append print","push: 2 more do not fit in 2 slots that hold 1"),("[number] [number] (dup add) effect =f [1 2] f","it is neither an int nor a float"),
 ("pack (1 push) build 0 get","the elements of a pack differ in size"),("pack (1 push) build 0 1 slice","the elements of a pack differ in size"),("pack (1 push 0 peek) build","the elements of a pack differ in size"),("pack (1 push 2 0 put) build","the elements of a pack differ in size"),
 ("pack (1 push pop) build","the elements of a pack differ in size"),("pack (1 push empty) build","the elements of a pack differ in size"),("pack (1 push 0 ref) build","the elements of a pack differ in size"),("pack (1 push view) build","the elements of a pack differ in size"),
 ("pack (1 push pile (0 1 pour) build swap) build","the elements of a pack differ in size"),("true (pack (1 push) build) ([1] list) if","the elements of a pack differ in size"),("pack () build [1] list eq","the elements of a pack differ in size"),
@@ -668,8 +674,8 @@ C=[ # (program, text the refusal must hold)
 ("'f [int] [int] effect ('n let 1 'a let 2 'b let 3 'c let 4 'd let 5 'e let 5 'e1 let 5 'e2 let n 1 add f a add b add c add d add e add e1 add e2 add) 'f let 1 f print","'f needs 610 words"),
 ("[3] list 'xs let pile (1 push count dec ref (fail) else 'r let false (xs 0 ref (fail) else swap drop) (r) if 5 swap store) build print","stands in one place with a ref into a finished list"),
 ("[3] list 'xs let pile (1 push count dec ref (fail) else 'r let true (r) (xs 0 ref (fail) else swap drop) if drop 5 r store) build print","stands in one place with a ref into a finished list"),
-("'pick [int pile int list bool] [int pile int ref] effect ('c let 'l let 0 ref (fail) else 'r let c (l 0 ref (fail) else swap drop) (r) if) 'pick let pile (1 push [3] list true pick 5 swap store) build print","stands in one place with a ref into a finished list"),
-("'pick [int pile int list bool] [int pile int ref] effect ('c let 'l let 0 ref (fail) else 'r let c (r) (l 0 ref (fail) else swap drop) if) 'pick let pile (1 push [3] list false pick 5 swap store) build print","stands in one place with a ref into a finished list"),
+("'choose [int pile int list bool] [int pile int ref] effect ('c let 'l let 0 ref (fail) else 'r let c (l 0 ref (fail) else swap drop) (r) if) 'choose let pile (1 push [3] list true choose 5 swap store) build print","stands in one place with a ref into a finished list"),
+("'choose [int pile int list bool] [int pile int ref] effect ('c let 'l let 0 ref (fail) else 'r let c (r) (l 0 ref (fail) else swap drop) if) 'choose let pile (1 push [3] list false choose 5 swap store) build print","stands in one place with a ref into a finished list"),
 ("'lay [int pile int ref int] [int pile] effect (swap store) 'lay let [3] list 'xs let pile (1 push count dec ref (fail) else 'r let false (xs 0 ref (fail) else swap drop) (r) if 'm let m 5 lay) build print","stands in one place with a ref into a finished list"),
 ("'lay [int pile int ref int] [int pile] effect (swap store) 'lay let [3] list 'xs let pile (1 push count dec ref (fail) else drop xs 0 ref (fail) else swap drop 5 lay) build print","stands in one place with a ref into a finished list"),
 # a word with an effect that hands out a ref into a list: its caller once stored through it
@@ -678,6 +684,7 @@ C=[ # (program, text the refusal must hold)
 
 # programs that once went wrong, and what they print
 RUNS = [
+("4 slots 4 slots add print 4 slots 4 slots below print", "[]\n[]\n"),
 # a pack: each element takes its own tag's size, in a word that calls itself and in a type that holds packs of itself
 ("'shape [{'dot {} 'circle float 'rect {'w float 'h float}} either] type pack ({} #dot push 2.0 #circle push {'w 2.0 'h 3.0} #rect push) build =xs xs print xs ({'dot (drop 0.0) 'circle () 'rect (=s s .w s .h mul)} case print) each", "[{} 'dot 2.0 'circle {'h 3.0 'w 2.0} 'rect]\n0.0\n2.0\n6.0\n"),
 ("'f [int pack int] [int pack] effect (=n n 0 gt (n push n dec f) when) =f pack (3 f) build =xs 'g [int packed] [int] effect (sum) =g xs print xs g print", "[3 2 1]\n6\n"),
@@ -738,7 +745,7 @@ RUNS = [
 ("[3] list 'xs let pile 7 push (0 ref (fail) else 'r let true (r) (xs 0 ref (fail) else swap drop) if load print) build print", "7\n[7]\n"),
 ("[3] list 'xs let ('c let 0 ref (fail) else 'r let c (r) (xs 0 ref (fail) else swap drop) if load print) 'look let pile (7 push true look false look) build print", "7\n3\n[7]\n"),
 ("pile (1 push count dec ref (fail) else 'r let [3] list 0 ref (fail) else swap drop r eq print r r eq print 5 r store) build print", "false\ntrue\n[5]\n"),
-("'pick [int pile int list bool] [int pile int ref] effect ('c let 'l let 0 ref (fail) else 'r let c (l 0 ref (fail) else swap drop) (r) if) 'pick let pile (1 push [3] list 'l let l true pick load print l false pick load print) build print", "3\n1\n[1]\n"),
+("'choose [int pile int list bool] [int pile int ref] effect ('c let 'l let 0 ref (fail) else 'r let c (l 0 ref (fail) else swap drop) (r) if) 'choose let pile (1 push [3] list 'l let l true choose load print l false choose load print) build print", "3\n1\n[1]\n"),
 ("[3] list 'xs let pile (1 push count dec ref (fail) else 'r let true (r) (xs 0 ref (fail) else swap drop) if load print false (r) (xs 0 ref (fail) else swap drop) if load print) build print", "1\n3\n[1]\n"),
 ("none [1 2] ('i let 'old let pile (i push count dec ref (fail) else 'r let 5 r store r swap) build print ok) each {'ok (load print) 'no (drop)} case", "[5]\n[5]\n5\n"),
 ("none [1 2] ('i let drop pile (i push count dec ref (fail) else 'r let 5 r store r swap) build print ok) each {'ok (load print) 'no (drop)} case", "[5]\n[5]\n5\n"),
@@ -1331,7 +1338,7 @@ SELF_RUNS = [
     ("'age =field \".//slap-lib.slap\" import lib 5 field let age print print", "5\n7\n")]
 SELF_LIB = "(1 =field 'g [int] [int] effect (g) =lib-h (3 add) =g field lib-h 3 add) =lib"
 with open(f"{TMP}/slap-lib.slap", "w") as f: f.write(SELF_LIB)
-SELF_STOPS = [("[1 2] list\n 5 get (fail) else", "line 2: fail got {'of 2 'place 5}"), ("1 \"x\" add", "line 1: add: expected two ints or two floats, got int and str"), ("1 foo", "line 1: 'foo' is not defined"),
+SELF_STOPS = [("[1 1] [5 6] [7 8] pick", "line 1: pick: expected a bool, got int"), ("[1 2] list\n 5 get (fail) else", "line 2: fail got {'of 2 'place 5}"), ("1 \"x\" add", "line 1: add: expected two ints or two floats, got int and str"), ("1 foo", "line 1: 'foo' is not defined"),
     ("5 =x 6 =x", "line 1: 'x' is already defined"), ("(1", "line 1: this bracket is never closed"), ("3 0 mod", "line 1: mod: 3 by 0"), ("-9223372036854775808 -1 quot", "line 1: div: -9223372036854775808 by -1"), ("pile (\"ab\" append view 0 ref (fail) else =r drop r r eq) build", "line 1: eq: slap.slap can't compare refs into a text"), ("80 listen", "line 1: listen: slap.slap has no windows, sound or sockets, and no words for the system"), ("5 (drop drop) each", "line 1: each: expected a list, a text, slots, a pile or a stack, got int")]
 def in_slap(name, text, *args, within=()):
     path = f"{TMP}/slap-{name}.slap"
@@ -1508,7 +1515,7 @@ wav-open (fail) else .frames print"""
     lines = [l for l in err.splitlines() if l != "-- line 1: div: 1 by 0"]; paths = {l.rsplit(" ", 1)[0] for l in lines}
     if code != 1 or len(lines) == len(err.splitlines()) or not {"f;fib", "f;fib;if;add", "while;w"} <= paths or any(bad in p for p in paths for bad in ("fib;fib", "if;if", "w;")) or not all(re.fullmatch(r"\S+ [1-9]\d*", l) for l in lines): return f"--profile: exit {code} {err}"
 # The shell, a line at a time from a terminal: what it shows after each, as a text or, when it fails, a pattern. A failed line leaves everything as it was
-BY_LINE = [("1 2 add", "3"), ("dup", "3 3"), ("add 'x let", "(empty)"), ("x 1 add", "7"), ('"a" add', "-- line 5: add: expected number, got str.\n   it is neither an int nor a float\n7"), ("5 'y let 0 div", "-- line 6: div: 7 by 0\n7"), ("y", "-- line 7: 'y' is not defined.*\n7"),
+BY_LINE = [("1 2 add", "3"), ("dup", "3 3"), ("add 'x let", "(empty)"), ("x 1 add", "7"), ('"a" add', "-- line 5: add: expected number, got str.\n   it is neither an int nor a float, nor slots of them\n7"), ("5 'y let 0 div", "-- line 6: div: 7 by 0\n7"), ("y", "-- line 7: 'y' is not defined.*\n7"),
     ("(1 add) 'more let more", "8"), ("more (0 div) 'bad let bad", "-- line 9: div: 9 by 0\n8"), ("bad", "-- line 10: 'bad' is not defined.*\n8"), ("drop 'net platform 0 listen (fail) else", "socket"), ("close 1 0 div", "-- line 12: div: 1 by 0\nsocket"), ("close", "(empty)"),
     # a list, a name and an open pile go on to later lines, and a word with a frame of its own runs from any
     ("[1 2 3] list 'xs let pile 4 push", "[4]"), ("xs append () build", "[4 1 2 3]"), ("'sq [int] [int] effect (dup mul) 'sq let (sq) map", "[16 1 4 9]"), ("drop xs (sq) map 'ys let xs ys", "[1 2 3] [1 4 9]"), ("drop drop 7 (1 add)", "7 (...)"), ("apply 'k let 'g [int] [int] effect (k add) 'g let 2 g", "10"),
