@@ -31,9 +31,8 @@
      pages (indexed) and assets (not indexed) from sauce.
 
 - [ ] You see the name of each part's preset in midi, beside its number.
-  1. A font's names lie at the end of its file, in the phdr chunk, and
-     `read` takes a whole file: 1.2 GB for the Salamander piano. Find a way
-     to read a part of a file first.
+  1. `sy-load` of synth.slap reads a font's tables with `read-at`. A name
+     is the first 20 bytes of each preset's 38 in 'phdr.
 
 - [ ] You name a field by a text that is known before the run, as in
       `r "a" symbol at`. On hold, so build none of it, nor a number of slots

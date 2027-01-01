@@ -1,0 +1,490 @@
+-- synth.slap: plays the notes of a song through SoundFonts (.sf2), into 44.1 kHz 16-bit stereo.
+--   render-midi [{'division int 'events cue list} str list] [{'ok str 'no str} either]
+-- The events are those of midi-decode in midi.slap. The texts are the font of each channel, 16 at most, and "" for none. The file's
+-- own bank and program changes pick each preset. A preset that the font lacks is a refusal, with no other in its place.
+-- How a font becomes sound follows TinySoundFont (schellingb, MIT) and the SoundFont 2.04 standard, without modulators.
+
+44100.0 =SY-RATE  64 =SY-BLOCK                            -- frames between two looks at envelopes, controllers and notes
+0.6931471805599453 =SY-LN2  2.302585092994046 =SY-LN10
+10 =SY-TAIL                                               -- seconds that notes may go on after the last event
+3000 =SY-MOST                                             -- seconds of music: one stack holds 50 minutes of 16-bit stereo
+[float] [float] (SY-LN2 mul exp) effect =sy-pow2          -- 2^x
+[float] [float] (0.05 mul SY-LN10 mul exp) effect =sy-gain  -- decibels as a factor
+-- the tangent of 0 to pi/2, as Lambert's continued fraction at half the angle
+[float] [float] (0.5 mul =x x x mul =xx
+ 0.0 [17.0 15.0 13.0 11.0 9.0 7.0 5.0 3.0 1.0] (=odd =under odd xx under 0.0 eq (0.0) (1.0 under div) if mul sub) each x swap div =half
+ half 2.0 mul 1.0 half half mul sub div) effect =sy-tan
+
+-- ===== fonts =====
+-- The file's tables: 'phdr presets, 'pbag their zones, 'pgen what a zone sets, and the same three of an instrument, and 'shdr samples.
+-- 'sound is the byte where the samples start, 'samples how many there are, and 'first the font's first page in 'pages of the state
+'sy-font [{'path str 'phdr str 'pbag str 'pgen str 'inst str 'ibag str 'igen str 'shdr str 'sound int 'samples int 'first int}] type
+[str int] [int] (=i =s s i nth btoi s i 1 add nth btoi 8 shl bor) effect =sy-u16
+[str int] [int] (sy-u16 dup 32768 ge (65536 sub) when) effect =sy-s16
+[str int] [int] (=i =s s i sy-u16 s i 2 add sy-u16 16 shl bor) effect =sy-u32
+-- the chunks between two bytes of a file, each with what follows its name and size. A chunk of an odd size has a byte of padding
+'sy-chunk [{'name str 'from int 'size int}] type
+[str int int] [sy-chunk list]
+(=end =start =path pile (start true () (=i path i 8 read-at {'ok () 'no (drop "")} case =head
+ head len 8 lt (i false) (head 4 sy-u32 =size i 8 add =from
+  from size add end gt (i false) ({'name head 4 take 'from from 'size size} push from size add size 2 mod add true) if) if) while drop) build) effect =sy-chunks
+[sy-chunk list str] [{'ok sy-chunk 'no {}} either] (=name (.name name eq) filter 0 get {'ok (ok) 'no (drop none)} case) effect =sy-find
+-- whether the numbers at a place in each record of a table never fall, and stay within a limit
+[str int int int] [bool] (=most =place =wide =table table len wide div =n
+ 0 true n (=i =fine =was table i wide mul place add sy-u16 =now now fine now was ge and) for swap most le and) effect =sy-rises
+-- whether what a table says of an operator names a record that is there. The last record of each table only ends it
+[str int int] [bool] (=n =op =table true table len 4 div (4 mul =i table i sy-u16 op neq (true) (table i 2 add sy-u16 n 1 sub lt) if and) for) effect =sy-names
+
+'sy-load [str int] [{'ok sy-font 'no str} either] effect
+(=first =path (path ": " cat swap cat no) =refuse-font
+ path 0 12 read-at {'no (no) 'ok (=head
+  {(head len 12 lt) ("not a SoundFont" refuse-font)
+   (head 0 4 slice "RIFF" neq head 8 12 slice "sfbk" neq or) ("not a SoundFont" refuse-font)
+   (path 12 head 4 sy-u32 8 add sy-chunks =lists
+    (=kind lists (.name "LIST" eq) filter (=c path c .from 4 read-at ("" swap drop) else kind eq) filter 0 get
+     (=c path c .from 4 add c .from c .size add sy-chunks ok) then (drop [] list) else) =parts-of
+    "pdta" parts-of =tables  "sdta" parts-of "smpl" sy-find ({'name "" 'from 0 'size 0} swap drop) else =sound
+    (tables swap sy-find (=c path c .from c .size read-at ("" swap drop) else ok) then ("" swap drop) else) =table
+    "phdr" table =phdr "pbag" table =pbag "pgen" table =pgen "inst" table =inst "ibag" table =ibag "igen" table =igen "shdr" table =shdr
+    sound .size 2 div =n
+    {(phdr len 76 lt pbag len 4 lt or pgen len 4 lt or inst len 44 lt or ibag len 4 lt or igen len 4 lt or shdr len 92 lt or n 2 lt or) ("the SoundFont lacks a table or its samples, or is cut short" refuse-font)
+     (path sound .from sound .size add 1 sub 1 read-at (drop "") else len 1 neq) ("the SoundFont ends inside its samples" refuse-font)
+     (phdr 38 24 pbag len 4 div 1 sub sy-rises pbag 4 0 pgen len 4 div sy-rises and inst 22 20 ibag len 4 div 1 sub sy-rises and ibag 4 0 igen len 4 div sy-rises and
+      pgen 41 inst len 22 div sy-names and igen 53 shdr len 46 div sy-names and not) ("a table of the SoundFont points outside the next one" refuse-font)
+     (false shdr len 46 div (46 mul 44 add shdr swap sy-u16 48 band 0 neq or) for) ("its samples are compressed, as in an .sf3 file, and only .sf2 is read" refuse-font)
+     ({'path path 'phdr phdr 'pbag pbag 'pgen pgen 'inst inst 'ibag ibag 'igen igen 'shdr shdr 'sound sound .from 'samples n 'first first} ok)} if)} if)} case) =sy-load
+
+-- ===== presets =====
+-- What a zone sets, by the number of its operator in the standard. Times are in timecents and levels in tenths of a percent or a decibel
+'sy-zone [int 60 slots] type
+60 slots 60 (drop 0 push) for =SY-NOTHING                  -- what a preset adds to its instruments
+SY-NOTHING [43 44] ((drop 32512) swap edit-at) each =SY-WHOLE  -- keys and velocities 0 to 127: the high byte is the last one
+SY-WHOLE [21 23 25 26 27 28 30 33 34 35 36 38] ((drop -12000) swap edit-at) each (drop 13500) 8 edit-at (drop 100) 56 edit-at (drop -1) 58 edit-at =SY-PLAIN
+-- the operators that a preset adds to those of its instrument, and the limits of the sum
+pile (
+ [0 1 2 3 51 52 56] ({'op 0 'low -4611686018427387904 'high 4611686018427387904} swap 'op set push) each
+ [5 6 7 10 11] ({'op 0 'low -12000 'high 12000} swap 'op set push) each  {'op 8 'low 1500 'high 13500} push  {'op 9 'low 0 'high 960} push
+ {'op 13 'low -960 'high 960} push  {'op 17 'low -500 'high 500} push  [22 24] ({'op 0 'low -16000 'high 4500} swap 'op set push) each
+ [21 23 25 27 33 35] ({'op 0 'low -12000 'high 5000} swap 'op set push) each  [26 28 30 34 36 38] ({'op 0 'low -12000 'high 8000} swap 'op set push) each
+ {'op 29 'low 0 'high 1000} push  [37 48] ({'op 0 'low 0 'high 1440} swap 'op set push) each  [31 32 39 40] ({'op 0 'low -1200 'high 1200} swap 'op set push) each) build =SY-SUMS
+-- one setting of a zone. A place in the samples adds up, in samples and in steps of 32768
+[sy-zone str int] [sy-zone] (=i =gens gens i sy-u16 =op gens i 2 add sy-s16 =v op {4 (0) 12 (1) 45 (2) 50 (3) '_ (-1)} case =steps-of
+ {(op 58 gt) () (op 3 le) ((v add) op edit-at) (op 43 eq op 44 eq or op 54 eq or op 57 eq or) ((drop v 65535 band) op edit-at)
+  (steps-of 0 ge) ((v 32768 mul add) steps-of edit-at) ((drop v) op edit-at)} if) effect =sy-set
+-- a sample with all that is set for it, and the keys and velocities that it plays at
+'sy-region [{'zone sy-zone 'key-from int 'key-to int 'loud-from int 'loud-to int 'from int 'end int 'loop-from int 'loop-to int 'rate int 'root int 'tune int}] type
+[sy-region pile sy-zone sy-zone sy-font int] [sy-region pile]
+(=sample =font =inner =outer font .shdr =shdr sample 46 mul =s
+ inner SY-SUMS (=m (outer m .op nth add m .low m .high clamp) m .op edit-at) each =zone
+ [int] [int int] (=op inner op nth =a outer op nth =b a 255 band b 255 band max a 8 shr b 8 shr min) effect =both
+ 43 both =key-to =key-from 44 both =loud-to =loud-from
+ key-from key-to gt loud-from loud-to gt or () (
+  font .samples 1 sub =last  zone 1 nth shdr s 24 add sy-u32 add =end0  shdr s 32 add sy-u32 =loop-end
+  {'zone zone 'key-from key-from 'key-to key-to 'loud-from loud-from 'loud-to loud-to 'from zone 0 nth shdr s 20 add sy-u32 add
+   'end end0 0 gt (end0 1 add last min) (last) if 'loop-from zone 2 nth shdr s 28 add sy-u32 add 'loop-to zone 3 nth loop-end add loop-end 0 gt (1 sub) when last min
+   'rate shdr s 36 add sy-u32 'root inner 58 nth dup 0 lt (drop shdr s 40 add nth btoi) when
+   'tune zone 52 nth shdr s 41 add nth btoi dup 128 ge (256 sub) when add} push) if) effect =sy-add-region
+-- the regions of the preset with this place in the file. A first zone without an instrument, or one without a sample, holds what the others start from
+[sy-region pile sy-font int] [sy-region pile]
+(=at-preset =font font .pgen =pgen font .igen =igen font .phdr at-preset 38 mul 24 add sy-u16 =first-zone
+ SY-NOTHING [43 44] ((drop 32512) swap edit-at) each first-zone font .phdr at-preset 38 mul 62 add sy-u16 range (=z =global
+  font .pbag z 4 mul sy-u16 font .pbag z 4 mul 4 add sy-u16 range =sets
+  false global sets (4 mul =g =outer =had
+   pgen g sy-u16 41 neq (had outer pgen g sy-set) (
+    pgen g 2 add sy-u16 =i  font .inst i 22 mul 20 add sy-u16 =first-inner
+    SY-PLAIN first-inner font .inst i 22 mul 42 add sy-u16 range (=q =plain
+     false plain font .ibag q 4 mul sy-u16 font .ibag q 4 mul 4 add sy-u16 range (4 mul =h =inner =sampled
+      igen h sy-u16 53 neq (sampled inner igen h sy-set) (outer inner font igen h 2 add sy-u16 sy-add-region true inner) if) each =inner =sampled
+     q first-inner eq sampled not and (inner) (plain) if) each drop
+    true outer) if) each =outer =had
+  z first-zone eq had not and (outer) (global) if) each drop) effect =sy-add-preset
+
+-- ===== envelopes =====
+-- 'stage is 0 before the start, 1 delay, 2 attack, 3 hold, 4 decay, 5 sustain, 6 release and 7 the end. In each block the level is
+-- times 'times and plus 'plus, and the next stage comes after 'left frames. 'loud says that it is a volume, which falls in decibels
+'sy-env [{'stage int 'level float 'times float 'plus float 'left int 'loud bool 'attack int 'hold int 'decay int 'sustain float 'release int}] type
+SY-BLOCK itof =SY-BLOCKF
+9.226 =SY-FALL                                            -- a decay's time takes the level down by e to this, 80 decibels
+-- goes on to the stage after the one given
+[sy-env int] [sy-env] (=stage =env
+ [sy-env int float float float int] [sy-env] (=left =plus =times =level =to to 'stage set level 'level set times 'times set plus 'plus set left 'left set) effect =to-stage
+ env {(stage 2 lt env .attack 0 gt and) (2 0.0 1.0 SY-BLOCKF env .attack itof div env .attack to-stage)
+  (stage 3 lt env .hold 0 gt and) (3 1.0 1.0 0.0 env .hold to-stage)
+  (stage 4 lt env .decay 0 gt and) (env .decay itof =n env .sustain =low env .loud
+   (4 1.0 SY-FALL neg SY-BLOCKF mul n div exp 0.0 low 0.0 gt (low log SY-FALL neg n div div ftoi) (env .decay) if to-stage)
+   (4 1.0 1.0 SY-BLOCKF neg n div n 1.0 low sub mul ftoi to-stage) if)
+  (stage 5 lt) (5 env .sustain 1.0 0.0 4611686018427387904 to-stage)
+  (stage 5 eq) (env .release itof =n env .loud (6 env .level SY-FALL neg SY-BLOCKF mul n div exp 0.0 env .release to-stage)
+   (6 env .level 1.0 env .level neg n div SY-BLOCKF mul env .release to-stage) if)
+  (7 0.0 1.0 0.0 4611686018427387904 to-stage)} if) effect =sy-next
+[sy-env] [sy-env] (=env env env .level env .times mul env .plus add 'level set env .left SY-BLOCK sub =left left 'left set left 0 gt () (env .stage sy-next) if) effect =sy-pass
+-- the envelope of a zone whose settings start at an operator, for a key
+[sy-zone int int int bool] [sy-env] (=loud =velocity =key =op =zone
+ [int] [float] (itof =cents cents -11950.0 lt (0.0) (cents 1200.0 div sy-pow2) if) effect =seconds
+ -- a hold or a decay that depends on the key
+ [int int] [float] (=by =op1 zone op1 nth zone by nth =each-key each-key 0 eq (seconds) (each-key 60 key sub mul add dup -10000 lt (drop 0.0) (itof 1200.0 div sy-pow2) if) if) effect =for-key
+ (SY-RATE mul ftoi) =frames
+ zone op nth seconds frames =delay   zone op 1 add nth seconds =rise   zone op 5 add nth seconds =fall   zone op 4 add nth itof =low
+ {'stage 0 'level 0.0 'times 1.0 'plus 0.0 'left delay 'loud loud
+  'attack loud (rise) (rise 145 velocity sub itof 144.0 div mul) if frames
+  'hold op 2 add op 6 add for-key frames 'decay op 3 add op 7 add for-key frames
+  'sustain loud (low 1000.0 ge (0.0) (low 10.0 div neg sy-gain) if) (1.0 low 1000.0 div sub) if
+  'release fall 0.0 gt (fall) (0.01) if frames 1 max}
+ delay 0 gt (1 'stage set) (0 sy-next) if) effect =sy-env-of
+-- a triangle between -1 and 1. 'wait is how many frames until it starts
+'sy-lfo [{'wait int 'level float 'step float}] type
+[int int] [sy-lfo] (=rate =delay
+ {'wait delay -11950 lt (0) (delay itof 1200.0 div sy-pow2 SY-RATE mul ftoi) if 'level 0.0 'step rate itof 1200.0 div sy-pow2 8.176 mul 4.0 mul SY-RATE div SY-BLOCKF mul}) effect =sy-lfo-of
+[sy-lfo] [sy-lfo] (=o o .wait SY-BLOCK gt (o (SY-BLOCK sub) 'wait edit) (o .level o .step add =now
+ {(now 1.0 gt) (o o .step neg 'step set 2.0 now sub 'level set) (-1.0 now gt) (o o .step neg 'step set -2.0 now sub 'level set) (o now 'level set)} if) if) effect =sy-swing
+
+-- ===== the state =====
+-- One note is a voice for each region that plays it. 'channel is -1 when the voice has ended. 'turn counts the notes. 'kept: its key is up, and the pedal holds it.
+-- 'cents is how far it lies from the pitch of the sample, and 'speed the sample's rate over ours. 'z1 and 'z2 are what the filter remembers
+'sy-voice [{'channel int 'key int 'turn int 'kept bool 'group int 'preset int 'font int 'spot float 'end int 'loops bool 'loop-from int 'loop-to int 'until-up bool
+ 'gain float 'pan float 'cents float 'speed float 'amp sy-env 'mod sy-env 'wave sy-lfo 'vibrato sy-lfo 'z1 float 'z2 float
+ 'cutoff float 'q float 'wave-pitch float 'vibrato-pitch float 'mod-pitch float 'wave-cutoff float 'mod-cutoff float 'wave-gain float}] type
+-- 'gain is in decibels, 'pan from -0.5 to 0.5 and 'bend in semitones. 'bank has its high bit set after controller 0, as controller 32 then makes one number of both.
+-- 'volume, 'expression, 'data and 'place are numbers of 14 bits, and 'rpn is which parameter 'data sets, or -1
+'sy-channel [{'font int 'preset int 'ready bool 'bank int 'wheel int 'place int 'volume int 'expression int 'rpn int 'data int 'pedal bool 'range float 'tuning float 'gain float 'pan float 'send int}] type
+'sy-preset [{'font int 'bank int 'program int 'place int 'from int 'to int}] type
+-- 'lines is the hall. 'pages says for each page of each font which part of 'sound holds it, or -1, and 'owners the other way round.
+-- 'early and 'late hold the blocks that are not silent, in turns: a frame is one int, left times 2^32 and right. 'blocks is the place of each block there, or -1, and 'peaks the
+-- largest sample of each. 'fault is what went wrong at the event 'at-event, or 0
+'synth [{'voices sy-voice pile 'regions sy-region pile 'presets sy-preset pile 'channels sy-channel pile 'pages int pile 'owners int pile 'sound float pile 'mix {'l float 'r float 'wet float} pile
+ 'lines float pile 'early int pile 'late int pile 'blocks int pile 'peaks float pile 'stored int 'loaded int 'turn int 'calm int 'fault int 'at-event int}] type
+
+-- ===== samples =====
+-- NOTE: A font is read in pages as its notes need them, and the newest SY-PAGES stay. Alternative: each font whole. A font of 1.2 GB then fits on no stack, and a
+-- song uses a few of its samples.
+4096 =SY-PAGE 8192 =SY-PAGES
+-- which part of 'sound holds a page of a font. A file that no longer has the page is fault 6
+[synth sy-font int] [synth int]
+(=page =f f .first page add =name (name peek (fail) else) 'pages ask =there there 0 ge (there) (
+ 'loaded of =loaded loaded SY-PAGES mod =part loaded SY-PAGES lt =is-new
+ is-new ((name push) 'owners edit) ((part peek (fail) else) 'owners ask =old ((drop -1) old edit-at) 'pages edit ((drop name) part edit-at) 'owners edit) if
+ ((drop part) name edit-at) 'pages edit loaded 1 add 'loaded set
+ f .samples page SY-PAGE mul sub SY-PAGE min 2 mul =size
+ f .path f .sound page SY-PAGE mul 2 mul add size read-at (drop "") else =raw   raw len size lt (6 'fault set) when
+ (SY-PAGE (=i i 2 mul 1 add raw len lt (raw i 2 mul sy-s16 itof 32767.0 div) (0.0) if
+  is-new (push) (part SY-PAGE mul i add put (fail) else drop) if) for) 'sound edit part) if) effect =sy-page
+-- so many samples from a place on, as one list. After the last of a loop comes its first, and after 'end comes silence
+[synth sy-font int int bool int int int] [synth float list]
+(=end =loop-to =loop-from =loops =n =from =f
+ pile (from n (dup 0 gt) (=left =i
+   loops (loop-to) (end) if i sub 1 add =before-turn
+   before-turn 1 lt (left (drop 0.0 push) for i 0) (
+    swap f i SY-PAGE div sy-page =part i SY-PAGE mod =place left SY-PAGE place sub min before-turn min =some
+    (swap part SY-PAGE mul place add dup some add pour swap) 'sound edit swap
+    loops some before-turn eq and (loop-from) (i some add) if left some sub) if) while drop drop) build) effect =sy-samples
+
+-- ===== one block of one voice =====
+-- adds n samples to the mix. The body is the filter: it takes what the filter remembers and a sample, and gives the same
+(=through =gains =speed =from =n =near =z
+ (z .z1 z .z2 from 0 (dup n lt) (=i =x =z2 =z1 x ftoi =j near j nth =a near j 1 add nth a sub x j itof sub mul a add =in
+   z1 z2 in through apply =y =new2 =new1
+   i peek (fail) else =m {'l m .l y gains .l mul add 'r m .r y gains .r mul add 'wet m .wet y gains .wet mul add} i put (fail) else drop
+   new1 new2 x speed add i 1 add) while drop drop =z2 =z1 ({'z1 z1 'z2 z2}) dip) 'mix edit swap) =sy-mix
+[float] [float] (=db db -100.0 gt (db sy-gain) (0.0) if) effect =sy-factor
+[sy-channel] [float] (=c c .wheel 8192 eq (0.0) (c .wheel itof 16383.0 div c .range mul 2.0 mul c .range sub) if c .tuning add) effect =sy-bend
+[synth sy-font list int] [synth]
+(=k =fonts (k peek (fail) else) 'voices ask =v   v .channel 0 lt () (
+ (v .channel peek (fail) else) 'channels ask =c   v .wave .level =wave   v .mod .level =bent
+ c sy-bend 100.0 mul v .cents add wave v .wave-pitch mul add v .vibrato .level v .vibrato-pitch mul add bent v .mod-pitch mul add 1200.0 div sy-pow2 v .speed mul =speed
+ v .gain c .gain add wave v .wave-gain mul add sy-factor v .amp .level mul =gain
+ v .pan c .pan add =pan   {(-0.5 pan ge) (1.0) (pan 0.5 ge) (0.0) (0.5 pan sub sqrt)} if gain mul =l   {(-0.5 pan ge) (0.0) (pan 0.5 ge) (1.0) (0.5 pan add sqrt)} if gain mul =r
+ -- how many frames come before the end, and how many samples they read
+ v .end itof v .spot sub speed div =rest
+ {(v .loops) (SY-BLOCK) (0.0 rest ge) (0) (rest SY-BLOCKF ge) (SY-BLOCK) (rest ftoi dup itof rest lt (1 add) when)} if =n
+ v .spot ftoi =from   v .spot from itof sub =into
+ {'z1 v .z1 'z2 v .z2} =z
+ -- a voice that has died away is not heard again. One that has yet to start fills its filter
+ n 0 eq v .amp .level 0.0 eq v .amp .stage 3 gt and or (z) (
+  fonts v .font nth from n 1 sub itof speed mul into add ftoi 3 add v .loops v .loop-from v .loop-to v .end sy-samples =near
+  {'l l 'r r 'wet l r add c .send itof mul 127.0 div} =gains
+  v .cutoff wave v .wave-cutoff mul add bent v .mod-cutoff mul add =cents   cents 13500.0 gt (1.0) (cents 1200.0 div sy-pow2 8.176 mul SY-RATE div) if =fc
+  fc 0.499 lt (fc 3.141592653589793 mul sy-tan =t t t mul =tt 1.0 t v .q mul add tt add 1.0 swap div =norm
+   tt norm mul =a0 tt 1.0 sub 2.0 mul norm mul =b1 1.0 t v .q mul sub tt add norm mul =b2
+   z near n into speed gains (=in =y2 =y1 in a0 mul y1 add =y in a0 mul 2.0 mul y2 add y b1 mul sub in a0 mul y b2 mul sub y) sy-mix)
+   (z near n into speed gains () sy-mix) if) if =z9
+ v .spot n itof speed mul add =there
+ v .loops there v .loop-to 1 add itof ge and (v .loop-to v .loop-from sub 1 add itof =long there there v .loop-from itof sub long div floor long mul sub) (there) if =next-spot
+ v .amp sy-pass =amp
+ v next-spot 'spot set z9 .z1 'z1 set z9 .z2 'z2 set amp 'amp set (sy-pass) 'mod edit (sy-swing) 'wave edit (sy-swing) 'vibrato edit
+ n SY-BLOCK lt amp .stage 7 eq or (-1 'channel set) when =new
+ (new k put (fail) else drop) 'voices edit) if) effect =sy-play-voice
+
+-- ===== notes =====
+[sy-voice] [sy-voice] (=v v (5 sy-next) 'amp edit (5 sy-next) 'mod edit v .until-up (false 'loops set) when) effect =sy-let-go
+[sy-voice] [sy-voice] ((441 'release set 5 sy-next) 'amp edit (441 'release set 5 sy-next) 'mod edit) effect =sy-cut  -- in a hundredth of a second
+[sy-voice int] [bool] (=c =v v .channel c eq v .amp .stage 6 lt and) effect =sy-is-down  -- a voice of a channel whose key is down, or kept by the pedal
+-- the key goes up: of the notes on it that sound, the oldest ends
+[synth int int] [synth]
+(=key =c (c peek (fail) else .pedal) 'channels ask =pedal
+ [sy-voice] [bool] (=v v c sy-is-down v .key key eq and v .kept not and) effect =is-it
+ (-1 swap count (peek (fail) else =v swap =first v is-it first 0 lt v .turn first lt or and (v .turn) (first) if swap) for swap) 'voices ask =turn
+ turn 0 lt () (((=v v v .turn turn eq v is-it and (pedal (true 'kept set) (sy-let-go) if) when) update) 'voices edit) if) effect =sy-key-up
+-- the key goes down, and each region that holds the key and the velocity plays
+[synth sy-preset int int int] [synth]
+(=velocity =key =c =p 'turn of =turn turn 1 add 'turn set p .to p .from sub (p .from add =at-region
+ (at-region peek (fail) else) 'regions ask =r r .zone =zone
+ key r .key-from ge key r .key-to le and velocity r .loud-from ge and velocity r .loud-to le and r .from 0 ge and r .from r .end lt and (
+  zone 57 nth =group
+  -- a note of a group, such as a closed hi-hat, ends the others
+  group 0 eq () (((=v v v .channel 0 ge v .group group eq and v .preset p .place eq and v .font p .font eq and v .turn turn neq and (sy-cut) when) update) 'voices edit) if
+  key zone 51 nth add itof r .tune itof 100.0 div add r .root itof sub zone 56 nth itof mul =cents
+  {'channel c 'key key 'turn turn 'kept false 'group group 'preset p .place 'font p .font 'spot r .from itof 'end r .end
+   'loops zone 54 nth 1 band 1 eq r .loop-from r .loop-to lt and r .loop-from 0 ge and r .loop-to r .end lt and 'loop-from r .loop-from 'loop-to r .loop-to 'until-up zone 54 nth 3 band 3 eq
+   'gain velocity itof 127.0 div log SY-LN10 div 20.0 mul zone 48 nth itof 100.0 div sub 'pan zone 17 nth itof 1000.0 div 'cents cents 'speed r .rate itof SY-RATE div
+   'amp zone 33 key velocity true sy-env-of 'mod zone 25 key velocity false sy-env-of 'wave zone 21 nth zone 22 nth sy-lfo-of 'vibrato zone 23 nth zone 24 nth sy-lfo-of 'z1 0.0 'z2 0.0
+   'cutoff zone 8 nth itof 'q zone 9 nth itof 10.0 div neg sy-gain 'wave-pitch zone 5 nth itof 'vibrato-pitch zone 6 nth itof 'mod-pitch zone 7 nth itof 'wave-cutoff zone 10 nth itof 'mod-cutoff zone 11 nth itof
+   'wave-gain zone 13 nth itof 10.0 div} =new
+  (count =n 0 (dup n lt (dup =i (i peek (fail) else .channel 0 ge) dip swap) (false) if) (inc) while =free free n lt (new free put (fail) else drop) (new push) if) 'voices edit) when) for) effect =sy-key-down
+
+-- ===== channels =====
+[int] [float] (itof 16383.0 div) effect =sy-part
+[sy-channel] [sy-channel] (=c c c .volume sy-part c .expression sy-part mul =x x x mul x mul =y 0.00001 y ge (-100.0) (y log SY-LN10 div 20.0 mul) if 'gain set) effect =sy-set-gain
+[int int] [int] (7 shl swap 127 band bor) effect =sy-high  -- a number of 14 bits with a new high half
+[int int] [int] (swap 16256 band bor) effect =sy-low
+[sy-channel] [sy-channel] (=c c c .place sy-part 0.5 sub 'pan set) effect =sy-set-pan
+-- what the number that came in by controllers 6 and 38 is for: how far the wheel bends, or the tuning, fine or coarse
+[sy-channel int int] [sy-channel]
+(=v =controller =c c c .rpn {0 (c .data 7 shr itof c .data 127 band itof 100.0 div add 'range set)
+ 1 (c .tuning ftoi itof c .data 8192 sub itof 8192.0 div add 'tuning set)
+ 2 (controller 6 eq (v 64 sub itof c .tuning c .tuning ftoi itof sub add 'tuning set) when) '_ ()} case) effect =sy-set-data
+-- a controller of a channel
+[sy-channel int int] [sy-channel]
+(=v =controller =c c .rpn 0 max =rpn
+ c controller {7 ((v sy-high) 'volume edit sy-set-gain) 39 ((v sy-low) 'volume edit sy-set-gain)
+  11 ((v sy-high) 'expression edit sy-set-gain) 43 ((v sy-low) 'expression edit sy-set-gain)
+  10 ((v sy-high) 'place edit sy-set-pan) 42 ((v sy-low) 'place edit sy-set-pan)
+  6 ((v sy-high) 'data edit controller v sy-set-data) 38 ((v sy-low) 'data edit controller v sy-set-data)
+  -- controller 0 alone is the bank itself, and with 32 after it the high half
+  0 (v 32768 bor 'bank set) 32 (c .bank 32768 band 0 neq (c .bank 127 band 7 shl) (0) if v bor 'bank set)
+  101 (rpn v sy-high 'rpn set) 100 (rpn v sy-low 'rpn set) 98 (-1 'rpn set) 99 (-1 'rpn set)
+  64 (v 64 ge 'pedal set) 91 (v 'send set)
+  121 (16383 'volume set 16383 'expression set 8192 'place set 0 'bank set -1 'rpn set 0 'data set
+   0.0 'gain set 0.0 'pan set 2.0 'range set 0.0 'tuning set) '_ ()} case) effect =sy-control
+
+-- the bank and the program of a channel in its font, as a place in 'presets, or -1 when the font lacks it. Channel 9 plays drums, whose kits lie in bank 128
+[synth sy-font list int int] [synth int]
+(=program =c =fonts (c peek (fail) else) 'channels ask =channel channel .font =at-font fonts at-font nth =f
+ channel .bank 32767 band c 9 eq (128 bor) when =bank
+ (-1 swap count (=i i peek (fail) else =p p .font at-font eq p .bank bank eq and p .program program eq and (swap drop i swap) when) for swap) 'presets ask =there
+ there 0 ge (there) (
+  f .phdr len 38 div 1 sub =n
+  0 (dup n lt (dup 38 mul =h f .phdr h 20 add sy-u16 program neq f .phdr h 22 add sy-u16 bank neq or) (false) if) (inc) while =place
+  place n ge (-1) (
+   (count =from f place sy-add-preset count =to ({'from from 'to to}) dip) 'regions edit swap =new
+   ({'font at-font 'bank bank 'program program 'place place 'from new .from 'to new .to} push count 1 sub) 'presets ask) if) if) effect =sy-preset-at
+
+'sy-event [{'tick int 'frame int 'status int 'channel int 'a int 'b int}] type
+[synth sy-font list sy-event] [synth]
+(=e =fonts e .channel =c e .a =a e .b =b (c peek (fail) else) 'channels ask =channel
+ {(e .status 144 eq b 0 gt and) (
+   {(channel .font 0 lt) (1 'fault set) (channel .ready not) (2 'fault set)
+    ((channel .preset peek (fail) else) 'presets ask =p
+     (false swap p .from p .to range (=i i peek (fail) else =r swap a r .key-from ge a r .key-to le and or swap) each swap) 'regions ask
+     (p c a b sy-key-down) (3 'fault set) if)} if)
+  (channel .font 0 lt e .status 81 eq or) ()
+  (e .status 128 eq e .status 144 eq or) (c a sy-key-up)
+  (e .status 192 eq) (fonts c a sy-preset-at =found ((found 'preset set found 0 ge 'ready set) c edit-at) 'channels edit found 0 lt (4 'fault set) when)
+  (e .status 224 eq) (((a 'wheel set) c edit-at) 'channels edit)
+  (((a b sy-control) c edit-at) 'channels edit
+   {(a 64 eq b 64 lt and) (((=v v v .channel c eq v .kept and (sy-let-go) when) update) 'voices edit)
+    (a 120 eq) (((=v v v .channel c eq (sy-cut) when) update) 'voices edit)
+    (a 123 eq) (((=v v v c sy-is-down (sy-let-go) when) update) 'voices edit) ()} if)} if) effect =sy-play-event
+
+-- ===== the hall =====
+-- Each channel sends a part of its sound there by controller 91, and 40 of 127 where a file says nothing, as General MIDI 2 has it.
+-- Freeverb (Jezar at Dreampoint, public domain): eight combs in parallel, then four allpasses in series, with the right side's delays 23
+-- longer. The delays are his, for 44.1 kHz.
+-- NOTE: One hall for a work. Alternative: one for each font. An orchestra of two fonts would then play in two rooms. Second alternative:
+-- the impulse response of a real hall. It is a file to find, license and keep, and costs an FFT.
+-- what goes round again, 0.938, splits into what comes in fresh and what the comb remembers
+0.2 =SY-DAMP  1.0 SY-DAMP sub 0.938 mul =SY-FRESH
+0.0077 =SY-WET                                            -- a channel at 40 is then about 14 dB louder dry than in the hall
+30 =SY-CALM                                               -- so many blocks outlast each delay. A hall with nothing in it for so long is empty
+-- 'lines of the state holds the block that comes out, then what each of 16 combs remembers, and then the delays: here are their places
+pile (SY-BLOCK 16 add [0 23] (=more [1116 1188 1277 1356 1422 1491 1557 1617 556 441 341 225] (more add =long =from {'from from 'long long} push from long add) each) each swap) build =SY-LINES =SY-HALL-SIZE
+-- one comb for one frame: what it remembers, its cell and what goes in, and it gives what it remembers now and what comes out
+(=x =cell =low cell peek (fail) else =y y SY-FRESH mul low SY-DAMP mul add =next   x next add cell put (fail) else drop next y) =sy-comb
+(=cell =x cell peek (fail) else =y x y 0.5 mul add cell put (fail) else drop y x sub) =sy-allpass
+-- so many frames from one on, in which no delay comes to its end. 'cells says where the 12 delays of this side are, and what comes out lies in front of 'lines
+[float pile float list int int int list int] [float pile]
+(=low-at =cells =n =from =in from n add =to
+ [float pile int float] [float pile] (=by =i i peek (fail) else by add i put (fail) else drop) effect =add-out
+ [0 4] (=k  low-at k add =l k cells swap nth =a cells k 1 add nth =b cells k 2 add nth =c cells k 3 add nth =d
+  l peek (fail) else =l1 l 1 add peek (fail) else =l2 l 2 add peek (fail) else =l3 l 3 add peek (fail) else =l4
+  l1 l2 l3 l4 from (dup to lt) (=i =low4 =low3 =low2 =low1 in i nth =x
+   low1 a i add x sy-comb =y1 =next1   low2 b i add x sy-comb =y2 =next2   low3 c i add x sy-comb =y3 =next3   low4 d i add x sy-comb =y4 =next4
+   i y1 y2 add y3 add y4 add add-out   next1 next2 next3 next4 i 1 add) while drop =m4 =m3 =m2 =m1
+  m1 l put (fail) else drop m2 l 1 add put (fail) else drop m3 l 2 add put (fail) else drop m4 l 3 add put (fail) else drop) each
+ cells 8 nth =e cells 9 nth =f cells 10 nth =g cells 11 nth =h
+ from (dup to lt) (=i i peek (fail) else e i add sy-allpass f i add sy-allpass g i add sy-allpass h i add sy-allpass i put (fail) else drop i 1 add) while drop) effect =sy-hall-part
+-- one side of the hall for a block: what goes in, and when
+[float pile float list int int] [float pile]
+(=now =side =in   SY-BLOCK (=i 0.0 i put (fail) else drop) for
+ 0 (dup SY-BLOCK lt) (=from
+  SY-LINES side 12 mul skip 12 take =delays
+  SY-BLOCK from sub delays (.long =long long now from add long mod sub min) each =n
+  in from n delays (=line line .from now from add line .long mod add from sub) map side 8 mul SY-BLOCK add sy-hall-part from n add) while drop) effect =sy-hall
+
+-- ===== the song, block by block =====
+16777216.0 =SY-FINE  4294967296 =SY-HALF  2147483648 =SY-MIDDLE  -- a side of a frame is a number of 32 bits, 2^24 for 1.0
+pile (SY-BLOCK (drop 0.0 push) for) build =SY-SILENCE
+-- plays a block, and keeps it when it is not silent. It gives the largest sample
+[synth sy-font list] [synth float]
+(=fonts
+ (count 0 swap (=i swap i peek (fail) else .channel 0 ge (swap inc swap) when swap) for) 'voices ask =playing
+ 'calm of SY-CALM ge playing 0 eq and ((-1 push) 'blocks edit (0.0 push) 'peaks edit 0.0) (
+  playing 0 gt ((count) 'voices ask (=k fonts k sy-play-voice) for) when
+  (pile (SY-BLOCK (=i swap i peek (fail) else .wet SY-WET mul swap (push) dip swap) for) build) 'mix ask =in
+  0.0 in (dup mul add) each 0.0 eq =dry   (count SY-BLOCK mul) 'blocks ask =now
+  'calm of SY-CALM ge dry and (SY-SILENCE SY-SILENCE) (
+   (in 0 now sy-hall 0 SY-BLOCK copy-out) 'lines ask =left   (in 1 now sy-hall 0 SY-BLOCK copy-out) 'lines ask =right
+   0.0 left (dup mul add) each right (dup mul add) each 0.00000000000001 lt dry and ((inc) 'calm edit) (0 'calm set) if  -- by the power of what comes out
+   left right) if =right =left
+  (pile (0.0 SY-BLOCK (=i =top swap i peek (fail) else =m swap
+    m .l left i nth add =l m .r right i nth add =r
+    l SY-FINE mul ftoi SY-HALF mul r SY-FINE mul ftoi add SY-MIDDLE add push   top l l mul max r r mul max) for sqrt swap) build =frames =top
+   SY-BLOCK (=i {'l 0.0 'r 0.0 'wet 0.0} i put (fail) else drop) for {'top top 'frames frames}) 'mix ask =made
+  made .top 127.0 ge (7 'fault set) when
+  'stored of =stored   stored 1 band 0 eq ((made .frames append) 'early edit) ((made .frames append) 'late edit) if
+  stored 1 add 'stored set   (stored push) 'blocks edit   (made .top push) 'peaks edit   made .top) if) effect =sy-play-block
+
+[int] [str] (=frame frame 44100 div =s s 60 div int-str ":" cat s 60 mod 10 lt ("0") ("") if cat s 60 mod int-str cat) effect =sy-clock
+-- what a fault says
+[synth sy-font list sy-event list int] [synth str]
+(=end =played =fonts 'fault of =fault 'at-event of played len 1 sub min =k
+ played k nth =e   (e .channel peek (fail) else) 'channels ask =c
+ "channel " e .channel int-str cat =who   e .frame sy-clock =when-at   c .font 0 ge (fonts c .font nth .path) ("") if =path
+ c .bank 32767 band e .channel 9 eq (128 bor) when int-str =bank
+ fault {1 (who " plays a note at " cat when-at cat ", but it has no font" cat)
+  2 (who " plays a note at " cat when-at cat " before any program change, and " cat path cat " has no preset 0" cat e .channel 9 eq (" in bank 128" cat) when)
+  3 ((c .preset peek (fail) else .program) 'presets ask =program
+   who " plays key " cat e .a int-str cat " at " cat when-at cat ", but " cat path cat "'s preset " cat program int-str cat " in bank " cat bank cat " holds no sample for that key" cat)
+  4 (who " asks for preset " cat e .a int-str cat " in bank " cat bank cat " at " cat when-at cat ", which " cat path cat " lacks" cat)
+  5 ("notes still sound " SY-TAIL int-str cat " s after the last event at " cat end sy-clock cat ": a note on lacks its note off, or the sustain pedal stays down" cat)
+  6 ("a font changed or ended while it was read")
+  '_ ("the notes add up to more than 40 decibels over the largest sample")} case) effect =sy-fault-text
+
+-- ===== loudness =====
+-- The loudness of a render in LUFS, as EBU R 128 and ITU-R BS.1770 measure it: the power behind two filters, over blocks of 400 ms that
+-- start each 100 ms, without the blocks under -70 LUFS and then those 10 LU under the mean of the rest. A render under 400 ms is one block.
+'sy-filter [{'b0 float 'b1 float 'b2 float 'a1 float 'a2 float}] type
+[float] [float] (3.141592653589793 mul SY-RATE div sy-tan) effect =sy-warp
+1681.974450955533 sy-warp =SY-K1 0.7071752369554196 =SY-Q1 3.999843853973347 sy-gain =SY-VH SY-VH log 0.4996667741545416 mul exp =SY-VB
+1.0 SY-K1 SY-Q1 div add SY-K1 SY-K1 mul add =SY-N1
+{'b0 SY-VH SY-VB SY-K1 mul SY-Q1 div add SY-K1 SY-K1 mul add SY-N1 div 'b1 SY-K1 SY-K1 mul SY-VH sub 2.0 mul SY-N1 div 'b2 SY-VH SY-VB SY-K1 mul SY-Q1 div sub SY-K1 SY-K1 mul add SY-N1 div
+ 'a1 SY-K1 SY-K1 mul 1.0 sub 2.0 mul SY-N1 div 'a2 1.0 SY-K1 SY-Q1 div sub SY-K1 SY-K1 mul add SY-N1 div} =SY-SHELF
+38.13547087602444 sy-warp =SY-K2 0.5003270373238773 =SY-Q2 1.0 SY-K2 SY-Q2 div add SY-K2 SY-K2 mul add =SY-N2
+{'b0 1.0 'b1 -2.0 'b2 1.0 'a1 SY-K2 SY-K2 mul 1.0 sub 2.0 mul SY-N2 div 'a2 1.0 SY-K2 SY-Q2 div sub SY-K2 SY-K2 mul add SY-N2 div} =SY-HIGH
+-- a filter takes what it remembers and a sample, and gives the same
+[float float float sy-filter] [float float float]
+(=f =x =z2 =z1 x f .b0 mul z1 add =y   x f .b1 mul z2 add y f .a1 mul sub   x f .b2 mul y f .a2 mul sub   y) effect =sy-filter-one
+-- both filters over one side of a frame
+[{'a float 'b float 'c float 'd float} float] [{'a float 'b float 'c float 'd float} float]
+(=x =z z .a z .b x SY-SHELF sy-filter-one =y =b =a z .c z .d y SY-HIGH sy-filter-one =y2 =d =c {'a a 'b b 'c c 'd d} y2) effect =sy-weigh
+'sy-render [{'early int list 'late int list 'blocks int list 'peaks float list}] type
+[sy-render int] [int list] (=k =r k 1 band 0 eq (r .early) (r .late) if k 1 shr SY-BLOCK mul dup SY-BLOCK add slice) effect =sy-stored
+[int] [float] (SY-HALF div itof SY-FINE div) effect =sy-left
+[int] [float] (SY-HALF mod SY-MIDDLE sub itof SY-FINE div) effect =sy-right
+4410 =SY-HOP
+[sy-render] [float]
+(=r r .blocks len SY-BLOCK mul =n n SY-HOP add 1 sub SY-HOP div =hops
+ {'a 0.0 'b 0.0 'c 0.0 'd 0.0} =AT-REST
+ pile (hops 4 add (drop 0.0 push) for {'left AT-REST 'right AT-REST} r .blocks (=b =k =z
+  -- what the filters remember has faded when a silent block comes, since the hall faded before it
+  k 0 lt ({'left AT-REST 'right AT-REST}) (
+   r k sy-stored =frames z .left z .right frames (=i =frame =right =left
+    left frame sy-left sy-weigh =l =left1   right frame sy-right sy-weigh =r1 =right1
+    b SY-BLOCK mul i add SY-HOP div =hop   hop peek (fail) else l l mul add r1 r1 mul add hop put (fail) else drop   left1 right1) each-at =right =left
+   {'left left 'right right}) if) each-at drop) build =power
+ n 4 SY-HOP mul lt (1) (n SY-HOP div 3 sub) if =spans   n 4 SY-HOP mul min itof =span
+ pile (spans (=i power i nth power i 1 add nth add power i 2 add nth add power i 3 add nth add span div push) for) build =each-span
+ [float] [float] (=least 0.0 0 each-span (=z =kept =total z least gt (total z add kept 1 add) (total kept) if) each =kept =total
+  kept 0 eq (0.0 power (add) each n itof div) (total kept itof div) if) effect =mean-over
+ -69.309 10.0 div SY-LN10 mul exp =quiet   quiet mean-over =first-mean   quiet first-mean 10.0 div max mean-over log SY-LN10 div 10.0 mul 0.691 sub) effect =sy-loudness
+
+-- ===== the limiter =====
+-- Each render is brought to this loudness, and a limiter keeps every sample 1 dB under the largest. It sees a peak SY-LOOK frames ahead, turns
+-- down over that time and lets go over 0.2 seconds.
+-- NOTE: -18 LUFS is ReplayGain's level, and leaves a piano's hits about where they are. Alternative: the loudest sample at one level. A work with
+-- one sharp hit is then quieter than an organ. Second alternative: a compressor. It evens out loud and soft inside a work, and has four numbers to tune.
+-18.0 =SY-LEVEL  -1.0 sy-gain =SY-TOP  220 =SY-LOOK  1.0 -1.0 0.2 SY-RATE mul div exp sub =SY-BACK
+[byte pile float] [byte pile] (32767.0 mul -32767.0 max 32767.0 min 32768.5 add ftoi 32768 sub =v v 255 band itob push v 8 shr 255 band itob push) effect =sy-sample
+-- 'turned is the gain of the frames around this one, 'total their sum and 'now the newest. 'nearest holds the frames ahead that no later one there is louder
+-- than, from 'head to 'tail, and 'seen is the next one to look at. 'rested counts the frames since a gain under 1
+'sy-limiter [{'out byte pile 'turned float pile 'nearest int pile 'total float 'now float 'head int 'tail int 'seen int 'rested int}] type
+SY-LOOK 1 add =SY-WIDE
+[sy-render float] [str]
+(=gain =r r .blocks len =blocks blocks SY-BLOCK mul =n
+ [int] [int] (=i i n lt (r .blocks i SY-BLOCK div nth =k k 0 lt (SY-MIDDLE) (k 1 band 0 eq (r .early) (r .late) if k 1 shr SY-BLOCK mul i SY-BLOCK mod add nth) if) (SY-MIDDLE) if) effect =frame-at
+ [int] [float] (frame-at =v v sy-left abs v sy-right abs max gain mul) effect =loud-at
+ {'out pile 'turned pile 'nearest pile 'total SY-WIDE itof 'now 1.0 'head 0 'tail 0 'seen 0 'rested SY-WIDE} (
+  (SY-WIDE (drop 1.0 push) for) 'turned edit (SY-WIDE (drop 0 push) for) 'nearest edit
+  blocks (=b
+   0.0 b b 5 add blocks min range (=q r .peaks q nth max) each gain mul =ahead
+   'rested of SY-WIDE ge ahead SY-TOP gt not and (
+    -- nothing near is too loud, so the gain is 1
+    r .blocks b nth =k (k 0 lt (SY-BLOCK 4 mul (drop 0 itob push) for) (r k sy-stored (=v v sy-left gain mul sy-sample v sy-right gain mul sy-sample) each) if) 'out edit) (
+    'rested of SY-WIDE ge (SY-WIDE itof 'total set 1.0 'now set 0 'head set 0 'tail set b SY-BLOCK mul 'seen set (SY-WIDE (=i 1.0 i put (fail) else drop) for) 'turned edit) when
+    SY-BLOCK (b SY-BLOCK mul add =i
+     'tail of =tail 'head of =head head tail lt ((head SY-WIDE mod peek (fail) else i lt) 'nearest ask) (false) if ((inc) 'head edit) when
+     ('seen of dup n lt swap i SY-LOOK add le and) ('seen of =seen seen loud-at =loud
+      ('head of =h 'tail of =t h t lt (t 1 sub SY-WIDE mod =last (last peek (fail) else) 'nearest ask loud-at loud le) (false) if) ((dec) 'tail edit) while
+      'tail of =t1 (seen t1 SY-WIDE mod put (fail) else drop) 'nearest edit t1 1 add 'tail set seen 1 add 'seen set) while
+     'head of =h1 'tail of h1 gt (h1 SY-WIDE mod =near (near peek (fail) else) 'nearest ask loud-at 0.000000001 max SY-TOP swap div 1.0 min) (1.0) if =need
+     'now of =was was 1.0 was sub SY-BACK mul add need min =now   i SY-WIDE mod =cell
+     (cell peek (fail) else) 'turned ask =old (now cell put (fail) else drop) 'turned edit   now old sub =change (change add) 'total edit   now 'now set
+     now 0.999999 gt ((inc) 'rested edit) (0 'rested set) if
+     'total of SY-WIDE itof div gain mul =by   i frame-at =v (v sy-left by mul sy-sample v sy-right by mul sy-sample) 'out edit) for) if) for) build .out) effect =sy-limited
+
+-- ===== the whole =====
+'render-midi [{'division int 'events {'tick int 'status int 'channel int 'a int 'b int} list} str list] [{'ok str 'no str} either] effect
+(=paths =song song .division =division song .events =cues cues len =n
+ division 1 lt division 32767 gt or ("render-midi: expected a division of 1 to 32767 ticks a quarter note, got " division int-str cat fail) when
+ paths len 16 gt ("render-midi: expected a font for each channel, 16 at most, got " paths len int-str cat fail) when
+ cues (=i =e e .status =status
+  status 81 eq =tempo tempo status 192 eq or status 224 eq or =one
+  {(tempo) (16777215) (status 224 eq) (16383) (127)} if =a-most
+  status 128 eq status 144 eq or status 176 eq or one or e .tick 0 ge and e .tick 4294967296 lt and e .channel 0 ge and e .channel tempo (0) (15) if le and
+  e .a tempo (1) (0) if ge and e .a a-most le and e .b 0 ge and e .b one (0) (127) if le and () (
+   "render-midi: event " i int-str cat " is tick " cat e .tick int-str cat " status " cat status int-str cat " channel " cat e .channel int-str cat " a " cat e .a int-str cat " b " cat e .b int-str cat
+   "; expected a tick under 2^32 and status 128, 144 or 176 with a channel and two values under 128, 192 with a channel and a program, 224 with a channel and 0-16383, or 81 with channel 0 and a tempo of 1 to 2^24-1, and b 0 where it has no second value" cat fail) if) each-at
+ -- At one tick, a later track may hold the program change for an earlier track's note, so all else comes before the notes. The notes keep
+ -- their order, since a track may end a note at the tick where it starts it
+ cues (=e {'tick e .tick 'rank e .status 128 eq e .status 144 eq or (1) (0) if 'e e}) map (=b =a a .tick b .tick eq (a .rank b .rank lt) (a .tick b .tick lt) if) sort =sorted
+ -- when each comes, at 120 beats a minute until the first tempo
+ pile ({'tempo 500000 'base 0 'base-us 0} sorted (.e =e =t t .base-us e .tick t .base sub t .tempo mul division div add =us
+  us SY-MOST 1000000 mul min 441 mul 10000 div =frame
+  {'tick e .tick 'frame us SY-MOST 1000000 mul gt (-1) (frame) if 'status e .status 'channel e .channel 'a e .a 'b e .b} push
+  e .status 81 eq ({'tempo e .a 'base e .tick 'base-us us}) (t) if) each drop) build =played
+ n 0 eq (0) (played n 1 sub nth .frame) if =end
+ false played (=e e .status 144 eq e .b 0 gt and or) each =has-notes
+ -- each font once, and for each channel the place of its font, or -1
+ pile (paths (=i =path path "" neq paths i take [path] list has not and (path push) when) each-at) build =distinct
+ pile ("" 0 distinct (=path =first =why why "" eq (path first sy-load {'ok (=f f push "" first f .samples SY-PAGE add 1 sub SY-PAGE div add) 'no (first)} case) (why first) if) each =n-pages =why ({'why why 'pages n-pages}) dip) build =fonts =loading
+ pile (16 (=c c paths len lt (-1 distinct (=k =path path paths c nth eq (drop k) when) each-at) (-1) if push) for) build =font-of
+ {(played (.frame 0 lt) filter len 0 gt) ("lasts past " SY-MOST 44100 mul sy-clock cat ", the most audio that one stack has room for" cat no)
+  (has-notes not) ("holds no notes" no)
+  (loading .why "" neq) (loading .why no)
+  ({'voices pile 'regions pile 'presets pile 'channels pile 'pages pile 'owners pile 'sound pile 'mix pile 'lines pile 'early pile 'late pile 'blocks pile 'peaks pile
+    'stored 0 'loaded 0 'turn 0 'calm SY-CALM 'fault 0 'at-event 0} (
+    (loading .pages (drop -1 push) for) 'pages edit (SY-HALL-SIZE (drop 0.0 push) for) 'lines edit (SY-BLOCK (drop {'l 0.0 'r 0.0 'wet 0.0} push) for) 'mix edit
+    (16 (=c {'font font-of c nth 'preset -1 'ready false 'bank 0 'wheel 8192 'place 8192 'volume 16383 'expression 16383 'rpn -1 'data 0 'pedal false 'range 2.0 'tuning 0.0 'gain 0.0 'pan 0.0 'send 40} push) for) 'channels edit
+    -- each channel starts on preset 0. A font without one leaves it unset until its first program change
+    16 (=c font-of c nth 0 ge (fonts c 0 sy-preset-at =found ((found 'preset set found 0 ge 'ready set) c edit-at) 'channels edit) when) for
+    0 0 true () (=frame =k0
+     k0 (dup n lt (dup played swap nth .frame frame SY-BLOCK add lt) (false) if) (=k k 'at-event set fonts played k nth sy-play-event 'fault of 0 eq (k 1 add) (n 1 add) if) while =k1
+     {('fault of 0 neq) (k1 frame false) (frame end SY-TAIL 44100 mul add ge) (5 'fault set k1 frame false)
+      (fonts sy-play-block =top
+       (count false swap (=i swap i peek (fail) else =v swap v .channel 0 ge v .amp .stage 6 lt and or) for) 'voices ask =held
+       k1 frame SY-BLOCK add k1 n lt held or top 32767.0 mul 1.0 ge or)} if) while drop drop
+    'fault of 0 neq (fonts played end sy-fault-text) ("") if swap) build =made =why
+   0.0 made .peaks (max) each =peak
+   {(why "" neq) (why no)
+    (peak 32767.0 mul 1.0 lt) ("renders only silence: no sample reaches one step of 16 bits. A note's velocity may fall outside every region of its preset, or its channel's volume may be 0" no)
+    -- the last block is the silent one that ended it
+    ({'early made .early 'late made .late 'blocks made .blocks dup len dec take 'peaks made .peaks} =r r SY-LEVEL r sy-loudness sub sy-gain sy-limited ok)} if)} if) =render-midi

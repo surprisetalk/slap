@@ -15,6 +15,7 @@
 #include <stdint.h>
 #include <stdarg.h>
 #include <signal.h>
+#include <pthread.h>
 #include <sys/mman.h>
 #include <time.h>
 #include <unistd.h>
@@ -36,17 +37,6 @@
 #include <openssl/ssl.h>
 #include <openssl/err.h>
 #include <openssl/x509v3.h>
-#endif
-/* schellingb/TinySoundFont, MIT, with a local patch: vendor/readme.md names the commit. It computes its field offsets
-   from a null pointer, which clang folds to a constant and warns about */
-#define TSF_IMPLEMENTATION
-#ifdef __clang__
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wnull-pointer-subtraction"
-#endif
-#include "vendor/tsf.h"
-#ifdef __clang__
-#pragma clang diagnostic pop
 #endif
 #ifdef SLAP_SDL
 #include <SDL.h>
@@ -480,12 +470,11 @@ static int opt(int t) { return mk(T_TAG, rext(sym("ok"), t, rext(sym("no"), tuni
 /* The same for a place in a container. Its 'no holds {'of int 'place int}: how many there are, and which was asked for */
 static int opt_at(int t) { int row = field_in(sym("of"), tint, field_in(sym("place"), tint, rnil)), no_ = mk(T_REC, row, 0); return mk(T_TAG, rext(sym("ok"), t, rext(sym("no"), no_, rnil)), 0); }
 
-enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PUSH, P_POUR, P_EMPTY, P_POP, P_COUNT, P_PEEK, P_PUT, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_TRUE, P_FALSE, P_AND, P_OR, P_SHOW, P_WRITE, P_READ, P_LS, P_STRFLT, P_UTF8, P_RENDER, P_ARGS, P_MILLIS, P_DATETIME, P_CALENDAR, P_EVENT, P_FILL, P_PLAY, P_QUEUED, P_CONNECT, P_TLS, P_LISTEN, P_ACCEPT, P_RECV, P_SEND, P_CLOSE, P_BIN };
+enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PUSH, P_POUR, P_EMPTY, P_POP, P_COUNT, P_PEEK, P_PUT, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_TRUE, P_FALSE, P_AND, P_OR, P_SHOW, P_WRITE, P_READ, P_LS, P_STRFLT, P_UTF8, P_READAT, P_ARGS, P_MILLIS, P_DATETIME, P_CALENDAR, P_EVENT, P_FILL, P_PLAY, P_QUEUED, P_CONNECT, P_TLS, P_LISTEN, P_ACCEPT, P_RECV, P_SEND, P_CLOSE, P_BIN };
 static const char *date_names[] = { "year", "month", "day", "hour", "minute", "second", "weekday", "yearday", "dst" };
-static const char *cue_names[] = { "a", "b", "channel", "status", "tick" }; /* in the order that a record lies in */
 static const char *event_names[] = { "tick", "keydown", "keyup", "text", "mousedown", "mouseup", "mousemove", "resize" };
 static int headless, windows; /* windows: this run may use event and rect */
-static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pour", "empty", "pop", "count", "peek", "put", "each", "slice", "view", "ref", "load", "store", "eq", "true", "false", "and", "or", "show", "write", "read", "ls", "str-float", "str-utf8", "render-midi", "args", "millis", "datetime", "calendar", "event", "rect", "play", "queued", "connect", "connect-tls", "listen", "accept", "recv", "send", "close",
+static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pour", "empty", "pop", "count", "peek", "put", "each", "slice", "view", "ref", "load", "store", "eq", "true", "false", "and", "or", "show", "write", "read", "ls", "str-float", "str-utf8", "read-at", "args", "millis", "datetime", "calendar", "event", "rect", "play", "queued", "connect", "connect-tls", "listen", "accept", "recv", "send", "close",
     "add", "sub", "mul", "band", "bor", "bxor", "shl", "shr", "lt", "div", "mod", "ge", "atan2", "itof", "ftoi", "sqrt", "exp", "log", "itob", "neg", "btoi", "float-bits", "bits-float", NULL };
 enum { B_ADD, B_SUB, B_MUL, B_BAND, B_BOR, B_BXOR, B_SHL, B_SHR, B_LT, B_DIV, B_MOD, B_GE, B_ATAN2, U_ITOF, U_FTOI, U_SQRT, U_EXP, U_LOG, U_ITOB, U_NEG, U_BTOI, U_FBITS, U_BITSF }; /* from U_BTOI on, only the type changes */
 static int *prim_of, cprim;
@@ -537,9 +526,8 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
     case P_AND: case P_OR: want(pop(w), tbool, w); want(pop(w), tbool, w); push(tbool); r = emit(IR_BIN, s0); r->a = p == P_AND ? B_BAND : B_BOR; break;
     case P_SHOW: { int a = pop(w); only(a, NOPILE|NOFN, w); push(tstr()); r = emit(IR_READ, s0); r->i = p; r->a = lane(); r->t = a; break; }
     case P_WRITE: want(pop(w), tstr(), "write's text"); want(pop(w), tstr(), "write's path"); push(mk(T_TAG, rext(sym("ok"), tunit, rext(sym("no"), tstr(), rnil)), 0)); r = emit(IR_WRITE, s0); r->a = lane(); break;
-    case P_RENDER: { int row = rnil; for (int i = 0; i < 5; i++) row = field_in(sym(cue_names[i]), tint, row); want(pop(w), seq(tstr(), done), w);
-        want(pop(w), mk(T_REC, field_in(sym("division"), tint, field_in(sym("events"), seq(mk(T_REC, row, 0), done), rnil)), 0), w); } /* fall through */
-    case P_READ: case P_LS: if (p != P_RENDER) want(pop(w), tstr(), w); push(mk(T_TAG, rext(sym("ok"), p == P_LS ? seq(tstr(), done) : tstr(), rext(sym("no"), tstr(), rnil)), 0)); r = emit(IR_READ, s0); r->i = p; r->a = lane(); break;
+    case P_READAT: want(pop(w), tint, w); want(pop(w), tint, w); /* fall through */
+    case P_READ: case P_LS: want(pop(w), tstr(), w); push(mk(T_TAG, rext(sym("ok"), p == P_LS ? seq(tstr(), done) : tstr(), rext(sym("no"), tstr(), rnil)), 0)); r = emit(IR_READ, s0); r->i = p; r->a = lane(); break;
     case P_STRFLT: want(pop(w), tstr(), w); push(opt(tflt)); r = emit(IR_READ, s0); r->i = p; r->a = lane(); break;
     case P_UTF8: want(pop(w), tstr(), w); push(mk(T_TAG, rext(sym("ok"), tstr(), rext(sym("no"), tint, rnil)), 0)); r = emit(IR_READ, s0); r->i = p; r->a = lane(); break;
     case P_ARGS: push(seq(tstr(), done)); r = emit(IR_ARGS, s0); r->a = lane(); break;
@@ -732,7 +720,7 @@ static U touched(IRs *l) { U m = 0; if (stops(l)) return 0; for (int i = 0; i < 
     X(ADDK) X(SUBK) X(MULK) X(BANDK) X(BORK) X(BXORK) X(SHLK) X(SHRK) X(LTK) X(DIVK) X(MODK) X(EQK) \
     X(ITOF) X(FTOI) X(SQRT) X(EXP) X(LOG) X(ITOB) X(EQB) X(EQS) X(EQT) X(JMP) X(JZ) X(JNLT) X(JNLTK) X(JNEQ) X(JNEQK) X(JNZ) X(JNTAG) X(SWITCH) \
     X(EACHI) X(EACHN) X(EACHB) X(PILE) X(TOP) X(PUSH1) X(PUSHN) X(PUSHB) X(PUSHALL) X(POUR) X(POP) X(GET) X(GETB) X(SET) X(SLICE) X(REF) X(LOAD) X(LOADB) X(STORE) X(FPUSH) X(FPOP) X(FGET) X(FSET) X(FEACH) \
-    X(TEXT) X(WRITE) X(READ) X(LS) X(STRFLT) X(UTF8) X(RENDER) X(ARGS) X(MILLIS) X(DATETIME) X(EVENT) X(FILL) X(PLAY) X(QUEUED) X(TCP) X(FAIL) X(MARK) X(REWIND) X(CALL) X(RET) X(HALT)
+    X(TEXT) X(WRITE) X(READ) X(LS) X(STRFLT) X(UTF8) X(READAT) X(ARGS) X(MILLIS) X(DATETIME) X(EVENT) X(FILL) X(PLAY) X(QUEUED) X(TCP) X(FAIL) X(MARK) X(REWIND) X(CALL) X(RET) X(HALT)
 enum {
 #define X(n) O_##n,
 OPS(X)
@@ -833,7 +821,7 @@ static void ir(IR *r, IR *nx, int *skip) { user_at = r->at; int o = E(r->s0), e 
     case IR_STORE: { int n = size(r->t); op(O_STORE); sl(o-n-1); raw(elems(r->t)); barrier(); break; }
     case IR_SLICE: op(O_SLICE); sl(o-4); raw(elems(r->t)); break;
     case IR_WRITE: op(O_WRITE); raw(r->a); sl(e-3); break;
-    case IR_READ: { int p = (int)r->i; if (p == P_SHOW) { op(O_TEXT); raw(r->a); sl(e-2); raw(r->t); break; } op(p == P_LS ? O_LS : p == P_STRFLT ? O_STRFLT : p == P_UTF8 ? O_UTF8 : p == P_RENDER ? O_RENDER : O_READ); raw(r->a); sl(p == P_STRFLT || p == P_UTF8 ? o-2 : e-3); break; }
+    case IR_READ: { int p = (int)r->i; if (p == P_SHOW) { op(O_TEXT); raw(r->a); sl(e-2); raw(r->t); break; } op(p == P_LS ? O_LS : p == P_STRFLT ? O_STRFLT : p == P_UTF8 ? O_UTF8 : p == P_READAT ? O_READAT : O_READ); raw(r->a); sl(p == P_STRFLT || p == P_UTF8 ? o-2 : e-3); break; }
     case IR_ARGS: op(O_ARGS); raw(r->a); sl(o); break;
     case IR_MILLIS: op(O_MILLIS); sl(o); break;
     case IR_EVENT: op(O_EVENT); raw(r->a); sl(o); break;
@@ -951,118 +939,26 @@ static const char *path_why(const char *name, size_t n) { static char *why; cons
 static const char *c_path(const char *path, I n, const char **why) { static char name[PATH_MAX]; if (memchr(path, 0, (size_t)n)) { *why = "the path holds a NUL byte"; return NULL; } if (n >= PATH_MAX) { errno = ENAMETOOLONG; *why = path_why(path, (size_t)n); return NULL; }
     memcpy(name, path, (size_t)n); name[n] = 0; return name; }
 /* NOTE: A file takes at most half of a stack, and read says 'no to a longer one, so a program can hold what it read once
-   more. Alternative: fill the stack, and end the program past it. One request for a large file then ends a server. */
-static const char *read_file(const char *path, I len, char *to, size_t room, size_t *n) { const char *why = NULL, *name = c_path(path, len, &why); if (!name) return why; FILE *f = fopen(name, "rb"); if (!f) return path_why(name, (size_t)len);
-    size_t most = LANE_BYTES / 2, got; struct stat st; off_t size = !fstat(fileno(f), &st) && S_ISREG(st.st_mode) ? st.st_size : 0; if (room > most + 1) room = most + 1;
-    *n = 0; errno = 0; while (size < (off_t)room && *n < room && (got = fread(to + *n, 1, room - *n < 65536 ? room - *n : 65536, f)) > 0) *n += got;
-    if (size > (off_t)most || *n > most) errno = EFBIG; else if (size >= (off_t)room || *n == room) die("read: %s holds %zu bytes or more, and its stack has room for no more", name, room);
+   more. Alternative: fill the stack, and end the program past it. One request for a large file then ends a server.
+   read wants all of a file, and read-at count bytes of it from a place on */
+static const char *read_file(const char *path, I len, int all, I from, I count, char *to, size_t room, size_t *n) {
+    size_t most = LANE_BYTES / 2, got; if (all) { from = 0; count = (I)most + 1; }
+    if (from < 0 || count < 0 || count > (I)most + all)
+        die("read-at: expected a place of 0 or more and 0 to %zu bytes, got place %lld and %lld bytes", most, (long long)from, (long long)count);
+    const char *why = NULL, *name = c_path(path, len, &why); if (!name) return why;
+    FILE *f = fopen(name, "rb"); if (!f) return path_why(name, (size_t)len);
+    struct stat st; off_t size = !fstat(fileno(f), &st) && S_ISREG(st.st_mode) ? st.st_size : 0;
+    *n = 0; errno = 0;
+    if (all && size > (off_t)most) errno = EFBIG;
+    else if (from && fseeko(f, (off_t)from, SEEK_SET)) { why = path_why(name, (size_t)len); fclose(f); return why; }
+    else {
+        size_t upto = (size_t)count < room ? (size_t)count : room;
+        while (*n < upto && (got = fread(to + *n, 1, upto - *n < 65536 ? upto - *n : 65536, f)) > 0) *n += got;
+        if (all && *n > most) errno = EFBIG;
+        else if (*n == room && (size_t)count > room) die("read: %s holds %zu bytes or more, and its stack has room for no more", name, room);
+    }
     if (errno == EFBIG || ferror(f)) why = path_why(name, (size_t)len);
     fclose(f); return why; }
-/* ---- render-midi ----
-   It plays cues through SoundFonts, one font for each channel, into 44.1 kHz 16-bit stereo. The file's own bank and program
-   changes pick each preset. A preset that the font lacks is a refusal, with no other in its place.
-   NOTE: examples/lib/midi.slap reads the file, in place of TinySoundFont's tml.h. tml.h turned a gap of 2^20 ticks or more into
-   none, kept the start of a cut track without a word, and timed events as nan for a division of 0. Alternative: patch it.
-   It costs three patches, and the reader is needed anyway, to write files. */
-#define RATE 44100
-#define VOICES 256 /* past this many notes at once, tsf steals the oldest voice. An organ's full chord peaks near 120 */
-/* After the last cue, it goes on until a block is silent with each voice released, or for this long. tsf counts a voice that
-   has faded below hearing as active, so its count can't say when to stop. An attack starts silent, so silence can't either */
-#define TAIL_SECONDS 10
-/* The hall. Each channel sends a part of its sound there by controller 91, and 40 of 127 where a file says nothing, as General MIDI 2 has it.
-   Freeverb (Jezar at Dreampoint, public domain): eight combs in parallel, then four allpasses in series, with the right side's delays 23 longer. The delays are
-   his, for 44.1 kHz. NOTE: One hall for a work. Alternative: one for each font. An orchestra of two fonts would then play in two rooms. Second alternative: the
-   impulse response of a real hall. It is a file to find, license and keep, and costs an FFT. */
-#define SEND 40
-#define ROOM_FEEDBACK 0.938f
-#define ROOM_DAMP 0.2f
-#define ROOM_WET 0.0077f /* a channel at 40 is then about 14 dB louder dry than in the hall */
-static const int combs[8] = { 1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617 }, passes[4] = { 556, 441, 341, 225 };
-static struct { float comb[8][1640], low[8], pass[4][579]; int at[12]; } hall[2];
-static float hall_out(int side, float in) { float out = 0; for (int k = 0; k < 8; k++) { float *q = &hall[side].comb[k][hall[side].at[k]], y = *q, *low = &hall[side].low[k]; *low = y * (1 - ROOM_DAMP) + *low * ROOM_DAMP; *q = in + *low * ROOM_FEEDBACK; if (++hall[side].at[k] == combs[k] + 23 * side) hall[side].at[k] = 0; out += y; }
-    for (int k = 0; k < 4; k++) { float *q = &hall[side].pass[k][hall[side].at[8+k]], y = *q; *q = out + y * 0.5f; if (++hall[side].at[8+k] == passes[k] + 23 * side) hall[side].at[8+k] = 0; out = y - out; } return out; }
-/* The loudness of a render in LUFS, as EBU R 128 and ITU-R BS.1770 measure it: the power behind two filters, over blocks of 400 ms that start each 100 ms, without
-   the blocks under -70 LUFS and then those 10 LU under the mean of the rest. A render under 400 ms is one block. */
-typedef struct { double b[3], a[3], x[2][2], y[2][2]; } Biquad;
-static double filtered(Biquad *q, int side, double in) { double *x = q->x[side], *y = q->y[side], out = q->b[0] * in + q->b[1] * x[0] + q->b[2] * x[1] - q->a[1] * y[0] - q->a[2] * y[1]; x[1] = x[0]; x[0] = in; y[1] = y[0]; y[0] = out; return out; }
-static double loudness(const float *pcm, I n) { double k = tan(M_PI * 1681.974450955533 / RATE), q = 0.7071752369554196, vh = pow(10, 3.999843853973347 / 20), vb = pow(vh, 0.4996667741545416), a0 = 1 + k / q + k * k;
-    Biquad shelf = { { (vh + vb * k / q + k * k) / a0, 2 * (k * k - vh) / a0, (vh - vb * k / q + k * k) / a0 }, { 1, 2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0 }, {{0}}, {{0}} };
-    k = tan(M_PI * 38.13547087602444 / RATE); q = 0.5003270373238773; a0 = 1 + k / q + k * k; Biquad high = { { 1, -2, 1 }, { 1, 2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0 }, {{0}}, {{0}} };
-    I hop = RATE / 10, m = (n + hop - 1) / hop; double *part = calloc((size_t)m + 4, sizeof *part); if (!part) die("render-midi: out of memory to measure the loudness"); for (I i = 0; i < n * 2; i++) { double v = filtered(&high, i & 1, filtered(&shelf, i & 1, pcm[i])); part[i / 2 / hop] += v * v; }
-    I blocks = n / hop < 4 ? 1 : n / hop - 3; double span = n < 4 * hop ? (double)n : 4.0 * hop, floor_ = pow(10, (-70 + 0.691) / 10), mean = 0;
-    for (int pass = 0; pass < 2; pass++) { double sum = 0; I kept = 0; for (I i = 0; i < blocks; i++) { double z = (part[i] + part[i+1] + part[i+2] + part[i+3]) / span; if (z > floor_) { sum += z; kept++; } } if (!kept) { for (I i = 0; i < m; i++) sum += part[i]; mean = sum / (double)n; break; } mean = sum / (double)kept; floor_ = fmax(floor_, mean / 10); }
-    free(part); return -0.691 + 10 * log10(mean); }
-/* Each render is brought to this loudness, and a limiter keeps every sample PEAK_DB under the largest. It sees a peak LOOK frames ahead, turns down over that time and lets go
-   over RELEASE seconds. NOTE: -18 LUFS is ReplayGain's level, and leaves a piano's hits about where they are. Alternative: the loudest sample at one level, as before. A work with one sharp hit
-   was then quieter than an organ. Second alternative: a compressor. It evens out loud and soft inside a work, and has four numbers to tune. */
-#define LOUDNESS (-18)
-#define PEAK_DB (-1)
-#define LOOK 220
-#define RELEASE 0.2f
-static void limited(const float *pcm, I n, float gain, char *to) { static float held[LOOK+1]; static I low[LOOK+1]; I head = 0, tail = 0, seen = 0; float top = powf(10, PEAK_DB / 20.0f), g = 1, back = 1 - expf(-1 / (RELEASE * RATE)); double sum = LOOK + 1; for (int i = 0; i <= LOOK; i++) held[i] = 1;
-#define LOUD(i) (fmaxf(fabsf(pcm[2*(i)]), fabsf(pcm[2*(i)+1])) * gain)
-    /* low[head..tail) are the frames from here to LOOK ahead that no later one there is louder than, loudest first */
-    for (I i = -LOOK; i < n; i++) { while (head < tail && low[head % (LOOK+1)] < i) head++; for (; seen < n && seen <= i + LOOK; seen++) { while (tail > head && LOUD(low[(tail-1) % (LOOK+1)]) <= LOUD(seen)) tail--; low[tail++ % (LOOK+1)] = seen; }
-        float need = head < tail ? fminf(1, top / fmaxf(LOUD(low[head % (LOOK+1)]), 1e-9f)) : 1; g = fminf(need, g + (1 - g) * back); int k = (int)((i + LOOK) % (LOOK+1)); sum += g - held[k]; held[k] = g; if (i < 0) continue;
-        float by = gain * (float)(sum / (LOOK+1)) * 32767; for (int side = 0; side < 2; side++) { uint16_t v = (uint16_t)(int16_t)lrintf(fmaxf(-32767, fminf(32767, pcm[2*i+side] * by))); to[4*i+2*side] = (char)(v & 255); to[4*i+2*side+1] = (char)(v >> 8); } } }
-typedef struct { I tick, frame; int place, status, channel, a, b; } Cue;
-/* At one tick, a later track may hold the program change for an earlier track's note, so all else comes before the notes. The
-   notes keep their order, since a track may end a note at the tick where it starts it */
-static int cue_note(const Cue *c) { return c->status == 128 || c->status == 144; }
-static int cue_order(const void *x, const void *y) { const Cue *p = x, *q = y; return p->tick != q->tick ? p->tick < q->tick ? -1 : 1 : cue_note(p) != cue_note(q) ? cue_note(p) - cue_note(q) : p->place - q->place; }
-/* The preset at a channel's bank, or -1. tsf's own lookup falls back to bank 0, and on channel 9 to drum kit 0. Channel 9 is
-   the drum channel, whose kits lie in bank 128 */
-static int preset_at(tsf *f, int channel, int program) { int bank = tsf_channel_get_preset_bank(f, channel); return tsf_get_presetindex(f, channel == 9 ? 128 | bank : bank, program); }
-/* Whether a preset holds a sample for a key. tsf plays nothing for a key outside each region, and says so to no one.
-   NOTE: A key at a velocity that no region takes plays nothing, as the font says. Alternative: refuse it too. Real files
-   hold such ghost notes, meant to be inaudible, and would then not play. */
-static int has_key(tsf *f, int preset, int key) { struct tsf_preset *p = &f->presets[preset]; for (int i = 0; i < p->regionNum; i++) if (key >= p->regions[i].lokey && key <= p->regions[i].hikey) return 1; return 0; }
-static int is_held(tsf *f) { for (int i = 0; i < f->voiceNum; i++) if (f->voices[i].playingPreset != -1 && f->voices[i].ampenv.segment < TSF_SEGMENT_RELEASE) return 1; return 0; }
-static const char *clock_at(I frame) { static char s[32]; snprintf(s, 32, "%lld:%02lld", (long long)(frame / RATE / 60), (long long)(frame / RATE % 60)); return s; }
-static const char *render_midi(I division, I (*cues)[5], I n, I (*fonts)[2], I nfonts, char *to, size_t room, size_t *bytes) {
-    static char why[PATH_MAX + 512]; const char *no = NULL; tsf *own[16], *of[16] = {0}; int owned = 0, ready[16] = {0}, notes = 0, send[16]; for (int c = 0; c < 16; c++) send[c] = SEND; memset(hall, 0, sizeof hall); float *pcm = NULL; Cue *cs = NULL;
-#define REFUSE(...) do { snprintf(why, sizeof why, __VA_ARGS__); no = why; goto done; } while (0)
-#define FONT (int)fonts[c][1], (char *)fonts[c][0]
-    /* the cues come from midi.slap or from the program itself, so a bad one is a bug there */
-    if (division < 1 || division > 32767) die("render-midi: expected a division of 1 to 32767 ticks a quarter note, got %lld", (long long)division);
-    if (nfonts > 16) die("render-midi: expected a font for each channel, 16 at most, got %lld", (long long)nfonts);
-    if (n > INT_MAX || !(cs = malloc((size_t)n * sizeof *cs + 1))) die("render-midi: out of memory for %lld events", (long long)n);
-    for (I i = 0; i < n; i++) { I a = cues[i][0], b = cues[i][1], ch = cues[i][2], st = cues[i][3], tick = cues[i][4], tempo = st == 81, one = tempo || st == 192 || st == 224;
-        if ((st != 128 && st != 144 && st != 176 && !one) || tick < 0 || tick >> 32 || ch < 0 || ch > (tempo ? 0 : 15) || a < tempo || a > (tempo ? 16777215 : st == 224 ? 16383 : 127) || b < 0 || b > (one ? 0 : 127))
-            die("render-midi: event %lld is tick %lld status %lld channel %lld a %lld b %lld; expected a tick under 2^32 and status 128, 144 or 176 with a channel and two values under 128, 192 with a channel and a program, 224 with a channel and 0-16383, or 81 with channel 0 and a tempo of 1 to 2^24-1, and b 0 where it has no second value",
-                (long long)i, (long long)tick, (long long)st, (long long)ch, (long long)a, (long long)b);
-        cs[i] = (Cue){ tick, 0, (int)i, (int)st, (int)ch, (int)a, (int)b }; }
-    qsort(cs, (size_t)n, sizeof *cs, cue_order);
-    I tempo = 500000, base = 0, base_us = 0, end = 0, most = (I)(room / 4) - (TAIL_SECONDS + 1) * RATE; /* 120 bpm until the first tempo */
-    for (I i = 0; i < n; i++) { Cue *c = &cs[i]; I us = base_us + (c->tick - base) * tempo / division; if (us > most * 1000000 / RATE) REFUSE("lasts past %s, the most audio that its stack has room for", clock_at(most));
-        c->frame = end = us * RATE / 1000000; if (c->status == 81) { base_us = us; base = c->tick; tempo = c->a; } notes |= c->status == 144 && c->b; }
-    if (!notes) REFUSE("holds no notes");
-    for (int c = 0; c < nfonts; c++) { if (!fonts[c][1]) continue; for (int k = 0; k < c; k++) if (fonts[k][1] == fonts[c][1] && !memcmp((char *)fonts[k][0], (char *)fonts[c][0], (size_t)fonts[c][1])) of[c] = of[k];
-        if (!of[c]) { const char *bad = NULL, *name = c_path((char *)fonts[c][0], fonts[c][1], &bad); FILE *f = name ? fopen(name, "rb") : NULL; if (!f) { no = bad ? bad : path_why(name, strlen(name)); goto done; } fclose(f);
-            if (!(of[c] = own[owned] = tsf_load_filename(name))) REFUSE("%s: not a SoundFont", name);
-            owned++; tsf_set_output(of[c], TSF_STEREO_INTERLEAVED, RATE, 0.0f); tsf_set_max_voices(of[c], VOICES); }
-        /* each channel starts on preset 0. A font without one leaves the channel unset until its first program change */
-        int p = preset_at(of[c], c, 0); if ((ready[c] = p >= 0)) tsf_channel_set_presetindex(of[c], c, p); }
-    I cap = (end + TAIL_SECONDS * RATE + 63) / 64 * 64, at = 0, j = 0; float peak = 0; if (!(pcm = malloc((size_t)cap * 8))) die("render-midi: out of memory for %lld frames of audio", (long long)cap);
-    for (;; at += 64) { if (at == cap) REFUSE("notes still sound %d s after the last event at %s: a note on lacks its note off, or the sustain pedal stays down", TAIL_SECONDS, clock_at(end));
-        for (; j < n && cs[j].frame < at + 64; j++) { Cue *m = &cs[j]; int c = m->channel; tsf *f = of[c]; const char *when = clock_at(m->frame);
-            if (m->status == 144 && m->b) {
-                if (!f) REFUSE("channel %d plays a note at %s, but it has no font", c, when);
-                if (!ready[c]) REFUSE("channel %d plays a note at %s before any program change, and %.*s has no preset 0%s", c, when, FONT, c == 9 ? " in bank 128" : "");
-                if (!has_key(f, tsf_channel_get_preset_index(f, c), m->a)) REFUSE("channel %d plays key %d at %s, but %.*s's preset %d in bank %d holds no sample for that key", c, m->a, when, FONT, tsf_channel_get_preset_number(f, c), tsf_channel_get_preset_bank(f, c));
-                if (!tsf_channel_note_on(f, c, m->a, m->b / 127.0f)) die("render-midi: out of memory for a voice at %s", when);
-            } else if (!f || m->status == 81) continue;
-            else if (cue_note(m)) tsf_channel_note_off(f, c, m->a);
-            else if (m->status == 192) { int p = preset_at(f, c, m->a), bank = tsf_channel_get_preset_bank(f, c); if (!(ready[c] = p >= 0)) REFUSE("channel %d asks for preset %d in bank %d at %s, which %.*s lacks", c, m->a, c == 9 ? 128 | bank : bank, when, FONT); tsf_channel_set_presetindex(f, c, p); }
-            else if (m->status == 176) { tsf_channel_midi_control(f, c, m->a, m->b); if (m->a == 91) send[c] = m->b; }
-            else tsf_channel_set_pitchwheel(f, c, m->a); }
-        float *block = pcm + at * 2, top = 0; int held = 0; memset(block, 0, 64 * 8); float wet[64] = {0}; for (int i = 0; i < owned; i++) { for (int k = 0; k < own[i]->voiceNum; k++) { struct tsf_voice *v = &own[i]->voices[k]; if (v->playingPreset == -1) continue; float dry[128] = {0}; int c = v->playingChannel; tsf_voice_render(own[i], v, dry, 64); for (int q = 0; q < 128; q++) { block[q] += dry[q]; wet[q/2] += dry[q] * (float)send[c] / 127; } } held |= is_held(own[i]); }
-        for (int i = 0; i < 128; i++) block[i] += hall_out(i & 1, wet[i/2] * ROOM_WET);
-        for (int i = 0; i < 128; i++) top = fmaxf(top, fabsf(block[i])); if (j == n && top * 32767 < 1 && !held) break; peak = fmaxf(peak, top); } /* silent: no sample reaches one step of 16 bits */
-    if (peak * 32767 < 1) REFUSE("renders only silence: no sample reaches one step of 16 bits. A note's velocity may fall outside every region of its preset, or its channel's volume may be 0");
-    limited(pcm, at, powf(10, (float)(LOUDNESS - loudness(pcm, at)) / 20), to);
-    *bytes = (size_t)at * 4;
-done: for (int i = 0; i < owned; i++) tsf_close(own[i]); free(pcm); free(cs); return no; }
 /* The names in a directory, as a list of texts whose bytes lie before it, in the order that the system gives them. */
 static const char *list_dir(const char *path, I len, char **to, I *n) { const char *why = NULL, *name = c_path(path, len, &why); if (!name) return why; DIR *d = opendir(name); if (!d) return path_why(name, strlen(name));
     char *p = *to; size_t room = room_at(p), used = 0; *n = 0;
@@ -1380,11 +1276,11 @@ static I *words_at(int l, char **L) { return (I *)(L[l] = (char *)(((U)L[l] + 7)
 static inline double D(I v) { double d; memcpy(&d, &v, 8); return d; } static inline I B(double d) { I v; memcpy(&v, &d, 8); return v; }
 typedef struct { int *pc; I *fp; char **L; Fn *f; I *to; } Call;
 /* ---- the profile ----
-   NOTE: A timer sets ticked once in each millisecond of processor time, and the next op charges the time to the op before it.
-   Alternative: read the clock at each op. That takes longer than most ops do. A plain run never comes here. */
+   NOTE: A thread sets ticked once in each millisecond, and the next op charges the time to the op before it. Alternative:
+   a timer's signal. macOS holds it back until the program enters the kernel, so an op that touches new memory gets the
+   time of the ones before it. Second alternative: read the clock at each op. That takes longer than most ops do. A plain run never comes here. */
 typedef struct { int up, sym, kid, next; U ns; } Spot; static Spot *spots; static int nspots = 1, cspots; /* a tree of call paths, from 0, the program */
 static volatile sig_atomic_t ticked; static U charged; static struct { int *pc, nc; Call *cs; } was; /* the op that runs now, and the calls around it */
-static void tick(int s) { (void)s; ticked = 1; }
 /* recursion folds: a word that is on the path already is that place on it. So does if right inside if, which a later clause of a chain is */
 static int spot(int n, int s) { if (spots[n].sym == s && is_prim(s) == P_IF) return n; if (!is_prim(s)) for (int a = n; a; a = spots[a].up) if (spots[a].sym == s) return a;
     for (int k = spots[n].kid; k; k = spots[k].next) if (spots[k].sym == s) return k;
@@ -1394,8 +1290,11 @@ static void charge(void) { struct timespec t; clock_gettime(CLOCK_PROCESS_CPUTIM
     if (was.pc) { for (int i = 0; i < was.nc; i++) n = spot_in(n, insides[was.cs[i].pc - 5 - code]); n = spot_in(n, insides[was.pc - code]); spots[n].ns += now - charged; } charged = now; }
 static void path_text(int n) { if (spots[n].up) { path_text(spots[n].up); fputc(';', stderr); } fputs(n ? syms[spots[n].sym] : "(program)", stderr); }
 static void report(void) { charge(); fflush(stdout); for (int n = 0; n < nspots; n++) if (spots[n].ns) { path_text(n); fprintf(stderr, " %llu\n", (unsigned long long)spots[n].ns); } }
-static void start_profile(void) { spots = calloc((size_t)(cspots = 1024), sizeof *spots); struct sigaction sa = {0}; sa.sa_handler = tick; sa.sa_flags = SA_RESTART; sigaction(SIGPROF, &sa, NULL);
-    struct itimerval ms = { { 0, 1000 }, { 0, 1000 } }; setitimer(ITIMER_PROF, &ms, NULL); charge(); atexit(report); }
+static void *ticks(void *none) { for (struct timespec ms = { 0, 1000000 };;) { nanosleep(&ms, NULL); ticked = 1; } return none; }
+static void start_profile(void) {
+    spots = calloc((size_t)(cspots = 1024), sizeof *spots); pthread_t t;
+    int er = pthread_create(&t, NULL, ticks, NULL); if (er) err("--profile can't start its clock: %s", strerror(er));
+    charge(); atexit(report); }
 /* where the program goes on. In a browser, event leaves vm with 1 to let the page draw, and the next frame calls it again */
 typedef struct { int *pc; I *fp; char **L; Call *cs; int nc; } Vm; static Vm held;
 static int vm(void) {
@@ -1467,8 +1366,8 @@ static int vm(void) {
     Z_LOADB: TEST(at_pc = pc; reads(F(1), 1);) F(1) = *(unsigned char *)F(1); pc += 4; NEXT;
     Z_STORE: { I *h = &F(1); int n = pc[2]; TEST(at_pc = pc; writes(h[n < 0 ? 1 : n]); reads(h[n < 0 ? 1 : n], n < 0 ? 1 : 8 * n);) if (n < 0) *(unsigned char *)h[1] = (unsigned char)h[0]; else for (int i = 0; i < n; i++) ((I *)h[n])[i] = h[i]; pc += 3; NEXT; }
     Z_WRITE: { I *s = &F(2); at_pc = pc; const char *why = write_file((char *)s[0], s[1], (unsigned char *)s[2], (size_t)s[3]); if (!why) s[0] = oks; else { size_t n = strlen(why); s[1] = (I)bytes_to(pc[1], L, why, n); s[0] = nos; s[2] = (I)n; } pc += 3; NEXT; }
-    Z_READ: { I *d = &F(2); at_pc = pc; char *to = L[pc[1]]; size_t n; const char *why = read_file((char *)d[0], d[1], to, room_at(to), &n);
-        if (0) { Z_RENDER: d = &F(2); at_pc = pc; to = L[pc[1]]; TEST(reads(d[1], 40 * d[2]); reads(d[3], 16 * d[4]);) why = render_midi(d[0], (I (*)[5])d[1], d[2], (I (*)[2])d[3], d[4], to, room_at(to), &n); }
+    Z_READ: { I *d = &F(2); at_pc = pc; char *to = L[pc[1]]; size_t n; const char *why = read_file((char *)d[0], d[1], 1, 0, 0, to, room_at(to), &n);
+        if (0) { Z_READAT: d = &F(2); at_pc = pc; to = L[pc[1]]; why = read_file((char *)d[0], d[1], 0, d[2], d[3], to, room_at(to), &n); }
         if (why) bytes_to(pc[1], L, why, n = strlen(why)); L[pc[1]] = to + n; d[0] = why ? nos : oks; d[1] = (I)to; d[2] = (I)n; pc += 3; NEXT; }
     Z_LS: { I *d = &F(2), n; at_pc = pc; char *to = L[pc[1]]; const char *why = list_dir((char *)d[0], d[1], &to, &n);
         if (why) bytes_to(pc[1], L, why, (size_t)(n = (I)strlen(why))); L[pc[1]] = to + (why ? n : 16 * n); d[0] = why ? nos : oks; d[1] = (I)to; d[2] = n; pc += 3; NEXT; }

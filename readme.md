@@ -492,6 +492,7 @@ A word can't take the name as an argument, since its type is found before any ca
 |---|---|---|
 | `args` | `[] [str list]` | what follows `slap` on the command line |
 | `read` | `[str] [{'ok str 'no str} either]` | a file of 256 MiB at most |
+| `read-at` | `[str int int] [{'ok str 'no str} either]` | `path from n read-at`: n bytes of a file of any size, from a place on, 256 MiB at most. Past the end there are fewer, or none |
 | `write` | `[str str] [{'ok {} 'no str} either]` | `path text write` replaces the file whole, so a crash leaves the old one |
 | `ls` | `[str] [{'ok str list 'no str} either]` | the names in a directory, in the order that the system gives them |
 | `is-missing` | `[str str] [bool]` | `why path is-missing`: whether `'no` came because the path names no file |
@@ -517,7 +518,6 @@ drop
 | `clear` | `[int] []` | the whole canvas in one colour |
 | `play` | `[int str] []` | `rate pcm play` puts 16-bit little-endian stereo after what the speakers still have. An empty text stops them |
 | `queued` | `[] [int]` | the bytes that the speakers have not taken yet |
-| `render-midi` | | plays the notes of a song through SoundFonts into audio. `examples/lib/midi.slap` says how |
 
 The events are `'tick int` for each frame, `'keydown int`, `'keyup int`, `'text str`, `'mousedown`, `'mouseup` and `'mousemove` with `{'x int 'y int}`, and `'resize` with `{'w int 'h int}`, which comes first.
 
@@ -566,7 +566,8 @@ The first lines of each file say what it does and how to run it. A file that end
 | `json.slap` `cbor.slap` `xml.slap` | readers, decoders in Elm's way, and writers |
 | `rss.slap` | RSS and Atom feeds |
 | `flac.slap` `mp3.slap` `wav.slap` | decoders to 16-bit stereo, a chunk at a time |
-| `midi.slap` | reads and writes MIDI files, gives each part a font and a sound, and makes the notes that `render-midi` plays |
+| `midi.slap` | reads and writes MIDI files, gives each part a font and a sound, and makes the notes that `synth.slap` plays |
+| `synth.slap` | plays such notes through SoundFonts of any size into 16-bit stereo, with a hall and a limiter: `song fonts render-midi` |
 | `formats.slap` | small tile, font, image and compression formats: icn, chr, nmt, gly, ufx, tga and ulz |
 | `png.slap` | reads PNG images of 8-bit RGB or RGBA, and zlib streams |
 | `ui.slap` | measures, wraps and draws text in the fonts of `fonts/` |
@@ -683,6 +684,7 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - `NOTE:` A pile never shrinks, and a stack does. Alternative: one growing kind, with `pop` allowed while no ref is used later. It takes a liveness check through every loop and word.
 - `NOTE:` A list never changes. Alternative: change it in place. It needs a borrow checker, since names share it. So a pile that `view` reads is never changed by `put` or `store`, and only grows.
 - `NOTE:` Slots say how many in their type, so `4 slots` takes a written number. Alternative: a length known only at run time. The value's size would then be unknown when the stack is planned.
+- `NOTE:` `read` takes half a stack at most, since what it gives lies on one of 512 MiB, and a program can then hold it once more. A longer file is a `'no`. Alternative: open files as values, with words to seek, read and close. A file is then one more thing with an owner that the checker follows. `read-at` names the file each time, which costs an open and a close for each part, some 10 microseconds.
 - `NOTE:` A body releases what it made, unless it hands back a list, a ref or a body, or stores one into a pile from outside. Alternative: lifetimes on each list type. They release sooner, but each signature carries them. The cost here is a loop that touches a pile of lists each turn: it keeps its scratch until the build ends. Read a finished dict by name, not from the stack, and the loop releases again.
 - `NOTE:` An `edit` leaves its record in place when its body uses only the field, and `append` is one block copy. Alternative: move the record each time. The state of a large program is one record, so each read of a field then costs the whole record.
 
@@ -749,10 +751,9 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - `NOTE:` A file sees only what it imports itself. Alternative: also what its imports import. A library could then not change what it uses without breaking the programs above it.
 - `NOTE:` An import is relative to its own file, never a search path. Alternative: a list of directories. The same program then means something else on another machine.
 - `NOTE:` A meta event of a MIDI file may have any type up to 255, as real files do. Alternative: refuse a type past 127, as the standard says. A file that any player opens would then not open.
+- `NOTE:` `synth.slap` is TinySoundFont's synthesizer in slap. Alternative: tsf.h in `slap.c`, as before. It renders some 16 times as fast, a minute of piano in half a second and not in ten, and costs 110 KB of C for one word.
 - An opcode is a number from a ROM, and `case` by a number tests one value after the other. So a list of 32 tags turns the number into one, `OPS op nth {'add (...) 'sub (...)} case`, and the 32 bodies become a jump table.
 
 ### how `slap.c` works
 
 `slap.c` reads the text into a tree, and walks that twice. The first walk infers each word's general type. The second writes every word out at its call with concrete types, so sizes, stacks and releases are all fixed before the program runs, and gives code for a stack machine with a jump from each instruction to the next. A value is 8-byte words with no tag, except that bytes are packed in a list, a pile or a stack. A record lies with its fields sorted by name, however the program writes them. Comments at each part of the file say the rest.
-
-`vendor/tsf.h` is [TinySoundFont](https://github.com/schellingb/TinySoundFont), for `render-midi`. `vendor/readme.md` says how to update it.

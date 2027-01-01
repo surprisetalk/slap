@@ -2,7 +2,7 @@
 --   ./slap prog.slap [args] < examples/slap.slap
 -- It reads the program and what it imports, turns them into one row of instructions in which each name is a number, and runs that.
 -- The words that slap has as primitives are here in slap, and the others are the text at the end of this file, which each program gets in front.
--- What is not here: windows, sound, sockets and `render-midi`. A program stops when it comes to one of their words.
+-- What is not here: windows, sound and sockets. A program stops when it comes to one of their words.
 -- NOTE: No types are checked. A word that meets a value it can't take stops the program there, and one that is never reached stops nothing.
 -- Alternative: slap's checker, which is most of slap.c. So check a program with `./slap --check` first: this runs what that accepts.
 -- NOTE: What a program makes is kept until it ends, up to the 512 MiB of a stack, but for its names, which go with their brackets. Alternative:
@@ -31,7 +31,7 @@
  'when {'is clause-of 'start int 'to int} 'unmatched {} 'prim int} either] type
 'verb [{'pop bool 'peek bool 'get bool 'put bool 'ref bool 'fail {} 'at {} 'of {} 'set {} 'with {} 'edit {} 'ask {} 'tag {} 'drop {} 'dup {} 'swap {} 'dip {} 'apply {}
  'choose {} 'if {} 'while {} 'for {} 'each {} 'build {} 'pile {} 'stack {} 'push {} 'pour {} 'empty {} 'append {} 'count {} 'len {} 'slice {} 'cat {} 'view {} 'load {} 'store {} 'eq {}
- 'neq {} 'not {} 'and {} 'or {} 'say-so bool 'show {} 'print {} 'write {} 'read {} 'ls {} 'str-float {} 'str-utf8 {} 'args {} 'millis {} 'datetime {} 'calendar {} 'add {}
+ 'neq {} 'not {} 'and {} 'or {} 'say-so bool 'show {} 'print {} 'write {} 'read {} 'read-at {} 'ls {} 'str-float {} 'str-utf8 {} 'args {} 'millis {} 'datetime {} 'calendar {} 'add {}
  'sub {} 'mul {} 'div {} 'mod {} 'lt {} 'gt {} 'le {} 'ge {} 'neg {} 'inc {} 'dec {} 'band {} 'bor {} 'bxor {} 'shl {} 'shr {} 'atan2 {} 'itof {} 'ftoi {} 'sqrt {}
  'exp {} 'log {} 'itob {} 'btoi {} 'float-bits {} 'bits-float {}} either] type
 {} =U   {'from 0 'n 0 'own false} =EMPTY
@@ -47,7 +47,7 @@
  {'name "append" 'word U #append} {'name "count" 'word U #count} {'name "len" 'word U #len} {'name "slice" 'word U #slice} {'name "cat" 'word U #cat}
  {'name "view" 'word U #view} {'name "load" 'word U #load} {'name "store" 'word U #store} {'name "eq" 'word U #eq} {'name "neq" 'word U #neq} {'name "not" 'word U #not}
  {'name "and" 'word U #and} {'name "or" 'word U #or} {'name "true" 'word true #say-so} {'name "false" 'word false #say-so} {'name "show" 'word U #show}
- {'name "print" 'word U #print} {'name "write" 'word U #write} {'name "read" 'word U #read} {'name "ls" 'word U #ls} {'name "str-float" 'word U #str-float}
+ {'name "print" 'word U #print} {'name "write" 'word U #write} {'name "read" 'word U #read} {'name "read-at" 'word U #read-at} {'name "ls" 'word U #ls} {'name "str-float" 'word U #str-float}
  {'name "str-utf8" 'word U #str-utf8} {'name "args" 'word U #args} {'name "millis" 'word U #millis} {'name "datetime" 'word U #datetime}
  {'name "calendar" 'word U #calendar} {'name "add" 'word U #add} {'name "sub" 'word U #sub} {'name "mul" 'word U #mul} {'name "div" 'word U #div}
  {'name "mod" 'word U #mod} {'name "lt" 'word U #lt} {'name "gt" 'word U #gt} {'name "le" 'word U #le} {'name "ge" 'word U #ge} {'name "neg" 'word U #neg}
@@ -56,7 +56,7 @@
  {'name "exp" 'word U #exp} {'name "log" 'word U #log} {'name "itob" 'word U #itob} {'name "btoi" 'word U #btoi} {'name "float-bits" 'word U #float-bits}
  {'name "bits-float" 'word U #bits-float}] list =PRIMS
 5 =SURE 10 =FAIL-WORD 11 =FIRST-FIELD 17 =LAST-FIELD
-["event" "events" "rect" "clear" "play" "queued" "render-midi" "connect" "connect-tls" "listen" "accept" "recv" "send" "close"] list =ABSENT
+["event" "events" "rect" "clear" "play" "queued" "connect" "connect-tls" "listen" "accept" "recv" "send" "close"] list =ABSENT
 -- the first symbols, so their places here are their numbers
 ["let" "effect" "type" "import" "slots" "case" "fail" "else" "if" "_" "ok" "no" "of" "place"
  "year" "month" "day" "hour" "minute" "second" "weekday" "yearday" "dst"] list =FIRST
@@ -550,6 +550,7 @@ pile (SYMS (drop 0 push) each 0 SYMS len range (before-it) sort (=at-rank =i at-
   'not (drop "not" m-bool not #bool m-push) 'and (drop "and" m-bool =b "and" m-bool =a a b and #bool m-push) 'or (drop "or" m-bool =b "or" m-bool =a a b or #bool m-push)
   'show (drop m-pop m-shown #text m-push) 'print (drop m-pop m-shown say)
   'write (drop "write" m-text =text "write" m-text =path path text write {'ok (drop EMPTY #rec m-push OK m-tag) 'no (#text m-push NO m-tag)} case)
+  'read-at (drop "read-at" m-int =most "read-at" m-int =from "read-at" m-text from most read-at {'ok (#text m-push OK m-tag) 'no (#text m-push NO m-tag)} case)
   'read (drop "read" m-text read {'ok (#text m-push OK m-tag) 'no (#text m-push NO m-tag)} case)
   'ls (drop "ls" m-text ls {'ok (m-texts OK m-tag) 'no (#text m-push NO m-tag)} case) 'args (drop args 1 skip m-texts)
   'str-float (drop "str-float" m-text str-float {'ok (#float m-push OK m-tag) 'no (drop EMPTY #rec m-push NO m-tag)} case)

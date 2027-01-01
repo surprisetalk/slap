@@ -101,6 +101,9 @@ pile ({'n 1 't "x"} push {'n 2 't "y"} push stack (1 2 pour) build swap) build l
 args [] list neq assert  args 0 get (fail) else "hello" expect  args 1 get (fail) else "world" expect  args 2 get (fail) else 'file let
 0 256 range (itob) map 'every let file every write (fail) else drop  file read (fail) else every expect  file "" write (fail) else drop  file read (fail) else "" expect
 file "/x" cat read {'ok (drop false) 'no (file "/x" cat is-missing)} case assert  "/" read {'ok (drop false) 'no ("/" is-missing not)} case assert  "/" ls (fail) else ["etc"] list has assert  "/no-such" ls {'ok (drop false) 'no ("/no-such" is-missing)} case assert
+-- a part of a file. Past its end there is less, or nothing, and what can't be read says so
+file "0123456789" write (fail) else drop  file 3 4 read-at "3456" ok expect  file 8 4 read-at "89" ok expect  file 10 4 read-at "" ok expect  file 0 0 read-at "" ok expect  file 99 1 read-at "" ok expect
+file "/x" cat 0 1 read-at {'ok (drop false) 'no (file "/x" cat is-missing)} case assert  "/" 0 1 read-at {'ok (drop false) 'no ("/" is-missing not)} case assert
 
 -- ===== time =====
 -- a day past its month is in a later one, and a month past December in a later year

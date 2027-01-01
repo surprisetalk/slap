@@ -881,10 +881,11 @@ REFUSED = [
 *(("midi", f"{{'other \"\" 'format 1 'division 96 'tracks [[{{'tick {t} 'status 255 'type 81 'data {d}}}] list] list}} {ratio} midi-stretch", "midi-stretch: " + why) for t, d, ratio, why in ((0, '"abc"', "288230376151711745 1", "num and den must be 1-1000000"), (0, '"abc"', "1 0", "num and den must be 1-1000000"),
     (7, '"abc"', "3 1", "track 0, tick 7: tempo 6382179 times 3/1 is 19146537, outside 1-16777215"), (0, '"ab"', "3 1", "track 0, tick 0: a tempo holds 2 bytes, not 3"))),
 ("midi", "{'other \"\" 'format 1 'division 96 'tracks [] list} 3 1 midi-stretch", "midi-stretch: 'tracks is empty"),
-*(("", f"{{'division {d} 'events [{{'tick {t} 'status {s} 'channel {c} 'a {a} 'b {b}}}] list}} {f} render-midi", "render-midi: " + why) for d, t, s, c, a, b, f, why in (
+*(("synth", f"{{'division {d} 'events [{{'tick {t} 'status {s} 'channel {c} 'a {a} 'b {b}}}] list}} {f} render-midi", "render-midi: " + why) for d, t, s, c, a, b, f, why in (
     (0, 0, 144, 0, 1, 1, "[] list", "expected a division of 1 to 32767 ticks a quarter note, got 0"), (32768, 0, 144, 0, 1, 1, "[] list", "expected a division of"), (96, 0, 144, 0, 1, 1, "pile (17 (drop \"\" push) for) build", "expected a font for each channel, 16 at most, got 17"),
     *((96, *cue, "[] list", "event 0 is tick " + str(cue[0])) for cue in ((-1, 144, 0, 1, 1), (1 << 32, 144, 0, 1, 1), (0, 160, 0, 1, 1), (0, 144, 16, 1, 1), (0, 144, -1, 1, 1), (0, 144, 0, 128, 1), (0, 144, 0, 1, 128), (0, 144, 0, -1, 1), (0, 144, 0, 1, -1), (0, 192, 0, 1, 1), (0, 224, 0, 16384, 0), (0, 81, 1, 1, 0), (0, 81, 0, 0, 0), (0, 81, 0, 1 << 24, 0))))),
 ("", "7 0 random", "random: expected at least 1, got 0"),
+("", "\"x\" -1 1 read-at", "read-at: expected a place of 0 or more and 0 to 268435456 bytes, got place -1 and 1 bytes"), ("", "\"x\" 0 -1 read-at", "got place 0 and -1 bytes"), ("", "\"x\" 0 268435457 read-at", "got place 0 and 268435457 bytes"),
 ("", "1899 11 31 calendar", "calendar: expected a day in the years 1900 to 9999, got year 1899, month 11 (0 is January), day 31"),
 ("", "9999 11 32 calendar", "calendar: expected a day in the years 1900 to 9999, got year 9999, month 11 (0 is January), day 32"),
 ("", "2026 0 99999999999 calendar", "calendar: expected a day in the years 1900 to 9999"),
@@ -1319,6 +1320,8 @@ def huge(_):
     with open(big, "wb") as f: f.truncate((1 << 28) + 1)
     with open(wav, "wb") as f:
         n = 70 << 20; f.write(b"RIFF" + struct.pack("<I", n + 36) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, 8000, 8000, 1, 8) + b"data" + struct.pack("<I", n)); f.truncate(n + 44)
+    r = subprocess.run([BINS[0], big], input="args 0 nth 268435450 99 read-at (fail) else len print", capture_output=True, text=True, timeout=60)
+    if (r.returncode, r.stdout) != (0, "7\n"): return f"read-at at the end of a large file: {(r.stdout + r.stderr)[-300:]!r}"
     for src, arg, want in (("args 0 get (fail) else read {'ok (drop \"it was read\") 'no (args 0 get (fail) else len skip)} case print", big, ": File too large\n"),
         (harness.source("wav") + "args 0 get (fail) else read (fail) else 'f let f wav-decode {'ok (drop) 'no (print)} case f f f wav-open (fail) else 73400319 wav-seek wav-next (fail) else len print drop", wav, "wav: decodes to 293601280 bytes of audio; wav-decode gives at most 268435456\n4\n")):
         r = subprocess.run([BINS[0], arg], input=src, capture_output=True, text=True, timeout=60)
@@ -1347,6 +1350,10 @@ def options(_):
         ([], " " * (2 ** 24 + 1), (1, "", "-- the program is longer than 16 MiB. Data comes from read, not from the program's text\n")), ([], " " * (2 ** 24 - 7) + "1 print", (0, "1\n", "")),
         (["--chekc"], "1 print", (1, "", "unknown flag: --chekc\nusage: slap [--check] [--headless] [--profile] [--show] [args...] < file.slap\n"))):
         if (got := go(*args, code=code)) != want: return f"{args} {code}: wanted {want}, got {got}"
+    # a block copy to new memory takes no time beside a loop, and a timer's signals gave it a fifth
+    code, _, err = go("--profile", code="0 64 range =xs (30000 (dup 0 gt) (dec) while drop) =spin {'a pile 'b 1} (400 (drop spin (xs append) 'a edit spin) for) build drop")
+    spent = [(l.rpartition(" ")[0], int(l.rpartition(" ")[2])) for l in err.splitlines()]; whole = sum(n for _, n in spent)
+    if code or whole < 50_000_000 or sum(n for p, n in spent if "append" in p) * 20 > whole: return f"--profile of a loop and a copy: exit {code} {err[-500:]}"
     # the ticks of the profile's clock come seldom on a busy machine, so each path that is asked for takes some 80 ms.
     # call paths: a word called by its own frame and one written out in place, a recursion that folds, a chain of ifs as one, and a name that copies
     code, _, err = go("--profile", code="'fib [int] [int] effect ('n let {(n 0 eq) (0) (n 1 eq) (1) (n 1 sub fib n 2 sub fib add)} if) 'fib let (35 fib drop) 'f let [1 2 3 4 5 6 7 8] 'v let [v v v v v v v v] 'u let [u u u u u u u u] 'w let 0 (dup 2000000 lt) (w drop 1 add) while drop f 1 0 div")
@@ -1867,7 +1874,8 @@ def main():
     for name in ("pz.sf2", "a.sf2"): os.symlink(os.path.abspath("tests/audio/pizzicato.sf2"), f"{TMP}/fonts-of-midi/{name}")
     for name, to in (("sample.xml", "examples/feeds/sample.xml"), ("atom.xml", "examples/feeds/sample-atom.xml"), ("pz.sf2", "tests/audio/pizzicato.sf2")): os.symlink(os.path.abspath(to), f"{TMP}/{name}")
     track = bytes([0, 255, 81, 3, 38, 37, 160, 0, 192, 45, 0, 195, 45, 0, 144, 60, 100, 0, 147, 64, 90, 131, 96, 128, 60, 64, 0, 147, 64, 0, 0, 255, 47, 0])
-    for name in ("song", "tune"):
+    # the second has nothing in the hall, which would go on for seconds
+    for name, track in (("song", track), ("tune", bytes([0, 176, 91, 0, 0, 179, 91, 0]) + track)):
         with open(f"{TMP}/{name}.mid", "wb") as f: f.write(b"MThd" + bytes([0, 0, 0, 6, 0, 0, 0, 1, 1, 224]) + b"MTrk" + len(track).to_bytes(4, "big") + track)
     # one track whose rate play refuses, one of 12 s whose chunks last a second each, and one that is damaged near its end
     os.mkdir(TMP + "/songs"); flac = open("tests/audio/tone.flac", "rb").read()
@@ -1880,7 +1888,7 @@ def main():
         with open(f"{TMP}/{name}.rom", "wb") as f: f.write(rom)
     first, last = (int(a) for a in sys.argv[1:3]) if len(sys.argv) > 2 else (0, 30)
     progs = [("expect", ["hello", "world", TMP + "/expect"], "expect-ok", 0), ("sieve", [], "[2 3 5 7 11 13 17 19 23 29 31 37 41 43 47]", 0), ("dict", [], "49995000", 0), ("tree", [], "[20 30 40 50 70]\n50\n30\n20\n40\n70\n", 0), ("loop", [], "'frame 50000", 0), ("json-run", [], "json-selftest-ok", 0), ("cbor-run", [], "cbor-selftest-ok", 0), ("xml-run", [], "xml-selftest-ok", 0), ("rss-run", [], "rss-selftest-ok", 0), ("json-run", [TMP + "/ok.json"], DOC.replace("-3e2", "-300.0").replace("\\u20ac\\ud83d\\ude00", "€😀") + "\n", 0),
-        ("flac-run", [], "flac-selftest-ok", 0), ("mp3-run", [], "mp3-selftest-ok", 0), ("wav-run", [], "wav-selftest-ok", 0), ("http-run", [], "http-selftest-ok", 0), ("formats-run", [], "formats-selftest-ok", 0), ("png-run", [], "png-selftest-ok", 0), ("uxn-run", [], "uxn-selftest-ok", 0), ("ui-run", [], "ui-selftest-ok", 0), ("clock-app-run", [], "clock-selftest-ok", 0), ("cal-app-run", ["x"], "cal-selftest-ok", 0), ("book-app-run", ["no.cbor", "readme.md"], "book-selftest-ok", 0), ("midi-run", [], "midi-selftest-ok", 0), ("midi-app-run", [TMP + "/tune.cbor", TMP + "/tune.mid", TMP + "/fonts-of-midi/pz.sf2"], "midi-app-selftest-ok", 0), ("audio-app-run", ["no.cbor", "tests/audio"], "audio-selftest-ok", 0), ("chip8-run", [], "chip8-selftest-ok", 0), ("uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
+        ("flac-run", [], "flac-selftest-ok", 0), ("mp3-run", [], "mp3-selftest-ok", 0), ("wav-run", [], "wav-selftest-ok", 0), ("synth-run", [f"{TMP}/damaged-font"], "synth-selftest-ok", 0), ("http-run", [], "http-selftest-ok", 0), ("formats-run", [], "formats-selftest-ok", 0), ("png-run", [], "png-selftest-ok", 0), ("uxn-run", [], "uxn-selftest-ok", 0), ("ui-run", [], "ui-selftest-ok", 0), ("clock-app-run", [], "clock-selftest-ok", 0), ("cal-app-run", ["x"], "cal-selftest-ok", 0), ("book-app-run", ["no.cbor", "readme.md"], "book-selftest-ok", 0), ("midi-run", [], "midi-selftest-ok", 0), ("midi-app-run", [TMP + "/tune.cbor", TMP + "/tune.mid", TMP + "/fonts-of-midi/pz.sf2"], "midi-app-selftest-ok", 0), ("audio-app-run", ["no.cbor", "tests/audio"], "audio-selftest-ok", 0), ("chip8-run", [], "chip8-selftest-ok", 0), ("uxn-run", [TMP + "/brk.rom", "1"], "INS 0\nPAL 000000000000\nUXNDUMP\n000", 0), ("uxn-run", [TMP + "/brk.rom", "1x"], "expected a frame count of digits as argument 2, got 1x", 1),
         ("uxn-run", [TMP + "/long.rom"], "expected a ROM of at most 65280 bytes", 1), ("uxn-run", [TMP + "/no.rom"], "uxn: cannot read ", 1), ("lua-sdl", ["tests/lua/closure.lua"], "lua-sdl: give a .p8 cart or a tic80 cart (a .lua file with a line `-- script: lua`), and no frame count", 1), ("lua-sdl", ["tests/tic80/draw.lua", "2"], "lua-sdl: give a .p8 cart or a tic80 cart", 1)]
     luas = lua_cases()
     with ThreadPoolExecutor(os.cpu_count()) as ex:

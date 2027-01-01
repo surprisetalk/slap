@@ -3,6 +3,7 @@
 "./lib/state.slap" import
 "./lib/strings.slap" import
 "./lib/midi.slap" import
+"./lib/synth.slap" import
 "./lib/ui.slap" import
 
 -- ===== parts and the WAV =====

@@ -56,7 +56,6 @@ One file, `slap.c`: `parse` → `walk` twice → `write_fn` → `vm`.
 - **`carry` and `resolve`** then say what each word does to each pile: whether it is viewed, stored to, or left with something that must stay. `ir` turns each `IR` into code for `vm`, and places the releases.
 - **`vm`** jumps from op to op through `lab`. `--profile` sends each op through `Z_STEP` first.
 - **The prelude** is `PRELUDE`, slap text in front of each program. A word that can be written in slap goes there, not in `prim`.
-- `vendor/tsf.h` (TinySoundFont) is for `render-midi`. Never edit it by hand: vendor/readme.md says how to replace it and apply `tsf.patch`.
 
 A new primitive needs its name in `prim_names`, its `P_` in the same place of the enum, its type in `prim`, its code in `ir` and `vm`, a row in readme.md and a case in the tests.
 

@@ -1,5 +1,6 @@
 -- the self-test of midi.slap and render-midi. It runs from the repo root, after midi.slap
 "./lib/midi.slap" import
+"./lib/synth.slap" import
 
 [int list] [str] ((itob) map) effect =bytes
 'chunk [str str] [str] effect
@@ -77,22 +78,22 @@ kept midi-encode midi-tracks kept ok expect
 -- half a second of middle C, then its release until a block is silent, in whole blocks of 64 frames
 45 0 192 0 0 cue-of =program  60 100 144 0 0 cue-of =on  60 64 128 0 480 cue-of =off
 [program on off] played =note note len 592640 expect
-[0 0 224 0 0 cue-of program on off] played note neq assert  [8192 0 224 0 0 cue-of program on off] played note expect       -- a bend, and none
 -- the sound that dies away after the last event needs room too: this one is 5 s before the end of the room
 [16777215 0 81 0 0 cue-of 60 100 144 0 86900 cue-of] play-of on-pz refusal "lasts past 50:" starts-with assert
 -- without the hall a note ends sooner
-[91 0 176 0 0 cue-of program on off] played len 94208 expect
--- no sample passes 1 dB below full scale: 8 keys at full velocity sum past it
+91 0 176 0 0 cue-of =dry  [dry program on off] played =dry-note dry-note len 94208 expect
+[dry 0 0 224 0 0 cue-of program on off] played dry-note neq assert  [dry 8192 0 224 0 0 cue-of program on off] played dry-note expect       -- a bend, and none
+-- no sample passes 1 dB below full scale: 8 keys at full velocity sum past it. The loudest comes in the first third of a second
 'loudest [str] [int] effect
-(=pcm 0 0 pcm len 2 div range (=i pcm i 2 mul nth btoi pcm i 2 mul inc nth btoi 8 shl bor dup 32767 gt (65536 sub) when abs max) each) =loudest
+(=pcm 0 0 30000 range (=i pcm i 2 mul nth btoi pcm i 2 mul inc nth btoi 8 shl bor dup 32767 gt (65536 sub) when abs max) each) =loudest
 note loudest 29204 expect
-pile (program push [48 52 55 60 64 67 72 76] (=key key 127 144 0 0 cue-of push key 64 128 0 480 cue-of push) each) build =chord {'division 480 'events chord} on-pz (fail) else loudest 29204 expect
+pile (program push dry push [48 52 55 60 64 67 72 76] (=key key 127 144 0 0 cue-of push key 64 128 0 480 cue-of push) each) build =chord {'division 480 'events chord} on-pz (fail) else loudest 29204 expect
 -- a note off lies before its note on in the list, and a tempo of 1000000 makes the note 1 s. A program change that comes after the note at its tick still leads
-[1000000 0 81 0 0 cue-of program off on] played len 592640 expect  [on off program] played note expect
+[dry 1000000 0 81 0 0 cue-of program off on] played len 176384 expect  [dry on off program] played dry-note expect
 -- a note that ends at the tick where it starts, and one released later: the first must end too
-[program 62 100 144 0 0 cue-of 62 64 128 0 0 cue-of on off] played len 0 gt assert
+[dry program 62 100 144 0 0 cue-of 62 64 128 0 0 cue-of on off] played len 0 gt assert
 [7 0 176 0 0 cue-of program on off] play-of on-pz refusal "renders only silence: no sample reaches one step of 16 bits. A note's velocity may fall outside every region of its preset, or its channel's volume may be 0" expect
-[program on] play-of on-pz refusal "notes still sound 10 s after the last event at 0:00: a note on lacks its note off, or the sustain pedal stays down" expect
+[dry program on] play-of on-pz refusal "notes still sound 10 s after the last event at 0:00: a note on lacks its note off, or the sustain pedal stays down" expect
 [program 127 100 144 0 0 cue-of off] play-of on-pz refusal "channel 0 plays key 127 at 0:00, but tests/audio/pizzicato.sf2's preset 45 in bank 0 holds no sample for that key" expect
 [on off] play-of on-pz refusal "channel 0 plays a note at 0:00 before any program change, and tests/audio/pizzicato.sf2 has no preset 0" expect
 [19 0 192 0 0 cue-of on off] play-of on-pz refusal "channel 0 asks for preset 19 in bank 0 at 0:00, which tests/audio/pizzicato.sf2 lacks" expect

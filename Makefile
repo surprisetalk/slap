@@ -1,9 +1,9 @@
 MAKEFLAGS += -j4
 CC = cc
 # gcc takes two statements on one line for a mistake in the indentation.
-CFLAGS = -std=gnu99 -Wall -Wextra -Wno-misleading-indentation
+CFLAGS = -std=gnu99 -pthread -Wall -Wextra -Wno-misleading-indentation
 TLS := $(shell pkg-config --cflags --libs openssl 2>/dev/null || echo "-lssl -lcrypto")
-NEEDS = slap.c vendor/tsf.h Makefile
+NEEDS = slap.c Makefile
 SDL = $(shell sdl2-config --cflags --libs 2>/dev/null || echo "-lSDL2") $(if $(filter Darwin,$(shell uname -s)),-lobjc)
 slap: $(NEEDS)
 	$(CC) $(CFLAGS) -O3 -o $@ slap.c -lm $(TLS)

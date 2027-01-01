@@ -1,0 +1,35 @@
+-- the self-test of synth.slap: how loud each part of a song is, and damaged fonts. midi-run.slap tests the rest of it. Its argument is a scratch file
+"./lib/synth.slap" import
+
+"tests/audio/pizzicato.sf2" =FONT
+(=b =a =channel =status =tick {'tick tick 'status status 'channel channel 'a a 'b b}) =cue
+-- every kind of event: pan, volume, expression, a bend over 12 semitones, tuning, the pedal, the hall, and each way to end notes
+[ 0 192 0 45 0 cue  0 192 3 45 0 cue  0 176 3 10 110 cue  0 176 3 91 127 cue  0 144 0 60 100 cue  0 144 3 48 90 cue
+  48 128 0 60 0 cue  48 176 0 7 80 cue  48 176 0 39 64 cue  48 144 0 64 127 cue  96 144 0 64 0 cue
+  96 176 0 101 0 cue  96 176 0 100 0 cue  96 176 0 6 12 cue  96 176 0 38 0 cue  96 224 0 12288 0 cue  96 144 0 55 110 cue  120 224 0 4096 0 cue
+  144 176 0 64 127 cue  144 128 0 55 0 cue  144 176 0 11 90 cue  150 144 0 72 60 cue  156 128 0 72 0 cue  168 144 0 72 120 cue  170 128 0 72 0 cue  192 176 0 64 0 cue
+  192 81 0 250000 0 cue  192 176 3 101 0 cue  192 176 3 100 2 cue  192 176 3 6 67 cue  192 144 3 50 127 cue  240 176 3 100 1 cue  240 176 3 6 96 cue  240 144 3 52 127 cue
+  288 176 3 123 0 cue  288 224 0 8192 0 cue  288 144 0 40 127 cue  300 176 0 120 0 cue  312 176 0 121 0 cue  312 144 0 67 1 cue  330 128 0 67 0 cue
+  336 144 3 48 90 cue  336 144 3 48 90 cue  350 128 3 48 0 cue  384 128 3 48 0 cue ] list =EVENTS
+pile (16 (drop FONT push) for) build =FONTS
+[{'tick int 'status int 'channel int 'a int 'b int} list str list] [{'ok str 'no str} either] (=fonts {'division 96 'events 0} swap 'events set fonts render-midi) effect =sound-of
+
+-- how loud each fifth of a second is, left and right, next to what TinySoundFont plays here
+EVENTS FONTS sound-of (fail) else =pcm
+[str int] [int] (=i =s s i nth btoi s i 1 add nth btoi 8 shl bor dup 32768 ge (65536 sub) when) effect =sample
+[int int] [int] (=side =part part 35280 mul pcm len part 1 add 35280 mul min range (4 mod 0 eq) filter =places
+ 0.0 places (side 2 mul add pcm swap sample itof dup mul add) each places len itof div sqrt round ftoi) effect =level
+[3386 5353 1352 2719 1192 1104 797 601 568 537 3177 7983 2800 4316 3599 8538 2351 2279 1580 1405 980 1178 649 810 531 345 211 327 195 274 118 136 96 88 61 87 34 57 23 25 18 24 13 20 9 10 4 6 3 6 3 4 2 2 1 2 1 2] list
+ (=i =want i 2 div i 2 mod level =got got want sub abs 1 gt ("part " i int-str cat ": wanted a level of " cat want int-str cat ", got " cat got int-str cat fail) when) each-at
+
+[0 192 0 45 0 cue] list =START   [0 144 0 60 100 cue] list =NOTE   [48 128 0 60 0 cue] list =OVER
+-- controller 32 after controller 0 makes one number of both
+[0 176 0 0 1 cue 0 176 0 32 2 cue 0 192 0 45 0 cue] list NOTE cat FONTS sound-of "channel 0 asks for preset 45 in bank 130 at 0:00, which tests/audio/pizzicato.sf2 lacks" no expect
+-- a font with one byte changed, or cut short: the sample of an instrument that is not there, and samples past the end
+FONT read (fail) else =font-bytes
+[str str] [] (=want =bytes args 0 nth bytes write (fail) else drop START NOTE cat OVER cat [args 0 nth] list sound-of args 0 nth ": " cat want cat no expect) effect =damaged
+font-bytes 0 70000 slice "the SoundFont lacks a table or its samples, or is cut short" damaged
+-- the instrument at the end of its table says where the zones of the one before it end
+font-bytes "inst" find (fail) else =inst   inst 8 add font-bytes inst 4 add nth btoi add font-bytes inst 5 add nth btoi 8 shl add =inst-end
+font-bytes 0 inst-end 2 sub slice [255 255] list (itob) map cat font-bytes inst-end skip cat "a table of the SoundFont points outside the next one" damaged
+"synth-selftest-ok" print
