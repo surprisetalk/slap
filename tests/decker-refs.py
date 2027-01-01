@@ -434,7 +434,7 @@ def uses(own, source, scratch):
     with open(scratch + "/fixed.deck", "w") as f:
         f.write(deck)
     with open(scratch + "/events", "w") as f:
-        f.write("\n".join(lines[:5] + ["tick 4", "packs", "pack", "packs"]) + "\n")
+        f.write("\n".join(lines[:5] + ["tick 4", "packs", "packs"]) + "\n")
     with open("tests/decker-play.slap") as f:
         r = subprocess.run(["./slap", scratch + "/fixed.deck", scratch + "/events", scratch + "/slap", "1000000"], stdin=f, capture_output=True, timeout=120)
     sizes = r.stdout.split()
