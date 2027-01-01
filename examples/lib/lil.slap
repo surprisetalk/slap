@@ -487,8 +487,8 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
   (a l-is-list b l-is-list and) (a l-list =s b l-list =t
    0 0 (=i dup 0 eq i s len t len max lt and i swap) (=i drop s i get (drop NIL) else t i get (drop NIL) else l-sign i inc) while drop)
   (a l-is-list) (a full) (b l-is-list) (b full) (a b l-order sign)} if) =l-sign
--- dir is 1 for desc and -1 for asc
-'l-order-by [val tab int] [tab] effect (=dir =t t l-fit =keys t 0 t .n range (=b =a keys a l-nth keys b l-nth l-sign dir mul 0 gt) sort l-regroup) =l-order-by
+-- dir is 1 for desc and -1 for asc. A list and an atom can each be less than the other, and then the left row stays first, so the body asks about left and right in that order
+'l-order-by [val tab int] [tab] effect (=dir =t t l-fit =keys t 0 t .n range (=left =right keys left l-nth keys right l-nth l-sign dir mul 0 lt) sort l-regroup) =l-order-by
 -- The columns of a select, one dict for each group with the places of its rows under "@index". With widen the places stay a column
 "@index" #str =INDEX
 'l-merge [val list val list bool] [int list tab] effect

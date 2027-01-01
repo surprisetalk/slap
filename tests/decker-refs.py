@@ -55,6 +55,31 @@ ODD = ["end", "do", "(", ")", "[", "]", "\"", "`", ":", ".", "..", "@", "$", "wh
 LIKES = ["*", "a*", "*c", ".", "#", "a.c", "*b*", "`*", "", "abc"]
 
 
+# NOTE: lilt is built with the merge sort of slap's prelude in place of qsort. Of a list and an atom, each can be less than the
+# other for orderby, and then the order that qsort gives is its own: with libc's mergesort, lilt itself prints other rows.
+# Where the order is a real one, each sort gives the same rows, since orderby never calls two rows equal. Alternative: leave
+# out each program that sorts such values. It also leaves out what the rest of the program shows.
+SORT = """#include <stdlib.h>
+#include <string.h>
+static void merge_sort(void*xs,size_t n,size_t size,int(*order)(const void*,const void*)){
+	char*from=xs,*half=malloc(n*size+1),*to=half;
+	for(size_t w=1;w<n;w*=2){
+		for(size_t lo=0;lo<n;lo+=2*w){
+			size_t mid=lo+w<n?lo+w:n,hi=mid+w<n?mid+w:n,i=lo,j=mid;
+			for(size_t k=lo;k<hi;k++){
+				int left=i<mid&&(j>=hi||order(from+i*size,from+j*size)<=0);
+				memcpy(to+k*size,from+(left?i++:j++)*size,size);
+			}
+		}
+		char*t=from;from=to,to=t;
+	}
+	if(from!=xs)memcpy(xs,from,n*size);
+	free(half);
+}
+#define qsort merge_sort
+"""
+
+
 class Maker:
     def __init__(self, rng):
         self.rng = rng
@@ -74,6 +99,10 @@ class Maker:
 
     def items(self, deep):
         return "(" + ",".join(self.value(deep - 1) for _ in range(self.rng.randint(2, 4))) + ")"
+
+    def mixed(self):  # numbers, texts, lists and dicts in one list, for orderby
+        r = self.rng
+        return "(" + ",".join("(list " + r.choice([self.atom(), self.atom(), self.items(1), f"({self.text()} dict {self.number()})"]) + ")" for _ in range(r.randint(2, 9))) + ")"
 
     def table(self):
         r = self.rng
@@ -112,10 +141,10 @@ class Maker:
 
     def query(self, deep):
         r = self.rng
-        column = lambda: r.choice(["a", "b", "value", "index", "c", "k", "first value", "count a", "a+1", "gindex", '"x"', "-a", "(b)", "list a", "column"])
+        column = lambda: r.choice(["a", "b", "value", "index", "c", "k", "first value", "count a", "a+1", "gindex", '"x"', "-a", "(b)", "list a", "column", "3", "-2.5", "a.b", "[a]", "(a),b", ".5", "$a", "@a", "first (b)"])
         columns = " ".join((r.choice(["", "", "p:", "q:", '"r s":']) + column()) for _ in range(r.randint(0, 3)))
-        clauses = ["", "where " + r.choice(["value", "a", "b>1", "a=b", "index<2", "!index"]), "by " + r.choice(["a", "b", "value", "index%2"]), "orderby " + r.choice(["a", "b", "value", "-index"]) + r.choice([" asc", " desc"])]
-        return f"({r.choice(['select', 'select', 'extract', 'update'])} {columns} {' '.join(r.choice(clauses) for _ in range(r.randint(0, 2)))} from {r.choice([self.table(), self.value(deep - 1)])})"
+        clauses = ["", "where " + r.choice(["value", "a", "b>1", "a=b", "index<2", "!index"]), "by " + r.choice(["a", "b", "value", "index%2"]), "orderby " + r.choice(["a", "b", "value", "value", "-index", "list value"]) + r.choice([" asc", " desc"])]
+        return f"({r.choice(['select', 'select', 'extract', 'update'])} {columns} {' '.join(r.choice(clauses) for _ in range(r.randint(0, 2)))} from {r.choice([self.table(), self.value(deep - 1), self.mixed()])})"
 
     def line(self):
         r = self.rng
@@ -166,6 +195,10 @@ with tempfile.TemporaryDirectory() as scratch:
     decker, LILT = scratch + "/decker", scratch + "/decker/c/build/lilt"
     shutil.copytree(sys.argv[1], decker, ignore=shutil.ignore_patterns(".git", "build"))
     os.makedirs(decker + "/c/build", exist_ok=True)
+    with open(decker + "/c/lilt.c", encoding="utf-8") as f:
+        text = f.read()
+    with open(decker + "/c/lilt.c", "w", encoding="utf-8") as f:
+        f.write(SORT + text)
     made = subprocess.run(["make", "lilt"], cwd=decker, capture_output=True, timeout=300)
     if made.returncode:
         sys.exit("decker-refs: make lilt failed: " + made.stderr.decode("latin-1")[-2000:])

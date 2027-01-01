@@ -45,6 +45,9 @@ show[select who:name years:sum age by job from t] show[select count name index g
 show[update age:age+1 where name="Bob" from t] show[update total:sum age by job from t] show[extract sum age by job from t]
 show[select "two words":name (age) orderby name desc from 2 take t] show[insert a b with 1 2 3 into insert a with 0 end]
 show[t join insert name pet with "Ann" "cat" "Cat" "dog" end] show[select where (name<name_) from t cross 2 take t]
+# a list and an atom are each less than the other, and then rows keep their order
+show[select orderby value asc from "-3.5",list list 3.14159] show[select orderby value asc from (list list 3.14159),"-3.5"]
+show[select orderby value desc from "b",(list "a","c"),2] show[select orderby value desc from (list "a","c"),"b"]
 
 # csv, xml and text
 show[readcsv["a,b\n1,\"x, \"\"y\"\"\"\n2,z" "is"] writecsv[t] readcsv["p|q\n1|2" "i_" "|"]]
