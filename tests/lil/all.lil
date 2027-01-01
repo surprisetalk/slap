@@ -1,0 +1,54 @@
+# What lil.slap gives for this is compared with all.out, which Decker's lilt wrote: lilt all.lil > all.out
+show[1+2*3 7-2-1 2^10 7%-3 -7%3 1/0 .1+.2 1/3 1000000*1000000 -0 0x1F]
+show["3"+4 "a"+1 (1,2)+10 (1,2,3)*(4,5) ("a","b") dict (1,2)+5]
+show[3<4 "b">"a" (1,2)=(1,3) "a"="a" 3&5 3|5 1~"1" (1,2)~(1,2)]
+show[-(1,-2) !(0,1,"") floor 2.7 ceil 2.1 floor -2.5 cos 0 sin 1 tan 1 exp 1 ln 10 sqrt 2 unit 1]
+show[sum 1,2,3 prod 2,3,4 raze (1,2),list 3,4 max 3,9,2 min 3,9,2 count "abc" first "abc" last 1,2,3]
+show[flip ((list 1,2),(list 3,4)) range 4 keys "ab" list 5 typeof sum typeof "a" mag 3,4 heading 1,1 rev "abc" distinct 1,1,2 trim "  a b "]
+show[rows insert a b with 1 "x" 2 "y" end cols insert a b with 1 "x" end table ("a","b") dict (list 1,2),list 3,4]
+show["," split "a,b,,c" "-" fuse 1,2,3 3 take "ab" -2 take 1,2,3 1 drop "abc" -1 drop 1,2,3 "b" in "abc" (1,9) in 1,2,3]
+show[(1,2) join 3,4 2 cross 2 nil unless 3 2 limit 1,2,3 2 window 1,2,3,4 "." fill "a",nil 0 fill 1,nil]
+show[("a*","b.","#","`*") like "b#" ("abc","b1","7") like "b#" ("abc","bcd") like "*b*"]
+show["%i,%s|%f|%h" parse "42,ab|1.5|ff" "%05i|%-5s|%5s|%.2f|%x" format 42,"ab","cd",3.14159,1 "%J" format ("a","b") dict 1,(list 2,nil)]
+show["%j" parse "{\"a\":[1,2.5,null,\"x\\ny\"]}" "%[a]i %[b]s" parse "7 up" "%[b]s-%[a]i" format ("a","b") dict 7,"up" "%e" parse "2020-01-02T03:04:05Z" "%e" format 86400 "%u%l%c" format "a","B",66]
+show["%q" format "a\"b" "%b" parse "yes" "%r" parse "x" "%2i%3s" parse "12abc" "%v" parse "ab1 c" "%*s" format 3,"x"]
+
+# names, amending, indexing
+d.x:1 d["y"]:2 show[d d.x d.z d[("x")]]
+l:1,2,3 l[1]:"two" show[l l[5] l[-1]] l[4]:5 show[l] l.k:1 show[l]
+s:"hello" s[0]:"J" show[s s[1,2]]
+t:insert name age job with "Ann" 30 "dev" "Bob" 25 "ops" "Cat" 41 "dev" "Dan" 25 nil end
+show[t] show[t.name t[1] t[1].job t.age[2]]
+u:t u.age[1]:99 u[0].name:"Eve" u.x:1,2 show[u]
+n.a.b.c:5 n.a.d:"e" show[n n..d n.a["b"]]
+show[(t,insert name z with "Zed" 1 end) (2 take t) ("name","job") take t]
+sys.seed:7 show[random[10 5] random["abc"] random[1,2,3,4 -4] sys.seed sys]
+show[bits.and[12 10] bits.xor[12,10,1] bits.decode[4 5] bits.encode[4 0,1,0,1] colors.red pi]
+
+# choices, loops and functions
+show[if 0 1 elseif 2 3 else 4 end if 0 1 end each v k i in "a","b" v,k,i end each v in ("a","b") dict 1,2 v*10 end]
+i:0 show[while i<4 i:i+1 i*i end i]
+on fib n do if n<2 n else fib[n-1]+fib[n-2] end end
+on count_down n do if n>0 count_down[n-1] else "done" end end
+on rest ...x do count x end
+on counter do local c:0 on next do c:c+1 end end
+show[fib@range 12 count_down[5000] rest[1 2 3] rest[] fib]
+c:counter[] c[] c[] show[c[] first c typeof c keys fib]
+on f x do x end
+on g x do on f x do 1+send f[x*2] end f[x] end
+show[g[5] f["a","b"] f$7 f @ 1,2 typeof@1,"a" count@@((list 1,2),list "abc")]
+show[eval["a+b" ("a","b") dict 1,2] eval["1+"] (eval["x:y z:3" ().y:4]).vars]
+
+# queries
+show[select where age>25 from t] show[select name n:age*2 orderby age desc from t] show[extract name where job="dev" from t]
+show[select who:name years:sum age by job from t] show[select count name index gindex by age orderby name desc from t]
+show[update age:age+1 where name="Bob" from t] show[update total:sum age by job from t] show[extract sum age by job from t]
+show[select "two words":name (age) orderby name desc from 2 take t] show[insert a b with 1 2 3 into insert a with 0 end]
+show[t join insert name pet with "Ann" "cat" "Cat" "dog" end] show[select where (name<name_) from t cross 2 take t]
+
+# csv, xml and text
+show[readcsv["a,b\n1,\"x, \"\"y\"\"\"\n2,z" "is"] writecsv[t] readcsv["p|q\n1|2" "i_" "|"]]
+show[readxml["<a x='1' Y=\"&lt;2\">hi <b/>there<![CDATA[<raw>]]></a>"] writexml[("tag","attr","children") dict "p",(("k") dict "v&"),list "text<"]]
+print["%s has %i" "é“x”" 3] print["plain tab"] show["é" count "éa" "a\\b\n"]
+print["a" "b"] print[writexml[readxml["<u><v>1</v><w/></u>"] 1]]
+show[nil] show[()] show[insert a with end] show[nil "a"] show[show]

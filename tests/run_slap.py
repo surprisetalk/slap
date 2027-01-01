@@ -1332,6 +1332,39 @@ def scale(section):
     text = harness.flat(TIMES + "\n" + section, "tests", set())
     r = subprocess.run([BINS[0]], input=text, capture_output=True, text=True, timeout=20)
     if r.returncode or r.stderr or r.stdout: return f"scale.slap, {section[3:section.index(chr(10))]}: {(r.stdout[-300:] + r.stderr[-300:])!r}"
+# lil.slap: a program of the whole language, whose output lilt wrote, and a host that gives an interface, a function and a file, runs the
+# program 20 instructions at a time, calls a function of Lil, and gets what is wrong with a text. tests/decker-refs.py compares the two at length
+LIL_HOST = r'''"./examples/lib/lil.slap" import
+[lil-vm want] [lil-vm val]
+({'get (=g "get " g .name cat " " cat g .id int-str cat " " cat g .key l-str cat "\n" cat out g .key l-str "add" eq ({'id 0 'self g .id} #nat) (512 l-whole) if)
+ 'set (=g "set " g .name cat "." cat g .key l-str cat ":" cat g .is l-str cat "\n" cat out g .is)
+ 'call (=c c .args 0 get (drop NIL) else l-float c .self itof add l-num)
+ 'import (=p p l-str "m" eq ("x:5 on g do x end" #str) (NIL) if)
+ 'encode (=f "%%card" f .id int-str cat #str) 'decode (=t {'name "card" 'id t len} #iface)} case) effect =host
+lil-machine (
+ "card" {'name "card" 'id 7} #iface lil-let
+ "d.c:card d.c.size:3 (list card.size,card.add[1],d.c.size),(list \"%J\" format card),(list (\"%J\" parse \"%%card999\").size),(list import[\"m\"]),(list import[\"n\"]),list typeof card" lil-load (drop "no" fail) else =block
+ block lil-start (20 (host) lil-run not) () while lil-result l-shown "\n" cat out
+ "on f a b do a+b end" lil-load (drop "no" fail) else lil-start 1000 (host) lil-run drop lil-result =f f [2 l-whole 3 l-whole] list lil-call 1000 (host) lil-run drop lil-result l-shown "\n" cat out
+ "1+" lil-load {'ok (drop) 'no (=w w print)} case
+) build drop
+'''
+LIL_HOSTED = """set card.size:3
+get card 7 size
+get card 7 add
+get card 7 size
+get card 9 size
+((512,8,512),"%%card7",512,{"x":5,"g":on g do ... end},nil,"card")
+5
+{'column 2 'row 0 'why "Expected name, but found the end of the script."}
+"""
+def lil(_):
+    with open("tests/lil/all.out", "rb") as f: want = f.read()
+    with open("examples/lil-run.slap") as f: r = subprocess.run([BINS[0], "tests/lil/all.lil"], stdin=f, capture_output=True, timeout=60)
+    got = r.stdout.split(b"\n"); at = next((i for i, line in enumerate(want.split(b"\n")) if got[i:i + 1] != [line]), -1)
+    if r.returncode or r.stdout != want: return f"lil: line {at + 1} of all.out: wanted {want.split(bytes([10]))[at]!r}, got {got[at:at + 1]}, exit {r.returncode} {r.stderr[-300:]!r}"
+    r = subprocess.run([BINS[0]], input=LIL_HOST, capture_output=True, text=True, timeout=60)
+    if (r.returncode, r.stdout, r.stderr) != (0, LIL_HOSTED, ""): return f"lil's host: wanted {LIL_HOSTED!r}, got exit {r.returncode} {(r.stdout + r.stderr)[-600:]!r}"
 # no two libraries give one name, so a program can import them all. lua.slap, uxn.slap and dusk.slap are each a whole machine
 def together(_):
     libs = [f'"./{f}" import\n' for f in sorted(glob.glob("examples/lib/*.slap")) if not f.endswith(("lua.slap", "uxn.slap", "dusk.slap"))]
@@ -1425,7 +1458,7 @@ def main():
     luas = lua_cases()
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         # the slowest cases go first
-        lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, small_stack, deep_words, options, limits, decodes, plays, table, together, huge, held, dusk_drawn, dusk_closed]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(dusk_runs, BINS), ex.map(dusk_stops, DUSK_STOPS), ex.map(scale, SCALE), ex.map(imports, IMPORTS)]
+        lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, small_stack, deep_words, options, limits, decodes, plays, table, together, lil, huge, held, dusk_drawn, dusk_closed]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(dusk_runs, BINS), ex.map(dusk_stops, DUSK_STOPS), ex.map(scale, SCALE), ex.map(imports, IMPORTS)]
         bad = [b for m in [lines, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(cart_drawn, [("draw", 251, 300, 1), ("data", 500, 280, 2)]), ex.map(pads, [0]), ex.map(refusal, C), ex.map(marked, MARKS), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):
