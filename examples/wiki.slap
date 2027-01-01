@@ -4,10 +4,10 @@
 -- new one.
 "./lib/http.slap" import
 "./lib/url.slap" import
+"./lib/web.slap" import
 
 args 0 get {'ok (parse-port (fail) else) 'no (drop 8080)} case =PORT
 args 1 get (drop "examples/wiki-pages") else =DIR
-12000 =REQUEST-MAX
 2000 =PAGE-MAX                                                            -- bytes of a page that a form may save
 -- bytes of a page put there by hand. A longer one could fill a stack
 1048576 =FILE-MAX
@@ -81,23 +81,7 @@ args 1 get (drop "examples/wiki-pages") else =DIR
   'no (=why why name page-path "Cannot save page " name cat broken)} case) if) if) effect =save-page
 
 -- ===== requests =====
-'request [{'method str 'path str 'body str}] type
--- whether another site's page sent the form. A browser names the page's site in Origin, which must be the Host asked
--- for
--- NOTE: Any Host is taken at its word. Alternative: only localhost and 127.0.0.1. It also stops a name that another
--- site points at this machine, and it refuses a tunnel or a proxy with a name of its own.
-[header list] [bool]
-(=all "http://" all "host" values-of 0 get (drop "") else cat =here
-  all "origin" values-of (here neq) filter len 0 gt) effect =foreign
--- what came so far. It is a 'part while more must come
-'request-in [str] [{'ok request 'part {} 'no str} either] effect
-(=text text "\r\n\r\n" find {'no (drop {} #part) 'ok (=cut text cut 4 add skip =body
- text cut take headers-of {'no (=why "bad request: " why cat no) 'ok (=headers
-  headers "content-length" values-of 0 get {'ok (digits) 'no (drop 0)} case =length
-  {(length 0 lt) ("bad Content-Length header" no) (headers foreign) ("the form comes from another site" no)
-    (body len length lt) ({} #part)
-   (text parse-request (body length take 'body with ok) then)} if)} case)} case) =request-in
-'route [request] [reply] effect
+'route [web-request] [reply] effect
 (=r r .path =path path "/edit/" starts-with =edits path 6 skip =edited path 1 skip =name
  {(r .method "GET" eq) (
     {(path "/" eq) ("Home" view-page) (path "/index" eq) (index-page)
@@ -105,15 +89,6 @@ args 1 get (drop "examples/wiki-pages") else =DIR
      (path "/" starts-with name valid-name and) (name view-page) (bad-name)} if)
   (r .method "POST" eq edits and) (edited page-name (edited r .body save-page) (bad-name) if)
   (405 "<p>Method not allowed.</p>" "Not Allowed" layout)} if) =route
-'client [socket] [] effect
-("wiki" REQUEST-MAX (request-in {'part (drop false) '_ (true)} case) recv-until =text
-  (=r "wiki" r false respond) =answer
- text request-in {
-  'ok (=r r .method " " cat r .path cat print r route answer)
-  'no (=why 400 "<p>" why cat "</p>" cat "Bad Request" layout answer)
-  'part (drop text len REQUEST-MAX ge (413 "<p>Request too large: 12000 byte cap.</p>"
-     "Too Large" layout answer) when)} case close) =client
-
 'self-test [] [] effect
 (
 "a<b>& c\"" render "a&lt;b&gt;&amp; c&quot;" expect  "x\r\ny" render "x<br>y" expect
@@ -121,21 +96,9 @@ args 1 get (drop "examples/wiki-pages") else =DIR
  "[a/b] [ok" render "[a/b] [ok" expect  "[[a]]" render "[<a href='/a'>a</a>]" expect  "[]" render "[]" expect
 "a+b%21" form-decode "a b!" expect  "a%2Fb%2B" form-decode "a/b+" expect  "a%zz%" form-decode "a%zz%" expect
 "Home" valid-name assert  "a_b-9" valid-name assert
- "" valid-name not assert  "a/b" valid-name not assert  "a.b" valid-name not assert  "a%2E" valid-name not assert
-(=headers =line ["POST /edit/X?q HTTP/1.0\r\n" line "\r\n\r\n" headers] "" join request-in) =posted
-"Content-Length: 5" "hello, not this" posted {'ok (=r r {'method "POST" 'path "/edit/X" 'body "hello"} eq)
-  '_ (false)} case assert
-"content-length:5 " "he" posted {'part (drop true) '_ (false)} case assert
--- a content-length in the target or in another header's name does not count
-"GET /content-length:9 HTTP/1.0\r\n\r\n" request-in {'ok (drop true) '_ (false)} case assert
- "X-Content-Length: 50" "" posted {'ok (.body "" eq) '_ (false)} case assert
-["Content-Length: 5abc" "Content-Length: 5 6" "Content-Length: -5"
-  "Content-Length:" "Content-Length: 9223372036854775807"] list (=line
-  line "3 cats" posted {'no ("bad Content-Length header" eq) '_ (false)} case assert) each
-"junk" request-in {'part (drop true) '_ (false)} case assert
- "junk\r\n\r\n" request-in {'no (drop true) '_ (false)} case assert) =self-test
+ "" valid-name not assert  "a/b" valid-name not assert  "a.b" valid-name not assert
+ "a%2E" valid-name not assert) =self-test
 self-test
 
 DIR ls {'ok (drop) 'no (fail)} case               -- a missing directory of pages stops the start, not the first save
-PORT listen (fail) else
-"wiki" (client) accept-loop close
+PORT "wiki" (route) serve-web

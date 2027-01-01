@@ -28,6 +28,7 @@
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <sys/wait.h>
+#include <spawn.h>
 #include <poll.h>
 #include <netinet/in.h>
 #include <netdb.h>
@@ -173,7 +174,8 @@ static Nodes parse(int close) {
 
 static void add_text(const char *s, size_t n) { text = realloc(text, ntext + n + 1); memcpy(text + ntext, s, n); text[ntext += n] = 0; }
 /* NOTE: 16 MiB at most. Alternative: read to the end. A program that never ends would fill the disk with swap. */
-static void slurp(FILE *f, const char *what) { char b[65536]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) { add_text(b, n); if (ntext > 16 << 20) err("the program is longer than 16 MiB. Data comes from read, not from the program's text"); }
+static void slurp(FILE *f, const char *what) { char b[65536]; size_t n, from = ntext; while ((n = fread(b, 1, sizeof b, f)) > 0) { add_text(b, n); if (ntext > 16 << 20) err("the program is longer than 16 MiB. Data comes from read, not from the program's text"); }
+    if (ntext > from + 1 && text[from] == '#' && text[from+1] == '!') text[from] = text[from+1] = '-'; /* the line that lets a file run by its name is a comment */
     if (ferror(f)) err("can't read %s: %s", what, strerror(errno)); }
 static void no_nul(size_t from) { nul = memchr(text + from, 0, ntext - from); if (nul) { user_at = (int)(nul - text) + 1; err("the program holds a NUL byte"); } }
 /* A path starts from the directory of the file that says it. What is no file, such as a pipe or a terminal, says it from the working directory.
@@ -429,7 +431,7 @@ static Bind *bind_(Bind **e, int s) { Bind *o = lookup(*e, s); const char *w = s
     Bind *b = calloc(1, sizeof *b); b->sym = s; b->at = user_at; b->scheme = -1; b->prelude = prelude_on; b->stamp = ++stamps; b->next = *e; *e = b; return b; }
 
 /* ---- the plan: what the second pass leaves for the code writer ---- */
-enum { IR_CONST, IR_STR, IR_NAME, IR_LET, IR_SWAP, IR_BIN, IR_UN, IR_EQ, IR_IF, IR_WHILE, IR_EACH, IR_DIP, IR_EDIT, IR_FIELD, IR_AT, IR_REC, IR_TAG, IR_CASE, IR_LIST, IR_PILE, IR_BUILD, IR_PUSH, IR_POUR, IR_EMPTY, IR_POP, IR_PEEK, IR_PUT, IR_COUNT, IR_SLICE, IR_VIEW, IR_REF, IR_LOAD, IR_STORE, IR_SLOTS, IR_WRITE, IR_READ, IR_ARGS, IR_MILLIS, IR_DATETIME, IR_UTCPOSIX, IR_EVENT, IR_FILL, IR_PLAY, IR_QUEUED, IR_TCP, IR_FAIL, IR_SCOPE, IR_CALL };
+enum { IR_CONST, IR_STR, IR_NAME, IR_LET, IR_SWAP, IR_BIN, IR_UN, IR_EQ, IR_IF, IR_WHILE, IR_EACH, IR_DIP, IR_EDIT, IR_FIELD, IR_AT, IR_REC, IR_TAG, IR_CASE, IR_LIST, IR_PILE, IR_BUILD, IR_PUSH, IR_POUR, IR_EMPTY, IR_POP, IR_PEEK, IR_PUT, IR_COUNT, IR_SLICE, IR_VIEW, IR_REF, IR_LOAD, IR_STORE, IR_SLOTS, IR_WRITE, IR_READ, IR_ARGS, IR_MILLIS, IR_DATETIME, IR_UTCPOSIX, IR_SYS, IR_EVENT, IR_FILL, IR_PLAY, IR_QUEUED, IR_TCP, IR_FAIL, IR_SCOPE, IR_CALL };
 typedef struct IR IR; typedef struct { IR **v; int n, c; } IRs;
 struct IR { int k, s0, s1, a, b, nres, at, t, who; I i; char *w; Var *var; IRs x, y; Bind *f; IRs *cl; int ncl; int *cs; };
 static IRs *out; static int cur, low, dead; static U used;
@@ -474,11 +476,11 @@ static int opt(int t) { return mk(T_TAG, rext(sym("ok"), t, rext(sym("no"), tuni
 /* The same for a place in a container. Its 'no holds {'of int 'place int}: how many there are, and which was asked for */
 static int opt_at(int t) { int row = field_in(sym("of"), tint, field_in(sym("place"), tint, rnil)), no_ = mk(T_REC, row, 0); return mk(T_TAG, rext(sym("ok"), t, rext(sym("no"), no_, rnil)), 0); }
 
-enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PUSH, P_POUR, P_EMPTY, P_POP, P_COUNT, P_PEEK, P_PUT, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_TRUE, P_FALSE, P_AND, P_OR, P_SHOW, P_WRITE, P_READ, P_LS, P_STRFLT, P_UTF8, P_READAT, P_ARGS, P_MILLIS, P_DATETIME, P_CALENDAR, P_POSIXUTC, P_POSIXLOCAL, P_UTCPOSIX, P_POSIX, P_ENTROPY, P_EVENT, P_FILL, P_PLAY, P_QUEUED, P_CONNECT, P_TLS, P_LISTEN, P_ACCEPT, P_RECV, P_SEND, P_CLOSE, P_BIN };
+enum { P_NONE, P_SWAP, P_DIP, P_APPLY, P_IF, P_WHILE, P_FAIL, P_BUILD, P_PILE, P_STACK, P_PUSH, P_POUR, P_EMPTY, P_POP, P_COUNT, P_PEEK, P_PUT, P_EACH, P_SLICE, P_VIEW, P_REF, P_LOAD, P_STORE, P_EQ, P_TRUE, P_FALSE, P_AND, P_OR, P_SHOW, P_WRITE, P_READ, P_LS, P_STRFLT, P_UTF8, P_READAT, P_ARGS, P_MILLIS, P_DATETIME, P_CALENDAR, P_POSIXUTC, P_POSIXLOCAL, P_UTCPOSIX, P_POSIX, P_ENTROPY, P_ENVVAR, P_READLINE, P_COMMAND, P_SLEEP, P_DELETE, P_MAKEDIR, P_FILEINFO, P_EXIT, P_EVENT, P_FILL, P_PLAY, P_QUEUED, P_CONNECT, P_TLS, P_LISTEN, P_ACCEPT, P_RECV, P_SEND, P_CLOSE, P_BIN };
 static const char *date_names[] = { "year", "month", "day", "hour", "minute", "second", "weekday", "yearday", "dst" };
 static const char *event_names[] = { "tick", "keydown", "keyup", "text", "mousedown", "mouseup", "mousemove", "resize" };
 static int headless, windows; /* windows: this run may use event and rect */
-static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pour", "empty", "pop", "count", "peek", "put", "each", "slice", "view", "ref", "load", "store", "eq", "true", "false", "and", "or", "show", "write", "read", "ls", "str-float", "str-utf8", "read-at", "args", "millis", "datetime", "calendar", "posix-utc", "posix-local", "utc-posix", "posix", "entropy", "event", "rect", "play", "queued", "connect", "connect-tls", "listen", "accept", "recv", "send", "close",
+static const char *prim_names[] = { "", "swap", "dip", "apply", "if", "while", "fail", "build", "pile", "stack", "push", "pour", "empty", "pop", "count", "peek", "put", "each", "slice", "view", "ref", "load", "store", "eq", "true", "false", "and", "or", "show", "write", "read", "ls", "str-float", "str-utf8", "read-at", "args", "millis", "datetime", "calendar", "posix-utc", "posix-local", "utc-posix", "posix", "entropy", "env-var", "read-line", "command", "sleep", "delete", "make-dir", "file-info", "exit", "event", "rect", "play", "queued", "connect", "connect-tls", "listen", "accept", "recv", "send", "close",
     "add", "sub", "mul", "band", "bor", "bxor", "shl", "shr", "lt", "div", "mod", "ge", "atan2", "itof", "ftoi", "sqrt", "exp", "log", "itob", "neg", "btoi", "float-bits", "bits-float", NULL };
 enum { B_ADD, B_SUB, B_MUL, B_BAND, B_BOR, B_BXOR, B_SHL, B_SHR, B_LT, B_DIV, B_MOD, B_GE, B_ATAN2, U_ITOF, U_FTOI, U_SQRT, U_EXP, U_LOG, U_ITOB, U_NEG, U_BTOI, U_FBITS, U_BITSF }; /* from U_BTOI on, only the type changes */
 static int *prim_of, cprim;
@@ -537,6 +539,15 @@ static void prim(int p, int s) { const char *w = syms[s]; int s0 = cur; IR *r;
     case P_ARGS: push(seq(tstr(), done)); r = emit(IR_ARGS, s0); r->a = lane(); break;
     case P_MILLIS: case P_POSIX: push(tint); r = emit(IR_MILLIS, s0); r->i = p; break;
     case P_UTCPOSIX: for (int i = 0; i < 6; i++) want(pop(w), tint, w); push(tint); emit(IR_UTCPOSIX, s0); break;
+    case P_EXIT: want(pop(w), tint, w); r = emit(IR_FAIL, s0); r->i = p; cur = var(); dead = 1; break;
+    case P_ENVVAR: case P_READLINE: case P_COMMAND: case P_SLEEP: case P_DELETE: case P_MAKEDIR: case P_FILEINFO: {
+#ifdef __EMSCRIPTEN__
+        if (p == P_COMMAND || p == P_READLINE || p == P_SLEEP) err("'%s' is not in the wasm build: a page has no programs to run, no stdin, and may not wait", w);
+#endif
+        int ok = tunit; if (p == P_COMMAND || p == P_SLEEP) want(pop(w), tint, w); if (p != P_READLINE && p != P_SLEEP) want(pop(w), tstr(), w); if (p == P_COMMAND) want(pop(w), seq(tstr(), done), "command's words");
+        if (p == P_COMMAND) ok = mk(T_REC, field_in(sym("code"), tint, field_in(sym("out"), tstr(), field_in(sym("err"), tstr(), rnil))), 0); if (p == P_FILEINFO) ok = mk(T_REC, field_in(sym("size"), tint, field_in(sym("changed"), tint, field_in(sym("dir"), tbool, rnil))), 0);
+        if (p == P_ENVVAR || p == P_READLINE) push(opt(tstr())); else if (p != P_SLEEP) push(mk(T_TAG, rext(sym("ok"), ok, rext(sym("no"), tstr(), rnil)), 0));
+        r = emit(IR_SYS, s0); r->i = p; r->a = lane(); break; }
     case P_ENTROPY: want(pop(w), tint, w); push(tstr()); r = emit(IR_READ, s0); r->i = p; r->a = lane(); break;
     case P_DATETIME: case P_CALENDAR: case P_POSIXUTC: case P_POSIXLOCAL: { for (int i = p == P_CALENDAR ? 3 : p != P_DATETIME; i; i--) want(pop(w), tint, w); int row = rnil; for (int i = 0; i < 9; i++) row = field_in(sym(date_names[i]), i == 8 ? tbool : tint, row); push(mk(T_REC, row, 0)); r = emit(IR_DATETIME, s0); r->t = row; r->i = p; break; }
     case P_CONNECT: case P_TLS: case P_LISTEN: case P_ACCEPT: case P_RECV: case P_SEND: case P_CLOSE: {
@@ -677,7 +688,7 @@ static void each_ir(IRs *l, void (*f)(IR *, void *), void *p) { for (int i = 0; 
 /* A number whose type nothing says, as in a loop over an empty list, is an int */
 static void number(IR *r, void *p) { (void)p; if (r->k == IR_BIN || r->k == IR_UN) { int t = find(r->t); if (ty[t].k == T_VAR) ty[t].to = tint; } }
 static void resolve(IR *r, void *p) { (void)p; if (r->k == IR_CALL) { if (!r->f->body) { user_at = r->at; err("'%s has an effect but no body", syms[r->f->sym]); } r->t = instance(r); } }
-static void need(IR *r, void *p) { int *m = p, n = 0; if (r->k == IR_CALL) n = (int)r->i + fns[r->t]->stacks; else if (r->k == IR_PILE || r->k == IR_READ || r->k == IR_WRITE || r->k == IR_ARGS || r->k == IR_EVENT || r->k == IR_TCP) n = r->a + 1; if (n > *m) *m = n; }
+static void need(IR *r, void *p) { int *m = p, n = 0; if (r->k == IR_CALL) n = (int)r->i + fns[r->t]->stacks; else if (r->k == IR_PILE || r->k == IR_READ || r->k == IR_WRITE || r->k == IR_ARGS || r->k == IR_EVENT || r->k == IR_TCP || r->k == IR_SYS) n = r->a + 1; if (n > *m) *m = n; }
 /* The word i needs more stacks than there are: some word leads back to itself with a pile open, or a call lies too deep. Words
    that lead to each other are in one ring, which Tarjan's algorithm finds in one walk over the calls */
 static int *met, *ring, *path, npath, nmet, visit(int f);
@@ -713,7 +724,7 @@ static U spare(IRs *x, IRs *y) { return keeps(x, x) || keeps(y, y) ? 0 : touched
 static int stops(IRs *l) { for (int i = 0; i < l->n; i++) { IR *r = l->v[i]; if (r->k == IR_FAIL || ((r->k == IR_SCOPE || r->k == IR_DIP || r->k == IR_BUILD) && stops(&r->x))) return 1; } return 0; }
 /* The stacks a run of code leaves more on, as a mask. A build raises its own piles' stacks when it ends. */
 static U touched(IRs *l) { U m = 0; if (stops(l)) return 0; for (int i = 0; i < l->n; i++) { IR *r = l->v[i]; switch (r->k) {
-    case IR_PILE: case IR_READ: case IR_WRITE: case IR_ARGS: case IR_EVENT: case IR_TCP: m |= (U)1 << r->a; break;
+    case IR_PILE: case IR_READ: case IR_WRITE: case IR_ARGS: case IR_EVENT: case IR_TCP: case IR_SYS: m |= (U)1 << r->a; break;
     case IR_CALL: if (!fns[r->t]->frees) m |= (((U)1 << fns[r->t]->stacks) - 1) << r->i; break;
     case IR_BUILD: m |= own_lanes(r->t); /* fall through */
     case IR_SCOPE: case IR_EACH: case IR_WHILE: if (holds_top(r->k == IR_WHILE ? r->t : r->k == IR_EACH ? r->a : r->k == IR_BUILD ? r->b : r->s1, r->nres) >= 0 || (r->k == IR_WHILE && exit_holds(r)) || keeps(&r->x, &r->x) || keeps(&r->y, &r->y)) m |= touched(&r->x) | touched(&r->y); break;
@@ -726,7 +737,7 @@ static U touched(IRs *l) { U m = 0; if (stops(l)) return 0; for (int i = 0; i < 
     X(ADDK) X(SUBK) X(MULK) X(BANDK) X(BORK) X(BXORK) X(SHLK) X(SHRK) X(LTK) X(DIVK) X(MODK) X(EQK) \
     X(ITOF) X(FTOI) X(SQRT) X(EXP) X(LOG) X(ITOB) X(EQB) X(EQS) X(EQT) X(JMP) X(JZ) X(JNLT) X(JNLTK) X(JNEQ) X(JNEQK) X(JNZ) X(JNTAG) X(SWITCH) \
     X(EACHI) X(EACHN) X(EACHB) X(PILE) X(TOP) X(PUSH1) X(PUSHN) X(PUSHB) X(PUSHALL) X(POUR) X(POP) X(GET) X(GETB) X(SET) X(SLICE) X(REF) X(LOAD) X(LOADB) X(STORE) X(FPUSH) X(FPOP) X(FGET) X(FSET) X(FEACH) \
-    X(TEXT) X(WRITE) X(READ) X(LS) X(STRFLT) X(UTF8) X(READAT) X(ARGS) X(MILLIS) X(DATETIME) X(UTCPOSIX) X(ENTROPY) X(EVENT) X(FILL) X(PLAY) X(QUEUED) X(TCP) X(FAIL) X(MARK) X(REWIND) X(CALL) X(RET) X(HALT)
+    X(TEXT) X(WRITE) X(READ) X(LS) X(STRFLT) X(UTF8) X(READAT) X(ARGS) X(MILLIS) X(DATETIME) X(UTCPOSIX) X(ENTROPY) X(SYS) X(EXIT) X(EVENT) X(FILL) X(PLAY) X(QUEUED) X(TCP) X(FAIL) X(MARK) X(REWIND) X(CALL) X(RET) X(HALT)
 enum {
 #define X(n) O_##n,
 OPS(X)
@@ -837,7 +848,8 @@ static void ir(IR *r, IR *nx, int *skip) { user_at = r->at; int o = E(r->s0), e 
     case IR_PLAY: op(O_PLAY); sl(e); break;
     case IR_QUEUED: op(O_QUEUED); sl(o); break;
     case IR_DATETIME: { int p = (int)r->i; op(O_DATETIME); sl(p == P_CALENDAR ? o-3 : p == P_DATETIME ? o : o-1); raw(r->t); raw(p); break; }
-    case IR_FAIL: op(O_FAIL); sl(o-2); raw(!is_text(r->t)); break; /* what the list holds may be settled only now */
+    case IR_SYS: { int p = (int)r->i; op(O_SYS); raw(r->a); sl(o - (p == P_READLINE ? 0 : p == P_SLEEP ? 1 : p == P_COMMAND ? 5 : 2)); raw(p); break; }
+    case IR_FAIL: if (r->i == P_EXIT) { op(O_EXIT); sl(o-1); break; } op(O_FAIL); sl(o-2); raw(!is_text(r->t)); break; /* what the list holds may be settled only now */
     case IR_SCOPE: { U m = holds_top(r->s1, r->nres) < 0 ? spare(&r->x, &r->y) : 0; int k = mark(m); write_(&r->x); rewind_(m, k); break; }
     case IR_CALL: { int n = 0; Fn *f = fns[r->t]; for (int i = 0; i < f->nin; i++) n += size(f->in[i]); op(O_CALL); raw(r->t); sl(o - n); raw((int)r->i); raw(cfn); barrier(); break; }
     }
@@ -1000,7 +1012,7 @@ static int sock_setup(int fd) {
     int one = 1; if (setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one)) < 0) return -1;
 #endif
     if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv) < 0) return -1;
-    return 0;
+    return fcntl(fd, F_SETFD, FD_CLOEXEC) < 0 ? -1 : 0; /* no command that the program runs gets it */
 }
 static long ms_left(struct timespec t0, long ms) { struct timespec t1; clock_gettime(CLOCK_MONOTONIC, &t1); return ms - ((t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000); }
 /* Waits until fd can be read or written, or until ms after t0, which gives 0. A signal, such as the profile's timer, doesn't end the wait */
@@ -1103,7 +1115,7 @@ static I tls_connect(const char *text, I hlen, I port, const char **ended) {
     tls_of[fd] = s; return fd; }
 /* Ends a socket's TLS session, with close_notify when the peer still listens, then closes it. */
 static int sock_close(int fd) { SSL *s = tls_get(fd); if (s) { tls_enter(); SSL_shutdown(s); tls_leave(); SSL_free(s); tls_of[fd] = NULL; } return close(fd); }
-static I tcp_listen(I port, const char **why) { static char msg[128]; port_ok("listen", port); int fd = socket(AF_INET, SOCK_STREAM, 0), on = 1; if (fd < 0) { *why = strerror(errno); return -1; }
+static I tcp_listen(I port, const char **why) { static char msg[128]; port_ok("listen", port); int fd = socket(AF_INET, SOCK_STREAM, 0), on = 1; if (fd < 0) { *why = strerror(errno); return -1; } fcntl(fd, F_SETFD, FD_CLOEXEC);
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on); struct sockaddr_in a = {0}; a.sin_family = AF_INET; a.sin_addr.s_addr = htonl(INADDR_LOOPBACK); a.sin_port = htons((uint16_t)port);
     if (bind(fd, (struct sockaddr *)&a, sizeof a) < 0 || listen(fd, 128) < 0) { snprintf(msg, sizeof msg, "listen: port %lld: %s", (long long)port, strerror(errno)); close(fd); *why = msg; return -1; } return fd; }
 /* A client that resets before accept is done with it: accept fails with ECONNABORTED or EPROTO
@@ -1308,6 +1320,54 @@ static int day_at(I y, I m, I day, I h, I min, I s, I *t) { I v[6] = { y, m, day
     struct tm d = { .tm_year = (int)(y - 1900), .tm_mon = (int)m, .tm_mday = (int)day, .tm_hour = (int)h, .tm_min = (int)min, .tm_sec = (int)s, .tm_wday = -1 }; *t = (I)timegm(&d); return d.tm_wday >= 0; }
 /* macOS counts no year before 1900, so no platform does. The first check keeps a day on each side for the time zone, and the year settles it */
 static int at_time(I s, int local, struct tm *d) { if (s < -2209075200 || s > 253402387199) return 0; time_t t = (time_t)s; return (local ? localtime_r(&t, d) : gmtime_r(&t, d)) && d->tm_year >= 0 && d->tm_year <= 8099; }
+/* ---- the system around a program ---- */
+#ifndef __EMSCRIPTEN__
+static char *run_; /* the program's file after --run, or NULL when the program itself comes on stdin */
+extern char **environ;
+/* NOTE: A command gets its words as they are, and no shell reads them. Alternative: one text for sh. A name with a blank or a ; in it then runs as something else.
+   NOTE: Its input and output lie in files without a name, so neither side waits for the other. Alternative: pipes. They need a loop over all three. What it prints is then here sooner, and nothing in slap could see that.
+   A command that runs past its time, or prints more than a quarter of a stack, is killed, but not what it started itself. Its code is 128 and the signal when one ended it, as a shell has it */
+static const char *command(const char **w, I n, const char *in, size_t nin, I most, I *d, int l, char **L) { static char msg[300]; FILE *f[3] = {0}; const char *why = NULL; pid_t kid; int st, er; I from, len[3];
+    if (n < 1) die("command: expected a program and its words, got an empty list"); if (most < 1) die("command: expected a time of at least 1 ms, got %lld", (long long)most);
+    char **v = calloc((size_t)n + 1, sizeof *v); if (!v) die("out of memory for a command of %lld words", (long long)n);
+    for (I i = 0; i < n; i++) { size_t m = (size_t)(I)w[2*i+1]; if (memchr(w[2*i], 0, m)) why = "a word of the command holds a NUL byte"; v[i] = malloc(m + 1); if (!v[i]) die("out of memory for a command"); memcpy(v[i], w[2*i], m); v[i][m] = 0; }
+    for (int i = 0; i < 3 && !why; i++) if (!(f[i] = tmpfile()) || fcntl(fileno(f[i]), F_SETFD, FD_CLOEXEC) < 0) { snprintf(msg, sizeof msg, "no temporary file for the command: %s", strerror(errno)); why = msg; }
+    if (!why && (fwrite(in, 1, nin, f[0]) != nin || fflush(f[0]) || fseeko(f[0], 0, SEEK_SET))) { snprintf(msg, sizeof msg, "the command's input can't be kept: %s", strerror(errno)); why = msg; }
+    if (!why) { fflush(stdout); posix_spawn_file_actions_t a; posix_spawnattr_t at; sigset_t s; sigemptyset(&s); sigaddset(&s, SIGPIPE); sigaddset(&s, SIGXFSZ); posix_spawn_file_actions_init(&a); posix_spawnattr_init(&at); posix_spawnattr_setsigdefault(&at, &s); posix_spawnattr_setflags(&at, POSIX_SPAWN_SETSIGDEF);
+        for (int i = 0; i < 3; i++) posix_spawn_file_actions_adddup2(&a, fileno(f[i]), i); er = posix_spawnp(&kid, v[0], &a, &at, v, environ); posix_spawn_file_actions_destroy(&a); posix_spawnattr_destroy(&at);
+        if (er) { snprintf(msg, sizeof msg, "%.200s: %s", v[0], strerror(er)); why = msg; } }
+    if (!why) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); from = (I)t.tv_sec * 1000 + t.tv_nsec / 1000000; pid_t got;
+        for (int nap = 100; !(got = waitpid(kid, &st, WNOHANG)) || (got < 0 && errno == EINTR); nap = nap < 10000 ? nap * 2 : nap) { struct stat o, e; clock_gettime(CLOCK_MONOTONIC, &t); int slow = (I)t.tv_sec * 1000 + t.tv_nsec / 1000000 - from >= most, big = !fstat(fileno(f[1]), &o) && !fstat(fileno(f[2]), &e) && (o.st_size > (off_t)LANE_BYTES / 4 || e.st_size > (off_t)LANE_BYTES / 4);
+            if (slow || big) { kill(kid, SIGKILL); while (waitpid(kid, &st, 0) < 0 && errno == EINTR) {} if (slow) snprintf(msg, sizeof msg, "%.200s: timed out after %lld ms", v[0], (long long)most); else snprintf(msg, sizeof msg, "%.200s: printed more than %lld bytes", v[0], (long long)LANE_BYTES / 4); why = msg; break; }
+            usleep((useconds_t)nap); }
+        if (!why && got < 0) die("command: lost sight of %s: %s", v[0], strerror(errno)); }
+    for (int i = 1; i < 3 && !why; i++) { off_t z = fseeko(f[i], 0, SEEK_END) ? -1 : ftello(f[i]); if (z < 0 || z > (off_t)LANE_BYTES / 4 || fseeko(f[i], 0, SEEK_SET)) { snprintf(msg, sizeof msg, "%.200s: printed more than %lld bytes", v[0], (long long)LANE_BYTES / 4); why = msg; break; }
+        char *to = L[l]; if ((size_t)z + 8 > room_at(to)) full(); if (fread(to, 1, (size_t)z, f[i]) != (size_t)z) die("command: what %s printed can't be read back", v[0]); L[l] = to + z; d[i == 1 ? 4 : 2] = (I)to; len[i] = z; }
+    if (!why) { d[0] = sym("ok"); d[1] = WIFSIGNALED(st) ? 128 + WTERMSIG(st) : WEXITSTATUS(st); d[3] = len[2]; d[5] = len[1]; } /* 'code, 'err and 'out */
+    for (I i = 0; i < n; i++) free(v[i]); free(v); for (int i = 0; i < 3; i++) if (f[i]) fclose(f[i]); return why; }
+#endif
+/* each directory on the way too, and one that is there already is fine, so a second run does the same */
+static const char *make_dir(char *name) { for (char *p = name + 1; ; p++) if (!*p || *p == '/') { char c = *p; struct stat st; *p = 0; int bad = mkdir(name, 0777) && !((errno == EEXIST || errno == EISDIR || errno == EROFS) && !stat(name, &st) && S_ISDIR(st.st_mode)); if (bad && errno != EEXIST) return path_why(name, strlen(name)); if (bad) { errno = ENOTDIR; return path_why(name, strlen(name)); } *p = c; if (!c) return NULL; } }
+/* d is where the word's arguments lie, and its answer goes there */
+static void system_word(int p, I *d, int l, char **L) { const char *why = NULL, *name; I oks = sym("ok"), nos = sym("no");
+    if (p == P_SLEEP) { I ms = d[0]; if (ms < 0 || ms > 86400000) die("sleep: expected 0 to 86400000 ms, which is a day, got %lld", (long long)ms); fflush(stdout); struct timespec t = { (time_t)(ms / 1000), (long)(ms % 1000) * 1000000 }; while (nanosleep(&t, &t) && errno == EINTR) {} return; }
+    if (p == P_ENVVAR) { char *key = malloc((size_t)d[1] + 1), *v; if (!key) die("out of memory"); memcpy(key, (char *)d[0], (size_t)d[1]); key[d[1]] = 0; v = strlen(key) == (size_t)d[1] && *key && !strchr(key, '=') ? getenv(key) : NULL; free(key); if (!v) { d[0] = nos; return; } d[0] = oks; d[2] = (I)strlen(v); d[1] = (I)bytes_to(l, L, v, (size_t)d[2]); return; }
+#ifndef __EMSCRIPTEN__
+    if (p == P_READLINE) { if (!run_ && !shell_) die("read-line: the program itself came on stdin, so nothing else can. Run it as slap --run file.slap"); fflush(stdout); char *from = L[l], *to = from; int c; errno = 0; size_t room = room_at(from);
+        while ((c = getc(stdin)) != EOF && c != '\n') { if ((size_t)(to - from) + 8 >= room) full(); *to++ = (char)c; } if (ferror(stdin)) die("read-line: stdin: %s", strerror(errno)); if (c == EOF && to == from) { d[0] = nos; return; } L[l] = to; d[0] = oks; d[1] = (I)from; d[2] = to - from; return; }
+    if (p == P_COMMAND) why = command((const char **)d[0], d[1], (char *)d[2], (size_t)d[3], d[4], d, l, L); else
+#endif
+    if (!(name = c_path((char *)d[0], d[1], &why))) {}
+    else if (p == P_DELETE) { if (remove(name)) why = path_why(name, strlen(name)); }
+    else if (p == P_MAKEDIR) { if (!*name) { errno = ENOENT; why = path_why(name, 0); } else why = make_dir((char *)name); }
+    else { struct stat st; if (stat(name, &st)) why = path_why(name, strlen(name)); else {
+#ifdef __APPLE__
+        struct timespec m = st.st_mtimespec;
+#else
+        struct timespec m = st.st_mtim;
+#endif
+        d[1] = (I)m.tv_sec * 1000 + m.tv_nsec / 1000000; d[2] = S_ISDIR(st.st_mode); d[3] = (I)st.st_size; } } /* 'changed, 'dir and 'size */
+    if (!why) { d[0] = oks; return; } size_t n = strlen(why); d[1] = (I)bytes_to(l, L, why, n); d[2] = (I)n; d[0] = nos; }
 /* where the program goes on. In a browser, event leaves vm with 1 to let the page draw, and the next frame calls it again */
 typedef struct { int *pc; I *fp; char **L; Call *cs; int nc; } Vm; static Vm held;
 static int vm(void) {
@@ -1416,6 +1476,9 @@ static int vm(void) {
     Z_PLAY: { I *d = &F(1); at_pc = pc; TEST(reads(d[1], d[2]); played(d[0], (char *)d[1], d[2]);) play(d[0], (char *)d[1], d[2]); pc += 2; NEXT; }
     Z_QUEUED: F(1) = queued(); pc += 2; NEXT;
     /* in a word of the prelude, it fails at the nearest call outside. Z_CALL is 5 long */
+    Z_SYS: at_pc = pc; system_word(pc[3], &F(2), pc[1], L); pc += 4; NEXT;
+    /* what was printed is written, and cannot fail unseen, in stdout_check */
+    Z_EXIT: { at_pc = pc; I c = F(1); if (c < 0 || c > 255) die("exit: expected a code from 0 to 255, got %lld", (long long)c); if (shell_) die("exit: this is the shell, and ^D leaves it"); exit((int)c); }
     Z_FAIL: { int at = places[pc - code]; for (int k = nc; !at && k; ) at = places[cs[--k].pc - 5 - code]; head(at); if (pc[2]) fputs("fail got ", stderr); fwrite((void *)F(1), 1, (size_t)fp[pc[1]+1], stderr); fputc('\n', stderr); point(at); exit(1); }
     Z_MARK: { I *s = &F(1); for (unsigned m = (unsigned)pc[2]; m; m &= m-1) *s++ = (I)L[__builtin_ctz(m)]; pc += 3; NEXT; }
     Z_REWIND: { I *s = &F(1); for (unsigned m = (unsigned)pc[2]; m; m &= m-1) { char **t = &L[__builtin_ctz(m)], *to = (char *)*s++; if (*t > high_[t - top_]) high_[t - top_] = *t;
@@ -1503,9 +1566,10 @@ static void loops(IR *r, void *p) { (void)p; if ((r->k != IR_WHILE && r->k != IR
 static char *own_path(void) { return realpath(PROGRAM_FILE, NULL); }
 static void turn(void) { if (!vm()) { emscripten_cancel_main_loop(); exit(0); } }
 #else
-#define PROGRAM stdin
+#define PROGRAM program_
+static FILE *program_;
 /* where the file on stdin is, or NULL for a pipe or a terminal */
-static char *own_path(void) { struct stat st; char p[PATH_MAX]; if (fstat(0, &st) || !S_ISREG(st.st_mode) || !st.st_nlink) return NULL; /* zsh gives a heredoc as a file in /tmp that has no name any more */
+static char *own_path(void) { if (run_) return realpath(run_, NULL); struct stat st; char p[PATH_MAX]; if (fstat(0, &st) || !S_ISREG(st.st_mode) || !st.st_nlink) return NULL; /* zsh gives a heredoc as a file in /tmp that has no name any more */
 #ifdef F_GETPATH
     if (fcntl(0, F_GETPATH, p) < 0) return NULL;
 #else
@@ -1578,18 +1642,23 @@ int main(int argc, char **argv) {
 #endif
     /* a flag stands before the program's own arguments, which may start with -- too */
     int a = 1, check = 0; for (; a < argc && !strncmp(argv[a], "--", 2); a++) { if (!strcmp(argv[a], "--show")) show_ = 1; else if (!strcmp(argv[a], "--headless")) headless = windows = 1; else if (!strcmp(argv[a], "--check")) check = windows = 1; else if (!strcmp(argv[a], "--profile")) profile = 1;
-        else { fprintf(stderr, "unknown flag: %s\nusage: slap [--check] [--headless] [--profile] [--show] [args...] < file.slap\n", argv[a]); return 1; } } gargc = argc - a; gargv = argv + a;
+#ifndef __EMSCRIPTEN__
+        /* the last flag: what follows the file is for the program, and so is stdin */
+        else if (!strcmp(argv[a], "--run") && a + 1 < argc) { run_ = argv[a + 1]; a += 2; break; }
+#endif
+        else { fprintf(stderr, "unknown flag: %s\nusage: slap [--check] [--headless] [--profile] [--show] [args...] < file.slap\n       slap [--check] [--headless] [--profile] [--show] --run file.slap [args...]\n", argv[a]); return 1; } } gargc = argc - a; gargv = argv + a;
     sym(""); int np = 0; for (int i = 1; prim_names[i]; i++) { int s = sym(prim_names[i]); if (s >= np) np = s + 1; } prim_of = calloc((size_t)np, sizeof(int)); cprim = np; for (int i = 1; prim_names[i]; i++) prim_of[sym(prim_names[i])] = i;
     tint = mk(T_INT, 0, 0); tbool = mk(T_BOOL, 0, 0); tflt = mk(T_FLT, 0, 0); tsym = mk(T_SYM, 0, 0); tbyte = mk(T_BYTE, 0, 0); tsock = mk(T_SOCK, 0, 0); tlisten = mk(T_SOCK, 1, 0); snil = mk(S_NIL, 0, 0); rnil = mk(R_NIL, 0, 0); done = mk(ID_DONE, 0, 0); far = mk(ID_DONE, 0, 0); self_ = mk(T_RIGID, 0, 0); tunit = mk(T_REC, rnil, 0);
 #ifndef __EMSCRIPTEN__
-    int by_line = isatty(0) && !check; if (by_line && profile) { fputs("--profile expects a program on stdin, and this is a terminal. Run slap --profile < file.slap\n", stderr); return 1; } if (by_line && !headless) windows = 0;
+    if (!run_) program_ = stdin; else if (!(program_ = fopen(run_, "rb"))) { fprintf(stderr, "--run: %s: %s\n", run_, strerror(errno)); return 1; }
+    int by_line = !run_ && isatty(0) && !check; if (by_line && profile) { fputs("--profile expects a program on stdin, and this is a terminal. Run slap --profile < file.slap\n", stderr); return 1; } if (by_line && !headless) windows = 0;
 #endif
     fns = malloc(sizeof *fns); fns[0] = &top_fn; nfns = 1; top_fn.s0 = seen[0].cur = seen[1].cur = snil; plan_text(PRELUDE); if (windows) plan_text(PRELUDE_WINDOW); prelude_on = 0; for (int k = 0; k < 2; k++) language[k] = seen[k].env;
     files = calloc(1, sizeof *files); nfiles = 1; files[0].open = 1; files[0].path = own_path();
 #ifndef __EMSCRIPTEN__
     if (by_line) { make_stacks(); return shell(); }
 #endif
-    add_text("", 0); slurp(PROGRAM, "the program"); plan_user(0); own_piles(cur, 0, 0, "the program"); write_text();
+    add_text("", 0); { FILE *f = PROGRAM; slurp(f, "the program"); if (f != stdin) fclose(f); } plan_user(0); own_piles(cur, 0, 0, "the program"); write_text();
     if (show_) for (int i = 1; i < nfiles; i++) printf("imports %s\n", shown_path(i));
     if (check) { fprintf(stderr, "type check passed\n"); return 0; }
     make_stacks(); if (profile) start_profile();

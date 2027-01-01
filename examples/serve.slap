@@ -5,10 +5,10 @@
 "./lib/http.slap" import
 "./lib/strings.slap" import
 "./lib/url.slap" import
+"./lib/web.slap" import
 
 args 0 get {'ok (parse-port (fail) else) 'no (drop 8080)} case =PORT
 args 1 get (drop ".") else =ROOT
-8192 =REQUEST-MAX
 ("serve" swap log-line) =note
 
 -- ===== paths =====
@@ -64,17 +64,7 @@ args 1 get (drop ".") else =ROOT
     'ok (=bytes {'code 200 'headers "Content-Type: " path type-of cat CRLF cat 'body bytes})
     'no (=why why file ": Is a directory" cat eq (path listing) (why file path unread) if)} case) if) =serve-path
 
--- ===== requests =====
-("\r\n\r\n" has) =whole-request                                      -- no body comes with GET or HEAD
-'client [socket] [] effect
-("serve" REQUEST-MAX (whole-request) recv-until =text (=bare =r "serve" r bare respond) =answer
- {(text whole-request) (text parse-request {
-    'no (=why 400 "<p>" why cat "</p>" cat "400" page false answer)
-    'ok (=r r .method " " cat r .path cat print r .method "HEAD" eq =bare
-      r .method "GET" eq bare or (r .path serve-path bare answer)
-       (405 "<p>Only GET and HEAD are served.</p>" "405" page false answer) if)} case)
-  (text len REQUEST-MAX ge) (413 "<p>Request too large: 8192 byte cap.</p>" "413" page false answer)
-  ()} if close) =client
+(=r r .method "GET" eq (r .path serve-path) (405 "<p>Only GET and HEAD are served.</p>" "405" page) if) =answer
 
 'self-test [] [] effect
 (
@@ -90,16 +80,9 @@ args 1 get (drop ".") else =ROOT
 "%41%4a%4Az%2%zz%" url-decode "AJJz%2%zz%" expect
 "x.HTML" type-of "text/html; charset=utf-8" expect
  "x.png" type-of "image/png" expect  "x" type-of "application/octet-stream" expect
-"a<b" escape "a&lt;b" expect
--- the query goes
-"GET /a?q=1 HTTP/1.1\r\n\r\n" parse-request (fail) else =one one .method "GET" expect one .path "/a" expect
-"HEAD /x HTTP/1.0\r\n\r\n" parse-request (fail) else =two two .method "HEAD" expect two .path "/x" expect
-"junk\r\n\r\n" parse-request {'ok (drop false) 'no (drop true)} case assert
- "nolinebreak" parse-request {'ok (drop false) 'no (drop true)} case assert
-"GET / HTTP/1.0\r\n\r\n" whole-request assert  "GET / HTTP/1.0\r\n" whole-request not assert) =self-test
+"a<b" escape "a&lt;b" expect) =self-test
 self-test
 
 ROOT ls {'ok (drop) 'no (fail)} case              -- a root that can't be read stops the start, not each request
 PORT print
-PORT listen (fail) else
-"serve" (client) accept-loop close
+PORT "serve" (answer) serve-web

@@ -48,6 +48,8 @@ $ ./slap
 
 What a line leaves has its last type at the line's end. An empty `pile` holds `{}` from then on, so push to it on the line that makes it.
 
+A file whose first line is `#!/usr/bin/env -S slap --run` runs by its name, once `chmod +x` has made it a program.
+
 For windows, sound and the mouse:
 
 ```bash
@@ -61,6 +63,7 @@ slap [--check] [--headless] [--profile] [--show] [args...] < file.slap
   --headless   run a program with a window without one: no keys, and frames as fast as they come
   --profile    at exit, print one `word;word;word nanoseconds` line for each call path to stderr
   --show       print the loops that keep what each turn makes, and the bytes that each stack held
+  --run FILE   the last flag: runs FILE, and leaves stdin to the program, as in slap --run prog.slap a b < data.txt
 ```
 
 ## language tour
@@ -336,6 +339,7 @@ These stop a running program, with a message. Ints wrap at 64 bits.
 - `fail`, `assert` on a `false`, and `expect` on two values that differ
 - `slice` outside of what is there, and a push past the last slot
 - division by zero, and a shift outside of 0 to 63
+- an `exit` code outside of 0 to 255, a `sleep` outside of a day, and a `command` of no words or no time
 - `itob` outside of 0 to 255, and `ftoi` of a float that no int holds
 - `split` at an empty text
 - `random` below 1, a year of `calendar` and the words on `posix` outside of 1900 to 9999, `entropy` outside of 1 to 256, a port outside of 0 to 65535, a colour outside of 0 to 3, and drawing before the first event
@@ -520,6 +524,19 @@ A word can't take the name as an argument, since its type is found before any ca
 | `entropy` | `[int] [str]` | so many random bytes from the system, 1 to 256, which nobody can guess |
 | `calendar` | | `2026 9 23 calendar` gives that day at midnight as such a record. A day past the end of its month is one of the next. The years 1900 to 9999 work |
 
+### the system around a program
+
+| Word | Type | |
+|---|---|---|
+| `read-line` | `[] [{'ok str 'no {}} either]` | the next line of stdin without its end, and `'no` after the last. The program must come from a file, `slap --run prog.slap` |
+| `env-var` | `[str] [{'ok str 'no {}} either]` | an environment variable |
+| `command` | `[str list str int] [{'ok {'code int 'out str 'err str} 'no str} either]` | `["git" "status"] list "" 5000 command` runs a program with these words, a text on its stdin and 5000 ms at most. No shell reads the words |
+| `exit` | | `2 exit` ends the program with that exit code, 0 to 255. Any stack may follow it, as with `fail` |
+| `sleep` | `[int] []` | waits so many milliseconds |
+| `delete` | `[str] [{'ok {} 'no str} either]` | a file or an empty directory |
+| `make-dir` | `[str] [{'ok {} 'no str} either]` | a directory, and each one on the way to it. One that is there already is fine |
+| `file-info` | `[str] [{'ok {'size int 'changed int 'dir bool} 'no str} either]` | `'changed` is a moment, as `posix` gives it |
+
 ### windows and sound
 
 A window is a stream of events. It needs `slap-sdl`, or `--headless`:
@@ -618,6 +635,17 @@ animals (.zoo) (len) group-by print                              --> [{'key "a" 
 "2027-01-01T10:00:00-08:00" iso-posix (fail) else 14 DAY mul add posix-iso print     --> 2027-01-15T18:00:00Z
 ```
 
+A web server is a body that makes a reply of each request, and a command line is described like a record:
+
+```slap
+"./examples/lib/cli.slap" import
+"./examples/lib/web.slap" import
+(=r r .path {"/" (200 "<h1>Hello</h1>" html-reply) '_ (404 "no such page" text-reply)} case) =answer
+("hello" "greets each visitor" cli "PORT" "where to listen" cli-int ('port with) cli-arg) =asks
+["80a"] list asks cli-parse {'no (print) 'help (drop) 'ok (.port "hello" (answer) serve-web)} case
+--> PORT: expected a whole number, got 80a
+```
+
 A path starts with `./` or `../`, from the directory of the file that says it, or from the working directory in a pipe and in the shell. `import` brings in each name that the file defines outside of all brackets, but not what that file imports itself. A name that is here already is an error, and so are two files that import each other. A file runs once, however many import it, and it leaves nothing on the stack.
 
 ```bash
@@ -630,6 +658,8 @@ The first lines of each file say what it does and how to run it. A file that end
 
 | File | |
 |---|---|
+| `web.slap` | a web server of one body, which makes a reply of each request |
+| `cli.slap` | the arguments and options of a command line as a record, with its `--help` |
 | `http.slap` | reads requests and responses, `https-get`, and what a small server shares, such as cookies |
 | `reader.slap` | reads a text or a file's bytes, and keeps the first reason that it can't be read |
 | `nodes.slap` | the values that JSON, CBOR and XML share |
@@ -693,7 +723,7 @@ END
 | `feed.slap` | prints a feed |
 | `todo.slap` | a list in a JSON file |
 | `banner.slap` `plasma.slap` | text as ASCII art, and a picture |
-| `slap.slap` | slap itself: it runs a program, and can run itself. It checks no types, and has no windows, sound or sockets |
+| `slap.slap` | slap itself: it runs a program, and can run itself. It checks no types, and has no windows, sound, sockets or words for the system |
 | `utils/` | `cat`, `wc`, `head`, `grep`, `uniq` and `sort` |
 | `euler/` | [Project Euler](https://projecteuler.net/), 1 to 52 |
 
@@ -822,6 +852,8 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - `NOTE:` `audio-app` gives each track a call of `session`, with an event loop of its own, so the track's file goes when the call ends. Alternative: one loop, with the file in its state. It would keep every track that it has played.
 - `NOTE:` `feed-app` wraps the open item's text again at each key and each redraw. Alternative: keep the lines in slots or a pile, as numbers into the text. It saves a wrap of 4 KiB, and costs a second layout to keep right when the window changes.
 - `decker-sdl` runs a deck for half a minute, packs what its scripts can still reach into one text, and goes on from that in a new world. So the pictures, lists and scopes that they left go. Where that text would be too long, it goes on in the same world and waits longer for the next try. `decker.slap` says at its end how.
+- `NOTE:` `slap prog.slap` is no way to run a program, since the first word after `slap` has always been the program's own argument. `--run` says it. Alternative: take a word that names a file. `slap notes.txt < wc.slap` then means something else once `notes.txt` is there.
+- `NOTE:` `command` always takes its most milliseconds. Alternative: wait for ever when none are given. One program that hangs then holds a server that runs it.
 - A reply's header and body go out in two sends. One text of both would copy the file.
 - An app reads its file again at each save and makes its one change to that, so two windows on one file keep each other's entries. An app that can't read its file stops, since the next save would write over it.
 

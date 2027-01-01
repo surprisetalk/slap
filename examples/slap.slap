@@ -4,7 +4,7 @@
 -- runs that.
 -- The words that slap has as primitives are here in slap, and the others are the text at the end of this file, which
 -- each program gets in front.
--- What is not here: windows, sound and sockets. A program stops when it comes to one of their words.
+-- What is not here: windows, sound, sockets, and the words for the system around a program. A program stops when it comes to one of their words.
 -- NOTE: No types are checked. A word that meets a value it can't take stops the program there, and one that is never
 -- reached stops nothing.
 -- Alternative: slap's checker, which is most of slap.c. So check a program with `./slap --check` first: this runs what
@@ -93,7 +93,8 @@
  {'name "bits-float" 'word U #bits-float}] list =PRIMS
 5 =SURE 10 =FAIL-WORD 11 =FIRST-FIELD 17 =LAST-FIELD
 ["event" "events" "rect" "clear" "play" "queued" "connect"
-  "connect-tls" "listen" "accept" "recv" "send" "close"] list =ABSENT
+  "connect-tls" "listen" "accept" "recv" "send" "close"
+  "env-var" "read-line" "command" "sleep" "delete" "make-dir" "file-info" "exit"] list =ABSENT
 -- the first symbols, so their places here are their numbers
 ["let" "effect" "type" "import" "slots" "case" "fail" "else" "if" "_" "ok" "no" "of" "place"
  "year" "month" "day" "hour" "minute" "second" "weekday" "yearday" "dst"] list =FIRST
@@ -255,7 +256,7 @@
 (=where =name 'seen of =seen name c-means
  {'local (=at-name seen dec at-name sub #local where c-op) 'global (#global where c-op)
   'word (=w {'start w .start 'hops w .seen 0 eq (-1) (seen w .seen sub) if} #call where c-op) 'prim (#prim where c-op)
-  'absent (drop name c-name ": slap.slap has no windows, sound or sockets" cat
+  'absent (drop name c-name ": slap.slap has no windows, sound or sockets, and no words for the system" cat
     #text #lit where c-op FAIL-WORD #prim where c-op)
   'none (drop c-here =here ({'at-op here 'name name 'seen seen} push) 'waiting edit
     {'start 0 'hops 0} #call where c-op)} case) =c-use

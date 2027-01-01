@@ -1,0 +1,56 @@
+-- web.slap: a web server of one body, which makes a reply of each request, in the way of Roc's basic-webserver.
+--   8080 "hello" (=r r .path {"/" (200 "<h1>Hello</h1>" html-reply) '_ (404 "no such page" text-reply)} case) serve-web
+-- A request is {'method 'path 'query 'headers 'body}. A query is for url-params of url.slap, and a path for
+-- url-segments or a parser. What the server needs to know, such as a directory, the body reads by name from above.
+-- It answers on this machine only, one client at a time, over HTTP/1.0. A HEAD comes to the body as a GET.
+-- NOTE: A body that stops the program stops the server, with the error and its line. Alternative: a 500, as in Roc, and
+-- on. It would need a way to catch a failure, and the next request then meets what the last one left half done.
+"./reader.slap" import
+"./strings.slap" import
+"./nodes.slap" import
+"./json.slap" import
+"./http.slap" import
+
+'web-request [{'method str 'path str 'query str 'headers header list 'body str}] type
+8192 =WEB-HEAD  1048576 =WEB-BODY                                         -- the most bytes of each
+[int str] [reply] (=body =code {'code code 'headers "Content-Type: text/html; charset=utf-8\r\n" 'body body})
+  effect =html-reply
+[int str] [reply] (=body =code {'code code 'headers "Content-Type: text/plain; charset=utf-8\r\n" 'body body})
+  effect =text-reply
+[int json] [reply]
+(json-render =body =code {'code code 'headers "Content-Type: application/json\r\n" 'body body}) effect =json-reply
+-- after a form: the browser asks for that page with a GET, so a reload does not send the form again
+[str] [reply] (=to to (btoi 33 126 within) every () ("redirect-reply: a blank or a byte that is not ASCII in the path"
+  fail) if {'code 303 'headers ["Location: " to CRLF] "" join 'body ""}) effect =redirect-reply
+
+-- whether another site's page sent this. A browser names the page's site in Origin, which must be the Host asked for
+-- NOTE: Any Host is taken at its word. Alternative: only localhost and 127.0.0.1. It also stops a name that another
+-- site points at this machine, and it refuses a tunnel or a proxy with a name of its own.
+[header list] [bool]
+(=all all "host" values-of 0 get (drop "") else =here
+  all "origin" values-of (=from ["http://" "https://"] (here cat from eq) any not) any) effect =foreign
+-- what came so far. It is a 'part while more must come, and 'big when it is more than this server takes
+'request-in [str] [{'ok web-request 'part {} 'big {} 'no str} either] effect
+(=text text "\r\n\r\n" find {'no (drop {} text len WEB-HEAD ge (#big) (#part) if) 'ok (=cut text cut 4 add skip =body
+ text cut take headers-of {'no (=why "bad request: " why cat no) 'ok (=headers
+  headers "content-length" values-of =lengths  lengths 0 get {'ok (digits) 'no (drop 0)} case =length
+  {(cut WEB-HEAD gt length WEB-BODY gt or) ({} #big)
+   (length 0 lt lengths len 1 gt or) ("bad request: bad Content-Length header" no)
+   (headers "transfer-encoding" values-of len 0 gt) ("bad request: a body with Transfer-Encoding is not read here" no)
+   (headers foreign) ("bad request: it comes from a page of another site" no)
+   (body len length lt) ({} #part)
+   (text parse-request (body length take 'body with headers 'headers with ok) then)} if)} case)} case) =request-in
+
+-- one client: its request, a line of the log, and the reply. One that hangs up early gets none
+[socket str ([web-request] [reply])] []
+(=answer =name
+ name WEB-HEAD WEB-BODY add (request-in {'part (drop false) '_ (true)} case) recv-until request-in {
+  'ok (=r r .method "HEAD" eq =bare  r .method " " cat r .path cat print
+    r bare ("GET" 'method set) when answer apply =made  name made bare respond)
+  'no (=why name 400 why "\n" cat text-reply false respond)
+  'big (drop name 413 "the request is too large\n" text-reply false respond)
+  'part (drop)} case close) effect =web-client
+-- port name (body) serve-web answers until the program stops. The name leads each line of the log
+[int str ([web-request] [reply])] []
+(=answer =name listen (=why [name ": " why] "" join fail) else name (name (answer apply) web-client) accept-loop close)
+  effect =serve-web

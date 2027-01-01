@@ -1,0 +1,33 @@
+-- web-run.slap: tests web.slap, but for its sockets, which the tests of serve.slap and wiki.slap use.
+--   ./slap < examples/web-run.slap
+"./lib/json.slap" import
+"./lib/web.slap" import
+
+(=headers =line ["POST /edit/X?q HTTP/1.0\r\n" line "\r\n\r\n" headers] "" join request-in) =posted
+"Content-Length: 5" "hello, not this" posted {
+  'ok (=r r {'method "POST" 'path "/edit/X" 'query "q" 'body "hello" 'headers r .headers} eq)
+  '_ (false)} case assert
+"content-length:5 " "he" posted {'part (drop true) '_ (false)} case assert
+-- a content-length in the target or in another header's name does not count
+"GET /content-length:9 HTTP/1.0\r\n\r\n" request-in {'ok (drop true) '_ (false)} case assert
+ "X-Content-Length: 50" "" posted {'ok (.body "" eq) '_ (false)} case assert
+["Content-Length: 5abc" "Content-Length: 5 6" "Content-Length: -5"
+  "Content-Length:" "Content-Length: 9223372036854775807"] list (=line
+  line "3 cats" posted {'no ("bad request: bad Content-Length header" eq) '_ (false)} case assert) each
+"junk" request-in {'part (drop true) '_ (false)} case assert
+ "junk\r\n\r\n" request-in {'no (drop true) '_ (false)} case assert
+"GET / HTTP/1.0\r\n" request-in {'part (drop true) '_ (false)} case assert
+-- two lengths, a chunked body, and a page of another site
+"Content-Length: 5\r\nContent-Length: 5" "hello" posted {'no (drop true) '_ (false)} case assert
+"Transfer-Encoding: chunked" "0\r\n\r\n" posted {'no (drop true) '_ (false)} case assert
+"Host: a.b\r\nOrigin: http://a.b" "" posted {'ok (drop true) '_ (false)} case assert
+"Host: a.b\r\nOrigin: https://a.b" "" posted {'ok (drop true) '_ (false)} case assert
+["http://c.d" "http://a.b.c" "null" "ftp://a.b"] (=from
+  "Host: a.b\r\nOrigin: " from cat "" posted {'no (drop true) '_ (false)} case assert) each
+"Origin: http://a.b" "" posted {'no (drop true) '_ (false)} case assert
+-- a body that is too long is refused before it comes
+"Content-Length: 1048577" "" posted {'big (drop true) '_ (false)} case assert
+97 itob 8192 repeat request-in {'big (drop true) '_ (false)} case assert
+200 "<p>" html-reply .body "<p>" expect  200 [1 je-int] list je-list json-reply .body "[1]" expect
+"/a" redirect-reply {'code 303 'headers "Location: /a\r\n" 'body ""} expect
+"web-selftest-ok" print

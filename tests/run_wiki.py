@@ -153,7 +153,7 @@ def main():
                     check(f"{size}-bytes{path}", code == want and (code == 200 or "Cannot read page Huge: File too large." in body), f"(code {code}) {body[-200:]}")
             os.remove(huge)
             big = (
-                b"POST /edit/Big HTTP/1.0\r\nContent-Length: 50000\r\n\r\n"
+                b"POST /edit/Big HTTP/1.0\r\nContent-Length: 2000000\r\n\r\n"
                 + b"x" * 50000
             )
             # 413 if the response outran the RST from closing on unread bytes;

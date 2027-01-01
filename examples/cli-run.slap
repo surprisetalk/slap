@@ -1,0 +1,28 @@
+-- cli-run.slap: tests cli.slap, and is a small program that uses it.
+--   ./slap [NAME [--times N] [--loud] [PLACE] [MORE...]] < examples/cli-run.slap
+"./lib/cli.slap" import
+"./lib/strings.slap" import
+
+("greet" "greets somebody" cli
+  "NAME" "whom to greet" cli-text ('name with) cli-arg
+  "times" "how often, or once" cli-int ('times with) cli-option
+  "loud" "in capitals" ('loud with) cli-flag
+  "PLACE" "where" cli-text ('place with) cli-maybe
+  "MORE" "what else to say" ('more with) cli-rest) =greeting
+[] list (int-str) map =nothing
+(=want =line line words greeting cli-parse want expect) =gives
+(=want =line line words greeting cli-parse {'no () 'ok (drop "ok") 'help (drop "help")} case want expect) =says
+"Ann" {'name "Ann" 'times none 'loud false 'place none 'more nothing} #ok gives
+"--times 3 Ann --loud Rome a b" {'name "Ann" 'times 3 ok 'loud true 'place "Rome" ok 'more ["a" "b"] list} #ok gives
+"Ann --times=-3 -- --loud" {'name "Ann" 'times -3 ok 'loud false 'place "--loud" ok 'more nothing} #ok gives
+"" "NAME is missing" says  "Ann --times" "--times needs a value" says  "Ann --times x"
+  "--times: expected a whole number, got x" says
+"Ann --loud=1" "--loud takes no value" says  "Ann --lod" "there is no option --lod" says
+"Ann --loud --loud" "--loud is given twice" says  "--lod --help" "help" says
+["--times" "--loud" "Ann"] list greeting cli-parse {'no () '_ ("")} case
+  "--times: expected a whole number, got --loud" expect
+("t" "" cli "A" "" cli-text ('a with) cli-arg) =one
+["a" "b"] list one cli-parse {'no () '_ ("")} case "unexpected argument b" expect
+greeting cli-usage "usage: greet NAME [--times ...] [--loud] [PLACE] [MORE...]" expect
+args len 0 eq ("cli-selftest-ok" print) (args greeting cli-run =asked
+  asked .times (drop 1) else (drop asked .loud ("HELLO ") ("Hello ") if asked .name cat say) for) if

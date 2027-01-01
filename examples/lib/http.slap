@@ -145,11 +145,12 @@
   pile ((swap 4096 recv (=why name "recv failed: " why cat log-line "") else =got swap got append
    {(got len 0 eq) (false) (count most ge) (false) (view whole? apply) (false) (millis start sub 30000 lt) (true)
      (name "recv failed: no whole request within 30 s" log-line false)} if) () while) build) effect =recv-until
--- a request's first line, without the query
-'parse-request [str] [{'ok {'method str 'path str} 'no str} either] effect
+-- a request's first line, with what follows the ? apart
+'parse-request [str] [{'ok {'method str 'path str 'query str} 'no str} either] effect
 (=text text CRLF find {'no (drop "bad request: no request line" no) 'ok (=end
  text end take " " split =parts parts len 2 lt ("bad request: malformed request line" no) (
- {'method parts 0 nth 'path parts 1 nth "?" split 0 nth} ok) if)} case) =parse-request
+ parts 1 nth 0 (btoi QUESTION eq) seek =cut
+ {'method parts 0 nth 'path parts 1 nth cut take 'query parts 1 nth cut inc skip} ok) if)} case) =parse-request
 -- 'headers holds whole lines, all but Content-Length and Connection
 'reply [{'code int 'headers str 'body str}] type
 [{'code 200 'text "OK"} {'code 303 'text "See Other"}
