@@ -56,7 +56,8 @@ LIKES = ["*", "a*", "*c", ".", "#", "a.c", "*b*", "`*", "", "abc"]
 
 
 # NOTE: lilt is built with the merge sort of slap's prelude in place of qsort. Of a list and an atom, each can be less than the
-# other for orderby, and then the order that qsort gives is its own: with libc's mergesort, lilt itself prints other rows.
+# other for orderby, and numbers and texts can go in a circle: "10" < "9" as texts, and "9" < 9.5 < "10" as numbers. Then the
+# order that qsort gives is its own: with libc's mergesort, lilt itself prints other rows.
 # Where the order is a real one, each sort gives the same rows, since orderby never calls two rows equal. Alternative: leave
 # out each program that sorts such values. It also leaves out what the rest of the program shows.
 SORT = """#include <stdlib.h>
@@ -114,7 +115,7 @@ class Maker:
         r = self.rng
         if deep <= 0:
             return self.atom()
-        make = r.randrange(16)
+        make = r.randrange(18)
         if make < 3:
             return self.items(deep)
         if make == 3:
@@ -131,6 +132,8 @@ class Maker:
             return f"({self.value(deep - 1)})[{self.value(deep - 2)}]"
         if make == 10:
             return f'("{r.choice(PATTERNS)}" {r.choice(["parse", "format"])} {self.value(deep - 1)})'
+        if make == 15:
+            return f'("{self.patterns()}" parse "{"".join(r.choice(["x", "a", "b", "c", "12", " ", "-3", "a,b"]) for _ in range(r.randint(0, 4)))}")'
         if make == 11:
             return f"(range {self.small()})" if r.randrange(3) else f"({self.small()} cross {self.table()})"
         if make == 12:
@@ -138,6 +141,11 @@ class Maker:
         op = r.choice(TWO)
         left = self.small() if op in SIZED and r.randrange(3) else f"({self.value(deep - 1)})" if op not in SIZED else self.text()
         return f"({left}{op}{self.value(deep - 1)})"
+
+    def patterns(self):  # some patterns in a row, where one after a failure must fail too
+        r = self.rng
+        taken = lambda: "%" + r.choice(["", "", "-", "2", "3"]) + r.choice(["ra", ".2rab", ".3rabc", "oa", ".2oab", "r,", "o "])
+        return "".join(r.choice([taken, taken, lambda: "%i", lambda: "%s", lambda: "%2i", lambda: "x", lambda: "%f", lambda: "%v"])() for _ in range(r.randint(1, 3))) + r.choice(["", "%m", "%m%n", "%z"])
 
     def query(self, deep):
         r = self.rng
@@ -149,7 +157,7 @@ class Maker:
     def line(self):
         r = self.rng
         name, other = r.choice(NAMES), r.choice(NAMES)
-        make = r.randrange(18)
+        make = r.randrange(21)
         if make == 0:
             return f"{name}:{self.value(2)}"
         if make == 1:
@@ -178,10 +186,17 @@ class Maker:
             return f"sys.seed:{r.randrange(99)} show[random[{self.value(1)}] random[{self.atom()} {self.small()}] random[] sys.seed]"
         if make == 13:
             return f"show[bits.{r.choice(['and', 'or', 'xor'])}[{self.value(1)} {self.atom()}] bits.decode[{self.small()} {self.value(1)}] bits.encode[{self.small()} {self.value(1)}]]"
+        if make == 14:
+            outer = r.choice(["", "on g x do x+10 end "])
+            return f"{outer}on h do {r.choice(['', f'local {name}:{self.atom()}', 'on g x do x*3 end'])} send {r.choice(['g', 'g', name])}[{self.small()}] end show[h[] send {r.choice(['g', 'h', name])}[{self.small()}]]"
+        if make == 15:  # An exact root shows a wrong last bit in its floor. The answers stay small, since macOS's own pow misses the last bit of 1 in some 400, and a large number shows it
+            return f"show[floor {r.choice(['1', '1000'])}*({r.choice(['(range 30)^3', '(range 9)+0.5', self.number()])})^({r.choice(['1/3', '2/3', '-2/3', '0.5', '1.5', '-0.1', '-3', '2'])})]"
         return f"show[{self.value(3)}]"
 
     def program(self):
         text = "a:1 b:\"text\" c:3,4,5 k:(\"a\",\"b\") dict 1,2\n" + "\n".join(self.line() for _ in range(12)) + "\n"
+        if self.rng.randrange(6) == 0:  # a text may end inside a string
+            text += self.rng.choice(['show["', 'show["abc', f'{self.rng.choice(NAMES)}:"', '"a\\n', 'show[eval["\\""]]'])
         # one of four has a piece taken out, put in or moved, and then its error must be the same one. It ends before it runs, since it could go on for ever
         if self.rng.randrange(4) == 0:
             parts = re.findall(r"\w+|\s+|.", text)
@@ -235,4 +250,6 @@ with tempfile.TemporaryDirectory() as scratch:
         if bad > before and len(sys.argv) > 4:
             shutil.copy(decker + "/random.lil", f"{sys.argv[4]}/{SEED}-{i}.lil")
 print(f"decker-refs: {len(tests)} tests and {PROGRAMS} random programs, {bad} differ, and {lost} broke lilt itself")
+if lost > 3 + PROGRAMS // 20:  # normal is 1 of 120
+    sys.exit(f"decker-refs: lilt broke on {lost} of {len(tests)} tests and {PROGRAMS} random programs, and this expects at most {3 + PROGRAMS // 20}. So they say too little. Look at what class Maker makes, or at how lilt was built")
 sys.exit(bool(bad))

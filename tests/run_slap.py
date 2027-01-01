@@ -1442,7 +1442,7 @@ LIL_HOST = r'''"./examples/lib/lil.slap" import
 [lil-vm want] [lil-vm val]
 ({'get (=g "get " g .name cat " " cat g .id int-str cat " " cat g .key l-str cat "\n" cat out g .key l-str "add" eq ({'id 0 'self g .id} #nat) (512 l-whole) if)
  'set (=g "set " g .name cat "." cat g .key l-str cat ":" cat g .is l-str cat "\n" cat out g .is)
- 'call (=c c .args 0 get (drop NIL) else l-float c .self itof add l-num)
+ 'call (=c {(c .id 1 eq) (lil-halt NIL) (c .id 2 eq) ("new" 9 l-whole lil-let NIL) (c .args 0 get (drop NIL) else l-float c .self itof add l-num)} if)
  'import (=p p l-str "m" eq ("x:5 on g do x end" #str) (NIL) if)
  'encode (=f "%%card" f .id int-str cat #str) 'decode (=t {'name "card" 'id t len} #iface)} case) effect =host
 lil-machine (
@@ -1450,6 +1450,11 @@ lil-machine (
  "d.c:card d.c.size:3 (list card.size,card.add[1],d.c.size),(list \"%J\" format card),(list (\"%J\" parse \"%%card999\").size),(list import[\"m\"]),(list import[\"n\"]),list typeof card" lil-load (drop "no" fail) else =block
  block lil-start (20 (host) lil-run not) () while lil-result l-shown "\n" cat out
  "on f a b do a+b end" lil-load (drop "no" fail) else lil-start 1000 (host) lil-run drop lil-result =f f [2 l-whole 3 l-whole] list lil-call 1000 (host) lil-run drop lil-result l-shown "\n" cat out
+ -- a program that is stopped in a function leaves nothing of it behind, a variable that a function of the host makes is there afterwards, and a number keeps its digits where C's do not
+ "stop" {'id 1 'self 0} #nat lil-let "def" {'id 2 'self 0} #nat lil-let
+ ["x:1 on f y do local z:7 on g do stop[] end x:2 g[] x:3 end f[5]" "x,(list z),list y" "on f do local w:1 def[] new end f[]" "on h v do v,new end h[x]" "8999999999999997"] list
+ (lil-load (drop "no" fail) else lil-start (20 (host) lil-run not) () while lil-result l-shown "\n" cat out) each
+ (count) 'outer ask print 'env of print
  "1+" lil-load {'ok (drop) 'no (=w w print)} case
 ) build drop
 '''
@@ -1460,6 +1465,13 @@ get card 7 size
 get card 9 size
 ((512,8,512),"%%card7",512,{"x":5,"g":on g do ... end},nil,"card")
 5
+
+(2,nil,nil)
+9
+(2,9)
+8999999999999997
+0
+0
 {'column 2 'row 0 'why "Expected name, but found the end of the script."}
 """
 def lil(_):

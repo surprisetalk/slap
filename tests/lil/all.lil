@@ -55,3 +55,19 @@ show[readxml["<a x='1' Y=\"&lt;2\">hi <b/>there<![CDATA[<raw>]]></a>"] writexml[
 print["%s has %i" "é“x”" 3] print["plain tab"] show["é" count "éa" "a\\b\n"]
 print["a" "b"] print[writexml[readxml["<u><v>1</v><w/></u>"] 1]]
 show[nil] show[()] show[insert a with end] show[nil "a"] show[show]
+
+# a pattern after one that failed, what an escape's digits may look like, and the function of a name further out
+show["%i%.3rabc%m" parse "xabc"] show["q%r.%s" parse "zabc"] show["x%oa%m" parse "ya"] show["%i%oa%m" parse "xa"] show["%3ra%m" parse "aa"] show["%2r%s" parse "aab"]
+show["%j" parse "'\\u0x41'"] show["%j" parse "'\\u 041'"] show["%j" parse "'\\u+041'"] show["%j" parse "'\\u-041'"] show["%j" parse "'\\u0xg1z'"]
+on foo x do x*2 end show[send foo[4]] show[send nothing[4]] on pass do foo[4],send foo[1] end show[pass[]]
+on outer do on foo x do x*3 end send foo[4] end show[outer[]] on deep do on mid do on foo x do x*5 end on low do send foo[4] end low[] end mid[] end show[deep[]]
+on near do local q:3 on two do send q[0] end two[] end show[near[]]
+sys.seed:3000000000 show[sys.seed random[100]] sys.seed:5000000000 show[sys.seed random[100]] sys.seed:-5 show[sys.seed]
+on abc a b c do a end sys.seed:3 show[random[abc] random[abc] random[abc 3]]
+show[-0.5 take "abc" -1.5 take "abc" -3.5 take "abc" 2.5 take "abc" -0.5 take 1,2,3]
+show[writecsv[(insert a b with 1 "x,y" end) "ss" ""]] show[eval["\""] eval["a:\""]]
+
+# powers to the last bit, and a list that grows and is changed
+show[floor ((range 60)^3)^(1/3)] show[floor 1000000000000*(2,3,10)^-0.7] show[floor (10000,7,201.5)^(-2/3)*10^13] show[8^(2/3) 0^0.5 0^-1.5 (-8)^0.5 2^-2]
+l:() i:0 while i<6000 l:l,i i:i+1 end show[count l sum l]
+a:range 40 b:a,1 c:a,2 d:b,3,4 e:b,5 show[-3 take a -3 take b -3 take c -3 take d -3 take e] d[count d]:"z" f:d f[3]:"q" d:d,"abc",nil show[-4 take d 5 take d -3 take f]

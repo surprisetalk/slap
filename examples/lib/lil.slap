@@ -20,9 +20,10 @@
 -- Name the body, with its effect, so that it is compiled once:
 --   [lil-vm want] [lil-vm val] ({'get (=g g .key l-str "size" eq (512 l-whole) (NIL) if) 'call (.args 0 get (drop NIL) else) '_ (NIL)} case) effect =host
 --   lil-machine ("card" {'name "card" 'id 7} #iface lil-let "card.size+1" lil-load (fail) else lil-start 1000 (host) lil-run drop lil-result l-shown print) build drop      -- 513
+-- Call lil-run in one place, such as a word of your own with an effect, and not inside a loop's body: each place where it stands compiles the whole machine again.
 -- What is not here:
 --   The interfaces of a deck, and `app`, `rtext`, `image`, `sound`, `array`, `pointer` and `gamepad`. A host can give them.
---   sys.now and sys.z stop the program, since slap has no clock for the date. sys.platform is "other", and sys.workspace has only `depth`.
+--   sys.now and sys.z stop the program, since slap has no clock for the date. sys.ms counts from some moment before the start, and not from 1970. sys.platform is "other", and sys.workspace has only `depth`.
 -- Copyright (c) 2022 John Earnest
 -- Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to
 -- deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
@@ -94,7 +95,8 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 [str] [str] (=s pile (s (btoi =c {(c 127 ge c 240 le and) (HIGH-CHARS c 127 sub l-nth append) (c 32 ge c 126 le and c 10 eq or) (c itob push) ("�" append)} if) each) build) effect =l-to-utf8
 
 -- ===== numbers =====
--- The number that a text starts with, and how many bytes it takes. The digits are added one by one as in C, so the last bit is the same.
+-- The number that a text starts with, and how many bytes it takes. The digits are added one by one as in C, so the last bit is the same. From 17 digits on C may fuse two steps on an ARM, and then
+-- its last bit is another one.
 'l-digits [str] [float int] effect
 (=s s len 0 eq (0.0 0) (
   s 0 l-byte 45 eq =minus
@@ -113,7 +115,8 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
  x abs =y y floor =low y low sub 1000000.0 mul round ftoi =part
  part 1000000 eq (low 1.0 add 0) (low part) if =small =whole
  whole 1e14 lt (whole ftoi int-str append) (
-   -- C divides by ten without rounding down, so past 53 bits these are its digits and not the number's
+   -- C divides by ten without rounding down, so past 2^53 these are its digits and not the number's. Below that C can print another number, such as 9999999999999997 for
+   -- 8999999999999997, and this gives the right one
    pile (whole (dup 1.0 ge) (=v v 10.0 l-rest ftoi 48 add itob push v 10.0 div) while drop) build reverse append) if
  small 0 neq (small 1000000 add int-str =ds 7 (dup dec ds swap l-nth btoi 48 eq) (dec) while =end "." append ds 1 end slice append) when) =l-write-num
 
@@ -148,17 +151,21 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 (=v v 134217729.0 mul =c c c v sub sub =top top v top sub) =l-halves
 [float float] [float float] (=b =a a b mul =p a l-halves =a1 =a0 b l-halves =b1 =b0 p a0 b0 mul p sub a0 b1 mul add a1 b0 mul add a1 b1 mul add) effect =l-exact-mul
 [float float float float] [float float] (=b1 =b0 =a1 =a0 a0 b0 l-exact-mul a0 b1 mul a1 b0 mul add add =e =p p e add =s s e s p sub sub) effect =l-pair-mul
-'l-whole-power [float int] [float] effect
-(=n =x 1.0 0.0 x 0.0 n abs
- (dup 0 gt) (=k =p1 =p0 =q1 =q0 k 1 band 1 eq (q0 q1 p0 p1 l-pair-mul) (q0 q1) if k 1 gt (p0 p1 p0 p1 l-pair-mul) (p0 p1) if k 1 shr) while drop drop drop =q1 =q0
- q0 q1 add =q q q sub 0.0 eq =finite
- {(finite not) (n 0 lt (1.0 x div) (x) if 1.0 swap n abs (dup 0 gt) (=k =p =r k 1 band 1 eq (r p mul) (r) if p p mul k 1 shr) while drop drop)
-  (n 0 lt) (1.0 q0 div =i i i sub 0.0 eq (i i q1 i mul mul sub) (i) if) (q)} if) =l-whole-power
--- C's pow. A power of a whole number is exact to the last bit but one, and a fraction goes through log and exp. No answer is 0, as no number is nan
+[float float] [float float] (=a1 =a0 a0 sqrt =r r r l-exact-mul =e =p a0 p sub e sub a1 add 2.0 r mul div =t r t add =top top t top r sub sub) effect =l-pair-sqrt
+-- C's pow. The whole part of y is made of squares and its fraction of square roots, all in pairs, so the last bit is nearly always the true one. An answer past 10^300 goes through exp and log, and the last digits of it are not exact. No answer is 0, as no number is nan
+-- NOTE: A fraction takes a square root for each of its bits, some 50. Alternative: exp of a logarithm in two parts. It is faster, and is four times the code.
 'l-power [float float] [float] effect
-(=y =x y floor =n n y eq =is-whole
- {(is-whole y abs 9007199254740992.0 lt and) (x y ftoi l-whole-power) (is-whole) (x abs 1.0 eq (1.0) (y x abs log mul exp) if) (x 0.0 lt) (0.0) (x 0.0 eq) (y 0.0 lt (1.0 0.0 div) (0.0) if)
-  (y 0.5 eq) (x sqrt) (y abs 1e9 lt) (x n ftoi l-whole-power y n sub x log mul exp mul) (y x log mul exp)} if) =l-power
+(=y =x y abs floor =n y abs n sub =f
+ {(f 0.0 neq x 0.0 lt and) (0.0) (x 0.0 eq) (y 0.0 eq (1.0) (y 0.0 lt (1.0 0.0 div) (0.0) if) if)
+  (n 9007199254740992.0 ge) (x abs 1.0 eq (1.0) (y x abs log mul exp) if)
+  (1.0 0.0 x 0.0 n ftoi
+   (dup 0 gt) (=k =p1 =p0 =q1 =q0 k 1 band 1 eq (q0 q1 p0 p1 l-pair-mul) (q0 q1) if k 1 gt (p0 p1 p0 p1 l-pair-mul) (p0 p1) if k 1 shr) while drop drop drop
+   x 0.0 f (dup 0.0 gt) (=g =p1 =p0 =q1 =q0 p0 p1 l-pair-sqrt =r1 =r0 g 2.0 mul =h
+    h 1.0 ge (q0 q1 r0 r1 l-pair-mul r0 r1 h 1.0 sub) (q0 q1 r0 r1 h) if) while drop drop drop =q1 =q0
+   q0 q1 add =q q q sub 0.0 eq =finite
+   {(finite not f 0.0 neq and) (y x log mul exp)
+    (finite not) (y 0.0 lt (1.0 x div) (x) if 1.0 swap n ftoi (dup 0 gt) (=k =p =r k 1 band 1 eq (r p mul) (r) if p p mul k 1 shr) while drop drop)
+    (y 0.0 lt) (1.0 q0 div =i i q0 l-exact-mul =e =p   p p sub e e sub add 0.0 eq (1.0 p sub e sub i q1 mul sub i mul i add) (i) if) (q)} if)} if) =l-power
 -- fdlibm's sine and cosine of a float in a quarter of pi each way, and of the little that is left after it
 [float float] [float]
 (=y =x x x mul =z z x mul =v
@@ -312,9 +319,10 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
  cols (=p {'k p .k 'v p .v l-column n l-take-list #list}) map =even {'n n 'cols even}) effect =l-even
 [val val] [bool]
 (=y =x x y {'list (false swap (x l-same or) each) 'str (x l-str has) 'dict (x l-place 0 ge) 'table (.cols x l-place 0 ge) '_ (false)} case swap drop) effect =l-is-in
+[val] [val list] (=v v {'str (drop [v] list) 'nil (drop [v] list) '_ (v l-list)} case) effect =l-part      -- as what joins a list: a text stays whole
 'l-filter [val val bool] [val] effect
 (=keep =y =x
- x {'str (drop [x] list) 'nil (drop [x] list) '_ (x l-list)} case =l l #list =wanted
+ x l-part =l l #list =wanted
  (wanted l-is-in keep eq) =kept
  y {'dict ((.k kept) filter #dict)
   'table (=t true l (l-is-num and) each
@@ -326,7 +334,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
  x l-int-of =m
  y {'list (m l-take-list #list)
   'str (=s s len =n
-   {(m 0 lt m neg n le and) (s n itof x l-float add l-int skip #str) (m 0 ge m n le and) (s m take #str) (pile (s l-letters m l-take-list (l-add-text) each) build #str)} if)
+   {(x l-float 0.0 lt m neg n le and) (s n itof x l-float add l-int skip #str) (m 0 ge m n le and) (s m take #str) (pile (s l-letters m l-take-list (l-add-text) each) build #str)} if)
   -- NOTE: Nothing can be taken from an empty dict. Alternative: what C gives, which reads past the end of its memory there.
   'dict (=d pile (d len l-counted d len 0 eq (0) (m) if l-take-list (l-int-of d swap l-nth =p p .k p .v l-set) each) build #dict)
   'table (=t t .cols (=p {'k p .k 'v p .v l-list m l-take-list #list}) map =cols {'n m abs 'cols cols} #table)
@@ -343,10 +351,9 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
   b .cols (=p a .cols p .k l-place 0 lt ({'k p .k 'v pile (0 a .n l-pad-push p .v l-list append) build #list} push) when) each) build l-even) =l-stack-tabs
 [val val] [val]
 (=y =x
- (=v v {'str (drop [v] list) 'nil (drop [v] list) '_ (v l-list)} case) =part
  x {'dict (=a pile (a append y l-dict (=p p .k p .v l-set) each) build #dict)
-  'table (=a y {'table (=b a b l-stack-tabs #table) '_ (x l-list y part cat #list)} case)
-  '_ (x part y part cat #list)} case) effect =l-comma
+  'table (=a y {'table (=b a b l-stack-tabs #table) '_ (x l-list y l-part cat #list)} case)
+  '_ (x l-part y l-part cat #list)} case) effect =l-comma
 'l-raze-list [val list] [val] effect
 (=l l len 0 eq (NIL) (
   l 0 l-nth =first (first l 1 skip (l-comma) each) =join-all
@@ -646,7 +653,11 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 (j-next =c 'left of 4 ge =enough
  {(c 110 eq) (10) (c 92 eq c 34 eq or c 47 eq or c 39 eq or) (c) (c 0 eq) (-1)
   (c 32 bor 117 eq enough and) ('text of =s 'i of =i 4 j-skip
-   0 i (=k k i 4 add lt (s k l-byte l-hex 0 ge) (false) if k swap) (=k 16 mul s k l-byte l-hex add k inc) while drop =n
+   -- C's strtol reads the four: blanks, a sign and 0x may stand before the digits
+   s i i 4 add slice =h
+   0 (dup h swap l-byte l-space) (inc) while =a   h a l-byte =lead lead 45 eq lead 43 eq or (a inc) (a) if =b
+   h b l-byte 48 eq h b inc l-byte 32 bor 120 eq and h b 2 add l-byte l-hex 0 ge and (b 2 add) (b) if =c1
+   0 c1 (=k h k l-byte l-hex 0 ge k swap) (=k 16 mul h k l-byte l-hex add k inc) while drop lead 45 eq (neg) when 65535 band =n
    {(n 13 eq) (-1) (n 9 eq) (32) (n 10 eq n 32 ge n 127 lt and or) (n) (n 32 lt) (255) (n l-from-point)} if)
   (32)} if) =j-escape
 'j-string [vals reader int] [vals reader str] effect
@@ -731,7 +742,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
    (itob =b p from-set to-set p len min slice false swap (b eq or) each) =in-set
    at-h good (=c3 c3 in-set o .left neq) span =e   t 111 eq (e at-h inc min) (e) if =to
    -- it has stopped at a byte that does not belong, when the size asks for more
-   good s to l-byte 0 neq and to within and t 111 eq to at-h gt and not and n 0 neq and not =still
+   good s to l-byte 0 neq and to within and t 111 eq to at-h gt and not and n 0 neq and not good and =still
    still to still (s at-h to slice) ("") if #str ok)
   (t 102 eq t 99 eq t 67 eq or or) (
    digits-at t 99 eq fitted and d 36 eq and (inc) when =whole-at   s whole-at l-byte =w
@@ -804,7 +815,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 (=delim =spec l-tab =t
  pile (
   0 spec len range (spec swap l-csv-has) filter =shown-cols
-  (=i i 0 gt (delim itob push) when) =between
+  (=i i 0 gt (delim l-put) when) =between
   (=i =c i between t .cols c get {'ok (.k l-add-text) 'no (drop "c" append c inc int-str append)} case) shown-cols swap each-at
   t .n (=row 10 itob push shown-cols (=i =c i between
    spec c l-nth btoi l-csv-type =letter
@@ -922,7 +933,8 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
     true (=go c-more go and =more go more) (drop c-take =c2
      {(c2 34 eq) (false) (c2 92 neq) (true)
       (c-take =e e 92 eq e 34 eq or e 110 eq or () ("Invalid escape character '\\" [e itob] list cat "' in string." cat c-fail) if e 92 eq e 34 eq or e 110 eq or)} if) while drop
-    'i of =end {'type 115 'a i 'b end dec 'num 0.0})
+    -- a text that ends right behind the quote is a string of nothing
+    'i of =end {'type 115 'a i 'b end dec i max 'num 0.0})
    (c 45 eq at-start and) (c-class 100 eq (c-take -1.0 c-number) ({'type 109 'a i dec 'b i 'num 0.0}) if)
    (kind 110 eq) ((c-char =c2 c2 l-name-char c2 63 eq or) (c-take drop) while 'i of =end {'type 110 'a i dec 'b end 'num 0.0})
    (kind 115 eq) ({'type 109 'a i dec 'b i 'num 0.0})
@@ -1189,7 +1201,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 'var [{'name int 'is val 'older int}] type
 -- 'now and 'pc are the instructions that run and the next of them, and 'callers those that wait. 'env is the open scope, and 'outer those that it covers
 'lil-vm [{'comp comp 'vals vals 'now op list 'pc int 'callers {'now op list 'pc int} stack 'env int 'outer int stack 'scopes scope stack 'vars var stack
- 'fns int 'seed int 'count float 'deepest int 'globals pair list}] type
+ 'fns int 'seed int 'count float 'deepest int 'globals pair list 'grown val pile}] type
 -- what a program wants of its host: a field of an interface, a field set, a call, the text of a file to import, and an interface as a text of %%... and back
 'want [{'get {'name str 'id int 'key val} 'set {'name str 'id int 'key val 'is val} 'call {'id int 'self int 'args val list} 'import val 'encode {'name str 'id int} 'decode str} either] type
 -- NOTE: A program may open a million scopes inside each other, and then it stops with a message. Alternative: no limit, as in C, where a function that calls itself for ever takes all memory.
@@ -1244,7 +1256,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 (=n 'seed of =s0 s0 s0 13 shl bxor 4294967295 band =a a a 17 shr bxor =b b b 15 shl bxor 4294967295 band =c c 'seed set
  c 2147483648 ge (c 4294967296 sub) (c) if =y n 0 eq (0) (y y n quot n mul sub =r r r 0 lt (n add) when) if) =m-dice
 'm-pick [lil-vm val] [lil-vm val] effect
-(=v v {'num (l-int m-dice l-whole) 'str (=s s len 0 eq (NIL) (s len m-dice =i s i i inc slice #str) if) 'nil (drop NIL) 'iface (drop NIL) 'nat (drop NIL)
+(=v v {'num (l-int m-dice l-whole) 'fn (0 l-nth .params #list m-pick) 'str (=s s len 0 eq (NIL) (s len m-dice =i s i i inc slice #str) if) 'nil (drop NIL) 'iface (drop NIL) 'nat (drop NIL)
  'table (=t t .cols len 0 eq (NIL) (t .n m-dice =i v i l-whole l-at) if) '_ (v l-list =l l len 0 eq (NIL) (l len m-dice =i l i l-nth) if)} case) =m-pick
 -- NOTE: `random` gives at most a million values in one call. Alternative: as many as the program asks for, which can fill the memory before the count of steps stops it.
 1000000 =MAX-RANDOM
@@ -1286,7 +1298,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 (=k =id k {'str (=s id SYS-ID eq (s m-sys) (NIL BITS (=b b .name s eq (drop {'id b .id 'self id} #nat) when) each) if) '_ (NIL)} case) =m-field
 'm-set-field [lil-vm int val val] [lil-vm val] effect
 (=v =k =id id SYS-ID eq k l-is-str and (
-  k l-str "seed" eq (v l-int-of 4294967295 band 'seed set) when k l-str "ops" eq (v l-float 'count set) when) when v) =m-set-field
+  k l-str "seed" eq (v l-bits 'seed set) when k l-str "ops" eq (v l-float 'count set) when) when v) =m-set-field
 [lil-vm pair list] [lil-vm] ((=p p .k l-str m-id p .v m-local) each) effect =m-bind-all
 -- a program inside the program: its block, whose end calls a function with what there was under it and its value
 'm-compile [lil-vm str int] [lil-vm {'ok int 'no {'why str 'row int 'column int}} either] effect
@@ -1316,22 +1328,35 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
   (id SOURCE-ID eq) (x {'str (len 0 gt) '_ (false)} case (x l-str m-import) (NIL m-push) if)
   (id RANDOM-ID eq) (a m-random)
   (id SEND-ID eq) (x l-str m-id =name
-   'env of =env0 2 NIL env0 (=e =found =left left found e left 0 gt e 0 ge and) (=e =found =left
-     e name m-own =i   i 0 lt (found) ((i peek (fail) else .is) 'vars ask) if =found2
-     (e peek (fail) else .up) 'scopes ask =up   i 0 lt (left) (left dec) if found2 up) while drop =found =left left 0 gt (NIL) (found) if m-push)
+   -- C looks for the second scope that has the name, and gives what the last scope it looked in has: the outermost one's when there is no second
+   'env of =env0 2 NIL env0 (=e =found =left left found e left 0 gt e 0 ge and) (=e drop =left
+     e name m-own =i   (e peek (fail) else .up) 'scopes ask =up
+     i 0 lt (NIL) ((i peek (fail) else .is) 'vars ask) if =here   i 0 lt (left) (left dec) if here up) while drop =found drop found m-push)
   (id READ-CSV-ID eq) ((x l-str y {'str (ok) '_ (none)} case a len 2 gt (a 2 l-nth l-str 0 l-byte) (44) if l-read-csv) 'vals ask m-push)
-  (id WRITE-CSV-ID eq) (x a len 1 gt (y l-str) (pile (x l-tab .cols len (drop "s" append) for) build) if a 2 arg-at l-str =d d len 0 gt (d 0 l-byte) (44) if l-write-csv #str m-push)
+  (id WRITE-CSV-ID eq) (x a len 1 gt (y l-str) (pile (x l-tab .cols len (drop "s" append) for) build) if a len 2 gt (a 2 l-nth l-str 0 l-byte) (44) if l-write-csv #str m-push)
   (id READ-XML-ID eq) (m-height =from (x l-str 0 "" x-nodes drop) 'vals edit from m-list-up)
   (id WRITE-XML-ID eq) (pile (x 0 y l-true x-write) build #str m-push)
   (id AND-ID eq) (a {} #band m-bits) (id OR-ID eq) (a {} #bor m-bits) (id XOR-ID eq) (a {} #bxor m-bits)
   (a len 2 lt) (NO-VALS #list m-push) (id DECODE-ID eq) (x y l-decode m-push) (x y l-encode m-push)} if) =m-native
 
 -- NOTE: The machine runs in the word that takes the host's body, so a host is one word of its own type and no table of functions. Alternative: a machine that stops for each want and is asked to go on. It needs no body, and then each instruction keeps what it was doing in the machine.
+-- NOTE: A long list and more elements lie in one pile, and a list that ends where the pile does grows there, so both share the front and a list of n elements that came one by one takes n places and not n * n / 2.
+-- Alternative: a copy for each. A program then stops with its memory full at some 5,700 elements. Two long lists that grow by turns still copy each other out of the way, and so does a list whose elements are set.
+32 =GROWS-FROM
+'m-grow [lil-vm val list val list] [lil-vm val list] effect
+(=more =l l len =n
+ (view =was   was was len dec ref (fail) else swap drop l n dec ref (fail) else swap drop eq) =at-end
+ (count 0 gt (at-end) (false) if () (l append) if more append
+  view =all all all len n sub more len sub all len slice) 'grown ask) =m-grow
+'m-duo [lil-vm val val duo shown] [lil-vm val] effect
+(=texts =f =y =x f {'comma (drop x {'list (len GROWS-FROM ge) '_ (false)} case) '_ (false)} case (x l-list y l-part m-grow #list) ((x y f texts l-duo) 'vals ask) if) =m-duo
 -- an index into any value, where an interface asks its host
 'm-at [lil-vm val val] [lil-vm {'ok val 'no want} either] effect
 (=i =v v {'iface (=f {(i l-is-str i l-str "type" eq and) (f .name #str ok) (f .id 0 lt) (f .id i m-field ok) ({'name f .name 'id f .id 'key i} #get no)} if) '_ (v i l-at ok)} case) =m-at
 'm-amend [lil-vm val val val] [lil-vm {'ok val 'no want} either] effect
-(=y =i =v v {'iface (=f f .id 0 lt (f .id i y m-set-field ok) ({'name f .name 'id f .id 'key i 'is y} #set no) if) '_ (v i y l-amend ok)} case) =m-amend
+(=y =i =v v {'iface (=f f .id 0 lt (f .id i y m-set-field ok) ({'name f .name 'id f .id 'key i 'is y} #set no) if) 
+  'list (=l l len GROWS-FROM ge i {'num (l len itof eq) '_ (false)} case and (l [y] list m-grow #list ok) (v i y l-amend ok) if)
+  '_ (v i y l-amend ok)} case) =m-amend
 -- calls a function, or takes an index of what is none. tail says that the open block has nothing left to do
 'm-call [lil-vm val val bool] [lil-vm {'ok {} 'no want} either] effect
 (=tail =a =f a l-is-list (a l-list) ([a] list) if =given
@@ -1404,7 +1429,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
      pile (y l-ifaces) build =fs m-height =from
      fs (=u {'name u .name 'id u .id} #encode host apply m-push) each (from l-gather) 'vals ask =ts
      pile (fs (=i =u {'name u .name 'id u .id 'text ts i l-nth {'str () '_ ("null")} case} push) each-at) build) ([] list) if =texts
-    (x y f texts l-duo) 'vals ask =z
+    x y f texts m-duo =z
     f {'parse (drop x l-asks-json) '_ (false)} case (
      pile (z l-ifaces) build (=u u .id BLOB-ID eq) filter =bs m-height =from
      bs (.name #decode host apply m-push) each (from l-gather) 'vals ask =vs
@@ -1417,10 +1442,13 @@ pile ([{'name "white" 'id 32} {'name "yellow" 'id 33} {'name "orange" 'id 34} {'
  {'name "green" 'id 40} {'name "darkgreen" 'id 41} {'name "brown" 'id 42} {'name "tan" 'id 43} {'name "lightgray" 'id 44} {'name "mediumgray" 'id 45} {'name "darkgray" 'id 46} {'name "black" 'id 47}] list
  (=c {'k c .name #str 'v c .id l-whole} push) each) build =COLORS
 'lil-let [lil-vm str val] [lil-vm] effect
-(=v =name {'k name #str 'v v} =p (=gs pile (gs append p push) build) 'globals edit name m-id v m-local) =lil-let
+(=v =name {'k name #str 'v v} =p (=gs pile (gs append p push) build) 'globals edit
+ name m-id =id 'env of =was 0 'env set
+ -- the scopes that are open give back what lies above them, which a new variable now does. One function more makes them keep it
+ 0 id m-own 0 lt was 0 gt and ((inc) 'fns edit) when id v m-local was 'env set) =lil-let
 [] [lil-vm]
 ({'comp {'src "" 'i 0 'row 0 'column 0 'here NO-TOK 'ahead NO-TOK 'why "" 'ops stack 'marks stack 'blocks pile 'names pile 'temps 0} 'vals stack 'now [] list 'pc 0 'callers stack
-  'env 0 'outer stack 'scopes stack 'vars stack 'fns 0 'seed 74565 'count 0.0 'deepest 0 'globals NO-PAIRS}
+  'env 0 'outer stack 'scopes stack 'vars stack 'fns 0 'seed 74565 'count 0.0 'deepest 0 'globals NO-PAIRS 'grown pile}
  ({'up -1 'newest -1 'vars 0 'fns 0} push) 'scopes edit
  [{'name "eval" 'id EVAL-ID} {'name "import" 'id IMPORT-ID} {'name "random" 'id RANDOM-ID} {'name "readcsv" 'id READ-CSV-ID} {'name "writecsv" 'id WRITE-CSV-ID}
   {'name "readxml" 'id READ-XML-ID} {'name "writexml" 'id WRITE-XML-ID}] list (=f f .name {'id f .id 'self 0} #nat lil-let) each
@@ -1430,5 +1458,5 @@ pile ([{'name "white" 'id 32} {'name "yellow" 'id 33} {'name "orange" 'id 34} {'
 [lil-vm int] [lil-vm] (=block 'env of =old (old push) 'outer edit block m-enter) effect =lil-start
 [lil-vm val val list] [lil-vm] (=a =f ([f #lit a #list #lit {} #call] list c-block) 'comp ask lil-start) effect =lil-call
 [lil-vm] [lil-vm val] (m-height 0 gt (m-pop) (NIL) if) effect =lil-result
--- ends the program where it is, for a host that was asked to
-[lil-vm] [lil-vm] ((count (drop pop (fail) else drop) for) 'callers edit 'now of len 'pc set) effect =lil-halt
+-- ends the program where it is, for a host that was asked to, and closes the scopes that it had open
+[lil-vm] [lil-vm] ((count (drop pop (fail) else drop) for) 'callers edit 'now of len 'pc set ((count 0 gt) 'outer ask) (m-close) while) effect =lil-halt
