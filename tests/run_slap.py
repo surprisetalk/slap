@@ -1540,6 +1540,63 @@ z
 def decked(_):
     r = subprocess.run([BINS[0], "tests/lil/whole", "tests/lil/broken"], input=DECK, capture_output=True, text=True, timeout=60)
     if (r.returncode, r.stdout, r.stderr) != (0, DECKED, ""): return f"deck.slap: wanted {DECKED!r}, got exit {r.returncode} {(r.stdout + r.stderr)[-3000:]!r}"
+# a deck of Decker in use: typed in, dragged, clicked, drawn on and left for the next card, and packed after each 5 lines. The pictures are those of Decker itself, whose
+# program in C showed the same seven for this deck and these events
+USED = r"""{deck}
+version:1
+card:0
+size:[120,80]
+script:"deck.0"
+
+{script:deck.0}
+on double x do x+x end
+{end}
+
+{card:home}
+{widgets}
+push:{"type":"button","size":[40,16],"pos":[4,4],"script":"home.0","text":"Go"}
+text:{"type":"field","size":[60,16],"pos":[50,4],"style":"plain"}
+far:{"type":"slider","size":[106,13],"pos":[4,24],"script":"home.1","interval":[0,10],"value":3}
+draw:{"type":"canvas","size":[40,30],"pos":[4,44],"script":"home.2"}
+list:{"type":"grid","size":[60,30],"pos":[50,44],"widths":[20,20],"format":"si","value":{"a":["x","y"],"b":[1,2]}}
+
+{script:home.0}
+on click do
+ text.text:"%s %i" format text.text,double[far.value]
+ play["nothing"]
+end
+{end}
+
+{script:home.1}
+on change x do push.text:x end
+{end}
+
+{script:home.2}
+on click p do me.line[(0,0) p] end
+on release p do go["next" "SlideLeft"] end
+{end}
+
+{card:next}
+script:"next.0"
+{widgets}
+w:{"type":"field","size":[90,16],"pos":[20,20]}
+
+{script:next.0}
+on view do
+ i:image[(4,4)]
+ w.data:i,i
+ w.text:"%s %i %s" format sys.version,(count w.text),typeof last w.data
+end
+{end}
+"""
+USES = "tick 2, dump, move 60 10, tick 1, down, tick 1, up, tick 1, text hé, tick 1, dump, move 80 30, tick 1, down, tick 1, move 90 30, tick 1, up, tick 1, dump, move 10 10, tick 1, down, tick 1, up, tick 1, dump, move 30 60, tick 1, down, tick 2, dump, up, tick 20, dump, tick 20, dump".split(", ")
+def deck_used(_):
+    for name, text in (("used.deck", USED), ("used.events", "\n".join(USES) + "\n")):
+        with open(f"{TMP}/{name}", "w") as f: f.write(text)
+    with open("tests/decker-play.slap") as f: r = subprocess.run([BINS[0], f"{TMP}/used.deck", f"{TMP}/used.events", f"{TMP}/used", "5"], stdin=f, capture_output=True, text=True, timeout=60)
+    if r.returncode or r.stdout or r.stderr: return f"decker.slap: exit {r.returncode} {(r.stdout + r.stderr)[-3000:]!r}"
+    got = [hashlib.sha256(open(f"{TMP}/used{i}", "rb").read()).hexdigest()[:8] for i, line in enumerate(USES) if line == "dump"]
+    if got != (want := "32df7c03 502a72af 7c5bcf48 44b73ff9 4dc2a71d 93f59a50 1eb2aa9f".split()): return f"decker.slap: wanted pictures {want}, got {got}"
 # no two libraries give one name, so a program can import them all. lua.slap, uxn.slap and dusk.slap are each a whole machine
 def together(_):
     libs = [f'"./{f}" import\n' for f in sorted(glob.glob("examples/lib/*.slap")) if not f.endswith(("lua.slap", "uxn.slap", "dusk.slap"))]
@@ -1633,7 +1690,7 @@ def main():
     luas = lua_cases()
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         # the slowest cases go first
-        lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, small_stack, deep_words, options, limits, decodes, plays, table, together, lil, decked, huge, held, dusk_drawn, dusk_closed, slap_expects, slap_words, slap_self]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(slap_runs, SELF_RUNS), ex.map(slap_stops, SELF_STOPS), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(dusk_runs, BINS), ex.map(dusk_stops, DUSK_STOPS), ex.map(dusk_names, DUSK_NAMES), ex.map(scale, SCALE), ex.map(imports, IMPORTS)]
+        lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, small_stack, deep_words, options, limits, decodes, plays, table, together, lil, decked, deck_used, huge, held, dusk_drawn, dusk_closed, slap_expects, slap_words, slap_self]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(slap_runs, SELF_RUNS), ex.map(slap_stops, SELF_STOPS), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(dusk_runs, BINS), ex.map(dusk_stops, DUSK_STOPS), ex.map(dusk_names, DUSK_NAMES), ex.map(scale, SCALE), ex.map(imports, IMPORTS)]
         bad = [b for m in [lines, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(cart_drawn, [("draw", 251, 300, 1), ("data", 500, 280, 2)]), ex.map(pads, [0]), ex.map(refusal, C), ex.map(marked, MARKS), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):

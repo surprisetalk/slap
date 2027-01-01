@@ -568,6 +568,7 @@ The first lines of each file say what it does and how to run it. A file that end
 | `png.slap` | reads PNG images of 8-bit RGB or RGBA, and zlib streams |
 | `ui.slap` | measures, wraps and draws text in the fonts of `fonts/` |
 | `deck.slap` | reads Decker's decks into cards, widgets, images and sounds, and writes them as Decker does |
+| `decker.slap` | uses such a deck: draws its cards, runs its scripts, and takes clicks and keys |
 | `state.slap` | the file in which an app keeps its state |
 | `strings.slap` | what the command-line programs share |
 | `uxn.slap` `lua.slap` `dusk.slap` `lil.slap` | the four machines below |
@@ -619,7 +620,7 @@ END
 
 ### four machines
 
-`uxn.slap` runs [uxn](https://100r.co/site/uxn.html) ROMs. `lua.slap` runs Lua in pico8's dialect, pico8 carts, and tic80 carts that are Lua text. A pico8 number is 16.16 fixed point. A tic80 cart has Lua 5.3's 64-bit ints and floats, `math`, `string` and `table`, but no varargs, `goto`, metatables, `pcall`, coroutines, `_G`, `debug`, `string.pack` or `math.cosh` and its like. A word it lacks is refused by name. `dusk.slap` is the small ARM that [Dusk OS](http://duskos.org) runs on under POSIX, and a text of Forth runs in it. Dusk's source is not here: `make posix/fs.tar` in a copy of it makes the disk once. `dusk-sdl.slap` shows Dusk's editor and console in a window, in 4 greys, about 5 s after it starts: control and Return run the line under the caret, and `bye` closes it. `lil.slap` runs Lil, the language of [Decker](https://beyondloom.com/decker). It has the whole language, and a host gives a program its interfaces, as the head of the file shows. `deck.slap` reads a deck and writes it back, byte for byte what Decker writes, and runs none of its scripts.
+`uxn.slap` runs [uxn](https://100r.co/site/uxn.html) ROMs. `lua.slap` runs Lua in pico8's dialect, pico8 carts, and tic80 carts that are Lua text. A pico8 number is 16.16 fixed point. A tic80 cart has Lua 5.3's 64-bit ints and floats, `math`, `string` and `table`, but no varargs, `goto`, metatables, `pcall`, coroutines, `_G`, `debug`, `string.pack` or `math.cosh` and its like. A word it lacks is refused by name. `dusk.slap` is the small ARM that [Dusk OS](http://duskos.org) runs on under POSIX, and a text of Forth runs in it. Dusk's source is not here: `make posix/fs.tar` in a copy of it makes the disk once. `dusk-sdl.slap` shows Dusk's editor and console in a window, in 4 greys, about 5 s after it starts: control and Return run the line under the caret, and `bye` closes it. `lil.slap` runs Lil, the language of [Decker](https://beyondloom.com/decker). It has the whole language, and a host gives a program its interfaces, as the head of the file shows. `deck.slap` reads a deck and writes it back, byte for byte what Decker writes, and runs none of its scripts. `decker-sdl.slap` opens a deck in a window, in 4 greys, to click through as in Decker itself. It changes no file, and `decker.slap` lists what of Decker is not here.
 
 ```bash
 ./slap-sdl game.rom < examples/uxn-sdl.slap
@@ -629,9 +630,10 @@ END
 ./slap path/to/duskos '."hello"' < examples/dusk-run.slap
 ./slap-sdl path/to/duskos < examples/dusk-sdl.slap        # Dusk's own screen
 ./slap prog.lil < examples/lil-run.slap
+./slap-sdl tour.deck < examples/decker-sdl.slap
 ```
 
-The first two are checked against other implementations, pixel for pixel. `make test-uxn-refs` compares uxn with [raven](https://github.com/mkeeter/raven)'s reference renders, checks that still ROMs stay still and moving ones move, and says how fast a busy one runs. The carts of `tests/pico8` and `tests/tic80` have renders from [zepto8](https://github.com/samhocevar/zepto8) and tic80 itself. `python3 tests/dusk-refs.py path/to/duskos` compares what Dusk prints with its machine in C: random instructions, lines of Forth and all of Dusk's own tests. It also types and clicks in both, and compares the pictures. `python3 tests/decker-refs.py path/to/decker` does the same with Lil in C: Decker's own tests and random programs, and then Decker's own decks and random ones, read and written.
+The first two are checked against other implementations, pixel for pixel. `make test-uxn-refs` compares uxn with [raven](https://github.com/mkeeter/raven)'s reference renders, checks that still ROMs stay still and moving ones move, and says how fast a busy one runs. The carts of `tests/pico8` and `tests/tic80` have renders from [zepto8](https://github.com/samhocevar/zepto8) and tic80 itself. `python3 tests/dusk-refs.py path/to/duskos` compares what Dusk prints with its machine in C: random instructions, lines of Forth and all of Dusk's own tests. It also types and clicks in both, and compares the pictures. `python3 tests/decker-refs.py path/to/decker` does the same with Lil in C: Decker's own tests and random programs, and then Decker's own decks and random ones, read and written. Last it clicks, drags and types in each deck of Decker's in both, and compares each picture and each sample of sound.
 
 ## building
 
@@ -730,6 +732,7 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - A decoder's state is a plain record of numbers and slots, and the file goes beside it: `file decoder flac-next`. With the file in the record, a player's loop would carry a list from turn to turn, and would keep all the audio that it has played.
 - `NOTE:` `audio-app` gives each track a call of `session`, with an event loop of its own, so the track's file goes when the call ends. Alternative: one loop, with the file in its state. It would keep every track that it has played.
 - `NOTE:` `feed-app` wraps the open item's text again at each key and each redraw. Alternative: keep the lines in slots or a pile, as numbers into the text. It saves a wrap of 4 KiB, and costs a second layout to keep right when the window changes.
+- `decker-sdl` runs a deck for half a minute, packs what it has become into one text, and goes on from that in a new world. So what the scripts left goes, as `decker.slap` says at its end.
 - A reply's header and body go out in two sends. One text of both would copy the file.
 - An app reads its file again at each save and makes its one change to that, so two windows on one file keep each other's entries. An app that can't read its file stops, since the next save would write over it.
 

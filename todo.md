@@ -35,11 +35,6 @@
      `read` takes a whole file: 1.2 GB for the Salamander piano. Find a way
      to read a part of a file first.
 
-- [ ] You open a Decker deck in slap and click through it. lil.slap runs its
-      language, and takes the interfaces of a deck from a host.
-  1. Draw a card and its widgets, and run their scripts on a click, in
-     decker-sdl.slap. deck.slap reads and writes the decks.
-
 - [ ] You name a field by a text that is known before the run, as in
       `r "a" symbol at`. On hold, so build none of it, nor a number of slots
       worked out while checking. `'k at` takes a known name from the stack

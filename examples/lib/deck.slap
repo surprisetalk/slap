@@ -5,6 +5,7 @@
 --   deck-write   [deck] [deck str]                           the text of a .deck file
 --   dk-widget-at, dk-put-widget and dk-proto-at              a widget or a prototype by its place, and dk-named finds a widget of a card by its name. dk-put-widget
 --                                                            takes a size and a name as they are: it cuts no image, lays out no parts and frees no name
+--   dk-resize-widget [deck int dk-point] [deck] and dk-rename-widget [deck dk-run int str] [deck]      a new size, which cuts a canvas and moves the parts of a contraption, and a new name
 -- A deck owns its stacks, so a program keeps it on the stack, and `(...) build drop` ends it:
 --   deck-new ("tour.deck" read (fail) else deck-read (fail) else drop      -- 'no says that its images are too large, and nothing else does
 --    'author of print                                                      -- a field of the deck
@@ -455,6 +456,17 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
    'contraption (=c c .def room-for dk-held-size =own   w own 'size set part-at dk-put-widget
     w own 'size set dk-size-of =now   c .parts c .def now dk-reflow)
    '_ (w room-for dk-small 'size set part-at dk-put-widget)} case) for) =dk-reflow
+-- a new size for a widget of a deck that was read. A canvas cuts its picture, and the parts of a contraption move
+[deck int dk-point] [deck] (=room-for =at-widget at-widget dk-widget-at =w
+ w .kind {
+  'canvas (room-for dk-resize-canvas #canvas =k w k 'kind set room-for dk-small 'size set at-widget dk-put-widget)
+  'contraption (=c c .def room-for dk-held-size =own   w own 'size set =w1 w1 at-widget dk-put-widget   w1 dk-size-of =now   c .parts c .def now dk-reflow)
+  '_ (w room-for dk-small 'size set at-widget dk-put-widget)} case) effect =dk-resize-widget
+-- a new name for the widget i of a run, and a number behind it where a widget of the run has that name
+[deck dk-run int str] [deck] (=asked =i =r   r .from i add =at-widget at-widget dk-widget-at =w
+ w .name asked neq (
+  stack (0 (dup r .n lt) (=j (r .from j add dk-widget-at .name) dip swap push j inc) while drop count =n 0 n copy-out swap) build drop =names
+  names asked #str ok asked dk-free-name =name w name 'name set at-widget dk-put-widget) when) effect =dk-rename-widget
 (=step =n =r n step div round step mul =v {(v r .lo lt) (r .lo) (v r .hi gt) (r .hi) (v)} if) =dk-on-steps
 -- what a part of a contraption takes from its prototype before it has a value of its own
 [deck {'ok dk-run 'no {}} either str] [deck {'ok val 'no {}} either]

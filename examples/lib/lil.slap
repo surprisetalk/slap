@@ -542,7 +542,7 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
  ((=i =p i 0 gt ("," append) when texts p .k l-write-love ":" append texts p .v l-write-love) each-at) =pairs
  v {'num (l-write-num) 'str (l-write-quoted) 'list (=l "[" append l (=i =e i 0 gt ("," append) when texts e l-write-love) each-at "]" append)
   'dict (=l "{" append l pairs "}" append) 'table (=l "<" append l .cols pairs ">" append)
-  'iface (=f texts (=t t .name f .name eq t .id f .id eq and (t .text append) when) each) '_ ("null" append)} case) =l-write-love
+  'iface (=f texts (=t t .name f .name eq t .id f .id eq and) filter 0 get {'ok (.text append) 'no (drop)} case) '_ ("null" append)} case) =l-write-love
 'l-write-show [byte pile val] [byte pile] effect
 ({'nil (drop "nil" append) 'num (l-write-num)
  'str (=s "\"" append s (btoi =c {(c 10 eq) ("\\n" append) (c 34 eq c 92 eq or) ("\\" append c itob push) (c itob push)} if) each "\"" append)
@@ -886,8 +886,9 @@ pile (HIGH-CHARS (=i =c {'text c 'is i 127 add} push
 'mono [{'each one 'sum {} 'prod {} 'raze {} 'max {} 'min {} 'count {} 'first {} 'last {} 'flip {} 'range {} 'keys {} 'list {} 'rows {} 'cols {} 'table {} 'typeof {} 'mag {} 'heading {} 'rev {} 'distinct {} 'open {}} either] type
 'duo [{'each two 'match {} 'split {} 'fuse {} 'dict {} 'take {} 'drop {} 'in {} 'comma {} 'join {} 'cross {} 'parse {} 'format {} 'unless {} 'limit {} 'like {} 'window {} 'fill {} 'where {} 'by {}} either] type
 'trio [{'select {} 'extract {} 'update {} 'insert {} 'orderby {}} either] type
+-- NOTE: No instruction is 'self. A type that names itself is compared by its name, and any other is written out at each use. Alternative: leave it out. Then a large program with this file in it holds more types than slap takes.
 'op [{'lit val 'dup {} 'drop {} 'swap {} 'over {} 'bundle int 'one mono 'two duo 'three trio 'get int 'set int 'loc int 'amend int 'jump int 'jump-if-not int 'jump-if int
- 'call {} 'tail {} 'bind {} 'iter {} 'each {'to int 'ids int list} 'next int 'col {} 'before int 'after int 'index-all int 'map-all mono} either] type
+ 'call {} 'tail {} 'bind {} 'iter {} 'each {'to int 'ids int list} 'next int 'col {} 'before int 'after int 'index-all int 'map-all mono 'self op list} either] type
 [{'name "-" 'is {} #neg #each} {'name "!" 'is {} #not #each} {'name "floor" 'is {} #floor #each} {'name "ceil" 'is {} #ceil #each} {'name "cos" 'is {} #cos #each} {'name "sin" 'is {} #sin #each}
  {'name "tan" 'is {} #tan #each} {'name "exp" 'is {} #exp #each} {'name "ln" 'is {} #ln #each} {'name "sqrt" 'is {} #sqrt #each} {'name "unit" 'is {} #unit #each} {'name "trim" 'is {} #trim #each}
  {'name "sum" 'is {} #sum} {'name "prod" 'is {} #prod} {'name "raze" 'is {} #raze} {'name "max" 'is {} #max} {'name "min" 'is {} #min} {'name "count" 'is {} #count} {'name "first" 'is {} #first}

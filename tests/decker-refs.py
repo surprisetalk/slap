@@ -7,9 +7,11 @@ Not part of make test, since it needs Decker's source.
 It builds lilt in a scratch directory. Then it runs on both: Decker's tests, and random programs, each of which shows some
 values. What a test does with an image, a sound, an array or rich text is left out, since those come with the decks.
 Then both read and write decks: each one in Decker's source, and as many random ones as programs, which are made up or are one of Decker's with pieces
-of it changed."""
+of it changed.
+Last it uses each deck in Decker's source: Decker itself, with no window, and tests/decker-play.slap get the same clicks, drags, keys and texts, and each picture and each sample
+of sound must be the same. Then decker-sdl.slap shows a deck in a window without a screen."""
 
-import base64, os, random, re, shutil, subprocess, sys, tempfile, time
+import base64, os, random, re, shutil, struct, subprocess, sys, tempfile, time
 
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 if len(sys.argv) < 2 or not os.path.isfile(sys.argv[1] + "/c/lilt.c"):
@@ -42,6 +44,207 @@ def compare(name, path, cwd, build="slap"):
         at = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
         print(f"{name}: differs from line {at + 1} on\n  C    {a[at:at + 2]} {why.decode().strip()[:200]}\n  slap {b[at:at + 2]} {error.decode().strip()[:300]}")
     return c_seconds, seconds
+
+# Stands in for Decker's io_sdl2.h: events come from stdin, and pictures and sounds go to files
+SHIM = r"""/* stands in for io_sdl2.h: no window, no sound. Events come from stdin, and frames go to a file */
+typedef unsigned int Uint32; typedef unsigned char Uint8; typedef short Sint16;
+enum { KEY_UP=1073741906, KEY_DOWN=1073741905, KEY_LEFT=1073741904, KEY_RIGHT=1073741903, KEY_PAGEUP=1073741899, KEY_PAGEDOWN=1073741902, KEY_HOME=1073741898, KEY_END=1073741901,
+ KEY_SPACE=32, KEY_BACKSPACE=8, KEY_DELETE=127, KEY_ESCAPE=27, KEY_RETURN=13, KEY_TAB=9, KEY_CAPSLOCK=1073741881, KEY_LSHIFT=1073742049, KEY_RSHIFT=1073742053, KEY_LCTRL=1073742048, KEY_RCTRL=1073742052,
+ KEY_LGUI=1073742051, KEY_RGUI=1073742055, KEY_LEFTBRACKET='[', KEY_RIGHTBRACKET=']', KEY_0='0', KEY_1='1', KEY_2='2', KEY_3='3', KEY_9='9', KEY_l='l', KEY_j='j', KEY_k='k', KEY_m='m', KEY_r='r', KEY_t='t',
+ KEY_u='u', KEY_y='y', KEY_F1=1073741882, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10, KEY_F11, KEY_F12, KEYPAD_UP=1073741920, KEYPAD_DOWN=1073741914, KEYPAD_LEFT=1073741916,
+ KEYPAD_RIGHT=1073741918, KEYPAD_OK=1073741913, KEYPAD_CANCEL=1073741915 };
+enum { KEYM_LSHIFT=1, KEYM_RSHIFT=2, KEYM_LCTRL=64, KEYM_RCTRL=128, KEYM_LALT=256, KEYM_RALT=512, KEYM_LGUI=1024, KEYM_RGUI=2048 };
+void interpreter_lock(void){} void interpreter_unlock(void){}
+void base_path(char*p){p[0]=0;} void open_url(char*x){(void)x;}
+lv*clip_=NULL; lv*get_clip(void){return lmistr("");} void set_clip(lv*x){(void)x;}
+int nosound=0; void sfx_pump(void*user,Uint8*b,int n);FILE*pcm_; lv*readwav(char*n,int r){(void)n,(void)r;return sound_make(lms(0));}
+int record_possible(void){return 0;} int record_begin(void){return 0;} void record_pause(int d){(void)d;} void record_finish(int d){(void)d;}
+void event_quit(void);void event_touch(void);void event_key(int c,int m,int down,const char*name);void event_scroll(pair s);void event_pointer_move(pair raw,pair scaled);
+void event_pointer_button(int primary,int middle,int down);void event_file(char*p);void field_input(char*text);void event_padbutton(int b,int down);void event_padaxes(int x,int y);
+void script_go(char*name);
+int dump_=0; FILE*out_; pair wsize_={0,0};
+void write_frame(int frame,char*pal,lv*buffer){
+	pair size=buff_size(buffer);int h[2]={size.x,size.y};fwrite(h,4,2,out_);
+	for(int y=0;y<size.y;y++)for(int x=0;x<size.x;x++){int pix=0xFF&buffer->sv[x+y*size.x];if(!pix)pix=32;pix=anim_pattern(pal,pix,frame);fputc(get_color(pal,pix,frame,x,y),out_);}
+}
+void process_events(pair disp,pair size,int scale){
+	(void)disp,(void)size,(void)scale; static char l[4096]; static int wait=0,mods=0; int x,y;
+	if(wait>0){wait--;return;}
+	while(1){
+		if(!fgets(l,sizeof l,stdin)){fclose(out_);exit(0);}
+		l[strcspn(l,"\n")]=0;
+		if(sscanf(l,"tick %d",&x)==1){wait=x-1;return;}
+		if(!strcmp(l,"dump")){dump_=1;return;}
+		if(sscanf(l,"move %d %d",&x,&y)==2)event_pointer_move((pair){x,y},(pair){x,y});
+		else if(!strcmp(l,"down"))event_pointer_button(1,0,1); else if(!strcmp(l,"up"))event_pointer_button(1,0,0);
+		else if(sscanf(l,"keydown %d",&x)==1){char n[2]={x<128?x:0,0};if(x==KEY_LSHIFT)mods|=1;if(x==KEY_LCTRL)mods|=64;event_key(x,mods,1,n);}
+		else if(sscanf(l,"keyup %d",&x)==1){char n[2]={x<128?x:0,0};if(x==KEY_LSHIFT)mods&=~1;if(x==KEY_LCTRL)mods&=~64;event_key(x,mods,0,n);}
+		else if(!strncmp(l,"text ",5))field_input(lmutf8(l+5)->sv);
+		else if(!strncmp(l,"go ",3))script_go(l+3);
+		else {fprintf(stderr,"decker-ref: no such event: %s\n",l);exit(2);}
+	}
+}
+lv*readimage(char*p,int g){(void)p,(void)g;return image_empty();}
+int framebuffer_flip(pair disp,pair size,int scale,int background,int frame,char*pal,lv*buffer){
+	(void)disp,(void)scale;
+	if(dump_){dump_=0;write_frame(frame,pal,buffer);}
+	{Sint16 b[134];int n=frame_count%3==2?134:133;sfx_pump(NULL,(Uint8*)b,2*n);fwrite(&frame_count,4,1,pcm_);fwrite(b,2,n,pcm_);}
+	frame_count++;return 1;
+}
+void toolbar_flip(lv*b,int f,char*p,rect d){(void)b,(void)f,(void)p,(void)d;} void finish_flip(void){}
+pair get_display_size(void){return (pair){100,100};} int get_display_density(pair d){(void)d;return 1;}
+void window_set_title(char*x){(void)x;} void window_set_opacity(float x){(void)x;} void window_set_cursor(int x){(void)x;} void window_set_fullscreen(int f){(void)f;}
+pair window_get_size(void){return wsize_;} void window_set_size(pair w,pair size,int scale){(void)w,(void)scale;wsize_=size;}
+void tick(lv*env); void sync(void); void io_init(void){} void io_run(lv*env){(void)env;}
+"""
+MAIN = r"""
+void script_go(char*name){n_go(deck,l_list(lmcstr(name)));}
+int main(int argc,char**argv){
+	char*a[]={argv[0],argv[1],NULL};out_=fopen(argv[2],"wb");char pn[4096];snprintf(pn,sizeof pn,"%s.pcm",argv[2]);pcm_=fopen(pn,"wb");windowed=1;decker_main(2,a);(void)argc;
+	iwrite(deck,lmistr("locked"),ONE);resize_window(deck);seed=0x12345;
+	while(!should_exit&&lb(ifield(deck,"locked"))&&ms.type!=modal_url&&ms.type!=modal_open&&ms.type!=modal_save){tick(env);sync();}fclose(out_);fclose(pcm_);return 0;
+}
+"""
+# These show the time, so nothing holds still to compare. They get no clicks
+ALONE = {"tour", "zazz"}
+KEYS = [1073741903, 1073741904, 1073741905, 1073741906, 13, 9, 32, 8, 127, 1073741898, 1073741901, 1073741899, 1073741902, 27]
+
+
+def player(source, d):
+    """Decker without a window. It stops where it asks for a file, where it asks to open a link out of the deck, and where a deck unlocks itself and gets menus: decker.slap has none
+    of these, so what comes after has nothing to be compared with. NOTE: No multiplication is fused with an addition, since slap fuses none. Alternative: clang's default on an ARM. Then the ends of some clipped lines
+    differ by a pixel, and so they do between Decker on an ARM and on an x86."""
+    shutil.copytree(source, d)
+    with open(d + "/c/decker.c") as f:
+        c = f.read()
+    at = c.index("#include <SDL_version.h>")
+    c = c[:at] + '#include "io_shim.h"' + c[c.index("#endif", at) + 6:]
+    c = c.replace("int main(int argc,char**argv){", "int decker_main(int argc,char**argv){") + MAIN
+    for name, text in (("decker.c", c), ("io_shim.h", SHIM)):
+        with open(f"{d}/c/{name}", "w") as f:
+            f.write(text)
+    for argv in (["make", "c/resources.h"], ["cc", "-O1", "-w", "-ffp-contract=off", '-DVERSION="1.73"', "-o", "player", "c/decker.c", "-lm"]):
+        made = subprocess.run(argv, cwd=d, capture_output=True, timeout=300)
+        if made.returncode:
+            sys.exit(f"decker-refs: {argv[0]} failed: " + made.stderr.decode("latin-1")[-2000:])
+    return d + "/player"
+
+
+def events(rng):
+    lines = ["tick 2", "dump"]
+    for _ in range(12):
+        x, y = rng.randrange(5, 508), rng.randrange(5, 338)
+        lines += [f"move {x} {y}", "tick 1", "down", "tick 1"]
+        if rng.randrange(3) == 0:
+            lines += [f"move {x + rng.randrange(-40, 40)} {y + rng.randrange(-40, 40)}", "tick 1"]
+        lines += ["up", "tick 2"] + (["down", "tick 1", "up", "tick 2"] if rng.randrange(4) == 0 else [])
+        for _ in range(3):
+            key = rng.choice(KEYS)
+            lines += [f"keydown {key}", "tick 1", f"keyup {key}", "tick 2"]
+        if rng.randrange(2):
+            lines += [f"text ab c{rng.randrange(9)}", "tick 1"]
+        lines += ["dump", f"tick {rng.choice([1, 5, 35])}"]
+    return lines + ["dump"]
+
+
+def picture(data):
+    w, h = struct.unpack("<ii", data[:8])
+    return w, h, data[8:8 + w * h]
+
+
+def used(deck, lines, player, d):
+    """What differs between the two after these events, or nothing, the seconds that slap took, and whether Decker went to the end"""
+    with open(d + "/events", "w") as f:
+        f.write("\n".join(lines) + "\n")
+    with open(d + "/events") as f:
+        c = subprocess.run([player, deck, d + "/c"], stdin=f, capture_output=True, timeout=120)
+    if c.returncode:
+        return f"Decker ended with {c.returncode}: {c.stderr[-200:]!r}", 0, False
+    start = time.monotonic()
+    with open("tests/decker-play.slap") as f:
+        r = subprocess.run(["./slap", deck, d + "/events", d + "/slap", "40"], stdin=f, capture_output=True, timeout=120)
+    seconds = time.monotonic() - start
+    if r.returncode:
+        return f"slap ended with {r.returncode}: {r.stderr.decode()[-400:]}", seconds, False
+    with open(d + "/c", "rb") as f:
+        pictures = f.read()
+    at = 0
+    for i, line in enumerate(lines):
+        if line == "dump":
+            if at == len(pictures):
+                return None, seconds, False
+            want = picture(pictures[at:])
+            at += 8 + len(want[2])
+            with open(f"{d}/slap{i}", "rb") as f:
+                got = picture(f.read())
+            if want != got:
+                return f"event {i}: {sum(a != b for a, b in zip(want[2], got[2]))} pixels", seconds, False
+    sounds, at, out = {}, 0, r.stdout
+    while out[at:at + 4] == b"pcm ":
+        end = out.index(b"\n", at)
+        turn, n = map(int, out[at + 4:end].split())
+        sounds[turn] = b"".join(out[end + 1 + k:end + 3 + k] for k in range(0, n, 4))  # both sides hear the same
+        at = end + n + 2
+    with open(d + "/c.pcm", "rb") as f:
+        pcm = f.read()
+    at = 0
+    while at + 4 <= len(pcm):
+        turn = struct.unpack("<i", pcm[at:at + 4])[0]
+        n = 2 * (134 if turn % 3 == 2 else 133)
+        if pcm[at + 4:at + 4 + n] != sounds.get(turn, bytes(n)):
+            return f"turn {turn} sounds different", seconds, False
+        at += 4 + n
+    return None, seconds, True
+
+
+def window(deck, player, d):
+    """The window of decker-sdl.slap, with each rectangle printed: after a resize and a click it must show what Decker does, twice as large and in greys"""
+    sys.path.insert(0, "tests")
+    import harness
+    source, last = harness.source("decker-sdl"), " s grey rect to"
+    if source.count(last) != 1:
+        return "decker-sdl.slap: expected one rect"
+    source = source.replace(last, " s grey shows to").replace("[shell str dk-point] [shell] effect", "[shell str dk-point] [shell] effect", 1)
+    source = source.replace("'paint [shell", "(=c =rh =rw =y =x [x y rw rh c] list print) =shows\n'paint [shell", 1)
+    env = dict(os.environ, SHOTS="9", EVENTS="1 resize 1100 700\n3 mousemove 200 300\n3 mousedown 200 300\n5 mouseup 200 300\n6 keydown 9\n6 keyup 9\n")
+    r = subprocess.run(["./slap-asan", "--headless", deck], input=source, env=env, capture_output=True, text=True, timeout=120)
+    if r.returncode:
+        return f"decker-sdl.slap ended with {r.returncode}: {r.stderr[-400:]}"
+    with open(d + "/c", "wb"):
+        pass
+    x, y = (200 - 38) // 2, (300 - 8) // 2
+    turns = f"tick 2\nmove {x} {y}\ndown\ntick 2\nmove {x} {y}\nup\ntick 1\nkeydown 9\nkeyup 9\ntick 4\ndump\n"
+    subprocess.run([player, deck, d + "/c"], input=turns, capture_output=True, text=True, timeout=120)
+    with open(d + "/c", "rb") as f:
+        w, h, want = picture(f.read())
+    shown = [[0] * 1100 for _ in range(700)]
+    for x, y, rw, rh, c in (map(int, q) for q in re.findall(r"^\[(-?\d+) (-?\d+) (\d+) (\d+) (\d)\]$", r.stdout.split("shot", 1)[1], re.M)):
+        for row in shown[y:y + rh]:
+            row[x:x + rw] = [c] * rw
+    greys = [3, 3, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 1, 0]
+    left, top = (1100 - 2 * w) // 2, (700 - 2 * h) // 2
+    bad = sum(shown[top + y][left + x] != greys[want[y // 2 * w + x // 2]] for y in range(2 * h) for x in range(2 * w))
+    return f"the window differs in {bad} pixels" if bad else None
+
+
+def uses(own, source, scratch):
+    global bad
+    made, slowest, count, ends = player(source, scratch + "/player"), (0, ""), 0, 0
+    for path in own:
+        name = os.path.basename(path).split(".")[0]
+        rest = ["tick 2", "dump", "tick 5", "dump", "tick 20", "dump"]
+        for what, lines in [("untouched", rest)] + ([] if name in ALONE else [("clicked", events(random.Random(f"use {SEED} {name}")))]):
+            why, seconds, whole = used(path, lines, made, scratch)
+            count, ends = count + 1, ends + whole
+            slowest = max(slowest, (seconds, name))
+            if why:
+                bad += 1
+                print(f"{name}, {what}: {why}")
+    why = window(source + "/examples/decks/transitions.deck", made, scratch)
+    if why:
+        bad += 1
+        print(why)
+    print(f"decker-refs: {count} uses of {len(own)} decks, of which Decker played {ends} to the end, and a window. The slowest took {slowest[0]:.1f} s, on {slowest[1]}")
 
 
 WORDS = ["", "a", "B", "abc", "Hello", " two words ", "12", "-3.5", "0x1F", "a,b", "one\\ntwo", "x-y-z", "\\\"q\\\"", "zz"]
@@ -398,6 +601,61 @@ class Decks:
         return "\n".join(lines)
 
 
+RESIZED = """{deck}
+{contraption:p}
+size:[100,50]
+resizable:1
+margin:[10,10,10,10]
+{widgets}
+q:{"type":"button","size":[90,40],"pos":[5,5]}
+{card:a}
+{widgets}
+c:{"type":"contraption","def":"p"}
+k:{"type":"canvas","size":[8,2],"image":"%%IMG0AAgAAv8A","clip":[1,0,4,2]}
+d:{}
+"""
+CHANGE_PROGRAM = """"./examples/lib/deck.slap" import
+args (=path deck-new (path read (fail) else deck-read (fail) else drop
+ (count) 'cards ask (=c (c peek (fail) else .widgets) 'cards ask =run
+  run .n (=i run .from dk-widget-at .name =first
+   run .from i add {'x i 37 mul 211 mod 'y i 23 mul 97 mod} dk-resize-widget
+   run i i 3 mod 0 eq (first) ("new") if dk-rename-widget) for) for
+ deck-write =text path ".slap" cat text write (fail) else drop) build drop) each
+"""
+CHANGE_LIL = """d:read["%s"]
+each c in d.cards
+ i:0
+ each w in c.widgets
+  f:first c.widgets
+  w.size:(211%%37*i),(97%%23*i)
+  w.name:if 0~3%%i f.name else "new" end
+  i:i+1
+ end
+end
+write["%s.lilt" d]
+"""
+
+
+def changed(paths, lilt, lilt_cwd):
+    """Gives each widget of a card another size and another name, a taken one too, on both"""
+    global bad
+    for path in paths:
+        r = subprocess.run([os.path.abspath("slap"), path], input=CHANGE_PROGRAM.encode(), capture_output=True, timeout=60)
+        with open(path + ".lil", "w") as f:
+            f.write(CHANGE_LIL % (path, path))
+        c = subprocess.run([lilt, path + ".lil"], capture_output=True, timeout=60, cwd=lilt_cwd)
+        if r.returncode or c.returncode:
+            bad += 1
+            print(f"{path} with changed widgets: {(r.stderr + c.stdout + c.stderr).decode()[-400:]}")
+            continue
+        with open(path + ".slap", "rb") as a, open(path + ".lilt", "rb") as b:
+            got, want = a.read().split(b"\n"), b.read().split(b"\n")
+        if got != want:
+            bad += 1
+            at = next((i for i, (x, y) in enumerate(zip(got, want)) if x != y), 0)
+            print(f"{path} with changed widgets, line {at + 1}:\n  slap {got[at][:300]!r}\n  lilt {want[at][:300]!r}")
+
+
 def decks(paths, lilt, lilt_cwd, names):
     """Reads and writes each deck on both. lilt's own failures count as lost, but slap must get through those decks too."""
     global bad, lost, refused
@@ -495,6 +753,10 @@ with tempfile.TemporaryDirectory() as scratch:
             shutil.copy(decker + "/random.lil", f"{sys.argv[4]}/{SEED}-{i}.lil")
     own = sorted(f"{decker}/{d}/{n}" for d in ("examples/decks", "tests/dom") for n in os.listdir(f"{decker}/{d}") if n.endswith((".deck", ".deck.html")))
     decks(own, LILT, decker, own)
+    resized = scratch + "/resized.deck"  # a contraption whose canvas has a clip
+    with open(resized, "w") as f:
+        f.write(RESIZED)
+    changed([path for path in own if path.endswith(".deck")] + [resized], LILT, decker)
     checked = subprocess.run(["cc", "-O1", "-w", "-fsanitize=address", "-o", LILT + "-asan", "c/lilt.c", '-DVERSION="0"', "-lm"], cwd=decker, capture_output=True, timeout=300)
     if checked.returncode:
         sys.exit("decker-refs: lilt with ASan does not build: " + checked.stderr.decode("latin-1")[-2000:])
@@ -513,6 +775,7 @@ with tempfile.TemporaryDirectory() as scratch:
             with open(paths[-1], "w", encoding="utf-8") as f:
                 f.write(maker.changed() if rng.randrange(3) == 0 else maker.made())
         decks(paths, LILT + "-asan", decker, names)
+    uses([path for path in own if "/examples/" in path], sys.argv[1], scratch)
 print(f"decker-refs: {len(tests)} tests, {PROGRAMS} random programs, {len(own)} decks and {PROGRAMS} random decks, {bad} differ, {refused} have more pixels than deck.slap takes, and {lost} broke lilt itself")
 if lost > 3 + PROGRAMS // 20:  # normal is 1 of 120
     sys.exit(f"decker-refs: lilt broke on {lost} of {len(tests)} tests and {PROGRAMS} random programs and decks, and this expects at most {3 + PROGRAMS // 20}. So they say too little. Look at what class Maker and class Decks make, or at how lilt was built")
