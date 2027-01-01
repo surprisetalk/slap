@@ -1541,7 +1541,7 @@ def decked(_):
     r = subprocess.run([BINS[0], "tests/lil/whole", "tests/lil/broken"], input=DECK, capture_output=True, text=True, timeout=60)
     if (r.returncode, r.stdout, r.stderr) != (0, DECKED, ""): return f"deck.slap: wanted {DECKED!r}, got exit {r.returncode} {(r.stdout + r.stderr)[-3000:]!r}"
 # a deck of Decker in use: typed in, dragged, clicked, drawn on and left for the next card, and packed after each 5 lines. The pictures are those of Decker itself, whose
-# program in C showed the same seven for this deck and these events
+# program in C showed the same ones for this deck and these events
 USED = r"""{deck}
 version:1
 card:0
@@ -1580,6 +1580,7 @@ on release p do go["next" "SlideLeft"] end
 script:"next.0"
 {widgets}
 w:{"type":"field","size":[90,16],"pos":[20,20]}
+ask:{"type":"button","size":[40,16],"pos":[20,50],"script":"next.1","text":"Ask"}
 
 {script:next.0}
 on view do
@@ -1588,15 +1589,23 @@ on view do
  w.text:"%s %i %s" format sys.version,(count w.text),typeof last w.data
 end
 {end}
+
+{script:next.1}
+on click do
+ a:alert["Who?" "string"]
+ b:alert["Which?" "choose" ("a","b") "b"]
+ ask.text:"%s %s" format a,b
+end
+{end}
 """
-USES = "tick 2, dump, move 60 10, tick 1, down, tick 1, up, tick 1, text hé, tick 1, dump, move 80 30, tick 1, down, tick 1, move 90 30, tick 1, up, tick 1, dump, move 10 10, tick 1, down, tick 1, up, tick 1, dump, move 30 60, tick 1, down, tick 2, dump, up, tick 20, dump, tick 20, dump".split(", ")
+USES = "tick 2, dump, move 60 10, tick 1, down, tick 1, up, tick 1, text hé, tick 1, dump, move 80 30, tick 1, down, tick 1, move 90 30, tick 1, up, tick 1, dump, move 10 10, tick 1, down, tick 1, up, tick 1, dump, move 30 60, tick 1, down, tick 2, dump, up, tick 20, dump, tick 20, dump, move 30 55, tick 1, down, tick 1, up, tick 3, dump, text me, tick 1, dump, keyup 27, tick 3, dump, keydown 1073741906, tick 2, dump, keydown 13, tick 3, dump".split(", ")
 def deck_used(_):
     for name, text in (("used.deck", USED), ("used.events", "\n".join(USES) + "\n")):
         with open(f"{TMP}/{name}", "w") as f: f.write(text)
     with open("tests/decker-play.slap") as f: r = subprocess.run([BINS[0], f"{TMP}/used.deck", f"{TMP}/used.events", f"{TMP}/used", "5"], stdin=f, capture_output=True, text=True, timeout=60)
     if r.returncode or r.stdout or r.stderr: return f"decker.slap: exit {r.returncode} {(r.stdout + r.stderr)[-3000:]!r}"
     got = [hashlib.sha256(open(f"{TMP}/used{i}", "rb").read()).hexdigest()[:8] for i, line in enumerate(USES) if line == "dump"]
-    if got != (want := "32df7c03 502a72af 7c5bcf48 44b73ff9 4dc2a71d 93f59a50 1eb2aa9f".split()): return f"decker.slap: wanted pictures {want}, got {got}"
+    if got != (want := "32df7c03 502a72af 7c5bcf48 44b73ff9 4dc2a71d 9e42aef9 2301e3c4 987ba9a1 987ba9a1 68d21b34 1a48de14 e0918e18".split()): return f"decker.slap: wanted pictures {want}, got {got}"
 # no two libraries give one name, so a program can import them all. lua.slap, uxn.slap and dusk.slap are each a whole machine
 def together(_):
     libs = [f'"./{f}" import\n' for f in sorted(glob.glob("examples/lib/*.slap")) if not f.endswith(("lua.slap", "uxn.slap", "dusk.slap"))]

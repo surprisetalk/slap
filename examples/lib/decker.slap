@@ -96,7 +96,7 @@ pile (4096 (drop 0 itob push) for) build =DW-ZEROS
 (=b =a [a l-whole b l-whole] list #list) =dw-pair
 (=v =k {'k k #str 'v v}) =dw-entry
 -- a text in one piece, as a field holds it
-[val val] [tab] (=arg =text {'n 1 'cols ["text" text dw-entry "font" "" #str dw-entry "arg" arg dw-entry "pat" 1 l-whole dw-entry] list}) effect =dw-rich
+[val val] [tab] (=arg =text (=v =k k [v] list #list dw-entry) =cell-of {'n 1 'cols ["text" text cell-of "font" "" #str cell-of "arg" arg cell-of "pat" 1 l-whole cell-of] list}) effect =dw-rich
 "" #str "" #str dw-rich #table =DW-NO-TEXT
 [str str list] [bool] (=words =word false words (word eq or) each) effect =dw-among
 -- what a widget has that was given nothing
@@ -1163,7 +1163,7 @@ DW-NO-TEXT l-to-tab =DW-BLANK
 [dw val list] [dw] (=z z 0 arg-at dw-message-of =text z 1 arg-at l-str =how z 2 arg-at =more
  {(how "bool" eq) (2 text z len 2 gt (more l-str) ("OK") if DW-BLANK NO-PAIRS -1) (how "string" eq) (3 text "" z len 2 gt (more dw-to-rich) (DW-BLANK) if NO-PAIRS -1)
   (how "choose" eq) ({(z len 2 le) (NO-PAIRS) (more l-is-list) (more l-list =l l l l-zip l-settled) (more l-dict)} if =given given len 0 eq ([{'k 0 l-whole 'v 0 l-whole}] list) (given) if =all
-   4 text "" DW-BLANK all z len 3 le (-1) (all (.v) map z 3 arg-at dw-val-place) if) (1 text "" DW-BLANK NO-PAIRS -1)} if dw-ask) effect =dw-alert
+   4 text "" DW-BLANK all z len 3 le (-1) (all (.k) map z 3 arg-at dw-val-place) if) (1 text "" DW-BLANK NO-PAIRS -1)} if dw-ask) effect =dw-alert
 -- a card on a picture of its own, drawn as if nobody pointed at it
 'dw-still [dw int] [dw int] effect
 (=card 'hand of .md =v1 'hand of .mu =v2 'hand of .drag =v3 'hand of .pos =v4 'pen of .active =v5 'pen of .count =v6 'pen of .scrolls =v7 'pen of .in-field =v8 'hand of .dclick =v9 'sheet of .live =v10 'pen of .grid-on =v11 'pen of .field-on =v12
@@ -1512,8 +1512,8 @@ pile (254 itob push) build =DW-MARK
     pile (10 itob push dents (drop 32 itob push) for) build dw-write-in) if)
   (code 9 eq k .style "code" eq and) (marks shift or (shift dw-indent) (" " dw-write-in) if) ()} if) =dw-field-key
 [tab int] [tab] (=r =t {'n t .n dec 'cols t .cols (=c c .v l-list =l {'k c .k 'v pile (l 0 r slice append l r inc skip append) build #list}) map}) effect =dw-without-row
--- what a dialog offers, as a grid
-[dw dw-dialog dw-box] [dw dw-grid-view] (=box =d "body" dw-font-named =font {'target -1 'box box 'font font 'widths [] list 'format "s" 'headers true 'lines false 'scrollbar true 'bycell false 'show "solid" 'locked true
+-- what a dialog offers, as a grid. NOTE: The return key answers even when nothing is picked, and the answer is then nil. Alternative: what C reads there, which is the memory before its list.
+[dw dw-dialog dw-box] [dw dw-grid-view] (=box =d "body" dw-font-named =font {'target -1 'box box 'font font 'widths [] list 'format "s" 'headers false 'lines false 'scrollbar true 'bycell false 'show "solid" 'locked true
  'value d .choices (.k) map #list l-to-tab 'scroll d .scroll 'row d .row 'col -1}) effect =dw-choices
 'dw-grid-key [dw int] [dw] effect
 (=code 'pen of .in-grid =g g 0 ge (g {'x 0 'y 0} dw-place-of =box g box dw-grid-of) ('pen of .cell-box =d-box 'course of .dialog 0 l-nth =d1 d1 d-box dw-choices) if =k k .value =t t dw-rows-of =rows t .n =all
@@ -1521,9 +1521,13 @@ pile (254 itob push) build =DW-MARK
  pile (rows .all rows .n eq (all (push) for) (rows .of-shown append) if) build =shows k .row =r k .col =c
  (=z k .widths len z gt (k .widths z l-nth 0 eq) (false) if t .cols z l-nth .k l-str ["_bg" "_fg" "_hideby"] list dw-among or) =hidden
  (shows len 0 gt (shows 0 l-nth) (0) if) =first-row
- (=step =from shows r dw-place-in =i r -1 eq (first-row) (r) if =from1 i 0 lt (from1) (shows i step add 0 shows len dec clamp l-nth) if) =moved
+ -- with hidden rows a step goes to the next row that shows, and without them the row of a smaller table can lie past its end
+ (=step =from rows .all rows .n eq (from step add) (
+  step 0 lt (shows (from lt) filter =l l len 0 eq (from) (l l len step add 0 max l-nth) if) (shows (from gt) filter =l l len 0 eq (from) (l step l len min dec l-nth) if) if) if) =moved
+ -- as in C, whose page starts at row 1 when nothing is picked and the first row does not show
+ r -1 eq (rows .all rows .n eq first-row 0 eq or (0) (1) if) (r) if =page-from
  {(code 1073741898 eq) (first-row) (code 1073741901 eq) (shows len 0 gt (shows shows len dec l-nth) (all dec) if) (code DW-UP eq) (r -1 eq (first-row) (r -1 moved) if) (code DW-DOWN eq) (r -1 eq (first-row) (r 1 moved) if)
-  (code 1073741899 eq) (r nrd neg moved) (code 1073741902 eq) (r nrd moved) (r)} if =r1
+  (code 1073741899 eq) (page-from nrd neg moved) (code 1073741902 eq) (page-from nrd moved) (r)} if =r1
  (=by c -1 eq (0) (c by add (=d d d 0 gt d nc dec lt and (d hidden) (false) if) (by add) while =d d 0 ge d nc lt and (d hidden) (true) if (c) (d) if) if) =sideways
  {(code DW-LEFT eq) (-1 sideways) (code DW-RIGHT eq) (1 sideways) (c)} if =c1
  [1073741898 1073741901 1073741899 1073741902 DW-UP DW-DOWN DW-LEFT DW-RIGHT] list code dw-place-in 0 ge (
@@ -1556,7 +1560,7 @@ pile (254 itob push) build =DW-MARK
 -- the text of a dialog, with room for more below it
 [dw dw-dialog int] [dw dw-box] (=more =d "body" dw-font-named =font d .text =x x {'table (drop true) '_ (false)} case =rich
  rich (x l-to-tab font 1 200 dw-lay-rich) (x l-str font 1 200 100 dw-lay-plain) if =h
- 200 h more add dw-frame-dialog =r 'clip of =old {'x r .x 'y r .y 'w r .w 'h h} 1 false -1 dw-draw-lines old 'clip set r) effect =dw-say-dialog
+ 200 h more add dw-frame-dialog =r 'clip of =old {'x r .x 'y r .y 'w r .w 'h h} old dw-meet =cut cut 'clip set cut 1 false -1 dw-draw-lines old 'clip set r) effect =dw-say-dialog
 -- closes the dialog, and gives the program its answer
 'dw-answer-dialog [dw lil-vm val] [dw lil-vm] effect
 (=v ('course of .dialog 0 l-nth) dip swap =d d .was =w
@@ -1577,7 +1581,7 @@ pile (254 itob push) build =DW-MARK
    "OK" {'x b .x b .w add 60 sub 'y b .y b .h add 20 sub 'w 60 'h 20} true dw-press-button left or ('pen of .typed dk-rich-text #str ok) (none) if)
   (d 110 dw-say-dialog =b {'x b .x 'y b .y b .h add 105 sub 'w b .w 'h 80} =at-box at-box dw-to-cell-box d at-box dw-choices dw-grid
    'pen of =p p .on-row =row 'course of .dialog (row 'row set p .scrolled 'scroll set) map dw-to-dialog
-   "OK" {'x b .x b .w add 60 sub 'y b .y b .h add 20 sub 'w 60 'h 20} row 0 ge dw-press-button row 0 ge p .clicks hh .dclick and and or (d .choices row l-nth .v ok) (none) if)} if) =dw-draw-dialog
+   "OK" {'x b .x b .w add 60 sub 'y b .y b .h add 20 sub 'w 60 'h 20} row 0 ge dw-press-button p .clicks hh .dclick and or p .grid-on hh .action and or (row 0 ge (d .choices row l-nth .v) (NIL) if ok) (none) if)} if) =dw-draw-dialog
 
 -- what was written in a cell goes to its grid
 'dw-end-dialog [dw lil-vm val] [dw lil-vm] effect

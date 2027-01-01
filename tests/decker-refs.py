@@ -9,7 +9,7 @@ values. What a test does with an image, a sound, an array or rich text is left o
 Then both read and write decks: each one in Decker's source, and as many random ones as programs, which are made up or are one of Decker's with pieces
 of it changed.
 Last it uses each deck in Decker's source: Decker itself, with no window, and tests/decker-play.slap get the same clicks, drags, keys and texts, and each picture and each sample
-of sound must be the same. Then decker-sdl.slap shows a deck in a window without a screen."""
+of sound must be the same. So it does with random dialogs. Then decker-sdl.slap shows a deck in a window without a screen."""
 
 import base64, os, random, re, shutil, struct, subprocess, sys, tempfile, time
 
@@ -120,6 +120,10 @@ def player(source, d):
     at = c.index("#include <SDL_version.h>")
     c = c[:at] + '#include "io_shim.h"' + c[c.index("#endif", at) + 6:]
     c = c.replace("int main(int argc,char**argv){", "int decker_main(int argc,char**argv){") + MAIN
+    picked = "ret(ms.verb->lv[ms.grid.row])"  # with no row picked C reads what lies before the list, and that differs from run to run
+    if c.count(picked) != 1:
+        sys.exit(f"decker-refs: expected one {picked} in decker.c, found {c.count(picked)}")
+    c = c.replace(picked, "ret(ms.grid.row<0?LNIL:ms.verb->lv[ms.grid.row])")
     for name, text in (("decker.c", c), ("io_shim.h", SHIM)):
         with open(f"{d}/c/{name}", "w") as f:
             f.write(text)
@@ -145,6 +149,27 @@ def events(rng):
             lines += [f"text ab c{rng.randrange(9)}", "tick 1"]
         lines += ["dump", f"tick {rng.choice([1, 5, 35])}"]
     return lines + ["dump"]
+
+
+def asking(rng):
+    """A deck whose button opens some dialogs, and what the user does in them"""
+    texts = ['"What?"', '"two\\nlines"', "rtext.make[\"big\" \"menu\"]", '("one","two","three")', '""', "12", "image[(9,9)]"]
+    calls = []
+    for _ in range(4):
+        kind, last = rng.choice([("none", []), ("bool", ['"Yes"', "3"]), ("string", ['"abc"', '""', 'rtext.make["x" "mono"]', "4"]), ("choose", ['("one","two")', '("a","b") dict 1,2', "range 12", '"x"', "()"])])
+        more = [f'"{kind}"'] + ([rng.choice(last)] if last and rng.randrange(4) else [])
+        if kind == "choose" and len(more) == 2 and rng.randrange(2):
+            more.append(rng.choice(['"two"', "2", '"none"']))
+        calls.append(f"f.text:\"%s<%j>\" format f.text,list alert[{' '.join([rng.choice(texts)] + more)}]")
+    deck = '{deck}\nversion:1\ncard:0\nsize:[%d,%d]\n\n{card:home}\n{widgets}\nb:{"type":"button","size":[60,20],"pos":[4,4],"script":"home.0","text":"Go"}\n' \
+        'f:{"type":"field","size":[290,40],"pos":[4,196]}\n\n{script:home.0}\non click do\n' + "\n".join(calls) + "\nend\n{end}\n"
+    deck = deck.replace("[%d,%d]", rng.choice(["[300,240]", "[300,240]", "[120,80]", "[210,100]"]))
+    lines = ["tick 2", "move 20 10", "down", "tick 1", "up", "tick 3", "dump"]
+    for _ in range(12):
+        x, y = rng.randrange(45, 255), rng.randrange(60, 200)
+        lines += rng.choice([[f"move {x} {y}", "tick 1", "down", "tick 1", "up", "tick 2"], [f"text a{rng.randrange(9)}"], ["keydown 27", "tick 1", "keyup 27"]] + [[f"keydown {k}", "tick 1", f"keyup {k}"] for k in rng.sample(KEYS, 3)])
+        lines += ["tick 2", "dump"]
+    return deck, lines
 
 
 def picture(data):
@@ -240,6 +265,14 @@ def uses(own, source, scratch):
             if why:
                 bad += 1
                 print(f"{name}, {what}: {why}")
+    for i in range(PROGRAMS // 5):
+        deck, lines = asking(random.Random(f"ask {SEED} {i}"))
+        with open(scratch + "/asking.deck", "w") as f:
+            f.write(deck)
+        why = used(scratch + "/asking.deck", lines, made, scratch)[0]
+        if why:
+            bad += 1
+            print(f"dialogs {i} of seed {SEED}: {why}")
     why = window(source + "/examples/decks/transitions.deck", made, scratch)
     if why:
         bad += 1
