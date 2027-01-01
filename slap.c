@@ -397,7 +397,7 @@ static Nodes parse(int close) {
                 }
             }
         } else if (!strcmp(b, "case") && p && p->k == N_REC && p->x.n &&
-                   (p->x.v[0].k == N_INT || p->x.v[0].k == N_STR)) {
+                   (p->x.v[0].k == N_INT || p->x.v[0].k == N_STR || p->x.v[0].k == N_FLT)) {
             /* x {1 (A) 2 (B) '_ (C)} case is x =v {(v 1 eq) (A) (v 2 eq) (B) (C)} if, with a name
              * that no program can write */
             Nodes q = p->x, to = {0};
@@ -407,6 +407,13 @@ static Nodes parse(int close) {
             if (q.n % 2 || q.v[last].k != N_SYM || strcmp(syms[q.v[last].sym], "_"))
                 err("case by a value takes pairs of a number or a text and a (body), then '_ and a "
                     "(body) for the rest");
+            if (kind == N_FLT) err("case takes tags, ints or texts. Compare floats with if");
+            /* each clause is an if inside the one before it, and the C stack ends somewhat later */
+            if (q.n > 1000)
+                err("case by a value takes 499 values at most, and this one has %d. Look the value "
+                    "up "
+                    "in a list instead",
+                    last / 2);
             snprintf(v, sizeof v, "case's value %d", ncases++);
             Node let = n, name = n, eq = n;
             let.k = N_LET;
@@ -3608,14 +3615,15 @@ static U touched(IRs *l) {
    Every operand is a place in the running word's frame: the stack first, then its names. */
 #define OPS(X) \
     X(MOVI) \
-    X(MOV1) X(MOV2) X(MOVN) X(MOVG) X(SWAP1) X(SWAPN) X(STR) X(ADD) X(SUB) X(MUL) X(BAND) X(BOR) \
-        X(BXOR) X(SHL) X(SHR) X(LT) X(DIV) X(MOD) X(FADD) X(FSUB) X(FMUL) X(FDIV) X(ATAN2) X(FLT) \
-            X(FGE) X(EQ) X(ADDK) X(SUBK) X(MULK) X(BANDK) X(BORK) X(BXORK) X(SHLK) X(SHRK) X(LTK) \
-                X(DIVK) X(MODK) X(EQK) X(ITOF) X(FTOI) X(SQRT) X(EXP) X(LOG) X(ITOB) X(EQB) X(EQS) \
-                    X(EQT) X(JMP) X(JZ) X(JNLT) X(JNLTK) X(JNEQ) X(JNEQK) X(JNZ) X(JNTAG) \
-                        X(SWITCH) X(EACHI) X(EACHN) X(EACHB) X(PILE) X(TOP) X(PUSH1) X(PUSHN) \
-                            X(PUSHB) X(PUSHALL) X(POUR) X(POP) X(GET) X(GETB) X(SET) X(SLICE) \
-                                X(REF) X(LOAD) X(LOADB) X(STORE) X(FPUSH) X(FPOP) X(FGET) X(FSET) \
+    X(MOV1) \
+    X(MOV2) X(MOVN) X(MOVG) X(SWAP1) X(SWAPN) X(STR) X(ADD) X(SUB) X(MUL) X(BAND) X(BOR) X(BXOR) \
+        X(SHL) X(SHR) X(LT) X(DIV) X(MOD) X(FADD) X(FSUB) X(FMUL) X(FDIV) X(ATAN2) X(FLT) X(FGE) \
+            X(EQ) X(ADDK) X(SUBK) X(MULK) X(BANDK) X(BORK) X(BXORK) X(SHLK) X(SHRK) X(LTK) X(DIVK) \
+                X(MODK) X(EQK) X(ITOF) X(FTOI) X(SQRT) X(EXP) X(LOG) X(ITOB) X(EQB) X(EQS) X(EQT) \
+                    X(JMP) X(JZ) X(JNLT) X(JNLTK) X(JNEQ) X(JNEQK) X(JNZ) X(JNTAG) X(SWITCH) \
+                        X(EACHI) X(EACHN) X(EACHB) X(PILE) X(TOP) X(PUSH1) X(PUSHN) X(PUSHB) \
+                            X(PUSHALL) X(POUR) X(POP) X(GET) X(GETB) X(SET) X(SLICE) X(REF) \
+                                X(LOAD) X(LOADB) X(STORE) X(FPUSH) X(FPOP) X(FGET) X(FSET) \
                                     X(FEACH) X(TEXT) X(WRITE) X(READ) X(LS) X(STRFLT) X(UTF8) \
                                         X(READAT) X(ARGS) X(MILLIS) X(DATETIME) X(EVENT) X(FILL) \
                                             X(PLAY) X(QUEUED) X(TCP) X(FAIL) X(MARK) X(REWIND) \
@@ -4526,7 +4534,7 @@ static int gargc;
 static char **gargv;
 static size_t room_at(const char *to) {
     return LANE_BYTES - (size_t)(to - lanes) % (LANE_BYTES + GUARD);
-}                  /* the bytes left on the stack that this address lies on */
+} /* the bytes left on the stack that this address lies on */
 static int *at_pc; /* the instruction that may fail */
 static void die(const char *f, ...) {
     int at = places[at_pc - code];
@@ -4761,17 +4769,20 @@ static const char *read_file(
     *n = 0;
     errno = 0;
     if (all && size > (off_t)most) errno = EFBIG;
-    else if (from && fseeko(f, (off_t)from, SEEK_SET)) {
+    else if (!all && (setvbuf(f, NULL, _IONBF, 0), fseeko(f, (off_t)from, SEEK_SET)) &&
+             (from || errno != ESPIPE)) {
         why = path_why(name, (size_t)len);
         fclose(f);
         return why;
     } else {
+        errno = 0;
         size_t upto = (size_t)count < room ? (size_t)count : room;
         while (*n < upto && (got = fread(to + *n, 1, upto - *n < 65536 ? upto - *n : 65536, f)) > 0)
             *n += got;
         if (all && *n > most) errno = EFBIG;
         else if (*n == room && (size_t)count > room)
-            die("read: %s holds %zu bytes or more, and its stack has room for no more", name, room);
+            die("%s: %s holds %zu bytes or more, and its stack has room for no more",
+                all ? "read" : "read-at", name, room);
     }
     if (errno == EFBIG || ferror(f)) why = path_why(name, (size_t)len);
     fclose(f);
@@ -5930,8 +5941,8 @@ Z_STR:
     pc += 3;
     NEXT;
     BINOP(ADD, (U)a + (U)b)
-    BINOP(SUB, (U)a - (U)b) BINOP(MUL, (U)a * (U)b) BINOP(BAND, a & b) BINOP(BOR, a | b) BINOP(
-        BXOR, a ^ b) BINOP(SHL,
+    BINOP(SUB, (U)a - (U)b)
+    BINOP(MUL, (U)a * (U)b) BINOP(BAND, a & b) BINOP(BOR, a | b) BINOP(BXOR, a ^ b) BINOP(SHL,
         b < 0 || b > 63 ? (at_pc = pc, die("shl: a shift by %lld", (long long)b), 0) : (U)a << b)
         BINOP(SHR, b < 0 || b > 63 ? (at_pc = pc, die("shr: a shift by %lld", (long long)b), 0)
                                    : (U)a >> b) BINOP(LT, a < b) BINOP(EQ, a == b)
@@ -6278,8 +6289,10 @@ Z_STORE: {
     I *h = &F(1);
     int n = pc[2];
     TEST(at_pc = pc; writes(h[n < 0 ? 1 : n]); reads(h[n < 0 ? 1 : n], n < 0 ? 1 : 8 * n);)
-        if (n < 0) * (unsigned char *)h[1] = (unsigned char)h[0];
-    else for (int i = 0; i < n; i++)((I *)h[n])[i] = h[i]; pc += 3;
+    if (n < 0) *(unsigned char *)h[1] = (unsigned char)h[0];
+    else
+        for (int i = 0; i < n; i++) ((I *)h[n])[i] = h[i];
+    pc += 3;
     NEXT;
 }
 Z_WRITE: {

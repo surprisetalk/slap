@@ -23,9 +23,9 @@
 'span [{'from int 'n int 'own bool}] type
 'val [{'int int 'float float 'bool bool 'byte int 'sym int 'text str 'list span 'slots span 'rec span 'tag {'name int 'from int}
  'body code 'box int 'ref {'box int 'i int}} either] type
--- an instruction. A 'prim is a word of PRIMS, by its place there
 -- what a clause is for: a tag, a number or a text, or the rest
 'clause-of [{'tag int 'value val 'any {}} either] type
+-- an instruction. A 'prim is a word of PRIMS, by its place there
 'op [{'lit val 'local int 'global int 'call {'start int 'hops int} 'body int 'jump int 'end {} 'halt {} 'let {} 'let-global {}
  'open {} 'list {} 'key int 'rec {} 'slots int 'run int 'branch {'start int 'to int} 'go {'start int 'to int}
  'when {'is clause-of 'start int 'to int} 'unmatched {} 'prim int} either] type

@@ -1,7 +1,7 @@
 """python3 tests/run_slap.py [first last]: the programs, the refusals, Lua, the windows, then random typed programs.
 Each runs on a plain build and on an ASan build that overwrites what it releases, and the random ones
 also on an interpreter below that never frees anything."""
-import ast, atexit, glob, hashlib, os, pty, random, re, resource, shutil, signal, socket, struct, subprocess, sys, tempfile, time, wave
+import ast, atexit, glob, hashlib, itertools, math, os, pty, random, re, resource, shutil, signal, socket, struct, subprocess, sys, tempfile, time, wave
 from concurrent.futures import ThreadPoolExecutor
 
 import harness
@@ -509,7 +509,7 @@ C=[ # (program, text the refusal must hold)
 ("{1 2}", "a record is {'name value ...}"), ("{'a 1 'a 2}", "'a is in this record twice"), ("{'a}", "'a has no value in this record"), ("{'a 1 2}", "'a has 2 values in this record"),
 ('["x" fail]', "a literal can't hold code that fails"), ("{'a [\"x\" fail]}", "a literal can't hold code that fails"), ("1 ok {'_ (drop) 'ok (drop)} case", "'_ must be case's last clause"),
 *((t, "case by a value takes pairs of a number or a text and a (body), then '_ and a (body) for the rest") for t in ("1 {1 (2) 2 (3)} case", "1 {1 2 '_ (3)} case", "1 {1 (2) '_} case", "1 {1 (2) '_ 3} case", "1 {1 (2) 'a (3)} case")), ("1 {1 (2) \"a\" (3) '_ (4)} case", "case by a value takes numbers alone or texts alone"),
-("\"a\" {\"a\" (2) \"b\" (1) \"a\" (3) '_ (4)} case", "case has this value twice"), ("1 {\"a\" (2) '_ (4)} case", "eq: expected int, got str"), ("pile {1 (2) '_ (3)} case", "case: got 'a pile, but a pile or a stack has one owner"), ("{1 (2) '_ (3)} case", "case needs another value"),
+("\"a\" {\"a\" (2) \"b\" (1) \"a\" (3) '_ (4)} case", "case has this value twice"), ("1 {\"a\" (2) '_ (4)} case", "eq: expected int, got str"), ("1.5 {1.5 (1) '_ (3)} case", "case takes tags, ints or texts. Compare floats with if"), ("7 {" + " ".join(f"{i} ({i})" for i in range(500)) + " '_ (0)} case", "case by a value takes 499 values at most, and this one has 500"), ("pile {1 (2) '_ (3)} case", "case: got 'a pile, but a pile or a stack has one owner"), ("{1 (2) '_ (3)} case", "case needs another value"),
 ("1 {1 (2) '_ (\"a\")} case", "if: one branch leaves"), ("[1 2] 2 nth", "fail got {'of 2 'place 2}"), ("1 ok {'ok (drop) 'ok (drop)} case", "case has two 'ok clauses"),
 ("pile (1 push) 5 (drop build) apply print", "build needs its starting value right before it"), ("0 0 add add", "add needs another value, but the stack is empty"),
 ("'f [zork] [] effect (drop) 'f let", "'zork' is not a type"), ("'f [{int}] [] effect (drop) 'f let", "a record type is {'name type ...}"), ("'f [{'a int 'r}] [] effect (.b) 'f let", "at: expected {'a int 'b 'a 'b}, got {'a int 'r}"), ("'t [] type 1 print", "'t stands for no type"),
@@ -1326,6 +1326,33 @@ def huge(_):
         (harness.source("wav") + "args 0 get (fail) else read (fail) else 'f let f wav-decode {'ok (drop) 'no (print)} case f f f wav-open (fail) else 73400319 wav-seek wav-next (fail) else len print drop", wav, "wav: decodes to 293601280 bytes of audio; wav-decode gives at most 268435456\n4\n")):
         r = subprocess.run([BINS[0], arg], input=src, capture_output=True, text=True, timeout=60)
         if (r.returncode, r.stdout, r.stderr) != (0, want, ""): return f"{os.path.basename(arg)}: wanted {want!r}, got {(r.stdout + r.stderr)[-300:]!r}"
+# a SoundFont of one preset and one instrument, each with these zones, and a looped sine. A zone is a list of (operator, amount)
+def sf2(preset=[[(41, 0)]], inst=[[(54, 1), (53, 0)]], phdr_size=None):
+    chunk = lambda name, b, size=None: name + struct.pack("<I", len(b) if size is None else size) + b + bytes(len(b) % 2)
+    bags = lambda zones: b"".join(struct.pack("<2H", at, 0) for at in itertools.accumulate(map(len, zones), initial=0))
+    gens = lambda zones: b"".join(struct.pack("<HH", op, v & 65535) for z in zones for op, v in z) + bytes(4)
+    sine = struct.pack("<4000h", *(int(12000 * math.sin(i * math.pi / 50)) for i in range(4000)))
+    tables = [(b"phdr", b"P".ljust(20, b"\0") + bytes(18) + b"EOP".ljust(20, b"\0") + struct.pack("<3H", 0, 0, len(preset)) + bytes(12)), (b"pbag", bags(preset)), (b"pmod", bytes(10)), (b"pgen", gens(preset)),
+              (b"inst", b"I".ljust(22, b"\0") + b"EOI".ljust(20, b"\0") + struct.pack("<H", len(inst))), (b"ibag", bags(inst)), (b"imod", bytes(10)), (b"igen", gens(inst)),
+              (b"shdr", b"S".ljust(20, b"\0") + struct.pack("<5IBbHH", 0, 3900, 1000, 3000, 44100, 60, 0, 0, 1) + bytes(46))]
+    lists = chunk(b"LIST", b"sdta" + chunk(b"smpl", sine)) + chunk(b"LIST", b"pdta" + b"".join(chunk(n, b, phdr_size if n == b"phdr" else None) for n, b in tables), None if phdr_size is None else (1 << 31) - 1)
+    return b"RIFF" + struct.pack("<I", len(lists) + 4 if phdr_size is None else (1 << 32) - 1) + b"sfbk" + lists
+# fonts and songs that once stopped synth.slap, or kept it for minutes. Each is refused, and the first plays
+def odd_fonts(_):
+    note, silent = "0 144 0 60 100 cue 240 128 0 60 0 cue", "renders only silence"
+    bend = "0 176 0 101 0 cue 0 176 0 100 0 cue 0 176 0 6 127 cue 0 176 0 100 2 cue 0 176 0 6 127 cue 0 224 0 16383 0 cue 0 144 0 127 100 cue 240 128 0 127 0 cue"
+    zone = [(54, 1), (53, 0)]
+    for i, (font, song, want) in enumerate(((sf2(), note, "played"), (sf2(phdr_size=0x70000000), note, "lacks a table"), (sf2(), bend, silent), (sf2(inst=[[(54, 1), (58, 0), (56, 32767), (53, 0)]]), note, silent),
+            (sf2([[(41, 0)]] * 80, [zone] * 80), note, "more than 4096 voices"), (sf2([[(41, 0)]] * 1000, [zone] * 1000), note, "more than 65536 regions"))):
+        path = f"{TMP}/odd-font-{i}"
+        with open(path, "wb") as f: f.write(font)
+        code = "(=b =a =channel =status =tick {'tick tick 'status status 'channel channel 'a a 'b b}) =cue {'division 480 'events [0 176 0 91 0 cue " + song + "] list} args 1 take render-midi {'ok (drop \"played\") 'no ()} case print"
+        r = subprocess.run([BINS[0], path], input=harness.source("synth") + code, capture_output=True, text=True, timeout=20)
+        if r.returncode or want not in r.stdout: return f"odd font {i}: wanted {want!r}, got exit {r.returncode} {(r.stdout + r.stderr)[-300:]!r}"
+    # macOS shares the place in a file between all who open its descriptor
+    with open(f"{TMP}/digits", "w") as f: f.write("0123456789")
+    with open(f"{TMP}/digits") as f: r = subprocess.run([BINS[0]], input='"/dev/fd/%d" 0 4 read-at (fail) else print "/dev/fd/%d" 0 4 read-at (fail) else print' % (f.fileno(), f.fileno()), pass_fds=[f.fileno()], capture_output=True, text=True, timeout=20)
+    if r.stdout != "0123\n0123\n": return f"read-at of a descriptor, twice from place 0: {(r.stdout + r.stderr)[-300:]!r}"
 def closed(_):
     for code, want in (("1 print", "-- line 1: /dev/stdout: Bad file descriptor\n"), ("\"/dev/stdout\" \"x\" write {'ok (drop \"said ok\") 'no ()} case \"/dev/stderr\" swap write (fail) else drop", "/dev/stdout: Bad file descriptor"), ("0 (dup 9999 lt) (dup print 1 add) while \"went on\" fail", "-- line 1: /dev/stdout: "),
         ("\"/dev/stdout\" \"x\" write {'ok (drop) 'no (drop)} case \"nofile\" read {'ok (drop) 'no (drop)} case 1 print", "-- line 1: /dev/stdout: Bad file descriptor\n"),
@@ -1353,7 +1380,7 @@ def options(_):
     # a block copy to new memory takes no time beside a loop, and a timer's signals gave it a fifth
     code, _, err = go("--profile", code="0 64 range =xs (30000 (dup 0 gt) (dec) while drop) =spin {'a pile 'b 1} (400 (drop spin (xs append) 'a edit spin) for) build drop")
     spent = [(l.rpartition(" ")[0], int(l.rpartition(" ")[2])) for l in err.splitlines()]; whole = sum(n for _, n in spent)
-    if code or whole < 50_000_000 or sum(n for p, n in spent if "append" in p) * 20 > whole: return f"--profile of a loop and a copy: exit {code} {err[-500:]}"
+    if code or whole < 50_000_000 or sum(n for p, n in spent if "append" in p) * 20 > whole or sum(n for p, n in spent if "spin" in p) * 2 < whole: return f"--profile of a loop and a copy: exit {code} {err[-500:]}"
     # the ticks of the profile's clock come seldom on a busy machine, so each path that is asked for takes some 80 ms.
     # call paths: a word called by its own frame and one written out in place, a recursion that folds, a chain of ifs as one, and a name that copies
     code, _, err = go("--profile", code="'fib [int] [int] effect ('n let {(n 0 eq) (0) (n 1 eq) (1) (n 1 sub fib n 2 sub fib add)} if) 'fib let (35 fib drop) 'f let [1 2 3 4 5 6 7 8] 'v let [v v v v v v v v] 'u let [u u u u u u u u] 'w let 0 (dup 2000000 lt) (w drop 1 add) while drop f 1 0 div")
@@ -1894,7 +1921,7 @@ def main():
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         # the slowest cases go first
         sung = [p for p in progs if p[0] in ("midi-run", "synth-run", "midi-app-run")]; songs = ex.map(program, sung)
-        lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, small_stack, deep_words, options, limits, decodes, plays, table, together, lil, decked, deck_used, huge, held, dusk_drawn, dusk_closed, slap_expects, slap_words, slap_self]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(slap_runs, SELF_RUNS), ex.map(slap_stops, SELF_STOPS), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(dusk_runs, BINS), ex.map(dusk_stops, DUSK_STOPS), ex.map(dusk_names, DUSK_NAMES), ex.map(scale, SCALE), ex.map(imports, IMPORTS)]
+        lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, odd_fonts, small_stack, deep_words, options, limits, decodes, plays, table, together, lil, decked, deck_used, huge, held, dusk_drawn, dusk_closed, slap_expects, slap_words, slap_self]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(slap_runs, SELF_RUNS), ex.map(slap_stops, SELF_STOPS), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(dusk_runs, BINS), ex.map(dusk_stops, DUSK_STOPS), ex.map(dusk_names, DUSK_NAMES), ex.map(scale, SCALE), ex.map(imports, IMPORTS)]
         bad = [b for m in [songs, lines, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, [p for p in progs if p not in sung]), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(cart_drawn, [("draw", 251, 300, 1), ("data", 500, 280, 2)]), ex.map(pads, [0]), ex.map(refusal, C), ex.map(marked, MARKS), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):

@@ -388,7 +388,7 @@ An int never turns into a float by itself: `1 2.5 add` is refused, and its error
 | `when` | `test (body) when` |
 | `while` | `(test) (body) while` |
 | `for` | `n (body) for` runs the body with 0, 1 and so on up to n - 1 on top. A value under n goes from turn to turn |
-| `case` | `{'tag (body) ...} case`, or `{1 (body) 2 (body) ... '_ (body)} case` by a number or a text |
+| `case` | `{'tag (body) ...} case`, or `{1 (body) 2 (body) ... '_ (body)} case` by a number or a text, 499 of them at most |
 | `ok` `no` `none` | `x ok` is `x 'ok tag`, `why no` is `why 'no tag`, and `none` is `{} no` |
 | `then` | `opt (body) then` runs a body that gives an optional on what an `'ok` holds |
 | `else` | `opt (body) else` takes what an `'ok` holds out, or runs the body on what the `'no` holds, for a value in its place |

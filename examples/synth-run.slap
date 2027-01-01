@@ -39,7 +39,7 @@ EVENTS FONTS sound-of (fail) else =pcm
 FONT read (fail) else =font-bytes
 [str str] [] (=want =bytes args 0 nth bytes write (fail) else drop START NOTE cat OVER cat [args 0 nth] list sound-of
  args 0 nth ": " cat want cat no expect) effect =damaged
-font-bytes 0 70000 slice "the SoundFont lacks a table or its samples, or is cut short" damaged
+font-bytes 0 70000 slice "the SoundFont lacks a table or its samples, is cut short, or can't be read in parts" damaged
 -- the instrument at the end of its table says where the zones of the one before it end
 font-bytes "inst" find (fail) else =inst   inst 8 add font-bytes inst 4 add nth btoi add font-bytes inst 5 add nth
  btoi 8 shl add =inst-end

@@ -36,7 +36,7 @@
 'sy-chunk [{'name str 'from int 'size int}] type
 [str int int] [sy-chunk list]
 (=end =start =path pile (start true () (=i path i 8 read-at {'ok () 'no (drop "")} case =head
- head len 8 lt (i false) (head 4 sy-u32 =size i 8 add =from
+ count 999 gt head len 8 lt or (i false) (head 4 sy-u32 =size i 8 add =from
   from size add end gt (i false) ({'name head 4 take 'from from 'size size}
    push from size add size 2 mod add true) if) if) while drop) build) effect =sy-chunks
 [sy-chunk list str] [{'ok sy-chunk 'no {}} either] (=name (.name name eq) filter 0 get
@@ -58,12 +58,14 @@
     (=kind lists (.name "LIST" eq) filter (=c path c .from 4 read-at ("" swap drop) else kind eq) filter 0 get
      (=c path c .from 4 add c .from c .size add sy-chunks ok) then (drop [] list) else) =parts-of
     "pdta" parts-of =tables  "sdta" parts-of "smpl" sy-find ({'name "" 'from 0 'size 0} swap drop) else =sound
-    (tables swap sy-find (=c path c .from c .size read-at ("" swap drop) else ok) then ("" swap drop) else) =table
+    (tables swap sy-find (=c path c .from c .size 268435456 min read-at ("" swap drop) else ok) then
+     ("" swap drop) else) =table
     "phdr" table =phdr "pbag" table =pbag "pgen" table =pgen "inst" table =inst "ibag" table =ibag "igen" table =igen
     "shdr" table =shdr
     sound .size 2 div =n
     {(phdr len 76 lt pbag len 4 lt or pgen len 4 lt or inst len 44 lt or ibag len 4 lt or igen len 4 lt or shdr len 92
-      lt or n 2 lt or) ("the SoundFont lacks a table or its samples, or is cut short" refuse-font)
+      lt or n 2 lt or) ("the SoundFont lacks a table or its samples, is cut short, or can't be read in parts"
+      refuse-font)
      (path sound .from sound .size add 1 sub 1 read-at (drop "") else len 1 neq)
      ("the SoundFont ends inside its samples" refuse-font)
      (phdr 38 24 pbag len 4 div 1 sub sy-rises pbag 4 0 pgen len 4 div sy-rises and inst 22 20 ibag len 4 div 1 sub
@@ -117,6 +119,7 @@ pile (
    loop-end add loop-end 0 gt (1 sub) when last min
    'rate shdr s 36 add sy-u32 'root inner 58 nth dup 0 lt (drop shdr s 40 add nth btoi) when
    'tune zone 52 nth shdr s 41 add nth btoi dup 128 ge (256 sub) when add} push) if) effect =sy-add-region
+65536 =SY-REGIONS                                         -- in all presets that a song uses
 -- the regions of the preset with this place in the file. A first zone without an instrument, or one without a sample,
 -- holds what the others start from
 [sy-region pile sy-font int] [sy-region pile]
@@ -127,11 +130,11 @@ pile (
   false global sets (4 mul =g =outer =had
    pgen g sy-u16 41 neq (had outer pgen g sy-set) (
     pgen g 2 add sy-u16 =i  font .inst i 22 mul 20 add sy-u16 =first-inner
-    SY-PLAIN first-inner font .inst i 22 mul 42 add sy-u16 range (=q =plain
+    SY-PLAIN first-inner font .inst i 22 mul 42 add sy-u16 range (=q =plain count SY-REGIONS ge (plain) (
      false plain font .ibag q 4 mul sy-u16 font .ibag q 4 mul 4 add sy-u16 range (4 mul =h =inner =sampled
       igen h sy-u16 53 neq (sampled inner igen h sy-set)
       (outer inner font igen h 2 add sy-u16 sy-add-region true inner) if) each =inner =sampled
-     q first-inner eq sampled not and (inner) (plain) if) each drop
+     q first-inner eq sampled not and (inner) (plain) if) if) each drop
     true outer) if) each =outer =had
   z first-zone eq had not and (outer) (global) if) each drop) effect =sy-add-preset
 
@@ -259,13 +262,15 @@ SY-BLOCK itof =SY-BLOCKF
 (=k =fonts (k peek (fail) else) 'voices ask =v   v .channel 0 lt () (
  (v .channel peek (fail) else) 'channels ask =c   v .wave .level =wave   v .mod .level =bent
  c sy-bend 100.0 mul v .cents add wave v .wave-pitch mul add v .vibrato .level v .vibrato-pitch mul add bent
- v .mod-pitch mul add 1200.0 div sy-pow2 v .speed mul =speed
+ v .mod-pitch mul add 1200.0 div sy-pow2 v .speed mul =pace
+ -- a voice so far above what anyone hears ends, as each block would take thousands of its samples
+ pace 1024.0 gt =is-lost pace 1024.0 min =speed
  v .gain c .gain add wave v .wave-gain mul add sy-factor v .amp .level mul =gain
  v .pan c .pan add =pan   {(-0.5 pan ge) (1.0) (pan 0.5 ge) (0.0) (0.5 pan sub sqrt)} if gain mul =l
  {(-0.5 pan ge) (0.0) (pan 0.5 ge) (1.0) (0.5 pan add sqrt)} if gain mul =r
  -- how many frames come before the end, and how many samples they read
  v .end itof v .spot sub speed div =rest
- {(v .loops) (SY-BLOCK) (0.0 rest ge) (0) (rest SY-BLOCKF ge) (SY-BLOCK)
+ {(is-lost) (0) (v .loops) (SY-BLOCK) (0.0 rest ge) (0) (rest SY-BLOCKF ge) (SY-BLOCK)
   (rest ftoi dup itof rest lt (1 add) when)} if =n
  v .spot ftoi =from   v .spot from itof sub =into
  {'z1 v .z1 'z2 v .z2} =z
@@ -305,11 +310,16 @@ SY-BLOCK itof =SY-BLOCKF
    (first) if swap) for swap) 'voices ask =turn
  turn 0 lt () (((=v v v .turn turn eq v is-it and (pedal (true 'kept set) (sy-let-go) if) when)
    update) 'voices edit) if) effect =sy-key-up
+-- NOTE: No note ends to make room for another, and a song with more than SY-VOICES voices at once is refused.
+-- Alternative:
+-- 256 voices, of which the one that faded longest makes room, as in TinySoundFont. Large chords then lose notes.
+4096 =SY-VOICES
 -- the key goes down, and each region that holds the key and the velocity plays
 [synth sy-preset int int int] [synth]
 (=velocity =key =c =p 'turn of =turn turn 1 add 'turn set p .to p .from sub (p .from add =at-region
  (at-region peek (fail) else) 'regions ask =r r .zone =zone
- key r .key-from ge key r .key-to le and velocity r .loud-from ge and velocity r .loud-to le and r .from 0 ge and
+ 'fault of 0 eq key r .key-from ge and key r .key-to le and velocity r .loud-from ge and velocity r .loud-to le and
+ r .from 0 ge and
  r .from r .end lt and (
   zone 57 nth =group
   -- a note of a group, such as a closed hi-hat, ends the others
@@ -328,7 +338,8 @@ SY-BLOCK itof =SY-BLOCKF
    nth itof 'mod-pitch zone 7 nth itof 'wave-cutoff zone 10 nth itof 'mod-cutoff zone 11 nth itof
    'wave-gain zone 13 nth itof 10.0 div} =new
   (count =n 0 (dup n lt (dup =i (i peek (fail) else .channel 0 ge) dip swap) (false) if) (inc) while =free
-   free n lt (new free put (fail) else drop) (new push) if) 'voices edit) when) for) effect =sy-key-down
+   free n lt (new free put (fail) else drop) (new push) if) 'voices edit
+  (count) 'voices ask SY-VOICES gt (8 'fault set) when) when) for) effect =sy-key-down
 
 -- ===== channels =====
 [int] [float] (itof 16383.0 div) effect =sy-part
@@ -371,12 +382,13 @@ SY-BLOCK itof =SY-BLOCKF
   place n ge (-1) (
    (count =from f place sy-add-preset count =to ({'from from 'to to}) dip) 'regions edit swap =new
    ({'font at-font 'bank bank 'program program 'place place 'from new .from 'to new .to}
-    push count 1 sub) 'presets ask) if) if) effect =sy-preset-at
+    push count 1 sub) 'presets ask
+   swap new .to SY-REGIONS ge (9 'fault set) when swap) if) if) effect =sy-preset-at
 
 'sy-event [{'tick int 'frame int 'status int 'channel int 'a int 'b int}] type
 [synth sy-font list sy-event] [synth]
 (=e =fonts e .channel =c e .a =a e .b =b (c peek (fail) else) 'channels ask =channel
- {(e .status 144 eq b 0 gt and) (
+ {('fault of 0 neq) () (e .status 144 eq b 0 gt and) (
    {(channel .font 0 lt) (1 'fault set) (channel .ready not) (2 'fault set)
     ((channel .preset peek (fail) else) 'presets ask =p
      (false swap p .from p .to range (=i i peek (fail) else =r swap a r .key-from ge a r .key-to le and or swap) each
@@ -488,7 +500,9 @@ pile (SY-BLOCK (drop 0.0 push) for) build =SY-SILENCE
    path cat " lacks" cat)
   5 ("notes still sound " SY-TAIL int-str cat " s after the last event at " cat end sy-clock cat
    ": a note on lacks its note off, or the sustain pedal stays down" cat)
-  6 ("a font changed or ended while it was read")
+  6 ("a font changed, ended or failed while it was read")
+  8 ("more than " SY-VOICES int-str cat " voices sound at once at " cat when-at cat)
+  9 ("the presets in use have more than " SY-REGIONS int-str cat " regions" cat)
   '_ ("the notes add up to more than 40 decibels over the largest sample")} case) effect =sy-fault-text
 
 -- ===== loudness =====
