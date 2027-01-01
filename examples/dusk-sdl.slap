@@ -29,8 +29,9 @@ pile (65536 (=c
  1073742050 1048576  1073742054 2097152  1073742051 4194304  1073742055 8388608] list =KEYS
 262144 =CONTROL   1073741824 =RELEASED   2147483648 =TYPED
 
--- 'screen and 'damage are places in Dusk's memory, 0 until it gives them. 'keys is a ring, and 'read and 'wrote only grow
-'shell [{'w int 'h int 'x int 'y int 'buttons int 'control bool 'screen int 'damage int 'turns int 'read int 'wrote int 'keys int pile}] type
+-- 'screen and 'damage are places in Dusk's memory, 0 until it gives them. 'keys is a ring, and 'read and 'wrote only grow. 'snoozed is 'read at
+-- the last (snooze)
+'shell [{'w int 'h int 'x int 'y int 'buttons int 'control bool 'screen int 'damage int 'turns int 'read int 'wrote int 'snoozed int 'keys int pile}] type
 
 -- ===== the picture =====
 [int int] [int int int] (=h =w w SCR-W div h SCR-H div min 1 max =s w SCR-W s mul sub 2 quot h SCR-H s mul sub 2 quot s) effect =fit
@@ -75,7 +76,7 @@ pile (65536 (=c
 -- NOTE: A letter beyond ASCII is left out. Alternative: a code for it, as C sends. Dusk has no such letters, and shows another.
 -- It says whether to wait for more: a tick comes when nothing else waits, after the window has shown the picture
 ({'tick (drop false)
-  'resize (=size size .w 'w set size .h 'h set 0 'turns set 0 clear true)
+  'resize (=size size .w 'w set size .h 'h set 0 'turns set true)
   'keydown (0 press true) 'keyup (RELEASED press true)
   'text ((btoi =c c 128 lt (TYPED c bor key-in) when) each true)
   'mousemove (point true) 'mousedown (point 1 'buttons set true) 'mouseup (point 0 'buttons set true) '_ (true)} case) =react
@@ -84,9 +85,9 @@ pile (65536 (=c
 ('wrote of =in 'read of =from in from eq) =no-key
 
 -- ===== Dusk's words =====
--- NOTE: `?getnkc` waits for a key or the next frame, since Dusk's prompt asks for a key again and again and never calls
--- (snooze). Alternative: it returns at once, as C's does, which keeps one core busy for as long as the window is open. A task
--- that Dusk runs in small steps, with a look at the keyboard between them, takes a frame for each step here.
+-- NOTE: `?getnkc` waits for a key or the next frame, since Dusk's `key` asks for a key again and again and calls nothing else.
+-- Alternative: it returns at once, as C's does, which keeps one core busy while `key` waits. A task that Dusk runs in small steps,
+-- with a look at the keyboard and a (snooze) between them, takes two frames for each step here.
 (=name (swap) dip swap
  {(name "?getnkc" eq) (
    no-key ((=more no-key more and) attend) when
@@ -101,10 +102,15 @@ pile (65536 (=c
    damage 'damage set screen 'screen set)
   (name "mousecb" eq) ('x of =x 'y of =y 'buttons of =b (x MASK band push-w y MASK band push-w b push-w) dip)
   (name "clipcb" eq) ("dusk-sdl: expected no use of the computer's clipboard, which slap has no words for" fail)
-  (() attend)} if                                               -- (snooze), and busy, when Dusk has run for long without it
+  -- NOTE: (snooze) returns at once while a key waits, if Dusk has read one since the last (snooze). Alternatives: it always waits
+  -- for a frame, and fast typing lags, since Dusk calls it after each key. Or it never waits while a key does, and then a program
+  -- that draws without reading keys shows nothing new after the first key.
+  (name "(snooze)" eq) ('read of =n 'snoozed of n eq =idle n 'snoozed set
+   {(no-key) ((=more no-key more and) attend) (idle) (() attend) ()} if)
+  (() attend)} if                                               -- "(busy)": Dusk has run for long without a look at the window
  swap (swap) dip) =host
 
-{'w 0 'h 0 'x 0 'y 0 'buttons 0 'control false 'screen 0 'damage 0 'turns 0 'read 0 'wrote 0 'keys pile} (
+{'w 0 'h 0 'x 0 'y 0 'buttons 0 'control false 'screen 0 'damage 0 'turns 0 'read 0 'wrote 0 'snoozed 0 'keys pile} (
  (128 (drop 0 push) for) 'keys edit
  pile (BOOT-FILES (=f FOLDER "/" cat f cat whole append) each) build FOLDER "/posix/fs.tar" cat whole
  ["(snooze)" "?getnkc" "screeninfo" "screencb" "mousecb" "clipcb"] list (host) dusk-with) build drop

@@ -1114,10 +1114,60 @@ R00 00000000 R01 00000000 R02 00000000 R03 00000000 R04 00000000 R05 00000000 R0
 R08 00000000 R09 00000000 R10 01ffeec4 R11 00000000 R12 00000000 R13 01ffff00 R14 00000000 R15 0000022c CPSR 00000000
 PS 000006c4 00000658 00000000 6c6c6541 00000068 0000000a 00000000 00000005 00000000 00000007 e2933b15 e293378d 00012345 00000084 
 RS \n""")
+# What the kernel's words do after a word that they ran, and C's output again. rdrop takes the place to return to off the stack, so
+# the call outside ends too. select is a findselector, which puts inc2 in its own place and keeps whether it was compiled. inc2 and
+# inc3 count in R02 and R03, and stack? becomes a jump to inc3. tear is immediate, so it ends a `:` inside a word
+DUSK_TASKS = ("""code rdrop $e28dd004 , $e12fff1e ,
+code inc2 $e2822001 , $e12fff1e , SYSVARS $c + @ $4 +
+: select SYSVARS $18 + @ $9000 ! [ litn ] ; SYSVARS $c + @ $1 - dup c@ $40 + swap c!
+select $9000 @ : uses select select ; uses $9000 @ dbg drop drop
+: now inc2 ; SYSVARS $c + @ $1 - dup c@ $80 + swap c!
+code inc3 $e2833001 , $e12fff1e , SYSVARS $c + @ $4 +
+create name $61747306 , $3f6b63 , name SYSVARS $c + @ findentry $4 + swap over $8 + - $2 rshift $ffffff and $ea000000 or swap !
+: checked now now inc2 ; dbg inc2
+: broken $5 nosuchword dbg
+: a rdrop ; : ends run1 $77 ; ends a dbg
+: tear rdrop ; SYSVARS $c + @ $1 - dup c@ $80 + swap c! : names : $77 ; names c tear nosuchword dbg
+a dbg""", """R00 00000000 R01 00000000 R02 00000003 R03 00000000 R04 00000000 R05 00000000 R06 00000000 R07 01ffff00 
+R08 00000000 R09 00000001 R10 01ffeef8 R11 00000000 R12 00000000 R13 01ffff00 R14 00000000 R15 0000022c CPSR 00000000
+PS 00000000 
+RS 
+R00 00000000 R01 00000000 R02 00000005 R03 00000005 R04 00000000 R05 00000000 R06 00000000 R07 01ffff00 
+R08 00000000 R09 00000000 R10 01ffef00 R11 00000000 R12 00000000 R13 01ffff00 R14 00000000 R15 0000022c CPSR 00000000
+PS 
+RS 
+R00 00000000 R01 00000000 R02 00000006 R03 00000007 R04 00000000 R05 00000000 R06 00000000 R07 01ffff00 
+R08 00000000 R09 00000000 R10 01ffeefc R11 00000000 R12 00000000 R13 01ffff00 R14 00000000 R15 00000508 CPSR 00000000
+PS 
+RS 
+R00 00000000 R01 00000000 R02 00000006 R03 00000008 R04 00000000 R05 00000000 R06 00000000 R07 01ffff00 
+R08 00000000 R09 00000000 R10 01ffeefc R11 00000000 R12 00000000 R13 01ffff00 R14 00000000 R15 0000022c CPSR 00000000
+PS 
+RS 
+callstack unwinding from underneath callword()!
+R00 00000000 R01 00000000 R02 00000006 R03 0000000f R04 00000000 R05 00000000 R06 00000000 R07 01ffff00 
+R08 00000000 R09 00000000 R10 01ffeefc R11 00000000 R12 00000000 R13 01ffff00 R14 00000000 R15 0000022c CPSR 00000000
+PS 
+RS 
+callstack unwinding from underneath callword()!
+R00 00000000 R01 00000000 R02 00000006 R03 0000001e R04 00000000 R05 00000000 R06 00000000 R07 01ffff00 
+R08 00000000 R09 00000000 R10 01ffeef8 R11 00000000 R12 00000000 R13 01ffff00 R14 00000000 R15 00000000 CPSR 00000000
+PS 00000000 
+RS 
+R00 00000000 R01 00000000 R02 00000006 R03 0000001f R04 00000000 R05 00000000 R06 00000000 R07 01ffff00 
+R08 00000000 R09 00000000 R10 01ffeef8 R11 00000000 R12 00000000 R13 01ffff00 R14 00000000 R15 0000022c CPSR 00000000
+PS 00000000 
+RS 
+callstack unwinding from underneath callword()!
+R00 00000000 R01 00000000 R02 00000006 R03 00000021 R04 00000000 R05 00000000 R06 00000000 R07 01ffff00 
+R08 00000000 R09 00000000 R10 01ffeef8 R11 00000000 R12 00000000 R13 01ffff04 R14 00000000 R15 0000022c CPSR 00000000
+PS 00000000 
+RS Broken stack!
+""")
 DUSK_STOPS = [("$40 @", "expected an address from 0x00000100 to 0x01ffffff, got 0x00000040, in the page that stays dead"), ("$7 $2000000 c!", "got 0x02000000"), ("$1ffffff $2 (rtype)", "expected bytes that end by 0x01ffffff, got 0x00000002 of them from 0x01ffffff on"), ("create name $61757104 , $64 , name $ffffff00 findentry", "expected an address from 0x00000100 to 0x01ffffff, got 0xfffffefc"), ("$fffffff0 execute", "expected the program to end with bye, got a jump to 0xfffffff0"),
     ("byefail", "expected the program to end with bye, got byefail"), ("create t $e0200392 , t execute", "expected an instruction of the machine, got 0xe0200392 at 0x"), ("create t $ef000000 , t execute", "got 0xef000000"), ("create t $f000001f , t execute", "got 0xf000001f"),
     ("create t $5a000000 , t execute", "got 0x5a000000"), ("create t $e4900004 , t execute", "got 0xe4900004"), ("create t $e3a01011 , $e1d100b0 , t execute", "expected an even address for two bytes, got 0x00000011"), ("$1 $21 lshift", "a shift by at most 32 bits, got 33"),
-    ("create t $f000001d , t execute", "expected a divisor, got 0"), ("$0 $10000 bootdrv@", "expected a sector of an fs.tar of 0 bytes, got sector 0"), ("$10000 $0 findentry", "expected a name of at least one byte")]
+    ("create t $f000001d , t execute", "expected a divisor, got 0"), ("create name $69642806 , $293076 , $f0000001 name SYSVARS $c + @ findentry $4 + ! create t $f000001d , t execute", "got byefail"), ("$0 $10000 bootdrv@", "expected a sector of an fs.tar of 0 bytes, got sector 0"), ("$10000 $0 findentry", "expected a name of at least one byte")]
 def dusk(b, text): return subprocess.run([b, text], input='"./examples/lib/dusk.slap" import\nargs 0 get (fail) else " bye" cat "" dusk-run', capture_output=True, text=True, timeout=60)
 def dusk_runs(b):
     ldr = lambda reg, n: [0xe59f0004 | reg << 12, 0xea000000, n]  # it reads the word after the next, which a branch passes over
@@ -1127,49 +1177,72 @@ def dusk_runs(b):
     for (name, *_, want), line in zip(DUSK, got):
         if line != want: return f"dusk, {name}: wanted {want}, got {line}"
     if r.returncode or len(got) != len(DUSK): return f"dusk: {len(got)} of {len(DUSK)} lines, exit {r.returncode} {r.stderr[-300:]!r}"
-    text, want = DUSK_WORDS; r = dusk(b, text)
-    if (r.returncode, r.stdout, r.stderr) != (0, want, ""): return f"dusk's own words: wanted {want!r}, got exit {r.returncode} {(r.stdout + r.stderr)[-900:]!r}"
+    for text, want in (DUSK_WORDS, DUSK_TASKS):
+        r = dusk(b, text)
+        if (r.returncode, r.stdout, r.stderr) != (0, want, ""): return f"dusk's own words: wanted {want!r}, got exit {r.returncode} {(r.stdout + r.stderr)[-900:]!r}"
 def dusk_stops(c):
     r = dusk(BINS[0], c[0])
     if r.returncode != 1 or c[1] not in said(r.stderr): return f"dusk {c[0]}: wanted {c[1]!r}, got exit {r.returncode} {r.stderr[-300:]!r}"
+# the names of a program's own words: none is "(snooze)", or there are too many for the kernel's free numbers
+DUSK_NAMES = [(["a", "b"], 'got 2: a b'), (["(snooze)", *"abcdefghijk"], 'expected at most 11 names with "(snooze)" among them, got 12: (snooze) a b c')]
+def dusk_names(c):
+    names = " ".join(f'"{n}"' for n in c[0]); r = subprocess.run([BINS[0]], input=f'"./examples/lib/dusk.slap" import "bye" "" [{names}] list (drop) dusk-with', capture_output=True, text=True, timeout=60)
+    if r.returncode != 1 or c[1] not in said(r.stderr): return f"dusk-with {c[0]}: wanted {c[1]!r}, got exit {r.returncode} {r.stderr[-300:]!r}"
 # Dusk's window without Dusk. A few words of Forth on the bare machine put pixels in a picture and name the ones that changed,
-# and the rectangles rebuild it at twice its size. Then the stack holds what the keyboard and the mouse gave
-DUSK_EVENTS = "0 resize 1300 970\n2 keydown 1073742048\n2 keydown 99\n2 keyup 99\n2 keyup 1073742048\n2 text a\u00e9\n2 keydown 1073741906\n2 keyup 1073741882\n2 mousedown 330 250\n"
-DUSK_TAKES = "0000007a 000000a0 00000000 00000002 00000081 00000001 000000ab 00000001 80000061 00000002 00040000 00000002 00000043 00000001 00000043 00000001 00040000"
+# and the rectangles rebuild the window: at twice the picture's size, and after a resize at a part of it. The stack then holds
+# what the keyboard and the mouse gave. Each question for a key takes the events up to the next key and no more. A key that waits
+# unread does not keep a (snooze) from showing the picture
+DUSK_EVENTS = "".join(e + "\n" for e in ("0 resize 1300 970", "4 keydown 1073742048", "4 keydown 99", "4 keyup 99", "4 keyup 1073742048", "4 keydown 99", "4 keyup 99", "4 text ab\u00e9",
+    "4 mousedown 330 250", "4 keydown 1073741906", "4 mouseup 330 250", "4 mousemove 400 300", "4 keyup 1073741882", "5 resize 200 150", "6 text z"))  # nobody asks for the z
+DUSK_ASKS = ["?getnkc"] * 5 + ["(snooze) mousecb", "?getnkc", "?getnkc mousecb", "?getnkc mousecb", "?getnkc"]
+DUSK_TAKES = [0x40000, 1, 0x43, 1, 0x43, 2, 0x40000, 2, 0x80000061, 1, 0, 0, 0, 0x80000062, 1, 0xab, 1, 160, 122, 1, 0x81, 2, 195, 147, 0, 0]
 def dusk_source():
     text = harness.source("dusk-sdl"); files = text.index("pile (BOOT-FILES"); tar = '"/posix/fs.tar" cat whole'
     return text[:files] + 'args 1 get (fail) else ""' + text[text.index(tar, files) + len(tar):]
+def dusk_grey(v):
+    luma = (299 * ((v >> 11) * 255 // 31) + 587 * ((v >> 5 & 63) * 255 // 63) + 114 * ((v & 31) * 255 // 31)) // 1000
+    return 0 if v == 0 else 1 if luma < 128 else 2 if luma < 213 else 3
 def dusk_drawn(_):
-    rng = random.Random(7); px = [[0] * 640 for _ in range(480)]; forth = ["$10000 $8000 screencb"]
+    rng = random.Random(7); px = [[0] * 640 for _ in range(480)]; forth = ["$10000 $8000 screencb $ffffffff $a64e0 !"]  # and a word past the picture's end
     def put(x, y, two):  # a word of memory holds two pixels, and the lowest row comes first
         forth.append(f"${two:x} ${0x10000 + (479 - y) * 1280 + x * 2:x} !"); px[y][x:x + 2] = two & 65535, two >> 16
+    def name(scale, x0, y0, x1, y1): forth.append(f"${scale << 28 | x0 << 21 | y0 << 14 | x1 << 7 | y1:x} $8000 ! (snooze)")  # y from below
     for y in (0, 200, 479):
         for x in (0, 2, 4, 320, 638): put(x, y, rng.choice([0xffffffff, 0x1f001f, 0x7e0, 0xf80007e0, rng.getrandbits(32)]))
+    put(6, 0, 0xce99ce99)  # the last grey but one: a luminance of 209
     forth += ["(snooze)"] * 2
     for x, y in ((64, 403), (70, 404), (78, 415)): put(x, y, rng.getrandbits(32))
-    shown = [list(r) for r in px]; put(200, 300, 0xffffffff)
-    # columns 64 to 79, and from below rows 64 to 79, in units of 8. The last pixels lie outside, so they stay hidden
-    forth += [f"${3 << 28 | 8 << 21 | 8 << 14 | 9 << 7 | 9:x} $8000 !", "(snooze)", *["?getnkc"] * 8, "mousecb dbg bye"]
+    put(638, 1, 0x7e0ffff); shown = [[list(r) for r in px]]; put(300, 300, 0xffffffff)
+    name(3, 8, 8, 9, 9); name(4, 39, 29, 40, 30)  # the second one ends past the corner. Both leave the last pixels out, so they stay hidden
+    forth += DUSK_ASKS + ["(snooze)"] * 2; shown.append([list(r) for r in px]); put(302, 250, 0xffffffff)
+    forth += ["(snooze)"] * 60 + ["dbg bye"]; shown.append(px)
     source = dusk_source(); last = " s grey rect end"
     if source.count(last) != 1: return "dusk-sdl.slap: expected one rect"
     source = source.replace(last, " s grey paint end").replace("-- ===== the picture", "(=c =rh =rw =y =x [x y rw rh c] list print) =paint\n-- ===== the picture")
-    r = subprocess.run([BINS[1], "--headless", "", " ".join(forth)], input=source, env=dict(os.environ, SHOTS="9", EVENTS=DUSK_EVENTS), capture_output=True, text=True, timeout=60)
-    window = [[0] * 1300 for _ in range(970)]
-    for q in re.findall(r"^\[(\d+) (\d+) (\d+) (\d+) (\d)\]$", r.stdout, re.M):
-        x, y, rw, rh, c = map(int, q)
-        for j in range(y, y + rh): window[j][x:x + rw] = [c] * rw
-    def grey(v):
-        luma = (299 * ((v >> 11) * 255 // 31) + 587 * ((v >> 5 & 63) * 255 // 63) + 114 * ((v & 31) * 255 // 31)) // 1000
-        return 0 if v == 0 else 1 if luma < 128 else 2 if luma < 213 else 3
-    for y in range(970):
-        row = shown[(y - 5) // 2] if 5 <= y < 965 else [0] * 640
-        if window[y] != [0] * 10 + ([g for v in row for g in [grey(v)] * 2] if any(row) else [0] * 1280) + [0] * 10: return f"dusk-sdl: row {y} of the window shows something else than Dusk's picture {r.stderr[-300:]}"
-    if r.returncode or f"PS {DUSK_TAKES} \n" not in r.stdout or "R09 00000001" not in r.stdout: return f"dusk-sdl: exit {r.returncode}, wanted {DUSK_TAKES} from the keyboard and the mouse, got {r.stdout[-700:]} {r.stderr[-300:]}"
-# a Dusk that runs on and on, and never looks at the window, still ends when that is closed
+    r = subprocess.run([BINS[1], "--headless", "", " ".join(forth)], input=source, env=dict(os.environ, SHOTS="99", EVENTS=DUSK_EVENTS), capture_output=True, text=True, timeout=60)
+    *ticks, rest = re.split(r"^shot .*\n", r.stdout, flags=re.M); w, h = 1300, 970
+    def differs(px, scale):
+        left, top = int((w - 640 * scale) / 2), int((h - 480 * scale) / 2)
+        for y in range(h):
+            row = px[(y - top) // scale] if 0 <= y - top < 480 * scale else [0]
+            line = [0] * max(left, 0) + [g for v in row for g in [dusk_grey(v)] * scale][max(-left, 0):][:w] if any(row) else []
+            if window[y] != line + [0] * (w - len(line)): return f"dusk-sdl: row {y} of the window of {w} by {h} shows something else than Dusk's picture {r.stderr[-300:]}"
+    window = [[0] * w for _ in range(h)]; at = 0
+    for tick, lines in enumerate([*ticks, rest]):
+        for x, y, rw, rh, c in (map(int, q) for q in re.findall(r"^\[(-?\d+) (-?\d+) (\d+) (\d+) (\d)\]$", lines, re.M)):
+            for j in range(max(y, 0), min(y + rh, h)): window[j][max(x, 0):max(min(x + rw, w), 0)] = [c] * (min(x + rw, w) - max(x, 0))
+        if tick in (4, 5, len(ticks)) and (why := differs(shown[at], 2 if w == 1300 else 1)): return why + f" at tick {tick}"
+        if tick in (4, 5): at += 1
+        if tick == 4: w, h = 200, 150; window = [[0] * w for _ in range(h)]  # the resize came before tick 5
+    takes = " ".join(f"{n:08x}" for n in reversed(DUSK_TAKES[:-1]))
+    if r.returncode or at != 2 or f"PS {takes} \n" not in r.stdout: return f"dusk-sdl: exit {r.returncode}, wanted {takes} from the keyboard and the mouse, got {re.findall('PS.*', r.stdout)} {r.stderr[-300:]}"
+# a Dusk that runs on and on, and never looks at the window, still ends when that is closed. Of 200 letters before, 127 wait for it
 def dusk_closed(_):
-    source = dusk_source().replace("(event {'ok", "(0 0 eq ({} no) (event) if {'ok")
+    source = dusk_source(); text, last = "(event {'ok", "'no (drop (SIZE"
+    if source.count(text) != 1 or source.count(last) != 1: return "dusk-sdl.slap: expected one event and one end"
+    source = source.replace(text, "('wrote of 0 eq (\"" + "a" * 200 + "\" 'text tag ok) ({} no) if {'ok").replace(last, "'no (drop 'wrote of print (SIZE")
     r = subprocess.run([BINS[0], "--headless", "", "create t $eafffffe , t execute"], input=source, capture_output=True, text=True, timeout=10)
-    if r.returncode or r.stdout + r.stderr: return f"dusk-sdl, closed while Dusk is busy: exit {r.returncode} {(r.stdout + r.stderr)[-300:]!r}"
+    if (r.returncode, r.stdout, r.stderr) != (0, "127\n", ""): return f"dusk-sdl, closed while Dusk is busy: exit {r.returncode} {(r.stdout + r.stderr)[-300:]!r}"
 # a C stack of 1 MB runs a program, and names a value that is nested too deep for it
 # what names the call that lies too deep passes over the words once, whatever their order. It once took a pass for each word
 def deep_words(_):
@@ -1458,7 +1531,7 @@ def main():
     luas = lua_cases()
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         # the slowest cases go first
-        lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, small_stack, deep_words, options, limits, decodes, plays, table, together, lil, huge, held, dusk_drawn, dusk_closed]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(dusk_runs, BINS), ex.map(dusk_stops, DUSK_STOPS), ex.map(scale, SCALE), ex.map(imports, IMPORTS)]
+        lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, small_stack, deep_words, options, limits, decodes, plays, table, together, lil, huge, held, dusk_drawn, dusk_closed]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(dusk_runs, BINS), ex.map(dusk_stops, DUSK_STOPS), ex.map(dusk_names, DUSK_NAMES), ex.map(scale, SCALE), ex.map(imports, IMPORTS)]
         bad = [b for m in [lines, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, progs), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(cart_drawn, [("draw", 251, 300, 1), ("data", 500, 280, 2)]), ex.map(pads, [0]), ex.map(refusal, C), ex.map(marked, MARKS), ex.map(runs, RUNS)] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):
@@ -1471,6 +1544,6 @@ def main():
     if done < (last - first) * .9: bad.append(f"only {done} of {last - first} random programs were short enough to check")
     if loose < (last - first) * .2: bad.append(f"only {loose} of {2 * (last - first)} loose programs were accepted, so the checker refuses too much")
     for b in bad: print(b)
-    print(f"run_slap: {len(progs) + 52} programs, {len(SHELL) + len(WINDOWS) + 4} window runs, {len(C) + len(REFUSED) + len(STATES) + len(ROMS) + len(DUSK_STOPS)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {loose} of {2 * (last - first)} loose ones accepted, {len(bad)} failed")
+    print(f"run_slap: {len(progs) + 52} programs, {len(SHELL) + len(WINDOWS) + 4} window runs, {len(C) + len(REFUSED) + len(STATES) + len(ROMS) + len(DUSK_STOPS) + len(DUSK_NAMES)} refusals, {len(RUNS)} runs, {len(luas)} lua runs, {done} random programs, {loose} of {2 * (last - first)} loose ones accepted, {len(bad)} failed")
     sys.exit(bool(bad))
 main()

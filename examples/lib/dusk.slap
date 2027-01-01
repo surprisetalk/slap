@@ -30,7 +30,7 @@ VARS 40 add =IN-PTR  VARS 72 add =PS-TOP  VARS 76 add =PS-SIZE  VARS 80 add =RS-
 -- machine keeps its own numbers there. First come the 16 registers: 8 and 0 are what a division takes, 9 is W, the top of
 -- Forth's stack, 10 points at the rest of it, 13 at the return stack, 14 is where a call returns to, and 15 the next
 -- instruction. The flags are kept as what they are made of: Z is a 0 at Z-OF, N is bit 31 at N-OF, C is the 1 or 0 at C-OF,
--- and V is bit 31 at V-OF. Then come the places of the four words that the machine calls by itself,
+-- and V is bit 31 at V-OF. Then come the places of the five words that the machine calls by itself,
 -- and a count of branches.
 -- NOTE: The pile lies on top of the stack. Alternative: a record with the pile and the registers as fields, as in uxn.slap. Each
 -- read then takes the field out and puts it back, and a boot takes about a third longer.
@@ -40,7 +40,7 @@ VARS 40 add =IN-PTR  VARS 72 add =PS-TOP  VARS 76 add =PS-SIZE  VARS 80 add =RS-
 -- A constant of the hot loop is a body, so that it stands in the code as a number, and not as a name to read.
 (0) =R0  (8) =R8  (9) =RW  (10) =RPS  (13) =RRS  (14) =RLR  (15) =RPC
 (24) =BRANCHES  (1048576) =BUSY    -- about 0.4 s of them
-(16) =Z-OF  (17) =N-OF  (18) =C-OF  (19) =V-OF  20 =DO-WORD  21 =DO-PARSE  22 =DO-UNKNOWN  23 =DO-CHECK
+(16) =Z-OF  (17) =N-OF  (18) =C-OF  (19) =V-OF  20 =DO-WORD  21 =DO-PARSE  22 =DO-UNKNOWN  23 =DO-CHECK  25 =DO-DIV0
 
 [int] [str] (=n pile (8 (=i n 28 i 4 mul sub shr 15 band =d d d 10 lt (48) (87) if add itob push) for) build) effect =hex8
 
@@ -195,10 +195,14 @@ pile (256 (=i
 
 (=f pop-w =n W n f apply MASK band =v v W! v Z-OF cell!) =with-two
 -- NOTE: A shift by more than 32 stops the machine, and one by 32 does what an ARM does. Alternative: what C does. Its language
--- leaves that open, so one program gives two numbers on two computers. A division by 0 stops for the same reason
+-- leaves that open, so one program gives two numbers on two computers
 [int] [int] (=by by 32 gt ("dusk: expected a shift by at most 32 bits, got " by int-str cat fail) when by) effect =shift-by
-[dusk] [dusk int int] (R0 cell =n R8 cell =by RPC cell =next
- by 0 eq ("dusk: expected a divisor, got 0, before 0x" next hex8 cat fail) when n by) effect =division
+-- NOTE: A division by 0 goes to Dusk's word (div0), which says so and ends what runs, as on a real ARM. Until Dusk's boot
+-- writes that word it only returns, and then the machine stops. Alternative: what C does, which is another thing on each computer
+(=f R0 cell =n R8 cell =by RPC cell =next
+ by 0 neq (n by f apply) (
+  DO-DIV0 cell load4 RETURN eq ("dusk: expected a divisor, got 0, before 0x" next hex8 cat fail) when
+  DO-DIV0 cell RPC cell!) if) =division
 [int] [int] (=n n SIGN bxor SIGN sub) effect =signed
 
 -- the instruction op of the kernel, with the program's words and the disk. The machine is past it already
@@ -237,8 +241,8 @@ pile (256 (=i
   'over (drop RPS cell load4 push-w)
   'rot (drop RPS cell =p W =c p load4 =b p 4 add load4 =a c p save4 b p 4 add save4 a W!)
   'drop (drop pop-w drop)
-  'divmod (drop division =by =n n by div R0 cell! n by mod R8 cell!)
-  'sdivmod (drop division signed =by signed =n n by quot =q q MASK band R0 cell! n q by mul sub MASK band R8 cell!)
+  'divmod (drop (=by =n n by div R0 cell! n by mod R8 cell!) division)
+  'sdivmod (drop (signed =by signed =n n by quot =q q MASK band R0 cell! n q by mul sub MASK band R8 cell!) division)
   'or (drop (bor) with-two)
   'and (drop (band) with-two)
   'xor (drop (bxor) with-two)
@@ -424,7 +428,8 @@ pile (256 (=i
  ["[" ";"] (=name DICT load4 =from from name find-entry =e e dec load1 128 bor e dec save1) each
  DICT "(wnf)" add-entry here =unknown unknown DO-UNKNOWN cell! RETURN comma
  DICT "stack?" add-entry here =check check DO-CHECK cell! RETURN comma
- ["(div0)" "clearicache"] (=name DICT name add-entry RETURN comma) each
+ DICT "(div0)" add-entry here =div0 div0 DO-DIV0 cell! RETURN comma
+ DICT "clearicache" add-entry RETURN comma
  names (=i =name HOST-AT i get (fail) else name kernel-entry drop) each-at
  SYSTEM (=s s .at s .name kernel-entry drop) each) effect =start
 -- the boot text as the words of memory that it fills, with a 0 at its end
@@ -435,6 +440,9 @@ pile (256 (=i
  pile (padded len 4 div (=i 0 4 (=j padded i 4 mul j add get (fail) else btoi j 8 mul shl bor) for push) for) build) effect =as-words
 -- a run with words of the program's own
 (=host =names =disk =text
+ names len =given   HOST-AT len =most   false names ("(snooze)" eq or) each =snoozes
+ given most gt snoozes not or ("dusk-with: expected at most " most int-str cat " names with \"(snooze)\" among them, got " cat
+  given int-str cat ": " cat names " " join cat fail) when
  text as-words =words
  stack (pile (
   BOOT-AT 4 div ZEROS-N div (drop ZEROS append) for
