@@ -862,6 +862,13 @@ def limits(_):
 REFUSED = [
 # no run of the suite gives it a ROM, since that needs the network once, so this is what checks its types
 ("uxn-refs", "", "uxn-refs: expected a name, a number of pixels and still or moves as arguments, got 0"),
+("random", "6 1 r-int", "r-int: expected a range that starts at or below its end"),
+("random", "5000000000000000000 -5000000000000000000 r-int", "r-int: expected a range that starts at or below its end"),
+("random", "5.0 1.0 r-float", "r-float: expected a low end below the high one, and a finite width, got 5.0 to 1.0"),
+("random", "-1e308 1e308 r-float", "r-float: expected a low end below the high one"),
+("random", "0.0 0.0 0.0 div r-float", "r-float: expected a low end below the high one"),
+("url", '["a" ".." "b"] list url-path', "url-path: expected no part that is . or .., since a reader folds it away"),
+("csv", "[[] list] list csv-render", "csv-render: expected at least 1 field in each row, got none in row 0"),
 ("json", "0.0 0.0 div je-float json-render", "json: json-render: nan is not a JSON number"),
 ("json", "0.0 1.0 0.0 div sub je-float json-render", "json: json-render: -inf is not a JSON number"),
 ("json", "[{'key \"a\" 'value je-null} {'key \"a\" 'value 1 je-int}] list je-obj", 'json: je-obj: duplicate key "a"; the parser refuses it'),

@@ -28,7 +28,7 @@
 -- the same, but 'no for a malformed '%'
 [str] [{'ok str 'no {}} either] (=s s escaped-well (s url-decode ok) (none) if) effect =percent-decode
 (dup 10 lt (48) (55) if add itob) =hex-digit
--- letters, digits and - . _ ~ stay, so what it gives can stand in any part of a URL
+-- letters, digits and - . _ ~ stay, so what it gives can stand in any part of a URL, but for . and .. in a path
 [str] [str] (=s pile (s (btoi =c c letter? c digit? or c MINUS eq or c DOT eq or c UNDERSCORE eq or c 126 eq or
   (c itob push) (37 itob push c 4 shr hex-digit push c 15 band hex-digit push) if) each) build) effect =percent-encode
 
@@ -38,7 +38,7 @@
 (=mark =s s mark find {'ok (=i s i take s i mark len add skip ok) 'no (drop s none)} case) effect =url-cut
 -- NOTE: A URL holds printable ASCII alone, and its host letters, digits, - . and _. Alternative: take more, as a
 -- browser does, which mends what it reads. Two programs then see two hosts in one text, and a check by one does not
--- hold for the other. So a user name, an IPv6 address and a backslash are refused too.
+-- hold for the other. So a user name, an IPv6 address and any backslash are refused too.
 [str] [{'ok url 'no str} either]
 (=text (=why ["url: " why ", in " text show] "" join no) =bad
  (=start text start len take lower start eq) =starts
@@ -48,6 +48,7 @@
     'no (drop 0)} case =n
  {(tls "http://" starts or not) ("expected http:// or https:// at the start" bad)
   (text (btoi 33 126 within) every not) ("a space, or a byte that is not ASCII; percent-encode it" bad)
+  (text "\\" has) ("a backslash, which some programs read as a slash" bad)
   (text escaped-well not) ("a % without two hex digits after it" bad)
   (host "" eq) ("no host" bad)
   (host (btoi =c c letter? c digit? or c MINUS eq or c DOT eq or c UNDERSCORE eq or) every not)
@@ -72,9 +73,13 @@
 -- the first value under a key
 [param list str] [{'ok str 'no {}} either]
 (=key =all all 0 (.key key eq) seek =i all i get {'ok (.value ok) 'no (drop none)} case) effect =url-param
-[str list] [str] ((percent-encode "/" swap cat) map "" join =path path "" eq ("/") (path) if) effect =url-path
--- the decoded parts between the slashes, without an empty one at the end
+-- a path of these parts. An empty one at the end is lost when it is read again, as in "/a/"
+[str list] [str] ((=part ["." ".."] (part eq) any
+  ("url-path: expected no part that is . or .., since a reader folds it away, got " part cat fail) when
+  "/" part percent-encode cat) map "" join =path path "" eq ("/") (path) if) effect =url-path
+-- the decoded parts between the slashes. A slash at the end adds none
 [str] [{'ok str list 'no str} either] (=path
  path escaped-well not (["url: a % without two hex digits after it, in the path " path show] "" join no) (
- path "/" starts-with (path 1 skip) (path) if =s s "/" ends-with (s s len dec take) (s) if =s2
- s2 "" eq ([] list) (s2 "/" split (url-decode) map) if ok) if) effect =url-segments
+ path "/" starts-with (path 1 skip) (path) if =s
+ s "" eq ([] list) (s "/" ends-with (s s len dec take) (s) if "/" split
+  (url-decode) map) if ok) if) effect =url-segments

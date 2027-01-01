@@ -9,7 +9,8 @@
 --   unique gather-by        each element once, and [{'key 'all}] by what a body makes of each, both in order of arrival
 -- A list is also a text, and folds, sums, any, every, seek, sort-by and max-by are words of the language.
 -- NOTE: unique and gather-by compare each element with each different one before it, since any type may come.
--- Alternative: dict.slap, for keys that are texts and many of them.
+-- Alternative: dict.slap, for keys that are texts and many of them. A NaN equals nothing,
+-- so unique keeps each one, and gather-by puts what has such a key in no group.
 (=f =ys =xs pile (xs len ys len min (=i xs i nth ys i nth f apply push) for) build) =map2
 (=f =xs =start pile (start xs (=x =so-far so-far x f apply =next next push next) each drop) build) =scan
 (=f =xs pile (xs (f apply {'ok (push) 'no (drop)} case) each) build) =filter-map

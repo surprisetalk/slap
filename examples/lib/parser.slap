@@ -2,12 +2,13 @@
 --   ({} p-succeed "(" p-token p-skip  p-int ('x with) p-keep  "," p-token p-skip  p-int ('y with) p-keep
 --     ")" p-token p-skip) =point      "(3,4)" point p-run  is  {'x 3 'y 4} 'ok
 -- A parser is a body, [text-at] [text-at {'ok value 'no str}]: it starts at 'pos, and a reason is the name of what it
--- expected. Like a decoder, one that has a name is a word, a body that builds it. None goes past blanks by itself, so
--- p-spaces says where they may be: (p-int p-spaces p-skip) =int
+-- expected. Like a decoder, one that has a name is a word, a body that builds it. Only p-list goes past blanks by
+-- itself, so p-spaces says where they may be: (p-int p-spaces p-skip) =int
 -- One that fails stays at the place where it found something else. p-or tries its second parser only when the first one
 -- failed where it started, so a reason is about the way that the text took. p-backtrack takes a failed one back.
 -- A parser of what lies inside itself is a word with an effect, and (total) is then that parser:
 --   'total [text-at] [text-at {'ok int 'no str} either] effect
+-- A text nested some 10,000 deep stops the program there, with the message of a full stack and no 'no.
 -- NOTE: For a file format, reader.slap. It reads bytes into piles and keeps its first reason in the reader, with no
 -- optional for each part. This is for a small language, a path, or a line that somebody types.
 "./reader.slap" import
@@ -18,7 +19,8 @@
 (=why (why no)) =p-problem
 [([text-at] [text-at {'ok 'a 'no str} either]) (['a] ['b])] [([text-at] [text-at {'ok 'b 'no str} either])]
 (=f =p (p apply (f apply ok) then)) effect =p-map
--- a further check of what was read, which gives 'ok, or the name of what should be there. It then fails at the start
+-- a further check of what was read, which gives 'ok, or the name of what should be there. It then fails at the start,
+-- so p-or tries its second parser, and p-many and p-fold end there, without that reason
 [([text-at] [text-at {'ok 'a 'no str} either]) (['a] [{'ok 'b 'no str} either])]
  [([text-at] [text-at {'ok 'b 'no str} either])]
 (=f =p ('pos of =from p apply {'no (no) 'ok (f apply {'ok (ok) 'no (=why from 'pos set why no)} case)} case))

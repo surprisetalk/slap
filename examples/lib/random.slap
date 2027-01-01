@@ -5,16 +5,20 @@
 -- word, a body that builds it. The same seed gives the same value. It is no source of secrets.
 (apply) =r-step
 (=x (x)) =r-constant
--- an int from low to high, both ends in
+-- an int from low to high, both ends in. Each is as likely as the others to within n / 2^63, for a range of n ints
 [int int] [([int] [int int])] (=high =low high low sub inc =n
- n 1 lt (["r-int: expected a range that starts at or below its end and holds fewer than 2^63 ints, got "
+ high low lt n 1 lt or (["r-int: expected a range that starts at or below its end and holds fewer than 2^63 ints, got "
    low int-str " to " high int-str] "" join fail) when (n random low add)) effect =r-int
 -- a float from low on, and below high
-[float float] [([int] [int float])]
-(=high =low (9007199254740992 random itof 9007199254740992.0 div =u low high low sub u mul add)) effect =r-float
+-- NOTE: One that rounds up to high becomes low. Alternative: draw again. It needs a loop with no certain end.
+[float float] [([int] [int float])] (=high =low high low sub =wide
+ low high lt wide wide sub 0.0 eq and ()
+   (["r-float: expected a low end below the high one, and a finite width, got " low float-str " to " high float-str]
+     "" join fail) if
+ (9007199254740992 random itof 9007199254740992.0 div wide mul low add =x x high lt (x) (low) if)) effect =r-float
 [([int] [int 'a]) (['a] ['b])] [([int] [int 'b])] (=f =g (g apply f apply)) effect =r-map
--- what the body makes of the value is the generator that goes on: 1 6 r-int (=n (n) ...) is r-map, and here the seed is
--- at hand too: 1 3 r-int (=n 0 9 r-int n r-list r-step) r-and-then
+-- the same, but the body finds the seed under the value and leaves the next one, so it may draw again:
+--   1 3 r-int (=n 0 9 r-int n r-list r-step) r-and-then
 [([int] [int 'a]) ([int 'a] [int 'b])] [([int] [int 'b])] (=f =g (g apply f apply)) effect =r-and-then
 -- so-far generator (put-it) r-and: the body puts the value into what there is, as ('x with) does
 [([int] [int 'a]) ([int] [int 'b]) (['a 'b] ['c])] [([int] [int 'c])]

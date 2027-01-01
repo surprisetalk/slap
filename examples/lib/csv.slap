@@ -30,9 +30,10 @@
  {(c COMMA eq) (rd-next true) (c NEWLINE eq) (rd-next false) (c 0 lt) (false)
   (c RETURN eq src i inc rd-byte NEWLINE eq and) (rd-next rd-next false)
   ("csv: expected a comma or the end of the line" i rd-found false)} if) effect =csv-more
--- a last line may end with a newline or not, and an empty text has no rows
+-- a last line may end with a newline or not, and an empty text has no rows. The byte order mark that
+-- Excel writes at the start is skipped
 [str] [{'ok str list list 'no str} either]
-(=text {'src text 'pos 0 'why "" 'fields pile 'ends pile}
+(=text {'src text 'pos text [239 187 191] list (itob) map starts-with (3) (0) if 'why "" 'fields pile 'ends pile}
  ((rd-here 0 ge) (true () (csv-field csv-more) while
    (count) 'fields ask =n (n push) 'ends edit) while) build =r
  r (r .fields =all r .ends =ends
@@ -66,5 +67,7 @@
 [str] [str] (=s s (btoi =c c COMMA eq c QUOTE eq or c NEWLINE eq or c RETURN eq or) any
   (["\"" s "\"" split "\"\"" join "\""] "" join) (s) if) effect =csv-quote
 -- rows that end in CR LF, as the RFC says. A row that is one empty field is "", since an empty line would say nothing
-[str list list] [str] ((=row row [""] list eq ("\"\"") (row (csv-quote) map "," join) if "\r\n" cat) map "" join) effect
+[str list list] [str] (=rows pile (rows (=i =row
+  row len 0 eq (["csv-render: expected at least 1 field in each row, got none in row " i int-str] "" join fail) when
+  row [""] list eq ("\"\"") (row (csv-quote) map "," join) if "\r\n" cat append) each-at) build) effect
   =csv-render

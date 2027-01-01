@@ -17,7 +17,8 @@ bare .path "/" expect  bare .query none expect  bare url-port 80 expect  bare ur
 "ftp://a/" url-parse why "url: expected http:// or https:// at the start, in ftp://a/" expect
 "https:///a" url-parse why "url: no host, in https:///a" expect
 
-["https://u@a/" "https://u:p@a/" "https://[::1]/" "https://a\\b/" "https://a%2eb/" "https://a b/" "https://a/é"
+["https://u@a/" "https://u:p@a/" "https://[::1]/" "https://a\\b/" "https://a%2eb/" "https://a/\\b"
+ "https://a b/" "https://a/é"
  "https://a/%2"
  "https://a/%zz" "https://a:/" "https://a:0/" "https://a:65536/" "https://a:-1/" "https://a:1:2/" "a" ""]
   (url-parse {'ok (.host) 'no (drop "refused")} case "refused" expect) each
@@ -33,7 +34,9 @@ got "a" url-param "1 2" ok expect  got "b" url-param "" ok expect  got "c" url-p
 "a=%" url-params why "url: a % without two hex digits after it, in the query a=%" expect
 "" url-params (len ok) then 0 ok expect
 ["blog" "a/b c"] list url-path "/blog/a%2Fb%20c" expect  [] list url-path "/" expect
-"/blog/a%2Fb%20c/" url-segments ["blog" "a/b c"] list ok expect  "/" url-segments (len ok) then 0 ok expect
+"/blog/a%2Fb%20c/" url-segments ["blog" "a/b c"] list ok expect  "//" url-segments [""] list ok expect
+"/a//" url-segments ["a" ""] list ok expect
+"/" url-segments (len ok) then 0 ok expect
 
 -- a route
 ("/blog/" p-token p-int (swap drop) p-keep (#post) p-map) =post-route

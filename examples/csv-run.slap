@@ -10,6 +10,8 @@
 "\"a,\"\"b\"\"\n\",\"\"\n,\n" [["a,\"b\"\n" ""] list ["" ""] list] list reads
 "\"\"" [[""] list] list reads  "a\n\nb" [["a"] list [""] list ["b"] list] list reads
 "" csv-rows (len ok) then 0 ok expect  "a," [["a" ""] list] list reads
+-- a byte order mark, as Excel writes, is no part of the first name
+[239 187 191] list (itob) map "a,b" cat [["a" "b"] list] list reads
 "a,\"b" csv-rows why "csv: a quote that no quote ends at byte 2" expect
 "\"a\"b,c" csv-rows why "csv: expected a comma or the end of the line at byte 3, found 'b'" expect
 "a\"b" csv-rows why "csv: expected a comma or the end of the line at byte 1, found '\"'" expect
