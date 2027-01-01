@@ -319,13 +319,15 @@ static int in_field(int s, int a, int b) { static char w[2][1024]; static int k;
    a ref into it. Alternative: refuse it. A loop could then not collect a ref while its pile is open. */
 static int *facts(int in, int id);
 static int comparing; /* eq takes refs into any two piles, and puts neither in the other's place */
-static int same_pile(int a, int b) { a = list_id(find(a)); b = list_id(find(b)); int p = ty[a].k == ID_DONE ? b : a, k = ty[p].k; if (comparing) return 1;
+static int same_pile(int a, int b) { a = list_id(find(a)); b = list_id(find(b)); int p = ty[a].k == ID_DONE || ty[a].k == ID_PACKED ? b : a, k = ty[p].k, over = ty[a + b - p].k; if (comparing) return 1; /* p: one that may still be open */
     /* an open pack and a finished one: a ref into either only loads, and in one way */
-    if (is_pack(a) && is_pack(b) && (ty[a].k == ID_PACKED || ty[b].k == ID_PACKED)) return 1;
-    if (ty[a + b - p].k == ID_DONE && !is_pack(p) && (k == ID_PILE || k == ID_SIG || (k == T_VAR && !elab && !(ty[p].flags & STORES)))) { if (elab) *facts(instn, p) |= MIXED; return 1; }
+    if (over == ID_PACKED && is_pack(p)) return 1;
+    /* the first pass may not know yet what this one points into. The second does */
+    if ((over == ID_DONE || over == ID_PACKED) && k == T_VAR && !elab && !(ty[p].flags & STORES)) return 1;
+    if (over == ID_DONE && !is_pack(p) && (k == ID_PILE || k == ID_SIG)) { if (elab) *facts(instn, p) |= MIXED; return 1; }
     if (unify(a, b)) return 1;
-    if (k == T_VAR || ty[a + b - p].k == T_VAR) return a + b - p == done ? no("a finished list never changes, so a ref into it only loads. This ref is stored through, or an effect says that it points into a pile that is still open") : 0;
-    if (ty[a + b - p].k == ID_DONE && k == T_RIGID) return no("the ref in the effect points into a pile that only the word's caller knows, and this one into a list. Without an effect the word can do this, unless it calls itself");
+    if (k == T_VAR || over == T_VAR) return a + b - p == done ? no("a finished list never changes, so a ref into it only loads. This ref is stored through, or an effect says that it points into a pile that is still open") : 0;
+    if (over == ID_DONE && k == T_RIGID) return no("the ref in the effect points into a pile that only the word's caller knows, and this one into a list. Without an effect the word can do this, unless it calls itself");
     return no(ty[a].k == T_RIGID || ty[b].k == T_RIGID ? "this word doesn't take the pile that the ref points into, so where it points isn't known here" : is_pack(a) != is_pack(b) ? "one ref points into a pack and the other does not, and load reads the two in different ways" : "these refs point into two different piles"); }
 static int lacks(int s) { static char w[300]; if (!viol) { snprintf(w, sizeof w, "only one of them has '%.200s", syms[s]); viol = w; } return 0; }
 static int unify(int a, int b) { step();
