@@ -510,6 +510,10 @@ def push():
     budget("sort.slap sorts 20,000 lines in under a quarter second of CPU.", 0.25, ["./slap", lines], harness.source("utils/sort"), lambda out: out == b"".join(sorted(text.splitlines(keepends=True))))
     r = subprocess.run([sys.executable, "tests/checker-refs.py", "0"], capture_output=True, text=True, timeout=300)
     grade("checker.slap takes and refuses what slap does, in the same words.", float(r.returncode == 0), (r.stdout + r.stderr)[-1500:])
+    r = subprocess.run([sys.executable, "tests/asm-refs.py"], capture_output=True, text=True, timeout=300)
+    grade("The assemblers and llvm.slap agree with LLVM.", float(r.returncode == 0), (r.stdout + r.stderr)[-1500:])
+    r = subprocess.run([sys.executable, "tests/compiler-refs.py", "0"], capture_output=True, text=True, timeout=300)
+    grade("A compiled program does what slap does, and the compiler compiles itself.", float(r.returncode == 0), (r.stdout + r.stderr)[-1500:])
     sdl = HAS_SDL and subprocess.run(["make", "-s", "slap-sdl"], capture_output=True).returncode == 0
     ok, detail = audio_in_time() if sdl else (False, "no SDL2 on this machine")
     grade("The audio app plays two tracks with no gap inside either.", float(ok), detail)

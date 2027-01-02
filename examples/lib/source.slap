@@ -1,0 +1,348 @@
+-- source.slap: reads a program of slap, and the files that it imports, as a tree, for slap.slap and compiler.slap.
+--   "prog.slap" "1 print" read-program   gives the symbols, the files and the nodes that checker.slap takes
+-- It holds the text of slap's own words too, which slap keeps in slap.c, and stops the program at the first thing that
+-- can't be read.
+
+'files platform
+"./checker.slap" import
+
+-- ===== the words of the language =====
+-- what each word takes and gives, and [] [] for one that the checker knows by itself. Then the words that are slap, and
+-- those of the platforms: slap's own text for them, which it keeps in slap.c
+"swap [] []  dip [] []  apply [] []  if [] []  while [] []  each [] []  fail [] []  build [] []  pile [] []
+stack [] []  pack [] []  let [] []  at [] []  edit [] []  set [] []  with [] []  tag [] []  of [] []  ask [] []
+close [] []  eq [] []  true [] [bool]  false [] [bool]
+push ['a pile-or-stack-or-slots-or-pack 'a] ['a pile-or-stack-or-slots-or-pack]
+push-ref ['a pile-or-pack 'a] ['a pile-or-pack 'a ref]
+pour ['a pile-or-stack 'a stack-or-pile int int] ['a pile-or-stack 'a stack-or-pile]
+empty ['a stack-or-slots] ['a stack-or-slots]  pop ['a stack-or-slots] ['a stack-or-slots {'ok 'a 'no {}} either]
+count ['a container] ['a container int]
+peek ['a list-or-pile-or-stack-or-slots int] ['a list-or-pile-or-stack-or-slots {'ok 'a 'no {'of int 'place int}} either]
+put ['a pile-or-stack-or-slots 'a int] ['a pile-or-stack-or-slots {'ok {} 'no {'of int 'place int}} either]
+slice ['a list int int] ['a list]  view ['a pile-or-pile] ['a pile-or-pile 'a list]
+ref ['a list-or-pile int] ['a list-or-pile {'ok 'a ref 'no {'of int 'place int}} either]  load ['a ref] ['a]
+store ['a 'a ref] []  and [bool bool] [bool]  or [bool bool] [bool]
+below [number slots-or-slots number slots-or-slots] [bool slots-or-slots]
+pick [bool slots-or-slots 'a slots-or-slots 'a slots-or-slots] ['a slots-or-slots]  add [lane lane] [lane]
+sub [lane lane] [lane]  mul [lane lane] [lane]  div [number number] [number]  mod [int int] [int]
+band [int int] [int]  bor [int int] [int]  bxor [int int] [int]  shl [int int] [int]  shr [int int] [int]
+lt [number number] [bool]  ge [number number] [bool]  atan2 [float float] [float]  neg [number] [number]
+itof [int] [float]  ftoi [float] [int]  sqrt [float] [float]  exp [float] [float]  log [float] [float]
+itob [int] [byte]  btoi [byte] [int]  float-bits [float] [int]  bits-float [int] [float]  show ['a] [str]
+write [str str] [{'ok {} 'no str} either]  read [str] [{'ok str 'no str} either]
+read-at [str int int] [{'ok str 'no str} either]  ls [str] [{'ok str list 'no str} either]
+delete [str] [{'ok {} 'no str} either]  make-dir [str] [{'ok {} 'no str} either]
+file-info [str] [{'ok {'size int 'changed int 'dir bool} 'no str} either]
+command [str list str int] [{'ok {'code int 'out str 'err str} 'no str} either]
+env-var [str] [{'ok str 'no {}} either]  read-line [] [{'ok str 'no {}} either]  args [] [str list]  exit [int] []
+str-float [str] [{'ok float 'no {}} either]  str-utf8 [str] [{'ok str 'no int} either]  millis [] [int]
+posix [] [int]  sleep [int] []
+datetime [] [{'year int 'month int 'day int 'hour int 'minute int 'second int 'weekday int 'yearday int 'dst bool}]
+calendar [int int int] [{'year int 'month int 'day int 'hour int 'minute int 'second int 'weekday int 'yearday int 'dst bool}]
+posix-utc [int] [{'year int 'month int 'day int 'hour int 'minute int 'second int 'weekday int 'yearday int 'dst bool}]
+posix-local [int] [{'year int 'month int 'day int 'hour int 'minute int 'second int 'weekday int 'yearday int 'dst bool}]
+utc-posix [int int int int int int] [int]  entropy [int] [str]
+event [] [{'ok {'tick int 'keydown int 'keyup int 'text str 'mousedown {'x int 'y int} 'mouseup {'x int 'y int} 'mousemove {'x int 'y int} 'resize {'w int 'h int}} either 'no {}} either]
+rect [int int int int int] []  play [int str] []  queued [] [int]  connect [str int] [{'ok socket 'no str} either]
+connect-tls [str int] [{'ok socket 'no str} either]  listen [int] [{'ok listener 'no str} either]
+accept [listener] [listener {'ok socket 'no str} either]  recv [socket int] [socket {'ok str 'no str} either]
+send [socket str] [socket {'ok {} 'no str} either]" =WORD-TYPES
+"(=x) =drop  (=x x x) =dup  (false eq) =not  (swap lt) =gt  (swap ge) =le  (eq not) =neq
+(1 add) =inc  (1 sub) =dec  (=b =a a b lt (b) (a) if) =max  (=b =a a b lt (a) (b) if) =min  (=hi =lo lo max hi min) =clamp  (=hi =lo =x x lo ge x hi le and) =within
+(=x x neg =y {(x y lt) (y) (y x lt) (x) (y x sub x add)} if) =abs  (=x {(x 0 lt) (-1) (0 x lt) (1) (0)} if) =sign
+(=b =a a b div a 0 lt a b mod 0 neq and (b sign add) () if) =quot
+(=x x x mul 20282409603651670423947251286016.0 lt (x ftoi itof =whole {(x whole lt) (whole 1.0 sub) (whole x lt) (whole) (x)} if) (x) if) =floor
+(=x x x mul 20282409603651670423947251286016.0 lt (x ftoi itof =whole x whole sub =rest
+  {(rest 0.5 ge) (whole 1.0 add) (-0.5 rest ge) (whole 1.0 sub) (whole 0.0 eq) (x 0.0 mul) (whole)} if) (x) if) =round
+(() if) =when  (=f =n 0 (dup n lt) (=i i f apply i inc) while drop) =for
+(count swap drop) =len  (peek swap drop) =get  ((push) each) =append  (=b =a pile (a append b append) build) =cat
+(#ok) =ok  (#no) =no  ({} no) =none  (=f {'ok (f apply) 'no (no)} case) =then  (=f {'ok () 'no (f apply)} case) =else  (get (fail) else) =nth
+(0 add show) =int-str  (1.0 mul show) =float-str
+(() (\"assertion failed: expected true, got false\" fail) if) =assert
+(=want =got got want eq () (\"expect: \" {'expected want 'got got} show cat fail) if) =expect
+(=f =i =xs xs len =n i (dup n lt (dup xs swap nth f apply not) (false) if) (inc) while) =seek
+(=f =xs false xs (=x (true) (x f apply) if) each) =any  (=f =xs true xs (=x (x f apply) (false) if) each) =every
+(=f =xs pile (xs (f apply push) each) build) =map  (=f =xs pile (xs (=x x f apply (x push) when) each) build) =filter
+(=f =xs 0 xs (swap =i i f apply i inc) each drop) =each-at  (=i =f i peek (fail) else f apply i put (fail) else drop) =edit-at  (=xs pile (xs append) build) =list  (0 swap (add) each) =sum
+(=xs xs len =n pile (n (=i xs n i sub dec get (fail) else push) for) build) =reverse
+(=b =a pile (a (dup b lt) (=i i push i inc) while drop) build) =range  (=n =x pile (n (drop x push) for) build) =repeat
+(=n =xs xs 0 n xs len min slice) =take  (=n =xs xs len =size xs n size min size slice) =skip
+(=p p len take p eq) =starts-with  (=p =xs xs xs len p len sub 0 max skip p eq) =ends-with
+(=what =in what len =n in len n sub =last
+ 0 (dup last le (dup in swap dup n add slice what neq) (false) if) (inc) while dup last gt (drop none) (ok) if) =find
+(find {'ok (drop true) 'no (drop false)} case) =has
+(=sep =xs sep len =n n 0 eq (\"split: expected a separator of at least 1 element, got none\" fail) when
+ pile (0 true (dup) (drop =from xs from skip =rest rest sep find {'ok (=i rest i take push from i add n add true) 'no (drop rest push 0 false)} case) while drop drop) build) =split
+(=sep =parts pile (parts (0 gt (sep) (sep 0 take) if swap =part append part append) each-at) build) =join
+(=before =xs xs len =n pile (xs append xs append 0 1 (dup n lt) (=w =from n from sub =to
+  0 (dup n lt) (=lo lo w add n min =mid mid w add n min =hi lo mid lo (dup hi lt) (=k =j =i
+    {(i mid ge) (false) (j hi ge) (true) (from i add peek (fail) else =a from j add peek (fail) else =b b a before apply not)} if =left
+    from left (i) (j) if add peek (fail) else =v v to k add put (fail) else drop left (i inc j) (i j inc) if k inc) while drop drop drop hi) while drop
+  to w 2 mul) while drop swap) build =both =from both from dup n add slice) =sort
+(=b =a pile (a b pour) build) =copy-out
+(=key (=b =a a key apply =m b key apply =n m n lt) sort) =sort-by
+(=key =xs xs len 0 eq (none) (xs 0 nth key apply =first 0 first 1 xs len range (=i =most =best xs i nth key apply =k k most gt (i k) (best most) if) each drop xs swap nth ok) if) =max-by
+(=f count (=i i peek (fail) else f apply i put (fail) else drop) for) =update
+(=n n 1 lt (\"random: expected at least 1, got \" n int-str cat fail) when -7046029254386353131 add dup dup 30 shr 17179869183 band bxor -4658895280553007687 mul dup 27 shr 137438953471 band bxor
+ -7723592293110705685 mul dup 31 shr 8589934591 band bxor 1 shr 9223372036854775807 band n mod) =random
+(=path =why [\"No such file or directory\" \"Not a directory\" \"File name too long\"] (=part why path \": \" cat part cat eq) any) =is-missing" =LANGUAGE
+"(\"/dev/stdout\" swap write (fail) else drop) =out  (\"\\n\" cat out) =say  (show say) =print  (\"/dev/stderr\" swap \"\\n\" cat write (fail) else drop) =warn
+(=c 0 0 1000000 1000000 c rect) =clear  (=f (event {'ok (f apply true) 'no (drop false)} case) () while) =events" =PLATFORM-TEXT
+
+-- a number, or what is wrong with it
+'number-of [str] [{'ok {'int int 'float float} either 'no str} either]
+  (=w w 0 text-byte 45 eq =minus minus (w 1 skip) (w) if =digits
+   digits (btoi =c c 48 57 within) every (
+    0 digits (btoi 48 sub swap 10 mul add) each =sum-of minus (sum-of neg) (sum-of) if =n
+    -- it has wrapped when it does not read back as it was
+    digits 0 (btoi 48 neq) seek digits len dec 0 max min =zeros
+    minus n 0 neq and ("-") ("") if digits zeros skip cat n int-str eq (n #int ok)
+     (w " does not fit in 64 bits" cat no) if) (
+    w str-float {'ok (#float ok) 'no (drop
+       "'" w cat "' is not a number, or lies outside of what a float holds" cat no)} case) if) effect def
+-- what a string holds, once its escapes are read
+'unescape [str] [{'ok str 'no {}} either]
+  (=raw raw "\\" has not (raw ok) (
+    pile (0 (dup raw len lt) (=i raw i text-byte =b
+     b 92 neq (b itob push i inc) (raw i inc text-byte =e
+      {(e 110 eq) (10) (e 116 eq) (9) (e 114 eq) (13) (e 92 eq e 34 eq or) (e) (0)} if
+       itob push i 2 add) if) while drop) build =read-so
+    read-so [0 itob] list has (none) (read-so ok) if) if) effect def
+-- ===== from a text to a tree =====
+-- the first symbols, so their places here are their numbers. Those before S-SPECIALS are words that the tree knows
+'S-FIRST
+  ["let" "def" "case" "if" "import" "platform" "slots" "effect" "type" "ask" "of" "swap" "apply" "eq" "fail" "else" "_"
+   "ok" "no" "place" "year" "month" "day" "hour" "minute" "second" "weekday" "yearday" "dst"] list def
+0 =S-LET 1 =S-DEF 2 =S-CASE 3 =S-IF 4 =S-IMPORT 5 =S-PLATFORM 6 =S-SLOTS 7 =S-EFFECT 8 =S-TYPE 9 =S-ASK 10 =S-OF 11 =S-SWAP 12 =S-APPLY 13 =S-EQ
+14 =S-FAIL 15 =S-ELSE 16 =S-ANY 17 =S-OK 18 =S-NO 19 =S-PLACE 20 =S-YEAR 11 =S-SPECIALS
+-- 'open has the nodes of the brackets that are not closed yet, and those of the innermost start at 'base. Of the file
+-- that is read now, 'text is read up to 'i
+'src-reader [{'syms str pile 'first int pile 'older int pile 'files slap-file pile 'nodes slap-node pile 'open slap-node
+  stack 'base int
+   'text str 'i int 'file int 'depth int 'matches int}] type
+-- the number of a symbol
+'src-sym [src-reader str] [src-reader int]
+  (=name 0 name (btoi swap 31 mul add 1023 band) each =h
+   (h peek (fail) else) 'first ask =top
+   top (=i i 0 ge ((i peek (fail) else name neq) 'syms ask) (false) if i swap) (=i (i peek (fail) else) 'older ask)
+   while =i
+   i 0 ge (i) (
+    (top push) 'older edit (count =new name push new) 'syms ask =new (new h put (fail) else drop) 'first edit new) if)
+  effect def
+'src-place [src-reader] [src-reader int]
+  ('file of =file 'i of file FILE-STEP mul add) effect def
+-- what is wrong at a place, for fail
+'src-blame [src-reader int str] [src-reader str]
+  (=why =where (count =n 0 n copy-out) 'files ask =files files where why blame) effect def
+'src-push [src-reader slap-node] [src-reader]
+  (=n (n push) 'open edit) effect def
+'src-pop [src-reader] [src-reader slap-node]
+  ((pop (fail) else) 'open ask) effect def
+-- puts nodes in the row of all, and gives where they are
+'src-keep [src-reader slap-node list] [src-reader slap-nodes]
+  (=new (count =from new append from) 'nodes ask =from {'from from 'n new len}) effect def
+-- the nodes from a place of 'open on, which go
+'src-taken [src-reader int] [src-reader slap-node list]
+  (=from (count =n from n copy-out =taken n from sub (drop pop (fail) else drop) for taken) 'open ask) effect def
+'letter-of [slap-node] [str]
+  (.is {'int (drop "i") 'float (drop "f") 'text (drop "t") 'sym (drop "s") 'word (drop "w") 'body (drop "b")
+     'list (drop "l") 'rec (drop "r") '_ ("-")} case) effect def
+-- are the last nodes of these brackets of these kinds, by the letter of each?
+'src-ends [src-reader str] [src-reader bool]
+  (=kinds 'base of =base (count =n n base sub kinds len lt (false) (
+     n kinds len sub n copy-out (letter-of) map "" join kinds eq) if) 'open ask) effect def
+-- the nodes inside of a node
+'inside-of [slap-node] [slap-nodes]
+  (.is {'body (.of) 'list () 'rec () '_ (NO-NODES)} case) effect def
+'src-list [src-reader slap-nodes] [src-reader slap-node list]
+  (=l (l .from dup l .n add copy-out) 'nodes ask) effect def
+'word-node [int int int] [slap-node]
+  (=where =as =name {'is {'name name 'as as} #word 'at where}) effect def
+-- (test) (body) ... (else), as ifs inside of ifs
+'src-chain [src-reader slap-node list int] [src-reader]
+  (=where =parts parts len =n
+   parts n dec nth n 1 sub 2 div (=k =rest n 3 sub k 2 mul sub =i parts i nth =test
+     [test S-APPLY S-APPLY test .at word-node parts i inc nth rest S-IF S-IF where word-node] list =all
+     i 0 eq (all (src-push) each rest) (all src-keep =inner {'is {'of inner 'said NO-NODES} #body 'at test .at}) if) for
+     drop) effect def
+"case by a value takes pairs of a number or a text and a (body), then '_ and a (body) for the rest" =S-CLAUSES
+"case takes pairs of a 'tag and a (body)" =S-TAGS
+"if takes pairs of a (test) and a (body), then an (else)" =S-IFS
+-- x {1 (A) 2 (B) '_ (C)} case is x =v {(v 1 eq) (A) (v 2 eq) (B) (C)} if, with a name that no program can write
+'src-match [src-reader slap-node list int] [src-reader]
+  (=where =parts parts len =n parts 0 nth letter-of =kind
+   n 2 mod 0 neq (true) (parts n 2 sub nth .is {'sym (S-ANY neq) '_ (true)} case) if (where S-CLAUSES src-blame fail) when
+   kind "f" eq (where "case takes tags, ints or texts. Compare floats with if" src-blame fail) when
+   n 402 gt (where ["case by a value takes 200 values at most, and this one has " n 2 div dec int-str
+     ". Look the value up in a list instead"] "" join src-blame fail) when
+   (inc) 'matches edit 'matches of int-str "case's value " swap cat src-sym =v
+   {'is v #sym 'at where} src-push S-LET S-CASE where word-node src-push
+   (count) 'open ask =from
+   n 2 div (=k parts k 2 mul nth =lit parts k 2 mul inc nth =then-do
+     then-do letter-of "b" neq (where S-CLAUSES src-blame fail) when
+     k 2 mul 2 add n lt (
+       lit letter-of kind neq (where "case by a value takes numbers alone or texts alone, and this one has both or something else" src-blame fail) when
+       k (=j parts j 2 mul nth .is lit .is eq (lit .at "case has this value twice" src-blame fail) when) for
+       [{'is v #sym 'at lit .at} lit S-EQ S-EQ lit .at word-node] list drop
+       [v v lit .at word-node lit S-EQ S-EQ lit .at word-node] list src-keep =test
+       {'is {'of test 'said NO-NODES} #body 'at lit .at} src-push) when
+     then-do src-push) for
+   from src-taken where src-chain) effect def
+-- reads a file that is not read yet, and gives its number
+'src-import [src-reader str int] [src-reader int] effect
+-- a word, which takes what it needs of the nodes before it
+'src-special [src-reader int int bool] [src-reader]
+  (=outer =where =w w w where word-node =plain
+   {('file of 0 eq) (plain src-push)   -- the names of the words, in the table of their types
+    (w S-LET eq w S-DEF eq or) (
+      w S-LET eq ("bs") ("sb") if src-ends (
+        src-pop =last src-pop =first w S-LET eq (last) (first) if =name w S-LET eq (first) (last) if =body
+        name .is {'sym () '_ (0)} case =name-of body .is {'body () '_ ({'of NO-NODES 'said NO-NODES})} case =b
+        {'is {'name name-of 'of b .of 'said b .said 'outer outer} #def 'at name .at} src-push) (
+        w S-DEF eq (S-SWAP S-DEF where word-node src-push S-LET S-DEF where word-node src-push) (plain src-push) if) if)
+    (w S-CASE eq) (
+      "r" src-ends () (where "case needs its {'name (body) ...} right before it" src-blame fail) if
+      src-pop inside-of =l l src-list =parts
+      parts len 0 gt ("ift" [parts 0 nth letter-of] "" join has) (false) if (parts where src-match) (
+        parts len 0 eq parts len 2 mod 0 neq or (where S-TAGS src-blame fail) when
+        parts (=i =part part letter-of i 2 mod 0 eq ("s") ("b") if neq (where S-TAGS src-blame fail) when) each-at
+        {'is l #case 'at where} src-push) if)
+    (w S-IF eq) (
+      "r" src-ends (src-pop =before before inside-of src-list =parts before src-push
+          parts len 0 gt (parts 0 nth letter-of "b" eq) (false) if) (false) if (
+        src-pop inside-of src-list =parts
+        parts len 3 lt parts len 2 mod 0 eq or parts (letter-of "b" eq) every not or (where S-IFS src-blame fail) when
+        parts where src-chain) (plain src-push) if)
+    (w S-IMPORT eq) (
+      "t" src-ends () (where "import needs a written path right before it, as in: \"./nodes.slap\" import" src-blame fail)
+      if
+      outer () (where "import stands outside of all brackets" src-blame fail) if
+      src-pop .is {'text () '_ ("")} case where src-import =file {'is file #import 'at where} src-push)
+    (w S-PLATFORM eq) (
+      "s" src-ends () (where "platform needs a written name right before it, as in: 'terminal platform" src-blame fail) if
+      outer () (where "platform stands outside of all brackets" src-blame fail) if
+      src-pop .is {'sym () '_ (0)} case =name {'is name #platform 'at where} src-push)
+    (w S-SLOTS eq) (
+      "i" src-ends (src-pop .is {'int () '_ (-1)} case) (-1) if =n
+      n 0 4096 within () (where "slots needs a written number right before it, 0 to 4096, as in: 4 slots. How many is part of the type" src-blame fail) if
+      {'is n #slots 'at where} src-push)
+    (w S-EFFECT eq) (
+      {("llb" src-ends) (
+         src-pop =body src-pop =gives src-pop =takes [takes gives] list src-keep =said
+         {'is {'of body inside-of 'said said} #body 'at body .at} src-push)
+       ("sll" src-ends) (
+         src-pop =gives src-pop =takes src-pop =name [takes gives] list src-keep =said
+         {'is {'name name .is {'sym () '_ (0)} case 'said said} #ahead 'at where} src-push)
+       (where "effect needs [takes] [gives] (body) before it, as in: 'area [int int] [int] (mul) effect def. For two words that call each other it takes 'name [takes] [gives], and the body follows later" src-blame fail)} if)
+    (w S-TYPE eq) (
+      "sl" src-ends () (where "type needs 'name [what it stands for] before it" src-blame fail) if
+      src-pop inside-of =l src-pop .is {'sym () '_ (0)} case =name {'is {'name name 'of l} #type 'at where} src-push)
+    (w S-ASK eq) (
+      "bs" src-ends (true) ("bw" src-ends (   -- a word that holds the name, and not one of the language
+        (count dec peek (fail) else .is {'word (.name) '_ (-1)} case) 'open ask =name
+        (name peek (fail) else) 'syms ask platform-of len 0 gt (true) (
+          (0 peek (fail) else .of) 'files ask src-list (.is {'word (.name name eq) '_ (false)} case) any not) if) (false) if) if
+        () (where "ask needs its (body) and a 'name right before it, as in: r (count) 'xs ask" src-blame fail) if
+      plain src-push)
+    (w S-OF eq ('base of =base (count) 'open ask base eq) (false) if) (where "of needs a 'name before it" src-blame fail)
+    (plain src-push)} if) effect def
+-- the word at a place, which may be short for two: .x is 'x at, =x is 'x let, and #x is 'x tag
+'src-word [src-reader str int bool] [src-reader]
+  (=outer =where =w w 0 text-byte =a w len 1 gt (w 1 text-byte) (0) if =b (=c c 48 57 within) =digit
+   {(a digit a 45 eq b digit and or) (w number-of {'ok (=v {'is v {'int (#int) 'float (#float)} case 'at
+   where} src-push)
+        'no (=why where why src-blame fail)} case)
+    (a 39 eq) (w 1 skip src-sym =name {'is name #sym 'at where} src-push)
+    ([46 61 35] list (a eq) any b 0 neq and a b neq and a 46 eq b digit and not and) (
+      w 1 skip src-sym =name {'is name #sym 'at where} src-push
+      a {46 ("at") 61 ("let") '_ ("tag")} case src-sym where outer src-special)
+    (w src-sym where outer src-special)} if) effect def
+-- the nodes up to a byte that closes them, or up to the end of the file for 0. `start` is where the bracket is
+'src-row [src-reader int int] [src-reader slap-nodes] effect
+-- reads one thing, and says whether the row goes on
+'src-item [src-reader int int] [src-reader bool]
+  (=start =ender 'text of =text text len =n
+   'i of true (=go =i i go) (=i   -- over blanks and comments
+     i n ge (i false) (
+       text i text-byte =c
+       {(c 32 eq c 10 eq or c 13 eq c 9 eq or or) (i inc true)
+        (c 45 eq i inc n lt and (text i inc text-byte 45 eq) (false) if)
+          (i (=j j n lt (text j text-byte 10 neq) (false) if j swap) (inc) while true)
+        (i false)} if) if) while =i
+   i 'i set src-place =where
+   i n ge (ender 0 neq (start ["the text ends before the closing " [ender itob] list " of this"] "" join src-blame fail)
+   when false) (
+     text i text-byte =c
+     {(c ender eq) (i inc 'i set false)
+      ([41 93 125] list (c eq) any) (where ["a stray " [c itob] list] "" join src-blame fail)
+      ([40 91 123] list (c eq) any) (
+        i inc 'i set c 40 eq (41) (c 2 add) if where src-row =l
+        {(c 40 eq) ({'of l 'said NO-NODES} #body) (c 91 eq) (l #list) (l #rec)} if =is {'is is 'at where} src-push true)
+      (c 34 eq) (
+        i inc (=j j n lt not (where "the text ends inside a string" src-blame fail) when
+          text j text-byte 34 neq j swap) (=j text j text-byte 92 eq (
+          j inc n lt not (where "a string has an unknown escape" src-blame fail) when j 2 add) (j inc) if) while =j
+        j inc 'i set text i inc j slice unescape {'no (drop where "a string has an unknown escape" src-blame fail) 'ok ()}
+        case =t
+        {'is t #text 'at where} src-push true)
+      (i (=j j n lt (text j text-byte ends-word not) (false) if j swap) (inc) while =j
+        text i j slice =w
+        w [239 itob 187 itob 191 itob] list starts-with
+        (where "a byte order mark: three bytes that some editors put at the start of a file. Save the file as UTF-8 without it" src-blame fail) when
+        j i sub 127 gt (where "a word longer than 127 characters" src-blame fail) when
+        j 'i set w where ender 0 eq src-word true)} if) if) effect def
+'src-row
+  (=start =ender 'base of =outer (count) 'open ask =from from 'base set (inc) 'depth edit
+   'depth of 1000 gt (start "brackets nested more than 1000 deep" src-blame fail) when
+   true () (ender start src-item) while from src-taken src-keep =l outer 'base set (dec) 'depth edit l) def
+-- reads the text of a file that 'files has
+'src-read [src-reader int] [src-reader]
+  (=file 'text of =text 'i of =i 'file of =was 'depth of =depth (file peek (fail) else .text) 'files ask =new
+   file 'file set new [0 itob] list find {'ok (=k file FILE-STEP mul k add "the program holds a NUL byte" src-blame fail)
+   'no
+   (drop)} case
+   new 'text set 0 'i set 0 'depth set 0 file FILE-STEP mul src-row =l
+   ((l 'of set) file edit-at) 'files edit text 'text set i 'i set was 'file set depth 'depth set) effect def
+-- a path from the folder of the file that names it, without its . and ..
+'path-from [str str] [str]
+  (=path =by pile (by "/" split =folders folders 0 folders len dec slice append path "/" split append) build =parts
+   stack (parts (=p {(count 0 gt p "" eq and p "." eq or) () (p ".." eq)
+   (count 0 gt (count dec peek (fail) else ".." neq)
+        (false) if (pop (fail) else drop) (p push) if) (p push)} if) each) build "/" join) effect def
+-- the line that lets a file run by its name is a comment
+'without-mark [str] [str]
+  (=t t "#!" starts-with ("--" t 2 skip cat) (t) if) effect def
+-- NOTE: One file under two names, by a symlink or by the case of a letter, is two files. Alternative: a word for the
+-- true path, which slap does not have
+'src-import
+  (=where =path path "./" starts-with path "../" starts-with or () (
+     where ["import takes a path that starts with ./ or ../, from the directory of this file, and this is \"" path "\""]
+     "" join src-blame fail) if
+   'file of =file (file peek (fail) else .path) 'files ask path path-from =full
+   (count =n 0 n copy-out) 'files ask =known known 0 (.path full eq) seek =there
+   there known len lt (
+     known there nth .of .from 0 lt (where
+     ["\"" path "\" is a file that leads here by its own imports, so neither can be first. Move what both need to a third file"] "" join src-blame fail) when
+     there) (
+     full read {'ok () 'no (=why where ["can't import \"" path "\": " why] "" join src-blame fail)} case =text
+     ({'path full 'text text without-mark 'of {'from -1 'n 0}} push) 'files edit there src-read there) if) def
+-- whether a symbol comes before another by its bytes, which is the order that a record has its fields in
+'src-before [str str] [bool]
+  (=t =s
+   0 (=i i s len lt i t len lt and (s i text-byte t i text-byte eq) (false) if i swap) (inc) while =i
+   i t len lt (i s len lt (s i text-byte t i text-byte lt) (true) if) (false) if) effect def
+-- a program by its path and its text: the symbols, the place of each among all by their bytes, the files, and the nodes.
+-- The program is the file OWN-FILE
+'read-program [str str] [{'syms str list 'ranks int list 'files slap-file list 'nodes slap-node list}]
+  (=text =path
+   {'syms pile 'first pile 'older pile 'files pile 'nodes pile 'open stack 'base 0 'text "" 'i 0 'file 0 'depth 0
+     'matches 0} (
+     (1024 (drop -1 push) for) 'first edit S-FIRST (src-sym drop) each
+     ([["the types of the words" WORD-TYPES] ["the language" LANGUAGE] ["the platforms" PLATFORM-TEXT]
+       [path text without-mark]] list
+       (=f {'path f 0 nth 'text f 1 nth 'of {'from -1 'n 0}} push) each) 'files edit
+     4 (src-read) for) build =done
+   done .syms =syms
+   pile (syms (drop 0 push) each 0 syms len range (=b =a syms a nth syms b nth src-before) sort (=at-rank =i
+     at-rank i put (fail) else drop) each-at) build =ranks
+   {'syms syms 'ranks ranks 'files done .files 'nodes done .nodes}) effect def

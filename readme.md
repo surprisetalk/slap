@@ -850,8 +850,11 @@ The first lines of each file say what it does and how to run it. A file that end
 | `codec.slap` | one description of a record that both reads and writes it, as JSON or CBOR |
 | `state.slap` | the file in which an app keeps its state |
 | `strings.slap` | `words`, `trim`, `lines`, `lower`, `pad-left` and the like |
-| `checker.slap` | the type checker of slap, for `slap.slap`: it takes and refuses what `slap` does, in the same words |
+| `source.slap` | reads a program of slap, and what it imports, as a tree |
+| `checker.slap` | the type checker of slap, for `slap.slap` and `compiler.slap`: it takes and refuses what `slap` does, in the same words, and leaves a plan of the program |
 | `qbe.slap` | programs for [QBE](https://c9x.me/compile), a back end for compilers, as values, and their text |
+| `llvm.slap` | the same for [LLVM](https://llvm.org/docs/LangRef.html) |
+| `arm64.slap` `x86.slap` `riscv.slap` | instructions of 64-bit machines as values, their text for an assembler, and their machine code |
 | `args.slap` | the file that an argument names, for the programs in `utils/` |
 | `uxn.slap` `lua.slap` `dusk.slap` `lil.slap` `scrap.slap` | the five machines below |
 
@@ -891,6 +894,7 @@ END
 | `todo.slap` | a list in a JSON file |
 | `banner.slap` `plasma.slap` | text as ASCII art, and a picture |
 | `slap.slap` | slap itself: it checks the types of a program and runs it, and can run itself. It has no windows, sound, sockets or words for the system |
+| `compiler.slap` | turns a program into one for [QBE](https://c9x.me/compile), and so into a program of the machine. It has all of slap, and can compile itself |
 | `utils/` | `cat`, `wc`, `head`, `grep`, `uniq` and `sort` |
 | `euler/` | [Project Euler](https://projecteuler.net/), 1 to 52 |
 
@@ -899,6 +903,7 @@ END
 ./slap 8080 examples/wiki-pages < examples/wiki.slap     # http://localhost:8080
 ./slap example.com 443 / -s < examples/fetch.slap
 ./slap examples/euler/1.slap < examples/slap.slap
+make slap-native FILE=examples/euler/1.slap && ./1
 ```
 
 ### five machines
@@ -928,8 +933,11 @@ It needs a C compiler that knows gcc's labels as values, such as clang or gcc, a
 make slap
 make slap-sdl
 make slap-wasm FILE=examples/scratch.slap
+make slap-native FILE=examples/snake.slap    # needs qbe
 make clean
 ```
+
+`slap-native` writes a program of the machine, `snake`, which needs no slap. It does what `./slap` does with the same file, error for error, and works some 5 to 15 times as fast: the compiler compiles itself in 3 s under `./slap`, and in a quarter of one once it is compiled. A word that calls itself may lie a million calls deep, and each open pile may still grow to 512 MiB.
 
 `slap-wasm` writes `scratch.html`, `scratch.js` and `scratch.wasm`, in the frame of `shell.html`. On a page a stack takes 64 MiB instead of 512, and `'net platform`, `'process platform`, `read-line` and `sleep` are refused.
 
@@ -947,6 +955,8 @@ python3 tests/run_slap.py 1000 1500      # 500 random programs
 - `tests/expect.slap` holds the language's own assertions, and `tests/scale.slap` inputs that are large.
 - The other `tests/run_*.py` drive the programs from outside: servers over sockets, tools against the system's own, decoders against their formats.
 - `tests/checker-refs.py` runs the checker of `slap.c` and `examples/lib/checker.slap` on the same programs. They must agree on each, in the same words.
+- `tests/asm-refs.py` gives random instructions of `arm64.slap`, `x86.slap`, `riscv.slap` and `llvm.slap` to LLVM, which must make the same bytes of them, and refuse the same ones.
+- `tests/compiler-refs.py` compiles the compiler with itself, and then runs the same programs compiled and in `slap`. Each must print, fail and exit alike.
 - `tests/suite.py` runs them all, and each `slap` sample of this readme.
 
 `make test` runs the windows only where SDL2 is installed, and none of them opens one. Commits need jj, gitleaks, shellcheck and qbe. Enable the hooks once per clone:
@@ -955,7 +965,7 @@ python3 tests/run_slap.py 1000 1500      # 500 random programs
 git config core.hooksPath .githooks
 ```
 
-`.githooks/pre-commit` runs `make test`, and `.githooks/pre-push` the slow checks before each `jj push`, for which it also needs SDL2, emscripten and node. What it finds on the network goes to `.status.json` with the commit, and `make status` fails when that is not the commit on `origin/main`.
+`.githooks/pre-commit` runs `make test`, and `.githooks/pre-push` the slow checks before each `jj push`, for which it also needs SDL2, emscripten, node and LLVM. What it finds on the network goes to `.status.json` with the commit, and `make status` fails when that is not the commit on `origin/main`.
 
 ## design notes
 
@@ -1056,6 +1066,15 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - `NOTE:` A meta event of a MIDI file may have any type up to 255, as real files do. Alternative: refuse a type past 127, as the standard says. A file that any player opens would then not open.
 - `NOTE:` `synth.slap` is TinySoundFont's synthesizer in slap. Alternative: tsf.h in `slap.c`, as before. It renders some 16 times as fast, a minute of piano in half a second and not in ten, and costs 110 KB of C for one word.
 - An opcode is a number from a ROM, and `case` by a number tests one value after the other. So a list of 32 tags turns the number into one, `OPS op nth {'add (...) 'sub (...)} case`, and the 32 bodies become a jump table.
+
+### how a program is compiled
+
+- `NOTE:` `compiler.slap` starts from the checker's plan, which says for each word its types, the piles that it opens and when they are given back. Alternative: a compiler of its own from the tree. It would find out again what the checker proved, and could get it wrong.
+- `NOTE:` Nothing in a compiled program says what type a value has, and most values are never in memory: a list is two temporaries of QBE's, and a record one for each of its words. So names, `dup`, `swap` and `.x` are no code. Alternative: a frame in memory, as the machine of `slap.c` has it. Each word then loads and stores what it works on.
+- `NOTE:` Slots and large records lie in the frame, and a word takes them by address and gives them back in place. Alternative: a copy for each call. The state of a large program is one record, so each call would copy all of it.
+- `NOTE:` The run time of a compiled program is `slap.c` with `-DSLAP_PROGRAM`, without its checker and its machine. So files, sockets, the window, `show` and each error are the same code. Alternative: a run time in QBE's language over libc. Each system has its own structs, and TLS and the window would be there twice.
+- `NOTE:` QBE is the only target. Alternative: a layer between the plan and the target, for LLVM or machine code. It would have to fit targets that nothing uses yet.
+- qbe 1.3 stores half of a 64-bit value that it moves to a place past 32 KB of a frame, on a Mac. `mend.awk` mends that in the assembler's text.
 
 ### how `slap.c` works
 

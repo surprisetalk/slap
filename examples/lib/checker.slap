@@ -62,10 +62,27 @@
    'has-body bool 'is-type bool 'types slap-nodes 'val int 'ahead bool 'twice bool}] type
 -- a name in the second pass. 'next is the one before it, and 'env those that its body sees
 'value [{'bind int 'next int 'env int 'has-body bool 'type int 'inst int 'stamp int 'known int 'reads int}] type
--- a word with an effect at one set of types, with a number below 0 for each region in them, and what those are
-'planned [{'val int 'in int 'out int 'bits int list 'regions int list 'from int 'to int 'stacks int}] type
+-- a word with an effect at one set of types, with a number below 0 for each region in them, and what those are. Its calls
+-- lie from 'from to 'to, and 'steps is its plan. 'taken and 'given are the types of its body
+'planned [{'val int 'in int 'out int 'bits int list 'regions int list 'from int 'to int 'stacks int 'steps slap-nodes
+  'taken int 'given int}] type
 'call-of [{'val int 'in int 'out int 'n-in int 'n-out int 'lanes int 'when int 'at int 'regions int list 'frame int}]
   type
+-- What the second pass leaves for a compiler: a program as steps in the order that they run, with the stack of types
+-- 'before and 'after each. 'terms and 'regions are how many there were when the step began, so a place on a later stack
+-- that is newer was left by it. A step with bodies has the steps of each. A word without an effect is a 'scope, written
+-- out where it is called, and a 'call goes to one with an effect, by its place in 'calls. 'list and 'rec take what the
+-- steps before them left. 'name and 'let have a name by its place in 'values, and the words that take a field its symbol.
+-- 'lane is the stack that a word makes what it gives on. 'start is the state of a loop or a branch, 'tested what a
+-- while's test leaves, and 'left what a body does
+'act [{'int int 'float float 'text str 'sym int 'bool bool 'name int 'let int 'drop {} 'slots {} 'list int 'rec
+  int list 'swap {} 'dip slap-nodes 'if {'yes slap-nodes 'no slap-nodes} 'while {'test slap-nodes 'body slap-nodes
+  'start int 'tested int 'left int} 'each {'kind int 'one int 'body slap-nodes 'start int 'left int} 'fail int 'open
+  {'kind int 'lane int} 'build {'body slap-nodes 'kind int 'left int} 'at int 'of int 'set int 'with int 'tag int
+  'edit {'name int 'body slap-nodes} 'ask {'name int 'body slap-nodes} 'eq {} 'case {'tag int 'body slap-nodes 'start
+  int} list 'scope slap-nodes 'call int 'word {'name str 'takes int 'gives int 'lane int}} either] type
+'begun [{'before int 'terms int 'regions int 'at int}] type
+'step [{'is act 'before int 'after int 'terms int 'regions int 'at int}] type
 -- what the checker does at a word of the language: most have only a type. 'marks is what it does to the pile that it
 -- takes
 'deed [{'typed {} 'ends {} 'marks int 'refs {} 'stores {} 'swap {} 'dip {} 'apply {} 'if {} 'while {} 'each {} 'fail {}
@@ -86,7 +103,7 @@
    'since int 'self int 'settled int 'comparing bool 'carried bool 'clock int 'stamps int 'turn int 'turns int
    'copying sym 'first-walks int 'later int 'planning int 'brackets int 'file-from int 'words int
    'checked int 'prelude bool 'claiming bool 'loose int 'in-type int 'in-body int 'side int 'n-regions int 'n-piles int
-   'n-world int 'twice bool 'live int 'steps int}] type
+   'n-world int 'twice bool 'live int 'hops int 'steps step pile 'doing step stack 'row-start int}] type
 1 =T-LIST 2 =T-PILE 4 =T-STACK 8 =T-SLOTS 16 =T-PACK 32 =T-PACKED 22 =T-OWNED 63 =T-ANY
 -- what a type may not become: what has one owner, a body, anything but an int or a float, and anything but those and
 -- slots of them
@@ -131,7 +148,7 @@
   (-1 0 0 t-make) effect def
 -- follows the links from a term, and shortens the way for the next time
 't-find [checker int] [checker int]
-  (=t (inc) 'steps edit 'steps of STEPS-MAX gt (STEPS-MAX "steps over its types" t-too-long fail) when
+  (=t (inc) 'hops edit 'hops of STEPS-MAX gt (STEPS-MAX "steps over its types" t-too-long fail) when
    (t peek (fail) else =u u 0 lt (t) (
      u (=i i peek (fail) else =v v 0 lt (i false) (v true) if) () while =root
      u root neq (root t put (fail) else drop) when root) if) 'links ask) effect def
@@ -799,6 +816,33 @@
      ", so which one a ref points into isn't known. Take one of them"] "" join t-frameless) when) each
    'fn in outs t-new =f f t-general drop f) effect def
 
+-- ===== the plan =====
+'t-begin [checker] [checker begun]
+  ('now of =now (count) 'terms ask =terms (count) 'regions ask =regions 'at of =at-it
+   {'before now 'terms terms 'regions regions 'at at-it}) effect def
+-- a step of the second pass that is over now
+'t-act [checker begun act] [checker]
+  (=is =b 'second of ('now of =now
+     ({'is is 'before b .before 'after now 'terms b .terms 'regions b .regions 'at b .at} push) 'doing edit) when) effect
+       def
+-- the steps from here on are those of a body, until t-steps takes them
+'t-open-steps [checker] [checker int]
+  ((count) 'doing ask =from 'row-start of =outer from 'row-start set outer) effect def
+'t-steps [checker int] [checker slap-nodes]
+  (=outer 'row-start of =from outer 'row-start set
+   (count =n from n copy-out) 'doing ask =mine ((count from gt) (pop (fail) else drop) while) 'doing edit
+   (count =at-step mine append at-step) 'steps ask =at-step {'from at-step 'n mine len}) effect def
+-- The stack s, where another way to it, t, touched more of what was there before: those places are made anew on s too, so
+-- that each is newer than `from`
+'t-anew [checker int int int] [checker int]
+  (=from =down =s0 s0 t-find =s s t-term =x
+   s down le x .k 'push neq or (s) (x .a down from t-anew =lower
+     s from ge (x .a t-find lower eq) (false) if (s) ('push lower x .b x .name 0 0 t-make) if) if) effect def
+'t-renew [checker int int int] [checker int]
+  (=from =t0 =s t0 t-find =t t from lt (s) (
+     t true () (=u u t-term =x x .k 'push eq u from ge and (x .a t-find true) (u false) if) while =down
+     s down from t-anew) if) effect def
+
 -- ===== the stack of types =====
 't-pop [checker str] [checker int]
   (=who 'now of =s0 s0 t-find =s s t-term =x
@@ -820,8 +864,12 @@
 -- The symbol that a word takes from the stack. NOTE: It must be known before the program runs, since a record's type
 -- holds its names. Alternative: look a field up while it runs. Each of its fields then costs a search
 't-symbol [checker str] [checker int]
-  (=who t-known =known 'now of =s s 'nil t-is (T-INT) (who t-pop) if =t
+  (=who t-begin =b t-known =known 'now of =s s 'nil t-is (T-INT) (who t-pop) if =t
    t 'sym t-is (true) (t 'var t-is) if () ([who " needs a 'name before it"] "" join t-blame fail) if
+   'second of (
+     'row-start of =from (count =n n from gt (n dec peek (fail) else .is {'sym (drop true) '_ (false)} case) (false) if
+       =written written (pop (fail) else drop) when written) 'doing ask =written
+     written () (b {} #drop t-act) if) when
    known 0 lt ([who ": which name this is must be known before the program runs, and this one comes from a call or a choice. Write it here, as in: 'x " who] "" join t-blame fail) when
    known) effect def
 -- the open piles and stacks, as the bits of 'used
@@ -907,21 +955,25 @@
 -- a stamp on each thing that a turn makes. Each kind of thing then needs its own rule, and the one that is forgotten is
 -- a hole. A loop inside a first walk is walked once
 't-loop [checker bool str] [checker]
-  (=who =each-one who t-pop =f who t-pop =q 'now of =start NO-BOTH t-var-of =e 'dead of =dead 'used of =used
+  (=who =each-one t-begin =b who t-pop =f who t-pop =q 'now of =start NO-BOTH t-var-of =e 'dead of =dead 'used of =used
    'second of =second 'first-walks of 0 eq second and =twice
    each-one (T-LIST T-SLOTS T-PACKED bor bor t-kind =k e k t-seq =need q need who t-want) when
    (count) 'calls ask =calls
-   start twice (0) (1) if (=walk =end end walk walk 2 lt) (=walk =end
-     twice walk 0 eq and =first
+   NO-NODES NO-NODES start 0 twice (0) (1) if (dup 2 lt) (=walk drop drop drop drop
+     twice walk 0 eq and =first t-open-steps =outer
      first ((inc) 'first-walks edit) when twice walk 1 eq and ((inc) 'later edit) when
      ((count calls gt) (pop (fail) else drop) while) 'calls edit
      start 'now set dead 'dead set used 'used set
-     each-one (e t-push f who t-run start) (
+     each-one (e t-push f who t-run NO-NODES start) (
        q "while's test" t-run "while's test" t-pop =test test T-BOOL "while's test" t-want 'now of =tested
-       f "while's body" t-run tested) if =left
+       outer t-steps =testing t-open-steps drop
+       f "while's body" t-run testing tested) if =left =testing outer t-steps =turning
      'now of =turned start turned who ": a turn starts with " cat " but ends with " t-clash
      first ((dec) 'first-walks edit) when twice walk 1 eq and ((dec) 'later edit) when
-     left walk inc) while drop 'now set dead 'dead set used 'used set) effect def
+     testing turning left turned walk inc) while drop =turned =left =turning =testing dead 'dead set used 'used set
+   second (left turned b .terms t-renew) (left) if t-find =after after 'now set
+   b each-one ({'kind q 'one e 'body turning 'start start 'left turned} #each)
+     ({'test testing 'body turning 'start start 'tested left 'left turned} #while) if t-act) effect def
 -- what a name stands for in the second pass. Outside of all bodies its bind knows it, and inside of one the names
 -- before it do
 't-new-value [checker int int int] [checker int]
@@ -939,67 +991,74 @@
   (=id (id peek (fail) else) 'made ask) effect def
 -- a name gets its value
 't-let [checker int int str] [checker]
-  (=who =id =name t-known =known who t-pop =t
+  (=who =id =name t-begin =b0 t-known =known who t-pop =t
    who "case" eq (who) (name t-name =w ["'" w " " who] "" join) if =for-it t NO-OWNER for-it t-only
    'second of (
      id t-made =b b t-bind-at =x x .mono (x .type 'learned t-copy-as =was t was for-it t-want) when
-     b t known t-new-value drop) (
+     b t known t-new-value =v b0 v #let t-act) (
      'level of =level name t-define =b (b id put (fail) else drop) 'made edit
      b (t 'type set known 'known set level 0 eq 'mono set) t-bind-change) if) effect def
 -- what a word of the language does to the stack, at the node `id`. `who` is how an error calls it
 't-word [checker int int str] [checker]
-  (=who =id =p (p peek (fail) else) 'prims ask =word 'second of =second
+  (=who =id =p (p peek (fail) else) 'prims ask =word 'second of =second t-begin =b0
    word .does {
-    'swap (drop t-known =kb who t-pop =b t-known =ka who t-pop =a b kb t-push-as a ka t-push-as)
+    'swap (drop t-known =kb who t-pop =b t-known =ka who t-pop =a b kb t-push-as a ka t-push-as b0 {} #swap t-act)
     'apply (drop who t-pop =f f who t-run)
-    'dip (drop who t-pop =f who t-pop =a f who t-run a t-push)
+    'dip (drop who t-pop =f who t-pop =a t-open-steps =outer f who t-run outer t-steps =body a t-push
+      b0 body #dip t-act)
     'if (drop who t-pop =e who t-pop =t who t-pop =test test T-BOOL "if's test" t-want
       'now of =start 'dead of =dead0 'used of =used0
-      t who t-run 'now of =one 'dead of =dead1 'used of =used1
-      start 'now set dead0 'dead set used0 'used set e who t-run 'now of =other 'dead of =dead2
+      t-open-steps =outer t who t-run outer t-steps =yes 'now of =one 'dead of =dead1 'used of =used1
+      start 'now set dead0 'dead set used0 'used set t-open-steps =outer2 e who t-run outer2 t-steps =other-way
+      'now of =other 'dead of =dead2
       one other who ": one branch leaves " cat " and the other " t-clash
-      dead2 (one 'now set) when dead1 dead2 and 'dead set
-      dead2 dead1 not and dead1 not dead2 not and or (used1 'used set) when)
+      dead2 (one 'now set) (second dead1 not and (other one b0 .terms t-renew 'now set) when) if dead1 dead2 and 'dead set
+      dead2 dead1 not and dead1 not dead2 not and or (used1 'used set) when
+      'now of t-find =after after 'now set b0 {'yes yes 'no other-way} #if t-act)
     'while (drop false who t-loop) 'each (drop true who t-loop)
     -- NOTE: fail takes any value, so (fail) else stops on a 'no and shows its reason. Alternative: a word of its own
     -- for that. It costs a name, and hides the reason that a program could have answered
     'fail (drop who t-pop =a a NO-BOTH who t-only
-      second (a t-is-text not) (false) if (t-lane drop) when t-var 'now set true 'dead set)
+      second (a t-is-text not) (false) if (t-lane) (-1) if =lane b0 lane #fail t-act t-var 'now set true 'dead set)
     'opens (=mask mask t-kind =k k (MADE-HERE 'name set) t-change
       second (mask T-PACK eq (OPEN PACKY bor) (OPEN) if t-region =r t-lane =lane
         k (r 'region set) t-change r (lane 'lane set mask 'kind set) t-region-change
-        'used of 1 lane shl bor 'used set) when
-      NO-BOTH t-var-of =e e k t-seq t-push)
+        'used of 1 lane shl bor 'used set lane) (0) if =lane
+      NO-BOTH t-var-of =e e k t-seq t-push b0 {'kind mask 'lane lane} #open t-act)
     'build (drop who t-pop =f who t-pop =q
       q 'var t-is ("build needs its starting value right before it, as in: pile (...) build" t-blame fail) when
-      q t-push f who t-run who t-pop =left
-      q left who ": its body was given " cat " but left " t-clash q t-finish t-push)
+      q t-push t-open-steps =outer f who t-run outer t-steps =body 'now of =ended who t-pop =left
+      q left who ": its body was given " cat " but left " t-clash q t-finish t-push b0 {'body body 'kind q 'left ended} #build t-act)
     'let (drop who t-symbol =name name id who t-let)
-    'at (drop who t-symbol =name NO-OWNER t-var-of =t NO-OWNER t-var-of =rest
-      who t-pop =q name t rest t-record =need q need who t-want t t-push)
-    'of (drop who t-symbol =name t-var =t t-var =rest who t-pop =q name t rest t-record =need q need who t-want
-      t NO-OWNER "'x let" t-only name t rest t-record t-push t t-push)
-    'edit (drop who t-symbol =name who t-pop =f t-var =t t-var =rest who t-pop =q
-      name t rest t-record =need q need who t-want t t-push f who t-run who t-pop =g name g rest t-record t-push)
-    'ask (drop who t-symbol =name who t-pop =f t-var =t t-var =rest who t-pop =q
+    'at (drop who t-symbol =name t-begin =b NO-OWNER t-var-of =t NO-OWNER t-var-of =rest
+      who t-pop =q name t rest t-record =need q need who t-want t t-push b name #at t-act)
+    'of (drop who t-symbol =name t-begin =b t-var =t t-var =rest who t-pop =q name t rest t-record =need q need who t-want
+      t NO-OWNER "'x let" t-only name t rest t-record t-push t t-push b name #of t-act)
+    'edit (drop who t-symbol =name t-begin =b who t-pop =f t-var =t t-var =rest who t-pop =q
+      name t rest t-record =need q need who t-want t t-push t-open-steps =outer f who t-run outer t-steps =body
+      who t-pop =g name g rest t-record t-push b {'name name 'body body} #edit t-act)
+    'ask (drop who t-symbol =name t-begin =b who t-pop =f t-var =t t-var =rest who t-pop =q
       name t rest t-record =need q need who t-want t t-push
       -- its body is (f apply swap), and the first pass knows a body by what it takes and gives
-      second (f "apply" t-run "swap" t-pop =answer "swap" t-pop =g answer t-push g t-push)
+      t-open-steps =outer second (f "apply" t-run "swap" t-pop =answer "swap" t-pop =g answer t-push g t-push)
       ('now of =was 'dead of =dead t-var =in in 'now set f "apply" t-run 
         "swap" t-pop =answer "swap" t-pop =g answer t-push g t-push 'now of =outs was 'now set dead 'dead set
-        'fn in outs t-new who t-run) if
-      who t-pop =field who t-pop =result name field rest t-record t-push result t-push)
-    'set (drop who t-symbol =name who t-pop =v t-var =rest NO-OWNER t-var-of =t who t-pop =q
-      name t rest t-record =need q need who t-want name v rest t-record t-push)
-    'with (drop who t-symbol =name who t-pop =v t-var =rest 'rec rest 0 t-new =need who t-pop =q q need who t-want
+        'fn in outs t-new who t-run) if outer t-steps =body
+      who t-pop =field who t-pop =result name field rest t-record t-push result t-push
+      b {'name name 'body body} #ask t-act)
+    'set (drop who t-symbol =name t-begin =b who t-pop =v t-var =rest NO-OWNER t-var-of =t who t-pop =q
+      name t rest t-record =need q need who t-want name v rest t-record t-push b name #set t-act)
+    'with (drop who t-symbol =name t-begin =b who t-pop =v t-var =rest 'rec rest 0 t-new =need who t-pop =q q need who t-want
       rest t-row drop =fields false fields (=f =hit f t-term .name name eq hit or) each
       (name t-name =w ["with: the record has '" w " already. set gives it another value"] "" join t-blame fail) when
-      name v rest t-record t-push)
-    'tag (drop who t-symbol =name who t-pop =v t-var =rest name v rest t-field =row 'tag row 0 t-new t-push)
+      name v rest t-record t-push b name #with t-act)
+    'tag (drop who t-symbol =name t-begin =b who t-pop =v t-var =rest name v rest t-field =row 'tag row 0 t-new t-push
+      b name #tag t-act)
     'eq (drop who t-pop =b who t-pop =a true 'comparing set b a who t-want false 'comparing set a NO-BOTH who t-only
-      T-BOOL t-push)
+      T-BOOL t-push b0 {} #eq t-act)
     'close (drop who t-pop =q -- or a listener: the second pass knows
-      q 'socket t-is (true) ('live of 0 gt second not or (q 'var t-is) (false) if) if () (q T-SOCKET who t-want) if)
+      q 'socket t-is (true) ('live of 0 gt second not or (q 'var t-is) (false) if) if () (q T-SOCKET who t-want) if
+      b0 {'name word .name 'takes 1 'gives 0 'lane -1} #word t-act)
     '_ (
       word .type t-inst t-at =f -1 t-mapped =region-of-ref
       f .a t-cells drop =needs needs len =n (count) 'row ask =from
@@ -1009,9 +1068,12 @@
       low 1 eq (got n dec nth needs n dec nth who t-want) when
       n low sub (=i got i nth needs i nth who t-want) for
       f .b t-cells drop reverse =gives gives (t-push) each
-      word .does {'ends (drop t-var 'now set true 'dead set) '_ ()} case
       second (
-        word .makes gives len 0 gt and (gives gives len dec nth 1 t-holds (t-lane drop) when) when
+        word .makes gives len 0 gt and (gives gives len dec nth 1 t-holds word .name "str-float" eq or) (false) if
+          (t-lane) (-1) if =lane
+        b0 word .name {"true" (true #bool) "false" (false #bool) '_ (
+          {'name word .name 'takes n 'gives gives len 'lane lane} #word)} case t-act
+        word .does {'ends (drop t-var 'now set true 'dead set) '_ ()} case
         n 0 gt (got n dec nth t-at =box box .k 'seq eq (box .b t-at .region) (0) if) (0) if =pile-of
         word .does {
           'marks (=bits pile-of bits who t-mark)
@@ -1028,7 +1090,7 @@
             why len 0 gt (needs 0 nth t-text =need ["store: expected " need ", got a ref that only loads.\n   " why] ""
             join t-blame fail) when
             r CHANGED STORED bor who t-mark)
-          '_ ()} case) when)} case) effect def
+          '_ ()} case) (word .does {'ends (drop t-var 'now set true 'dead set) '_ ()} case) if)} case) effect def
 
 -- ===== words that say their effect =====
 -- what a word or a body says of itself must hold for any type that its caller picks: each name is still a type of its
@@ -1119,12 +1181,12 @@
   ('now of t-cells drop len) effect def
 -- a literal starts with nothing on the stack, and what it leaves there are its values. Its names end with it
 't-list-of [checker slap-nodes] [checker]
-  (=l 'now of =was 'brackets of =outer 'dead of =dead 'env of =env (count) 'scope ask =in
+  (=l t-begin =b 'now of =was 'brackets of =outer 'dead of =dead 'env of =env (count) 'scope ask =in
    NO-BOTH t-var-of =e T-NIL 'now set l .from 'brackets set l t-visit-all
    'now of t-cells drop =cells cells (e "an element" t-want) each
    'dead of dead not and ("a literal can't hold code that fails" t-blame fail) when
    'second of () (in t-leave) if env 'env set was 'now set outer 'brackets set
-   cells len t-slots =q e q t-seq t-push) effect def
+   cells len t-slots =q e q t-seq t-push b cells len #list t-act) effect def
 'NAME-TAKERS
   ["let" "at" "edit" "set" "with" "tag" "of" "ask"] list def
 -- does a field start here? A name right before a word that takes one belongs to the value
@@ -1132,7 +1194,7 @@
   (=i =l l .from i add t-node .is {'sym (drop true) '_ (false)} case (
      l i inc t-word-at =w NAME-TAKERS (w eq) any not) (false) if) effect def
 't-record-of [checker slap-nodes] [checker]
-  (=l 'now of =was 'brackets of =outer 'dead of =dead 'env of =env (count) 'scope ask =in (count) 'row ask =from
+  (=l t-begin =b 'now of =was 'brackets of =outer 'dead of =dead 'env of =env (count) 'scope ask =in (count) 'row ask =from
    T-NIL 'now set l .from 'brackets set
    0 (dup l .n lt) (=i
      l .from i add t-node .is {'sym () '_ ("a record is {'name value ...}" t-blame fail)} case =name name t-name =w
@@ -1150,10 +1212,10 @@
    'dead of dead not and ("a literal can't hold code that fails" t-blame fail) when
    'second of () (in t-leave) if env 'env set was 'now set outer 'brackets set
    T-ROW 0 cells (=c =i =rest names names len 1 sub i sub nth c rest t-field i inc) each drop =row
-   'rec row 0 t-new t-push) effect def
+   'rec row 0 t-new t-push b names #rec t-act) effect def
 -- case by the tags of a value. Its clauses are a 'tag and a (body) in turn
 't-case [checker slap-nodes] [checker]
-  (=l l .n 2 div =m "case" t-pop =v 'now of =start 'dead of =dead 'used of =used (count) 'row ask =from
+  (=l t-begin =b l .n 2 div =m "case" t-pop =v 'now of =start 'dead of =dead 'used of =used (count) 'row ask =from
    l .from m 2 mul add 2 sub t-node .is {'sym () '_ (-1)} case t-name "_" eq =open
    open (NO-OWNER t-var-of) (T-ROW) if m (=j =row
      m 1 sub j sub =i l .from i 2 mul add t-node .is {'sym () '_ (-1)} case =name name t-name =w
@@ -1165,13 +1227,19 @@
    'tag row 0 t-new =need v need "case" t-want
    -1 true used m (=i =used-now =all-dead =res
      start 'now set dead 'dead set used 'used set
-     types i nth =t t 0 neq (t t-push) when
+     types i nth =t t 0 neq (t t-push) when 'now of =begins t-open-steps =outer
      l .from i 2 mul add =id id inc t-node .is {'body (.of) '_ (NO-NODES)} case t-body-of =f f "case" t-run
+     outer t-steps =body id t-node .is {'sym () '_ (-1)} case =name
+     (name push body .from push body .n push begins push) 'row edit
      'dead of =d d (used-now) ('used of) if =used2 'now of =left
-     id t-node .is {'sym () '_ (-1)} case t-name =w
+     name t-name =w
      res 0 ge (res left "case: the clauses before '" w cat " leave " cat ", and it leaves " t-clash) when
-     {(res 0 lt) (left) (all-dead d not and) (left) (res)} if all-dead d and used2) for =used-last =all-dead =res
-   all-dead 'dead set used-last 'used set res 'now set) effect def
+     {(res 0 lt) (left) (all-dead d not and) (left) ('second of not d or) (res) (res left b .terms t-renew)} if
+       all-dead d and used2) for =used-last =all-dead =res
+   all-dead 'dead set used-last 'used set 'second of (res t-find) (res) if =after after 'now set
+   (from t-popped) 'row ask =mine
+   b pile (m (4 mul =i {'tag mine i nth 'body {'from mine i 1 add nth 'n mine i 2 add nth} 'start mine i 3 add nth} push)
+     for) build #case t-act) effect def
 -- a word of a program that stands for nothing here
 't-unknown [checker int] [checker]
   (=name name t-name =w 'n-world of =n (0 n copy-out) 'owns ask =world (count =n2 0 n2 copy-out) 'owns ask =owns
@@ -1194,9 +1262,9 @@
      y .stamp p .stamp gt (["'" w " must have its value before '" word "'s effect, since '" word
      " can be called from there on"] "" join t-blame fail) when)
     when
-   y .type y .known t-push-as v ((inc) 'reads edit) t-value-change) effect def
+   t-begin =b y .type y .known t-push-as b v #name t-act v ((inc) 'reads edit) t-value-change) effect def
 't-use [checker int {'name int 'as int}] [checker]
-  (=w =id w .name =name name t-name =text
+  (=w =id t-begin =b0 w .name =name name t-name =text
    id t-used =was was 0 ge (was t-bind-at .is-type not) (false) if (was) (
      name t-here =b b 0 lt (name t-unknown) when
      b t-bind-at .is-type (["'" text "' is a type, not a word"] "" join t-blame fail) when b) if =b
@@ -1216,13 +1284,14 @@
          false 0 got (=t =i =hit hit (true) (t 8 t-holds (true) (x .twice (needs i nth t t-doubled) (false) if) if) if i
          inc) each drop)
          (framed not) if =whole
-       second whole and (v ((inc) 'reads edit) t-value-change v t-value-at .env =env x .body env t-plan) (
+       second whole and (v ((inc) 'reads edit) t-value-change v t-value-at .env =env
+         t-open-steps =outer x .body env t-plan outer t-steps =body b0 body #scope t-act) (
          x .type t-inst t-at =g g .a before text ": it takes " cat ", but the stack is " t-clash g .b t-find 'now set
          second (
            'used of =used 0 (=l used l shr 0 neq l swap) (inc) while =lanes 'now of =after 'clock of =clock 'at of
            =where
            ({'val v 'in g .a 'out after 'n-in takes 'n-out gives 'lanes lanes 'when clock 'at where 'regions [] list
-              'frame -1} push) 'calls edit) when) if)} if) if) effect def
+              'frame -1} push) 'calls edit (count dec) 'calls ask =c b0 c #call t-act) when) if)} if) if) effect def
 't-import [checker int] [checker]
   (=file 'now of 'nil t-is () ('now of t-text =x ["import needs an empty stack, and it holds " x] "" join t-blame fail)
    if
@@ -1255,10 +1324,12 @@
    n .at OWN-FILE FILE-STEP mul ge (n .at 'at set) when
    (inc) 'words edit 'words of WORDS-MAX gt (WORDS-MAX "words" t-too-long fail) when
    n .is {
-    'int (drop T-INT t-push) 'float (drop T-FLT t-push) 'sym (=name T-SYM name t-push-as) 'text
-    (drop T-BYTE t-list t-push)
+    'int (=k t-begin =b T-INT t-push b k #int t-act) 'float (=x t-begin =b T-FLT t-push b x #float t-act)
+    'sym (=name t-begin =b T-SYM name t-push-as b name #sym t-act)
+    'text (=text t-begin =b T-BYTE t-list t-push b text #text t-act)
     'body (=b 'second of b .said .n 0 eq or (b .of t-body-of) (b .said b .of -1 t-claim t-inst) if t-push)
-    'list (t-list-of) 'rec (t-record-of) 'slots (t-slots =q NO-BOTH t-var-of =e e q t-seq t-push)
+    'list (t-list-of) 'rec (t-record-of)
+    'slots (t-slots =q t-begin =b NO-BOTH t-var-of =e e q t-seq t-push b {} #slots t-act)
     'def (=d id d t-def) 'case (t-case) 'import (t-import) 'platform (t-platform) 'word (=w id w t-use)
     'ahead (=a 'second of (id t-used 0 -1 t-new-value drop) (a .name a .said t-ahead =b b (true 'ahead set)
     t-bind-change id b t-set-used) if)
@@ -1295,7 +1366,7 @@
      own 0 eq taken not and r 0 neq and (r {(open) (T-MIXED) (bits SHUT eq) (SHUT) (0)} if t-mark-bits) (true) if () (
        val t-value-at .bind t-bind-at .name t-name =w 'why of =why [w ": " why] "" join t-blame fail) if
      (bits push) 'row edit k inc) each drop
-   (from t-popped) 'row ask =all {'val val 'in in 'out outs 'bits all 'regions [] list 'from 0 'to 0 'stacks 0}) effect
+   (from t-popped) 'row ask =all {'val val 'in in 'out outs 'bits all 'regions [] list 'from 0 'to 0 'stacks 0 'steps NO-NODES 'taken 0 'given 0}) effect
    def
 't-frame-at [checker int] [checker planned]
   (=i (i peek (fail) else) 'frames ask) effect def
@@ -1324,10 +1395,11 @@
    (from t-popped) 'row ask =regions
    framed ('fn f .in f .out t-new 'inst t-copy-as t-at =g g .a g .b) (b .type t-at .a 'learned t-copy-as 0) if =outs =in
    in 'now set (count) 'terms ask 'settled set (count) 'regions ask 'since set v .env 'env set (count) 'calls ask =start
-   (inc) 'nest edit b .body t-walk (dec) 'nest edit env 'env set
+   t-open-steps =outer (inc) 'nest edit b .body t-walk (dec) 'nest edit env 'env set outer t-steps =steps 'now of =left framed (outs) (left) if =given
    framed (b .name t-name =w 0 w t-still-open 'now of outs w t-want) when
    0 'settled set since 'since set (count) 'calls ask =end 'lanes of =lanes
-   ((regions 'regions set start 'from set end 'to set lanes 'stacks set) i edit-at) 'frames edit) effect def
+   ((regions 'regions set start 'from set end 'to set lanes 'stacks set steps 'steps set in 'taken set
+     given 'given set) i edit-at) 'frames edit) effect def
 -- A word that nothing calls is planned too: for what its effect says it takes, or with nothing known of the piles that
 -- it takes. One that takes a body has no plan without a call
 't-add-uncalled [checker int int] [checker]
@@ -1337,7 +1409,7 @@
      framed (
        b .effect b .name t-effect t-at =f 'n-regions of =n pile (n (drop 0 push) for) build =regions
        f .a 1000000 t-top-of =in f .b 1000000 t-top-of =outs val in outs 0 regions t-frame-of) (
-       {'val val 'in 0 'out 0 'bits [] list 'regions [] list 'from 0 'to 0 'stacks 0}) if t-add-frame drop) if) effect
+       {'val val 'in 0 'out 0 'bits [] list 'regions [] list 'from 0 'to 0 'stacks 0 'steps NO-NODES 'taken 0 'given 0}) if t-add-frame drop) if) effect
        def
 -- what each word does to each pile: its own code first, then what the words that it calls do to the piles that they
 -- take
@@ -1408,8 +1480,11 @@
       {'from id inc 'n 2} -1 t-effect =t w deed-of =does MAKERS (w eq) any =makes
       (count =p {'name w 'does does 'type t 'makes makes} push p) 'prims ask =p
       name t-new-bind =b b (p 'prim set) t-bind-change) when) for) effect def
--- what the checker found out of a program: for each node the name that it stands for, and that which it makes
-'check [str list int list slap-file list slap-node list] [{'uses int list 'made int list 'binds bind list}]
+-- what the checker found out of a program: for each node the name that it stands for, and that which it makes. The rest
+-- is for a compiler: the plan, its types and the words that it runs, of which those past 'live are never called
+'found [{'uses int list 'made int list 'binds bind list 'terms term list 'links int list 'regions region list 'values
+  value list 'frames planned list 'calls call-of list 'steps step list 'live int}] type
+'check [str list int list slap-file list slap-node list] [found]
   (=tree =files =ranks =syms
    {'syms syms 'ranks ranks 'files files 'nodes tree 'prims pile 'links pile 'terms pile 'copies pile 'regions pile
      'mapped stack 'frozen stack 'row stack 'found stack 'shown stack 'binds pile 'here pile 'scope stack 'uses pile
@@ -1420,7 +1495,7 @@
      'env -1 'since 0 'self 0 'settled 0 'comparing false 'carried false 'clock 0 'stamps 0 'turn 0 'turns 0
      'copying 'inst 'first-walks 0 'later 0 'planning 0 'brackets -1 'file-from 0 'words 0 'checked 0 'prelude true
      'claiming false 'loose 0 'in-type 0 'in-body 0 'side 0 'n-regions 0 'n-piles 0 'n-world 0 'twice false 'live 0
-     'steps 0} (
+     'hops 0 'steps pile 'doing stack 'row-start 0} (
     (syms len (drop -1 push) for) 'here edit (tree len (drop -1 push) for) 'uses edit (tree len (drop -1 push) for)
     'made edit
     (files len (drop 0 push) for) 'walked edit (files len (drop NO-NODES push) for) 'owned edit
@@ -1428,7 +1503,7 @@
     ['row 'int 'bool 'float 'sym 'byte] (0 0 t-new drop) each 'socket 0 0 0 0 0 t-make drop 'socket 0 0 1 0 0 t-make
     drop
     'nil 0 0 t-new drop 'row 0 0 t-new drop 'rec T-ROW 0 t-new drop
-    {'val -1 'in 0 'out 0 'bits [] list 'regions [] list 'from 0 'to 0 'stacks 0} t-add-frame drop
+    {'val -1 'in 0 'out 0 'bits [] list 'regions [] list 'from 0 'to 0 'stacks 0 'steps NO-NODES 'taken 0 'given 0} t-add-frame drop
     files 0 nth .of false t-prims files 1 nth .of t-text-passes (count) 'scope ask =language
     files 0 nth .of true t-prims files 2 nth .of t-text-passes
     (count =n language n copy-out) 'scope ask (=s (s .bind push) 'owns edit) each (count) 'owns ask 'n-world set
@@ -1437,7 +1512,8 @@
     program t-text-passes 0 "the program" t-still-open
     'now of t-cells drop (4 t-holds ("the program ends with a socket still open. End it with close" t-blame fail) when)
     each
-    (count) 'calls ask =end 'lanes of =lanes ((end 'to set lanes 'stacks set) 0 edit-at) 'frames edit
+    (count) 'calls ask =end 'lanes of =lanes -1 t-steps =steps 'now of =left
+    ((end 'to set lanes 'stacks set steps 'steps set T-NIL 'taken set left 'given set) 0 edit-at) 'frames edit
     -1 0 true () (=i =live
       (count) 'frames ask =n i n eq live 0 lt and (n) (live) if =live2 live2 0 max 'live set
       i n eq (((count) 'frames ask n eq ('checked of =c (count) 'defs ask c gt) (false) if)
@@ -1448,4 +1524,5 @@
         f .to f .from sub (f .from add t-settle) for) when
       live2 more (i inc) (i) if more) while drop drop
     t-carry t-count-stacks) build =done
-   {'uses done .uses 'made done .made 'binds done .binds}) effect def
+   {'uses done .uses 'made done .made 'binds done .binds 'terms done .terms 'links done .links 'regions done .regions
+     'values done .values 'frames done .frames 'calls done .calls 'steps done .steps 'live done .live}) effect def

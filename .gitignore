@@ -10,6 +10,8 @@ __pycache__/
 plasma.tga
 slap-asan
 /.wasm_*
+/slap-run.o
+/slap-run-sdl.o
 slap-asan.dSYM/
 .env
 .env.*

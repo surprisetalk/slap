@@ -12,6 +12,22 @@ slap-sdl: $(NEEDS)
 # The tests run each program on this one too, and a warning stops it: another compiler's new warning must not stop an install. POISON overwrites what a program releases, and checks each read and write.
 slap-asan: $(NEEDS)
 	$(CC) $(CFLAGS) -Werror -O1 -g1 -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPOISON -o $@ slap.c -lm $(TLS)
+# The run time of a compiled program: slap.c without what reads, checks and runs a program's text
+slap-run.o: $(NEEDS)
+	$(CC) $(CFLAGS) -Wno-unused -O3 -DSLAP_PROGRAM -c -o $@ slap.c $(filter -I%,$(TLS))
+slap-run-sdl.o: $(NEEDS)
+	$(CC) $(CFLAGS) -Wno-unused -O3 -DSLAP_PROGRAM -DSLAP_SDL -c -o $@ slap.c $(filter -I% -D%,$(TLS) $(SDL))
+# One program as a program of this machine, through QBE. FILE is its file, and names what is made. One that asks for 'window gets SDL2.
+# STACK: on a Mac the first thread gets the largest stack that the linker allows, and on Linux the run time makes a thread for that.
+COMMA = ,
+STACK = $(if $(filter Darwin,$(shell uname -s)),-Wl$(COMMA)-stack_size$(COMMA)0x20000000)
+slap-native: slap slap-run.o $(if $(shell command -v sdl2-config),slap-run-sdl.o)
+	@if [ ! -f "$(FILE)" ]; then echo 'usage: make slap-native FILE=program.slap, one file. It imports the others. Received: "$(FILE)"' >&2; exit 1; fi
+	@command -v qbe > /dev/null || { echo "slap-native: expected qbe on PATH, and it is not there. Install it with: brew install qbe" >&2; exit 1; }
+	@NAME=$(basename $(notdir $(FILE))); SHOWN=$$(./slap --show --check < "$(FILE)") && RUN="slap-run.o" && \
+	if printf '%s\n' "$$SHOWN" | grep -q "^'window is given"; then RUN="slap-run-sdl.o $(filter-out -I% -D%,$(SDL))"; fi && \
+	SSA=$$(./slap --run examples/compiler.slap "$(FILE)") && ASM=$$(printf '%s\n' "$$SSA" | qbe) && \
+	printf '%s\n' "$$ASM" | awk -f mend.awk | $(CC) -pthread -o $$NAME -x assembler - -x none $$RUN -lm $(filter-out -I%,$(TLS)) $(STACK) && echo "wrote $$NAME"
 # One program as a web page. FILE is its file, and names the page, which holds what it imports and the fonts that ui.slap reads.
 # GROWABLE_ARRAYBUFFERS=0: with ALLOW_MEMORY_GROWTH, emscripten >=6 backs the heap with a *resizable* ArrayBuffer, and
 # TextDecoder.decode() refuses those. Startup throws before the main loop runs and the canvas stays blank.
@@ -27,10 +43,10 @@ slap-wasm: slap shell.html
 	    $$FILES --embed-file fonts@fonts -o $$NAME.html slap.c -lm --shell-file .wasm_$$NAME.html && \
 	echo "wrote $$NAME.html $$NAME.js $$NAME.wasm"
 clean:
-	rm -rf slap slap-sdl slap-asan slap-asan.dSYM *.wasm *.js
+	rm -rf slap slap-sdl slap-asan slap-asan.dSYM *.wasm *.js slap-run.o slap-run-sdl.o
 	@find . -maxdepth 1 -name '*.html' ! -name 'shell.html' -delete
 # slap-sdl only where SDL2 is installed. No test in the suite opens a window.
-test: slap slap-asan $(if $(shell command -v sdl2-config),slap-sdl)
+test: slap slap-asan slap-run.o $(if $(shell command -v sdl2-config),slap-sdl)
 	@python3 tests/suite.py
 # The TCP timeout tests.
 test-slow: slap
@@ -51,4 +67,4 @@ uxn-ref-%: slap $(UXN_FILES)
 	@mkdir -p tests/.uxn-refs; set -- $(subst -, ,$*); \
 	sed "s/^320 =SCR-W  240 =SCR-H/$$2 =SCR-W  $$3 =SCR-H/" examples/lib/uxn.slap > tests/.uxn-refs/$$1.slap; \
 	out=$$(sed 's|^"../examples/lib/uxn.slap"|"./tests/.uxn-refs/'$$1'.slap"|; s|^"../|"./|' tests/uxn-refs.slap | ./slap $$1 $$4 $$5); code=$$?; echo "$$out"; [ $$code = 0 ] && [ -n "$$out" ]
-.PHONY: slap-wasm clean test test-slow status test-uxn-refs
+.PHONY: slap-native slap-wasm clean test test-slow status test-uxn-refs

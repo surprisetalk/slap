@@ -9,6 +9,7 @@ make slap                        # the terminal build (gnu99, -O3, OpenSSL)
 make slap-sdl                    # with SDL2
 make slap-asan                   # the test build: ASan, UBSan and POISON, and a warning is an error
 make slap-wasm FILE=prog.slap
+make slap-native FILE=prog.slap  # through examples/compiler.slap and qbe
 ./slap [--check] [--headless] [--profile] [--show] [args...] < file.slap
 ```
 
@@ -27,14 +28,14 @@ python3 tests/run_slap.py 1000 1500     # random programs with those seeds, afte
 
 - `tests/run_slap.py` runs each case on `slap` and on `slap-asan`. After a change to the checker or the code writer, also run it over hundreds of new seeds, and `tests/run_code.py` over thousands.
 - A new error gets a case in `C`, the list of refusals there: a program and what its message holds. A wrong answer that was fixed goes in `RUNS`, with what the program prints. New behaviour of a word gets an assertion in `tests/expect.slap`.
-- A bug gets a failing test first. Check that it fails on the old binary: a test that cannot fail is not a regression test.
+- A bug gets a failing test first. Check that it fails on the old binary.
 - A readme sample in a `slap` block runs in the suite. What follows each `-->` is a line of its output. From a line `-- line N` on, the block is the exact error. A sample that names a window's or a socket's word is only checked.
 - Each word needs its name in backticks in readme.md. A row of its tables that gives a type is compiled.
 - A check that reads only committed files goes in `steps()` of suite.py, so the pre-commit hook runs it. One that times the CPU or the clock goes in `push()`. One that needs the network goes in `push()` and `LIVE`.
-- The suite keeps every core busy to its end, so its floor is the CPU time of all steps. In Low Power Mode (`pmset -g` shows `powermode 1`) that is close to 10 s. When the limit fails there, time the parent commit before you look for a slow step.
+- The suite's floor is the CPU time of all its steps, which is close to 10 s in Low Power Mode (`pmset -g`). When the limit fails, compare its CPU time with the parent commit first.
 - `PCM` in `tests/harness.py` holds the length and the SHA-256 of what each decoder gives for a test file. A change that alters a library's output on purpose records the new hash, and its commit says why.
 - `tests/run_slap.py` compares a hash of what each window shows, tick by tick. `SHOTS` and `EVENTS` drive a headless run of `slap-asan`, and of no other build: a number of ticks, and lines like `3 text abc`.
-- Never link SDL into an ASan build. On macOS, sdl2-compat cannot load SDL3 under ASan, and each run opens two dialogs on the user's screen. Use `slap-asan --headless`.
+- Never link SDL into an ASan build. On macOS each run then opens two dialogs on the user's screen. Use `slap-asan --headless`.
 - macOS ignores `ulimit -v`, so a program that allocates without end fills the disk with swap and takes the machine down. Never run one: no `read` of `/dev/zero`, `/dev/urandom` or a FIFO. A test of a limit reads a bounded input, such as a file one byte past it. Run unbounded experiments on pc (Linux) under `ulimit -v`.
 - A program can loop for ever. Run an experiment under a timeout, such as `perl -e 'alarm 5; exec @ARGV' ./slap`.
 
@@ -43,12 +44,14 @@ python3 tests/run_slap.py 1000 1500     # random programs with those seeds, afte
 Give each script a seed that no run has used.
 
 - `examples/lib/checker.slap` is the checker of `slap.c` in slap, so change both. `python3 tests/checker-refs.py [programs] [seed]` compares them, message for message.
+- `python3 tests/compiler-refs.py [programs] [seed]` compiles `examples/compiler.slap` with itself, and compares compiled programs with `./slap`. Run it over hundreds of new seeds after changing the compiler, the plan in checker.slap, the run time of `slap.c`, or what a word does.
 - `tests/pico8/*.p8` carts are compared pixel for pixel with `.ref` renders from zepto8. After changing a cart, remake the refs with `tests/pico8/refs.sh`, which runs zepto8 on pc. After changing lua.slap's numbers or drawing, run `python3 tests/pico8/fuzz.py 40 <seed>`: random carts against zepto8.
-- `tests/tic80/*.lua` carts (`-- script: lua` and `-- frames: N`) are compared with renders from TIC-80's core v1.1.2837, built on pc by `tests/tic80/build.sh`. Remake the refs with `tests/tic80/refs.sh`. After changing a tic80 word, run `python3 tests/tic80/fuzz.py 200 <seed>`. TIC-80 steps a line in C `float`, so lua.slap rounds to float32 there.
-- `python3 tests/dusk-refs.py path/to/duskos [programs] [seed]` builds Dusk's machine in C and compares `examples/lib/dusk.slap` with it. Run it after changing dusk.slap or dusk-sdl.slap.
-- `python3 tests/decker-refs.py path/to/decker [programs] [seed]` builds Decker's lilt and compares `examples/lib/lil.slap` and `examples/lib/deck.slap` with it, on Decker's tests and decks and random ones. It then uses decks in `examples/lib/decker.slap`, through `tests/decker-play.slap`, and in Decker. Run it after changing one of them.
+- `tests/tic80/*.lua` carts (`-- script: lua` and `-- frames: N`) are compared with renders from TIC-80's core v1.1.2837, built on pc by `tests/tic80/build.sh`. Remake the refs with `tests/tic80/refs.sh`. After changing a tic80 word, run `python3 tests/tic80/fuzz.py 200 <seed>`.
+- `python3 tests/dusk-refs.py path/to/duskos [programs] [seed]` compares dusk.slap with Dusk's machine in C. Run it after changing dusk.slap or dusk-sdl.slap.
+- `python3 tests/decker-refs.py path/to/decker [programs] [seed]` builds Decker and compares lil.slap, deck.slap and decker.slap with it, the last through `tests/decker-play.slap`. Run it after changing one of them.
 - `python3 tests/scrap-refs.py path/to/scrap [programs] [seed]` compares `examples/lib/scrap.slap` with scrap. A new row of `tests/run_scrap.py` goes through it too.
-- `make test-uxn-refs` compares `examples/lib/uxn.slap` with raven's renders (network on the first run, then `tests/.uxn-refs/`). Run it after touching the Screen path. It counts 60 frames, as raven's harness does.
+- `python3 tests/asm-refs.py [instructions] [seed]` compares arm64.slap, riscv.slap, x86.slap and llvm.slap with LLVM. Run it after changing one of them.
+- `make test-uxn-refs` compares `examples/lib/uxn.slap` with raven's renders (network on the first run, then `tests/.uxn-refs/`). Run it after touching the Screen path.
 
 ## Architecture
 
@@ -60,7 +63,7 @@ Give each script a seed that no run has used.
 - **`settle_ir` and `carry`** then find each call's instance and what it does to the piles it takes, and `facts` what may be released. `ir` turns each `IR` into code. A value waits in `lz` until an op reads it, so an op that writes on a place calls `writes_on` first.
 - **The prelude** is `PRELUDE`, slap text. A word that can be written in slap goes there.
 
-A word that reaches outside of a program belongs to a platform: its name goes in `platforms`. A new primitive needs a row in `WORDS` with its type, its code in `sys` or in `ir` and `vm`, a row in readme.md and a case in the tests.
+A word that reaches outside of a program belongs to a platform: its name goes in `platforms`. A new primitive needs a row in `WORDS` with its type, its code in `sys` or in `ir` and `vm`, a row in readme.md and a case in the tests. source.slap names its type again, and compiler.slap needs code for one that is not in `sys`.
 
 ## Invariants
 
@@ -71,8 +74,6 @@ A word that reaches outside of a program belongs to a platform: its name goes in
 - A loop's body is planned from its second walk, so it is checked against the piles and names of an earlier turn.
 - Whatever the program's data can size goes on a slap stack, never in a C buffer. What recurses on the C stack (`parse`, `unify`, `prt`, `eqv`) ends in the message of `on_fault`.
 - Every limit has a message that names it: words, types, steps, brackets, stacks, and a stack's bytes. Removing one exposes what it was hiding, so check each user of the value first.
-- Ints wrap at 64 bits. Division by zero and a shift outside 0 to 63 stop the program.
-- Every failure at run time exits nonzero and says what was expected and what arrived. Never clamp, default or skip to keep running.
 - A library gives `'no` with a reason for input that it cannot read. `(fail) else` stays only after a check of the same condition, or on what the program built itself.
 
 ## Writing slap

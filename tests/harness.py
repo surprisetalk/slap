@@ -264,6 +264,21 @@ PCM = {
 }
 
 
+# The linker makes the first thread's stack on a Mac as large as it can be. On Linux the run time makes a thread for that
+STACK = ["-Wl,-stack_size,0x20000000"] if sys.platform == "darwin" else []
+
+
+def linked(ssa, to, run_time=True):
+    """Makes the program `to` of a text for qbe, with slap's run time or without. Gives what went wrong."""
+    tls = subprocess.run(["pkg-config", "--libs", "openssl"], capture_output=True, text=True).stdout.split() or ["-lssl", "-lcrypto"]
+    for cmd in (["qbe"], ["awk", "-f", "mend.awk"], ["cc", "-o", to, "-x", "assembler", "-", "-x", "none", *(["slap-run.o", "-pthread", "-lm", *tls, *STACK] if run_time else [])]):
+        r = subprocess.run(cmd, input=ssa, capture_output=True, timeout=120)
+        if r.returncode:
+            return f"{cmd[0]}: {r.stderr[:600].decode(errors='replace')}"
+        ssa = r.stdout
+    return ""
+
+
 def home(name):
     """The file of a library, a program or a test program, by its bare name."""
     return next(p for d in ("examples/lib", "examples", "tests") if os.path.exists(p := f"{d}/{name}.slap"))

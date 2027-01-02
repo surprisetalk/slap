@@ -895,7 +895,16 @@ static void write_fn(Fn *f, int id) { cfn = id; npatch = nlz = stuck = 0; if (id
 static char *lanes; static I *stack; static char **top_, **high_; static int gargc; static char **gargv;
 static I room_at(const char *to) { return LANE_BYTES - (to - lanes) % (LANE_BYTES + GUARD); } /* the bytes left on the stack that this address lies on */
 static int *at_pc; /* the instruction that may fail */
-static __attribute__((format(printf, 1, 2))) void die(const char *f, ...) { int at = places[at_pc - code]; va_list a; va_start(a, f); head(at); vfprintf(stderr, f, a); fputc('\n', stderr); va_end(a); point(at); exit(1); }
+#ifdef SLAP_PROGRAM
+static int program_at; /* a compiled program says where it is at each step that may fail */
+#define AT_NOW program_at
+#define CSTACK ((I)512 << 20)
+#else
+#define AT_NOW (at_pc ? places[at_pc - code] : user_at)
+#define CSTACK ((I)64 << 20)
+#endif
+static void stop(const char *f, va_list a) { int at = AT_NOW; head(at); vfprintf(stderr, f, a); fputc('\n', stderr); point(at); exit(1); }
+static __attribute__((format(printf, 1, 2))) void die(const char *f, ...) { va_list a; va_start(a, f); stop(f, a); va_end(a); }
 static void full(void) { die("out of memory: one stack passed %d MB. A loop may be keeping what each turn makes; --show lists those", LANE_MB); }
 /* NOTE: The reader, the checker, print and eq recurse on the C stack, and one handler reports when it runs out.
    Alternative: a depth limit in each. It needs a number for each, and refuses a deep value that would fit. */
@@ -903,7 +912,7 @@ static void full(void) { die("out of memory: one stack passed %d MB. A loop may 
 static char *cstack; /* an address in main's frame */
 static void on_fault(int s, siginfo_t *i, void *u) { (void)s; (void)u; char *a = i->si_addr, m[200]; fflush(stdout);
     if (lanes && a >= lanes && a < lanes + LANES * (LANE_BYTES + GUARD)) snprintf(m, sizeof m, "-- out of memory: one stack passed %d MB. A loop may be keeping what each turn makes; --show lists those\n", LANE_MB);
-    else if (a < cstack && cstack - a < 64 << 20) snprintf(m, sizeof m, "-- %s: this is nested too deep: a value to print or compare, a type, or a case or an if inside others\n", place(at_pc ? places[at_pc - code] : user_at));
+    else if (a < cstack && cstack - a < CSTACK) snprintf(m, sizeof m, "-- %s: this is nested too deep: a value to print or compare, a type, or a case or an if inside others\n", place(AT_NOW));
     else snprintf(m, sizeof m, "-- a bad memory address: a bug in slap\n");
     if (write(2, m, strlen(m)) < 0) _exit(2);
     _exit(1); }
@@ -1486,6 +1495,43 @@ static int shell(void) {
         if (write(held_[1], "", 1) != 1) err("the shell can't go on: %s", strerror(errno)); close(held_[1]); waitpid(before, NULL, 0); in_line = 0; last_ = 0; }
     putchar('\n'); fflush(stdout); if (write(all[1], &last_, 1) != 1) err("the shell can't end: %s", strerror(errno)); return last_; }
 #endif
+#ifdef SLAP_PROGRAM
+/* ---- a compiled program ----
+   examples/compiler.slap turns a program of slap into code, and this file with -DSLAP_PROGRAM is the run time that it is linked with: the stacks, the
+   words that reach outside, show, eq, packs and the errors. The code gives each of them its place in the text, and comes with what they read: the texts, the names of the
+   symbols and words, the types that show and eq go by, seven ints for each, and the layouts of its packs.
+   NOTE: So a program prints, fails and writes files as it does in slap. Alternative: a run time in QBE's language over libc. Each system has its own struct stat and errno, and
+   sockets, TLS and the window would be there twice. */
+extern const char slap_syms[], slap_words[]; extern char slap_text[]; extern const int slap_types[], slap_layouts[], slap_counts[5]; extern const struct { I from, to; char *path; } slap_files[];
+void slap_main(char **L); static int *word_ids;
+void slap_die(int at, const char *f, ...) { program_at = at; va_list a; va_start(a, f); stop(f, a); va_end(a); }
+void slap_fail(int at, const char *s, I n, int got) { head(at); if (got) fputs("fail got ", stderr); fwrite(s, 1, n, stderr); fputc('\n', stderr); point(at); exit(1); }
+void slap_sys(int at, int word, I *d, int l, char **L, int t) { program_at = at; sys(word_ids[word], d, l, L, t); }
+int slap_eq(int at, int t, const I *a, const I *b) { program_at = at; return eqv(t, a, b); }
+void slap_append(int at, char *to, const char *from, I n) { program_at = at; if (n + 8 > room_at(to)) full(); if (n) memcpy(to, from, n); }
+/* the same for slots, of which h is the header, and n elements of z bytes */
+void slap_fill(int at, I *h, const char *from, I n, I z, I most) { program_at = at; if (n > most - *h) die("push: %lld more do not fit in %lld slots that hold %lld", n, most, *h); if (n) memcpy((char *)(h + 1) + *h * z, from, n * z); *h += n; }
+void slap_lanes(int at, int op, I *d, const I *p, const I *q) { I k = p[0]; program_at = at; if (k != q[0]) die("%s: expected slots that hold as many on both sides, got %lld and %lld", (const char *[]){ "add", "sub", "mul", "below" }[op & 3], k, q[0]);
+#define OVER(x) for (I i = 1; i <= k; i++) d[i] = (I)(x); break
+    switch (op) { case 0: OVER((U)p[i] + (U)q[i]); case 1: OVER((U)p[i] - (U)q[i]); case 2: OVER((U)p[i] * (U)q[i]); case 3: OVER(p[i] < q[i]); case 4: OVER(B(D(p[i]) + D(q[i]))); case 5: OVER(B(D(p[i]) - D(q[i]))); case 6: OVER(B(D(p[i]) * D(q[i]))); case 7: OVER(D(p[i]) < D(q[i])); } d[0] = k; }
+void slap_pick(int at, I *d, const I *m, const I *q, I z) { I k = m[0]; program_at = at; if (k != d[0] || k != q[0]) die("pick: expected slots that hold as many in all three, got %lld, %lld and %lld", k, d[0], q[0]); for (I i = 0; i < k; i++) if (!m[1+i]) memcpy(d + 1 + i*z, q + 1 + i*z, z * sizeof(I)); }
+I slap_pack_in(int at, int k, const I *v, char *p, char *from, int words_) { I most = 9 * (I)words_ + 8; program_at = at; if (most > GUARD && most > room_at(p)) full(); return (I)pack_in(layouts + k, v, (unsigned char *)p, (unsigned char *)from); }
+I slap_pack_out(int at, int k, const char *p, I *to) { program_at = at; return (I)pack_out(layouts + k, (const unsigned char *)p, to); }
+static void *run_program(void *none) { cstack = __builtin_frame_address(0); catch_faults(); slap_main(top_); return none; }
+int main(int argc, char **argv) { atexit(stdout_check); signal(SIGXFSZ, SIG_IGN); gargc = argc - 1; gargv = argv + 1; run_ = argv[0]; /* so read-line may read stdin */ elab = 0;
+    const char *s = slap_syms; FOR(i, slap_counts[0]) { if (sym(s) != i) { fprintf(stderr, "-- symbol %d of this program is a second %s: a bug in compiler.slap\n", i, s); return 1; } s += strlen(s) + 1; }
+    word_ids = more(NULL, sizeof(int) * (slap_counts[1] + 1)); s = slap_words; FOR(i, slap_counts[1]) { int p = 1; while (words[p][0] && strcmp(words[p][0], s)) p++; word_ids[i] = p; s += strlen(s) + 1; }
+    FOR(i, slap_counts[2]) { const int *e = slap_types + 7 * i; mk(e[0], e[2], e[3]); ty[i].flags = (uint8_t)e[1]; ty[i].sym = e[4]; ty[i].lvl = e[5]; ty[i].ex = e[6]; }
+    layouts = more(NULL, sizeof(int) * (clayouts = slap_counts[3] + 64)); memcpy(layouts, slap_layouts, sizeof(int) * (nlayouts = slap_counts[3]));
+    nfiles = slap_counts[4]; files = calloc(nfiles, sizeof *files); text = slap_text; FOR(i, nfiles) { files[i].from = (int)slap_files[i].from; files[i].to = (int)slap_files[i].to; files[i].path = slap_files[i].path; ntext = slap_files[i].to; }
+    make_stacks();
+#ifdef __APPLE__
+    run_program(NULL); /* the linker makes the stack of the first thread large, and a window needs that thread */
+#else
+    pthread_attr_t a; pthread_t t; int er = pthread_attr_init(&a) || pthread_attr_setstacksize(&a, CSTACK) || pthread_create(&t, &a, run_program, NULL) || pthread_join(t, NULL); if (er) { fputs("-- no room for the stack of this program\n", stderr); return 1; }
+#endif
+    return 0; }
+#else
 int main(int argc, char **argv) {
     atexit(stdout_check);
 #ifndef __EMSCRIPTEN__
@@ -1526,3 +1572,4 @@ int main(int argc, char **argv) {
 #endif
     if (show_) FOR(i, fns[0]->stacks) printf("stack %d held at most %zu bytes\n", i, ((high_[i] > top_[i] ? high_[i] : top_[i]) - (lanes + i * (LANE_BYTES + GUARD))));
     return 0; }
+#endif
