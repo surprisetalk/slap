@@ -5,17 +5,18 @@
 'files platform
 "./cbor.slap" import
 
-[str str 'a {'in ([{'is {'arr {} 'bool bool 'bytes str 'float float 'int int 'key str 'null {}
-      'obj {} 'str str} either 'size int} list] [{'no str list 'ok 'a} either]) 'r}] ['a]
-(=codec =start =path =app path read {
- 'ok (codec .in cbor-run (=why app ": " cat path cat ": " cat why cat ". Fix or delete it." cat fail) else)
- 'no (=why why path is-missing (start) (app ": " cat why cat fail) if)} case) effect =load-state
-[str str 'a {'out (['a] [cbor]) 'r}] [] (=codec =value =path =app
-  path value codec .out apply cbor-render write {'ok (drop) 'no (=why app ": " cat why cat fail)} case) effect
-  =save-state
+'load-state [str str 'a {'in ([{'is {'arr {} 'bool bool 'bytes str 'float float 'int int 'key str 'null {}
+       'obj {} 'str str} either 'size int} list] [{'no str list 'ok 'a} either]) 'r}] ['a]
+  (=codec =start =path =app path read {
+   'ok (codec .in cbor-run (=why app ": " cat path cat ": " cat why cat ". Fix or delete it." cat fail) else)
+   'no (=why why path is-missing (start) (app ": " cat why cat fail) if)} case) effect def
+'save-state [str str 'a {'out (['a] [cbor]) 'r}] []
+  (=codec =value =path =app
+    path value codec .out apply cbor-render write {'ok (drop) 'no (=why app ": " cat why cat fail)} case) effect def
 -- app path start codec (change) update-state reads what the file holds now, makes one change to it, writes it, and
 -- leaves it. So two windows on one file keep each other's changes
 -- NOTE: Two updates in the same instant can still lose one. Alternative: a lock file. A crash leaves it behind, and the
 -- app then waits for no one
-(=change =codec =start =path =app app path start codec load-state change apply =next
- app path next codec save-state next) =update-state
+'update-state
+  (=change =codec =start =path =app app path start codec load-state change apply =next
+   app path next codec save-state next) def

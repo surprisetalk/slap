@@ -5,8 +5,8 @@
 "./lib/nodes.slap" import
 "./lib/csv.slap" import
 
-({'ok (show) 'no ()} case) =why
-(=want csv-rows want ok expect) =reads
+'why ({'ok (show) 'no ()} case) def
+'reads (=want csv-rows want ok expect) def
 "a,b\r\n1,2\r\n" [["a" "b"] list ["1" "2"] list] list reads  "a,b\n1,2" [["a" "b"] list ["1" "2"] list] list reads
 "\"a,\"\"b\"\"\n\",\"\"\n,\n" [["a,\"b\"\n" ""] list ["" ""] list] list reads
 "\"\"" [[""] list] list reads  "a\n\nb" [["a"] list [""] list ["b"] list] list reads

@@ -5,72 +5,75 @@
 'state [{'w int 'h int 'mx int 'my int 'px int 'py int
    'px1 int 'py1 int 't int 'time int 'moved bool 'boids boid pile}] type
 60 =N
-[int 'a int] [int 'a int] (=n (n random) dip swap) effect =dice  -- a number below n
+'dice [int 'a int] [int 'a int]
+  (=n (n random) dip swap) effect def  -- a number below n
 
 -- The stack holds the seed, then the state: the boids, each with its place, speed and last three places; the predator's
 -- place 'px 'py and its last one, and the ticks that it still stays; and the mouse's place, once it has moved
 -- where the boids swirl, which is the mouse, or the middle of the window until it moves
-[state] [state int int]
-('w of =w 'h of =h 'mx of =mx 'my of =my
-  'moved of (mx 0 w dec clamp my 0 h dec clamp) (w 2 div h 2 div) if) effect =middle
-[boid pile ([int boid] [int int])] [boid pile int]
- (=f 0 swap (=b (b f apply add) dip b) update swap N quot) effect =mean
+'middle [state] [state int int]
+  ('w of =w 'h of =h 'mx of =mx 'my of =my
+    'moved of (mx 0 w dec clamp my 0 h dec clamp) (w 2 div h 2 div) if) effect def
+'mean [boid pile ([int boid] [int int])] [boid pile int]
+  (=f 0 swap (=b (b f apply add) dip b) update swap N quot) effect def
 
 -- the predator goes for the middle of the flock, or comes in from a side on every 500th tick
-[int state] [int state]
-('w of =w 'h of =h 't of =t 'px of =px 'py of =py 'time of 0 gt (
-  ((.x) mean) 'boids ask px sub 6 quot -8 8 clamp px add =x
-  ((.y) mean) 'boids ask py sub 6 quot -8 8 clamp py add =y
-  px 'px1 set py 'py1 set x 'px set y 'py set (dec) 'time edit) (
-  t 500 mod 0 eq (4 dice =side side 2 lt (h) (w) if dice =along
-   side {0 (-30 along) 1 (w 30 add along) 2 (along -30) '_ (along h 30 add)} case =y =x
-   x 'px1 set y 'py1 set x 'px set y 'py set 540 'time set) when) if) effect =hunt
+'hunt [int state] [int state]
+  ('w of =w 'h of =h 't of =t 'px of =px 'py of =py 'time of 0 gt (
+    ((.x) mean) 'boids ask px sub 6 quot -8 8 clamp px add =x
+    ((.y) mean) 'boids ask py sub 6 quot -8 8 clamp py add =y
+    px 'px1 set py 'py1 set x 'px set y 'py set (dec) 'time edit) (
+    t 500 mod 0 eq (4 dice =side side 2 lt (h) (w) if dice =along
+     side {0 (-30 along) 1 (w 30 add along) 2 (along -30) '_ (along h 30 add)} case =y =x
+     x 'px1 set y 'py1 set x 'px set y 'py set 540 'time set) when) if) effect def
 
 -- every boid one step on
-[state] [state]
-('w of =w 'h of =h middle =my =mx 'px of =px 'py of =py 'time of 0 gt =hunted
- ((.x) mean =cx (.y) mean =cy (.vx) mean =cvx (.vy) mean =cvy
-  (=b b b .x 'x1 set b .y 'y1 set b .x1 'x2 set b .y1 'y2 set b .x2 'x3 set b .y2 'y3 set) update
-   (=b b .x =x b .y =y b .vx =vx b .vy =vy
-    -- away from each boid near this one. It is 0 away from itself
-    {'x 0 'y 0} swap N (=j j peek (fail) else =o x o .x1 sub =ox y o .y1 sub =oy ox abs oy abs add =gap
-     gap 25 lt gap 0 gt and (((ox add) 'x edit (oy add) 'y edit) dip) when) for swap =away
-    mx x sub =dx my y sub =dy x px sub =fx y py sub =fy fx abs fy abs add =far
-    hunted far 140 lt and far 0 gt and =flees
-    -- toward the middle of the flock, its speed and the mouse, and around the mouse
-    away .x cx x sub 6 quot add cvx vx sub 3 quot add
-     dx 16 quot add dy neg 12 quot add flees (fx sign 50 mul add) when =ax
-    away .y cy y sub 6 quot add cvy vy sub 3 quot add dy 16 quot add dx 12 quot add flees (fy sign 50 mul add) when =ay
-    vx ax 3 quot add 15 mul 16 quot -28 28 clamp =vx1 vy ay 3 quot add 15 mul 16 quot -28 28 clamp =vy1
-    b vx1 'vx set vy1 'vy set (vx1 4 quot add w mod) 'x edit (vy1 4 quot add h mod) 'y edit) update)
-     'boids edit) effect =fly
+'fly [state] [state]
+  ('w of =w 'h of =h middle =my =mx 'px of =px 'py of =py 'time of 0 gt =hunted
+   ((.x) mean =cx (.y) mean =cy (.vx) mean =cvx (.vy) mean =cvy
+    (=b b b .x 'x1 set b .y 'y1 set b .x1 'x2 set b .y1 'y2 set b .x2 'x3 set b .y2 'y3 set) update
+     (=b b .x =x b .y =y b .vx =vx b .vy =vy
+      -- away from each boid near this one. It is 0 away from itself
+      {'x 0 'y 0} swap N (=j j peek (fail) else =o x o .x1 sub =ox y o .y1 sub =oy ox abs oy abs add =gap
+       gap 25 lt gap 0 gt and (((ox add) 'x edit (oy add) 'y edit) dip) when) for swap =away
+      mx x sub =dx my y sub =dy x px sub =fx y py sub =fy fx abs fy abs add =far
+      hunted far 140 lt and far 0 gt and =flees
+      -- toward the middle of the flock, its speed and the mouse, and around the mouse
+      away .x cx x sub 6 quot add cvx vx sub 3 quot add
+       dx 16 quot add dy neg 12 quot add flees (fx sign 50 mul add) when =ax
+      away .y cy y sub 6 quot add cvy vy sub 3 quot add dy 16 quot add dx 12 quot add flees (fy sign 50 mul add) when
+      =ay
+      vx ax 3 quot add 15 mul 16 quot -28 28 clamp =vx1 vy ay 3 quot add 15 mul 16 quot -28 28 clamp =vy1
+      b vx1 'vx set vy1 'vy set (vx1 4 quot add w mod) 'x edit (vy1 4 quot add h mod) 'y edit) update)
+       'boids edit) effect def
 
-[int int int int] []
-(=c =r =y =x 0 r sub (dup r le) (=dx r dx abs sub =dy
- x dx add y dy add 1 1 c rect x dx add y dy sub 1 1 c rect dx inc) while drop) effect =diamond
-[state] [state]
-('t of =t middle =my =mx 0 clear
- mx my t 3 div 6 mod 3 add 1 diamond mx my t 2 div 8 mod 5 add 1 diamond
- 'time of 0 gt ('px of =x 'py of =y 'px1 of =x1 'py1 of =y1 t 2 div 2 mod inc =c
-  x 3 sub y 7 2 c rect x y 3 sub 2 7 c rect x y t 4 div 10 mod 6 add 1 diamond x1 y1 1 1 1 rect) when
- -- the trails, oldest first, and wider behind a larger boid
- ((=b b .x3 b .y3 1 1 1 rect b) update
-  (=b b .x2 b .y2 b .size 2 gt (2) (1) if 1 1 rect b) update
-  (=b b .x1 b .y1 b .size 1 gt (2) (1) if 1 2 rect b) update
-  -- a head and a body against the way it goes, brighter when it is fast, and wings on a large one
-  (=b b .vx =vx b .vy =vy b .x =x b .y =y b .size =size vx sign =sx vy sign =sy
-   vx abs vy abs add =fast {(fast 8 gt) (3) (fast 3 gt) (2) (1)} if =c
-   0 (dup size inc le) (=k x sx k mul sub y sy k mul sub 1 1 c rect k inc) while drop
-   size 2 gt (x sy sub y sx add 1 1 c rect x sy add y sx sub 1 1 c rect) when b) update) 'boids edit) effect =draw
+'diamond [int int int int] []
+  (=c =r =y =x 0 r sub (dup r le) (=dx r dx abs sub =dy
+   x dx add y dy add 1 1 c rect x dx add y dy sub 1 1 c rect dx inc) while drop) effect def
+'draw [state] [state]
+  ('t of =t middle =my =mx 0 clear
+   mx my t 3 div 6 mod 3 add 1 diamond mx my t 2 div 8 mod 5 add 1 diamond
+   'time of 0 gt ('px of =x 'py of =y 'px1 of =x1 'py1 of =y1 t 2 div 2 mod inc =c
+    x 3 sub y 7 2 c rect x y 3 sub 2 7 c rect x y t 4 div 10 mod 6 add 1 diamond x1 y1 1 1 1 rect) when
+   -- the trails, oldest first, and wider behind a larger boid
+   ((=b b .x3 b .y3 1 1 1 rect b) update
+    (=b b .x2 b .y2 b .size 2 gt (2) (1) if 1 1 rect b) update
+    (=b b .x1 b .y1 b .size 1 gt (2) (1) if 1 2 rect b) update
+    -- a head and a body against the way it goes, brighter when it is fast, and wings on a large one
+    (=b b .vx =vx b .vy =vy b .x =x b .y =y b .size =size vx sign =sx vy sign =sy
+     vx abs vy abs add =fast {(fast 8 gt) (3) (fast 3 gt) (2) (1)} if =c
+     0 (dup size inc le) (=k x sx k mul sub y sy k mul sub 1 1 c rect k inc) while drop
+     size 2 gt (x sy sub y sx add 1 1 c rect x sy add y sx sub 1 1 c rect) when b) update) 'boids edit) effect def
 
-({'resize (=size size .w 1 max =w size .h 1 max =h w 'w set h 'h set
-  -- a wider window scatters the boids, and the predator goes
-  ((=b w dice =x h dice =y w dice =x1 h dice =y1 w dice =x2 h dice =y2 w dice =x3 h dice =y3
-    b x 'x set y 'y set x1 'x1 set y1 'y1 set x2 'x2 set y2 'y2 set x3 'x3 set y3 'y3 set) update) 'boids edit
-  -100 'px set -100 'py set 0 'time set)
- 'mousemove (=p p .x 'mx set p .y 'my set true 'moved set)
- 'tick (drop (inc) 't edit hunt fly draw)
- '_ ()} case) =react
+'react
+  ({'resize (=size size .w 1 max =w size .h 1 max =h w 'w set h 'h set
+    -- a wider window scatters the boids, and the predator goes
+    ((=b w dice =x h dice =y w dice =x1 h dice =y1 w dice =x2 h dice =y2 w dice =x3 h dice =y3
+      b x 'x set y 'y set x1 'x1 set y1 'y1 set x2 'x2 set y2 'y2 set x3 'x3 set y3 'y3 set) update) 'boids edit
+    -100 'px set -100 'py set 0 'time set)
+   'mousemove (=p p .x 'mx set p .y 'my set true 'moved set)
+   'tick (drop (inc) 't edit hunt fly draw)
+   '_ ()} case) def
 
 millis {'w 1 'h 1 't 0 'boids pile 'px 0 'py 0 'px1 0 'py1 0 'time 0 'mx 0 'my 0 'moved false} (
  (N (drop (3 random) dip swap inc =size 25 dice 12 sub =vx 25 dice 12 sub =vy

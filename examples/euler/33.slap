@@ -3,7 +3,7 @@
 -- Answer: 100
 
 'terminal platform
-((dup 0 neq) (swap (dup) dip swap mod) while drop) =gcd
+'gcd ((dup 0 neq) (swap (dup) dip swap mod) while drop) def
 -- xk/ky = x/y: the product of the numerators and that of the denominators
 1 1 1 10 range (=x x inc 10 range (=y 1 10 range (=k
   10 x mul k add y mul 10 k mul y add x mul eq (y mul (x mul) dip) when) each) each) each

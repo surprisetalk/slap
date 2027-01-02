@@ -10,78 +10,80 @@
 
 args 0 get {'ok (parse-port (fail) else) 'no (drop 8080)} case =PORT
 args 1 get (drop ".") else =ROOT
-("serve" swap log-line) =note
+'note ("serve" swap log-line) def
 
 -- ===== paths =====
 -- The whole rule for a safe path. It runs after percent-decoding, so %2e%2e and .. are the same text by then. It names
 -- the bytes that are allowed, not those that are not, so a NUL, a backslash or a newline is out from the start
 -- 45 to 57 is - . / and the digits
-(=c c 65 90 within c 97 122 within or c 45 57 within or c 95 eq or) =path-byte?
-(=p p len 512 le p "/" starts-with and p (btoi path-byte?) every and p ".." has not and) =safe-path
-(=name name lower =low
- (low swap ends-with) =is
- {(".html" is ".htm" is or) ("text/html; charset=utf-8")
-   (".css" is) ("text/css; charset=utf-8") (".js" is) ("text/javascript; charset=utf-8")
-  (".json" is) ("application/json") (".xml" is) ("application/xml")
-   (".svg" is) ("image/svg+xml") (".png" is) ("image/png") (".gif" is) ("image/gif")
-  (".jpg" is) ("image/jpeg") (".tga" is) ("image/x-targa")
-   (".txt" is ".md" is ".slap" is or or) ("text/plain; charset=utf-8")
-  ("application/octet-stream")} if) =type-of
+'path-byte? (=c c 65 90 within c 97 122 within or c 45 57 within or c 95 eq or) def
+'safe-path (=p p len 512 le p "/" starts-with and p (btoi path-byte?) every and p ".." has not and) def
+'type-of
+  (=name name lower =low
+   (low swap ends-with) =is
+   {(".html" is ".htm" is or) ("text/html; charset=utf-8")
+     (".css" is) ("text/css; charset=utf-8") (".js" is) ("text/javascript; charset=utf-8")
+    (".json" is) ("application/json") (".xml" is) ("application/xml")
+     (".svg" is) ("image/svg+xml") (".png" is) ("image/png") (".gif" is) ("image/gif")
+    (".jpg" is) ("image/jpeg") (".tga" is) ("image/x-targa")
+     (".txt" is ".md" is ".slap" is or or) ("text/plain; charset=utf-8")
+    ("application/octet-stream")} if) def
 
 -- ===== pages =====
 -- a page under a title
-[int str str] [reply]
-(=title =inside =code {'code code 'headers "Content-Type: text/html; charset=utf-8\r\n" 'body
- ["<!doctype html><meta charset=utf-8><title>" title
- "</title><style>body{font-family:sans-serif;max-width:40em;margin:2em auto;padding:0 1em}a{text-decoration:none}li{margin:.2em 0}</style><h1>"
- title "</h1>" inside] "" join}) effect =page
+'page [int str str] [reply]
+  (=title =inside =code {'code code 'headers "Content-Type: text/html; charset=utf-8\r\n" 'body
+   ["<!doctype html><meta charset=utf-8><title>" title
+   "</title><style>body{font-family:sans-serif;max-width:40em;margin:2em auto;padding:0 1em}a{text-decoration:none}li{margin:.2em 0}</style><h1>"
+   title "</h1>" inside] "" join}) effect def
 -- reading a path failed. The log gets the reason with the path; the client gets it under the name
 -- that it asked for, since where the root lies is the server's own business
 'unread [str str str] [reply] effect
-(=shown =path =why
- why path is-missing (404 "<p>No such file or directory.</p>" "404" page) (
- why note 500 "<p>Cannot read " shown why path len skip cat escape cat ".</p>" cat "500" page) if) =unread
+  (=shown =path =why
+   why path is-missing (404 "<p>No such file or directory.</p>" "404" page) (
+   why note 500 "<p>Cannot read " shown why path len skip cat escape cat ".</p>" cat "500" page) if) =unread
 -- Links are whole paths. A relative one would lead elsewhere from /sub than from /sub/, and one that starts with two
 -- slashes would name another host. A name that safe-path refuses gets no link, since a GET of it is a 403
 'listing [str] [reply] effect
-(=path 0 (path (dup) dip swap skip "//" starts-with) (inc) while =cut path cut skip =one
- one "/" ends-with (one) (one "/" cat) if =base
- ROOT base cat ls {
-   'no (ROOT base cat base unread)
-   'ok (=names 200
-     pile ("<ul>" append names (=name
-       base name cat safe-path ("<li><a href=\"" base escape cat
-         name escape cat "\">" cat name escape cat "</a></li>" cat) ("<li>" name escape cat "</li>" cat) if append) each
-       "</ul>" append) build "index of " base cat page)} case) =listing
+  (=path 0 (path (dup) dip swap skip "//" starts-with) (inc) while =cut path cut skip =one
+   one "/" ends-with (one) (one "/" cat) if =base
+   ROOT base cat ls {
+     'no (ROOT base cat base unread)
+     'ok (=names 200
+       pile ("<ul>" append names (=name
+         base name cat safe-path ("<li><a href=\"" base escape cat
+           name escape cat "\">" cat name escape cat "</a></li>" cat) ("<li>" name escape cat "</li>" cat) if append)
+           each
+         "</ul>" append) build "index of " base cat page)} case) =listing
 -- NOTE: A symlink under the root is followed, wherever it leads. Alternative: resolve each path and refuse what lies
 -- outside.
 -- Who can make a link there can as well put the file itself there.
 -- The file comes first: reading a directory fails with "Is a directory", and only then does the path get a listing
 'serve-path [str] [reply] effect
-(url-decode =path path safe-path not
-  (403 "<p>Refused: a path may hold letters, digits, dot, dash, underscore and slash, and may not contain \"..\".</p>"
-    "403" page) (
-  ROOT path cat =file file read {
-    'ok (=bytes {'code 200 'headers "Content-Type: " path type-of cat CRLF cat 'body bytes})
-    'no (=why why file ": Is a directory" cat eq (path listing) (why file path unread) if)} case) if) =serve-path
+  (url-decode =path path safe-path not
+    (403 "<p>Refused: a path may hold letters, digits, dot, dash, underscore and slash, and may not contain \"..\".</p>"
+      "403" page) (
+    ROOT path cat =file file read {
+      'ok (=bytes {'code 200 'headers "Content-Type: " path type-of cat CRLF cat 'body bytes})
+      'no (=why why file ": Is a directory" cat eq (path listing) (why file path unread) if)} case) if) =serve-path
 
-(=r r .method "GET" eq (r .path serve-path) (405 "<p>Only GET and HEAD are served.</p>" "405" page) if) =answer
+'answer (=r r .method "GET" eq (r .path serve-path) (405 "<p>Only GET and HEAD are served.</p>" "405" page) if) def
 
 'self-test [] [] effect
-(
-"/a/b" safe-path assert  "/" safe-path assert  "/a_b-c.d/e" safe-path assert
-"" safe-path not assert                           -- GET ?x asks for an empty path
-"a/b" safe-path not assert                        -- it starts at the root
-"/../etc/passwd" safe-path not assert  "/a/../../etc" safe-path not assert
--- decoded first, then tested
-"/a/..%2fb" url-decode safe-path not assert  "/%2e%2e/etc/passwd" url-decode safe-path not assert
-"/a b" safe-path not assert  "/a\\b" safe-path not assert
- "/a?b" safe-path not assert  "/%00" url-decode safe-path not assert
-"/" 97 itob 512 repeat cat =long long safe-path not assert  long 512 take safe-path assert
-"%41%4a%4Az%2%zz%" url-decode "AJJz%2%zz%" expect
-"x.HTML" type-of "text/html; charset=utf-8" expect
- "x.png" type-of "image/png" expect  "x" type-of "application/octet-stream" expect
-"a<b" escape "a&lt;b" expect) =self-test
+  (
+  "/a/b" safe-path assert  "/" safe-path assert  "/a_b-c.d/e" safe-path assert
+  "" safe-path not assert                           -- GET ?x asks for an empty path
+  "a/b" safe-path not assert                        -- it starts at the root
+  "/../etc/passwd" safe-path not assert  "/a/../../etc" safe-path not assert
+  -- decoded first, then tested
+  "/a/..%2fb" url-decode safe-path not assert  "/%2e%2e/etc/passwd" url-decode safe-path not assert
+  "/a b" safe-path not assert  "/a\\b" safe-path not assert
+   "/a?b" safe-path not assert  "/%00" url-decode safe-path not assert
+  "/" 97 itob 512 repeat cat =long long safe-path not assert  long 512 take safe-path assert
+  "%41%4a%4Az%2%zz%" url-decode "AJJz%2%zz%" expect
+  "x.HTML" type-of "text/html; charset=utf-8" expect
+   "x.png" type-of "image/png" expect  "x" type-of "application/octet-stream" expect
+  "a<b" escape "a&lt;b" expect) =self-test
 self-test
 
 ROOT ls {'ok (drop) 'no (fail)} case              -- a root that can't be read stops the start, not each request

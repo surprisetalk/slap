@@ -18,30 +18,31 @@ IS-CART IS-TIC or args len 1 eq and ()
  2693140 1121589 4333878 1200985 7614249 4797243 10651769
   15986557 12456528 16739364 11069230 46403 416437 7685733 16739929 16752001] list
  =COLOURS
-(=c c 16 shr 299 mul c 8 shr 255 band 587 mul add c 255 band 114 mul add) =luma-of
-(=lumas lumas (=luma 0 lumas 16 take (luma lt (inc) when) each 4 mul 16 div 3 min) map) =ranks
+'luma-of (=c c 16 shr 299 mul c 8 shr 255 band 587 mul add c 255 band 114 mul add) def
+'ranks (=lumas lumas (=luma 0 lumas 16 take (luma lt (inc) when) each 4 mul 16 div 3 min) map) def
 COLOURS (luma-of) map ranks =GREYS
 
 -- the bits of the buttons, from the lowest: left right up down, z = O, x = X, and in tic80 up down left right, z = A, x
 -- = B, a = X, s = Y
 IS-TIC ([KEY-UP KEY-DOWN KEY-LEFT KEY-RIGHT 122 120 97 115] list)
  ([KEY-LEFT KEY-RIGHT KEY-UP KEY-DOWN 122 120] list) if =KEYS
-[shell int bool] [shell]
-(=down =key (0 KEYS (=k =i k key eq ((1 i shl -1 bxor band down (1 i shl bor) when) 'buttons edit) when
-    i inc) each drop) 'm edit) effect =press
+'press [shell int bool] [shell]
+  (=down =key (0 KEYS (=k =i k key eq ((1 i shl -1 bxor band down (1 i shl bor) when) 'buttons edit) when
+      i inc) each drop) 'm edit) effect def
 
 -- each run of one grey in a row is a rectangle, scaled by the largest whole number that fits the window
-[shell] [shell]
-('w of =w 'h of =h w SCR-W div h SCR-H div min 1 max =s w SCR-W s mul sub 2 quot =left h SCR-H s mul sub 2 quot =top
- IS-TIC (TIC-PAL 48) (SCREEN-PAL 16) if =pal-n =pal-at
- ((0 SCR-N copy-out swap) 'px edit (pal-at dup pal-n add copy-out swap) 'mem edit) 'm edit swap =pal swap =px
- IS-TIC (0 16 range (3 mul =i 0 i i 3 add range (=k 8 shl pal k nth btoi bor) each luma-of) map ranks)
-  (pal (btoi =c GREYS c 15 band c 128 band 0 eq (0) (16) if add nth) map) if =greys
- 0 clear
- 0 SCR-H range (=y px y SCR-W mul skip SCR-W take (btoi greys swap nth) map =cells
-  0 (dup SCR-W lt) (=x cells x nth =grey x inc (dup SCR-W lt (dup cells swap nth grey eq) (false) if) (inc) while =end
-   left x s mul add top y s mul add end x sub s mul s grey rect end) while drop) each) effect =draw
+'draw [shell] [shell]
+  ('w of =w 'h of =h w SCR-W div h SCR-H div min 1 max =s w SCR-W s mul sub 2 quot =left h SCR-H s mul sub 2 quot =top
+   IS-TIC (TIC-PAL 48) (SCREEN-PAL 16) if =pal-n =pal-at
+   ((0 SCR-N copy-out swap) 'px edit (pal-at dup pal-n add copy-out swap) 'mem edit) 'm edit swap =pal swap =px
+   IS-TIC (0 16 range (3 mul =i 0 i i 3 add range (=k 8 shl pal k nth btoi bor) each luma-of) map ranks)
+    (pal (btoi =c GREYS c 15 band c 128 band 0 eq (0) (16) if add nth) map) if =greys
+   0 clear
+   0 SCR-H range (=y px y SCR-W mul skip SCR-W take (btoi greys swap nth) map =cells
+    0 (dup SCR-W lt) (=x cells x nth =grey x inc (dup SCR-W lt (dup cells swap nth grey eq) (false) if) (inc) while =end
+     left x s mul add top y s mul add end x sub s mul s grey rect end) while drop) each) effect def
 
-({'resize (=size size .w 'w set size .h 'h set) 'keydown (true press) 'keyup (false press)
-  'tick (1 band 1 eq =odd ('dt of 2 eq odd and () (frame) if) 'm edit draw) '_ ()} case) =react
+'react
+  ({'resize (=size size .w 'w set size .h 'h set) 'keydown (true press) 'keyup (false press)
+    'tick (1 band 1 eq =odd ('dt of 2 eq odd and () (frame) if) 'm edit draw) '_ ()} case) def
 {'m boot 'w 0 'h 0} ((react) events) build drop

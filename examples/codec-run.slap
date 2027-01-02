@@ -6,15 +6,17 @@
 "./lib/codec.slap" import
 
 -- a value, its codec and its JSON, each of them from the other
-(=text =c =v v c .out apply json-render text expect  text c .in jd-run v ok expect) =both-ways
+'both-ways (=text =c =v v c .out apply json-render text expect  text c .in jd-run v ok expect) def
 -7 c-int "-7" both-ways  1.5 c-float "1.5" both-ways  true c-bool "true" both-ways  "a\"b" c-str "\"a\\\"b\"" both-ways
 [1 2] list c-int c-list "[1,2]" both-ways  [] list c-int c-list "[]" both-ways
 (c-record c-end) =c-nothing  {} c-nothing "{}" both-ways
 (c-record "x" c-int (.x) ('x with) c-field
   "name" c-str (.name) ('name with) c-field c-end) =c-spot
-{'x 3 'name "a"} c-spot "{\"x\":3,\"name\":\"a\"}" both-ways
--- the same one for CBOR
-{'x 3 'name "a"} =spot  spot c-spot .out apply cbor-render c-spot .in cbor-run spot ok expect
+'spot
+  {'x 3 'name "a"} c-spot "{\"x\":3,\"name\":\"a\"}" both-ways
+  -- the same one for CBOR
+  {'x 3 'name "a"} def
+spot c-spot .out apply cbor-render c-spot .in cbor-run spot ok expect
 -- a record of records, and a codec that is used twice
 (c-record "first" c-spot (.first) ('first with) c-field
   "rest" c-spot c-list (.rest) ('rest with) c-field c-end) =c-path

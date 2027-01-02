@@ -4,13 +4,16 @@
 "./lib/nodes.slap" import
 "./lib/xml.slap" import
 
-({'ok (drop "") 'no ()} case) =why
-((itob) map) =bytes
-[int str] [str] (swap repeat "" join) effect =times
-(=want xml-parse why want expect) =refused
-[str] [str] (xml-parse (fail) else xml-render) effect =again
-[str] [] (=s s again s expect) effect =as-is  -- is written as it was
-(xd-text xd-run (fail) else) =text-of
+'why ({'ok (drop "") 'no ()} case) def
+'bytes ((itob) map) def
+'times [int str] [str]
+  (swap repeat "" join) effect def
+'refused (=want xml-parse why want expect) def
+'again [str] [str]
+  (xml-parse (fail) else xml-render) effect def
+'as-is [str] []
+  (=s s again s expect) effect def  -- is written as it was
+'text-of (xd-text xd-run (fail) else) def
 
 ["<a/>" "<a>hi</a>" "<a><b>1</b><c>2</c></a>" "<a id=\"1\"><b>hi &amp; bye</b><c/></a>"
   "<a>1 &lt; 2 &amp; 3 &gt; 0</a>" "<a x=\"a &amp; &quot;b&quot;\"/>" "<a k=\"x&#10;y&#9;z&#13;\"/>"] (as-is) each

@@ -12,7 +12,6 @@ make slap-wasm FILE=prog.slap
 ./slap [--check] [--headless] [--profile] [--show] [args...] < file.slap
 ```
 
-- A plain run checks the types first, so `--check` before a run is redundant.
 - `./slap` refuses `'window platform` before anything runs. `--check` and `--headless` take it.
 - `"./lib/json.slap" import` is relative to the file that says it, and to the working directory in a pipe. A file sees only what it imports itself.
 
@@ -45,7 +44,7 @@ python3 tests/run_slap.py 1000 1500     # random programs with those seeds, afte
 - `tests/tic80/*.lua` carts (`-- script: lua` and `-- frames: N`) are compared with renders from TIC-80's core v1.1.2837, built on pc by `tests/tic80/build.sh`. Remake the refs with `tests/tic80/refs.sh`. After changing a tic80 word, run `python3 tests/tic80/fuzz.py 200 <seed>`. TIC-80 steps a line in C `float`, so lua.slap rounds to float32 there.
 - `python3 tests/dusk-refs.py path/to/duskos [programs] [seed]` builds Dusk's machine in C and compares `examples/lib/dusk.slap` with it. Run it after changing dusk.slap or dusk-sdl.slap, with a seed that no run has used.
 - `python3 tests/decker-refs.py path/to/decker [programs] [seed]` builds Decker's lilt and compares `examples/lib/lil.slap` and `examples/lib/deck.slap` with it, on Decker's tests and decks and random ones. It then uses Decker's decks, and random ones of odd widgets, in `examples/lib/decker.slap`, through `tests/decker-play.slap`, and in Decker. The random ones are also packed every few lines. Run it after changing one of them, with a seed that no run has used.
-- `make test-uxn-refs` compares `examples/lib/uxn.slap` with raven's renders (network on the first run, then `tests/.uxn-refs/`). Run it after touching the Screen path. The count of 60 frames matches raven's harness and is load-bearing. `tests/uxn-refs.slap` also checks that still ROMs stay still and moving ones move. For a clean speed, run `make uxn-ref-screen-256-176-0-moves` alone. bunnymark is no benchmark: its population never grows.
+- `make test-uxn-refs` compares `examples/lib/uxn.slap` with raven's renders (network on the first run, then `tests/.uxn-refs/`). Run it after touching the Screen path. The count of 60 frames matches raven's harness and is load-bearing. `tests/uxn-refs.slap` also checks that still ROMs stay still and moving ones move. For a clean speed, run `make uxn-ref-screen-256-176-0-moves` alone.
 
 ## Architecture
 
@@ -65,7 +64,7 @@ A word that reaches outside of a program belongs to a platform: its name goes in
 - What a pile holds never moves, and a list never changes. Every ref, slice and shared list depends on both.
 - A pile, a stack and a socket have one owner. A name, a copy, a drop and a container refuse them.
 - A body releases what it made at its end, unless something that outlives it can lead there. When you add a way to keep a value (a new container, a new kind of store), say so in `holds` and `facts`, or the release comes too early.
-- A loop's body is planned from its second walk, so it is checked against the piles and names of an earlier turn, not only its own.
+- A loop's body is planned from its second walk, so it is checked against the piles and names of an earlier turn.
 - Whatever the program's data can size goes on a slap stack, never in a C buffer. What recurses on the C stack (`parse`, `unify`, `prt`, `eqv`) ends in the message of `on_fault`.
 - Every limit has a message that names it: words, types, steps, brackets, stacks, and a stack's bytes. Removing one exposes what it was hiding, so check each user of the value first.
 - Ints wrap at 64 bits. Division by zero and a shift outside 0 to 63 stop the program.
@@ -75,6 +74,7 @@ A word that reaches outside of a program belongs to a platform: its name goes in
 ## Writing slap
 
 - A file asks for the platforms that it uses, and no more: `'terminal platform  'files platform` before its imports. `harness.given` adds them to a test's snippet.
+- A top-level word starts with its name: `'name [takes] [gives]`, and under it, 2 columns in, `(body) effect def`, or `(body) =name` after an effect of its own. A constant stays `640 =W`.
 - Finish a list and give it a name, then read it by name: that copies two words. State that changes stays on the stack in one record, and `edit` works on a field in place.
 - A value above the state hides it. Name what you read before you read more.
 - A loop whose state holds a list, a ref or a body keeps what every turn makes. `--show` names such loops. Keep numbers in the state instead, such as a place in a pile.
@@ -84,4 +84,4 @@ A word that reaches outside of a program belongs to a platform: its name goes in
 - A text of many parts is a row: `["track " k int-str ": " why] "" join`. A chain of `cat` is for two or three parts, or for a loop that runs often.
 - A format is read with `reader.slap`: each check is a line that ends in `rd-refuse`, and nothing nests inside it. After a failure a number is 0 or -1, so test one before you divide by it.
 - A record that is only read has a decoder: `{} d-succeed`, then `"x" jd-int jd-field ('x with) d-and` for each field. One that is read and written has a codec of codec.slap.
-- A byte or a key has a name: `QUOTE` and the like in reader.slap, `KEY-LEFT` and the like in keys.slap. A named number costs nothing.
+- A byte or a key has a name: `QUOTE` and the like in reader.slap, `KEY-LEFT` and the like in keys.slap. 

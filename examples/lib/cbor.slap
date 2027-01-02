@@ -13,76 +13,79 @@
     'obj {} 'key str 'bytes str} either 'size int}] type
 'cbor [cbor-node list] type
 'cbor-reader [{'src str 'pos int 'nodes cbor-node pile 'keys node-key pile 'why str}] type
-[cbor-reader str int] [cbor-reader]
-(=i =text 'src of i rd-byte =c text " at byte " cat i int-str cat c 0 lt ("")
-  ([", found byte " c int-str] "" join) if cat rd-fail) effect =cbor-bad
+'cbor-bad [cbor-reader str int] [cbor-reader]
+  (=i =text 'src of i rd-byte =c text " at byte " cat i int-str cat c 0 lt ("")
+    ([", found byte " c int-str] "" join) if cat rd-fail) effect def
 
 -- a short float's bits, with so many bits of exponent and of fraction, and what is added to the exponent
-[int int int int] [float]
-(=bias =m =e =x x m shr 1 e shl dec band =power x 1 m shl dec band 52 m sub shl =part
- {(power 0 eq) (x 1 m shl dec band itof 1024 bias sub m sub 52 shl bits-float mul float-bits)
-  (power 1 e shl dec eq) (2047 52 shl part bor) (power bias sub 1023 add 52 shl part bor)} if
-   x e m add shr 63 shl bor bits-float) effect =cbor-float
+'cbor-float [int int int int] [float]
+  (=bias =m =e =x x m shr 1 e shl dec band =power x 1 m shl dec band 52 m sub shl =part
+   {(power 0 eq) (x 1 m shl dec band itof 1024 bias sub m sub 52 shl bits-float mul float-bits)
+    (power 1 e shl dec eq) (2047 52 shl part bor) (power bias sub 1023 add 52 shl part bor)} if
+     x e m add shr 63 shl bor bits-float) effect def
 -- the first byte's top 3 bits, and the number that it holds or that follows it. 8 for one that can't be read
-[cbor-reader] [cbor-reader int int]
-('src of =src 'pos of =i src i rd-byte =b b 31 band =low low 24 lt (0) (1 low 24 sub shl) if i inc add =to
- {(b 0 lt) ("cbor: unexpected end of input; expected a value" i rd-stop 8 0)
-  (low 31 eq) ("cbor: indefinite length is not supported" i cbor-bad 8 0)
-   (low 27 gt) ("cbor: reserved additional information" i cbor-bad 8 0)
-  (to src len gt) ("cbor: truncated head" i cbor-bad 8 0)
-  (to 'pos set b 5 shr low 24 lt (low) (0 src i inc to slice (btoi swap 8 shl bor) each) if)} if) effect =cbor-head
+'cbor-head [cbor-reader] [cbor-reader int int]
+  ('src of =src 'pos of =i src i rd-byte =b b 31 band =low low 24 lt (0) (1 low 24 sub shl) if i inc add =to
+   {(b 0 lt) ("cbor: unexpected end of input; expected a value" i rd-stop 8 0)
+    (low 31 eq) ("cbor: indefinite length is not supported" i cbor-bad 8 0)
+     (low 27 gt) ("cbor: reserved additional information" i cbor-bad 8 0)
+    (to src len gt) ("cbor: truncated head" i cbor-bad 8 0)
+    (to 'pos set b 5 shr low 24 lt (low) (0 src i inc to slice (btoi swap 8 shl bor) each) if)} if) effect def
 -- so many bytes from here, for the head at an index
-[cbor-reader int int] [cbor-reader str]
-(=i =n 'src of =src 'pos of =from
-  n 0 lt n src len from sub gt or ("cbor: length past the end of the input" i cbor-bad "")
- ((n add) 'pos edit src from from n add slice) if) effect =cbor-bytes-at
-(=i =n 'pos of =from n i cbor-bytes-at =text
-  text str-utf8 (from add =bad "cbor: text string is not UTF-8" bad cbor-bad text) else) =cbor-text-at
+'cbor-bytes-at [cbor-reader int int] [cbor-reader str]
+  (=i =n 'src of =src 'pos of =from
+    n 0 lt n src len from sub gt or ("cbor: length past the end of the input" i cbor-bad "")
+   ((n add) 'pos edit src from from n add slice) if) effect def
+'cbor-text-at
+  (=i =n 'pos of =from n i cbor-bytes-at =text
+    text str-utf8 (from add =bad "cbor: text string is not UTF-8" bad cbor-bad text) else) def
 
-[cbor-reader int] [cbor-reader]
-(=d 'pos of =i cbor-head =arg =major 'src of =src 'pos of =from
- {(major 8 eq) ()
-  (major 2 lt) (arg 0 lt ("cbor: integer past the int64 range" i cbor-bad)
-    (major 0 eq (arg) (-1 arg sub) if #int rd-leaf) if)
-  (major 2 eq) (arg i cbor-bytes-at #bytes rd-leaf) (major 3 eq) (arg i cbor-text-at #str rd-leaf)
-  (major 6 eq) ("cbor: tags are not supported" i cbor-bad)
-  (major 7 eq) (src i rd-byte 31 band {20 (false #bool rd-leaf) 21 (true #bool rd-leaf) 22 ({} #null rd-leaf)
-     25 (arg 5 10 15 cbor-float #float rd-leaf) 26 (arg 8 23 127 cbor-float #float rd-leaf)
-      27 (arg bits-float #float rd-leaf)
-     '_ ("cbor: only false, true and null are supported as simple values" i cbor-bad)} case)
-  (d 255 gt) ("cbor: nested deeper than 256" i rd-stop)
-  (arg 0 lt arg src len from sub gt or) ("cbor: length past the end of the input" i cbor-bad)
-  (major 4 eq ({} #arr) ({} #obj) if rd-open =n
-   arg (=left 'why of "" eq left 0 gt and left swap) (=left
-    major 4 eq (d inc cbor-value) ('pos of =at-key src at-key rd-byte =b
-     {(b 0 lt) ("cbor: unexpected end of input; expected a value" at-key rd-stop)
-       (b 5 shr 3 neq) ("cbor: map key is not a text string" at-key cbor-bad)
-      (cbor-head =len-key drop len-key at-key cbor-text-at =key ({'in n 'pos at-key 'key key} push) 'keys edit
-       key #key rd-open =k d inc cbor-value k rd-close)} if) if left dec) while drop n rd-close)} if) effect =cbor-value
+'cbor-value [cbor-reader int] [cbor-reader]
+  (=d 'pos of =i cbor-head =arg =major 'src of =src 'pos of =from
+   {(major 8 eq) ()
+    (major 2 lt) (arg 0 lt ("cbor: integer past the int64 range" i cbor-bad)
+      (major 0 eq (arg) (-1 arg sub) if #int rd-leaf) if)
+    (major 2 eq) (arg i cbor-bytes-at #bytes rd-leaf) (major 3 eq) (arg i cbor-text-at #str rd-leaf)
+    (major 6 eq) ("cbor: tags are not supported" i cbor-bad)
+    (major 7 eq) (src i rd-byte 31 band {20 (false #bool rd-leaf) 21 (true #bool rd-leaf) 22 ({} #null rd-leaf)
+       25 (arg 5 10 15 cbor-float #float rd-leaf) 26 (arg 8 23 127 cbor-float #float rd-leaf)
+        27 (arg bits-float #float rd-leaf)
+       '_ ("cbor: only false, true and null are supported as simple values" i cbor-bad)} case)
+    (d 255 gt) ("cbor: nested deeper than 256" i rd-stop)
+    (arg 0 lt arg src len from sub gt or) ("cbor: length past the end of the input" i cbor-bad)
+    (major 4 eq ({} #arr) ({} #obj) if rd-open =n
+     arg (=left 'why of "" eq left 0 gt and left swap) (=left
+      major 4 eq (d inc cbor-value) ('pos of =at-key src at-key rd-byte =b
+       {(b 0 lt) ("cbor: unexpected end of input; expected a value" at-key rd-stop)
+         (b 5 shr 3 neq) ("cbor: map key is not a text string" at-key cbor-bad)
+        (cbor-head =len-key drop len-key at-key cbor-text-at =key ({'in n 'pos at-key 'key key} push) 'keys edit
+         key #key rd-open =k d inc cbor-value k rd-close)} if) if left dec) while drop n rd-close)} if) effect def
 'cbor-parse [str] [{'ok cbor 'no str} either] effect
-("cbor: duplicate key" (0 cbor-value 'pos of =end
-   'src of len end gt ("cbor: expected the end of input after the value" end cbor-bad) when) rd-whole) =cbor-parse
-(=d cbor-parse d jd-from) =cbor-run
-((=v v node-is {'bytes (ok) '_ (v "bytes" jd-not)} case)) =cd-bytes
-(#bytes node-one) =ce-bytes
+  ("cbor: duplicate key" (0 cbor-value 'pos of =end
+     'src of len end gt ("cbor: expected the end of input after the value" end cbor-bad) when) rd-whole) =cbor-parse
+'cbor-run (=d cbor-parse d jd-from) def
+'cd-bytes ((=v v node-is {'bytes (ok) '_ (v "bytes" jd-not)} case)) def
+'ce-bytes (#bytes node-one) def
 
 -- ===== the writer =====
-[byte pile int int] [byte pile] (=n-bytes =n
-  0 n-bytes range (=k n n-bytes dec k sub 8 mul shr 255 band itob push) each) effect =cbor-be
-[byte pile int int] [byte pile]
-(=n =major major 5 shl =top
- {(n 24 lt) (top n bor itob push) (n 256 lt) (top 24 bor itob push n 1 cbor-be)
-   (n 65536 lt) (top 25 bor itob push n 2 cbor-be)
-  (n 4294967296 lt) (top 26 bor itob push n 4 cbor-be) (top 27 bor itob push n 8 cbor-be)} if) effect =cbor-put-head
-(str-utf8 (=i ["cbor: cbor-render: a text is not UTF-8 at byte " i int-str "; bytes that are no text go in ce-bytes"]
-   "" join fail) else =text
- 3 text len cbor-put-head text append) =cbor-put-text
-[byte pile cbor] [byte pile]
-(=v (=major major 0 v (drop inc) each-part cbor-put-head
-  v (cbor-write) each-part) =parts
- v node-is {'int (=n n 0 lt (1 -1 n sub) (0 n) if cbor-put-head)
-   'float (float-bits =bits 251 itob push bits 8 cbor-be) 'bool ((245) (244) if itob push) 'null (drop 246 itob push)
-  'str (cbor-put-text) 'bytes (=bytes 2 bytes len cbor-put-head bytes append)
-  'key (cbor-put-text v 1 node-part cbor-write) 'arr (drop 4 parts) 'obj (drop 5 parts)} case) effect =cbor-write
+'cbor-be [byte pile int int] [byte pile]
+  (=n-bytes =n
+    0 n-bytes range (=k n n-bytes dec k sub 8 mul shr 255 band itob push) each) effect def
+'cbor-put-head [byte pile int int] [byte pile]
+  (=n =major major 5 shl =top
+   {(n 24 lt) (top n bor itob push) (n 256 lt) (top 24 bor itob push n 1 cbor-be)
+     (n 65536 lt) (top 25 bor itob push n 2 cbor-be)
+    (n 4294967296 lt) (top 26 bor itob push n 4 cbor-be) (top 27 bor itob push n 8 cbor-be)} if) effect def
+'cbor-put-text
+  (str-utf8 (=i ["cbor: cbor-render: a text is not UTF-8 at byte " i int-str "; bytes that are no text go in ce-bytes"]
+     "" join fail) else =text
+   3 text len cbor-put-head text append) def
+'cbor-write [byte pile cbor] [byte pile]
+  (=v (=major major 0 v (drop inc) each-part cbor-put-head
+    v (cbor-write) each-part) =parts
+   v node-is {'int (=n n 0 lt (1 -1 n sub) (0 n) if cbor-put-head)
+     'float (float-bits =bits 251 itob push bits 8 cbor-be) 'bool ((245) (244) if itob push) 'null (drop 246 itob push)
+    'str (cbor-put-text) 'bytes (=bytes 2 bytes len cbor-put-head bytes append)
+    'key (cbor-put-text v 1 node-part cbor-write) 'arr (drop 4 parts) 'obj (drop 5 parts)} case) effect def
 'cbor-render [cbor] [str] effect
-(=v pile (v cbor-write) build) =cbor-render
+  (=v pile (v cbor-write) build) =cbor-render

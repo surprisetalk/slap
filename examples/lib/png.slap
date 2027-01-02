@@ -16,21 +16,23 @@
 -- and fewer that some texts are no code
 'huffman [{'ends int list 'shifts int list 'symbols int list 'used int}] type
 'to-huffman [int list] [huffman] effect
-(=sizes
- pile (1 16 range (=size sizes (=s size eq (s push) when) each-at) each) build =symbols
- {'ends pile 'shifts pile} (0 0 1 (dup 16 lt) (=size =place =code
-   0 sizes (size eq (inc) when) each =n-codes
-   (code n-codes add 15 size sub shl push) 'ends edit (place code sub push) 'shifts edit
-   code n-codes add 1 shl place n-codes add size inc) while drop drop drop) build =made
- made symbols 'symbols with made .ends 14 nth 'used with) =to-huffman
+  (=sizes
+   pile (1 16 range (=size sizes (=s size eq (s push) when) each-at) each) build =symbols
+   {'ends pile 'shifts pile} (0 0 1 (dup 16 lt) (=size =place =code
+     0 sizes (size eq (inc) when) each =n-codes
+     (code n-codes add 15 size sub shl push) 'ends edit (place code sub push) 'shifts edit
+     code n-codes add 1 shl place n-codes add size inc) while drop drop drop) build =made
+   made symbols 'symbols with made .ends 14 nth 'used with) =to-huffman
 -- as zlib has it, a code may leave texts out only when it has no symbol, or one with 1 bit
-[huffman] [bool] (=h h .symbols len =n h .used 32768 eq n 0 eq or n 1 eq h .used 16384 eq and or) effect =is-usable
+'is-usable [huffman] [bool]
+  (=h h .symbols len =n h .used 32768 eq n 0 eq or n 1 eq h .used 16384 eq and or) effect def
 0 288 range (=s {(s 144 lt) (8) (s 256 lt) (9) (s 280 lt) (7) (8)} if) map to-huffman =FIXED-SYMBOLS
 0 32 range (drop 5) map to-huffman =FIXED-DISTANCES
 -- the lengths and the distances. Each starts where the one before it ends, 2 to its extra bits further on
 'code-span [{'base int 'extra int}] type
-[int int list] [code-span list] (=extras =first pile (first extras (=extra =base
-    {'base base 'extra extra} push base 1 extra shl add) each drop) build) effect =to-spans
+'to-spans [int int list] [code-span list]
+  (=extras =first pile (first extras (=extra =base
+      {'base base 'extra extra} push base 1 extra shl add) each drop) build) effect def
 3 0 28 range (2 shr dec 0 max) map to-spans [{'base 258 'extra 0}] list cat =LENGTHS
 1 0 30 range (1 shr dec 0 max) map to-spans =DISTANCES
 -- each byte's bits, backwards
@@ -38,123 +40,125 @@
 
 -- why a stream ends early: -1 is the first. A place in a stream is a number of bits, and a negative one is such a
 -- reason
-["it ends too early" "its bits are no code" "it holds more than was asked for"
-  "a copy reaches back before the start" "a block's codes are damaged"
- "a stored block's length does not match its check" "a block of the unknown kind 3"] list =ZLIB-FAULTS
+'ZLIB-FAULTS
+  ["it ends too early" "its bits are no code" "it holds more than was asked for"
+    "a copy reaches back before the start" "a block's codes are damaged"
+   "a stored block's length does not match its check" "a block of the unknown kind 3"] list def
 'zlib-decode [str int] [{'ok str 'no str} either] effect
-(=most =in in len =size size 8 mul =end (=why "zlib: " why cat no) =refuse-zlib
- -- zeros behind the end, so that a block's header or a symbol can be read first and checked against the end afterwards
- in 0 itob 16 repeat cat =padded
- (padded swap nth btoi) =padded-at
- -- 17 bits or more
- [int] [int] (=bit bit 3 shr =k
-   k padded-at k 1 add padded-at 8 shl bor k 2 add padded-at 16 shl bor bit 7 band shr) effect =bits-at
- [int int] [int] (=n bits-at 1 n shl dec band) effect =bits  -- for n up to 17
- -- the next symbol, or -1. A code's first bit is its high one, so the bits are mirrored
- [int {'ends int list 'shifts int list 'symbols int list 'a}] [int int]
- (=h =bit bit bits-at =b MIRRORED b 255 band nth 7 shl MIRRORED b 8 shr 127 band nth 1 shr bor =v h .ends =ends
-  0 (dup 15 lt (dup ends swap nth v le) (false) if) (inc) while =n
-  n 15 eq (bit -1) (bit n add 1 add h .symbols v 14 n sub shr h .shifts n nth add nth) if) effect =symbol
+  (=most =in in len =size size 8 mul =end (=why "zlib: " why cat no) =refuse-zlib
+   -- zeros behind the end, so that a block's header or a symbol can be read first and checked against the end
+   -- afterwards
+   in 0 itob 16 repeat cat =padded
+   (padded swap nth btoi) =padded-at
+   -- 17 bits or more
+   [int] [int] (=bit bit 3 shr =k
+     k padded-at k 1 add padded-at 8 shl bor k 2 add padded-at 16 shl bor bit 7 band shr) effect =bits-at
+   [int int] [int] (=n bits-at 1 n shl dec band) effect =bits  -- for n up to 17
+   -- the next symbol, or -1. A code's first bit is its high one, so the bits are mirrored
+   [int {'ends int list 'shifts int list 'symbols int list 'a}] [int int]
+   (=h =bit bit bits-at =b MIRRORED b 255 band nth 7 shl MIRRORED b 8 shr 127 band nth 1 shr bor =v h .ends =ends
+    0 (dup 15 lt (dup ends swap nth v le) (false) if) (inc) while =n
+    n 15 eq (bit -1) (bit n add 1 add h .symbols v 14 n sub shr h .shifts n nth add nth) if) effect =symbol
 
- -- each of these three takes the pile and a place, and gives the pile and the place after a block
- (=distances =symbols 1 (dup 0 neq) (drop symbols symbol =s =a
-   {(s 0 lt) (-2 0) (a end gt) (-1 0) (s 256 eq) (a 0) (s 285 gt) (-2 0)
-    (s 256 lt) (count most ge (-3 0) (s itob push a 1) if)
-    (LENGTHS s 257 sub nth =l a l .extra bits l .base add =n-codes
-     a l .extra add distances symbol =d =b d 0 29 within not (-2 0) (
-     DISTANCES d nth =far b far .extra bits far .base add =back b far .extra add =c
-     {(c end gt) (-1 0) (count back lt) (-4 0) (count n-codes add most gt) (-3 0)
-       (n-codes (drop count back sub peek (fail) else push) for c 1)} if) if)} if) while drop) =run-block
- (7 add 3 shr =k k 8 mul 16 bits =n
-  {(k 4 add size gt) (-1) (k 2 add 8 mul 16 bits n add 65535 neq) (-6)
-    (k 4 add n add size gt) (-1) (count n add most gt) (-3)
-   (in k 4 add dup n add slice append k 4 add n add 8 mul)} if) =stored-block
- (=bit bit 5 bits 257 add =n-symbols bit 5 add 5 bits 1 add =n-distances
-   bit 10 add 4 bits 4 add =n-sizes n-symbols n-distances add =total
-  -- the lengths of the codes are themselves in a code. The stream gives the lengths of that one in an order of its own:
-  -- here is each one's place
-  [3 17 15 13 11 9 7 5 4 6 8 10 12 14 16 18 0 1 2] list (=i
-    i n-sizes lt (bit 14 add i 3 mul add 3 bits) (0) if) map to-huffman =sizes
-  bit 14 add n-sizes 3 mul add =start
-  {(start end gt) (-1) (n-symbols 286 gt n-distances 30 gt or sizes .used 32768 neq or) (-5) (
-   pile (start true () (sizes symbol =s =a
-     -- 16 repeats the length before it
-     {(s 16 lt) (s 1 0) (s 16 eq) (-1 3 2) (s 17 eq) (0 3 3) (0 11 7)} if =extra =least =value
-     a extra bits least add =n-codes a extra add =b
-     {(b end gt) (-1 false) (count n-codes add total gt) (-5 false) (value 0 lt (count 0 eq) (false) if) (-5 false)
-      (value 0 lt (count dec peek (fail) else) (value) if =v
-        n-codes (drop v push) for count =so-far b so-far total lt)} if) while swap) build =all =place
-   place 0 lt (place) (all n-symbols take to-huffman =symbols all n-symbols skip to-huffman =distances
-   -- without a code for 256 a block has no end
-   all 256 nth 0 eq symbols is-usable distances is-usable and not or (-5)
-    (place symbols distances run-block) if) if)} if) =coded-block
+   -- each of these three takes the pile and a place, and gives the pile and the place after a block
+   (=distances =symbols 1 (dup 0 neq) (drop symbols symbol =s =a
+     {(s 0 lt) (-2 0) (a end gt) (-1 0) (s 256 eq) (a 0) (s 285 gt) (-2 0)
+      (s 256 lt) (count most ge (-3 0) (s itob push a 1) if)
+      (LENGTHS s 257 sub nth =l a l .extra bits l .base add =n-codes
+       a l .extra add distances symbol =d =b d 0 29 within not (-2 0) (
+       DISTANCES d nth =far b far .extra bits far .base add =back b far .extra add =c
+       {(c end gt) (-1 0) (count back lt) (-4 0) (count n-codes add most gt) (-3 0)
+         (n-codes (drop count back sub peek (fail) else push) for c 1)} if) if)} if) while drop) =run-block
+   (7 add 3 shr =k k 8 mul 16 bits =n
+    {(k 4 add size gt) (-1) (k 2 add 8 mul 16 bits n add 65535 neq) (-6)
+      (k 4 add n add size gt) (-1) (count n add most gt) (-3)
+     (in k 4 add dup n add slice append k 4 add n add 8 mul)} if) =stored-block
+   (=bit bit 5 bits 257 add =n-symbols bit 5 add 5 bits 1 add =n-distances
+     bit 10 add 4 bits 4 add =n-sizes n-symbols n-distances add =total
+    -- the lengths of the codes are themselves in a code. The stream gives the lengths of that one in an order of its
+    -- own: here is each one's place
+    [3 17 15 13 11 9 7 5 4 6 8 10 12 14 16 18 0 1 2] list (=i
+      i n-sizes lt (bit 14 add i 3 mul add 3 bits) (0) if) map to-huffman =sizes
+    bit 14 add n-sizes 3 mul add =start
+    {(start end gt) (-1) (n-symbols 286 gt n-distances 30 gt or sizes .used 32768 neq or) (-5) (
+     pile (start true () (sizes symbol =s =a
+       -- 16 repeats the length before it
+       {(s 16 lt) (s 1 0) (s 16 eq) (-1 3 2) (s 17 eq) (0 3 3) (0 11 7)} if =extra =least =value
+       a extra bits least add =n-codes a extra add =b
+       {(b end gt) (-1 false) (count n-codes add total gt) (-5 false) (value 0 lt (count 0 eq) (false) if) (-5 false)
+        (value 0 lt (count dec peek (fail) else) (value) if =v
+          n-codes (drop v push) for count =so-far b so-far total lt)} if) while swap) build =all =place
+     place 0 lt (place) (all n-symbols take to-huffman =symbols all n-symbols skip to-huffman =distances
+     -- without a code for 256 a block has no end
+     all 256 nth 0 eq symbols is-usable distances is-usable and not or (-5)
+      (place symbols distances run-block) if) if)} if) =coded-block
 
- size 2 lt ("it is shorter than its header" refuse-zlib) (0 padded-at =method 1 padded-at =flags
- {(method 15 band 8 neq method 127 gt or method 256 mul flags add 31 mod 0 neq or) ("its header is not one of zlib's"
-    refuse-zlib)
-  (flags 32 band 0 neq) ("it needs a dictionary" refuse-zlib)
-  (pile (16 true () (=bit bit 1 bits 1 eq =last bit 1 add 2 bits =kind bit 3 add
-      kind {0 (stored-block) 1 (FIXED-SYMBOLS FIXED-DISTANCES run-block) 2 (coded-block) '_ (drop -7)} case =next
-      next next 0 ge last not and) while swap) build =held =stop
-   stop 0 lt (ZLIB-FAULTS -1 stop sub nth refuse-zlib) (
-   -- Adler-32
-   stop 7 add 3 shr =k 1 0 held (=v =high v btoi add 65521 mod dup high add 65521 mod) each 16 shl bor =checksum
-   {(k 4 add size gt) ("it ends too early" refuse-zlib) (in k skip 4 take big-endian checksum neq)
-     ("its checksum does not match" refuse-zlib) (held ok)} if) if)} if) if) =zlib-decode
+   size 2 lt ("it is shorter than its header" refuse-zlib) (0 padded-at =method 1 padded-at =flags
+   {(method 15 band 8 neq method 127 gt or method 256 mul flags add 31 mod 0 neq or) ("its header is not one of zlib's"
+      refuse-zlib)
+    (flags 32 band 0 neq) ("it needs a dictionary" refuse-zlib)
+    (pile (16 true () (=bit bit 1 bits 1 eq =last bit 1 add 2 bits =kind bit 3 add
+        kind {0 (stored-block) 1 (FIXED-SYMBOLS FIXED-DISTANCES run-block) 2 (coded-block) '_ (drop -7)} case =next
+        next next 0 ge last not and) while swap) build =held =stop
+     stop 0 lt (ZLIB-FAULTS -1 stop sub nth refuse-zlib) (
+     -- Adler-32
+     stop 7 add 3 shr =k 1 0 held (=v =high v btoi add 65521 mod dup high add 65521 mod) each 16 shl bor =checksum
+     {(k 4 add size gt) ("it ends too early" refuse-zlib) (in k skip 4 take big-endian checksum neq)
+       ("its checksum does not match" refuse-zlib) (held ok)} if) if)} if) if) =zlib-decode
 
 -- ===== chunks and rows =====
 0 256 range (8 (drop dup 1 band 3988292384 mul swap 1 shr bxor) for) map =CRCS
-(4294967295 swap (btoi (dup) dip swap bxor 255 band CRCS swap nth swap 8 shr bxor) each 4294967295 bxor) =crc32
+'crc32 (4294967295 swap (btoi (dup) dip swap bxor 255 band CRCS swap nth swap 8 shr bxor) each 4294967295 bxor) def
 -- the signature, then the length and the name of the chunk that comes first
 [137 80 78 71 13 10 26 10 0 0 0 13 73 72 68 82] (itob) map =PNG-START
 -- of the three neighbours, the one closest to left + up - corner
-[int int int] [int]
-(=c =b =a b c sub abs =to-a a c sub abs =to-b a b add c 2 mul sub abs =to-c
- {(to-a to-b le to-a to-c le and) (a) (to-b to-c le) (b) (c)} if) effect =paeth
+'paeth [int int int] [int]
+  (=c =b =a b c sub abs =to-a a c sub abs =to-b a b add c 2 mul sub abs =to-c
+   {(to-a to-b le to-a to-c le and) (a) (to-b to-c le) (b) (c)} if) effect def
 -- the bytes of each row, whose first byte says what was taken away from the others
-[str int int int] [str]
-(=n =height =stride =rows
- pile (0 height range (=y y stride 1 add mul =from rows from nth btoi =method
-   0 stride range (=x
-     x n lt (0) (count n sub peek (fail) else btoi) if =left
-      y 0 eq (0) (count stride sub peek (fail) else btoi) if =up
-     method {0 (0) 1 (left) 2 (up) 3 (left up add 1 shr)
-      '_ (x n lt y 0 eq or (0) (count stride sub n sub peek (fail) else btoi) if =corner left up corner paeth)} case
-     rows from x add 1 add nth btoi add 255 band itob push) each) each) build) effect =unfilter
+'unfilter [str int int int] [str]
+  (=n =height =stride =rows
+   pile (0 height range (=y y stride 1 add mul =from rows from nth btoi =method
+     0 stride range (=x
+       x n lt (0) (count n sub peek (fail) else btoi) if =left
+        y 0 eq (0) (count stride sub peek (fail) else btoi) if =up
+       method {0 (0) 1 (left) 2 (up) 3 (left up add 1 shr)
+        '_ (x n lt y 0 eq or (0) (count stride sub n sub peek (fail) else btoi) if =corner left up corner paeth)} case
+       rows from x add 1 add nth btoi add 255 band itob push) each) each) build) effect def
 
 -- the next chunk, whose data goes to the image's when it is a part of it. It gives whether another one follows
 'png-chunk [{'pos int 'src str 'why str 'data byte pile}] [{'pos int 'src str 'why str 'data byte pile} bool] effect
-('src of =file 'pos of =from
- (["png: the file ends too early"]) =too-early
- 4 (too-early) rd-be =n  n 4 add (too-early) rd-take =chunk  4 (too-early) rd-be =checksum
- chunk crc32 checksum neq (["png: a chunk's checksum does not match"]) rd-refuse
- chunk 4 take =kind
- {('why of "" neq kind "IEND" eq or) (false)
-  (kind "IDAT" eq) ((chunk 4 skip append) 'data edit true)
-  (kind "IHDR" eq from 8 gt and) ("png: it has a second header" rd-fail false)
-  -- with a palette, which is colour type 3, png-decode refuses the header
-  (kind "tRNS" eq file 25 nth btoi 3 neq and)
-   ("png: one colour is marked as transparent (tRNS), which this reader does not know" rd-fail false)
-  -- a small first letter marks a chunk that a reader may skip. PLTE only suggests colours to a screen that has few
-  (from 8 eq kind "PLTE" eq or kind 0 nth btoi 96 gt or) (true)
-  ("png: a chunk of a kind that this reader does not know is marked as needed" rd-fail false)} if) =png-chunk
+  ('src of =file 'pos of =from
+   (["png: the file ends too early"]) =too-early
+   4 (too-early) rd-be =n  n 4 add (too-early) rd-take =chunk  4 (too-early) rd-be =checksum
+   chunk crc32 checksum neq (["png: a chunk's checksum does not match"]) rd-refuse
+   chunk 4 take =kind
+   {('why of "" neq kind "IEND" eq or) (false)
+    (kind "IDAT" eq) ((chunk 4 skip append) 'data edit true)
+    (kind "IHDR" eq from 8 gt and) ("png: it has a second header" rd-fail false)
+    -- with a palette, which is colour type 3, png-decode refuses the header
+    (kind "tRNS" eq file 25 nth btoi 3 neq and)
+     ("png: one colour is marked as transparent (tRNS), which this reader does not know" rd-fail false)
+    -- a small first letter marks a chunk that a reader may skip. PLTE only suggests colours to a screen that has few
+    (from 8 eq kind "PLTE" eq or kind 0 nth btoi 96 gt or) (true)
+    ("png: a chunk of a kind that this reader does not know is marked as needed" rd-fail false)} if) =png-chunk
 'png-decode [str] [{'ok png 'no str} either] effect
-(=file (=n =i file i skip n take big-endian) =field
- 16 4 field =width  20 4 field =height  [24 25 26 27 28] (1 field) map =form
- 25 1 field 2 eq (3) (4) if =n  width n mul =stride  stride 1 add =line
- {'src file 'pos 0 'why "" 'data pile} (
-  file PNG-START starts-with not (["png: the file does not start as a PNG does"]) rd-refuse
-  8 (["png: the file ends too early"]) rd-take drop
-  true () (png-chunk) while
-  form [8 2 0 0 0] list neq form [8 6 0 0 0] list neq and
-   (["png: expected 8 bits a channel, RGB or RGBA and no interlacing, which a header writes as 8 2 0 0 0 or 8 6 0 0 0, got "
-      form (int-str) map " " join]) rd-refuse
-  width 1 PNG-MAX within height 1 PNG-MAX within and (width height mul 4 mul PNG-MAX le) (false) if not
-   (["png: expected 1 to " PNG-MAX 4 div int-str " pixels, got " width int-str " by " height int-str]) rd-refuse
-  (count) 'data ask 0 eq (["png: it has no image data"]) rd-refuse) build =done
- done (done .data) rd-end (line height mul zlib-decode) then (=rows
-  {(rows len line height mul neq) ("png: it has fewer rows than its header says" no)
-   (0 height range (line mul rows swap nth btoi 4 gt) any) ("png: a row's filter is not one of 0 to 4" no)
-   (rows stride height n unfilter =bytes
-    {'width width 'height height 'pixels n 4 eq (bytes) (pile (0 (dup bytes len lt)
-        (=i bytes i i 3 add slice append 255 itob push i 3 add) while drop) build) if} ok)} if) then) =png-decode
+  (=file (=n =i file i skip n take big-endian) =field
+   16 4 field =width  20 4 field =height  [24 25 26 27 28] (1 field) map =form
+   25 1 field 2 eq (3) (4) if =n  width n mul =stride  stride 1 add =line
+   {'src file 'pos 0 'why "" 'data pile} (
+    file PNG-START starts-with not (["png: the file does not start as a PNG does"]) rd-refuse
+    8 (["png: the file ends too early"]) rd-take drop
+    true () (png-chunk) while
+    form [8 2 0 0 0] list neq form [8 6 0 0 0] list neq and
+     (["png: expected 8 bits a channel, RGB or RGBA and no interlacing, which a header writes as 8 2 0 0 0 or 8 6 0 0 0, got "
+        form (int-str) map " " join]) rd-refuse
+    width 1 PNG-MAX within height 1 PNG-MAX within and (width height mul 4 mul PNG-MAX le) (false) if not
+     (["png: expected 1 to " PNG-MAX 4 div int-str " pixels, got " width int-str " by " height int-str]) rd-refuse
+    (count) 'data ask 0 eq (["png: it has no image data"]) rd-refuse) build =done
+   done (done .data) rd-end (line height mul zlib-decode) then (=rows
+    {(rows len line height mul neq) ("png: it has fewer rows than its header says" no)
+     (0 height range (line mul rows swap nth btoi 4 gt) any) ("png: a row's filter is not one of 0 to 4" no)
+     (rows stride height n unfilter =bytes
+      {'width width 'height height 'pixels n 4 eq (bytes) (pile (0 (dup bytes len lt)
+          (=i bytes i i 3 add slice append 255 itob push i 3 add) while drop) build) if} ok)} if) then) =png-decode

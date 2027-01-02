@@ -11,22 +11,25 @@
 -- NOTE: unique and gather-by compare each element with each different one before it, since any type may come.
 -- Alternative: dict.slap, for keys that are texts and many of them. A NaN equals nothing,
 -- so unique keeps each one, and gather-by puts what has such a key in no group.
-(=f =ys =xs pile (xs len ys len min (=i xs i nth ys i nth f apply push) for) build) =map2
-(=f =xs =start pile (start xs (=x =so-far so-far x f apply =next next push next) each drop) build) =scan
-(=f =xs pile (xs (f apply {'ok (push) 'no (drop)} case) each) build) =filter-map
-(=f =xs pile (xs (f apply append) each) build) =flat-map
-(=f =xs {'yes pile 'no pile} (xs (=x x f apply ((x push) 'yes edit) ((x push) 'no edit) if) each) build) =partition
-(=f =xs 0 xs (f apply (inc) when) each) =count-if
-(=f =xs xs 0 xs 0 (f apply not) seek slice) =take-while
-(=f =xs xs xs 0 (f apply not) seek skip) =skip-while
-(=n =xs n 1 lt (["chunks: expected a size of at least 1, got " n int-str] "" join fail) when
- pile (0 (dup xs len lt) (=i xs i skip n take push i n add) while drop) build) =chunks
-(=n =xs n 1 lt (["windows: expected a size of at least 1, got " n int-str] "" join fail) when
- pile (xs len n sub inc (=i xs i i n add slice push) for) build) =windows
-(=f =xs pile (0 (dup xs len lt) (=from
-  from inc (dup xs len lt (dup dec xs swap nth =a dup xs swap nth =b a b f apply) (false) if) (inc) while =to
-  xs from to slice push to) while drop) build) =group-while
-(=xs pile (xs (=i =x xs i take (x eq) any () (x push) if) each-at) build) =unique
-(=f =xs xs (f apply) map =keys keys unique (=key {'key key 'all pile (xs (=i =x keys i nth key eq
-  (x push) when) each-at) build}) map)
-  =gather-by
+'map2 (=f =ys =xs pile (xs len ys len min (=i xs i nth ys i nth f apply push) for) build) def
+'scan (=f =xs =start pile (start xs (=x =so-far so-far x f apply =next next push next) each drop) build) def
+'filter-map (=f =xs pile (xs (f apply {'ok (push) 'no (drop)} case) each) build) def
+'flat-map (=f =xs pile (xs (f apply append) each) build) def
+'partition (=f =xs {'yes pile 'no pile} (xs (=x x f apply ((x push) 'yes edit) ((x push) 'no edit) if) each) build) def
+'count-if (=f =xs 0 xs (f apply (inc) when) each) def
+'take-while (=f =xs xs 0 xs 0 (f apply not) seek slice) def
+'skip-while (=f =xs xs xs 0 (f apply not) seek skip) def
+'chunks
+  (=n =xs n 1 lt (["chunks: expected a size of at least 1, got " n int-str] "" join fail) when
+   pile (0 (dup xs len lt) (=i xs i skip n take push i n add) while drop) build) def
+'windows
+  (=n =xs n 1 lt (["windows: expected a size of at least 1, got " n int-str] "" join fail) when
+   pile (xs len n sub inc (=i xs i i n add slice push) for) build) def
+'group-while
+  (=f =xs pile (0 (dup xs len lt) (=from
+    from inc (dup xs len lt (dup dec xs swap nth =a dup xs swap nth =b a b f apply) (false) if) (inc) while =to
+    xs from to slice push to) while drop) build) def
+'unique (=xs pile (xs (=i =x xs i take (x eq) any () (x push) if) each-at) build) def
+'gather-by
+  (=f =xs xs (f apply) map =keys keys unique (=key {'key key 'all pile (xs (=i =x keys i nth key eq
+    (x push) when) each-at) build}) map) def

@@ -3,7 +3,7 @@
 -- Answer: 748317
 
 'terminal platform
-(=n 2 (dup dup mul n le (dup n swap mod 0 neq) (false) if) (inc) while dup mul n gt n 1 gt and) =prime?
+'prime? (=n 2 (dup dup mul n le (dup n swap mod 0 neq) (false) if) (inc) while dup mul n gt n 1 gt and) def
 -- the primes that stay prime when digits go from the right: each is another one and a digit
 pile ([2 3 5 7] append
   0 (=i count i gt i swap) (=i i peek (fail) else 10 mul =n [1 3 7 9] (=d n d add prime? (n d add push) when) each i inc) while drop) build

@@ -15,103 +15,103 @@
 "./strings.slap" import
 
 'text-at [{'src str 'pos int}] type
-(=x (x ok)) =p-succeed
-(=why (why no)) =p-problem
-[([text-at] [text-at {'ok 'a 'no str} either]) (['a] ['b])] [([text-at] [text-at {'ok 'b 'no str} either])]
-(=f =p (p apply (f apply ok) then)) effect =p-map
+'p-succeed (=x (x ok)) def
+'p-problem (=why (why no)) def
+'p-map [([text-at] [text-at {'ok 'a 'no str} either]) (['a] ['b])] [([text-at] [text-at {'ok 'b 'no str} either])]
+  (=f =p (p apply (f apply ok) then)) effect def
 -- a further check of what was read, which gives 'ok, or the name of what should be there. It then fails at the start,
 -- so p-or tries its second parser, and p-many and p-fold end there, without that reason
-[([text-at] [text-at {'ok 'a 'no str} either]) (['a] [{'ok 'b 'no str} either])]
- [([text-at] [text-at {'ok 'b 'no str} either])]
-(=f =p ('pos of =from p apply {'no (no) 'ok (f apply {'ok (ok) 'no (=why from 'pos set why no)} case)} case))
-  effect =p-check
+'p-check [([text-at] [text-at {'ok 'a 'no str} either]) (['a] [{'ok 'b 'no str} either])]
+  [([text-at] [text-at {'ok 'b 'no str} either])]
+  (=f =p ('pos of =from p apply {'no (no) 'ok (f apply {'ok (ok) 'no (=why from 'pos set why no)} case)} case)) effect
+   def
 
 -- ===== one after the other =====
 -- so-far parser (put-it) p-keep: the body puts what was read into what there is, as ('x with) does
-[([text-at] [text-at {'ok 'a 'no str} either]) ([text-at] [text-at {'ok 'b 'no str} either]) (['a 'b] ['c])]
- [([text-at] [text-at {'ok 'c 'no str} either])]
-(=put-it =p =so-far (so-far apply {'no (no) 'ok (=a p apply {'no (no) 'ok (=b a b put-it apply ok)} case)} case))
- effect =p-keep
+'p-keep [([text-at] [text-at {'ok 'a 'no str} either]) ([text-at] [text-at {'ok 'b 'no str} either]) (['a 'b] ['c])]
+  [([text-at] [text-at {'ok 'c 'no str} either])]
+  (=put-it =p =so-far (so-far apply {'no (no) 'ok (=a p apply {'no (no) 'ok (=b a b put-it apply ok)} case)} case))
+   effect def
 -- what the second one reads counts for nothing
-(=p =so-far so-far p (drop) p-keep) =p-skip
-[([text-at] [text-at {'ok 'a 'no str} either]) ([text-at] [text-at {'ok 'a 'no str} either])]
- [([text-at] [text-at {'ok 'a 'no str} either])]
-(=q =p ('pos of =from p apply {'ok (ok) 'no (=why 'pos of from eq
-  (q apply {'ok (ok) 'no (=or-why 'pos of from eq (why " or " cat or-why cat) (or-why) if no)} case)
-  (why no) if)} case))
- effect =p-or
-[([text-at] [text-at {'ok 'a 'no str} either])] [([text-at] [text-at {'ok 'a 'no str} either])]
-(=p ('pos of =from p apply {'ok (ok) 'no (=why from 'pos set why no)} case)) effect =p-backtrack
-("parser: what repeats passed and read nothing, so it would never end" fail) =p-stuck
+'p-skip (=p =so-far so-far p (drop) p-keep) def
+'p-or [([text-at] [text-at {'ok 'a 'no str} either]) ([text-at] [text-at {'ok 'a 'no str} either])]
+  [([text-at] [text-at {'ok 'a 'no str} either])]
+  (=q =p ('pos of =from p apply {'ok (ok) 'no (=why 'pos of from eq
+    (q apply {'ok (ok) 'no (=or-why 'pos of from eq (why " or " cat or-why cat) (or-why) if no)} case)
+    (why no) if)} case)) effect def
+'p-backtrack [([text-at] [text-at {'ok 'a 'no str} either])] [([text-at] [text-at {'ok 'a 'no str} either])]
+  (=p ('pos of =from p apply {'ok (ok) 'no (=why from 'pos set why no)} case)) effect def
+'p-stuck ("parser: what repeats passed and read nothing, so it would never end" fail) def
 -- none, one or more, up to the first that fails where it started
-[([text-at] [text-at {'ok 'a 'no str} either])] [([text-at] [text-at {'ok 'a list 'no str} either])]
-(=p (pile ("" true () (=why swap 'pos of =from p apply =got 'pos of =to swap got {
-   'ok (push to from eq (p-stuck) when why true)
-   'no (to from eq (drop "") () if false)} case) while swap) build =all =why why "" eq (all ok) (why no) if))
-  effect =p-many
+'p-many [([text-at] [text-at {'ok 'a 'no str} either])] [([text-at] [text-at {'ok 'a list 'no str} either])]
+  (=p (pile ("" true () (=why swap 'pos of =from p apply =got 'pos of =to swap got {
+     'ok (push to from eq (p-stuck) when why true)
+     'no (to from eq (drop "") () if false)} case) while swap) build =all =why why "" eq (all ok) (why no) if)) effect
+     def
 -- a first value, and then each that the second parser gives, taken in by the body: products "+" p-token ... (add)
 -- p-fold
 -- NOTE: It holds no pile, so the second parser may be a word that calls itself. p-many and p-list can't take one, since
 -- each call would need another stack. A list of such parts grows by cat: (=part [part] list cat) p-fold
-[([text-at] [text-at {'ok 'a 'no str} either]) ([text-at] [text-at {'ok 'b 'no str} either]) (['a 'b] ['a])]
- [([text-at] [text-at {'ok 'a 'no str} either])]
-(=f =p =start (start apply {'no (no) 'ok ("" true () (drop =so-far 'pos of =from p apply =got 'pos of =to got {
-   'ok (=part to from eq (p-stuck) when so-far part f apply "" true)
-   'no (=why so-far to from eq ("") (why) if false)} case) while =why =all why "" eq (all ok) (why no) if)} case))
- effect =p-fold
+'p-fold [([text-at] [text-at {'ok 'a 'no str} either]) ([text-at] [text-at {'ok 'b 'no str} either]) (['a 'b] ['a])]
+  [([text-at] [text-at {'ok 'a 'no str} either])]
+  (=f =p =start (start apply {'no (no) 'ok ("" true () (drop =so-far 'pos of =from p apply =got 'pos of =to got {
+     'ok (=part to from eq (p-stuck) when so-far part f apply "" true)
+     'no (=why so-far to from eq ("") (why) if false)} case) while =why =all why "" eq (all ok) (why no) if)} case))
+     effect def
 
 -- ===== pieces of text =====
 -- what the bytes from here on that pass a test are, maybe none
-[([int] [bool])] [([text-at] [text-at {'ok str 'no str} either])]
-(=test ('src of =src 'pos of =from src from (btoi test apply not) seek =to to 'pos set src from to slice ok))
-  effect =p-while
-((blank?) p-while) =p-spaces
+'p-while [([int] [bool])] [([text-at] [text-at {'ok str 'no str} either])]
+  (=test ('src of =src 'pos of =from src from (btoi test apply not) seek =to to 'pos set src from to slice ok)) effect
+   def
+'p-spaces ((blank?) p-while) def
 -- the same, with at least one. The text names them, as in (digit?) "digits" p-some
-(=what =test test p-while (=s s "" eq (what no) (s ok) if) p-check) =p-some
+'p-some (=what =test test p-while (=s s "" eq (what no) (s ok) if) p-check) def
 -- a name: its first byte passes one test, and the others another: (letter?) (letter-or-digit?) "a name" p-name
-(=what =rest =first ('src of =src 'pos of =from src from rd-byte =c c 0 lt (false) (c first apply) if
-  ((inc) 'pos edit rest p-while apply {'ok (drop 'pos of =to src from to slice ok) 'no (no)} case) (what no) if))
-  =p-name
-[str] [str] (=word ["\"" word "\""] "" join) effect =p-quoted
+'p-name
+  (=what =rest =first ('src of =src 'pos of =from src from rd-byte =c c 0 lt (false) (c first apply) if
+    ((inc) 'pos edit rest p-while apply {'ok (drop 'pos of =to src from to slice ok) 'no (no)} case) (what no) if)) def
+'p-quoted [str] [str]
+  (=word ["\"" word "\""] "" join) effect def
 -- goes past this text when it stands here
-[text-at str] [text-at bool]
-(=word 'src of =src 'pos of =from src from skip word starts-with =is is ((word len add) 'pos edit) when is)
-  effect =p-eat
+'p-eat [text-at str] [text-at bool]
+  (=word 'src of =src 'pos of =from src from skip word starts-with =is is ((word len add) 'pos edit) when is) effect def
 -- exactly this text. What follows it may belong to a longer word, so p-name and p-check serve for a keyword
-[str] [([text-at] [text-at {'ok str 'no str} either])] (=word (word p-eat (word ok) (word p-quoted no) if))
-  effect =p-token
+'p-token [str] [([text-at] [text-at {'ok str 'no str} either])]
+  (=word (word p-eat (word ok) (word p-quoted no) if)) effect def
 -- what lies before this text, which stays
-[str] [([text-at] [text-at {'ok str 'no str} either])]
-(=word ('src of =src 'pos of =from src from skip =rest rest word find {
-  'ok (=n (n add) 'pos edit rest n take ok) 'no (drop ["a later \"" word "\""] "" join no)} case)) effect =p-until
+'p-until [str] [([text-at] [text-at {'ok str 'no str} either])]
+  (=word ('src of =src 'pos of =from src from skip =rest rest word find {
+    'ok (=n (n add) 'pos edit rest n take ok) 'no (drop ["a later \"" word "\""] "" join no)} case)) effect def
 -- a number without a sign, of up to 18 digits
-((digit?) "an int" p-some (to-int {'ok (ok) 'no (drop "an int of at most 18 digits" no)} case) p-check) =p-int
+'p-int ((digit?) "an int" p-some (to-int {'ok (ok) 'no (drop "an int of at most 18 digits" no)} case) p-check) def
 -- 3, 0.25 or 6e-7, as a float
-((digit?) "a number" p-some
-  "." p-token (digit?) "digits after the point" p-some (cat) p-keep  "" p-succeed p-or  (cat) p-keep
-  "e" p-token "E" p-token p-or  "-" p-token "+" p-token p-or "" p-succeed p-or  (cat) p-keep
-    (digit?) "digits in the exponent" p-some (cat) p-keep  "" p-succeed p-or  (cat) p-keep
-  (str-float {'ok (ok) 'no (drop "a number in the float range" no)} case) p-check) =p-float
+'p-float
+  ((digit?) "a number" p-some
+    "." p-token (digit?) "digits after the point" p-some (cat) p-keep  "" p-succeed p-or  (cat) p-keep
+    "e" p-token "E" p-token p-or  "-" p-token "+" p-token p-or "" p-succeed p-or  (cat) p-keep
+      (digit?) "digits in the exponent" p-some (cat) p-keep  "" p-succeed p-or  (cat) p-keep
+    (str-float {'ok (ok) 'no (drop "a number in the float range" no)} case) p-check) def
 -- nothing more
-(('src of =src 'pos of src len ge ({} ok) ("the end" no) if)) =p-end
+'p-end (('src of =src 'pos of src len ge ({} ok) ("the end" no) if)) def
 
 -- item "[" "," "]" p-list: items between two marks, with blanks around each, and none after the last separator
-[([text-at] [text-at {'ok 'a 'no str} either]) str str str] [([text-at] [text-at {'ok 'a list 'no str} either])]
-(=closer =between =opener =p (opener p-eat (rd-spaces closer p-eat ([] list ok) (
-   pile ("" true () (drop swap p apply =got rd-spaces swap got {'no (false) 'ok (push
-     swap between p-eat =more more (rd-spaces) when swap "" more)} case) while swap) build =all =why
-   {(why "" neq) (why no) (closer p-eat) (all ok) ([between p-quoted " or " closer p-quoted] "" join no)} if) if)
-  (opener p-quoted no) if)) effect =p-list
+'p-list [([text-at] [text-at {'ok 'a 'no str} either]) str str str] [([text-at] [text-at {'ok 'a list 'no str} either])]
+  (=closer =between =opener =p (opener p-eat (rd-spaces closer p-eat ([] list ok) (
+     pile ("" true () (drop swap p apply =got rd-spaces swap got {'no (false) 'ok (push
+       swap between p-eat =more more (rd-spaces) when swap "" more)} case) while swap) build =all =why
+     {(why "" neq) (why no) (closer p-eat) (all ok) ([between p-quoted " or " closer p-quoted] "" join no)} if) if)
+    (opener p-quoted no) if)) effect def
 
 -- ===== running one =====
 -- the whole text, or a reason as in: line 2, column 5: expected "]", found "x"
 -- NOTE: The parser must reach the end of the text. Alternative: what stands after it is let be, as in Elm. A program
 -- then never hears of it.
-[str ([text-at] [text-at {'ok 'a 'no str} either])] [{'ok 'a 'no str} either]
-(=p =text {'src text 'pos 0} p p-end p-skip apply swap .pos =to {'ok (ok) 'no (=why
-  text to take "\n" split =before  text to skip =rest
-  -- a character starts at a byte that is not 128 to 191
-  before before len dec nth (btoi 128 191 within not) filter len inc =column
-  rest 1 (btoi 128 191 within not) seek rest swap take =next
-  ["line " before len int-str ", column " column int-str ": expected " why ", found "
-    next "" eq ("the end") (next p-quoted) if] "" join no)} case) effect =p-run
+'p-run [str ([text-at] [text-at {'ok 'a 'no str} either])] [{'ok 'a 'no str} either]
+  (=p =text {'src text 'pos 0} p p-end p-skip apply swap .pos =to {'ok (ok) 'no (=why
+    text to take "\n" split =before  text to skip =rest
+    -- a character starts at a byte that is not 128 to 191
+    before before len dec nth (btoi 128 191 within not) filter len inc =column
+    rest 1 (btoi 128 191 within not) seek rest swap take =next
+    ["line " before len int-str ", column " column int-str ": expected " why ", found "
+      next "" eq ("the end") (next p-quoted) if] "" join no)} case) effect def

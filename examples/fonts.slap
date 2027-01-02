@@ -5,44 +5,47 @@
 "./lib/ui.slap" import
 
 'state [{'w int 'h int 'sel int 'text byte stack}] type
-["chicago12.uf2" "geneva12.uf2" "geneva14.uf2" "geneva24.uf3"
-  "helvetica12.uf2" "helvetica14.uf2" "helvetica24.uf3" "times12.uf2" "times15.uf2"
- "times24.uf3" "newyork12.uf2" "newyork14.uf2" "newyork24.uf3"
-  "palatino12.uf2" "palatino14.uf2" "palatino24.uf3" "monaco12.uf2" "courier12.uf2"
- "terminal12.uf2" "venice14.uf2" "losangeles12.uf2"
-  "sapphire14.uf2" "sapphire19.uf3" "diamond12.uf2" "diamond20.uf3" "cream.uf2" "fool.uf2" "jgs7.uf2"
- "sans10-regular.uf2" "sans10-bold.uf2" "sans12-regular.uf2"
-  "sans12-bold.uf2" "sans14-regular.uf2" "sans14-bold.uf2" "msx816.uf2" "irisdot.uf3"
- "atari8.uf1" "acorn8-regular.uf1" "acorn8-italic.uf1"
-  "bbcmicro8.uf1" "orca8.uf1" "specter8.uf1" "left8.uf1" "816.uf1"] list =FILES
+'FILES
+  ["chicago12.uf2" "geneva12.uf2" "geneva14.uf2" "geneva24.uf3"
+    "helvetica12.uf2" "helvetica14.uf2" "helvetica24.uf3" "times12.uf2" "times15.uf2"
+   "times24.uf3" "newyork12.uf2" "newyork14.uf2" "newyork24.uf3"
+    "palatino12.uf2" "palatino14.uf2" "palatino24.uf3" "monaco12.uf2" "courier12.uf2"
+   "terminal12.uf2" "venice14.uf2" "losangeles12.uf2"
+    "sapphire14.uf2" "sapphire19.uf3" "diamond12.uf2" "diamond20.uf3" "cream.uf2" "fool.uf2" "jgs7.uf2"
+   "sans10-regular.uf2" "sans10-bold.uf2" "sans12-regular.uf2"
+    "sans12-bold.uf2" "sans14-regular.uf2" "sans14-bold.uf2" "msx816.uf2" "irisdot.uf3"
+   "atari8.uf1" "acorn8-regular.uf1" "acorn8-italic.uf1"
+    "bbcmicro8.uf1" "orca8.uf1" "specter8.uf1" "left8.uf1" "816.uf1"] list def
 FILES (load-font) map =FONTS
-[int] [str] (FILES swap nth count 4 sub take) effect =font-name  -- a file's name without its .uf2
+'font-name [int] [str]
+  (FILES swap nth count 4 sub take) effect def  -- a file's name without its .uf2
 180 =LEFT                                               -- the width of the list
 LEFT 8 add =MARGIN
 
 -- the list, scrolled so that the chosen font is in view
-[state] [state]
-('h of =h 'sel of =sel sel 16 mul h 2 div 10 sub sub 0 max =top
- 0 0 LEFT 14 1 rect FONT "Fonts" 4 0 3 label
- 0 FILES len range (=i i 16 mul 16 add top sub =y y 14 ge y 16 add h le and (
-  i sel eq (0 y LEFT 16 0 rect 3) (0) if =colour FONT i font-name 4 y inc colour label) when) each) effect =draw-list
+'draw-list [state] [state]
+  ('h of =h 'sel of =sel sel 16 mul h 2 div 10 sub sub 0 max =top
+   0 0 LEFT 14 1 rect FONT "Fonts" 4 0 3 label
+   0 FILES len range (=i i 16 mul 16 add top sub =y y 14 ge y 16 add h le and (
+    i sel eq (0 y LEFT 16 0 rect 3) (0) if =colour FONT i font-name 4 y inc colour label) when) each) effect def
 -- the chosen font's name, the text with its cursor, and the glyphs from 32 to 127 in 16 columns
-[state int] [state]
-(=t 'w of =w 'h of =h 'sel of =sel FONTS sel nth =font font .n 8 mul =high w LEFT sub 16 sub =wide
- LEFT inc 0 w LEFT sub dec 14 1 rect LEFT 0 1 h 1 rect FONT sel font-name MARGIN 0 3 label
- (count =n MARGIN 22 n (=i =y =x i peek (fail) else =c font c char-width =cw
-   {(cw 0 eq) (x y) (x cw add MARGIN wide add gt) (MARGIN y high add 2 add) (x y)} if =y1 =x1
-   cw 0 gt y1 h lt and (font c x1 y1 1 0 draw-char) when cw 0 gt (x1 cw add inc) (x1) if y1) for =y =x
-    x swap y) 'text ask =y swap =x
- t 30 div 2 mod 1 eq (x y 1 high 0 rect) when LEFT 2 add y high add 8 add wide 1 1 rect
- 0 96 range (=i i 16 mod high 2 add mul MARGIN add =gx i 16 div high 2 add mul y add high add 16 add =gy
-  gy high add h le (font i 32 add itob gx gy 1 0 draw-char) when) each) effect =draw-font
+'draw-font [state int] [state]
+  (=t 'w of =w 'h of =h 'sel of =sel FONTS sel nth =font font .n 8 mul =high w LEFT sub 16 sub =wide
+   LEFT inc 0 w LEFT sub dec 14 1 rect LEFT 0 1 h 1 rect FONT sel font-name MARGIN 0 3 label
+   (count =n MARGIN 22 n (=i =y =x i peek (fail) else =c font c char-width =cw
+     {(cw 0 eq) (x y) (x cw add MARGIN wide add gt) (MARGIN y high add 2 add) (x y)} if =y1 =x1
+     cw 0 gt y1 h lt and (font c x1 y1 1 0 draw-char) when cw 0 gt (x1 cw add inc) (x1) if y1) for =y =x
+      x swap y) 'text ask =y swap =x
+   t 30 div 2 mod 1 eq (x y 1 high 0 rect) when LEFT 2 add y high add 8 add wide 1 1 rect
+   0 96 range (=i i 16 mod high 2 add mul MARGIN add =gx i 16 div high 2 add mul y add high add 16 add =gy
+    gy high add h le (font i 32 add itob gx gy 1 0 draw-char) when) each) effect def
 
-({'resize (=size size .w 'w set size .h 'h set)
- 'keydown (=key {(key KEY-UP eq) ((dec 0 max) 'sel edit) (key KEY-DOWN eq) ((inc FILES len dec min) 'sel edit)
-  (key KEY-BACKSPACE eq key KEY-DELETE eq or) ((pop drop) 'text edit) ()} if)
- 'text (=typed (typed (=c c btoi 32 126 within (c push) when) each) 'text edit)
- 'tick (=t 3 clear draw-list t draw-font)
- '_ ()} case) =react
+'react
+  ({'resize (=size size .w 'w set size .h 'h set)
+   'keydown (=key {(key KEY-UP eq) ((dec 0 max) 'sel edit) (key KEY-DOWN eq) ((inc FILES len dec min) 'sel edit)
+    (key KEY-BACKSPACE eq key KEY-DELETE eq or) ((pop drop) 'text edit) ()} if)
+   'text (=typed (typed (=c c btoi 32 126 within (c push) when) each) 'text edit)
+   'tick (=t 3 clear draw-list t draw-font)
+   '_ ()} case) def
 
 {'w 0 'h 0 'sel 0 'text stack "The quick brown fox jumps over the lazy dog" append} ((react) events) build drop

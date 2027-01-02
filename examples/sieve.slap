@@ -1,11 +1,12 @@
 -- primes below n, crossing out in place
 'terminal platform
-(=n
- pile (0 push 0 push n 2 sub (drop 1 push) for
-       2 (dup dup mul n lt)
-         (=p p peek (fail) else 1 eq (p p mul (dup n lt) (=k 0 k put (fail) else drop k p add) while drop) when
-           p 1 add) while drop) build
- =marks
- pile (marks (=i 1 eq (i push) when) each-at) build) =primes
+'primes
+  (=n
+   pile (0 push 0 push n 2 sub (drop 1 push) for
+         2 (dup dup mul n lt)
+           (=p p peek (fail) else 1 eq (p p mul (dup n lt) (=k 0 k put (fail) else drop k p add) while drop) when
+             p 1 add) while drop) build
+   =marks
+   pile (marks (=i 1 eq (i push) when) each-at) build) def
 50 primes print
 500000 primes count print drop

@@ -7,37 +7,39 @@
 
 -- The state holds the dots, each with its home, place and speed, and the mouse, -1 -1 until it moves
 -- the 35 homes spread over the window, each in the middle of its part, with a dot at rest on it
-[state] [state]
-('w of =w 'h of =h
- ((=d d .i =i i COLS mod 2 mul inc w mul COLS 2 mul div =x i COLS div 2 mul inc h mul ROWS 2 mul div =y
-  {'i i 'hx x 'hy y 'x x 'y y 'vx 0 'vy 0}) update) 'dots edit) effect =spread
+'spread [state] [state]
+  ('w of =w 'h of =h
+   ((=d d .i =i i COLS mod 2 mul inc w mul COLS 2 mul div =x i COLS div 2 mul inc h mul ROWS 2 mul div =y
+    {'i i 'hx x 'hy y 'x x 'y y 'vx 0 'vy 0}) update) 'dots edit) effect def
 
-[int int int int] [] (=c =size =y =x size 2 div =r x r sub y r sub r 2 mul inc dup c rect) effect =square
+'square [int int int int] []
+  (=c =size =y =x size 2 div =r x r sub y r sub r 2 mul inc dup c rect) effect def
 
-[state] [state]
-('t of =t 'w of =w 'h of =h 'mx of =mx 'my of =my
- [dot] [dot]
- (=d d .x =x d .y =y d .hx =hx d .hy =hy x mx sub =dx y my sub =dy
-  mx -1 neq dx dx mul dy dy mul add 10000 lt and =scared
-  -- the speed, with a push away from the mouse and a quarter less each time
-  d .vx scared (dx sign 6 mul add) when 3 mul 4 quot =vx
-  d .vy scared (dy sign 6 mul add) when 3 mul 4 quot =vy
-  x vx add 0 w dec 0 max clamp =x1 y vy add 0 h dec 0 max clamp =y1
-  -- one that nearly stopped takes a step home on every third tick, each at its own
-  vx abs vy abs add 2 lt t d .i 7 mul add 3 mod 0 eq and =sneaks
-  d (drop x1 sneaks (hx x1 sub sign add) when) 'x edit
-   (drop y1 sneaks (hy y1 sub sign add) when) 'y edit vx 'vx set vy 'vy set) effect =move
- (=d d .x =x d .y =y x mx sub =dx y my sub =dy
-  {(mx -1 neq dx dx mul dy dy mul add 6400 lt and) (x y 3 1 square)
-   (x d .hx sub abs y d .hy sub abs add 5 gt) (x y 5 2 square)
-   (x y t d .i 3 mul add 10 div 3 mod dec add 7 3 square)} if) =draw-dot
- 0 clear ((move dup draw-dot) update) 'dots edit) effect =frame
+'frame [state] [state]
+  ('t of =t 'w of =w 'h of =h 'mx of =mx 'my of =my
+   [dot] [dot]
+   (=d d .x =x d .y =y d .hx =hx d .hy =hy x mx sub =dx y my sub =dy
+    mx -1 neq dx dx mul dy dy mul add 10000 lt and =scared
+    -- the speed, with a push away from the mouse and a quarter less each time
+    d .vx scared (dx sign 6 mul add) when 3 mul 4 quot =vx
+    d .vy scared (dy sign 6 mul add) when 3 mul 4 quot =vy
+    x vx add 0 w dec 0 max clamp =x1 y vy add 0 h dec 0 max clamp =y1
+    -- one that nearly stopped takes a step home on every third tick, each at its own
+    vx abs vy abs add 2 lt t d .i 7 mul add 3 mod 0 eq and =sneaks
+    d (drop x1 sneaks (hx x1 sub sign add) when) 'x edit
+     (drop y1 sneaks (hy y1 sub sign add) when) 'y edit vx 'vx set vy 'vy set) effect =move
+   (=d d .x =x d .y =y x mx sub =dx y my sub =dy
+    {(mx -1 neq dx dx mul dy dy mul add 6400 lt and) (x y 3 1 square)
+     (x d .hx sub abs y d .hy sub abs add 5 gt) (x y 5 2 square)
+     (x y t d .i 3 mul add 10 div 3 mod dec add 7 3 square)} if) =draw-dot
+   0 clear ((move dup draw-dot) update) 'dots edit) effect def
 
-({
- 'resize (=size size .w 'w set size .h 'h set spread)
- 'mousemove (=p p .x 'mx set p .y 'my set)
- 'tick (drop (inc) 't edit frame)
- '_ ()} case) =react
+'react
+  ({
+   'resize (=size size .w 'w set size .h 'h set spread)
+   'mousemove (=p p .x 'mx set p .y 'my set)
+   'tick (drop (inc) 't edit frame)
+   '_ ()} case) def
 
 {'w 0 'h 0 'mx -1 'my -1 't 0 'dots pile COLS ROWS mul (=i {'i i 'hx 0 'hy 0 'x 0 'y 0 'vx 0 'vy 0} push) for}
  ((react) events) build drop

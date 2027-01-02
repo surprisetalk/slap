@@ -3,8 +3,9 @@
 -- Answer: 932718654
 
 'terminal platform
-[int int] [int] (=b 1 (dup b le) (10 mul) while mul b add) effect =glue  -- 12 34 gives 1234
+'glue [int int] [int]
+  (=b 1 (dup b le) (10 mul) while mul b add) effect def  -- 12 34 gives 1234
 -- a bit for each digit: 9 digits with the bits 1 to 9 set are each of them once
-(int-str =digits digits len 9 eq 0 digits (btoi 48 sub 1 swap shl bor) each 1022 eq and) =pandigital?
+'pandigital? (int-str =digits digits len 9 eq 0 digits (btoi 48 sub 1 swap shl bor) each 1022 eq and) def
 -- n, 2n, 3n ... joined up to 9 digits: with at least two of them, n has at most 4
 0 1 10000 range (=n 0 1 ((dup) dip swap 100000000 lt) (=k n k mul glue k inc) while drop dup pandigital? (max) (drop) if) each print

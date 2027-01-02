@@ -20,20 +20,21 @@
 18 =LINE
 -- markup as a text. What xml-render wrote has only entities it knows. Tags in a summary stay: taking them out means
 -- reading HTML
-[str] [str] (xml-unescape (fail) else) effect =plain
+'plain [str] [str]
+  (xml-unescape (fail) else) effect def
 -- a feed's items, with its name and its url. An item is known by its id, or else by its link
-[feed str str] [entry list]
-(=url =name .items (=item
- item .id (drop item .link (drop
-    "feed: " url cat ": an item has no id and no link, so it cannot be marked read" cat fail) else) else =id
- {'feed name 'title item .title {'ok (plain) 'no (drop "(no title)")} case
-   'id id 'summary item .summary {'ok (plain SUMMARY-MAX take) 'no (drop "")} case}) map) effect =entries
+'entries [feed str str] [entry list]
+  (=url =name .items (=item
+   item .id (drop item .link (drop
+      "feed: " url cat ": an item has no id and no link, so it cannot be marked read" cat fail) else) else =id
+   {'feed name 'title item .title {'ok (plain) 'no (drop "(no title)")} case
+     'id id 'summary item .summary {'ok (plain SUMMARY-MAX take) 'no (drop "")} case}) map) effect def
 
 -- ===== the state file =====
 -- {"read": [id, ...]}
-("read" c-str c-list c-at) =ids-codec
+'ids-codec ("read" c-str c-list c-at) def
 
-("feed: usage: STATE.cbor HOST PATH [HOST PATH ...]" fail) =usage
+'usage ("feed: usage: STATE.cbor HOST PATH [HOST PATH ...]" fail) def
 args len 3 lt args len 2 mod 0 eq or (usage) when args 0 get (drop usage) else =STATE
 "feed" STATE [] list ids-codec load-state =READ
 -- the file is written now too, so a path that can't be written stops the app before the fetch
@@ -52,45 +53,53 @@ ITEMS len =COUNT
 -- The state: 'at is the chosen row and 'top the first one on the screen. 'open is true while the item is shown, from
 -- its line 'scroll on.
 -- 'marks holds true for each item that was read
-[state] [state bool list] ((0 COUNT copy-out) 'marks ask) effect =marks-of
-[int] [int] (LINE div 1 max) effect =rows  -- of a window so many pixels high
-[state] [state]
-('at of =here 'h of rows =n (=top {(here top lt) (here) (here top n add ge) (here n sub inc) (top)} if)
-  'top edit) effect =in-view
-[state] [state str list] ('at of =here 'w of =w ITEMS here nth .summary w 16 sub wrap-text) effect =summary-of
+'marks-of [state] [state bool list]
+  ((0 COUNT copy-out) 'marks ask) effect def
+'rows [int] [int]
+  (LINE div 1 max) effect def  -- of a window so many pixels high
+'in-view [state] [state]
+  ('at of =here 'h of rows =n (=top {(here top lt) (here) (here top n add ge) (here n sub inc) (top)} if)
+    'top edit) effect def
+'summary-of [state] [state str list]
+  ('at of =here 'w of =w ITEMS here nth .summary w 16 sub wrap-text) effect def
 -- the item from another line on, and no further than its last
-[state int] [state] (=by summary-of len =n (by add n dec min 0 max) 'scroll edit) effect =scroll-by
+'scroll-by [state int] [state]
+  (=by summary-of len =n (by add n dec min 0 max) 'scroll edit) effect def
 -- the ids of the marked items join what the file holds now, so a second window on it keeps its marks too
-[state] [state]
-(marks-of =marks "feed" STATE [] list ids-codec (=old
- dict-new (old ({} dict-put) each marks (=i (ITEMS i nth .id
-  {} dict-put) when) each-at) build .keys) update-state drop) effect =save
+'save [state] [state]
+  (marks-of =marks "feed" STATE [] list ids-codec (=old
+   dict-new (old ({} dict-put) each marks (=i (ITEMS i nth .id
+    {} dict-put) when) each-at) build .keys) update-state drop) effect def
 -- every item with the same id is read too
-[state] [state]
-('at of =here ITEMS here nth .id =id (ITEMS (=i .id id eq (true i put drop) when) each-at) 'marks edit
- true 'open set 0 'scroll set save) effect =open-item
+'open-item [state] [state]
+  ('at of =here ITEMS here nth .id =id (ITEMS (=i .id id eq (true i put drop) when) each-at) 'marks edit
+   true 'open set 0 'scroll set save) effect def
 
 -- rows of text from a y on, and the y below them
-[int str list int int] [int] (=wide =colour =texts
-  texts (=line =y line 8 y colour 1 wide draw-text y LINE add) each) effect =draw-lines
-('w of =w 'h of =h 'at of =here 'top of =top marks-of =marks
- COUNT 0 eq ("no items" 8 4 3 1 w draw-text) (
-  0 ITEMS top skip h rows take (=item =row row top add =i row LINE mul =y
-   i here eq (0 y w LINE 3 rect 0) (marks i nth (1) (3) if) if =colour
-   item .feed ": " cat item .title cat 8 y inc colour 1 w 8 sub draw-text row inc) each drop) if) =draw-list
-(summary-of =texts 'w of =w 'h of =h 'at of =here 'scroll of =scroll
- 4 ITEMS here nth .title w 16 sub wrap-text 3 w 8 sub draw-lines LINE add =y
- y texts scroll skip h y sub LINE quot 0 max take 2 w 8 sub draw-lines drop) =draw-item
+'draw-lines [int str list int int] [int]
+  (=wide =colour =texts
+    texts (=line =y line 8 y colour 1 wide draw-text y LINE add) each) effect def
+'draw-list
+  ('w of =w 'h of =h 'at of =here 'top of =top marks-of =marks
+   COUNT 0 eq ("no items" 8 4 3 1 w draw-text) (
+    0 ITEMS top skip h rows take (=item =row row top add =i row LINE mul =y
+     i here eq (0 y w LINE 3 rect 0) (marks i nth (1) (3) if) if =colour
+     item .feed ": " cat item .title cat 8 y inc colour 1 w 8 sub draw-text row inc) each drop) if) def
+'draw-item
+  (summary-of =texts 'w of =w 'h of =h 'at of =here 'scroll of =scroll
+   4 ITEMS here nth .title w 16 sub wrap-text 3 w 8 sub draw-lines LINE add =y
+   y texts scroll skip h y sub LINE quot 0 max take 2 w 8 sub draw-lines drop) def
 
-({'resize (=size size .w 'w set size .h 'h set true 'changed set in-view 'open of (0 scroll-by) when)
- 'keydown (=key 'open of =open key "j" key-in key KEY-DOWN eq or =down key "k" key-in key KEY-UP eq or =up
-  {(COUNT 0 eq) ()
-   (open key KEY-ESCAPE eq and) (false 'open set)
-   (open) ({(down) (1 scroll-by) (up) (-1 scroll-by) ()} if)
-   (key KEY-ENTER eq key KEY-PAD-ENTER eq or) (open-item)
-   ({(down) ((inc COUNT dec min) 'at edit) (up) ((dec 0 max) 'at edit) ()} if in-view)} if true 'changed set)
- -- the canvas keeps what was drawn
- 'tick (drop 'changed of (0 clear 'open of (draw-item) (draw-list) if false 'changed set) when) '_ ()} case) =react
+'react
+  ({'resize (=size size .w 'w set size .h 'h set true 'changed set in-view 'open of (0 scroll-by) when)
+   'keydown (=key 'open of =open key "j" key-in key KEY-DOWN eq or =down key "k" key-in key KEY-UP eq or =up
+    {(COUNT 0 eq) ()
+     (open key KEY-ESCAPE eq and) (false 'open set)
+     (open) ({(down) (1 scroll-by) (up) (-1 scroll-by) ()} if)
+     (key KEY-ENTER eq key KEY-PAD-ENTER eq or) (open-item)
+     ({(down) ((inc COUNT dec min) 'at edit) (up) ((dec 0 max) 'at edit) ()} if in-view)} if true 'changed set)
+   -- the canvas keeps what was drawn
+   'tick (drop 'changed of (0 clear 'open of (draw-item) (draw-list) if false 'changed set) when) '_ ()} case) def
 
 dict-new (READ ({} dict-put) each) build =READ-SET
 {'w 0 'h 0 'at 0 'top 0 'open false 'scroll 0 'changed true 'marks pile}

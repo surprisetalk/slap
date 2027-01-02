@@ -9,78 +9,90 @@
 
 'shell [{'w int 'h int 'm mach 'head int 'queue {'btn int 'key int 'x int 'y int 'ms int 'port int 'move bool} stack
    'btn int 'x int 'y int 'ms int}] type
-[shell] [shell bool] (((dup) 'run edit) 'm edit swap not) effect =idle  -- no vector is unfinished
-[shell] [shell bool] ((dup) 'head edit swap =i (count) 'queue ask i gt) effect =waits  -- an event waits
+'idle [shell] [shell bool]
+  (((dup) 'run edit) 'm edit swap not) effect def  -- no vector is unfinished
+'waits [shell] [shell bool]
+  ((dup) 'head edit swap =i (count) 'queue ask i gt) effect def  -- an event waits
 
 -- [shell ox oy dw dh]: the largest centred fit of the screen in the window
-((dup) 'w edit swap =w (dup) 'h edit swap =h
- w SCR-H mul h SCR-W mul le (w w SCR-H mul SCR-W div) (h SCR-W mul SCR-H div h) if =dh =dw
- w dw sub 2 div h dh sub 2 div dw dh) =fit
+'fit
+  ((dup) 'w edit swap =w (dup) 'h edit swap =h
+   w SCR-H mul h SCR-W mul le (w w SCR-H mul SCR-W div) (h SCR-W mul SCR-H div h) if =dh =dw
+   w dw sub 2 div h dh sub 2 div dw dh) def
 -- the pixel of n under the window's point v, when they are drawn from o on, d wide
-[int int int int] [int] (=n =d =o =v d 0 eq (0) (v o sub n mul d div) if 0 max n 1 sub min) effect =unmap
+'unmap [int int int int] [int]
+  (=n =d =o =v d 0 eq (0) (v o sub n mul d div) if 0 max n 1 sub min) effect def
 
 -- ===== input =====
 -- NOTE: An event that comes while a vector is unfinished waits in a queue, since a Varvara vector runs to its end.
 -- Alternative: keep only the newest state. It needs no queue, but a click inside one slow vector vanishes.
 -- Moves and button repeats never pile up; typed keys do.
-((idle =free waits free and) (
-   (dup) 'head edit swap =i (inc) 'head edit (i peek (fail) else) 'queue ask =e
-   (130 e .btn dev! 131 e .key dev! 146 e .x dev2! 148 e .y dev2! 150 e .ms dev!
-    e .port dev-at2 60000 run-at) 'm edit
-   idle ((131 0 dev!) 'm edit) when) while
- waits () ((empty) 'queue edit 0 'head set) if) =deliver
+'deliver
+  ((idle =free waits free and) (
+     (dup) 'head edit swap =i (inc) 'head edit (i peek (fail) else) 'queue ask =e
+     (130 e .btn dev! 131 e .key dev! 146 e .x dev2! 148 e .y dev2! 150 e .ms dev!
+      e .port dev-at2 60000 run-at) 'm edit
+     idle ((131 0 dev!) 'm edit) when) while
+   waits () ((empty) 'queue edit 0 'head set) if) def
 
 -- [shell port key move]: an event for the vector at a port, with a byte in Controller/key
-(=move =key =port
- (dup) 'btn edit swap =b (dup) 'x edit swap =x (dup) 'y edit swap =y (dup) 'ms edit swap =s
- ({'port port 'btn b 'key key 'x x 'y y 'ms s 'move move} push) 'queue edit deliver) =input
-(128 swap false input) =type-key
+'input
+  (=move =key =port
+   (dup) 'btn edit swap =b (dup) 'x edit swap =x (dup) 'y edit swap =y (dup) 'ms edit swap =s
+   ({'port port 'btn b 'key key 'x x 'y y 'ms s 'move move} push) 'queue edit deliver) def
+'type-key (128 swap false input) def
 
-[{'key KEY-UP 'bit 16} {'key KEY-DOWN 'bit 32} {'key KEY-LEFT 'bit 64} {'key KEY-RIGHT 'bit 128}
- {'key 122 'bit 1} {'key 120 'bit 2} {'key KEY-SHIFT 'bit 4} {'key KEY-ENTER 'bit 8}] list =BUTTONS
-(=k 0 BUTTONS (=b b .key k eq (b .bit add) when) each) =bit-of
+'BUTTONS
+  [{'key KEY-UP 'bit 16} {'key KEY-DOWN 'bit 32} {'key KEY-LEFT 'bit 64} {'key KEY-RIGHT 'bit 128}
+   {'key 122 'bit 1} {'key 120 'bit 2} {'key KEY-SHIFT 'bit 4} {'key KEY-ENTER 'bit 8}] list def
+'bit-of (=k 0 BUTTONS (=b b .key k eq (b .bit add) when) each) def
 
 -- NOTE: Keydown types only control keys (backspace, tab, enter, escape); 'text brings the rest with shift and layout
 -- applied. Alternative: also type letters held with ctrl, which send no 'text; it needs a field that tracks ctrl.
 -- A held button repeats, and its vector runs each time; a repeat that finds an event waiting is dropped.
-(=k k bit-of =bit
- bit 0 eq () ((dup) 'btn edit swap bit band 0 neq =held waits held and () ((bit bor) 'btn edit 128 0 false input) if) if
- k 13 eq k 127 eq or bit 0 eq k 0 gt k 32 lt and and or (k type-key) when) =key-down
-(=k k bit-of =bit bit 0 eq () ((-1 bit bxor band) 'btn edit 128 0 false input) if) =key-up
-(=s s 'ms set 144 0 false input) =click
+'key-down
+  (=k k bit-of =bit
+   bit 0 eq () ((dup) 'btn edit swap bit band 0 neq =held waits held and () ((bit bor) 'btn edit 128 0 false input) if)
+   if
+   k 13 eq k 127 eq or bit 0 eq k 0 gt k 32 lt and and or (k type-key) when) def
+'key-up (=k k bit-of =bit bit 0 eq () ((-1 bit bxor band) 'btn edit 128 0 false input) if) def
+'click (=s s 'ms set 144 0 false input) def
 -- a move that follows a waiting move takes its place
-(=p fit =dh =dw =oy =ox
- p .x ox dw SCR-W unmap =x p .y oy dh SCR-H unmap =y x 'x set y 'y set
- waits ((count 1 sub peek (fail) else) 'queue ask .move) (false) if
- ((count 1 sub =i (x 'x set y 'y set) i edit-at) 'queue edit) (144 0 true input) if) =move-to
+'move-to
+  (=p fit =dh =dw =oy =ox
+   p .x ox dw SCR-W unmap =x p .y oy dh SCR-H unmap =y x 'x set y 'y set
+   waits ((count 1 sub peek (fail) else) 'queue ask .move) (false) if
+   ((count 1 sub =i (x 'x set y 'y set) i edit-at) 'queue edit) (144 0 true input) if) def
 
 -- ===== drawing =====
 -- a pixel's place in the palette
-[shell int int] [shell int]
-(=y =x y SCR-W mul x add =k
- ((SCR-N k add peek (fail) else btoi swap) 'px edit) 'm edit swap =f
- f 0 eq (((k peek (fail) else btoi swap) 'px edit) 'm edit swap) (f) if) effect =pixel-of
+'pixel-of [shell int int] [shell int]
+  (=y =x y SCR-W mul x add =k
+   ((SCR-N k add peek (fail) else btoi swap) 'px edit) 'm edit swap =f
+   f 0 eq (((k peek (fail) else btoi swap) 'px edit) 'm edit swap) (f) if) effect def
 -- The canvas keeps what it shows, so only the part that changed is drawn: a run of one colour is one rectangle.
-(((dup) 'shade edit) 'm edit swap =greys
- ((dup) 'x0 edit) 'm edit swap =x0 ((dup) 'y0 edit) 'm edit swap =y0
- ((dup) 'x1 edit) 'm edit swap =x1 ((dup) 'y1 edit) 'm edit swap =y1
- fit =dh =dw =oy =ox
- (=x ox x dw mul SCR-W div add) =left  (=y oy y dh mul SCR-H div add) =top
- y0 (dup y1 le) (=y
-   x0 (dup x1 le) (=x
-     x y pixel-of =c
-     x 1 add (=e e x1 le (e y pixel-of c eq) (false) if e swap) (inc) while =e
-     x left y top e left x left sub y 1 add top y top sub greys c nth rect
-     e) while drop
-   y 1 add) while drop
- ((drop SCR-W) 'x0 edit (drop SCR-H) 'y0 edit -1 'x1 set -1 'y1 set) 'm edit) =draw
+'draw
+  (((dup) 'shade edit) 'm edit swap =greys
+   ((dup) 'x0 edit) 'm edit swap =x0 ((dup) 'y0 edit) 'm edit swap =y0
+   ((dup) 'x1 edit) 'm edit swap =x1 ((dup) 'y1 edit) 'm edit swap =y1
+   fit =dh =dw =oy =ox
+   (=x ox x dw mul SCR-W div add) =left  (=y oy y dh mul SCR-H div add) =top
+   y0 (dup y1 le) (=y
+     x0 (dup x1 le) (=x
+       x y pixel-of =c
+       x 1 add (=e e x1 le (e y pixel-of c eq) (false) if e swap) (inc) while =e
+       x left y top e left x left sub y 1 add top y top sub greys c nth rect
+       e) while drop
+     y 1 add) while drop
+   ((drop SCR-W) 'x0 edit (drop SCR-H) 'y0 edit -1 'x1 set -1 'y1 set) 'm edit) def
 
 -- a vector that ran out of steps goes on before the Screen vector starts again
-({'resize (=r r .w 'w set r .h 'h set (0 0 mark SCR-W 1 sub SCR-H 1 sub mark) 'm edit)
-  'tick (drop (60000 run-more) 'm edit idle ((131 0 dev!) 'm edit) when deliver
-    idle ((32 dev-at2 60000 run-at) 'm edit) when draw)
-  'keydown (key-down) 'keyup (key-up) 'mousemove (move-to) 'mousedown (drop 1 click) 'mouseup (drop 0 click)
-  'text (=s s len 1 eq (s (btoi type-key) each) when)} case) =react
+'react
+  ({'resize (=r r .w 'w set r .h 'h set (0 0 mark SCR-W 1 sub SCR-H 1 sub mark) 'm edit)
+    'tick (drop (60000 run-more) 'm edit idle ((131 0 dev!) 'm edit) when deliver
+      idle ((32 dev-at2 60000 run-at) 'm edit) when draw)
+    'keydown (key-down) 'keyup (key-up) 'mousemove (move-to) 'mousedown (drop 1 click) 'mouseup (drop 0 click)
+    'text (=s s len 1 eq (s (btoi type-key) each) when)} case) def
 
 {'m rom-arg boot 'w 0 'h 0 'btn 0 'x 0 'y 0 'ms 0 'queue stack 'head 0}
 ((256 2000000 run-at) 'm edit

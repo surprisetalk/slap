@@ -19,7 +19,7 @@ STRIDE 8 neq (["banner: " FONT " has " STRIDE int-str
 
 RAW ufx-decode (fail) else =GLYPHS
 -- A width is how far to go on, and some are 0 or wider than the tile: keep each line rectangular
-(GLYPHS .widths fmt-byte 1 max 8 min) =cell-width
+'cell-width (GLYPHS .widths fmt-byte 1 max 8 min) def
 pile (0 8 range (=row
   TEXT (btoi =c GLYPHS .glyphs c nth =px
     0 c cell-width range (=x row 8 mul x add px fmt-byte 0 eq (32) (35) if itob push) each) each

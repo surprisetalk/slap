@@ -3,5 +3,5 @@
 -- Answer: 232792560
 
 'terminal platform
-((dup 0 neq) (swap (dup) dip swap mod) while drop) =gcd
+'gcd ((dup 0 neq) (swap (dup) dip swap mod) while drop) def
 1 1 21 range (=n dup n gcd div n mul) each print

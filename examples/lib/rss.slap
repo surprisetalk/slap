@@ -14,86 +14,95 @@
 'feed [{'kind {'rss {} 'atom {}} either 'title str
    'link {'ok str 'no {}} either 'description {'ok str 'no {}} either 'items rss-item list}] type
 
-[str] [{'ok str 'no {}} either] (dup "" eq (drop none) (ok) if) effect =rss-filled
-[str ([xml] [{'ok str 'no str list} either])] [([xml] [{'ok {'ok str 'no {}} either 'no str list} either])]
-(xd-maybe-child ((rss-filled) then) d-map) effect =rss-field
+'rss-filled [str] [{'ok str 'no {}} either]
+  (dup "" eq (drop none) (ok) if) effect def
+'rss-field [str ([xml] [{'ok str 'no str list} either])] [([xml] [{'ok {'ok str 'no {}} either 'no str list} either])]
+  (xd-maybe-child ((rss-filled) then) d-map) effect def
 -- the second, when the first finds nothing
-[(['n] [{'ok {'ok 'a 'no {}} either 'no 'e} either]) (['n] [{'ok {'ok 'a 'no {}} either 'no 'e} either])]
- [(['n] [{'ok {'ok 'a 'no {}} either 'no 'e} either])]
-(=second =first (=v v first apply ({'ok (ok ok) 'no (drop v second apply)} case) then)) effect =rss-either
+'rss-either [(['n] [{'ok {'ok 'a 'no {}} either 'no 'e} either]) (['n] [{'ok {'ok 'a 'no {}} either 'no 'e} either])]
+  [(['n] [{'ok {'ok 'a 'no {}} either 'no 'e} either])]
+  (=second =first (=v v first apply ({'ok (ok ok) 'no (drop v second apply)} case) then)) effect def
 
 
 -- ===== reading =====
-({} d-succeed
-  "title" xd-markup rss-field ('title with) d-and
-  "link" xd-text rss-field ('link with) d-and
-  "description" xd-markup rss-field ('summary with) d-and
-  "pubDate" xd-text rss-field ('published with) d-and
-  "guid" xd-text rss-field ('id with) d-and) =rss-item-in
+'rss-item-in
+  ({} d-succeed
+    "title" xd-markup rss-field ('title with) d-and
+    "link" xd-text rss-field ('link with) d-and
+    "description" xd-markup rss-field ('summary with) d-and
+    "pubDate" xd-text rss-field ('published with) d-and
+    "guid" xd-text rss-field ('id with) d-and) def
 -- a channel, whose items the decoder reads
-[([xml] [{'ok rss-item list 'no str list} either])] [([xml] [{'ok feed 'no str list} either])]
-(=items-in {'kind {} #rss} d-succeed
-  "title" xd-markup xd-child ('title with) d-and
-  "link" xd-text xd-child (rss-filled 'link with) d-and
-  "description" xd-markup rss-field ('description with) d-and
-  items-in ('items with) d-and) effect =rss-channel-in
+'rss-channel-in [([xml] [{'ok rss-item list 'no str list} either])] [([xml] [{'ok feed 'no str list} either])]
+  (=items-in {'kind {} #rss} d-succeed
+    "title" xd-markup xd-child ('title with) d-and
+    "link" xd-text xd-child (rss-filled 'link with) d-and
+    "description" xd-markup rss-field ('description with) d-and
+    items-in ('items with) d-and) effect def
 -- an Atom element's link: the first one that has a href, and a rel of "alternate", "" or none. The others are other
 -- things
-("link" (=v v "rel" xml-attr {'ok (=r r "" eq r "alternate" eq or) 'no (drop true)} case
-   (v "href" xml-attr {'ok (trim rss-filled) 'no (drop none)} case) (none) if ok) xd-children
- (=links none links (=next {'ok (ok) 'no (drop next)} case) each) d-map) =atom-link-in
-({} d-succeed
-  "title" xd-markup rss-field ('title with) d-and
-  atom-link-in ('link with) d-and
-  "summary" xd-markup rss-field "content" xd-markup rss-field rss-either ('summary with) d-and
-  "published" xd-text rss-field "updated" xd-text rss-field rss-either ('published with) d-and
-  "id" xd-text rss-field ('id with) d-and) =atom-entry-in
-({'kind {} #atom} d-succeed
-  "title" xd-markup xd-child ('title with) d-and
-  atom-link-in ('link with) d-and
-  "subtitle" xd-markup rss-field ('description with) d-and
-  "entry" atom-entry-in xd-children ('items with) d-and) =atom-feed-in
+'atom-link-in
+  ("link" (=v v "rel" xml-attr {'ok (=r r "" eq r "alternate" eq or) 'no (drop true)} case
+     (v "href" xml-attr {'ok (trim rss-filled) 'no (drop none)} case) (none) if ok) xd-children
+   (=links none links (=next {'ok (ok) 'no (drop next)} case) each) d-map) def
+'atom-entry-in
+  ({} d-succeed
+    "title" xd-markup rss-field ('title with) d-and
+    atom-link-in ('link with) d-and
+    "summary" xd-markup rss-field "content" xd-markup rss-field rss-either ('summary with) d-and
+    "published" xd-text rss-field "updated" xd-text rss-field rss-either ('published with) d-and
+    "id" xd-text rss-field ('id with) d-and) def
+'atom-feed-in
+  ({'kind {} #atom} d-succeed
+    "title" xd-markup xd-child ('title with) d-and
+    atom-link-in ('link with) d-and
+    "subtitle" xd-markup rss-field ('description with) d-and
+    "entry" atom-entry-in xd-children ('items with) d-and) def
 'rss-parse [str] [{'ok feed 'no str} either] effect
-((=v v xml-tag =root
- root {"rss" (v "channel" "item" rss-item-in xd-children rss-channel-in xd-child apply) "feed" (v atom-feed-in apply)
-  -- its items lie beside the channel
-  "rdf:RDF" (v "item" rss-item-in xd-children apply
-    (=items v "channel" items d-succeed rss-channel-in xd-child apply) then)
-  '_ (": unknown feed format: " root cat d-no)} case) xd-run) =rss-parse
+  ((=v v xml-tag =root
+   root {"rss" (v "channel" "item" rss-item-in xd-children rss-channel-in xd-child apply) "feed" (v atom-feed-in apply)
+    -- its items lie beside the channel
+    "rdf:RDF" (v "item" rss-item-in xd-children apply
+      (=items v "channel" items d-succeed rss-channel-in xd-child apply) then)
+    '_ (": unknown feed format: " root cat d-no)} case) xd-run) =rss-parse
 
 -- ===== writing =====
 -- a text as markup
-[{'ok str 'no {}} either] [{'ok str 'no {}} either] ((xe-text xml-render ok) then) effect =rss-escaped
+'rss-escaped [{'ok str 'no {}} either] [{'ok str 'no {}} either]
+  ((xe-text xml-render ok) then) effect def
 -- all of them, or the first reason
-['a list (['a] [{'ok 'b 'no 'e} either])] [{'ok 'b list 'no 'e} either]
-(=make =xs pile (none xs (=x {'ok (ok) 'no (drop x make apply {'ok (push none) 'no (ok)} case)} case) each
-   swap) build =made {'ok (no) 'no (drop made ok)} case) effect =rss-all
+'rss-all ['a list (['a] [{'ok 'b 'no 'e} either])] [{'ok 'b list 'no 'e} either]
+  (=make =xs pile (none xs (=x {'ok (ok) 'no (drop x make apply {'ok (push none) 'no (ok)} case)} case) each
+     swap) build =made {'ok (no) 'no (drop made ok)} case) effect def
 -- an element for each field that is there. The markup is read
 -- back, so a field that is none is refused, not written
 'rss-kids [{'name str 'markup {'ok str 'no {}} either} list] [{'ok xml list 'no str} either] effect
-((=f f .markup {'ok (drop true) 'no (drop false)} case) filter (=f f .name =name f .markup (drop "") else =markup
- ["<" name ">" markup "</" name ">"] "" join xml-parse {'ok (ok) 'no (=why ["rss-render: <"
-     name "> must hold XML markup, as rss-parse gives it; make a text into markup with xe-text xml-render. In <"
-  name ">...</" name ">, where the markup starts at byte " name len 2 add int-str ": " why] "" join no)} case) rss-all)
-   =rss-kids
-((=item [{'name "title" 'markup item .title} {'name "link" 'markup item .link rss-escaped}
-    {'name "description" 'markup item .summary}
-  {'name "pubDate" 'markup item .published rss-escaped} {'name "guid" 'markup item .id rss-escaped}] list rss-kids
- (=kids "item" [] list kids xe-elem ok) then)) =rss-item-out
-[{'ok str 'no {}} either] [xml list]
-({'ok (=link ["link" [{'name "href" 'value link} {'name "rel" 'value "alternate"}] list [] list xe-elem] list)
-   'no (drop [] list)} case) effect =atom-link-out
-((=item [{'name "title" 'markup item .title} {'name "summary" 'markup item .summary}
-    {'name "published" 'markup item .published rss-escaped}
-  {'name "id" 'markup item .id rss-escaped}] list rss-kids
- (=kids "entry" [] list item .link atom-link-out kids cat xe-elem ok) then)) =atom-entry-out
+  ((=f f .markup {'ok (drop true) 'no (drop false)} case) filter (=f f .name =name f .markup (drop "") else =markup
+   ["<" name ">" markup "</" name ">"] "" join xml-parse {'ok (ok) 'no (=why ["rss-render: <"
+       name "> must hold XML markup, as rss-parse gives it; make a text into markup with xe-text xml-render. In <"
+    name ">...</" name ">, where the markup starts at byte " name len 2 add int-str ": " why] "" join no)} case)
+    rss-all)
+     =rss-kids
+'rss-item-out
+  ((=item [{'name "title" 'markup item .title} {'name "link" 'markup item .link rss-escaped}
+      {'name "description" 'markup item .summary}
+    {'name "pubDate" 'markup item .published rss-escaped} {'name "guid" 'markup item .id rss-escaped}] list rss-kids
+   (=kids "item" [] list kids xe-elem ok) then)) def
+'atom-link-out [{'ok str 'no {}} either] [xml list]
+  ({'ok (=link ["link" [{'name "href" 'value link} {'name "rel" 'value "alternate"}] list [] list xe-elem] list)
+     'no (drop [] list)} case) effect def
+'atom-entry-out
+  ((=item [{'name "title" 'markup item .title} {'name "summary" 'markup item .summary}
+      {'name "published" 'markup item .published rss-escaped}
+    {'name "id" 'markup item .id rss-escaped}] list rss-kids
+   (=kids "entry" [] list item .link atom-link-out kids cat xe-elem ok) then)) def
 -- RSS needs a channel link, so one that is not there is written empty, which reads back as none
 'rss-render [feed] [{'ok str 'no str} either] effect
-(=f f .kind {
- 'rss (drop [{'name "title" 'markup f .title ok} {'name "link" 'markup f .link rss-escaped (drop "") else ok}
-    {'name "description" 'markup f .description}] list rss-kids (=kids
-  f .items rss-item-out rss-all (=items "rss" [{'name "version" 'value "2.0"}] list ["channel"
-     [] list kids items cat xe-elem] list xe-elem xml-render ok) then) then)
- 'atom (drop [{'name "title" 'markup f .title ok} {'name "subtitle" 'markup f .description}] list rss-kids (=kids
-  f .items atom-entry-out rss-all (=items "feed" [{'name "xmlns" 'value "http://www.w3.org/2005/Atom"}] list
-    f .link atom-link-out kids cat items cat xe-elem xml-render ok) then) then)} case) =rss-render
+  (=f f .kind {
+   'rss (drop [{'name "title" 'markup f .title ok} {'name "link" 'markup f .link rss-escaped (drop "") else ok}
+      {'name "description" 'markup f .description}] list rss-kids (=kids
+    f .items rss-item-out rss-all (=items "rss" [{'name "version" 'value "2.0"}] list ["channel"
+       [] list kids items cat xe-elem] list xe-elem xml-render ok) then) then)
+   'atom (drop [{'name "title" 'markup f .title ok} {'name "subtitle" 'markup f .description}] list rss-kids (=kids
+    f .items atom-entry-out rss-all (=items "feed" [{'name "xmlns" 'value "http://www.w3.org/2005/Atom"}] list
+      f .link atom-link-out kids cat items cat xe-elem xml-render ok) then) then)} case) =rss-render

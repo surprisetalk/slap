@@ -3,10 +3,12 @@
 'terminal platform  'files platform
 "./lib/rss.slap" import
 
-({'ok (drop "") 'no ()} case) =why
+'why ({'ok (drop "") 'no ()} case) def
 -- [int str] [rss-item]
-(rss-parse (fail) else) =feed-of  [int str] [rss-item] (feed-of .items swap nth) effect =item-of
-(=want rss-parse why want expect) =refused
+'feed-of (rss-parse (fail) else) def
+'item-of [int str] [rss-item]
+  (feed-of .items swap nth) effect def
+'refused (=want rss-parse why want expect) def
 
 "<?xml version=\"1.0\"?>
 <rss version=\"2.0\"><channel>

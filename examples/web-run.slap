@@ -5,7 +5,7 @@
 "./lib/json.slap" import
 "./lib/web.slap" import
 
-(=headers =line ["POST /edit/X?q HTTP/1.0\r\n" line "\r\n\r\n" headers] "" join request-in) =posted
+'posted (=headers =line ["POST /edit/X?q HTTP/1.0\r\n" line "\r\n\r\n" headers] "" join request-in) def
 "Content-Length: 5" "hello, not this" posted {
   'ok (=r r {'method "POST" 'path "/edit/X" 'query "q" 'body "hello" 'headers r .headers} eq)
   '_ (false)} case assert

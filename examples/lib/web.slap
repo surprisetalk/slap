@@ -14,50 +14,51 @@
 
 'web-request [{'method str 'path str 'query str 'headers header list 'body str}] type
 8192 =WEB-HEAD  1048576 =WEB-BODY                                         -- the most bytes of each
-[int str] [reply] (=body =code {'code code 'headers "Content-Type: text/html; charset=utf-8\r\n" 'body body})
-  effect =html-reply
-[int str] [reply] (=body =code {'code code 'headers "Content-Type: text/plain; charset=utf-8\r\n" 'body body})
-  effect =text-reply
-[int json] [reply]
-(json-render =body =code {'code code 'headers "Content-Type: application/json\r\n" 'body body}) effect =json-reply
+'html-reply [int str] [reply]
+  (=body =code {'code code 'headers "Content-Type: text/html; charset=utf-8\r\n" 'body body}) effect def
+'text-reply [int str] [reply]
+  (=body =code {'code code 'headers "Content-Type: text/plain; charset=utf-8\r\n" 'body body}) effect def
+'json-reply [int json] [reply]
+  (json-render =body =code {'code code 'headers "Content-Type: application/json\r\n" 'body body}) effect def
 -- after a form: the browser asks for that page with a GET, so a reload does not send the form again
-[str] [reply] (=to to (btoi 33 126 within) every () ("redirect-reply: a blank or a byte that is not ASCII in the path"
-  fail) if {'code 303 'headers ["Location: " to CRLF] "" join 'body ""}) effect =redirect-reply
+'redirect-reply [str] [reply]
+  (=to to (btoi 33 126 within) every () ("redirect-reply: a blank or a byte that is not ASCII in the path"
+    fail) if {'code 303 'headers ["Location: " to CRLF] "" join 'body ""}) effect def
 
 -- whether another site's page sent this. A browser names the page's site in Origin, which must be the Host asked for
 -- NOTE: Any Host is taken at its word. Alternative: only localhost and 127.0.0.1. It also stops a name that another
 -- site points at this machine, and it refuses a tunnel or a proxy with a name of its own.
-[header list] [bool]
-(=all all "host" values-of 0 get (drop "") else =here
-  all "origin" values-of (=from ["http://" "https://"] (here cat from eq) any not) any) effect =foreign
+'foreign [header list] [bool]
+  (=all all "host" values-of 0 get (drop "") else =here
+    all "origin" values-of (=from ["http://" "https://"] (here cat from eq) any not) any) effect def
 -- what came so far. It is a 'part while more must come, and 'big when it is more than this server takes
 'request-in [str] [{'ok web-request 'part {} 'big {} 'no str} either] effect
-(=text text "\r\n\r\n" find {'no (drop {} text len WEB-HEAD ge (#big) (#part) if) 'ok (=cut text cut 4 add skip =body
- text cut take headers-of {'no (=why "bad request: " why cat no) 'ok (=headers
-  headers "content-length" values-of =lengths  lengths 0 get {'ok (digits) 'no (drop 0)} case =length
-  {(cut WEB-HEAD gt length WEB-BODY gt or) ({} #big)
-   (length 0 lt lengths len 1 gt or) ("bad request: bad Content-Length header" no)
-   (headers "transfer-encoding" values-of len 0 gt) ("bad request: a body with Transfer-Encoding is not read here" no)
-   (headers (.key (btoi ows?) any) any) ("bad request: a blank in a header's name" no)
-   (headers "host" values-of len 1 gt) ("bad request: two Host headers" no)
-   (headers foreign) ("bad request: it comes from a page of another site" no)
-   (body len length lt) ({} #part)
-   (text parse-request (=line line .path line .query cat (btoi 33 126 within) every (line ok)
-      ("bad request: a target with a blank or a byte that is not ASCII" no) if) then (body length take
-  'body with headers 'headers with ok) then)} if)} case)} case) =request-in
+  (=text text "\r\n\r\n" find {'no (drop {} text len WEB-HEAD ge (#big) (#part) if) 'ok (=cut text cut 4 add skip =body
+   text cut take headers-of {'no (=why "bad request: " why cat no) 'ok (=headers
+    headers "content-length" values-of =lengths  lengths 0 get {'ok (digits) 'no (drop 0)} case =length
+    {(cut WEB-HEAD gt length WEB-BODY gt or) ({} #big)
+     (length 0 lt lengths len 1 gt or) ("bad request: bad Content-Length header" no)
+     (headers "transfer-encoding" values-of len 0 gt) ("bad request: a body with Transfer-Encoding is not read here" no)
+     (headers (.key (btoi ows?) any) any) ("bad request: a blank in a header's name" no)
+     (headers "host" values-of len 1 gt) ("bad request: two Host headers" no)
+     (headers foreign) ("bad request: it comes from a page of another site" no)
+     (body len length lt) ({} #part)
+     (text parse-request (=line line .path line .query cat (btoi 33 126 within) every (line ok)
+        ("bad request: a target with a blank or a byte that is not ASCII" no) if) then (body length take
+    'body with headers 'headers with ok) then)} if)} case)} case) =request-in
 
 -- NOTE: A request that is too large gets its 413 and a hang-up, which may cut the 413 short, since the rest is unread.
 -- Alternative: read on and drop it. A client that waits for the end then holds the server for 30 s.
 -- one client: its request, a line of the log, and the reply. One that hangs up early gets none
-[socket str ([web-request] [reply])] []
-(=answer =name
- name WEB-HEAD WEB-BODY add (request-in {'part (drop false) '_ (true)} case) recv-until request-in {
-  'ok (=r r .method "HEAD" eq =bare  r .method " " cat r .path cat print
-    r bare ("GET" 'method set) when answer apply =made  name made bare respond)
-  'no (=why name 400 why "\n" cat text-reply false respond)
-  'big (drop name 413 "the request is too large\n" text-reply false respond)
-  'part (drop)} case close) effect =web-client
+'web-client [socket str ([web-request] [reply])] []
+  (=answer =name
+   name WEB-HEAD WEB-BODY add (request-in {'part (drop false) '_ (true)} case) recv-until request-in {
+    'ok (=r r .method "HEAD" eq =bare  r .method " " cat r .path cat print
+      r bare ("GET" 'method set) when answer apply =made  name made bare respond)
+    'no (=why name 400 why "\n" cat text-reply false respond)
+    'big (drop name 413 "the request is too large\n" text-reply false respond)
+    'part (drop)} case close) effect def
 -- port name (body) serve-web answers until the program stops. The name leads each line of the log
-[int str ([web-request] [reply])] []
-(=answer =name listen (=why [name ": " why] "" join fail) else name (name (answer apply) web-client) accept-loop close)
-  effect =serve-web
+'serve-web [int str ([web-request] [reply])] []
+  (=answer =name listen (=why [name ": " why] "" join fail) else name (name (answer apply) web-client) accept-loop
+   close) effect def

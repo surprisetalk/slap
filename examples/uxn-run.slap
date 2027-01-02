@@ -5,16 +5,18 @@
 "./lib/uxn.slap" import
 
 -- ===== self-test: each case is a ROM and what holds after it ran =====
-(=ok? =rom rom boot (256 20000 run-at ok? apply) build drop) =try-rom
-(=ok? (itob) map ok? try-rom) =try
-(0 ptr-at) =wn   (1 ptr-at) =rn
-(=i =r r ptr-at 1 sub i sub 255 band r 8 shl bor =k (k peek (fail) else) 'stk ask btoi) =under
-(=i 0 i under) =wat   (=i 1 i under) =rat
-(1 wat =hi 0 wat hi 8 shl bor) =ws2
-(=y =x =lay (lay y SCR-W mul add x add peek (fail) else) 'px ask btoi) =dot-at
+'try-rom (=ok? =rom rom boot (256 20000 run-at ok? apply) build drop) def
+'try (=ok? (itob) map ok? try-rom) def
+'wn (0 ptr-at) def
+'rn (1 ptr-at) def
+'under (=i =r r ptr-at 1 sub i sub 255 band r 8 shl bor =k (k peek (fail) else) 'stk ask btoi) def
+'wat (=i 0 i under) def
+'rat (=i 1 i under) def
+'ws2 (1 wat =hi 0 wat hi 8 shl bor) def
+'dot-at (=y =x =lay (lay y SCR-W mul add x add peek (fail) else) 'px ask btoi) def
 0 =BG  SCR-N =FG
-(=v v expect) =is
-(=i (i peek (fail) else) 'shade ask) =shade-at
+'is (=v v expect) def
+'shade-at (=i (i peek (fail) else) 'shade ask) def
 
 args len 0 eq (
   [128 3 128 5 24 0] (wn 1 is 0 wat 8 is) try

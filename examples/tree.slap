@@ -4,30 +4,30 @@
         'left  {'ok node ref 'no {}} either
         'right {'ok node ref 'no {}} either}] type
 
-(=k {'key k 'left none 'right none} push-ref) =leaf
+'leaf (=k {'key k 'left none 'right none} push-ref) def
 
-[node pile  node ref  int] [node pile]
-(=k =here  here load =n
- k n .key lt
-  (n .left {'ok (k insert)
-                'no (drop k leaf =kid  n kid ok 'left set here store)} case)
-  (n .right {'ok (k insert)
-                'no (drop k leaf =kid  n kid ok 'right set here store)} case)
- if) effect =insert
+'insert [node pile node ref int] [node pile]
+  (=k =here  here load =n
+   k n .key lt
+    (n .left {'ok (k insert)
+                  'no (drop k leaf =kid  n kid ok 'left set here store)} case)
+    (n .right {'ok (k insert)
+                  'no (drop k leaf =kid  n kid ok 'right set here store)} case)
+   if) effect def
 
-[int pile  node ref] [int pile]
-(load =n
- n .left {'ok (keys) 'no (drop)} case
- n .key push
- n .right {'ok (keys) 'no (drop)} case) effect =keys
+'keys [int pile node ref] [int pile]
+  (load =n
+   n .left {'ok (keys) 'no (drop)} case
+   n .key push
+   n .right {'ok (keys) 'no (drop)} case) effect def
 
 pile (50 leaf =top  [30 70 20 40] (=k top k insert) each  top swap) build drop =root
 pile (root keys) build print
 
 -- the same tree from the root down, with a stack of the refs still to visit
 'visit [node ref stack] [node ref stack] effect
-(pop (fail) else load =n
- n .key print
- n .right {'ok (push) 'no (drop)} case
- n .left {'ok (push) 'no (drop)} case) =visit
+  (pop (fail) else load =n
+   n .key print
+   n .right {'ok (push) 'no (drop)} case
+   n .left {'ok (push) 'no (drop)} case) =visit
 stack (root push (count 0 gt) (visit) while) build drop

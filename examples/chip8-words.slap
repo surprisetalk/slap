@@ -6,87 +6,99 @@
 'machine [{'mem byte pile 'v int 16 slots 'i int 'pc int
    'calls int stack 'dt int 'st int 'keys int 16 slots 'pixels int pile 'seed int}] type
 'state [{'w int 'h int 'chip machine}] type
-({'mem pile 4096 (drop 0 itob push) for 'v [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] 'i 0 'pc 512 'calls stack 'dt 0 'st 0
-  'keys [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] 'pixels pile 2048 (drop 0 push) for 'seed millis}) =blank
-[int] [] (=n n 4095 gt (["chip8: address " n int-str " is past the end of memory, 4095"]
-   "" join fail) when) effect =in-memory
-[machine int] [machine int] (=n n in-memory (n peek (fail) else btoi) 'mem ask) effect =mem-at
-[machine int int] [machine] (=n =b n in-memory ((drop b itob) n edit-at) 'mem edit) effect =poke
-[machine str int] [machine] (=place =bytes place bytes (=b =n b btoi n poke n inc) each drop) effect =load-at
-[machine int int] [machine] (=r =n ((drop n) r edit-at) 'v edit) effect =to-v
-((2 add) 'pc edit) =skip-next
-[int] [str] (=n [12 8 4 0] list (=s "0123456789abcdef" n s shr 15 band nth) map) effect =hex
+'blank
+  ({'mem pile 4096 (drop 0 itob push) for 'v [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] 'i 0 'pc 512 'calls stack 'dt 0 'st 0
+    'keys [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] 'pixels pile 2048 (drop 0 push) for 'seed millis}) def
+'in-memory [int] []
+  (=n n 4095 gt (["chip8: address " n int-str " is past the end of memory, 4095"]
+     "" join fail) when) effect def
+'mem-at [machine int] [machine int]
+  (=n n in-memory (n peek (fail) else btoi) 'mem ask) effect def
+'poke [machine int int] [machine]
+  (=n =b n in-memory ((drop b itob) n edit-at) 'mem edit) effect def
+'load-at [machine str int] [machine]
+  (=place =bytes place bytes (=b =n b btoi n poke n inc) each drop) effect def
+'to-v [machine int int] [machine]
+  (=r =n ((drop n) r edit-at) 'v edit) effect def
+'skip-next ((2 add) 'pc edit) def
+'hex [int] [str]
+  (=n [12 8 4 0] list (=s "0123456789abcdef" n s shr 15 band nth) map) effect def
 
 -- one instruction
-[machine] [machine]
-('pc of =pc pc mem-at pc 1 add swap 8 shl =high mem-at high bor =op
- op 12 shr =kind op 8 shr 15 band =x op 4 shr 15 band =y op 15 band =n op 255 band =nn op 4095 band =nnn
- 'v of =v v x nth =vx v y nth =vy 'i of =i
- ("chip8: unknown opcode 0x" op hex cat " at address 0x" cat pc hex cat fail) =unknown
- skip-next
- {(op 224 eq) (((drop 0) update) 'pixels edit)
-  (op 238 eq) ((pop) 'calls ask {'ok (=back back 'pc set) 'no (drop "chip8: 00EE with an empty call stack" fail)} case)
-  (kind 1 eq) (nnn 'pc set)
-  (kind 2 eq) ((count 16 lt () ("chip8: 2NNN with a full call stack, 16 calls deep" fail) if pc 2 add push) 'calls edit
-    nnn 'pc set)
-  (kind 3 eq) (vx nn eq (skip-next) when)
-  (kind 4 eq) (vx nn neq (skip-next) when)
-  (kind 5 eq n 0 eq and) (vx vy eq (skip-next) when)
-  (kind 6 eq) (nn x to-v)
-  (kind 7 eq) (vx nn add 255 band x to-v)
-  -- the result, then what VF says of it
-  (kind 8 eq) (n {0 (vy v 15 nth x 15 eq (drop vy) when) 1 (vx vy bor 0) 2 (vx vy band 0) 3 (vx vy bxor 0)
-    4 (vx vy add 255 band vx vy add 8 shr) 5 (vx vy sub 255 band vx vy lt (0) (1) if) 6 (vy 1 shr vy 1 band)
-    7 (vy vx sub 255 band vy vx lt (0) (1) if) 14 (vy 1 shl 255 band vy 7 shr) '_ (unknown)} case =flag
-     x to-v flag 15 to-v)
-  (kind 9 eq n 0 eq and) (vx vy neq (skip-next) when)
-  (kind 10 eq) (nnn 'i set)
-  (kind 11 eq) ((drop v 0 nth nnn add) 'pc edit)
-  (kind 12 eq) ('seed of 256 random =r =seed1 seed1 'seed set r nn band x to-v)
-  -- n rows of 8 pixels from 'i on. Each lit one flips a pixel, and VF says that one went out
-  (kind 13 eq) (vx 64 mod =left vy 32 mod =top 0 15 to-v
-    n (=row i row add mem-at =bits 8 (=bit left bit add =px top row add =py
-      bits 7 bit sub shr 1 band 0 neq px 64 lt and py 32 lt and (py 64 mul px add =k
-        (k peek (fail) else =was (drop 1 was sub) k edit-at was) 'pixels ask 1 eq (1 15 to-v) when) when) for) for)
-  (kind 14 eq nn 158 eq and) ('keys of vx 15 band nth 1 eq (skip-next) when)
-  (kind 14 eq nn 161 eq and) ('keys of vx 15 band nth 1 eq () (skip-next) if)
-  (kind 15 eq) (nn {
-    7 ('dt of x to-v)
-    -- without a key it runs again
-    10 ('keys of list [1] list find {'ok (x to-v) 'no (drop pc 'pc set)} case)
-    21 (vx 'dt set)
-    24 (vx 'st set)
-    30 (i vx add 65535 band 'i set)
-    41 (80 vx 15 band 5 mul add 'i set)
-    51 (vx 100 div i poke vx 10 div 10 mod i 1 add poke vx 10 mod i 2 add poke)
-    85 (0 (dup x le) (=k v k nth i k add poke k inc) while drop i x add inc 'i set)
-    101 (0 (dup x le) (=k i k add mem-at k to-v k inc) while drop i x add inc 'i set)
-    '_ (unknown)} case)
-  (unknown)} if) effect =cycle
-[machine] [machine] ((dec 0 max) 'dt edit (dec 0 max) 'st edit) effect =count-down
+'cycle [machine] [machine]
+  ('pc of =pc pc mem-at pc 1 add swap 8 shl =high mem-at high bor =op
+   op 12 shr =kind op 8 shr 15 band =x op 4 shr 15 band =y op 15 band =n op 255 band =nn op 4095 band =nnn
+   'v of =v v x nth =vx v y nth =vy 'i of =i
+   ("chip8: unknown opcode 0x" op hex cat " at address 0x" cat pc hex cat fail) =unknown
+   skip-next
+   {(op 224 eq) (((drop 0) update) 'pixels edit)
+    (op 238 eq) ((pop) 'calls ask {'ok (=back back 'pc set) 'no (drop "chip8: 00EE with an empty call stack" fail)}
+    case)
+    (kind 1 eq) (nnn 'pc set)
+    (kind 2 eq) ((count 16 lt () ("chip8: 2NNN with a full call stack, 16 calls deep" fail) if pc 2 add push) 'calls
+    edit
+      nnn 'pc set)
+    (kind 3 eq) (vx nn eq (skip-next) when)
+    (kind 4 eq) (vx nn neq (skip-next) when)
+    (kind 5 eq n 0 eq and) (vx vy eq (skip-next) when)
+    (kind 6 eq) (nn x to-v)
+    (kind 7 eq) (vx nn add 255 band x to-v)
+    -- the result, then what VF says of it
+    (kind 8 eq) (n {0 (vy v 15 nth x 15 eq (drop vy) when) 1 (vx vy bor 0) 2 (vx vy band 0) 3 (vx vy bxor 0)
+      4 (vx vy add 255 band vx vy add 8 shr) 5 (vx vy sub 255 band vx vy lt (0) (1) if) 6 (vy 1 shr vy 1 band)
+      7 (vy vx sub 255 band vy vx lt (0) (1) if) 14 (vy 1 shl 255 band vy 7 shr) '_ (unknown)} case =flag
+       x to-v flag 15 to-v)
+    (kind 9 eq n 0 eq and) (vx vy neq (skip-next) when)
+    (kind 10 eq) (nnn 'i set)
+    (kind 11 eq) ((drop v 0 nth nnn add) 'pc edit)
+    (kind 12 eq) ('seed of 256 random =r =seed1 seed1 'seed set r nn band x to-v)
+    -- n rows of 8 pixels from 'i on. Each lit one flips a pixel, and VF says that one went out
+    (kind 13 eq) (vx 64 mod =left vy 32 mod =top 0 15 to-v
+      n (=row i row add mem-at =bits 8 (=bit left bit add =px top row add =py
+        bits 7 bit sub shr 1 band 0 neq px 64 lt and py 32 lt and (py 64 mul px add =k
+          (k peek (fail) else =was (drop 1 was sub) k edit-at was) 'pixels ask 1 eq (1 15 to-v) when) when) for) for)
+    (kind 14 eq nn 158 eq and) ('keys of vx 15 band nth 1 eq (skip-next) when)
+    (kind 14 eq nn 161 eq and) ('keys of vx 15 band nth 1 eq () (skip-next) if)
+    (kind 15 eq) (nn {
+      7 ('dt of x to-v)
+      -- without a key it runs again
+      10 ('keys of list [1] list find {'ok (x to-v) 'no (drop pc 'pc set)} case)
+      21 (vx 'dt set)
+      24 (vx 'st set)
+      30 (i vx add 65535 band 'i set)
+      41 (80 vx 15 band 5 mul add 'i set)
+      51 (vx 100 div i poke vx 10 div 10 mod i 1 add poke vx 10 mod i 2 add poke)
+      85 (0 (dup x le) (=k v k nth i k add poke k inc) while drop i x add inc 'i set)
+      101 (0 (dup x le) (=k i k add mem-at k to-v k inc) while drop i x add inc 'i set)
+      '_ (unknown)} case)
+    (unknown)} if) effect def
+'count-down [machine] [machine]
+  ((dec 0 max) 'dt edit (dec 0 max) 'st edit) effect def
 
 -- 16 characters of 5 rows, at 80
-[240 144 144 144 240  32 96 32 32 112  240 16 240 128
-  240  240 16 240 16 240  144 144 240 16 16  240 128 240 16 240  240 128 240 144 240  240 16 32 64 64
- 240 144 240 144 240  240 144 240 16 240  240 144 240 144 144  224 144
-  224 144 224  240 128 128 128 240  224 144 144 144 224  240 128 240 128 240  240 128 240 128 128] list (itob) map =FONT
+'FONT
+  [240 144 144 144 240  32 96 32 32 112  240 16 240 128
+    240  240 16 240 16 240  144 144 240 16 16  240 128 240 16 240  240 128 240 144 240  240 16 32 64 64
+   240 144 240 144 240  240 144 240 16 240  240 144 240 144 144  224 144
+    224 144 224  240 128 128 128 240  224 144 144 144 224  240 128 240 128 240  240 128 240 128 128] list (itob) map def
 -- a game that waits for a key, and draws it in the middle: FX0A 00E0 FX29 6128 620E D125 1200
 [240 10 0 224 240 41 97 28 98 14 209 37 18 0] list (itob) map =DEMO
 -- the key of the pad for each of 1234qwerasdfzxcv
 [1 2 3 12 4 5 6 13 7 8 9 14 10 0 11 15] =PAD
-[machine int int] [machine]
-(=down =key ("1234qwerasdfzxcv" (=k btoi key eq ((drop down) PAD k nth edit-at) when) each-at) 'keys edit) effect =press
+'press [machine int int] [machine]
+  (=down =key ("1234qwerasdfzxcv" (=k btoi key eq ((drop down) PAD k nth edit-at) when) each-at) 'keys edit) effect def
 
 -- the largest centred fit of the pixels in the window
-[state] [state]
-('w of =w 'h of =h w 32 mul h 64 mul le (w w 2 div) (h 2 mul h) if =high =wide
-  w wide sub 2 div =left h high sub 2 div =top 0 clear
- ((2048 (=k k peek (fail) else 1 eq (k 64 mod =x k 64 div =y
-      (=n left n wide mul 64 div add) =across (=n top n high mul 32 div add) =down
-   x across y down x inc across x across sub y inc down y down sub 3 rect) when) for) 'pixels edit
-  'st of 0 gt (high 79 add 80 div =bar left top wide bar 2 rect left top high add bar sub wide bar 2 rect) when)
-   'chip edit) effect =draw
-({'resize (=size size .w 'w set size .h 'h set)
- 'keydown (=key (key 1 press) 'chip edit) 'keyup (=key (key 0 press) 'chip edit)
- 'tick (drop (count-down 10 (drop cycle) for) 'chip edit draw)
- '_ ()} case) =react
+'draw [state] [state]
+  ('w of =w 'h of =h w 32 mul h 64 mul le (w w 2 div) (h 2 mul h) if =high =wide
+    w wide sub 2 div =left h high sub 2 div =top 0 clear
+   ((2048 (=k k peek (fail) else 1 eq (k 64 mod =x k 64 div =y
+        (=n left n wide mul 64 div add) =across (=n top n high mul 32 div add) =down
+     x across y down x inc across x across sub y inc down y down sub 3 rect) when) for) 'pixels edit
+    'st of 0 gt (high 79 add 80 div =bar left top wide bar 2 rect left top high add bar sub wide bar 2 rect) when)
+     'chip edit) effect def
+'react
+  ({'resize (=size size .w 'w set size .h 'h set)
+   'keydown (=key (key 1 press) 'chip edit) 'keyup (=key (key 0 press) 'chip edit)
+   'tick (drop (count-down 10 (drop cycle) for) 'chip edit draw)
+   '_ ()} case) def

@@ -2,26 +2,31 @@
 "./reader.slap" import
 
 -- a final newline ends the last line; it does not start another
-[str] [str list] ("\n" split =all all all len dec get "" ok eq (all all len dec take) (all) if) effect =lines
+'lines [str] [str list]
+  ("\n" split =all all all len dec get "" ok eq (all all len dec take) (all) if) effect def
 -- A to Z become small letters, and no other byte changes
-[str] [str] ((btoi =c c 65 90 within (c 32 add) (c) if itob) map) effect =lower
+'lower [str] [str]
+  ((btoi =c c 65 90 within (c 32 add) (c) if itob) map) effect def
 -- without the bytes at both ends that pass a test, and without blanks. The rest shares the text
-[str ([int] [bool])] [str]
-(=test =text text 0 (btoi test apply not) seek =from
- text len (dup from gt (dup dec text swap nth btoi test apply) (false) if) (dec) while =to text from to slice) effect =trim-by
-((blank?) trim-by) =trim
+'trim-by [str ([int] [bool])] [str]
+  (=test =text text 0 (btoi test apply not) seek =from
+   text len (dup from gt (dup dec text swap nth btoi test apply) (false) if) (dec) while =to text from to slice) effect
+   def
+'trim ((blank?) trim-by) def
 -- the parts between blanks, none of them empty
-[str] [str list] ((=c c btoi blank? (32 itob) (c) if) map " " split (len 0 gt) filter) effect =words
+'words [str] [str list]
+  ((=c c btoi blank? (32 itob) (c) if) map " " split (len 0 gt) filter) effect def
 -- "7" 2 "0" pad-left is "07". A text that is as long already stays
-[str int str] [str] (=fill =n =text fill n text len sub repeat "" join text cat) effect =pad-left
+'pad-left [str int str] [str]
+  (=fill =n =text fill n text len sub repeat "" join text cat) effect def
 -- a whole number of up to 18 digits, with a minus or without
-[str] [{'ok int 'no {}} either]
-(=text text "-" starts-with =minus text minus (1) (0) if skip =digits digits len =n
- digits (btoi =c c 48 57 within not) any n 0 eq n 18 gt or or (none)
-  (0 digits (btoi 48 sub swap 10 mul add) each minus (neg) when ok) if) effect =to-int
+'to-int [str] [{'ok int 'no {}} either]
+  (=text text "-" starts-with =minus text minus (1) (0) if skip =digits digits len =n
+   digits (btoi =c c 48 57 within not) any n 0 eq n 18 gt or or (none)
+    (0 digits (btoi 48 sub swap 10 mul add) each minus (neg) when ok) if) effect def
 -- whether a text sorts before another, byte by byte
-[str str] [bool]
-(=b =a a len b len min =n 0 (dup n lt (dup a swap nth (dup) dip swap b swap nth eq) (false) if) (inc) while =i
- i n lt (a i nth btoi b i nth btoi lt) (a len b len lt) if) effect =str-lt
+'str-lt [str str] [bool]
+  (=b =a a len b len min =n 0 (dup n lt (dup a swap nth (dup) dip swap b swap nth eq) (false) if) (inc) while =i
+   i n lt (a i nth btoi b i nth btoi lt) (a len b len lt) if) effect def
 -- sort-by for texts: people (.name) sort-by-text, byte by byte, so capitals go first
-(=key (=b =a a key apply =m b key apply =n m n str-lt) sort) =sort-by-text
+'sort-by-text (=key (=b =a a key apply =m b key apply =n m n str-lt) sort) def

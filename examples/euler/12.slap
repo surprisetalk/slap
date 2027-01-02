@@ -4,8 +4,8 @@
 
 -- divisors d and n/d come in pairs, except the root of a square
 'terminal platform
-(=n 0 1 (dup dup mul n lt) (=d n d mod 0 eq (2 add) when d inc) while dup mul n eq (inc) when) =divisors
+'divisors (=n 0 1 (dup dup mul n lt) (=d n d mod 0 eq (2 add) when d inc) while dup mul n eq (inc) when) def
 -- the triangle number n(n+1)/2 is the product of two coprime halves, so their counts multiply
-(dup 2 mod 0 eq (2 div) when divisors) =half
+'half (dup 2 mod 0 eq (2 div) when divisors) def
 1 (=n n n half n inc half mul 500 le) (inc) while =n
 n n inc mul 2 div print

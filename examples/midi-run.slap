@@ -3,16 +3,18 @@
 "./lib/midi.slap" import
 "./lib/synth.slap" import
 
-[int list] [str] ((itob) map) effect =bytes
+'bytes [int list] [str]
+  ((itob) map) effect def
 'chunk [str str] [str] effect
-(=body =name pile (name append body len be32 body append) build) =chunk
-([0 255 47 0] list bytes) =END
+  (=body =name pile (name append body len be32 body append) build) =chunk
+'END ([0 255 47 0] list bytes) def
 -- a file of format 0 with one track, 480 ticks a quarter note
-[int list-or-slots] [str] (=head "MThd" head list bytes chunk) effect =header
+'header [int list-or-slots] [str]
+  (=head "MThd" head list bytes chunk) effect def
 'smf [int list] [str] effect
-(=all [0 0 0 1 1 224] header "MTrk" all bytes END cat chunk cat) =smf
-(=tick =channel =status =b =a {'tick tick 'status status 'channel channel 'a a 'b b}) =cue-of
-(midi-decode {'ok (drop "") 'no ()} case) =why-not
+  (=all [0 0 0 1 1 224] header "MTrk" all bytes END cat chunk cat) =smf
+'cue-of (=tick =channel =status =b =a {'tick tick 'status status 'channel channel 'a a 'b b}) def
+'why-not (midi-decode {'ok (drop "") 'no ()} case) def
 
 -- ===== reading =====
 [0 192 45  0 144 60 100  131 96 60 0] list smf midi-decode (fail) else =one one .division 480 expect
@@ -86,7 +88,8 @@ kept midi-encode midi-tracks kept ok expect
  [0 0 0 1 0 96] header "MTrk"
   [5 192 97  129 72 192 98  129 156 32 192 99  129 183 141 64 192 100  0 255 47 0] list bytes chunk cat expect
 -- 500000 times 3/2 is 750000, and times 1/3 it is 166667, rounded to nearest
-(=den =num kept num den midi-stretch .tracks) =stretched  (=k =n =tracks tracks n nth k nth .data) =data-at
+(=den =num kept num den midi-stretch .tracks) =stretched
+'data-at (=k =n =tracks tracks n nth k nth .data) def
 3 2 stretched =slow slow 0 2 data-at [11 113 176] list bytes expect
  slow 0 0 data-at "Song" expect  slow 1 get kept .tracks 1 get expect
 1 3 stretched 0 2 data-at [2 139 11] list bytes expect
@@ -105,8 +108,10 @@ kept midi-encode midi-tracks kept ok expect
 -- ===== render-midi =====
 -- a font that holds preset 45 alone
 "tests/audio/pizzicato.sf2" =PZ
-([PZ] list render-midi) =on-pz  ({'ok (drop "it played") 'no ()} case) =refusal
-(=all {'division 480 'events all list}) =play-of  (play-of on-pz (fail) else) =played
+'on-pz ([PZ] list render-midi) def
+'refusal ({'ok (drop "it played") 'no ()} case) def
+'play-of (=all {'division 480 'events all list}) def
+'played (play-of on-pz (fail) else) def
 -- half a second of middle C, then its release until a block is silent, in whole blocks of 64 frames
 45 0 192 0 0 cue-of =program  60 100 144 0 0 cue-of =on  60 64 128 0 480 cue-of =off
 [program on off] played =note note len 592640 expect
@@ -120,8 +125,8 @@ kept midi-encode midi-tracks kept ok expect
 -- no sample passes 1 dB below full scale: 8 keys at full velocity sum past it. The loudest comes in the first third of
 -- a second
 'loudest [str] [int] effect
-(=pcm 0 0 30000 range (=i pcm i 2 mul nth btoi pcm i 2 mul inc nth btoi 8 shl bor dup 32767 gt (65536 sub) when
-   abs max) each) =loudest
+  (=pcm 0 0 30000 range (=i pcm i 2 mul nth btoi pcm i 2 mul inc nth btoi 8 shl bor dup 32767 gt (65536 sub) when
+     abs max) each) =loudest
 note loudest 29204 expect
 pile (program push dry push [48 52 55 60 64 67 72 76] (=key key 127 144 0 0 cue-of push
    key 64 128 0 480 cue-of push) each) build =chord {'division 480 'events chord} on-pz (fail) else loudest 29204 expect
@@ -165,10 +170,11 @@ pile (200000 (drop [0 144 60 100] (itob push) each) for) build =long pile ([0 0 
   "MTrk" long END cat chunk append) build midi-decode (fail) else .events len 200000 expect
 -- ===== parts =====
 (=tick =status =meta =data {'tick tick 'status status 'type meta 'data data}) =ev
-(=k =song song .tracks k nth) =track-of
-{'other "" 'format 0 'division 96 'tracks [["Duo"
-    3 255 0 ev  [7 161 32] list bytes 81 255 0 ev  [40] list bytes 0 192 0 ev  [32] list bytes 0 193 5 ev  "<d"
-    0 144 10 ev  "0d" 0 145 10 ev  [7 9] list bytes 0 176 20 ev  "" 47 255 40 ev] list] list} =duo
+'track-of (=k =song song .tracks k nth) def
+'duo
+  {'other "" 'format 0 'division 96 'tracks [["Duo"
+      3 255 0 ev  [7 161 32] list bytes 81 255 0 ev  [40] list bytes 0 192 0 ev  [32] list bytes 0 193 5 ev  "<d"
+      0 144 10 ev  "0d" 0 145 10 ev  [7 9] list bytes 0 176 20 ev  "" 47 255 40 ev] list] list} def
 duo midi-split =split-duo split-duo .format 1 expect
  split-duo .tracks len 3 expect  split-duo midi-split split-duo expect
 split-duo 0 track-of ["Duo" 3 255 0 ev  [7 161 32] list bytes 81 255 0 ev  "" 47 255 40 ev] list expect
@@ -186,7 +192,7 @@ split-duo 1 organ midi-set-part 1 organ midi-set-part =set-duo
 set-duo 1 track-of 6 skip split-duo 1 track-of 1 skip expect  set-duo 2 track-of split-duo 2 track-of expect
  set-duo midi-encode =written written midi-tracks (fail) else midi-encode written expect
 (=song song .tracks len =n 0 n range (song swap midi-part-of) map) =parts-of
-(=tracks {'other "" 'format 1 'division 96 'tracks tracks}) =song-of
+'song-of (=tracks {'other "" 'format 1 'division 96 'tracks tracks}) def
 -- two tracks on one channel change together
 {'other "" 'format 1 'division 96 'tracks [["<d" 0 144 0 ev] list ["0d" 0 145 0 ev] list ["Cd" 0 144 0 ev] list] list}
  0 organ midi-set-part parts-of [organ plain-part organ] list expect
@@ -221,7 +227,7 @@ split-duo midi-seed 0 expect  split-duo 7 midi-set-seed 12 midi-set-seed =seeded
 -- no note gets shorter or longer
 {'other "" 'format 1 'division 480 'tracks [pile (200 (=i "<d" 0 144 i 48 mul ev push
      [60 0] list bytes 0 144 i inc 48 mul ev push) for "" 47 255 9600 ev push) build] list} =score
-(=seed score seed midi-human .tracks 0 nth) =played-by
+'played-by (=seed score seed midi-human .tracks 0 nth) def
 -- on and off take turns: each starts up to 19 ticks late, lasts 48, and follows the one before
 1 played-by 400 take =ups
 0 200 range (=i ups i 2 mul nth =up-on ups i 2 mul inc nth =up-off up-on .tick i 48 mul sub =late

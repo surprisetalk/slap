@@ -3,8 +3,8 @@
 'terminal platform
 "./cal-app-words.slap" import
 
-(=d =m =y [{'y y 'm m 'd d 'text "x"}] list events-codec .out apply events-codec .in apply) =reads
-(=p p 0 nth p 1 nth p 2 nth) =three
+'reads (=d =m =y [{'y y 'm m 'd d 'text "x"}] list events-codec .out apply events-codec .in apply) def
+'three (=p p 0 nth p 1 nth p 2 nth) def
 [[1900 0 1] [9999 11 31] [2024 1 29] [2026 1 28] [2026 0 31]]
  (three reads {'ok (0 nth .y 1899 gt) 'no (drop false)} case assert) each
 [[1899 11 31] [10000 0 1] [2026 1 29] [2026 -1 1] [2026 12 1] [2026 0 0] [2026 0 32] [2026 0 -1]]

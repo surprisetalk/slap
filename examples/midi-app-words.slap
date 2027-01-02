@@ -12,49 +12,53 @@
 -- ===== parts and the WAV =====
 -- a part is a track that plays on one channel. 'row is the place of the chosen one among them
 'shown [{'w int 'h int 'row int 'changed bool 'status byte stack}] type
-[midi-song] [int list] (=song
-  pile (song .tracks (=k midi-channels len 1 eq (k push) when) each-at) build) effect =part-places
-(=v v 100 lt (" ") ("") if v 10 lt (" ") ("") if cat v int-str cat) =wide  -- in three columns
+'part-places [midi-song] [int list]
+  (=song
+    pile (song .tracks (=k midi-channels len 1 eq (k push) when) each-at) build) effect def
+'wide (=v v 100 lt (" ") ("") if v 10 lt (" ") ("") if cat v int-str cat) def  -- in three columns
 -- a line for each part. One without a font of its own plays on the font given, which own names
-[midi-song str] [str list]
-(=own =song pile (song part-places (=k song .tracks k nth =track song k midi-part-of =p
-  "ch " track midi-channels 0 nth wide cat "  preset " cat p .bank wide cat ":" cat
-   p .program wide cat "  gain " cat p .gain wide cat "  pan " cat p .pan wide cat "  reverb " cat p .reverb wide cat
-  "  " cat track k track-title cat "  " cat p .font "" eq (own) (p .font) if cat push) each) build) effect =part-lines
+'part-lines [midi-song str] [str list]
+  (=own =song pile (song part-places (=k song .tracks k nth =track song k midi-part-of =p
+    "ch " track midi-channels 0 nth wide cat "  preset " cat p .bank wide cat ":" cat
+     p .program wide cat "  gain " cat p .gain wide cat "  pan " cat p .pan wide cat "  reverb " cat p .reverb wide cat
+    "  " cat track k track-title cat "  " cat p .font "" eq (own) (p .font) if cat push) each) build) effect def
 -- song.mid becomes song.wav, and any other name gets .wav after it
-[str] [str] (=path path ".mid" ends-with path ".MID" ends-with or (path path len 4 sub take) (path) if
-  ".wav" cat) effect =wav-path
+'wav-path [str] [str]
+  (=path path ".mid" ends-with path ".MID" ends-with or (path path len 4 sub take) (path) if
+    ".wav" cat) effect def
 -- puts 44.1 kHz 16-bit stereo, as render-midi gives it, in a pile as a WAV file
-[byte pile str] [byte pile]
-(=pcm pcm len =size (=k =n 0 k range (8 mul n swap shr 255 band itob push) each) =add-little
- "RIFF" append size 36 add 4 add-little "WAVEfmt " append
-  16 4 add-little 1 2 add-little 2 2 add-little 44100 4 add-little
-  176400 4 add-little 4 2 add-little 16 2 add-little "data" append size 4 add-little pcm append) effect =append-wav
+'append-wav [byte pile str] [byte pile]
+  (=pcm pcm len =size (=k =n 0 k range (8 mul n swap shr 255 band itob push) each) =add-little
+   "RIFF" append size 36 add 4 add-little "WAVEfmt " append
+    16 4 add-little 1 2 add-little 2 2 add-little 44100 4 add-little
+    176400 4 add-little 4 2 add-little 16 2 add-little "data" append size 4 add-little pcm append) effect def
 -- ms as m:ss
-[int] [str] (1000 div =s s 60 div int-str ":" cat s 60 mod int-str 2 "0" pad-left cat) effect =clock
+'clock [int] [str]
+  (1000 div =s s 60 div int-str ":" cat s 60 mod int-str 2 "0" pad-left cat) effect def
 -- a file's song with a track for each part, or why there is none
-[str] [{'ok midi-song 'no str} either] (=path
-  path read (midi-tracks {'ok (midi-split ok) 'no (=why path ": " cat why cat no)} case) then) effect =song-at
+'song-at [str] [{'ok midi-song 'no str} either]
+  (=path
+    path read (midi-tracks {'ok (midi-split ok) 'no (=why path ": " cat why cat no)} case) then) effect def
 "midi: no font named. Run once with STATE.cbor FILE.mid FONT.sf2; the font is then kept" =NO-FONT
 -- writes the WAV of a MIDI file, and says what came of it
-[str str] [str]
-(=font =path (path ": " cat swap cat) =about
- font "" eq (NO-FONT) (path song-at {'no () 'ok (=song song font midi-fonts {'no (about) 'ok (=fonts
-  song midi-seed =seed seed 0 eq (song) (song seed midi-human) if
-   midi-encode midi-decode (fail) else =played path wav-path =to
-  -- the sound is made while the pile is open, so each lies on a stack of its own. One stack holds no 25 minutes of
-  -- sound twice
-  pile (played fonts render-midi {'no (append false) 'ok (append-wav true)} case swap) build =bytes =made
-  made (to bytes write {'no () 'ok (drop to " | " cat bytes len 44 sub 1000 mul 176400 div clock cat)} case)
-   (bytes about) if)} case)} case) if) effect =bounce
+'bounce [str str] [str]
+  (=font =path (path ": " cat swap cat) =about
+   font "" eq (NO-FONT) (path song-at {'no () 'ok (=song song font midi-fonts {'no (about) 'ok (=fonts
+    song midi-seed =seed seed 0 eq (song) (song seed midi-human) if
+     midi-encode midi-decode (fail) else =played path wav-path =to
+    -- the sound is made while the pile is open, so each lies on a stack of its own. One stack holds no 25 minutes of
+    -- sound twice
+    pile (played fonts render-midi {'no (append false) 'ok (append-wav true)} case swap) build =bytes =made
+    made (to bytes write {'no () 'ok (drop to " | " cat bytes len 44 sub 1000 mul 176400 div clock cat)} case)
+     (bytes about) if)} case)} case) if) effect def
 
 -- ===== the state file =====
 -- {"mid": path, "font": path}: the file opened last, and the font. NOTE: The font comes from the command line.
 -- Alternative: a key that types its path in the window. It needs a text field with keys of its own, and the shell
 -- already completes a path.
-(c-record "mid" c-str (.mid) ('mid with) c-field  "font" c-str (.font) ('font with) c-field c-end) =state-codec
+'state-codec (c-record "mid" c-str (.mid) ('mid with) c-field  "font" c-str (.font) ('font with) c-field c-end) def
 
-("midi: usage: STATE.cbor [FILE.mid [FONT.sf2]]" fail) =usage
+'usage ("midi: usage: STATE.cbor [FILE.mid [FONT.sf2]]" fail) def
 args len 3 gt (usage) when args 0 get (drop usage) else =STATE
 "midi" STATE {'mid "" 'font ""} state-codec load-state =STATE0
 args 1 get (drop STATE0 .mid) else =MID
@@ -68,43 +72,50 @@ DIR "" eq (".") (DIR) if ls {'ok ((".sf2" ends-with) filter (str-lt) sort) 'no (
 
 -- ===== the window =====
 "b writes a WAV" =STATUS
-[shown str] [shown] (=text (empty text append) 'status edit true 'changed set) effect =tell
+'tell [shown str] [shown]
+  (=text (empty text append) 'status edit true 'changed set) effect def
 -- NOTE: The file is read again for each picture and each key. Alternative: the song in the state. The loop would then
 -- keep the song of each key, and another program's change to the file would be lost at the next.
-(MID song-at) =read-song
+'read-song (MID song-at) def
 -- changes the song with a body, and writes the file
-(=body read-song {'no (tell) 'ok (body apply
-    midi-encode MID swap write {'ok (drop true 'changed set) 'no (tell)} case)} case) =change-song
+'change-song
+  (=body read-song {'no (tell) 'ok (body apply
+      midi-encode MID swap write {'ok (drop true 'changed set) 'no (tell)} case)} case) def
 -- the same for the chosen part
-(=change 'row of =row read-song {'no (tell)
-   'ok (=song song part-places row get {'no (drop "no part to change" tell) 'ok (=k
-  MID song k song k midi-part-of change apply
-   midi-set-part midi-encode write {'ok (drop true 'changed set) 'no (tell)} case)} case)} case) =change-part
-(=by by add 0 max 127 min) =nudge
+'change-part
+  (=change 'row of =row read-song {'no (tell)
+     'ok (=song song part-places row get {'no (drop "no part to change" tell) 'ok (=k
+    MID song k song k midi-part-of change apply
+     midi-set-part midi-encode write {'ok (drop true 'changed set) 'no (tell)} case)} case)} case) def
+'nudge (=by by add 0 max 127 min) def
 -- the font a place away from this one, around the end. A part that names none, or one that is not there, starts from
 -- the first
-(=by =font FONTS len 0 eq (font) (-1 FONTS (=i =f f font "" eq (OWN) (font) if eq (drop i) when) each-at =now
- FONTS now 0 lt (0) (now by add FONTS len mod) if nth) if) =font-by
-[shown] [shown]
-(false 'changed set 'w of =w 'h of =h 'row of =row (count 0 swap copy-out) 'status ask =status
- read-song (midi-seed ok) then (drop 0) else =seed MID seed 0 gt ("  loosened, seed " cat seed int-str cat) when =title
- w h text-scale =scale 18 scale mul =line w line sub =end 0 clear
- read-song {'ok (OWN part-lines =all pile (all (=i =l i row eq ("> ") ("  ") if l cat push) each-at) build
-   row h line div 3 sub sub inc 0 max skip) 'no (=why [why] list)} case =rows
- line pile (title push rows append) build (=text =y text line y scale add 3 scale end draw-text y line add) each drop
- status line h line 2 mul sub 2 scale end draw-text) effect =draw
+'font-by
+  (=by =font FONTS len 0 eq (font) (-1 FONTS (=i =f f font "" eq (OWN) (font) if eq (drop i) when) each-at =now
+   FONTS now 0 lt (0) (now by add FONTS len mod) if nth) if) def
+'draw [shown] [shown]
+  (false 'changed set 'w of =w 'h of =h 'row of =row (count 0 swap copy-out) 'status ask =status
+   read-song (midi-seed ok) then (drop 0) else =seed MID seed 0 gt ("  loosened, seed " cat seed int-str cat) when
+   =title
+   w h text-scale =scale 18 scale mul =line w line sub =end 0 clear
+   read-song {'ok (OWN part-lines =all pile (all (=i =l i row eq ("> ") ("  ") if l cat push) each-at) build
+     row h line div 3 sub sub inc 0 max skip) 'no (=why [why] list)} case =rows
+   line pile (title push rows append) build (=text =y text line y scale add 3 scale end draw-text y line add) each drop
+   status line h line 2 mul sub 2 scale end draw-text) effect def
 -- the keys come as text, so that a capital goes the other way
-[shown str] [shown]
-(=key key lower =low key low eq (1) (-1) if =way
- low {"b" (MID SF2 bounce tell)  "f" ((=p p p .font way font-by 'font set) change-part)
-  "p" (((way add 128 mod) 'program edit) change-part)  "c" (((way add 128 mod) 'bank edit) change-part)
-  "g" (((way 8 mul nudge) 'gain edit) change-part)  "a" (((way 8 mul nudge) 'pan edit) change-part)
-  "r" (((way 8 mul nudge) 'reverb edit) change-part)  "s" ((midi-seat) change-song)
-  "h" ((=song song song midi-seed way add 0 max midi-set-seed) change-song) '_ ()} case) effect =typed
-[shown int] [shown] (=by read-song (part-places len ok) then
-  (drop 0) else =n (by add n dec min 0 max) 'row edit true 'changed set) effect =move-by
+'typed [shown str] [shown]
+  (=key key lower =low key low eq (1) (-1) if =way
+   low {"b" (MID SF2 bounce tell)  "f" ((=p p p .font way font-by 'font set) change-part)
+    "p" (((way add 128 mod) 'program edit) change-part)  "c" (((way add 128 mod) 'bank edit) change-part)
+    "g" (((way 8 mul nudge) 'gain edit) change-part)  "a" (((way 8 mul nudge) 'pan edit) change-part)
+    "r" (((way 8 mul nudge) 'reverb edit) change-part)  "s" ((midi-seat) change-song)
+    "h" ((=song song song midi-seed way add 0 max midi-set-seed) change-song) '_ ()} case) effect def
+'move-by [shown int] [shown]
+  (=by read-song (part-places len ok) then
+    (drop 0) else =n (by add n dec min 0 max) 'row edit true 'changed set) effect def
 
-({'resize (=size size .w 'w set size .h 'h set true 'changed set)
- 'keydown (=key {(key KEY-DOWN eq) (1 move-by) (key KEY-UP eq) (-1 move-by) ()} if)
- 'text (typed)
- 'tick (drop 'changed of (draw) when) '_ ()} case) =react
+'react
+  ({'resize (=size size .w 'w set size .h 'h set true 'changed set)
+   'keydown (=key {(key KEY-DOWN eq) (1 move-by) (key KEY-UP eq) (-1 move-by) ()} if)
+   'text (typed)
+   'tick (drop 'changed of (draw) when) '_ ()} case) def

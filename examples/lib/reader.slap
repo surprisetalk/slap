@@ -9,45 +9,53 @@
 9 =TAB  10 =NEWLINE  13 =RETURN  32 =SPACE  34 =QUOTE  38 =AMPERSAND  39 =APOSTROPHE  43 =PLUS  44 =COMMA  45 =MINUS
 46 =DOT  47 =SLASH  58 =COLON  60 =LESS  61 =EQUALS  62 =MORE  63 =QUESTION  91 =OPEN-BRACKET  92 =BACKSLASH
 93 =CLOSE-BRACKET  95 =UNDERSCORE  123 =OPEN-BRACE  125 =CLOSE-BRACE
-(48 57 within) =digit?  (=c c 65 90 within c 97 122 within or) =letter?
+'digit? (48 57 within) def
+'letter? (=c c 65 90 within c 97 122 within or) def
 
 -- ===== the reader =====
-[str int] [int] (=i =text i text len lt (text i nth btoi) (-1) if) effect =rd-byte  -- -1 past the end
-[{'pos int 'src str 'a}] [{'pos int 'src str 'a} int] ('src of =src 'pos of src swap rd-byte) effect =rd-here
-((inc) 'pos edit) =rd-next
+'rd-byte [str int] [int]
+  (=i =text i text len lt (text i nth btoi) (-1) if) effect def  -- -1 past the end
+'rd-here [{'pos int 'src str 'a}] [{'pos int 'src str 'a} int]
+  ('src of =src 'pos of src swap rd-byte) effect def
+'rd-next ((inc) 'pos edit) def
 -- the first reason stands. The reading goes on at the end of the text, where each loop stops
-[{'pos 'a 'src 'b list 'why str 'c} str] [{'pos int 'src 'b list 'why str 'c}]
-(=text 'why of "" eq (text 'why set) when 'src of len =end end 'pos set) effect =rd-fail
-[{'pos 'a 'src 'b list 'why str 'c} str int] [{'pos int 'src 'b list 'why str 'c}]
-(int-str " at byte " swap cat cat rd-fail) effect =rd-stop
+'rd-fail [{'pos 'a 'src 'b list 'why str 'c} str] [{'pos int 'src 'b list 'why str 'c}]
+  (=text 'why of "" eq (text 'why set) when 'src of len =end end 'pos set) effect def
+'rd-stop [{'pos 'a 'src 'b list 'why str 'c} str int] [{'pos int 'src 'b list 'why str 'c}]
+  (int-str " at byte " swap cat cat rd-fail) effect def
 -- the reason names the byte found there too
-[{'pos 'a 'src str 'why str 'b} str int] [{'pos int 'src str 'why str 'b}]
-(=i =text 'src of =src src i rd-byte =c text " at byte " cat i int-str cat
- {(c 0 lt) ("") (c 32 gt c 127 lt and) (", found '" src i i inc slice cat "'" cat)
-   ([", found byte " c int-str] "" join)} if cat rd-fail) effect =rd-found
+'rd-found [{'pos 'a 'src str 'why str 'b} str int] [{'pos int 'src str 'why str 'b}]
+  (=i =text 'src of =src src i rd-byte =c text " at byte " cat i int-str cat
+   {(c 0 lt) ("") (c 32 gt c 127 lt and) (", found '" src i i inc slice cat "'" cat)
+     ([", found byte " c int-str] "" join)} if cat rd-fail) effect def
 -- goes past the bytes that pass
-[{'pos int 'src str 'a} ([int int] [int bool])] [{'pos int 'src str 'a}]
-(=ok? 'src of =src ((dup src swap get {'ok (btoi ok? apply) 'no (drop false)} case) (inc) while)
-  'pos edit) effect =rd-skip
-[int] [bool] (=c c SPACE eq c NEWLINE eq or c RETURN eq or c TAB eq or) effect =blank?
-((blank?) rd-skip) =rd-spaces
+'rd-skip [{'pos int 'src str 'a} ([int int] [int bool])] [{'pos int 'src str 'a}]
+  (=ok? 'src of =src ((dup src swap get {'ok (btoi ok? apply) 'no (drop false)} case) (inc) while)
+    'pos edit) effect def
+'blank? [int] [bool]
+  (=c c SPACE eq c NEWLINE eq or c RETURN eq or c TAB eq or) effect def
+'rd-spaces ((blank?) rd-skip) def
 
 -- ===== a file of bytes =====
 -- bytes as one number, the high one first, or the low one
-[byte list] [int] (0 swap (btoi swap 8 shl bor) each) effect =big-endian
-[byte list] [int] (=bytes 0 bytes (=i btoi i 8 mul shl bor) each-at) effect =little-endian
+'big-endian [byte list] [int]
+  (0 swap (btoi swap 8 shl bor) each) effect def
+'little-endian [byte list] [int]
+  (=bytes 0 bytes (=i btoi i 8 mul shl bor) each-at) effect def
 -- a reader at the start of a text, and how many bytes are left for it
-(=text {'src text 'pos 0 'why ""}) =rd-from
-[{'pos int 'src str 'r}] [{'pos int 'src str 'r} int] ('src of len =end 'pos of end swap sub) effect =rd-left
+'rd-from (=text {'src text 'pos 0 'why ""}) def
+'rd-left [{'pos int 'src str 'r}] [{'pos int 'src str 'r} int]
+  ('src of len =end 'pos of end swap sub) effect def
 -- From here on a reason is a body that gives its parts, as in (["png: no chunk at byte " i int-str]), so that only a
 -- failure makes its text.
 -- bad (reason) rd-refuse fails on a true. n (reason) rd-take is the next n bytes, and n (reason) rd-be and rd-le are a
 -- number of n bytes
-(apply "" join rd-fail) =rd-because
-(=why =bad bad (why rd-because) when) =rd-refuse
-[{'pos int 'src str 'why str 'r} int ([] [str list-or-slots])] [{'pos int 'src str 'why str 'r} str]
-(=why =n rd-left =left n 0 left within ('src of =src
-   'pos of =from (n add) 'pos edit src from from n add slice) (why rd-because "") if) effect =rd-take
-(rd-take big-endian) =rd-be  (rd-take little-endian) =rd-le
+'rd-because (apply "" join rd-fail) def
+'rd-refuse (=why =bad bad (why rd-because) when) def
+'rd-take [{'pos int 'src str 'why str 'r} int ([] [str list-or-slots])] [{'pos int 'src str 'why str 'r} str]
+  (=why =n rd-left =left n 0 left within ('src of =src
+     'pos of =from (n add) 'pos edit src from from n add slice) (why rd-because "") if) effect def
+'rd-be (rd-take big-endian) def
+'rd-le (rd-take little-endian) def
 -- reader (value) rd-end is what was read as an optional: 'ok with what the body gives, or 'no with the first reason
-(=value .why =why why "" eq (value apply ok) (why no) if) =rd-end
+'rd-end (=value .why =why why "" eq (value apply ok) (why no) if) def

@@ -3,16 +3,20 @@
 'terminal platform
 "./chip8-words.slap" import
 
-[([machine] [machine]) str int ([machine] [machine bool])] []
-(=answer =steps =code =prepare blank (prepare apply
-   code 512 load-at steps (drop cycle) for answer apply assert) build drop) effect =check
-(list (itob) map) =code
-[machine int int] [machine bool] (=n =want 'v of n get want ok eq) effect =holds  -- whether a register holds that
-[machine int] [machine bool] (=want 'pc of want eq) effect =at-pc
-[machine int] [machine bool] (=n 'v of 15 get n ok eq) effect =flag
-[machine int int] [machine bool] (=want =n (n peek) 'pixels ask want ok eq) effect =pixel-is
-(=k ((drop 1) k edit-at) 'keys edit) =down
-(=want =at0 at0 mem-at want eq) =byte-is
+'check [([machine] [machine]) str int ([machine] [machine bool])] []
+  (=answer =steps =code =prepare blank (prepare apply
+     code 512 load-at steps (drop cycle) for answer apply assert) build drop) effect def
+'code (list (itob) map) def
+'holds [machine int int] [machine bool]
+  (=n =want 'v of n get want ok eq) effect def  -- whether a register holds that
+'at-pc [machine int] [machine bool]
+  (=want 'pc of want eq) effect def
+'flag [machine int] [machine bool]
+  (=n 'v of 15 get n ok eq) effect def
+'pixel-is [machine int int] [machine bool]
+  (=want =n (n peek) 'pixels ask want ok eq) effect def
+'down (=k ((drop 1) k edit-at) 'keys edit) def
+'byte-is (=want =at0 at0 mem-at want eq) def
 
 () [98 42] code 1 (42 2 holds) check
 (10 3 to-v) [115 5] code 1 (15 3 holds) check  (250 3 to-v) [115 10] code 1 (4 3 holds) check

@@ -19,26 +19,28 @@ args 2 skip =REST
 
 FILE read (=why why FILE ": No such file or directory" cat eq ("{\"items\":[]}")
   ("todo: cannot read " why cat fail) if) else =RAW
-(=decoder RAW decoder jd-run (=why ["todo: " FILE " is not a todo file\n  "
-    why "\n  expected {\"items\":[{\"text\":\"...\",\"done\":false}]}"] "" join fail) else) =decoded
-("items" "text" jd-str jd-field jd-list jd-field) =texts-in
- ("items" "done" jd-bool jd-field jd-list jd-field) =dones-in
+'decoded
+  (=decoder RAW decoder jd-run (=why ["todo: " FILE " is not a todo file\n  "
+      why "\n  expected {\"items\":[{\"text\":\"...\",\"done\":false}]}"] "" join fail) else) def
+'texts-in ("items" "text" jd-str jd-field jd-list jd-field) def
+
+'dones-in ("items" "done" jd-bool jd-field jd-list jd-field) def
 texts-in decoded =TEXTS  dones-in decoded =DONES  "items" (ok) jd-list jd-field decoded =ITEMS  (ok) decoded =DOC
 
 -- the object with another value under a key that it has
-[json str json] [json]
-(=new =key =obj {} #obj pile (obj (=part
-  part node-is key #key eq ([new] list key #key node-over) (part) if push) each-part) build
-   swap node-over) effect =with-value
+'with-value [json str json] [json]
+  (=new =key =obj {} #obj pile (obj (=part
+    part node-is key #key eq ([new] list key #key node-over) (part) if push) each-part) build
+     swap node-over) effect def
 -- the place of the item that the argument numbers from 1
-[] [int]
-(REST len 1 neq (["todo: " CMD " needs exactly one item number -- try: " CMD " 1"] "" join fail) when
- REST 0 nth =text text "-" starts-with (none) (text to-int) if
-  (drop ["todo: " CMD ": \"" text "\" is not an item number"] "" join fail) else =n
- TEXTS len =all n 1 lt n all gt or (["todo: no item " n int-str "; the list holds " all int-str]
-   "" join all 1 eq (" item") (" items") if cat fail) when
- n dec) effect =item-named
-(=flag item-named =n pile (ITEMS (n eq ("done" flag je-bool with-value) when push) each-at) build) =marked
+'item-named [] [int]
+  (REST len 1 neq (["todo: " CMD " needs exactly one item number -- try: " CMD " 1"] "" join fail) when
+   REST 0 nth =text text "-" starts-with (none) (text to-int) if
+    (drop ["todo: " CMD ": \"" text "\" is not an item number"] "" join fail) else =n
+   TEXTS len =all n 1 lt n all gt or (["todo: no item " n int-str "; the list holds " all int-str]
+     "" join all 1 eq (" item") (" items") if cat fail) when
+   n dec) effect def
+'marked (=flag item-named =n pile (ITEMS (n eq ("done" flag je-bool with-value) when push) each-at) build) def
 CMD {"list" (REST len 0 neq ("todo: list takes no argument" fail) when ITEMS)
  "add" (REST len 0 eq ("todo: add needs some text -- try: add buy milk" fail) when
    ITEMS [[{'key "text" 'value REST " " join je-str} {'key "done" 'value false je-bool}] list je-obj] list cat)

@@ -7,45 +7,48 @@
 -- The state: a grid of 'w by 'h cells of 'side pixels, row by row. 'cells holds two grids, and 'now says where the
 -- present one starts. 'mx and 'my are the cell under the mouse, -1 outside. 'changed says that the next tick draws the
 -- grid.
-('now of =now 'w of =w 'h of =h w h mul =n n now sub =next
- (h (=y w (=x
-   (=dy =dx y dy add h mod w mul x dx add w mod add now add peek (fail) else swap) =cell
-   -1 -1 cell 0 -1 cell 1 -1 cell -1 0 cell 1 0 cell -1 1 cell 0 1 cell 1 1 cell (add add add add add add add) dip
-   0 0 cell swap =live swap =around
-   around 3 eq around 2 eq live 1 eq and or (1) (0) if y w mul x add next add put (fail) else drop) for) for)
-    'cells edit
- next 'now set true 'changed set) =step
+'step
+  ('now of =now 'w of =w 'h of =h w h mul =n n now sub =next
+   (h (=y w (=x
+     (=dy =dx y dy add h mod w mul x dx add w mod add now add peek (fail) else swap) =cell
+     -1 -1 cell 0 -1 cell 1 -1 cell -1 0 cell 1 0 cell -1 1 cell 0 1 cell 1 1 cell (add add add add add add add) dip
+     0 0 cell swap =live swap =around
+     around 3 eq around 2 eq live 1 eq and or (1) (0) if y w mul x add next add put (fail) else drop) for) for)
+      'cells edit
+   next 'now set true 'changed set) def
 
-[state] [state]
-(0 clear 'now of =now 'w of =w 'h of =h 'side of =s
- (w h mul (=i now i add peek (fail) else 1 eq (i w mod s mul i w div s mul s s 3 rect) when) for) 'cells edit
- 'drawing of =drawing 'mx of =x 'my of =y drawing x 0 ge and (x s mul y s mul s s 2 rect) when
- false 'changed set) effect =draw
+'draw [state] [state]
+  (0 clear 'now of =now 'w of =w 'h of =h 'side of =s
+   (w h mul (=i now i add peek (fail) else 1 eq (i w mod s mul i w div s mul s s 3 rect) when) for) 'cells edit
+   'drawing of =drawing 'mx of =x 'my of =y drawing x 0 ge and (x s mul y s mul s s 2 rect) when
+   false 'changed set) effect def
 
 -- a random grid for a canvas of that size
 -- NOTE: The smallest side from 4 that keeps the grid at 30000 cells or fewer. Alternative: always 4 pixels. A
 -- generation of a full screen then takes longer than three ticks.
-[state int int] [state]
-(=high =wide 4 (dup =s wide s div 1 max high s div 1 max mul 30000 gt) (inc) while =s
- wide s div 1 max =w high s div 1 max =h
- w 'w set h 'h set s 'side set false 'drawing set -1 'mx set -1 'my set 0 'now set true 'changed set
- (empty) 'cells edit
- w h mul (drop (2 random) 'seed ask =cell (cell push) 'cells edit) for
-  (w h mul (drop 0 push) for) 'cells edit) effect =fresh
+'fresh [state int int] [state]
+  (=high =wide 4 (dup =s wide s div 1 max high s div 1 max mul 30000 gt) (inc) while =s
+   wide s div 1 max =w high s div 1 max =h
+   w 'w set h 'h set s 'side set false 'drawing set -1 'mx set -1 'my set 0 'now set true 'changed set
+   (empty) 'cells edit
+   w h mul (drop (2 random) 'seed ask =cell (cell push) 'cells edit) for
+    (w h mul (drop 0 push) for) 'cells edit) effect def
 
 -- whether the point is on the grid, which then holds it as the mouse's cell
-[state {'x int 'y int 'b}] [state bool]
-(=p 'side of =s 'w of =w 'h of =h p .x s div =x p .y s div =y
- x 0 ge x w lt and y 0 ge and y h lt and =inside inside (x 'mx set y 'my set) when inside) effect =on-grid
-('w of =w 'mx of =x 'my of =y 'now of =now ((drop 1) now y w mul add x add edit-at) 'cells edit true 'changed set) =born
+'on-grid [state {'x int 'y int 'b}] [state bool]
+  (=p 'side of =s 'w of =w 'h of =h p .x s div =x p .y s div =y
+   x 0 ge x w lt and y 0 ge and y h lt and =inside inside (x 'mx set y 'my set) when inside) effect def
+'born
+  ('w of =w 'mx of =x 'my of =y 'now of =now ((drop 1) now y w mul add x add edit-at) 'cells edit true 'changed set) def
 
-({
- 'resize (=size size .w size .h fresh)
- 'mousedown (on-grid (true 'drawing set born) when)
- 'mouseup (drop false 'drawing set true 'changed set)
- 'mousemove (on-grid ('drawing of (born) when) when)
- 'tick (=t 'drawing of not t EVERY mod 0 eq and (step) when 'changed of (draw) when)
- '_ ()} case) =react
+'react
+  ({
+   'resize (=size size .w size .h fresh)
+   'mousedown (on-grid (true 'drawing set born) when)
+   'mouseup (drop false 'drawing set true 'changed set)
+   'mousemove (on-grid ('drawing of (born) when) when)
+   'tick (=t 'drawing of not t EVERY mod 0 eq and (step) when 'changed of (draw) when)
+   '_ ()} case) def
 
 {'w 1 'h 1 'side 4 'cells stack 'now 0 'drawing false 'mx -1 'my -1 'changed true 'seed millis}
  ((react) events) build drop

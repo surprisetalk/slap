@@ -3,8 +3,8 @@
 'terminal platform  'files platform
 "./lib/formats.slap" import
 
-((itob) map) =bytes
-({'ok (drop "") 'no ()} case) =why
+'bytes ((itob) map) def
+'why ({'ok (drop "") 'no ()} case) def
 [60 66 129 129 129 129 66 60] bytes =ring
 ring icn-decode =ring-px ring-px 0 8 slice [0 0 1 1 1 1 0 0] bytes expect
  ring-px len 64 expect ring-px icn-encode ring expect

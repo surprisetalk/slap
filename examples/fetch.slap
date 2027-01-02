@@ -7,12 +7,12 @@
 "./lib/http.slap" import
 
 1048576 =REPLY-MAX
-("fetch: usage: HOST PORT PATH [-i|-I] [-s]\n  as in: 127.0.0.1 8080 /index.html -i" fail) =usage
+'usage ("fetch: usage: HOST PORT PATH [-i|-I] [-s]\n  as in: 127.0.0.1 8080 /index.html -i" fail) def
 args 0 get (drop usage) else =HOST  args 1 get (drop usage) else =port-text
  args 2 get (drop usage) else =PATH  args 3 skip =flags
 PATH breaks-word ("fetch: the path has a space or a control byte" fail) when
 port-text parse-port ("fetch: " swap cat fail) else =PORT
-(=flag flags (flag eq) any) =given
+'given (=flag flags (flag eq) any) def
 flags (=flag flag "-i" eq flag "-I" eq flag "-s" eq or or ()
   ("fetch: unknown flag; only -i, -I and -s are understood" fail) if) each
 "-I" given =BARE

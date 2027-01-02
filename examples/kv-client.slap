@@ -1,7 +1,7 @@
 -- kv-client.slap: sends one command to kv-server.slap and prints the reply.
 --   ./slap PORT COMMAND [ARGS...] < examples/kv-client.slap      as in: 4321 get greeting
 'terminal platform  'net platform
-("kv-client: expected PORT COMMAND [ARGS...], as in: 4321 get greeting" fail) =usage
+'usage ("kv-client: expected PORT COMMAND [ARGS...], as in: 4321 get greeting" fail) def
 args len 2 lt (usage) when args 0 get (drop usage) else =s
 0 s (btoi =c c 48 57 within (10 mul c add 48 sub 70000 min) (drop 70000) if) each =PORT
 PORT 0 gt PORT 65536 lt and () ("expected a port from 1 to 65535, got " s cat fail) if

@@ -4,6 +4,7 @@
 
 -- a number is a list of its digits, the last one first
 'terminal platform
-[int pile int] [int pile int] (=n n 10 mod push n 10 div) effect =digit  -- a digit, and the carry
-(=k =digits pile (0 digits (k mul add digit) each (dup 0 neq) (digit) while drop) build) =times
+'digit [int pile int] [int pile int]
+  (=n n 10 mod push n 10 div) effect def  -- a digit, and the carry
+'times (=k =digits pile (0 digits (k mul add digit) each (dup 0 neq) (digit) while drop) build) def
 [1] list 100 (drop 1024 times) for sum print

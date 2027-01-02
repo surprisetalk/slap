@@ -4,11 +4,12 @@
 
 -- true at each prime below n
 'terminal platform
-[int] [bool list]
-(=n pile (false push false push n 2 sub (drop true push) for
-  2 (dup dup mul n lt) (=p p peek (fail) else (p p mul (dup n lt) (=k false k put (fail) else drop k p add) while drop) when p inc) while drop) build) effect =sieve
+'sieve [int] [bool list]
+  (=n pile (false push false push n 2 sub (drop true push) for
+    2 (dup dup mul n lt) (=p p peek (fail) else (p p mul (dup n lt) (=k false k put (fail) else drop k p add) while
+    drop) when p inc) while drop) build) effect def
 -- 16^d for each digit d of n: two numbers with the same digits have the same sum
-(int-str 0 swap (btoi 48 sub 4 mul 1 swap shl add) each) =digits
+'digits (int-str 0 swap (btoi 48 sub 4 mul 1 swap shl add) each) def
 10000 sieve =prime
 -- the step between two odd numbers with the same digits is a multiple of 2 and 9. The problem gives the triple of 1487
 1000 10000 range (=n prime n nth n 1487 neq and) filter (=p

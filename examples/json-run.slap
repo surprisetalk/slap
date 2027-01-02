@@ -4,9 +4,10 @@
 "./lib/nodes.slap" import
 "./lib/json.slap" import
 
-({'ok (drop "") 'no ()} case) =why
-((itob) map) =bytes
-[int str] [str] (swap repeat "" join) effect =times
+'why ({'ok (drop "") 'no ()} case) def
+'bytes ((itob) map) def
+'times [int str] [str]
+  (swap repeat "" join) effect def
 
 "42" jd-int jd-run 42 ok expect  "-7" jd-int jd-run -7 ok expect
  "0" jd-int jd-run 0 ok expect  "-0" jd-int jd-run 0 ok expect  "  42 \t\r\n" jd-int jd-run 42 ok expect

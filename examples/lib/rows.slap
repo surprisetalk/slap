@@ -15,27 +15,34 @@
 
 -- the keys in order of arrival, each with the places of its rows
 'rows-index [{'names {'keys str list 'vals {} list 'slots int list} 'places int list list}] type
-[str list] [rows-index] (=keys dict-new (keys ({} dict-put) each) build =names
- keys (=k names k dict-slot =place drop drop place dec) map =group-of
- 0 keys len range (group-of swap nth) sort-by (=b =a group-of a nth group-of b nth eq) group-while =places
- {'names names 'places places}) effect =rows-by
+'rows-by [str list] [rows-index]
+  (=keys dict-new (keys ({} dict-put) each) build =names
+   keys (=k names k dict-slot =place drop drop place dec) map =group-of
+   0 keys len range (group-of swap nth) sort-by (=b =a group-of a nth group-of b nth eq) group-while =places
+   {'names names 'places places}) effect def
 -- the places of the rows with a key
-[rows-index str] [int list]
-(=key =ix ix .names key dict-slot =place drop drop place 0 eq ([] list) (ix .places place dec nth) if) effect =rows-at
+'rows-at [rows-index str] [int list]
+  (=key =ix ix .names key dict-slot =place drop drop place 0 eq ([] list) (ix .places place dec nth) if) effect def
 
-(=right-key =right =left-key =left  left (left-key apply) map =keys  right (right-key apply) map rows-by =ix
- pile (left (=i =a ix keys i nth rows-at (=j {'left a 'right right j nth} push) each) each-at) build) =intersect
-(=right-key =right =left-key =left  left (left-key apply) map =keys  right (right-key apply) map rows-by =ix
- pile (left (=i =a ix keys i nth rows-at =found  found (=j {'left a 'right right j nth ok} push) each
-   found len 0 eq ({'left a 'right none} push) when) each-at) build) =diff
-(=right-key =right =left-key =left  left (left-key apply) map =keys  right (right-key apply) map rows-by =ix
- pile (left (=i =a ix keys i nth rows-at len 0 eq (a push) when) each-at) build) =exclude
-(=right-key =right =left-key =left  left (left-key apply) map =left-keys  right (right-key apply) map =right-keys
- left-keys rows-by =left-ix  right-keys rows-by =ix
- pile (left (=i =a ix left-keys i nth rows-at =found  found (=j {'left a 'right right j nth} #both push) each
-   found len 0 eq (a #left push) when) each-at
-  right (=i =b left-ix right-keys i nth rows-at len 0 eq (b #right push) when) each-at) build) =union
-(=f =key =xs  xs (key apply) map rows-by =ix
- pile (ix .places (=i =places  places (xs swap nth) map f apply =value
-   {'key ix .names .keys i nth 'value value} push) each-at) build) =group-by
-['a list] [{'ok 'a 'no int} either] (=xs xs len 1 eq (xs 0 nth ok) (xs len no) if) effect =only
+'intersect
+  (=right-key =right =left-key =left  left (left-key apply) map =keys  right (right-key apply) map rows-by =ix
+   pile (left (=i =a ix keys i nth rows-at (=j {'left a 'right right j nth} push) each) each-at) build) def
+'diff
+  (=right-key =right =left-key =left  left (left-key apply) map =keys  right (right-key apply) map rows-by =ix
+   pile (left (=i =a ix keys i nth rows-at =found  found (=j {'left a 'right right j nth ok} push) each
+     found len 0 eq ({'left a 'right none} push) when) each-at) build) def
+'exclude
+  (=right-key =right =left-key =left  left (left-key apply) map =keys  right (right-key apply) map rows-by =ix
+   pile (left (=i =a ix keys i nth rows-at len 0 eq (a push) when) each-at) build) def
+'union
+  (=right-key =right =left-key =left  left (left-key apply) map =left-keys  right (right-key apply) map =right-keys
+   left-keys rows-by =left-ix  right-keys rows-by =ix
+   pile (left (=i =a ix left-keys i nth rows-at =found  found (=j {'left a 'right right j nth} #both push) each
+     found len 0 eq (a #left push) when) each-at
+    right (=i =b left-ix right-keys i nth rows-at len 0 eq (b #right push) when) each-at) build) def
+'group-by
+  (=f =key =xs  xs (key apply) map rows-by =ix
+   pile (ix .places (=i =places  places (xs swap nth) map f apply =value
+     {'key ix .names .keys i nth 'value value} push) each-at) build) def
+'only ['a list] [{'ok 'a 'no int} either]
+  (=xs xs len 1 eq (xs 0 nth ok) (xs len no) if) effect def

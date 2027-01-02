@@ -3,7 +3,7 @@
 'terminal platform  'clock platform
 "./lib/time.slap" import
 
-({'ok (show) 'no ()} case) =why
+'why ({'ok (show) 'no ()} case) def
 0 posix-iso "1970-01-01T00:00:00Z" expect  -1 posix-iso "1969-12-31T23:59:59.999Z" expect
 1798826589123 =t  t posix-iso "2027-01-01T18:03:09.123Z" expect  t posix-iso iso-posix t ok expect
 "2027-01-01" iso-posix (posix-iso ok) then "2027-01-01T00:00:00Z" ok expect

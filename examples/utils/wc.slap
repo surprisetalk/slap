@@ -6,7 +6,7 @@
 
 1 "FILE" arg-count
 0 arg-bytes =text
-(=c c 32 eq c 9 ge c 13 le and or) =space?
+'space? (=c c 32 eq c 9 ge c 13 le and or) def
 -- a word starts at a byte that is no space, after one that is or at the start
 0 false text (btoi space? not =in not in and (inc) when in) each drop =n-words
 0 text (btoi 10 eq (inc) when) each =newlines

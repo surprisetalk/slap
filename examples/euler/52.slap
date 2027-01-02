@@ -4,6 +4,6 @@
 
 -- 16^d for each digit d of n: two numbers with the same digits have the same sum
 'terminal platform
-(int-str 0 swap (btoi 48 sub 4 mul 1 swap shl add) each) =digits
+'digits (int-str 0 swap (btoi 48 sub 4 mul 1 swap shl add) each) def
 -- 2x and x have the same digits, so their difference x is a multiple of 9
 9 (=x false 2 7 range (=k k x mul digits x digits neq or) each x swap) (9 add) while print

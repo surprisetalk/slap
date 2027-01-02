@@ -3,71 +3,76 @@
 -- lies under it, so a part of a value is a slice, and the next part starts right after it. 'is tells a node's kind and
 -- what it holds.
 "./reader.slap" import
-[{'size int 'a} list int] [{'size int 'a} list] (=i =v v i v i nth .size i add slice) effect =node-part
+'node-part [{'size int 'a} list int] [{'size int 'a} list]
+  (=i =v v i v i nth .size i add slice) effect def
 -- every part of a value. The body sees the stack below, such as a pile
-[{'size int 'a} list ([{'size int 'a} list] [])] []
-(=f =v 1 (dup v len lt) (=i v i node-part =part part f apply i part len add) while drop) effect =each-part
-[{'is 'a 'b} list] ['a] (0 nth .is) effect =node-is
+'each-part [{'size int 'a} list ([{'size int 'a} list] [])] []
+  (=f =v 1 (dup v len lt) (=i v i node-part =part part f apply i part len add) while drop) effect def
+'node-is [{'is 'a 'b} list] ['a]
+  (0 nth .is) effect def
 -- a value over its parts, and one without parts
-[{'is 'a 'size int} list list 'a] [{'is 'a 'size int} list]
-(=is =parts pile ({'is is 'size 1 parts (len add) each} push parts (append) each) build) effect =node-over
-(=is pile ({'is is 'size 1} push) build) =node-one
+'node-over [{'is 'a 'size int} list list 'a] [{'is 'a 'size int} list]
+  (=is =parts pile ({'is is 'size 1 parts (len add) each} push parts (append) each) build) effect def
+'node-one (=is pile ({'is is 'size 1} push) build) def
 
 -- ===== a reader of values =====
 -- It is a reader of reader.slap with 'nodes pile and 'keys node-key pile beside the rest: what it read, and the names
 -- that must differ under a node.
 'node-key [{'in int 'pos int 'key str}] type
-(=v ({'is v 'size 1} push) 'nodes edit) =rd-leaf
-[{'nodes {'is 'a 'size int} pile 'b} 'a] [{'nodes {'is 'a 'size int} pile 'b} int]
-(=v (count swap {'is v 'size 0} push) 'nodes edit swap) effect =rd-open
-(=n (count n sub =size (size 'size set) n edit-at) 'nodes edit) =rd-close
-[byte pile int] [byte pile]
-(=cp
- {(cp 128 lt) (cp itob push) (cp 2048 lt) (cp 6 shr 192 bor itob push)
-   (cp 65536 lt) (cp 12 shr 224 bor itob push) (cp 18 shr 240 bor itob push cp 12 shr 63 band 128 bor itob push)} if
- cp 2048 ge (cp 6 shr 63 band 128 bor itob push) when cp 128 ge (cp 63 band 128 bor itob push) when) effect =utf8-push
+'rd-leaf (=v ({'is v 'size 1} push) 'nodes edit) def
+'rd-open [{'nodes {'is 'a 'size int} pile 'b} 'a] [{'nodes {'is 'a 'size int} pile 'b} int]
+  (=v (count swap {'is v 'size 0} push) 'nodes edit swap) effect def
+'rd-close (=n (count n sub =size (size 'size set) n edit-at) 'nodes edit) def
+'utf8-push [byte pile int] [byte pile]
+  (=cp
+   {(cp 128 lt) (cp itob push) (cp 2048 lt) (cp 6 shr 192 bor itob push)
+     (cp 65536 lt) (cp 12 shr 224 bor itob push) (cp 18 shr 240 bor itob push cp 12 shr 63 band 128 bor itob push)} if
+   cp 2048 ge (cp 6 shr 63 band 128 bor itob push) when cp 128 ge (cp 63 band 128 bor itob push) when) effect def
 
 -- an order of texts for a sort, not the one of a dictionary: a shorter text goes first
-[str str] [bool]
-(=b =a a len =n b len =m n m neq (n m lt) (
- 0 (dup n lt (dup a swap nth (dup) dip swap b swap nth eq) (false) if) (inc) while =i
-  i n lt (a i nth btoi b i nth btoi lt) (false) if) if) effect =text-before
+'text-before [str str] [bool]
+  (=b =a a len =n b len =m n m neq (n m lt) (
+   0 (dup n lt (dup a swap nth (dup) dip swap b swap nth eq) (false) if) (inc) while =i
+    i n lt (a i nth btoi b i nth btoi lt) (false) if) if) effect def
 -- the first name that lies under its node already
 -- NOTE: Sort the names once, after the reading, so that equal ones lie side by side. Alternative: a hash table. It is
 -- faster on a large object, but whoever writes the text can pick names that share a slot, and each then walks past all
 -- the others.
-[node-key list] [{'ok node-key 'no {}} either]
-((=b =a a .in b .in neq (a .in b .in lt) (a .key b .key text-before) if) sort =all
- none 1 all len 1 max range (=i =found all i dec nth =a all i nth =b
-  a .in b .in eq (a .key b .key eq) (false) if
-   (found {'ok (=f f .pos b .pos lt (f) (b) if) 'no (drop b)} case ok) (found) if) each) effect =node-twice
+'node-twice [node-key list] [{'ok node-key 'no {}} either]
+  ((=b =a a .in b .in neq (a .in b .in lt) (a .key b .key text-before) if) sort =all
+   none 1 all len 1 max range (=i =found all i dec nth =a all i nth =b
+    a .in b .in eq (a .key b .key eq) (false) if
+     (found {'ok (=f f .pos b .pos lt (f) (b) if) 'no (drop b)} case ok) (found) if) each) effect def
 -- what the body reads, from the first byte to the last. The second text says
 -- what a name found twice is
-[str str ([{'src str 'pos int 'nodes 'n pile 'keys node-key pile 'why str}]
-   [{'src str 'pos int 'nodes 'n pile 'keys node-key pile 'why str}])] [{'ok 'n list 'no str} either]
-(=reader =twice =text {'src text 'pos 0 'nodes pile 'keys pile 'why ""} (reader apply) build =r
- r .why "" eq (r .keys node-twice {'ok (=k twice " \"" cat k .key cat "\" at byte " cat k .pos int-str cat no)
-    'no (drop r .nodes ok)} case)
-  (r .why no) if) effect =rd-whole
+'rd-whole [str str ([{'src str 'pos int 'nodes 'n pile 'keys node-key pile 'why str}]
+    [{'src str 'pos int 'nodes 'n pile 'keys node-key pile 'why str}])] [{'ok 'n list 'no str} either]
+  (=reader =twice =text {'src text 'pos 0 'nodes pile 'keys pile 'why ""} (reader apply) build =r
+   r .why "" eq (r .keys node-twice {'ok (=k twice " \"" cat k .key cat "\" at byte " cat k .pos int-str cat no)
+      'no (drop r .nodes ok)} case)
+    (r .why no) if) effect def
 
 -- ===== decoders =====
 -- A decoder is a body, [nodes] [{'ok value 'no str list}]. A reason starts with the path below the decoder, and each
 -- decoder on the way out puts its own step before it: "$.a.b[0].c: expected int, got string". A d-or gives the reasons
 -- of both. All bodies are known before the program starts, so a decoder can't be picked by an `if`, or lie in a list.
-[str] [{'no str list 'r} either] (=why [why] list no) effect =d-no
-[str list str] [{'no str list 'r} either] (=step (step swap cat) map no) effect =d-under
-[str list str] [{'no str 'a} either]
-(=step =reasons pile (0 reasons (=why 0 gt ("; or " append) when
-    step append why append 1) each drop) build no) effect =d-top
-[(['n] [{'ok 'a 'no 'e} either]) (['a] ['b])] [(['n] [{'ok 'b 'no 'e} either])]
-(=f =d (d apply (f apply ok) then)) effect =d-map
+'d-no [str] [{'no str list 'r} either]
+  (=why [why] list no) effect def
+'d-under [str list str] [{'no str list 'r} either]
+  (=step (step swap cat) map no) effect def
+'d-top [str list str] [{'no str 'a} either]
+  (=step =reasons pile (0 reasons (=why 0 gt ("; or " append) when
+      step append why append 1) each drop) build no) effect def
+'d-map [(['n] [{'ok 'a 'no 'e} either]) (['a] ['b])] [(['n] [{'ok 'b 'no 'e} either])]
+  (=f =d (d apply (f apply ok) then)) effect def
 -- a record's decoder and one for a field more, whose body puts what it read into the record:
 --   {} d-succeed "x" jd-int jd-field ('x with) d-and "y" jd-int jd-field ('y with) d-and
-(=put-it =d =so-far (=v v so-far apply (=record v d apply (=found record found put-it apply ok) then) then)) =d-and
+'d-and (=put-it =d =so-far (=v v so-far apply (=record v d apply (=found record found put-it apply ok) then) then)) def
 -- a further check, which gives its own reason
-[(['n] [{'ok 'a 'no str list} either]) (['a] [{'ok 'b 'no str} either])] [(['n] [{'ok 'b 'no str list} either])]
-(=f =d (d apply (f apply {'ok (ok) 'no (": " swap cat d-no)} case) then)) effect =d-and-then
+'d-and-then [(['n] [{'ok 'a 'no str list} either]) (['a] [{'ok 'b 'no str} either])]
+  [(['n] [{'ok 'b 'no str list} either])]
+  (=f =d (d apply (f apply {'ok (ok) 'no (": " swap cat d-no)} case) then)) effect def
 -- the first that passes
-[(['n] [{'ok 'a 'no 'e list} either]) (['n] [{'ok 'a 'no 'e list} either])] [(['n] [{'ok 'a 'no 'e list} either])]
-(=e =d (=v v d apply {'ok (ok) 'no (=why v e apply {'ok (ok) 'no (=or-why why or-why cat no)} case)} case)) effect =d-or
-(=x (drop x ok)) =d-succeed
+'d-or [(['n] [{'ok 'a 'no 'e list} either]) (['n] [{'ok 'a 'no 'e list} either])] [(['n] [{'ok 'a 'no 'e list} either])]
+  (=e =d (=v v d apply {'ok (ok) 'no (=why v e apply {'ok (ok) 'no (=or-why why or-why cat no)} case)} case)) effect def
+'d-succeed (=x (drop x ok)) def

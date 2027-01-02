@@ -3,7 +3,7 @@
 -- Answer: 906609
 
 'terminal platform
-(int-str dup reverse eq) =palindrome?
+'palindrome? (int-str dup reverse eq) def
 -- best i, then best i j: from the largest factors down, while a product can still beat the best
 0 999 ((dup) dip swap (dup) dip swap 999 mul lt)
   (=i 999 ((dup) dip swap (dup) dip swap i mul lt) (=j i j mul palindrome? (drop i j mul) when j dec) while drop i dec) while drop print

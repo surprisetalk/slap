@@ -3,21 +3,24 @@
 'window platform
 'state [{'w int 'h int 'x int 'y int 'dir int 'steps int 'cells int stack}] type
 4 =S                                                    -- a cell's side in pixels
-[int int int] [] (=c =y =x x S mul y S mul S S c rect) effect =block
+'block [int int int] []
+  (=c =y =x x S mul y S mul S S c rect) effect def
 
 -- The state is the grid row by row, 0 black and 1 white, and the ant's place, direction and steps
-('w of =w 'h of =h 'x of =x 'y of =y y w mul x add =i
- (i peek (fail) else) 'cells ask =cell
- ((drop 1 cell sub) i edit-at) 'cells edit  x y cell 0 eq (3) (0) if block
- (cell 0 eq (1) (3) if add 4 mod) 'dir edit 'dir of =d
- ([0 1 0 -1] d nth add w mod) 'x edit  ([-1 0 1 0] d nth add h mod) 'y edit  (inc) 'steps edit) =step
+'step
+  ('w of =w 'h of =h 'x of =x 'y of =y y w mul x add =i
+   (i peek (fail) else) 'cells ask =cell
+   ((drop 1 cell sub) i edit-at) 'cells edit  x y cell 0 eq (3) (0) if block
+   (cell 0 eq (1) (3) if add 4 mod) 'dir edit 'dir of =d
+   ([0 1 0 -1] d nth add w mod) 'x edit  ([-1 0 1 0] d nth add h mod) 'y edit  (inc) 'steps edit) def
 
-({
- -- the canvas starts black, and so does a new grid, with the ant in the middle
- 'resize (=size size .w S div 1 max =w size .h S div 1 max =h
-  w 'w set h 'h set w 2 div 'x set h 2 div 'y set 0 'dir set 0 'steps set
-  (empty w h mul (drop 0 push) for) 'cells edit)
- 'tick (drop 40 (drop step) for 'x of =x 'y of =y 'steps of =n x y n 10 div 2 mod inc block)
- '_ ()} case) =react
+'react
+  ({
+   -- the canvas starts black, and so does a new grid, with the ant in the middle
+   'resize (=size size .w S div 1 max =w size .h S div 1 max =h
+    w 'w set h 'h set w 2 div 'x set h 2 div 'y set 0 'dir set 0 'steps set
+    (empty w h mul (drop 0 push) for) 'cells edit)
+   'tick (drop 40 (drop step) for 'x of =x 'y of =y 'steps of =n x y n 10 div 2 mod inc block)
+   '_ ()} case) def
 
 {'w 1 'h 1 'x 0 'y 0 'dir 0 'steps 0 'cells stack} ((react) events) build drop

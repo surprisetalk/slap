@@ -122,7 +122,8 @@ Code in `(...)` is a body. It does not run until something runs it, and a body w
 
 ```slap
 'square (dup mul) def
-'total [int list] [int] (0 swap (add) each) effect def
+'total [int list] [int]
+  (0 swap (add) each) effect def
 'width 640 def
 7 square print                   --> 49
 [1 2 3] list total print         --> 6

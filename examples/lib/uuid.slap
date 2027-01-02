@@ -10,14 +10,17 @@
 "0123456789abcdef" =UUID-HEX
 "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_" =TOKEN-LETTERS
 -- version 4 stands in the seventh byte, and the variant in the two high bits of the ninth (RFC 9562)
-[] [str] (16 entropy =bytes pile (bytes (=i btoi =b
-   {(i 6 eq) (b 15 band 64 bor) (i 8 eq) (b 63 band 128 bor) (b)} if =c
-   i 4 eq i 6 eq i 8 eq i 10 eq or or or ("-" append) when
-   UUID-HEX c 4 shr nth push UUID-HEX c 15 band nth push) each-at) build) effect =uuid
+'uuid [] [str]
+  (16 entropy =bytes pile (bytes (=i btoi =b
+     {(i 6 eq) (b 15 band 64 bor) (i 8 eq) (b 63 band 128 bor) (b)} if =c
+     i 4 eq i 6 eq i 8 eq i 10 eq or or or ("-" append) when
+     UUID-HEX c 4 shr nth push UUID-HEX c 15 band nth push) each-at) build) effect def
 -- six bits for each letter, the high ones first, and the last 2 with zeros behind them
-[] [str] (16 entropy =bytes
-  pile (22 (=i i 6 mul =bit bytes bit 3 shr rd-byte 8 shl bytes bit 3 shr inc rd-byte 0 max bor
-     10 bit 7 band sub shr 63 band TOKEN-LETTERS swap nth push) for) build) effect =token
-[str] [bool] (=s s len 36 eq =right-size
- true s (=i btoi =c i 8 eq i 13 eq i 18 eq i 23 eq or or or
-   (c MINUS eq) (c digit? c 97 102 within or c 65 70 within or) if and) each-at right-size and) effect =uuid?
+'token [] [str]
+  (16 entropy =bytes
+    pile (22 (=i i 6 mul =bit bytes bit 3 shr rd-byte 8 shl bytes bit 3 shr inc rd-byte 0 max bor
+       10 bit 7 band sub shr 63 band TOKEN-LETTERS swap nth push) for) build) effect def
+'uuid? [str] [bool]
+  (=s s len 36 eq =right-size
+   true s (=i btoi =c i 8 eq i 13 eq i 18 eq i 23 eq or or or
+     (c MINUS eq) (c digit? c 97 102 within or c 65 70 within or) if and) each-at right-size and) effect def

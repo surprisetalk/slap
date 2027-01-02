@@ -9,16 +9,19 @@
 "./nodes.slap" import
 "./json.slap" import
 
-({'in jd-int 'out (je-int)}) =c-int  ({'in jd-float 'out (je-float)}) =c-float
-({'in jd-str 'out (je-str)}) =c-str  ({'in jd-bool 'out (je-bool)}) =c-bool
-(=c {'in c .in jd-list 'out ((c .out apply) map je-list)}) =c-list
+'c-int ({'in jd-int 'out (je-int)}) def
+'c-float ({'in jd-float 'out (je-float)}) def
+'c-str ({'in jd-str 'out (je-str)}) def
+'c-bool ({'in jd-bool 'out (je-bool)}) def
+'c-list (=c {'in c .in jd-list 'out ((c .out apply) map je-list)}) def
 -- a record takes its fields between c-record and c-end, and writes them in that order
-({'in {} d-succeed 'out (drop [] list)}) =c-record
-(=put-it =get-it =c =key =so-far {'in so-far .in key c .in jd-field put-it d-and
-  'out (=v v get-it apply c .out apply =value  v so-far .out apply [{'key key 'value value}] list cat)}) =c-field
-(=c {'in c .in 'out (c .out apply je-obj)}) =c-end
+'c-record ({'in {} d-succeed 'out (drop [] list)}) def
+'c-field
+  (=put-it =get-it =c =key =so-far {'in so-far .in key c .in jd-field put-it d-and
+    'out (=v v get-it apply c .out apply =value  v so-far .out apply [{'key key 'value value}] list cat)}) def
+'c-end (=c {'in c .in 'out (c .out apply je-obj)}) def
 -- a value that lies alone under a key: "read" c-str c-list c-at is {"read": ["a", "b"]}
-(=c =key {'in key c .in jd-field 'out (c .out apply =value [{'key key 'value value}] list je-obj)}) =c-at
+'c-at (=c =key {'in key c .in jd-field 'out (c .out apply =value [{'key key 'value value}] list je-obj)}) def
 -- codec (check) (back) c-and-then: what was read goes through a body that gives 'ok or a reason, and what is written
 -- through one that undoes it
-(=back =check =c {'in c .in check d-and-then 'out (back apply c .out apply)}) =c-and-then
+'c-and-then (=back =check =c {'in c .in check d-and-then 'out (back apply c .out apply)}) def

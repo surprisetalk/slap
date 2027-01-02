@@ -4,15 +4,16 @@
 "./lib/cli.slap" import
 "./lib/strings.slap" import
 
-("greet" "greets somebody" cli
-  "NAME" "whom to greet" cli-text ('name with) cli-arg
-  "times" "how often, or once" cli-int ('times with) cli-option
-  "loud" "in capitals" ('loud with) cli-flag
-  "PLACE" "where" cli-text ('place with) cli-maybe
-  "MORE" "what else to say" ('more with) cli-rest) =greeting
+'greeting
+  ("greet" "greets somebody" cli
+    "NAME" "whom to greet" cli-text ('name with) cli-arg
+    "times" "how often, or once" cli-int ('times with) cli-option
+    "loud" "in capitals" ('loud with) cli-flag
+    "PLACE" "where" cli-text ('place with) cli-maybe
+    "MORE" "what else to say" ('more with) cli-rest) def
 [] list (int-str) map =nothing
-(=want =line line words greeting cli-parse want expect) =gives
-(=want =line line words greeting cli-parse {'no () 'ok (drop "ok") 'help (drop "help")} case want expect) =says
+'gives (=want =line line words greeting cli-parse want expect) def
+'says (=want =line line words greeting cli-parse {'no () 'ok (drop "ok") 'help (drop "help")} case want expect) def
 "Ann" {'name "Ann" 'times none 'loud false 'place none 'more nothing} #ok gives
 "--times 3 Ann --loud Rome a b" {'name "Ann" 'times 3 ok 'loud true 'place "Rome" ok 'more ["a" "b"] list} #ok gives
 "Ann --times=-3 -- --loud" {'name "Ann" 'times -3 ok 'loud false 'place "--loud" ok 'more nothing} #ok gives

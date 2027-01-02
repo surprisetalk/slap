@@ -4,7 +4,7 @@
 "./lib/random.slap" import
 
 -- what a generator gives from seed 1, without the next seed
-(r-step swap drop) =from-1
+'from-1 (r-step swap drop) def
 1 7 r-constant from-1 7 expect
 -- every face comes about as often as the others, and none past the ends
 1 1 6 r-int 6000 r-list from-1 =rolls  rolls len 6000 expect

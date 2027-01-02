@@ -3,7 +3,7 @@
 -- Answer: 1533776805
 
 'terminal platform
-(=n 3 n mul dec n mul 2 div) =pentagon
-(=x 24 x mul inc itof sqrt ftoi inc 6 div pentagon x eq) =pentagon?
-(=n 2 n mul dec n mul) =hexagon                                 -- each hexagonal number is triangular too
+'pentagon (=n 3 n mul dec n mul 2 div) def
+'pentagon? (=x 24 x mul inc itof sqrt ftoi inc 6 div pentagon x eq) def
+'hexagon (=n 2 n mul dec n mul) def                                 -- each hexagonal number is triangular too
 144 (dup hexagon pentagon? not) (inc) while hexagon print

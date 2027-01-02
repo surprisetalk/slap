@@ -5,8 +5,9 @@
 
 [{'name "ant" 'zoo 2} {'name "bee" 'zoo 1} {'name "cat" 'zoo 2} {'name "dog" 'zoo 9}] list =animals
 [{'id 1 'city "Rome"} {'id 2 'city "Oslo"} {'id 2 'city "Bonn"} {'id 3 'city "Lima"}] list =zoos
-(.zoo int-str) =zoo-of  (.id int-str) =id-of
-(=p p .left .name " " cat p .right .city cat) =pair
+'zoo-of (.zoo int-str) def
+'id-of (.id int-str) def
+'pair (=p p .left .name " " cat p .right .city cat) def
 animals (zoo-of) zoos (id-of) intersect (pair) map ["ant Oslo" "ant Bonn" "bee Rome" "cat Oslo" "cat Bonn"] list expect
 animals (zoo-of) zoos (id-of) diff (=p p .left .name p .right {'ok (.city) 'no (drop "-")} case cat) map
   ["antOslo" "antBonn" "beeRome" "catOslo" "catBonn" "dog-"] list expect

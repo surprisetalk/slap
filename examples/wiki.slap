@@ -12,93 +12,100 @@ args 1 get (drop "examples/wiki-pages") else =DIR
 2000 =PAGE-MAX                                                            -- bytes of a page that a form may save
 -- bytes of a page put there by hand. A longer one could fill a stack
 1048576 =FILE-MAX
-("wiki" swap log-line) =note
+'note ("wiki" swap log-line) def
 
 -- ===== names and text =====
 -- 1 to 64 letters, digits, dashes and underscores, so a name leads to no other directory
-(=name name len 1 64 clamp name len eq name (btoi =c
-   c letter-or-digit? c 45 eq or c 95 eq or) every and) =valid-name
+'valid-name
+  (=name name len 1 64 clamp name len eq name (btoi =c
+     c letter-or-digit? c 45 eq or c 95 eq or) every and) def
 -- /index is the list of the pages
-(=name name valid-name name "index" neq and) =page-name
-(=name DIR "/" cat name cat ".txt" cat) =page-path
-[str] [str] ((btoi =c c 43 eq (32) (c) if itob) map url-decode) effect =form-decode  -- a + is a space
+'page-name (=name name valid-name name "index" neq and) def
+'page-path (=name DIR "/" cat name cat ".txt" cat) def
+'form-decode [str] [str]
+  ((btoi =c c 43 eq (32) (c) if itob) map url-decode) effect def  -- a + is a space
 -- a page's text as HTML. A line end is a <br>, and a valid [PageName] a link
-[str] [str]
-(=s pile (0 (dup s len lt) (=i s i http-byte =c
-    c 91 eq (s i inc skip 65 take =rest rest "]" find {'ok (=n rest n take) 'no (drop "")} case) ("") if =name
-  {(name valid-name) (["<a href='/" name "'>" name "</a>"] "" join append i name len add 2 add)
-   (c 10 eq) ("<br>" append i inc) (c 13 eq) (i inc)
-    (s i i inc slice escape append i inc)} if) while drop) build) effect =render
+'render [str] [str]
+  (=s pile (0 (dup s len lt) (=i s i http-byte =c
+      c 91 eq (s i inc skip 65 take =rest rest "]" find {'ok (=n rest n take) 'no (drop "")} case) ("") if =name
+    {(name valid-name) (["<a href='/" name "'>" name "</a>"] "" join append i name len add 2 add)
+     (c 10 eq) ("<br>" append i inc) (c 13 eq) (i inc)
+      (s i i inc slice escape append i inc)} if) while drop) build) effect def
 
 -- ===== pages =====
 "Content-Type: text/html\r\n" =HTML
 -- a page under a title
-[int str str] [reply]
-(=title =inside =code {'code code 'headers HTML 'body
- ["<!doctype html><meta charset=utf-8><title>" title
- "</title><style>body{font-family:sans-serif;max-width:40em;margin:2em auto;padding:0 1em}textarea{width:100%}</style>"
- "<p><a href='/'>Home</a> | <a href='/index'>index</a></p><h1>" title "</h1>" inside] "" join}) effect =layout
-(400 "<p>Invalid page name: 1-64 letters, digits, dash, underscore. The name index is taken by the page list.</p>"
-  "Bad Request" layout) =bad-name
+'layout [int str str] [reply]
+  (=title =inside =code {'code code 'headers HTML 'body
+   ["<!doctype html><meta charset=utf-8><title>" title
+   "</title><style>body{font-family:sans-serif;max-width:40em;margin:2em auto;padding:0 1em}textarea{width:100%}</style>"
+   "<p><a href='/'>Home</a> | <a href='/index'>index</a></p><h1>" title "</h1>" inside] "" join}) effect def
+'bad-name
+  (400 "<p>Invalid page name: 1-64 letters, digits, dash, underscore. The name index is taken by the page list.</p>"
+    "Bad Request" layout) def
 -- a read, a write or an ls of a path failed. The log gets the reason with the path, and the client what failed
 -- with the reason, since where the pages lie is the server's own business
 'broken [str str str] [reply] effect
-(=what =path =why why note 500 "<p>" what cat why path len skip escape cat ".</p>" cat "Server Error" layout) =broken
+  (=what =path =why why note 500 "<p>" what cat why path len skip escape cat ".</p>" cat "Server Error" layout) =broken
 -- whether a page failed to read because there is no such page. With the directory of the pages gone, no page is
 -- missing: the server is broken, and an offer to make the page would fail on save
-[str str] [bool] (=name =why why name page-path is-missing (DIR ls {'ok (drop true) 'no (drop false)} case)
-  (false) if) effect =no-page
+'no-page [str str] [bool]
+  (=name =why why name page-path is-missing (DIR ls {'ok (drop true) 'no (drop false)} case)
+    (false) if) effect def
 
-[str] [{'ok str 'no str} either]
-(page-path =path path read (=text text len FILE-MAX gt (path ": File too large" cat no)
-   (text ok) if) then) effect =read-page
-(=name name read-page {
-  'ok (=text 200 text render "<p><a href='/edit/" cat name cat "'>edit</a></p>" cat name layout)
-  'no (=why why name no-page (404 "<p>No such page.</p><p><a href='/edit/" name cat "'>create it</a></p>" cat
-     name layout) (why name page-path "Cannot read page " name cat broken) if)} case) =view-page
+'read-page [str] [{'ok str 'no str} either]
+  (page-path =path path read (=text text len FILE-MAX gt (path ": File too large" cat no)
+     (text ok) if) then) effect def
+'view-page
+  (=name name read-page {
+    'ok (=text 200 text render "<p><a href='/edit/" cat name cat "'>edit</a></p>" cat name layout)
+    'no (=why why name no-page (404 "<p>No such page.</p><p><a href='/edit/" name cat "'>create it</a></p>" cat
+       name layout) (why name page-path "Cannot read page " name cat broken) if)} case) def
 -- A browser drops one newline right after <textarea>
-[str str] [reply]
-(=text =name 200 "<form method=POST action='/edit/" name cat "'><textarea name=content rows=20>\n" cat text escape cat
- "</textarea><p><button>save</button></p></form>" cat "edit " name cat layout) effect =edit-form
+'edit-form [str str] [reply]
+  (=text =name 200 "<form method=POST action='/edit/" name cat "'><textarea name=content rows=20>\n" cat text escape cat
+   "</textarea><p><button>save</button></p></form>" cat "edit " name cat layout) effect def
 -- a page that can't be read gets no form, since saving an empty one would replace it
-(=name name read-page {
-  'ok (=text name text edit-form)
-  'no (=why why name no-page (name "" edit-form)
-    (why name page-path "Cannot read page " name cat broken) if)} case) =edit-page
-(DIR ls {
-  'ok (=files 200 pile ("<ul>" append files (=file file ".txt" ends-with (file file len 4 sub take) ("") if =name
-      name page-name (["<li><a href='/" name "'>" name "</a></li>"] "" join append) when) each "</ul>" append) build
-       "index" layout)
-  'no (=why why DIR "Cannot list the pages" broken)} case) =index-page
+'edit-page
+  (=name name read-page {
+    'ok (=text name text edit-form)
+    'no (=why why name no-page (name "" edit-form)
+      (why name page-path "Cannot read page " name cat broken) if)} case) def
+'index-page
+  (DIR ls {
+    'ok (=files 200 pile ("<ul>" append files (=file file ".txt" ends-with (file file len 4 sub take) ("") if =name
+        name page-name (["<li><a href='/" name "'>" name "</a></li>"] "" join append) when) each "</ul>" append) build
+         "index" layout)
+    'no (=why why DIR "Cannot list the pages" broken)} case) def
 -- a page's name and a form
-[str str] [reply]
-(=form =name form "content=" starts-with not form "&"
-  has or (400 "<p>Expected one form field, named 'content'.</p>" "Bad Request" layout) (
- form 8 skip form-decode (btoi 13 neq) filter =text
- text len PAGE-MAX gt (413 "<p>Too large: pages are capped at 2000 bytes in this demo.</p>" "Too Large" layout) (
- name page-path text write {
-  'ok (drop 303 ["<p>saved: <a href='/" name "'>" name "</a></p>"]
-    "" join "saved" layout (drop HTML "Location: /" cat name cat CRLF cat) 'headers edit)
-  'no (=why why name page-path "Cannot save page " name cat broken)} case) if) if) effect =save-page
+'save-page [str str] [reply]
+  (=form =name form "content=" starts-with not form "&"
+    has or (400 "<p>Expected one form field, named 'content'.</p>" "Bad Request" layout) (
+   form 8 skip form-decode (btoi 13 neq) filter =text
+   text len PAGE-MAX gt (413 "<p>Too large: pages are capped at 2000 bytes in this demo.</p>" "Too Large" layout) (
+   name page-path text write {
+    'ok (drop 303 ["<p>saved: <a href='/" name "'>" name "</a></p>"]
+      "" join "saved" layout (drop HTML "Location: /" cat name cat CRLF cat) 'headers edit)
+    'no (=why why name page-path "Cannot save page " name cat broken)} case) if) if) effect def
 
 -- ===== requests =====
 'route [web-request] [reply] effect
-(=r r .path =path path "/edit/" starts-with =edits path 6 skip =edited path 1 skip =name
- {(r .method "GET" eq) (
-    {(path "/" eq) ("Home" view-page) (path "/index" eq) (index-page)
-      (edits) (edited page-name (edited edit-page) (bad-name) if)
-     (path "/" starts-with name valid-name and) (name view-page) (bad-name)} if)
-  (r .method "POST" eq edits and) (edited page-name (edited r .body save-page) (bad-name) if)
-  (405 "<p>Method not allowed.</p>" "Not Allowed" layout)} if) =route
+  (=r r .path =path path "/edit/" starts-with =edits path 6 skip =edited path 1 skip =name
+   {(r .method "GET" eq) (
+      {(path "/" eq) ("Home" view-page) (path "/index" eq) (index-page)
+        (edits) (edited page-name (edited edit-page) (bad-name) if)
+       (path "/" starts-with name valid-name and) (name view-page) (bad-name)} if)
+    (r .method "POST" eq edits and) (edited page-name (edited r .body save-page) (bad-name) if)
+    (405 "<p>Method not allowed.</p>" "Not Allowed" layout)} if) =route
 'self-test [] [] effect
-(
-"a<b>& c\"" render "a&lt;b&gt;&amp; c&quot;" expect  "x\r\ny" render "x<br>y" expect
-"see [Home] here" render "see <a href='/Home'>Home</a> here" expect
- "[a/b] [ok" render "[a/b] [ok" expect  "[[a]]" render "[<a href='/a'>a</a>]" expect  "[]" render "[]" expect
-"a+b%21" form-decode "a b!" expect  "a%2Fb%2B" form-decode "a/b+" expect  "a%zz%" form-decode "a%zz%" expect
-"Home" valid-name assert  "a_b-9" valid-name assert
- "" valid-name not assert  "a/b" valid-name not assert  "a.b" valid-name not assert
- "a%2E" valid-name not assert) =self-test
+  (
+  "a<b>& c\"" render "a&lt;b&gt;&amp; c&quot;" expect  "x\r\ny" render "x<br>y" expect
+  "see [Home] here" render "see <a href='/Home'>Home</a> here" expect
+   "[a/b] [ok" render "[a/b] [ok" expect  "[[a]]" render "[<a href='/a'>a</a>]" expect  "[]" render "[]" expect
+  "a+b%21" form-decode "a b!" expect  "a%2Fb%2B" form-decode "a/b+" expect  "a%zz%" form-decode "a%zz%" expect
+  "Home" valid-name assert  "a_b-9" valid-name assert
+   "" valid-name not assert  "a/b" valid-name not assert  "a.b" valid-name not assert
+   "a%2E" valid-name not assert) =self-test
 self-test
 
 DIR ls {'ok (drop) 'no (fail)} case               -- a missing directory of pages stops the start, not the first save

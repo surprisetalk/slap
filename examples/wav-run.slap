@@ -2,87 +2,91 @@
 'terminal platform  'files platform
 "./lib/wav.slap" import
 
-(wav-decode {'ok (drop "") 'no ()} case) =why
-(wav-decode (fail) else .pcm) =pcm-of
-((itob) map) =bytes  (=f pile (f apply) build) =made
+'why (wav-decode {'ok (drop "") 'no ()} case) def
+'pcm-of (wav-decode (fail) else .pcm) def
+'bytes ((itob) map) def
+'made (=f pile (f apply) build) def
 -- so many bytes, little-endian
-[int int] [str] (=k =n pile (k (=i n i 8 mul shr 255 band itob push) for) build) effect =little
+'little [int int] [str]
+  (=k =n pile (k (=i n i 8 mul shr 255 band itob push) for) build) effect def
 -- a 44.1 kHz WAV: a fmt chunk, then the data
-[int int int str] [str]
-(=data =bits =channels =format
- "RIFF" data len 36 add 4 little cat "WAVEfmt " cat 16 4 little cat format 2 little cat channels 2 little cat
- 44100 4 little cat 44100 channels mul bits mul 8 div
-  4 little cat channels bits mul 8 div 2 little cat bits 2 little cat
- "data" cat data len 4 little cat data cat) effect =wave
+'wave [int int int str] [str]
+  (=data =bits =channels =format
+   "RIFF" data len 36 add 4 little cat "WAVEfmt " cat 16 4 little cat format 2 little cat channels 2 little cat
+   44100 4 little cat 44100 channels mul bits mul 8 div
+    4 little cat channels bits mul 8 div 2 little cat bits 2 little cat
+   "data" cat data len 4 little cat data cat) effect def
 -- the file stays under its wav: [str] [str wav], [str wav] [str wav str], [str wav int] [str wav]
-(=f f f wav-open (fail) else) =opened  ((dup) dip swap swap wav-next (fail) else) =next-chunk
- (=k (dup) dip swap swap k wav-seek) =seek-to
+'opened (=f f f wav-open (fail) else) def
+'next-chunk ((dup) dip swap swap wav-next (fail) else) def
+
+'seek-to (=k (dup) dip swap swap k wav-seek) def
 'self-test [] [] effect
-(
--- 16-bit stereo passes through; mono plays on both sides
-1 2 16 [1 2 3 4 5 6 7 8] bytes wave wav-decode (fail) else =whole
- whole .rate 44100 expect whole .pcm [1 2 3 4 5 6 7 8] bytes expect
-1 1 16 [1 2 3 4] bytes wave pcm-of [1 2 1 2 3 4 3 4] bytes expect
--- 8-bit is unsigned: 128 is silence, 0 the lowest, 255 the highest
-1 1 8 [128 0 255] bytes wave pcm-of [0 0 0 0 0 128 0 128 0 127 0 127] bytes expect
--- 24 and 32 bits keep their top 16
-1 2 24 [1 2 3 4 5 6] bytes wave pcm-of [2 3 5 6] bytes expect
-1 2 32 [1 2 3 4 5 6 7 8] bytes wave pcm-of [3 4 7 8] bytes expect
--- float32: 0.5, -0.5, 1.0, -2.0, NaN, the smallest step above 0, and 0.99999994
-pile ([1056964608 3204448256 1065353216 3221225472 2143289344 1 1065353215] (4 little append) each) build =floats
-3 1 32 floats wave pcm-of [0 64 0 64  0 192 0 192  255
-  127 255 127  0 128 0 128  0 0 0 0  0 0 0 0  255 127 255 127] bytes expect
--- float64: 0.25 and -1.0
-3 2 64 4598175219545276416 8 little -4616189618054758400 8 little cat wave pcm-of [0 32 0 128] bytes expect
--- an odd-length chunk before fmt is padded
-"RIFF" [0 0 0 0] bytes cat "WAVE" cat "LIST" cat [1 0 0 0 9 0] bytes cat
- 1 2 16 [9 9 9 9] bytes wave 12 skip cat pcm-of [9 9 9 9] bytes expect
--- a data chunk that claims more than the file gives what is left, in whole frames
-1 2 16 [1 2 3 4 5 6 7 8] bytes wave dup len 2 sub take pcm-of [1 2 3 4] bytes expect
--- an extensible fmt chunk names PCM in its GUID
-"RIFF" [0 0 0 0] bytes cat "WAVEfmt " cat 40 4 little cat
- 65534 2 little cat 1 2 little cat 44100 4 little cat 88200 4 little cat
-  2 2 little cat 16 2 little cat 22 2 little cat 16 2 little cat 4 4 little cat 1 2 little cat (14 (drop
-     0 itob push) for) made cat
-  "data" cat 2 4 little cat [7 8] bytes cat pcm-of [7 8 7 8] bytes expect
--- 20000 frames come in chunks of 8192, then ""; a seek starts the next chunk at its frame, and stops at the end
-(0 80000 range (255 band itob push) each) made =long
-1 2 16 long wave =big
-big opened next-chunk len 32768 expect next-chunk len 32768 expect
- next-chunk len 14464 expect next-chunk "" expect drop drop
-big opened 19999 seek-to next-chunk long 79996 skip expect next-chunk "" expect drop drop
-big opened 99999 seek-to next-chunk "" expect -5 seek-to next-chunk 16 take long 16 take expect drop drop
-"RIFF" why "wav: 4 bytes; the RIFF header alone holds 12" expect
-"RIFF0000WAVX" why "wav: not a WAV file: it starts RIFF ... WAVX, not RIFF ... WAVE" expect
-"RIFF0000WAVE" why "wav: no data chunk" expect
-"RIFF0000WAVEdata" [0 0 0 0] bytes cat why "wav: no fmt chunk before the data chunk" expect
-"RIFF0000WAVEfmt " [8 0 0 0] bytes cat [0 0 0 0 0 0 0 0] bytes cat
- why "wav: the fmt chunk at byte 12 says 8 bytes; it holds at least 16" expect
--- a fmt chunk past 16 bytes holds its extension's size, and the extension fits in it
-"RIFF0000WAVEfmt " [17 0 0 0 1 0 2 0 68 172 0 0 16 177 2 0 4 0 16 0 0 0] bytes cat
- "data" cat [4 0 0 0 1 2 3 4] bytes cat why
-  "wav: the fmt chunk at byte 12 says 17 bytes; past 16 it holds at least 18, two naming its extension's size" expect
-"RIFF0000WAVEfmt " [18 0 0 0 1 0 2 0 68 172 0 0 16 177 2 0 4 0 16 0 1 0] bytes cat
- "data" cat [4 0 0 0 1 2 3 4] bytes cat why
-  "wav: the fmt chunk at byte 12 says its extension holds 1 bytes, but 0 remain in it" expect
-"RIFF0000WAVEfmt " [16 0 0 0 1 0 2 0] bytes cat why "wav: the fmt chunk at byte 12 says 16 bytes, but 4 remain" expect
-"RIFF0000WAVEfmt " [18 0 0 0 1 0 2 0 68 172 0 0 16 177 2 0 4 0 16 0 0 0] bytes cat
- "data" cat [4 0 0 0 1 2 3 4] bytes cat pcm-of [1 2 3 4] bytes expect
-"RIFF0000WAVEfmt " [16 0 0 0 1 0 2 0 68 172 0 0 16 177 2 0 0 0 16 0] bytes cat
- "data" cat [4 0 0 0 1 2 3 4] bytes cat why
-  "wav: block align 0; a frame holds at least one byte" expect
-1 2 16 "" wave why "wav: holds no audio" expect
-"RIFF" [0 0 0 0] bytes cat "WAVEfmt " cat 16 4 little cat
- [1 0 2 0 0 0 0 0 0 0 0 0 4 0 16 0] bytes cat "data" cat [4 0 0 0 1 2 3 4] bytes cat why
-  "wav: 0 Hz; a WAV holds 1 to 384000" expect
-1 2 16 [1 2 3] bytes wave why "wav: holds no audio" expect
-1 3 16 [1 2 3 4 5 6] bytes wave why "wav: 3 channels; wav-decode reads mono or stereo" expect
-2 2 4 [1 2 3 4] bytes wave why "wav: format 2 is not PCM (1) or float (3)" expect
-1 2 12 [1 2 3 4] bytes wave why "wav: 12-bit PCM; wav-decode reads 8, 16, 24 or 32 bits" expect
-3 2 16 [1 2 3 4] bytes wave why "wav: 16-bit float; wav-decode reads 32 or 64 bits" expect
-"RIFF" [0 0 0 0] bytes cat "WAVEfmt " cat 18 4 little cat 65534 2 little cat (16 (drop
-   0 itob push) for) made cat "data" cat [2 0 0 0 7 8] bytes cat why
-  "wav: a WAVE_FORMAT_EXTENSIBLE fmt chunk holds 40 bytes, 22 of them its extension, but this one holds 18, 0 of them its extension"
-   expect
-"wav-selftest-ok" print) =self-test
+  (
+  -- 16-bit stereo passes through; mono plays on both sides
+  1 2 16 [1 2 3 4 5 6 7 8] bytes wave wav-decode (fail) else =whole
+   whole .rate 44100 expect whole .pcm [1 2 3 4 5 6 7 8] bytes expect
+  1 1 16 [1 2 3 4] bytes wave pcm-of [1 2 1 2 3 4 3 4] bytes expect
+  -- 8-bit is unsigned: 128 is silence, 0 the lowest, 255 the highest
+  1 1 8 [128 0 255] bytes wave pcm-of [0 0 0 0 0 128 0 128 0 127 0 127] bytes expect
+  -- 24 and 32 bits keep their top 16
+  1 2 24 [1 2 3 4 5 6] bytes wave pcm-of [2 3 5 6] bytes expect
+  1 2 32 [1 2 3 4 5 6 7 8] bytes wave pcm-of [3 4 7 8] bytes expect
+  -- float32: 0.5, -0.5, 1.0, -2.0, NaN, the smallest step above 0, and 0.99999994
+  pile ([1056964608 3204448256 1065353216 3221225472 2143289344 1 1065353215] (4 little append) each) build =floats
+  3 1 32 floats wave pcm-of [0 64 0 64  0 192 0 192  255
+    127 255 127  0 128 0 128  0 0 0 0  0 0 0 0  255 127 255 127] bytes expect
+  -- float64: 0.25 and -1.0
+  3 2 64 4598175219545276416 8 little -4616189618054758400 8 little cat wave pcm-of [0 32 0 128] bytes expect
+  -- an odd-length chunk before fmt is padded
+  "RIFF" [0 0 0 0] bytes cat "WAVE" cat "LIST" cat [1 0 0 0 9 0] bytes cat
+   1 2 16 [9 9 9 9] bytes wave 12 skip cat pcm-of [9 9 9 9] bytes expect
+  -- a data chunk that claims more than the file gives what is left, in whole frames
+  1 2 16 [1 2 3 4 5 6 7 8] bytes wave dup len 2 sub take pcm-of [1 2 3 4] bytes expect
+  -- an extensible fmt chunk names PCM in its GUID
+  "RIFF" [0 0 0 0] bytes cat "WAVEfmt " cat 40 4 little cat
+   65534 2 little cat 1 2 little cat 44100 4 little cat 88200 4 little cat
+    2 2 little cat 16 2 little cat 22 2 little cat 16 2 little cat 4 4 little cat 1 2 little cat (14 (drop
+       0 itob push) for) made cat
+    "data" cat 2 4 little cat [7 8] bytes cat pcm-of [7 8 7 8] bytes expect
+  -- 20000 frames come in chunks of 8192, then ""; a seek starts the next chunk at its frame, and stops at the end
+  (0 80000 range (255 band itob push) each) made =long
+  1 2 16 long wave =big
+  big opened next-chunk len 32768 expect next-chunk len 32768 expect
+   next-chunk len 14464 expect next-chunk "" expect drop drop
+  big opened 19999 seek-to next-chunk long 79996 skip expect next-chunk "" expect drop drop
+  big opened 99999 seek-to next-chunk "" expect -5 seek-to next-chunk 16 take long 16 take expect drop drop
+  "RIFF" why "wav: 4 bytes; the RIFF header alone holds 12" expect
+  "RIFF0000WAVX" why "wav: not a WAV file: it starts RIFF ... WAVX, not RIFF ... WAVE" expect
+  "RIFF0000WAVE" why "wav: no data chunk" expect
+  "RIFF0000WAVEdata" [0 0 0 0] bytes cat why "wav: no fmt chunk before the data chunk" expect
+  "RIFF0000WAVEfmt " [8 0 0 0] bytes cat [0 0 0 0 0 0 0 0] bytes cat
+   why "wav: the fmt chunk at byte 12 says 8 bytes; it holds at least 16" expect
+  -- a fmt chunk past 16 bytes holds its extension's size, and the extension fits in it
+  "RIFF0000WAVEfmt " [17 0 0 0 1 0 2 0 68 172 0 0 16 177 2 0 4 0 16 0 0 0] bytes cat
+   "data" cat [4 0 0 0 1 2 3 4] bytes cat why
+    "wav: the fmt chunk at byte 12 says 17 bytes; past 16 it holds at least 18, two naming its extension's size" expect
+  "RIFF0000WAVEfmt " [18 0 0 0 1 0 2 0 68 172 0 0 16 177 2 0 4 0 16 0 1 0] bytes cat
+   "data" cat [4 0 0 0 1 2 3 4] bytes cat why
+    "wav: the fmt chunk at byte 12 says its extension holds 1 bytes, but 0 remain in it" expect
+  "RIFF0000WAVEfmt " [16 0 0 0 1 0 2 0] bytes cat why "wav: the fmt chunk at byte 12 says 16 bytes, but 4 remain" expect
+  "RIFF0000WAVEfmt " [18 0 0 0 1 0 2 0 68 172 0 0 16 177 2 0 4 0 16 0 0 0] bytes cat
+   "data" cat [4 0 0 0 1 2 3 4] bytes cat pcm-of [1 2 3 4] bytes expect
+  "RIFF0000WAVEfmt " [16 0 0 0 1 0 2 0 68 172 0 0 16 177 2 0 0 0 16 0] bytes cat
+   "data" cat [4 0 0 0 1 2 3 4] bytes cat why
+    "wav: block align 0; a frame holds at least one byte" expect
+  1 2 16 "" wave why "wav: holds no audio" expect
+  "RIFF" [0 0 0 0] bytes cat "WAVEfmt " cat 16 4 little cat
+   [1 0 2 0 0 0 0 0 0 0 0 0 4 0 16 0] bytes cat "data" cat [4 0 0 0 1 2 3 4] bytes cat why
+    "wav: 0 Hz; a WAV holds 1 to 384000" expect
+  1 2 16 [1 2 3] bytes wave why "wav: holds no audio" expect
+  1 3 16 [1 2 3 4 5 6] bytes wave why "wav: 3 channels; wav-decode reads mono or stereo" expect
+  2 2 4 [1 2 3 4] bytes wave why "wav: format 2 is not PCM (1) or float (3)" expect
+  1 2 12 [1 2 3 4] bytes wave why "wav: 12-bit PCM; wav-decode reads 8, 16, 24 or 32 bits" expect
+  3 2 16 [1 2 3 4] bytes wave why "wav: 16-bit float; wav-decode reads 32 or 64 bits" expect
+  "RIFF" [0 0 0 0] bytes cat "WAVEfmt " cat 18 4 little cat 65534 2 little cat (16 (drop
+     0 itob push) for) made cat "data" cat [2 0 0 0 7 8] bytes cat why
+    "wav: a WAVE_FORMAT_EXTENSIBLE fmt chunk holds 40 bytes, 22 of them its extension, but this one holds 18, 0 of them its extension"
+     expect
+  "wav-selftest-ok" print) =self-test
 args 0 get {'ok (read (wav-decode) then (fail) else .pcm out) 'no (drop self-test)} case

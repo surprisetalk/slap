@@ -5,17 +5,21 @@
 "./lib/json.slap" import
 "./lib/cbor.slap" import
 
-({'ok (drop "") 'no ()} case) =why
-((itob) map) =bytes
-[int str] [str] (swap repeat "" join) effect =times
-(=c c 58 lt (c 48 sub) (c 87 sub) if) =digit
-(=hex pile (0 hex len 2 div range (2 mul =i
-    hex i nth btoi digit 16 mul hex i inc nth btoi digit add itob push) each) build) =hx
+'why ({'ok (drop "") 'no ()} case) def
+'bytes ((itob) map) def
+'times [int str] [str]
+  (swap repeat "" join) effect def
+'digit (=c c 58 lt (c 48 sub) (c 87 sub) if) def
+'hx
+  (=hex pile (0 hex len 2 div range (2 mul =i
+      hex i nth btoi digit 16 mul hex i inc nth btoi digit add itob push) each) build) def
 -- what reads as the value, what the value is written as, and both
-[str cbor] []
-(=v hx cbor-parse (cbor-render ok) then v cbor-render ok expect) effect =reads
- (=v hx v cbor-render expect) =writes  (=v =hex hex v reads hex v writes) =row
-(=want hx cbor-parse why want expect) =refused
+'reads [str cbor] []
+  (=v hx cbor-parse (cbor-render ok) then v cbor-render ok expect) effect def
+
+'writes (=v hx v cbor-render expect) def
+'row (=v =hex hex v reads hex v writes) def
+'refused (=want hx cbor-parse why want expect) def
 
 "00" 0 je-int row  "01" 1 je-int row  "0a" 10 je-int row  "17"
  23 je-int row  "1818" 24 je-int row  "1819" 25 je-int row  "1864" 100 je-int row
