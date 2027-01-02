@@ -45,8 +45,8 @@ def docs():
     readme, src = open("readme.md").read(), open("slap.c").read()
     prose = re.sub(r"```.*?```", "", readme, flags=re.S)
     lines = re.findall(r'^ *"(.*)"', src[src.index("PRELUDE =") : src.index(";\nstatic void loops")], re.M)
-    prims = re.search(r"prim_names\[\] = \{(.*?)\};", src, re.S)[1]
-    words = defined("\n".join(lines).replace(r"\n", "").replace(r"\"", '"')) | set(re.findall(r'"([^"]*)"', prims)) - {""}
+    prims = re.findall(r'X\(\w+, "([^"]+)"', src[src.index("#define WORDS(X)") : src.index("static const char *words[]")])
+    words = defined("\n".join(lines).replace(r"\n", "").replace(r"\"", '"')) | set(prims)
     missing = sorted(words - set(w for c in re.findall(r"`([^`\n]+)`", prose) for w in c.split()))
     typed = [(w, t) for ws, t in re.findall(r"^\| ((?:`[^`]+` ?)+)\| `(\[.*?\] \[.*\])` \|", prose, re.M) for w in re.findall(r"`([^`]+)`", ws)]
     code = "".join(f"'typed-{w} {t} effect ({w}) 'typed-{w} let\n" for w, t in typed)

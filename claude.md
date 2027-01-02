@@ -26,7 +26,7 @@ make status                             # reads .status.json only. Red when it g
 python3 tests/run_slap.py 1000 1500     # random programs with those seeds, after its fixed cases
 ```
 
-- `tests/run_slap.py` runs each case on `slap` and on `slap-asan`. After a change to the checker or to the code that it writes, also run it over some hundred seeds that no run has used.
+- `tests/run_slap.py` runs each case on `slap` and on `slap-asan`. After a change to the checker or the code writer, also run it over hundreds of new seeds, and `tests/run_code.py` over thousands.
 - A new error gets a case in `C`, the list of refusals there: a program and what its message holds. A wrong answer that was fixed goes in `RUNS`, with what the program prints. New behaviour of a word gets an assertion in `tests/expect.slap`.
 - A bug gets a failing test first. Check that it fails on the old binary: a test that cannot fail is not a regression test.
 - A readme sample in a `slap` block runs in the suite. What follows each `-->` is a line of its output. From a line `-- line N` on, the block is the exact error. A sample that names a window's or a socket's word is only checked.
@@ -49,22 +49,22 @@ python3 tests/run_slap.py 1000 1500     # random programs with those seeds, afte
 
 ## Architecture
 
-One file, `slap.c`: `parse` → `walk` twice → `write_fn` → `vm`.
+`parse` → `walk` twice → `write_fn` → `vm`.
 
-- **Types** are terms in one array, `ty`. `find` follows bindings and `unify` binds. A `T_SEQ` is a list, slots, a pile, stack or pack, and its `b` says which: a pile's is its identity.
-- **The first walk** infers each word's general type. **The second** (`plan`) writes a word out at each call with concrete types and `emit`s `IR`. A word with an effect becomes one `Fn` for each set of types, by `instance`.
-- **`carry` and `resolve`** then say what each word does to each pile: whether it is viewed, stored to, or left with something that must stay. `ir` turns each `IR` into code for `vm`, and places the releases.
-- **`vm`** jumps from op to op through `lab`. `--profile` sends each op through `Z_STEP` first.
-- **The prelude** is `PRELUDE`, slap text in front of each program. A word that can be written in slap goes there, not in `prim`.
+- **Types** are terms in one array, `ty`. `find` follows bindings and `unify` binds. A `T_SEQ` is a container, and its `b`, a `T_KIND`, says the kinds it may be.
+- **The first walk** infers each word's general type and resolves each name. **The second** (`elab`) writes a word out at each call and `emit`s `IR`, and a word with an effect becomes one `Fn` for each set of types.
+- **Regions** (`rg`), in the second walk, say which pile a ref belongs to, and whether it was viewed, changed or finished. Two become one only in `meet`.
+- **`settle_ir` and `carry`** then find each call's instance and what it does to the piles it takes, and `facts` what may be released. `ir` turns each `IR` into code. A value waits in `lz` until an op reads it, so an op that writes on a place calls `writes_on` first.
+- **The prelude** is `PRELUDE`, slap text. A word that can be written in slap goes there.
 
-A word that reaches outside of a program belongs to a platform: its name goes in `platforms`. A new primitive needs its name in `prim_names`, its `P_` in the same place of the enum, its type in `prim`, its code in `ir` and `vm`, a row in readme.md and a case in the tests.
+A word that reaches outside of a program belongs to a platform: its name goes in `platforms`. A new primitive needs a row in `WORDS` with its type, its code in `sys` or in `ir` and `vm`, a row in readme.md and a case in the tests.
 
 ## Invariants
 
 - The run time trusts the checker. It never checks what the checker proves: types, stack depth, a record's keys, a case's tags, who owns a pile, and what a ref points into. A hole in the checker shows as damaged memory or a wrong answer, and `POISON` exists to make it stop there instead.
 - What a pile holds never moves, and a list never changes. Every ref, slice and shared list depends on both.
 - A pile, a stack and a socket have one owner. A name, a copy, a drop and a container refuse them.
-- A body releases what it made at its end, unless something that outlives it can lead there. When you add a way to keep a value (a new container, a new kind of store), say so in `carry` and `keeps`, or the release comes too early.
+- A body releases what it made at its end, unless something that outlives it can lead there. When you add a way to keep a value (a new container, a new kind of store), say so in `holds` and `facts`, or the release comes too early.
 - A loop's body is planned from its second walk, so it is checked against the piles and names of an earlier turn, not only its own.
 - Whatever the program's data can size goes on a slap stack, never in a C buffer. What recurses on the C stack (`parse`, `unify`, `prt`, `eqv`) ends in the message of `on_fault`.
 - Every limit has a message that names it: words, types, steps, brackets, stacks, and a stack's bytes. Removing one exposes what it was hiding, so check each user of the value first.
