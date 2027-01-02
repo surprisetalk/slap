@@ -281,7 +281,7 @@ def flat(text, where, seen):
         with open(path) as f:
             return flat(f.read(), os.path.dirname(path), seen)
 
-    return re.sub(r'"(\.\.?/[^"\n]*)" import', whole, text)
+    return re.sub(r'(?<!\\)"(\.\.?/[^"\n]*)" import', whole, text)
 
 
 def source(name):

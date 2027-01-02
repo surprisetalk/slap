@@ -32,7 +32,7 @@ python3 tests/run_slap.py 1000 1500     # random programs with those seeds, afte
 - Each word needs its name in backticks in readme.md. A row of its tables that gives a type is compiled.
 - A check that reads only committed files goes in `steps()` of suite.py, so the pre-commit hook runs it. One that times the CPU or the clock goes in `push()`. One that needs the network goes in `push()` and `LIVE`.
 - The suite keeps every core busy to its end, so its floor is the CPU time of all steps. In Low Power Mode (`pmset -g` shows `powermode 1`) that is close to 10 s. When the limit fails there, time the parent commit before you look for a slow step.
-- `PCM` in `tests/harness.py` holds the length and the SHA-256 of what each decoder gives for a test file. They were recorded while C decoders still checked them. A change that alters a library's output on purpose records the new hash, and its commit says why.
+- `PCM` in `tests/harness.py` holds the length and the SHA-256 of what each decoder gives for a test file. A change that alters a library's output on purpose records the new hash, and its commit says why.
 - `tests/run_slap.py` compares a hash of what each window shows, tick by tick. `SHOTS` and `EVENTS` drive a headless run of `slap-asan`, and of no other build: a number of ticks, and lines like `3 text abc`.
 - Never link SDL into an ASan build. On macOS, sdl2-compat cannot load SDL3 under ASan, and each run opens two dialogs on the user's screen. Use `slap-asan --headless`.
 - macOS ignores `ulimit -v`, so a program that allocates without end fills the disk with swap and takes the machine down. Never run one: no `read` of `/dev/zero`, `/dev/urandom` or a FIFO. A test of a limit reads a bounded input, such as a file one byte past it. Run unbounded experiments on pc (Linux) under `ulimit -v`.
@@ -40,11 +40,12 @@ python3 tests/run_slap.py 1000 1500     # random programs with those seeds, afte
 
 ### Against other implementations
 
+- `examples/lib/checker.slap` is the checker of `slap.c` in slap, so change both. `python3 tests/checker-refs.py [programs] [seed]` compares them, message for message.
 - `tests/pico8/*.p8` carts are compared pixel for pixel with `.ref` renders from zepto8. After changing a cart, remake the refs with `tests/pico8/refs.sh`, which runs zepto8 on pc. After changing lua.slap's numbers or drawing, run `python3 tests/pico8/fuzz.py 40 <seed>`: random carts against zepto8.
 - `tests/tic80/*.lua` carts (`-- script: lua` and `-- frames: N`) are compared with renders from TIC-80's core v1.1.2837, built on pc by `tests/tic80/build.sh`. Remake the refs with `tests/tic80/refs.sh`. After changing a tic80 word, run `python3 tests/tic80/fuzz.py 200 <seed>`. TIC-80 steps a line in C `float`, so lua.slap rounds to float32 there.
 - `python3 tests/dusk-refs.py path/to/duskos [programs] [seed]` builds Dusk's machine in C and compares `examples/lib/dusk.slap` with it. Run it after changing dusk.slap or dusk-sdl.slap, with a seed that no run has used.
 - `python3 tests/decker-refs.py path/to/decker [programs] [seed]` builds Decker's lilt and compares `examples/lib/lil.slap` and `examples/lib/deck.slap` with it, on Decker's tests and decks and random ones. It then uses Decker's decks, and random ones of odd widgets, in `examples/lib/decker.slap`, through `tests/decker-play.slap`, and in Decker. The random ones are also packed every few lines. Run it after changing one of them, with a seed that no run has used.
-- `make test-uxn-refs` compares `examples/lib/uxn.slap` with raven's renders (network on the first run, then `tests/.uxn-refs/`). Run it after touching the Screen path. The count of 60 frames matches raven's harness and is load-bearing. `tests/uxn-refs.slap` also checks that still ROMs stay still and moving ones move. For a clean speed, run `make uxn-ref-screen-256-176-0-moves` alone.
+- `make test-uxn-refs` compares `examples/lib/uxn.slap` with raven's renders (network on the first run, then `tests/.uxn-refs/`). Run it after touching the Screen path. The count of 60 frames matches raven's harness and is load-bearing.
 
 ## Architecture
 

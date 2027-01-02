@@ -499,7 +499,7 @@ def push():
     # slap.slap counts the calls of words, as slap does, and not the clauses and loops inside of them
     deep = os.path.join(SCRATCH, "deep.slap")
     with open(deep, "w") as f:
-        f.write("'sumto [int] [int] effect (=n n 0 eq (0) (n 1 sub sumto n add) if) =sumto 600000 sumto print\n")
+        f.write("'terminal platform 'sumto [int] [int] (=n n 0 eq (0) (n 1 sub sumto n add) if) effect def 600000 sumto print\n")
     budget("slap.slap runs a word that calls itself 600,000 deep in under 4 s of CPU.", 4, ["./slap", deep], harness.source("slap"), lambda out: out == b"180000300000\n")
     rng = random.Random(1)
     vocab = ["apple", "Apple", "banana", "cherry", "ö", "日本", "zeta", "alpha", "beta", "gamma", "delta"]
@@ -508,6 +508,8 @@ def push():
     with open(lines, "wb") as f:
         f.write(text)
     budget("sort.slap sorts 20,000 lines in under a quarter second of CPU.", 0.25, ["./slap", lines], harness.source("utils/sort"), lambda out: out == b"".join(sorted(text.splitlines(keepends=True))))
+    r = subprocess.run([sys.executable, "tests/checker-refs.py", "0"], capture_output=True, text=True, timeout=300)
+    grade("checker.slap takes and refuses what slap does, in the same words.", float(r.returncode == 0), (r.stdout + r.stderr)[-1500:])
     sdl = HAS_SDL and subprocess.run(["make", "-s", "slap-sdl"], capture_output=True).returncode == 0
     ok, detail = audio_in_time() if sdl else (False, "no SDL2 on this machine")
     grade("The audio app plays two tracks with no gap inside either.", float(ok), detail)

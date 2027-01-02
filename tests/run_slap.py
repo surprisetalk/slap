@@ -1382,7 +1382,7 @@ def dusk_closed(_):
     source = source.replace(text, "('wrote of 0 eq (\"" + "a" * 200 + "\" 'text tag ok) ({} no) if {'ok").replace(last, "'no (drop 'wrote of print (SIZE")
     r = subprocess.run([BINS[0], "--headless", "", "create t $eafffffe , t execute"], input=source, capture_output=True, text=True, timeout=10)
     if (r.returncode, r.stdout, r.stderr) != (0, "127\n", ""): return f"dusk-sdl, closed while Dusk is busy: exit {r.returncode} {(r.stdout + r.stderr)[-300:]!r}"
-# slap.slap, the interpreter in slap: it passes expect.slap, knows each word of the language, runs itself, and says where a program is wrong
+# slap.slap, the checker and the interpreter in slap: it passes expect.slap, knows each word of the language, runs itself, and says where a program is wrong
 SELF = """'odd? [int] [bool] effect
 [int] [bool] (=n n 0 eq (true) (n 1 sub odd?) if) effect 'even? let (=n n 0 eq (false) (n 1 sub even?) if) 'odd? let 10 even? print
 {'name "Ann" 'age 41} =ann ann (inc) 'age edit (inc) 'age edit print ann print 2 slots 1 push =s s 2 push print s print
@@ -1403,11 +1403,14 @@ SELF_RUNS = [
     ("'age =field \".//slap-lib.slap\" import lib 5 field let age print print", "5\n7\n")]
 SELF_LIB = "(1 =field 'g [int] [int] effect (g) =lib-h (3 add) =g field lib-h 3 add) =lib"
 with open(f"{TMP}/slap-lib.slap", "w") as f: f.write(SELF_LIB)
-SELF_STOPS = [("[1 1] [5 6] [7 8] pick", "line 1: pick: expected a bool, got int"), ("[1 2] list\n 5 get (fail) else", "line 2: fail got {'of 2 'place 5}"), ("1 \"x\" add", "line 1: add: expected two ints or two floats, got int and str"), ("1 foo", "line 1: 'foo' is not defined"),
-    ("5 =x 6 =x", "line 1: 'x' is already defined"), ("(1", "line 1: this bracket is never closed"), ("3 0 mod", "line 1: mod: 3 by 0"), ("-9223372036854775808 -1 quot", "line 1: div: -9223372036854775808 by -1"), ("pile (\"ab\" append view 0 ref (fail) else =r drop r r eq) build", "line 1: eq: slap.slap can't compare refs into a text"), ("80 listen", "line 1: listen: slap.slap has no windows, sound or sockets, and no words for the system"), ("5 (drop drop) each", "line 1: each: expected a list, a text, slots, a pile or a stack, got int")]
+# what stops a program that is well typed
+SELF_STOPS = [("[1 2] list\n 5 get (fail) else print", "line 2: fail got {'of 2 'place 5}"), ("3 0 mod print", "line 1: mod: 3 by 0"), ("-9223372036854775808 -1 quot print", "line 1: div: -9223372036854775808 by -1"),
+    ("pile (\"ab\" append view 0 ref (fail) else =r drop r r eq print) build drop", "line 1: eq: slap.slap can't compare refs into a text"), ("80 listen (fail) else close", "line 1: listen: slap.slap has no windows, sound or sockets, and no words for the system")]
+# a sample of the refusals, without those for a limit that only slap.c has
+SELF_REFUSED = [i for i in range(5, len(C), 17) if C[i][1] and "more than" not in C[i][1]]
 def in_slap(name, text, *args, within=()):
     path = f"{TMP}/slap-{name}.slap"
-    with open(path, "w") as f: f.write(text)
+    with open(path, "w") as f: f.write(harness.given(text))
     with open("examples/slap.slap") as f: r = subprocess.run([BINS[0], *within, path, *args], stdin=f, capture_output=True, text=True, timeout=60)
     return r.returncode, r.stdout, r.stderr
 def slap_expects(_):
@@ -1418,9 +1421,16 @@ def slap_words(_):
     with open("examples/slap.slap") as f: source = f.read()
     names = re.findall(r'X\(\w+, "([^"]+)"', c[c.index("#define WORDS(X)"):c.index("static const char *words[]")]); prelude = c[c.index("static const char *PRELUDE ="):c.index("static void loops(")]
     words = [w for w in names if w not in ("let", "at", "edit", "set", "with", "tag")] + [w for w in re.findall(r"\) =([\w-]+)(?=  |\\n)", prelude)]
-    got = in_slap("words", "(" + " ".join(words) + ") =all \"known\" print")
+    got = in_slap("words", " ".join(f"({'pile () ' * (w == 'build')}{w}) =its-{i}" for i, w in enumerate(words)) + ' "known" print')
     if len(words) < 120 or got != (0, "known\n", ""): return f"slap.slap does not know each of the {len(words)} words: {(got[1] + got[2])[-500:]!r}"
-    # its text of the language is that of slap.c, but for the words that are instructions in it
+    # the types that it gives them are those of slap.c
+    macro = lambda m: re.search(r"#define " + m + r'(?:\(t\))? (".*")', c)[1]; text = c[c.index("#define WORDS(X)"):c.index("#define X(id, name, type)")]
+    for m in ("OR_NO", "AT_PLACE"): text = re.sub(m + r"\((\"[^\"]*\")\)", lambda x: macro(m).replace(" t ", " " + x[1] + " "), text)
+    for m in ("CAN_PUT", "DAY"): text = re.sub(r"\b" + m + r"\b", lambda x: macro(m), text)
+    types = {n: "".join(re.findall(r'"([^"]*)"', t)) or "[] []" for n, t in re.findall(r'X\(\w+, "([^"]+)", ((?:"[^"]*"\s*)+)\)', text)}; its = re.sub(r"\s+", " ", source[source.index('"swap [] []'):source.index('" =WORD-TYPES')])
+    for n, t in types.items():
+        if not re.search(r'[" ]' + re.escape(f"{n} {t}") + r"(?= |$)", its): return f"slap.slap has another type for {n} than slap.c, which has {t}"
+    # its text of the language is that of slap.c
     said_so = lambda text: re.sub(r"\\(.)", lambda m: {"n": "\n"}.get(m[1], m[1]), text)
     flat = lambda text: re.sub(r"\s+", " ", text)
     there = flat(said_so("".join(re.findall(r'^ *"(.*)"', re.sub(r"/\*.*?\*/", "", c[c.index("*PRELUDE ="):c.index(";\nstatic void loops")], flags=re.S), re.M))))
@@ -1430,6 +1440,14 @@ def slap_self(_):
     for within in ((), ("examples/slap.slap",)):
         got = in_slap(f"self{len(within)}", SELF, within=within)
         if got[:2] != (1, SELF_OUT) or "line 5: div: 3 by 0" not in got[2]: return f"slap.slap, {len(within) + 1} deep: wanted {SELF_OUT!r}, got {got[0]} {(got[1] + got[2])[-700:]!r}"
+# its checker refuses a program in the words of slap.c. tests/checker-refs.py goes over all of them, and every example
+def slap_refuses(i):
+    path = f"{TMP}/slap-refused{i}.slap"; text = harness.given(C[i][0])
+    with open(path, "w") as f: f.write(text)
+    want = subprocess.run([BINS[0], "--check", "--run", path], capture_output=True, text=True, timeout=60).stderr.split("\n\n")[0].removeprefix("-- ")
+    with open("examples/slap.slap") as f: r = subprocess.run([BINS[0], path], stdin=f, capture_output=True, text=True, timeout=60)
+    # some are refused only by the run
+    if r.returncode != 1 or (want not in r.stderr and want != "type check passed\n"): return f"slap.slap on {C[i][0][:300]!r}: wanted {want!r}, got {r.returncode} {(r.stdout + r.stderr)[-500:]!r}"
 def slap_runs(case):
     text, want = case; got = in_slap(f"run{SELF_RUNS.index(case)}", text)
     if got != (0, want, ""): return f"slap.slap on {text!r}: wanted {want!r}, got {got[0]} {(got[1] + got[2])[-500:]!r}"
@@ -2117,9 +2135,9 @@ def main():
     luas = lua_cases()
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         # the slowest cases go first
-        sung = [p for p in progs if p[0] in ("midi-run", "synth-run", "midi-app-run")]; songs = ex.map(program, sung)
-        lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, odd_fonts, small_stack, deep_words, options, platform_rules, limits, decodes, plays, table, together, lil, decked, deck_used, huge, held, dusk_drawn, dusk_closed, slap_expects, slap_words, slap_self]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(slap_runs, SELF_RUNS), ex.map(slap_stops, SELF_STOPS), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(system, BINS), ex.map(dusk_runs, BINS), ex.map(dusk_stops, DUSK_STOPS), ex.map(dusk_names, DUSK_NAMES), ex.map(scale, SCALE), ex.map(imports, IMPORTS)]
-        bad = [b for m in [songs, lines, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, [p for p in progs if p not in sung]), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(cart_drawn, [("draw", 251, 300, 1), ("data", 500, 280, 2)]), ex.map(pads, [0]), ex.map(refusal, C), ex.map(marked, MARKS), ex.map(runs, RUNS), ex.map(packing, range(first, last)), ex.map(mixed, range(first, last))] for b in m if b]
+        sung = [p for p in progs if p[0] in ("midi-run", "synth-run", "midi-app-run")]; songs = ex.map(program, sung); itself = ex.map(slap_self, [0])
+        lines = ex.map(by_line, BINS); once = ex.map(lambda f: f(0), [closed, odd_fonts, small_stack, deep_words, options, platform_rules, limits, decodes, plays, table, together, lil, decked, deck_used, huge, held, dusk_drawn, dusk_closed, slap_expects, slap_words]); plain = ex.map(lua, [c for c in luas if c[-1] == BINS[0]]); rest = [ex.map(euler, range(1, 53)), ex.map(refused, REFUSED), ex.map(slap_runs, SELF_RUNS), ex.map(slap_stops, SELF_STOPS), ex.map(slap_refuses, SELF_REFUSED), ex.map(stated, STATES), ex.map(two, TWO), ex.map(bad_rom, ROMS), ex.map(system, BINS), ex.map(dusk_runs, BINS), ex.map(dusk_stops, DUSK_STOPS), ex.map(dusk_names, DUSK_NAMES), ex.map(scale, SCALE), ex.map(imports, IMPORTS)]
+        bad = [b for m in [songs, itself, lines, once, plain, *rest, ex.map(lua, [c for c in luas if c[-1] == BINS[1]]), ex.map(program, [p for p in progs if p not in sung]), ex.map(shell, SHELL), ex.map(window, WINDOWS), ex.map(lambda z: drawn(*z), [(333, 217), (640, 100)]), ex.map(cart_drawn, [("draw", 251, 300, 1), ("data", 500, 280, 2)]), ex.map(pads, [0]), ex.map(refusal, C), ex.map(marked, MARKS), ex.map(runs, RUNS), ex.map(packing, range(first, last)), ex.map(mixed, range(first, last))] for b in m if b]
         done = loose = 0
         for r in ex.map(one, range(first, last)):
             done += r == 'checked'

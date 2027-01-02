@@ -850,6 +850,7 @@ The first lines of each file say what it does and how to run it. A file that end
 | `codec.slap` | one description of a record that both reads and writes it, as JSON or CBOR |
 | `state.slap` | the file in which an app keeps its state |
 | `strings.slap` | `words`, `trim`, `lines`, `lower`, `pad-left` and the like |
+| `checker.slap` | the type checker of slap, for `slap.slap`: it takes and refuses what `slap` does, in the same words |
 | `args.slap` | the file that an argument names, for the programs in `utils/` |
 | `uxn.slap` `lua.slap` `dusk.slap` `lil.slap` | the four machines below |
 
@@ -888,7 +889,7 @@ END
 | `feed.slap` | prints a feed |
 | `todo.slap` | a list in a JSON file |
 | `banner.slap` `plasma.slap` | text as ASCII art, and a picture |
-| `slap.slap` | slap itself: it runs a program, and can run itself. It checks no types, and has no windows, sound, sockets or words for the system |
+| `slap.slap` | slap itself: it checks the types of a program and runs it, and can run itself. It has no windows, sound, sockets or words for the system |
 | `utils/` | `cat`, `wc`, `head`, `grep`, `uniq` and `sort` |
 | `euler/` | [Project Euler](https://projecteuler.net/), 1 to 52 |
 
@@ -934,7 +935,7 @@ make clean
 ```bash
 make test             # everything that needs no network, in parallel. It fails past 10 s
 make test-slow        # the TCP timeouts
-.githooks/pre-push    # the time budgets, the audio app in real time, and the network
+.githooks/pre-push    # the time budgets, the audio app in real time, the two checkers, and the network
 make status           # what the last pre-push found on the network. 1.0 is the least that passes
 python3 tests/run_slap.py 1000 1500      # 500 random programs
 ```
@@ -942,6 +943,7 @@ python3 tests/run_slap.py 1000 1500      # 500 random programs
 - `tests/run_slap.py` runs each program on two builds, `slap` and `slap-asan`. The second overwrites what a program releases and checks each read and write, so a hole in the checker shows. It also holds the refusals, the shell's lines, the windows, and random programs whose answers it knows.
 - `tests/expect.slap` holds the language's own assertions, and `tests/scale.slap` inputs that are large.
 - The other `tests/run_*.py` drive the programs from outside: servers over sockets, tools against the system's own, decoders against their formats.
+- `tests/checker-refs.py` runs the checker of `slap.c` and `examples/lib/checker.slap` on the same programs. They must agree on each, in the same words.
 - `tests/suite.py` runs them all, and each `slap` sample of this readme.
 
 `make test` runs the windows only where SDL2 is installed, and none of them opens one. Commits need jj, gitleaks and shellcheck. Enable the hooks once per clone:
