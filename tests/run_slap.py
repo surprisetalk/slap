@@ -739,6 +739,11 @@ RUNS = [
 # a word with one call is not written inside of a word that calls itself when its values are large, since each depth would hold them
 ("'row [int] [int] effect (=k 300 slots k push =v v sum) =row 'down [int] [int] effect (=n n 0 eq (0) (n 1 sub down n row add) if) =down 200000 down print", "20000100000\n"),
 (" ".join(f"'w{i} [int] [int] ({i} add) effect def" for i in range(2500)) + " 0 " + " ".join(f"w{i}" for i in range(2500)) + " print", "3123750\n"),
+# ['a 'a] is written out at a call only when that type holds a pile or a ref, or is not known yet
+("'two ['a 'a] ['a 'a] (swap) effect def pile (1 push-ref =r pile (2 push-ref =q none none two (drop r) else load print (drop q) else load print) build print) build print", "1\n2\n[2]\n[1]\n"),
+("'two [{'x int 'r} {'x int 'r}] [{'x int 'r} {'x int 'r}] (swap) effect def pile (1 push-ref =r pile (2 push-ref =q {'x 1 'p r} {'x 2 'p q} two .p load print .p load print) build print) build print", "1\n2\n[2]\n[1]\n"),
+("'w0 ['a pile 'a] ['a pile] (push) effect def " + " ".join(f"'w{i} ['a pile 'a] ['a pile] (=v v w{i-1} v w{i-1}) effect def" for i in range(1, 23)) + " pile (false (1 w22) when 1 w3) build len print", "8\n"),
+("'s [int] [int] (=a 30 slots a push =b b sum) effect def 'r [int] [int] (=n n 0 eq (0) (n 1 sub r " + "n s add " * 60 + ") if) effect def 100000 r print", "300003000000\n"),
 # a word with an effect may hand out a ref into a list of its own, as its caller never stores through it
 ("'mk [int] [int ref] effect ('i let [i] list 0 ref (fail) else swap drop) 'mk let 3 mk load print 4 mk 5 mk load swap load print print", "3\n4\n5\n"),
 ("(1 'x with) =addx (1 'y with) =addy {'z 2.5} addy addx {'z 2.5} addx addy eq print", 'true\n'),

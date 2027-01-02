@@ -183,7 +183,7 @@ static const char *library_of(int s) { static char path[300]; DIR *d = opendir("
    term then, which every use shares, and ex what it stands for. r: in the second pass, the region of an open pile, a ref or a type with refs in it. */
 enum { T_VAR, T_INT, T_BOOL, T_FLT, T_SYM, T_BYTE, T_SOCK, T_SEQ, T_REF, T_REC, T_TAG, T_OWN, T_FN, T_KIND, R_EXT, R_NIL, S_EXT, S_NIL };
 enum { LIST = 1, PILE = 2, STACK = 4, SLOTS = 8, PACK = 16, PACKED = 32, OWNED = PILE|STACK|PACK, ANY = 63 };
-enum { NOOWN = 1, NOFN = 2, NUM = 4, LANED = 8 }; /* what a type may not become: what has one owner, a body, anything but an int or a float, anything but those and slots of them */
+enum { NOOWN = 1, NOFN = 2, NUM = 4, LANED = 8, TWICE = 16 }; /* what a type may not become: what has one owner, a body, anything but an int or a float, anything but those and slots of them. TWICE: an effect takes two values of this type, which its caller picks */
 #define GEN 1000000
 /* shut: nothing in the type can still change, so no walk needs to go in, nor restrict_ for the flags in passed. met: an older variable took it in */
 typedef struct { uint8_t k, shut, flags, passed, met; int lvl, a, b, sym, r, to, ex, sz; } Ty;
@@ -354,7 +354,7 @@ static void gen(int t) { step(); t = find(t); Ty x = ty[t]; if (!t || x.shut) re
    The first walk resolves each name once, since a name is never rebound: now holds what each symbol names where the walk is, and scope the names
    that it must forget on the way out. The second walk has a Val for what a name stands for there. Outside of all bodies it lies in the Bind, and inside on a chain. */
 typedef struct Val Val; struct Val { Bind *b; Val *next, *env; Nodes *body; int t, slot, inst, stamp, known, reads, fixed, fns; I k; }; /* fixed: k is its value. known: the symbol that it is, and 1 */
-struct Bind { int sym, at, prelude, prim, t, known, self, mono, twice; /* mono: no call of a word changes its type. twice: its effect takes two values of one type that the caller picks */ Nodes *sig; Nodes *body, *type, *in; /* the brackets that hold its effect */ Val *val; };
+struct Bind { int sym, at, prelude, prim, t, known, self, mono, twice; /* mono: no call of a word changes its type. twice: a type in its effect is TWICE */ Nodes *sig; Nodes *body, *type, *in; /* the brackets that hold its effect */ Val *val; };
 static struct { Bind *b; int own; } *scope; static int nscope, cscope, nfile, stamps; static Bind **now_; static int cnow; /* nfile: how many names there were before those of this file */
 static Bind **now(int s) { if (s >= cnow) { int c = cnow; now_ = more(now_, sizeof *now_ * (cnow = 2*s + 64)); memset(now_ + c, 0, sizeof *now_ * (cnow - c)); } return &now_[s]; }
 static int is_prim(int s) { Bind *b = *now(s); return b && b->prim; }
@@ -395,7 +395,7 @@ static int sigpile(int t, int k) { if (claiming || in_type) return kind(k); int 
     if (pst[n].kind != k || strcmp(pst[n].of, e)) FRAMELESS("a word gives back its piles, stacks and packs in the order it took them, and here %s %s stands for %s %s", e, grows(k), pst[n].of, grows(pst[n].kind)); int q = kind(k); ty[q].r = pst[n].region; return q; }
 static int tparse(Nodes *l, int *i);
 /* What a name stands for in all of the effect: a type that the caller picks, or with more, the fields that a record may have beyond those written */
-static int named(int s, int flags, int more_) { int key = more_ ? -1 - s : s, t; FOR(k, says_.n) if (says_.nm[k].name == key) { says_.twice |= !side_; return says_.nm[k].t; } t = flex(var_f((claiming || loose ? 0 : NOOWN|NOFN) | flags)); ty[t].sym = s; /* a claim leaves it to the body whether a pile may stand here */
+static int named(int s, int flags, int more_) { int key = more_ ? -1 - s : s, t; FOR(k, says_.n) if (says_.nm[k].name == key) { if (!side_) { says_.twice = 1; ty[says_.nm[k].t].flags |= TWICE; } return says_.nm[k].t; } t = flex(var_f((claiming || loose ? 0 : NOOWN|NOFN) | flags)); ty[t].sym = s; /* a claim leaves it to the body whether a pile may stand here */
     if (says_.n == 64) err("more than 64 type names"); says_.nm[says_.n].name = key; says_.nm[says_.n].flags = flags; says_.nm[says_.n++].t = t; return t; }
 static int trow(Nodes *l) { int s[256], t[256], n = 0, r = rnil; for (int i = 0; i < l->n; ) { if (l->v[i].k != N_SYM) err("a record type is {'name type ...}"); int y = l->v[i++].sym; if (i == l->n) { if (in_type) err("'%s has no type here", syms[y]); r = named(y, 0, 1); break; }
         FOR(q, n) if (s[q] == y) err("'%s is in this type twice", syms[y]); if (n == 256) err("a record of more than 256 fields"); int q = n++, e = tparse(l, &i); for (; q && strcmp(syms[s[q-1]], syms[y]) > 0; q--) { s[q] = s[q-1]; t[q] = t[q-1]; } s[q] = y; t[q] = e; }
@@ -495,8 +495,11 @@ static void run(int f, IRs *to, const char *w) { f = find(f); U u = used; if (el
     int o = var(); if (ty[f].k == T_FN) { clash("%s: its body takes %s, but the stack is %s%s", ty[f].a, cur, w); cur = find(ty[f].b); } else { want(f, mk(T_FN, cur, o), w); cur = find(o); } }
 static int infer(Nodes *l) { int d = dead, c = cur, in = var(); cur = in; walk(l); int f = mk(T_FN, in, cur); cur = c; dead = d; return f; }
 static int body_of(Nodes *x) { if (!elab) { int from = nty, f = infer(x); for (int s = find(ty[f].b); ty[s].k == S_EXT; s = find(ty[s].a)) { int k = find(ty[find(ty[s].b)].b); if (k >= from && ty[k].k == T_KIND && ty[k].sym == -2) err(LEFT_OPEN, "this body", grows(ty[k].flags)); } return f; } GROW(written, nwritten, cwritten); written[nwritten] = (Body){ x, env }; int f = mk(T_FN, 0, 0); ty[f].sym = nwritten++; return f; }
-/* Whether a value can lead to what the bits of m say: 1 memory made while it was made, as a list, a ref and a body can, 2 an open pile, 4 a socket, 8 a body, 16 a ref */
-static int holds(int t, int m) { step(); t = find(t); Ty x = ty[t]; if (!t) return 0; if (x.k == T_SEQ) { int k = kinds(t); return (k == SLOTS ? 0 : k & OWNED ? m & 2 : m & 1) || holds(x.a, m); } return x.k == T_FN ? m & 9 : x.k == T_REF || x.k == T_OWN ? m & 17 : x.k == T_SOCK ? m & 4 : x.k != T_KIND && (holds(x.a, m) || holds(x.b, m)); }
+/* Whether a value can lead to what the bits of m say: 1 memory made while it was made, as a list, a ref and a body can, 2 an open pile, 4 a socket, 8 a body, 16 a ref, 32 a type that nothing says yet */
+static int holds(int t, int m) { step(); t = find(t); Ty x = ty[t]; if (!t) return 0; if (x.k == T_SEQ) { int k = kinds(t); return (k == SLOTS ? 0 : k & OWNED ? m & 2 : m & 1) || holds(x.a, m); } return x.k == T_FN ? m & 9 : x.k == T_REF || x.k == T_OWN ? m & 17 : x.k == T_SOCK ? m & 4 : x.k == T_VAR ? m & 32 : x.k != T_KIND && (holds(x.a, m) || holds(x.b, m)); }
+/* Whether a TWICE type in the effect's type s holds an open pile or a ref in t, or is not known there yet. Two values of it may then point into two piles, which one type can't say */
+static int doubled(int s, int t) { step(); s = find(s); t = find(t); Ty x = ty[s]; if (x.k == T_VAR) return x.flags & TWICE && holds(t, 2|16|32); if (is(t, T_VAR)) return 1; if (x.k == R_EXT) { int q = t; while (ty[q].k == R_EXT && ty[q].sym != x.sym) q = find(ty[q].b); return ty[q].k != R_EXT || doubled(x.a, ty[q].a) || doubled(x.b, t); }
+    if (x.k == T_REC || x.k == T_TAG) t = fields_of(t); return ty[t].k == x.k && (x.k == T_SEQ || x.k == T_REF || x.k == T_REC || x.k == T_TAG) && doubled(x.a, ty[t].a); }
 #define NOT_MADE "build can only finish a pile, a stack or a pack made in the same body"
 /* What build gives for what its body left: each pile it owns becomes a list, and each pack a packed. */
 static int finish(int t) { t = find(t); Ty x = ty[t]; if (x.k == T_SEQ) { int k = find(x.b), m = ty[k].flags; if (!(m & OWNED)) return t; if (m & (m - 1)) err(NOT_MADE);
@@ -624,7 +627,7 @@ static void walk_node(Node *n) { int by = who; who = n->k == N_WORD ? n->sym : 0
         else if (!v->body && !b->sig) { if (v->inst != instn) { if (v->inst) err("'%s is a name of the word around '%s. A word with an effect runs in its own frame, so pass it in", w, syms[planning->b->sym]); if (v->stamp > planning->stamp) err("'%s must have its value before '%s's effect, since '%s can be called from there on", w, syms[planning->b->sym], syms[planning->b->sym]); }
             push(v->t); ty[cur].sym = v->known; v->reads++; emit(I_NAME, s0)->v = v; break; }
         else if (b->sig && !v->body && !instn) err("'%s is called before its body", w);
-        int nin = 0, nout = 0, whole = !b->sig; if (b->sig) { for (int q = find(ty[b->t].a), k = find(s0); ty[q].k == S_EXT; q = find(ty[q].a), nin++) if (ty[k].k == S_EXT) { whole |= holds(ty[k].b, b->twice ? 8|2|16 : 8); k = find(ty[k].a); } for (int q = find(ty[b->t].b); ty[q].k == S_EXT; q = find(ty[q].a)) nout++; }
+        int nin = 0, nout = 0, whole = !b->sig; if (b->sig) { for (int q = find(ty[b->t].a), k = find(s0); ty[q].k == S_EXT; q = find(ty[q].a), nin++) if (ty[k].k == S_EXT) { whole |= holds(ty[k].b, 8) || (b->twice && doubled(ty[q].b, ty[k].b)); k = find(ty[k].a); } for (int q = find(ty[b->t].b); ty[q].k == S_EXT; q = find(ty[q].a)) nout++; }
         if (elab && whole) { v->reads++; r = emit(I_SCOPE, s0); plan(v->body, v->env, &r->x); r->s1 = cur; break; }
         int f = inst(b->t);
         clash("%s: it takes %s, but the stack is %s%s", ty[f].a, s0, w); cur = find(ty[f].b); if (!b->sig || !elab) break;
@@ -708,7 +711,7 @@ static void count_stacks(void) { for (int ch = 1; ch; ) { ch = 0; FOR(i, nfns) C
 /* A short word, and one with a single call, is written at its call, and has no code of its own. A word that leads back to itself always has its own.
    What is written inside of such a word takes room at each depth of the calls, so there it is a short word of small values alone.
    NOTE: This changes no meaning, since the plan is the same one. Alternative: each call is a call. Programs then run up to a fifth slower. */
-enum { SHORT = 16, SMALL = 32 };
+enum { SHORT = 16, SMALL = 8 };
 static int weigh_ir(IRs *l, int *large); static int weigh(Fn *f) { if (!f->weight) { f->weight = 1; if (!shell_ && !f->rings) { int large = 0; f->weight += weigh_ir(&f->ir, &large); f->inside = f->for_ring ? f->weight <= SHORT && large <= SMALL : f->weight <= SHORT || f->callers == 1; f->large = large; } } return f->inside ? f->weight : 1; }
 static int weigh_ir(IRs *l, int *large) { int w = l->n; FOR(i, l->n) { IR *r = l->v[i]; if (r->p == I_CALL) { Fn *f = fns[r->t]; w += weigh(f); if (f->inside && f->large > *large) *large = f->large; } if (is(r->s1, S_EXT)) { int z = size(cell(r->s1, 0)); if (z > *large) *large = z; } w += weigh_ir(&r->x, large) + weigh_ir(&r->y, large); FOR(k, r->ncl) w += weigh_ir(&r->cl[k], large); } return w; }
 
@@ -1436,7 +1439,7 @@ static void plan_text(const char *from) { src = from; Nodes l = parse(0); int in
         if (!elab && !shell_) bodies(in); seen_[elab].cur = cur; seen_[elab].used = used; } elab = 1; fns[0]->s1 = cur; }
 static void plan_user(size_t from) { no_nul(from); plan_text(text + from); }
 /* A word that nothing calls is planned too, and then dropped: for what its effect says it takes, or with nothing known of the piles that it takes. One that takes a body has no plan without a call */
-static void uncalled(Val *v) { Bind *b = v->b; int called = file_at(b->at) || (!b->sig && (v->reads || holds(ty[b->t].a, 8))); FOR(i, live) called |= fns[i]->v == v; if (called) return; Fn g = { .v = v };
+static void uncalled(Val *v) { Bind *b = v->b; int called = file_at(b->at) || v->reads || (!b->sig && holds(ty[b->t].a, 8)); for (int k = v->fns; k; k = fns[k]->next) called |= k < live; if (called) return; Fn g = { .v = v };
     if (b->sig) { int f = tsig(b->sig, b->sym); memset(frozen, 0, sizeof frozen); nfrozen = nregion; g = fn_of(v, top_of(ty[f].a, INT_MAX), top_of(ty[f].b, INT_MAX), 0); } add_fn(g); }
 static void write_text(void) { live = 0;
     for (int i = 0; ; i = i ? i + 1 : planned) { if (i == nfns) { if (!live) live = nfns; while (i == nfns && checked < ndefs) uncalled(defs[checked++]); if (i == nfns) break; }
