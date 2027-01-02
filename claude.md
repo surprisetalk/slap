@@ -74,6 +74,7 @@ A word that reaches outside of a program belongs to a platform: its name goes in
 - A loop's body is planned from its second walk, so it is checked against the piles and names of an earlier turn.
 - Whatever the program's data can size goes on a slap stack, never in a C buffer. What recurses on the C stack (`parse`, `unify`, `prt`, `eqv`) ends in the message of `on_fault`.
 - Every limit has a message that names it: words, types, steps, brackets, stacks, and a stack's bytes. Removing one exposes what it was hiding, so check each user of the value first.
+- Ints wrap at 64 bits.
 - A library gives `'no` with a reason for input that it cannot read. `(fail) else` stays only after a check of the same condition, or on what the program built itself.
 
 ## Writing slap

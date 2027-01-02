@@ -244,4 +244,6 @@ near 8193 behind why-not "from -32768 to 32764 bytes away, got L1 at -32772" end
 -4294967296 "movz x3, #65535, lsl #32; movk x3, #65535, lsl #48" makes
 -9223372036854775807 "movz x3, #1, lsl #0; movk x3, #32768, lsl #48" makes
 
+-- a number that does not fit stays as it is in the text, so an assembler refuses it too
+[{'op {} #add 'is {} #x 'to 0 #x 'a 1 #x 'b 5000 #imm} #math] list a64-text "\tadd x0, x1, #5000\n" expect
 "arm64-selftest-ok" print

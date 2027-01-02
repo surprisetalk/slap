@@ -118,7 +118,7 @@
       ["[" m .base {} #x a64-r ", " m .reg is a64-r by-text m .scaled (" #" by-log int-str cat) ("") if "]"] "" join)}
      case) effect def
 'a64-operand-text [a64-operand a64-size] [str]
-  (=is {'imm (=n n 4095 gt ([n 4096 div a64-n ", lsl #12"] "" join) (n a64-n) if) 'reg (is a64-r)
+  (=is {'imm (=n n 4095 gt n 4096 mod 0 eq and ([n 4096 div a64-n ", lsl #12"] "" join) (n a64-n) if) 'reg (is a64-r)
     'shift (=s [s .reg is a64-r ", " s .by a64-name " #" s .n int-str] "" join)
     'extend (=e e .by {'uxtx (drop is) 'sxtx (drop is) '_ ({} #w)} case =part
       [e .reg part a64-r ", " e .by a64-name " #" e .n int-str] "" join)} case) effect def

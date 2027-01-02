@@ -17,7 +17,22 @@ RUNS = [
 0 first 5 (=i =b =all b i step all add swap) for print print first print
 first =a a (7 push) 'at edit .at len a .at len print print
 [1 2] [3 4] 3 (drop (9 0 put (fail) else drop) dip swap) for print print""",
+    # what an edit or an ask leaves of a large record's field stays as it was
+    """{'xs 16 slots} (dup 3 push) 'xs edit print print
+{'xs 16 slots} (dup) 'xs ask =a (3 push) 'xs edit print a print
+{'xs 16 slots 1 push} (16 slots 9 push) 'xs edit print print
+{'big 24 slots 1 push 'p {'a 4 slots 1 push 'b 4 slots 2 push}} (=p {'a p .b 'b p .a}) 'p edit print""",
+    # qbe 1.3 put the load of a stack's end before a store to it, in a function that has a block that never runs
+    """'f [int list] [int list] () effect def
+"q" 1 take drop
+pile (5 push) build f 4 (=i pile (i int-str push) build drop) for pile (1 push) build 2 get (drop 3) else drop print
+'g [int] [] (=n n n neq ("x" print) when
+  pile (5 push) build f 4 (=i pile (i int-str push) build drop) for pile (1 push) build =l n n neq (l 2 nth print) when print) effect def 7 g""",
+    # more variables that change places than there are registers, of each kind
+    "{'n 7} .n =n " + " ".join("(" + " ".join(f"n {k} mul {make}" for k in range(40)) + " 101 (=i " + " ".join(f"=v{k}" for k in reversed(range(40))) + " pile (i push) build drop "
+      + " ".join(f"v{(k * 7 + 3) % 40}" for k in range(40)) + ") for " + "print " * 40 + ") apply" for make in ("", "itof", "3 mod 1 eq")),
     "'f [int] [int] (=n n 1 add f 1 add) effect def\n0 f print",
+    "'zero [bool] [float] ((-0.0) (0.0) if) effect def true zero float-bits print false zero float-bits print 0.0 3 (=i drop i 1 eq (-0.0) (0.0) if) for float-bits print",
     "[10 20] list\n  5 nth print",
     "1 print 7 0\n  div print",
 ]

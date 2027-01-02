@@ -937,7 +937,7 @@ make slap-native FILE=examples/snake.slap    # needs qbe
 make clean
 ```
 
-`slap-native` writes a program of the machine, `snake`, which needs no slap. It does what `./slap` does with the same file, error for error, and works some 5 to 15 times as fast: the compiler compiles itself in 3 s under `./slap`, and in a quarter of one once it is compiled. A word that calls itself may lie a million calls deep, and each open pile may still grow to 512 MiB.
+`slap-native` writes a program of the machine, `snake`, which needs no slap. It does what `./slap` does with the same file, error for error, and several times as fast. Only the limits differ: calls take 512 MiB in place of 64, so a word with many values may call itself deeper, and past that the error names no word.
 
 `slap-wasm` writes `scratch.html`, `scratch.js` and `scratch.wasm`, in the frame of `shell.html`. On a page a stack takes 64 MiB instead of 512, and `'net platform`, `'process platform`, `read-line` and `sleep` are refused.
 

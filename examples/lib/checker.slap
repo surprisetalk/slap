@@ -1155,6 +1155,8 @@
      v (true 'has-body set framed (env 'env set) when) t-value-change
      framed d .outer prelude not and or ((v push) 'defs edit) when) (
     name t-here =was was 0 ge (was t-bind-at =x x .effect .n 0 gt x .has-body not and) (false) if (
+      -- one that calls itself has its effect for that, and needs no other
+      said .n 0 gt (body name t-says) (false) if (name t-define drop) when
       was t-bind-at =x 'brackets of x .inside neq (name t-name =w
         ["'" w " has its effect outside of these brackets, so its body goes there too"] "" join t-blame fail) when
       x .effect body name t-claim drop id was body t-has-body) (

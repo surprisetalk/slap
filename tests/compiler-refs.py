@@ -21,16 +21,16 @@ def run(cmd, **k):
 
 
 def differs(compiler, path, to):
-    """What a program does in another way once it is compiled, or ""."""
+    """What a program does in another way once it is compiled. Else "same", "refused", or "skipped" for one that meets a limit of slap's own."""
     shown = lambda r: f"{r.returncode} {(r.stdout + r.stderr)[-300:]!r}"
     want = run(["./slap", *(["--headless"] if path.startswith("examples/") else []), "--run", path])
     if ONLY_SLAP.search(want.stderr.decode(errors="replace")):
-        return ""
+        return "skipped"
     made = run([*compiler, path])
     if made.returncode:
         # tests/checker-refs.py looks at the words in which a program is refused
         refused = run(["./slap", "--check", "--run", path]).returncode
-        return "" if refused else f"{path}: the compiler: {made.stderr[:700].decode(errors='replace')}"
+        return "refused" if refused else f"{path}: the compiler: {made.stderr[:700].decode(errors='replace')}"
     why = harness.linked(made.stdout, to)
     if why:
         return f"{path}: {why}"
@@ -39,7 +39,7 @@ def differs(compiler, path, to):
         with open(path) as f:
             return f"{path}:\n{f.read()[:1500]}\n  slap: {shown(want)}\n  compiled: {shown(got)}"
     os.remove(to)
-    return ""
+    return "same"
 
 
 def texts(programs, seed):
@@ -52,7 +52,7 @@ def texts(programs, seed):
             try:
                 yield harness.given(make())
             except RecursionError:
-                pass
+                yield None
 
 
 if __name__ == "__main__":
@@ -65,12 +65,14 @@ if __name__ == "__main__":
         compiler = [f"{tmp}/compiler"]
         assert run([*compiler, OWN]).stdout == first, "the compiler that compiler.slap made of itself writes another text than slap does with it"
         paths = sorted(glob.glob("examples/*-run.slap") + glob.glob("examples/euler/*.slap"))
-        for i, text in enumerate(texts(programs, seed)):
+        made = list(texts(programs, seed))
+        for i, text in enumerate(t for t in made if t):
             paths.append(f"{tmp}/{i}.slap")
             with open(paths[-1], "w") as f:
                 f.write(text)
         with ThreadPoolExecutor(os.cpu_count()) as ex:
-            bad = [x for x in ex.map(lambda p: differs(compiler, p[1], f"{tmp}/made{p[0]}"), enumerate(paths)) if x]
+            ends = list(ex.map(lambda p: differs(compiler, p[1], f"{tmp}/made{p[0]}"), enumerate(paths)))
+    bad = [x for x in ends if x not in ("same", "refused", "skipped")]
     print("\n".join(bad[:12]))
-    print(f"compiler-refs: {len(paths)} programs, {len(bad)} differ")
+    print(f"compiler-refs: {ends.count('same')} programs do the same, {len(bad)} differ, {ends.count('refused')} are refused by both, {ends.count('skipped')} meet a limit of slap's own, and {made.count(None)} were too deep to make")
     sys.exit(bool(bad))

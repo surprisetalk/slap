@@ -22,12 +22,14 @@ slap-run-sdl.o: $(NEEDS)
 COMMA = ,
 STACK = $(if $(filter Darwin,$(shell uname -s)),-Wl$(COMMA)-stack_size$(COMMA)0x20000000)
 slap-native: slap slap-run.o $(if $(shell command -v sdl2-config),slap-run-sdl.o)
-	@if [ ! -f "$(FILE)" ]; then echo 'usage: make slap-native FILE=program.slap, one file. It imports the others. Received: "$(FILE)"' >&2; exit 1; fi
+	@case "$(FILE)" in slap.slap|*/slap.slap) echo "slap-native: this would write over ./slap itself. Copy $(FILE) to another name first" >&2; exit 1;; *.slap) [ -f "$(FILE)" ];; *) false;; esac || \
+	    { echo 'usage: make slap-native FILE=program.slap, one file. It imports the others. Received: "$(FILE)"' >&2; exit 1; }
 	@command -v qbe > /dev/null || { echo "slap-native: expected qbe on PATH, and it is not there. Install it with: brew install qbe" >&2; exit 1; }
 	@NAME=$(basename $(notdir $(FILE))); SHOWN=$$(./slap --show --check < "$(FILE)") && RUN="slap-run.o" && \
-	if printf '%s\n' "$$SHOWN" | grep -q "^'window is given"; then RUN="slap-run-sdl.o $(filter-out -I% -D%,$(SDL))"; fi && \
+	if printf '%s\n' "$$SHOWN" | grep -q "^'window is given"; then \
+	    command -v sdl2-config > /dev/null || { echo "slap-native: $(FILE) asks for 'window, so this expected sdl2-config on PATH, and it is not there. Install it with: brew install sdl2" >&2; exit 1; }; RUN="slap-run-sdl.o $(filter-out -I% -D%,$(SDL))"; fi && \
 	SSA=$$(./slap --run examples/compiler.slap "$(FILE)") && ASM=$$(printf '%s\n' "$$SSA" | qbe) && \
-	printf '%s\n' "$$ASM" | awk -f mend.awk | $(CC) -pthread -o $$NAME -x assembler - -x none $$RUN -lm $(filter-out -I%,$(TLS)) $(STACK) && echo "wrote $$NAME"
+	ASM=$$(printf '%s\n' "$$ASM" | awk -f mend.awk) && printf '%s\n' "$$ASM" | $(CC) -pthread -o $$NAME -x assembler - -x none $$RUN -lm $(filter-out -I%,$(TLS)) $(STACK) && echo "wrote $$NAME"
 # One program as a web page. FILE is its file, and names the page, which holds what it imports and the fonts that ui.slap reads.
 # GROWABLE_ARRAYBUFFERS=0: with ALLOW_MEMORY_GROWTH, emscripten >=6 backs the heap with a *resizable* ArrayBuffer, and
 # TextDecoder.decode() refuses those. Startup throws before the main loop runs and the canvas stays blank.

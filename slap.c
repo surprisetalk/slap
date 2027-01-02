@@ -899,6 +899,7 @@ static int *at_pc; /* the instruction that may fail */
 static int program_at; /* a compiled program says where it is at each step that may fail */
 #define AT_NOW program_at
 #define CSTACK ((I)512 << 20)
+#define CGUARD ((I)64 << 20) /* more than the largest frame, so none steps over it */
 #else
 #define AT_NOW (at_pc ? places[at_pc - code] : user_at)
 #define CSTACK ((I)64 << 20)
@@ -912,6 +913,9 @@ static void full(void) { die("out of memory: one stack passed %d MB. A loop may 
 static char *cstack; /* an address in main's frame */
 static void on_fault(int s, siginfo_t *i, void *u) { (void)s; (void)u; char *a = i->si_addr, m[200]; fflush(stdout);
     if (lanes && a >= lanes && a < lanes + LANES * (LANE_BYTES + GUARD)) snprintf(m, sizeof m, "-- out of memory: one stack passed %d MB. A loop may be keeping what each turn makes; --show lists those\n", LANE_MB);
+#ifdef SLAP_PROGRAM
+    else if (a < cstack && cstack - a < CSTACK + CGUARD) snprintf(m, sizeof m, "-- the %lld MB for calls are full: a word calls itself too deep, or a value to print or compare is nested too deep\n", CSTACK >> 20);
+#endif
     else if (a < cstack && cstack - a < CSTACK) snprintf(m, sizeof m, "-- %s: this is nested too deep: a value to print or compare, a type, or a case or an if inside others\n", place(AT_NOW));
     else snprintf(m, sizeof m, "-- a bad memory address: a bug in slap\n");
     if (write(2, m, strlen(m)) < 0) _exit(2);
@@ -1528,7 +1532,7 @@ int main(int argc, char **argv) { atexit(stdout_check); signal(SIGXFSZ, SIG_IGN)
 #ifdef __APPLE__
     run_program(NULL); /* the linker makes the stack of the first thread large, and a window needs that thread */
 #else
-    pthread_attr_t a; pthread_t t; int er = pthread_attr_init(&a) || pthread_attr_setstacksize(&a, CSTACK) || pthread_create(&t, &a, run_program, NULL) || pthread_join(t, NULL); if (er) { fputs("-- no room for the stack of this program\n", stderr); return 1; }
+    pthread_attr_t a; pthread_t t; int er = pthread_attr_init(&a) || pthread_attr_setstacksize(&a, CSTACK + CGUARD) || pthread_attr_setguardsize(&a, CGUARD) || pthread_create(&t, &a, run_program, NULL) || pthread_join(t, NULL); if (er) { fputs("-- no room for the stack of this program\n", stderr); return 1; }
 #endif
     return 0; }
 #else

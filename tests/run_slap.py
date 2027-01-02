@@ -671,6 +671,7 @@ C=[ # (program, text the refusal must hold)
 ("pile (1 push () build pile (2 push) build swap) build","made in the same"),("pile 1 push 0 (dup 3 lt) (swap 5 push () build pile (7 push) build print swap inc) while drop () build print","made in the same"),
 ("([1] list drop f) 'f let f","'f' is not defined"),
 # 'colour let lies inside a word of a library, where no program can reach it
+("'f [int] [int] effect 'f [int] [int] (=n n 0 gt (n 1 sub f) (0) if) effect def 5 f print", "'f' is already defined. Names are never rebound"),
 ('"a" jd-int',"'jd-int' is not defined. examples/lib/json.slap defines it: import that file first"),
 ("1 colour","'colour' is not defined. A word that calls itself"),
 ("4096 slots 1023 slots 1024 slots 7 push push push 0 peek (fail) else 0 peek (fail) else 0 peek (fail) else print drop drop","words"),
