@@ -1,0 +1,241 @@
+-- riscv.slap: instructions of a 64-bit RISC-V (RV64G) as values, their text for an assembler, and their machine code.
+--   [{'op {} #add 'to 10 #x 'a 10 #x 'b 11 #x} #two  {'to 0 #x 'base 1 #x 'n 0} #jalr] list
+-- is `long add(long a, long b)`. rv-text makes "\tadd x10, x10, x11\n\tjalr x0, 0(x1)\n" of it, which clang and llvm-mc
+-- take, and rv-bytes 'ok with the 8 bytes 33 05 B5 00 67 80 00 00.
+--   5 #x and 5 #f are the int and the float register 5. 0 #x is always 0, 1 #x is where a call returns to, 2 #x the
+--   stack pointer, 4 #x the thread pointer, 8 #x the frame pointer, and 10 to 17 hold arguments, of both kinds
+--   5 #label stands before the instruction that {'op {} #beq 'a 6 #x 'b 7 #x 'to 5} #branch goes to, as L5 in the text
+-- A few words do much: {'op {} #addi 'to 5 #x 'a 6 #x 'n 0} #with moves, and with 0 #x for 'a it loads a small int. An
+-- xori by -1 flips each bit, a sltiu by 1 is "equal to 0", and a 'jalr to 0 #x goes wherever a register says: the one
+-- above returns. rv-int makes the row that puts any int into a register.
+-- A list is a whole program for its labels: number them on from one function to the next.
+-- What is not here: the short forms (the C of RV64GC), atomics, fences, the system's registers, and rounding that an
+-- instruction picks itself. Floats round to the nearest, and a float becomes an int towards 0, as in C.
+-- NOTE: An instruction of 32 bits, such as 'addw, is an operation of its own. Alternative: 'is, as in arm64.slap. The
+-- machine has none for `and` or `slt`, and a load says its width by its name too.
+-- NOTE: rv-bytes refuses a 'branch to a label past 4 KiB. Alternative: what LLVM's assembler makes of it, the opposite
+-- branch over a 'jump. The length of each instruction then hangs on all others, as in x86.slap, for code that a
+-- compiler can write itself where a function is that long.
+-- NOTE: A label is `L5`, as in arm64.slap. Alternative: `.L5`, which an object file leaves out. The same walk over a
+-- program then prints two names for one thing.
+
+-- ===== the types =====
+'rv-reg [{'x int} either] type
+'rv-f [{'f int} either] type
+'rv-float [{'s {} 'd {}} either] type
+'rv-target [{'label int 'name str} either] type
+'rv-int-kind [{'w {} 'wu {} 'l {} 'lu {}} either] type
+'rv [{'label int
+  'two {'op {'add {} 'sub {} 'sll {} 'slt {} 'sltu {} 'xor {} 'srl {} 'sra {} 'or {} 'and {} 'mul {} 'mulh {} 'mulhsu {}
+    'mulhu {} 'div {} 'divu {} 'rem {} 'remu {} 'addw {} 'subw {} 'sllw {} 'srlw {} 'sraw {} 'mulw {} 'divw {} 'divuw {}
+    'remw {} 'remuw {}} either 'to rv-reg 'a rv-reg 'b rv-reg}
+  'with {'op {'addi {} 'slti {} 'sltiu {} 'xori {} 'ori {} 'andi {} 'addiw {}} either 'to rv-reg 'a rv-reg 'n int}
+  'shift {'op {'slli {} 'srli {} 'srai {} 'slliw {} 'srliw {} 'sraiw {}} either 'to rv-reg 'a rv-reg 'n int}
+  'lui {'to rv-reg 'n int}
+  'load {'op {'lb {} 'lh {} 'lw {} 'ld {} 'lbu {} 'lhu {} 'lwu {}} either 'to rv-reg 'base rv-reg 'n int}
+  'store {'op {'sb {} 'sh {} 'sw {} 'sd {}} either 'from rv-reg 'base rv-reg 'n int}
+  'float-load {'op {'flw {} 'fld {}} either 'to rv-f 'base rv-reg 'n int}
+  'float-store {'op {'fsw {} 'fsd {}} either 'from rv-f 'base rv-reg 'n int}
+  'float-two {'op {'fadd {} 'fsub {} 'fmul {} 'fdiv {} 'fsgnj {} 'fsgnjn {} 'fsgnjx {} 'fmin {} 'fmax {}} either
+    'is rv-float 'to rv-f 'a rv-f 'b rv-f}
+  'float-three {'op {'fmadd {} 'fmsub {} 'fnmsub {} 'fnmadd {}} either 'is rv-float 'to rv-f 'a rv-f 'b rv-f 'c rv-f}
+  'float-sqrt {'is rv-float 'to rv-f 'a rv-f}
+  'float-compare {'op {'feq {} 'flt {} 'fle {}} either 'is rv-float 'to rv-reg 'a rv-f 'b rv-f}
+  'float-size {'is rv-float 'to rv-f 'a rv-f}
+  'float-int {'is rv-int-kind 'of rv-float 'to rv-reg 'a rv-f} 'int-float {'is rv-float 'of rv-int-kind 'to rv-f
+    'a rv-reg}
+  'float-bits {'is rv-float 'to rv-reg 'a rv-f} 'bits-float {'is rv-float 'to rv-f 'a rv-reg}
+  'branch {'op {'beq {} 'bne {} 'blt {} 'bge {} 'bltu {} 'bgeu {}} either 'a rv-reg 'b rv-reg 'to int}
+  'jump rv-target 'call rv-target 'jalr {'to rv-reg 'base rv-reg 'n int}
+  'adr {'to rv-reg 'of int} 'name {'to rv-reg 'of str 'by {'near int 'got {} 'thread int} either}
+  'ecall {} 'ebreak {}} either] type
+-- 'lui puts 'n at bit 12 and its sign above. fsgnj with one register twice moves a float, fsgnjn negates it, and fsgnjx
+-- takes its sign away. 'fmadd is a * b + c, 'fmsub a * b - c, 'fnmsub c - a * b, and 'fnmadd -(a * b) - c.
+-- 'float-size makes a float of the class 'is from one of the other. 'float-bits and 'bits-float move the bits as they
+-- are. 'adr is the address of a label, in two instructions. 'name is that of a name: 'near is so many bytes past one of
+-- this program, 'got one that a library may have, and 'thread so many bytes past one in the thread's own memory. To
+-- 'jump to a name is a last call, and it loses 6 #x
+
+-- ===== text =====
+-- the tag of an either whose tags hold nothing, which is a name of the assembler's
+'rv-name (show 4 skip) def
+'rv-x [rv-reg] [str]
+  ({'x (int-str "x" swap cat)} case) effect def
+'rv-y [rv-f] [str]
+  ({'f (int-str "f" swap cat)} case) effect def
+'rv-l [int] [str]
+  (int-str "L" swap cat) effect def
+-- a place in memory
+'rv-m [{'base rv-reg 'n int 'r}] [str]
+  (=m [m .n int-str "(" m .base rv-x ")"] "" join) effect def
+-- a name and its operands
+'rv-row [str str list-or-slots] [str]
+  (", " join =operands =name [name " " operands] "" join) effect def
+-- "fcvt." or the like, and what follows its dots
+'rv-dots [str str str] [str]
+  (=from =to =name [name to from] "." join) effect def
+-- an instruction as an assembler reads it
+'rv-line [rv] [str]
+  ({'label (rv-l ":" cat)
+    'two (=o o .op rv-name [o .to rv-x o .a rv-x o .b rv-x] rv-row)
+    'with (=o o .op rv-name [o .to rv-x o .a rv-x o .n int-str] rv-row)
+    'shift (=o o .op rv-name [o .to rv-x o .a rv-x o .n int-str] rv-row)
+    'lui (=o "lui" [o .to rv-x o .n int-str] rv-row)
+    'load (=o o .op rv-name [o .to rv-x o rv-m] rv-row) 'store (=o o .op rv-name [o .from rv-x o rv-m] rv-row)
+    'float-load (=o o .op rv-name [o .to rv-y o rv-m] rv-row)
+    'float-store (=o o .op rv-name [o .from rv-y o rv-m] rv-row)
+    'float-two (=o [o .op rv-name o .is rv-name] "." join [o .to rv-y o .a rv-y o .b rv-y] rv-row)
+    'float-three (=o [o .op rv-name o .is rv-name] "." join [o .to rv-y o .a rv-y o .b rv-y o .c rv-y] rv-row)
+    'float-sqrt (=o "fsqrt." o .is rv-name cat [o .to rv-y o .a rv-y] rv-row)
+    'float-compare (=o [o .op rv-name o .is rv-name] "." join [o .to rv-x o .a rv-y o .b rv-y] rv-row)
+    'float-size (=o o .is {'s (drop "fcvt.s.d") 'd (drop "fcvt.d.s")} case [o .to rv-y o .a rv-y] rv-row)
+    'float-int (=o "fcvt" o .is rv-name o .of rv-name rv-dots [o .to rv-x o .a rv-y "rtz"] rv-row)
+    'int-float (=o "fcvt" o .is rv-name o .of rv-name rv-dots [o .to rv-y o .a rv-x] rv-row)
+    'float-bits (=o o .is {'s (drop "fmv.x.w") 'd (drop "fmv.x.d")} case [o .to rv-x o .a rv-y] rv-row)
+    'bits-float (=o o .is {'s (drop "fmv.w.x") 'd (drop "fmv.d.x")} case [o .to rv-y o .a rv-x] rv-row)
+    'branch (=o o .op rv-name [o .a rv-x o .b rv-x o .to rv-l] rv-row)
+    'jump ({'label (rv-l "jal x0, " swap cat) 'name ("tail " swap cat)} case)
+    'call ({'label (rv-l "jal x1, " swap cat) 'name ("call " swap cat)} case)
+    'jalr (=o "jalr" [o .to rv-x o rv-m] rv-row) 'adr (=o "lla" [o .to rv-x o .of rv-l] rv-row)
+    'name (=o o .to rv-x =r  o .of =name
+      (=n n 0 eq (name) ([name n 0 gt ("+") ("") if n int-str] "" join) if) =past
+      o .by {'near (past =at-it "lla" [r at-it] rv-row) 'got (drop "lga" [r name] rv-row)
+        'thread (past =at-it ["lui " r ", %tprel_hi(" at-it ")\n\tadd " r ", " r ", x4, %tprel_add(" at-it ")\n\taddi "
+          r ", " r ", %tprel_lo(" at-it ")"] "" join)} case)
+    'ecall (drop "ecall") 'ebreak (drop "ebreak")} case) effect def
+'rv-text [rv list] [str]
+  (=code pile (code (=i i {'label (drop) '_ ("\t" append)} case i rv-line append "\n" append) each) build) effect def
+
+-- ===== machine code =====
+-- An instruction is built on the stack: its bits, over the first reason why it has none, or "". Each word adds a field,
+-- whose lowest bit is at a place. After a reason the bits mean nothing.
+'rv-at (shl bor) def
+-- bits fine? (reason) rv-must: the reason is a row of texts, which only a failure makes
+'rv-must (=reason =fine fine () ((dup "" eq (drop reason apply "" join) when) dip) if) def
+-- a field of some bits of a number: word number from width place
+'rv-part [int int int int int] [int]
+  (=place =width =from from shr 1 width shl dec band place rv-at) effect def
+'rv-in [str int int int int] [str int int]
+  (=high =low =n n low high within (["expected a number from " low int-str " to " high int-str ", got " n int-str])
+    rv-must n) effect def
+'rv-number [str int int int] [str int]
+  (=place =n n 0 31 within (["expected a register from 0 to 31, got " n int-str]) rv-must n place rv-at) effect def
+'rv-x-at (swap {'x ()} case swap rv-number) def
+'rv-y-at (swap {'f ()} case swap rv-number) def
+-- the rounding that the program has set, which is to the nearest unless it set another
+'rv-rounded [int] [int]
+  (7 12 rv-at) effect def
+-- the bits of a class in the operations on floats
+'rv-float-at [int rv-float] [int]
+  ({'s (drop) 'd (drop 1 25 rv-at)} case) effect def
+'rv-kind-at [int rv-int-kind] [int]
+  ({'w (drop 0) 'wu (drop 1) 'l (drop 2) 'lu (drop 3)} case 20 rv-at) effect def
+-- how many bytes a label is from here. Both ends of what the instruction reaches come with it
+'rv-places [{'label int 'at int} list] type
+'rv-far [str int int rv-places int int int] [str int int]
+  (=high =low =here =places =label
+   0 places len (=last =first first last first last lt)
+     (=last =first first last add 2 div =i places i nth .label label lt (i inc last) (first i) if) while drop =i
+   i places len lt (places i nth .label label eq) (false) if =found
+   found (["expected a label of this list, got " label rv-l]) rv-must
+   found (places i nth .at here sub) (0) if =n
+   n low high within (["expected a label from " low int-str " to " high int-str " bytes away, got " label rv-l " at "
+     n int-str]) rv-must n) effect def
+-- an int of 12 bits with a sign, in one field, or in two
+'rv-n-at [str int int] [str int]
+  (-2048 2047 rv-in 0 12 20 rv-part) effect def
+'rv-split-at [str int int] [str int]
+  (-2048 2047 rv-in =n n 0 5 7 rv-part n 5 7 25 rv-part) effect def
+'rv-no-name [str int] [str int]
+  (false (["expected an instruction that needs no linker, got a name. Use rv-text and an assembler"]) rv-must)
+    effect def
+-- where a 'jump or a 'call goes
+'rv-target-at [str int rv-target rv-places int] [str int]
+  (=here =places
+   {'label (places here -1048576 1048572 rv-far =n
+      n 12 8 12 rv-part n 11 1 20 rv-part n 1 10 21 rv-part n 20 1 31 rv-part)
+    'name (drop rv-no-name)} case) effect def
+
+-- How many bytes an instruction takes, and then its bits, from the lowest byte on, and why it has none. The numbers are
+-- the manual's: an opcode, a funct7 and a funct3. Of the opcodes, 51 is OP, 19 OP-IMM, 59 and 27 are those for 32 bits,
+-- 3 and 35 LOAD and STORE, 7 and 39 the same for floats, 83 OP-FP, 67 to 79 MADD and its like, 99 BRANCH, 111 JAL,
+-- 103 JALR, 55 LUI, 23 AUIPC and 115 SYSTEM. 1073741843 is OP-IMM with bit 30, which makes an srai of an srli
+'rv-size [rv] [int]
+  ({'label (drop 0) 'adr (drop 8) '_ (4)} case) effect def
+'rv-code [rv rv-places int] [str int]
+  (=here =places "" swap {
+   'label (drop 0)
+   'two (=o o .op
+     {'add (drop 51 0 0) 'sub (drop 51 32 0) 'sll (drop 51 0 1) 'slt (drop 51 0 2) 'sltu (drop 51 0 3)
+       'xor (drop 51 0 4) 'srl (drop 51 0 5) 'sra (drop 51 32 5) 'or (drop 51 0 6) 'and (drop 51 0 7)
+       'mul (drop 51 1 0) 'mulh (drop 51 1 1) 'mulhsu (drop 51 1 2) 'mulhu (drop 51 1 3)
+       'div (drop 51 1 4) 'divu (drop 51 1 5) 'rem (drop 51 1 6) 'remu (drop 51 1 7)
+       'addw (drop 59 0 0) 'subw (drop 59 32 0) 'sllw (drop 59 0 1) 'srlw (drop 59 0 5) 'sraw (drop 59 32 5)
+       'mulw (drop 59 1 0) 'divw (drop 59 1 4) 'divuw (drop 59 1 5) 'remw (drop 59 1 6) 'remuw (drop 59 1 7)}
+     case =f3 =f7 f7 25 rv-at f3 12 rv-at o .to 7 rv-x-at o .a 15 rv-x-at o .b 20 rv-x-at)
+   'with (=o o .op {'addi (drop 19 0) 'slti (drop 19 2) 'sltiu (drop 19 3) 'xori (drop 19 4) 'ori (drop 19 6)
+     'andi (drop 19 7) 'addiw (drop 27 0)} case 12 rv-at o .to 7 rv-x-at o .a 15 rv-x-at o .n rv-n-at)
+   'shift (=o o .op
+     {'slli (drop 19 1 63) 'srli (drop 19 5 63) 'srai (drop 1073741843 5 63) 'slliw (drop 27 1 31) 'srliw (drop 27 5 31)
+       'sraiw (drop 1073741851 5 31)} case =top 12 rv-at o .to 7 rv-x-at o .a 15 rv-x-at o .n 0 top rv-in 20 rv-at)
+   'lui (=o 55 o .to 7 rv-x-at o .n 0 1048575 rv-in 12 rv-at)
+   'load (=o 3 o .op {'lb (drop 0) 'lh (drop 1) 'lw (drop 2) 'ld (drop 3) 'lbu (drop 4) 'lhu (drop 5) 'lwu (drop 6)}
+     case 12 rv-at o .to 7 rv-x-at o .base 15 rv-x-at o .n rv-n-at)
+   'store (=o 35 o .op {'sb (drop 0) 'sh (drop 1) 'sw (drop 2) 'sd (drop 3)} case 12 rv-at
+     o .from 20 rv-x-at o .base 15 rv-x-at o .n rv-split-at)
+   'float-load (=o 7 o .op {'flw (drop 2) 'fld (drop 3)} case 12 rv-at o .to 7 rv-y-at o .base 15 rv-x-at o .n rv-n-at)
+   'float-store (=o 39 o .op {'fsw (drop 2) 'fsd (drop 3)} case 12 rv-at
+     o .from 20 rv-y-at o .base 15 rv-x-at o .n rv-split-at)
+   'float-two (=o 83 o .is rv-float-at
+     o .op {'fadd (drop 0 7) 'fsub (drop 4 7) 'fmul (drop 8 7) 'fdiv (drop 12 7) 'fsgnj (drop 16 0) 'fsgnjn (drop 16 1)
+       'fsgnjx (drop 16 2) 'fmin (drop 20 0) 'fmax (drop 20 1)} case =f3 25 rv-at f3 12 rv-at
+     o .to 7 rv-y-at o .a 15 rv-y-at o .b 20 rv-y-at)
+   'float-three (=o o .op {'fmadd (drop 67) 'fmsub (drop 71) 'fnmsub (drop 75) 'fnmadd (drop 79)} case rv-rounded
+     o .is rv-float-at o .to 7 rv-y-at o .a 15 rv-y-at o .b 20 rv-y-at o .c 27 rv-y-at)
+   'float-sqrt (=o 83 44 25 rv-at rv-rounded o .is rv-float-at o .to 7 rv-y-at o .a 15 rv-y-at)
+   'float-compare (=o 83 80 25 rv-at o .op {'fle (drop 0) 'flt (drop 1) 'feq (drop 2)} case 12 rv-at o .is rv-float-at
+     o .to 7 rv-x-at o .a 15 rv-y-at o .b 20 rv-y-at)
+   -- what no rounding can change says none
+   'float-size (=o 83 32 25 rv-at o .is {'s (drop rv-rounded 1 20 rv-at) 'd (drop 1 25 rv-at)} case
+     o .to 7 rv-y-at o .a 15 rv-y-at)
+   'float-int (=o 83 96 25 rv-at 1 12 rv-at o .of rv-float-at o .is rv-kind-at o .to 7 rv-x-at o .a 15 rv-y-at)
+   'int-float (=o 83 104 25 rv-at o .is rv-float-at o .of rv-kind-at
+     o .is {'s (drop rv-rounded) 'd (drop o .of {'w (drop) 'wu (drop) '_ (rv-rounded)} case)} case
+     o .to 7 rv-y-at o .a 15 rv-x-at)
+   'float-bits (=o 83 112 25 rv-at o .is rv-float-at o .to 7 rv-x-at o .a 15 rv-y-at)
+   'bits-float (=o 83 120 25 rv-at o .is rv-float-at o .to 7 rv-y-at o .a 15 rv-x-at)
+   'branch (=o 99 o .op {'beq (drop 0) 'bne (drop 1) 'blt (drop 4) 'bge (drop 5) 'bltu (drop 6) 'bgeu (drop 7)} case
+     12 rv-at o .a 15 rv-x-at o .b 20 rv-x-at o .to places here -4096 4092 rv-far =n
+     n 11 1 7 rv-part n 1 4 8 rv-part n 5 6 25 rv-part n 12 1 31 rv-part)
+   'jump (=to 111 to places here rv-target-at) 'call (=to 239 to places here rv-target-at)
+   'jalr (=o 103 o .to 7 rv-x-at o .base 15 rv-x-at o .n rv-n-at)
+   -- auipc and addi, whose own sign the first one makes up for
+   'adr (=o 23 19 32 rv-at o .to 7 rv-x-at o .to 39 rv-x-at o .to 47 rv-x-at
+     o .of places here -2147485696 2147481599 rv-far =n n 2048 add 12 20 12 rv-part n 0 12 52 rv-part)
+   'name (drop 0 rv-no-name)
+   'ecall (drop 115) 'ebreak (drop 1048691)} case) effect def
+-- each label and how many bytes lie before it, in the order of the labels
+'rv-places-of [rv list] [rv-places]
+  (=code pile (
+     0 code (=i =here i {'label (=label {'label label 'at here} push) '_ ()} case here i rv-size add) each drop) build
+   (.label) sort-by) effect def
+'rv-bytes [rv list] [{'ok str 'no str} either]
+  (=code code rv-places-of =places
+   "" -1 places (.label =label =before label before gt ()
+     (drop ["riscv: expected each label once, and from 0 on, got " label rv-l] "" join) if label) each drop =bad
+   {'code pile 'why bad 'at 0} (code (=place =i  i rv-size =size
+     'why of "" eq ('at of =here i places here rv-code =bits =why
+       why "" eq ((size (=k bits k 3 shl shr 255 band itob push) for) 'code edit)
+         (["riscv: instruction " place int-str ", `" i rv-line "`: " why] "" join 'why set) if) when
+     (size add) 'at edit) each-at) build =done
+   done .why "" eq (done .code ok) (done .why no) if) effect def
+-- the row that puts any int into a register. What 32 bits hold takes two instructions at most, and the longest 8
+'rv-int [int rv-reg] [rv list]
+  (=to =n  n 2048 add 4095 band 2048 sub =low  n low sub =high
+   (=op low 0 eq (pile () build) ([{'op op 'to to 'a to 'n low} #with] list) if) =and-low
+   {(n low eq) ([{'op {} #addi 'to to 'a 0 #x 'n n} #with] list)
+    (n -2147483648 2147483647 within) ([{'to to 'n 0 high 12 20 0 rv-part} #lui] list {} #addiw and-low cat)
+    -- the rest without the zeros at its end, moved up by them, and then the low 12 bits
+    (12 (dup high swap shr 1 band 0 eq) (inc) while =zeros
+     high 1 zeros shl div to rv-int [{'op {} #slli 'to to 'a to 'n zeros} #shift] list cat {} #addi and-low cat)} if)
+   effect def

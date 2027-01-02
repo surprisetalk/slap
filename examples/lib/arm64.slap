@@ -1,0 +1,445 @@
+-- arm64.slap: instructions of a 64-bit ARM (AArch64) as values, their text for an assembler, and their machine code.
+--   [{'op {} #add 'is {} #x 'to 0 #x 'a 0 #x 'b 1 #x #reg} #math  {} #ret] list
+-- is `long add(long a, long b)`. a64-text makes "\tadd x0, x0, x1\n\tret\n" of it, which clang, cc and llvm-mc take,
+-- and a64-bytes 'ok with the 8 bytes 00 00 01 8B C0 03 5F D6.
+--   5 #x and 5 #v are the int and the float register 5, {} #sp the stack pointer and {} #zr the register that holds 0
+--   'is says how wide: {} #w is 32 bits and {} #x is 64, and {} #s and {} #d a single and a double
+--   5 #label stands before the instruction that {'if {} #eq 'to 5} #jump-if goes to, as L5 in the text
+-- To compare is to subtract into nothing, {'op {} #subs 'is {} #x 'to {} #zr 'a 0 #x 'b 7 #imm} #math, and to negate
+-- is to subtract from {} #zr. a64-int makes the row that puts any int into a register.
+-- A list is a whole program for its labels: number them on from one function to the next.
+-- What is not here: vectors, atomics, the registers of the system, and what LLVM's text has shorter names for.
+-- NOTE: A register holds its number, and a64-bytes refuses a 31. Alternative: a tag for each of the 63. A register
+-- allocator counts, and would need a table from a number to each tag.
+-- NOTE: sp and zr are both number 31, and which of them an operand can be hangs on the form of the instruction. So they
+-- are one type, and a64-bytes refuses the wrong one. Alternative: a type for each. An add then needs a tag for each of
+-- its three forms.
+-- NOTE: A name from outside is written as macOS has it, `_puts@PAGE`, and the caller puts the _ in front. Alternative:
+-- Linux's `:lo12:puts`. The machine here with such a processor is a Mac, and no text suits both.
+-- NOTE: A label is `L5`, which an object file for macOS leaves out. Alternative: `.L5`. Linux leaves that out, but on
+-- macOS it is a name for the linker, and no conditional branch may go to one.
+
+-- ===== the types =====
+'a64-reg [{'x int 'sp {} 'zr {}} either] type
+'a64-v [{'v int} either] type
+'a64-size [{'w {} 'x {}} either] type
+'a64-float [{'s {} 'd {}} either] type
+-- 'cs to 'ls compare ints without a sign, and 'ge to 'le with one. For floats, 'mi and 'ls are less, and less or equal,
+-- and 'vs says that one is a NaN
+'a64-cond [{'eq {} 'ne {} 'cs {} 'cc {} 'mi {} 'pl {} 'vs {} 'vc {} 'hi {} 'ls {} 'ge {} 'lt {} 'gt {} 'le {}} either]
+  type
+-- The last operand. An 'imm of 'math is 0 to 4095, or a multiple of 4096 up to 4095 of them. One of 'logic is a mask
+-- that repeats: see a64-mask. 'extend takes the low part of a register, and shifts it left by 'n, 0 to 4
+'a64-operand [{'imm int 'reg a64-reg 'shift {'reg a64-reg 'by {'lsl {} 'lsr {} 'asr {}} either 'n int}
+  'extend {'reg a64-reg 'by {'uxtb {} 'uxth {} 'uxtw {} 'uxtx {} 'sxtb {} 'sxth {} 'sxtw {} 'sxtx {}} either 'n int}}
+  either] type
+-- 'not flips each bit of its register first: `bic` is 'and with one, and `mvn` 'orr of {} #zr with one
+'a64-shift [{'lsl {} 'lsr {} 'asr {} 'ror {}} either] type
+'a64-mask-operand [{'imm int 'reg a64-reg 'shift {'reg a64-reg 'by a64-shift 'n int}
+  'not {'reg a64-reg 'by a64-shift 'n int}} either] type
+-- A place in memory. 'at is 'n bytes past a register, 'pre adds 'n to the register first, and 'post after. 'index adds
+-- another register, and 'scaled multiplies that by the size of what is there
+'a64-near [{'at {'base a64-reg 'n int} 'pre {'base a64-reg 'n int} 'post {'base a64-reg 'n int}} either] type
+'a64-mem [{'at {'base a64-reg 'n int} 'pre {'base a64-reg 'n int} 'post {'base a64-reg 'n int}
+  'index {'base a64-reg 'reg a64-reg 'by {'lsl {} 'uxtw {} 'sxtw {} 'sxtx {}} either 'scaled bool}} either] type
+-- a load that widens with the sign says how far, as in {} #x #ldrsb
+'a64-access [{'ldrb {} 'ldrh {} 'ldr a64-size 'ldrsb a64-size 'ldrsh a64-size 'ldrsw {} 'strb {} 'strh {}
+  'str a64-size} either] type
+-- 'q is the whole 128 bits of a 'v, which a function such as printf saves
+'a64-wide [{'s {} 'd {} 'q {}} either] type
+'a64-target [{'label int 'name str} either] type
+'a64 [{'label int 'mov {'is a64-size 'to a64-reg 'a a64-reg}
+  'math {'op {'add {} 'adds {} 'sub {} 'subs {}} either 'is a64-size 'to a64-reg 'a a64-reg 'b a64-operand}
+  'logic {'op {'and {} 'orr {} 'eor {} 'ands {}} either 'is a64-size 'to a64-reg 'a a64-reg 'b a64-mask-operand}
+  'two {'op {'mul {} 'mneg {} 'udiv {} 'sdiv {} 'lsl {} 'lsr {} 'asr {} 'ror {}} either 'is a64-size
+    'to a64-reg 'a a64-reg 'b a64-reg}
+  'long {'op {'smull {} 'umull {} 'smulh {} 'umulh {}} either 'to a64-reg 'a a64-reg 'b a64-reg}
+  'three {'op {'madd {} 'msub {}} either 'is a64-size 'to a64-reg 'a a64-reg 'b a64-reg 'c a64-reg}
+  'one {'op {'rbit {} 'rev16 {} 'rev {} 'clz {} 'cls {}} either 'is a64-size 'to a64-reg 'a a64-reg}
+  'shift {'op a64-shift 'is a64-size 'to a64-reg 'a a64-reg 'n int}
+  'extend {'op {'sxtb a64-size 'sxth a64-size 'sxtw {} 'uxtb {} 'uxth {}} either 'to a64-reg 'a a64-reg}
+  'wide {'op {'movz {} 'movn {} 'movk {}} either 'is a64-size 'to a64-reg 'n int 'at int}
+  'select {'op {'csel {} 'csinc {} 'csinv {} 'csneg {}} either 'is a64-size 'to a64-reg 'a a64-reg 'b a64-reg
+    'if a64-cond}
+  'set {'is a64-size 'to a64-reg 'if a64-cond}
+  'access {'op a64-access 'reg a64-reg 'at a64-mem} 'pair {'op {'ldp {} 'stp {}} either 'is a64-size 'a a64-reg
+    'b a64-reg 'at a64-near}
+  'float-access {'op {'ldr {} 'str {}} either 'is a64-wide 'reg a64-v 'at a64-mem}
+  'float-pair {'op {'ldp {} 'stp {}} either 'is a64-wide 'a a64-v 'b a64-v 'at a64-near}
+  'float-two {'op {'fmul {} 'fdiv {} 'fadd {} 'fsub {} 'fmax {} 'fmin {} 'fmaxnm {} 'fminnm {} 'fnmul {}} either
+    'is a64-float 'to a64-v 'a a64-v 'b a64-v}
+  'float-one {'op {'fmov {} 'fabs {} 'fneg {} 'fsqrt {} 'frintn {} 'frintp {} 'frintm {} 'frintz {} 'frinta {}} either
+    'is a64-float 'to a64-v 'a a64-v}
+  'float-three {'op {'fmadd {} 'fmsub {} 'fnmadd {} 'fnmsub {}} either 'is a64-float 'to a64-v 'a a64-v 'b a64-v
+    'c a64-v}
+  'float-compare {'op {'fcmp {} 'fcmpe {}} either 'is a64-float 'a a64-v 'b {'v int 'zero {}} either}
+  'float-select {'is a64-float 'to a64-v 'a a64-v 'b a64-v 'if a64-cond}
+  'float-size {'is a64-float 'to a64-v 'a a64-v}
+  'float-int {'op {'fcvtzs {} 'fcvtzu {}} either 'is a64-size 'of a64-float 'to a64-reg 'a a64-v}
+  'int-float {'op {'scvtf {} 'ucvtf {}} either 'is a64-float 'of a64-size 'to a64-v 'a a64-reg}
+  'float-bits {'is a64-size 'to a64-reg 'a a64-v} 'bits-float {'is a64-size 'to a64-v 'a a64-reg}
+  'adr {'to a64-reg 'of int} 'name {'to a64-reg 'of str 'by {'near int 'got {} 'thread {}} either}
+  'jump a64-target 'call a64-target 'jump-if {'if a64-cond 'to int}
+  'jump-zero {'op {'cbz {} 'cbnz {}} either 'is a64-size 'a a64-reg 'to int}
+  'jump-bit {'op {'tbz {} 'tbnz {}} either 'a a64-reg 'bit int 'to int}
+  'jump-reg a64-reg 'call-reg a64-reg 'ret {} 'brk int 'svc int 'hint int} either] type
+-- What is no plain arithmetic: 'wide puts 16 bits at bit 'at, which is 0, 16, 32 or 48, and 'movk leaves the others.
+-- 'set is a 1 or a 0, 'float-size makes a float of the class 'is from one of the other, and 'float-bits and 'bits-float
+-- move the bits as they are, of a single for a 'w. 'adr is the address of a label, and 'name of a name: near, from the
+-- linker's table for one in a library, or the descriptor of a name in the thread's own memory. 'hint 0 does nothing,
+-- and 34 is `bti c`, where an indirect call may land
+
+-- ===== text =====
+-- the tag of an either whose tags hold nothing, which is a name of the assembler's
+'a64-name (show 4 skip) def
+'a64-r [a64-reg a64-size] [str]
+  (=is {'x (int-str is a64-name swap cat) 'sp (drop is {'x (drop "sp") 'w (drop "wsp")} case)
+    'zr (drop is a64-name "zr" cat)} case) effect def
+'a64-f [a64-v str] [str]
+  (swap {'v (int-str cat)} case) effect def
+'a64-n [int] [str]
+  (int-str "#" swap cat) effect def
+'a64-l [int] [str]
+  (int-str "L" swap cat) effect def
+'a64-target-text [a64-target] [str]
+  ({'label (a64-l) 'name ()} case) effect def
+'a64-at-text [{'base a64-reg 'n int} str] [str]
+  (=end =m ["[" m .base {} #x a64-r ", " m .n a64-n end] "" join) effect def
+'a64-post-text [{'base a64-reg 'n int}] [str]
+  (=m ["[" m .base {} #x a64-r "], " m .n a64-n] "" join) effect def
+'a64-near-text [a64-near] [str]
+  ({'at ("]" a64-at-text) 'pre ("]!" a64-at-text) 'post (a64-post-text)} case) effect def
+-- a log2 of the size in memory comes with it, for a 'scaled index
+'a64-mem-text [a64-mem int] [str]
+  (=by-log {'at ("]" a64-at-text) 'pre ("]!" a64-at-text) 'post (a64-post-text)
+    'index (=m m .by {'lsl (drop {} #x "") 'uxtw (drop {} #w ", uxtw") 'sxtw (drop {} #w ", sxtw") 'sxtx (drop {} #x
+        ", sxtx")} case =by =is
+      m .scaled by "" eq and (", lsl") (by) if =by-text
+      ["[" m .base {} #x a64-r ", " m .reg is a64-r by-text m .scaled (" #" by-log int-str cat) ("") if "]"] "" join)}
+     case) effect def
+'a64-operand-text [a64-operand a64-size] [str]
+  (=is {'imm (=n n 4095 gt ([n 4096 div a64-n ", lsl #12"] "" join) (n a64-n) if) 'reg (is a64-r)
+    'shift (=s [s .reg is a64-r ", " s .by a64-name " #" s .n int-str] "" join)
+    'extend (=e e .by {'uxtx (drop is) 'sxtx (drop is) '_ ({} #w)} case =part
+      [e .reg part a64-r ", " e .by a64-name " #" e .n int-str] "" join)} case) effect def
+'a64-mask-text [a64-mask-operand a64-size] [str]
+  (=is (=s [s .reg is a64-r ", " s .by a64-name " #" s .n int-str] "" join) =shifted
+   {'imm (a64-n) 'reg (is a64-r) 'shift (shifted) 'not (shifted)} case) effect def
+-- what each access is: its name, its register, the log2 of its size, and bits 22 and 23
+'a64-access-row [a64-access] [{'name str 'is a64-size 'log int 'opc int}]
+  (({'w (drop 2) 'x (drop 3)} case) =log-of  ({'w (drop 3) 'x (drop 2)} case) =signed
+   {'ldrb (drop {'name "ldrb" 'is {} #w 'log 0 'opc 1}) 'ldrh (drop {'name "ldrh" 'is {} #w 'log 1 'opc 1})
+    'ldr (=is {'name "ldr" 'is is 'log is log-of 'opc 1}) 'ldrsb (=is {'name "ldrsb" 'is is 'log 0 'opc is signed})
+    'ldrsh (=is {'name "ldrsh" 'is is 'log 1 'opc is signed}) 'ldrsw (drop {'name "ldrsw" 'is {} #x 'log 2 'opc 2})
+    'strb (drop {'name "strb" 'is {} #w 'log 0 'opc 0}) 'strh (drop {'name "strh" 'is {} #w 'log 1 'opc 0})
+    'str (=is {'name "str" 'is is 'log is log-of 'opc 0})} case) effect def
+'a64-wide-log [a64-wide] [int]
+  ({'s (drop 2) 'd (drop 3) 'q (drop 4)} case) effect def
+-- the float register of so many bits
+'a64-bits-of [a64-size] [str]
+  ({'w (drop "s") 'x (drop "d")} case) effect def
+'a64-other [a64-float] [str]
+  ({'s (drop "d") 'd (drop "s")} case) effect def
+-- a name and its operands
+'a64-row [str str list-or-slots] [str]
+  (", " join =operands =name [name " " operands] "" join) effect def
+-- an instruction as an assembler reads it
+'a64-line [a64] [str]
+  ({'label (a64-l ":" cat)
+    'mov (=o "mov" [o .to o .is a64-r o .a o .is a64-r] a64-row)
+    'math (=o o .op a64-name [o .to o .is a64-r o .a o .is a64-r o .b o .is a64-operand-text] a64-row)
+    'logic (=o o .b {'not (drop o .op {'and (drop "bic") 'orr (drop "orn") 'eor (drop "eon") 'ands
+      (drop "bics")} case) '_ (o .op a64-name)} case
+      [o .to o .is a64-r o .a o .is a64-r o .b o .is a64-mask-text] a64-row)
+    'two (=o o .op a64-name [o .to o .is a64-r o .a o .is a64-r o .b o .is a64-r] a64-row)
+    'long (=o o .op {'smull (drop {} #w) 'umull (drop {} #w) '_ ({} #x)} case =is
+      o .op a64-name [o .to {} #x a64-r o .a is a64-r o .b is a64-r] a64-row)
+    'three (=o o .op a64-name [o .to o .a o .b o .c] (o .is a64-r) map a64-row)
+    'one (=o o .op a64-name [o .to o .is a64-r o .a o .is a64-r] a64-row)
+    'shift (=o o .op a64-name [o .to o .is a64-r o .a o .is a64-r o .n a64-n] a64-row)
+    'extend (=o
+      o .op {'sxtb ("sxtb") 'sxth ("sxth") 'sxtw (drop {} #x "sxtw") 'uxtb (drop {} #w "uxtb") 'uxth (drop {} #w
+        "uxth")} case =name =is name [o .to is a64-r o .a {} #w a64-r] a64-row)
+    'wide (=o o .op a64-name [o .to o .is a64-r o .n a64-n "lsl #" o .at int-str cat] a64-row)
+    'select (=o o .op a64-name [o .to o .is a64-r o .a o .is a64-r o .b o .is a64-r
+      o .if a64-name] a64-row)
+    'set (=o "cset" [o .to o .is a64-r o .if a64-name] a64-row)
+    'access (=o o .op a64-access-row =r r .name [o .reg r .is a64-r o .at r .log a64-mem-text] a64-row)
+    'pair (=o o .op a64-name [o .a o .is a64-r o .b o .is a64-r o .at a64-near-text] a64-row)
+    'float-access (=o o .op a64-name [o .reg o .is a64-name a64-f o .at o .is a64-wide-log a64-mem-text] a64-row)
+    'float-pair (=o o .is a64-name =is o .op a64-name [o .a is a64-f o .b is a64-f o .at a64-near-text]
+      a64-row)
+    'float-two (=o o .op a64-name [o .to o .a o .b] (o .is a64-name a64-f) map a64-row)
+    'float-one (=o o .op a64-name [o .to o .a] (o .is a64-name a64-f) map a64-row)
+    'float-three (=o o .op a64-name [o .to o .a o .b o .c] (o .is a64-name a64-f) map a64-row)
+    'float-compare (=o o .is a64-name =is
+      o .op a64-name [o .a is a64-f o .b {'v (#v is a64-f) 'zero (drop "#0.0")} case] a64-row)
+    'float-select (=o o .is a64-name =is
+      "fcsel" [o .to is a64-f o .a is a64-f o .b is a64-f o .if a64-name] a64-row)
+    'float-size (=o "fcvt" [o .to o .is a64-name a64-f o .a o .is a64-other a64-f] a64-row)
+    'float-int (=o o .op a64-name [o .to o .is a64-r o .a o .of a64-name a64-f] a64-row)
+    'int-float (=o o .op a64-name [o .to o .is a64-name a64-f o .a o .of a64-r] a64-row)
+    'float-bits (=o "fmov" [o .to o .is a64-r o .a o .is a64-bits-of a64-f] a64-row)
+    'bits-float (=o "fmov" [o .to o .is a64-bits-of a64-f o .a o .is a64-r] a64-row)
+    'adr (=o "adr" [o .to {} #x a64-r o .of a64-l] a64-row)
+    'name (=o o .to {} #x a64-r =r  o .of =name
+      o .by {'near (=n n 0 eq ("") (n 0 gt ("+") ("") if n int-str cat) if =plus
+          ["adrp " r ", " name "@PAGE" plus "\n\tadd " r ", " r ", " name "@PAGEOFF" plus] "" join)
+        'got (drop ["adrp " r ", " name "@GOTPAGE\n\tldr " r ", [" r ", " name "@GOTPAGEOFF]"] "" join)
+        'thread (drop ["adrp " r ", " name "@TLVPPAGE\n\tldr " r ", [" r ", " name "@TLVPPAGEOFF]"] "" join)} case)
+    'jump (a64-target-text "b " swap cat) 'call (a64-target-text "bl " swap cat)
+    'jump-if (=o ["b." o .if a64-name " " o .to a64-l] "" join)
+    'jump-zero (=o o .op a64-name [o .a o .is a64-r o .to a64-l] a64-row)
+    'jump-bit (=o o .op a64-name [o .a {} #x a64-r o .bit a64-n o .to a64-l] a64-row)
+    'jump-reg ({} #x a64-r "br " swap cat) 'call-reg ({} #x a64-r "blr " swap cat) 'ret (drop "ret")
+    'brk (a64-n "brk " swap cat) 'svc (a64-n "svc " swap cat) 'hint (a64-n "hint " swap cat)} case)
+    effect def
+'a64-text [a64 list] [str]
+  (=code pile (code (=i i {'label (drop) '_ ("\t" append)} case i a64-line append "\n" append) each) build) effect
+    def
+
+-- ===== machine code =====
+-- The bits that the instructions of a group share, as the manual has them
+'a64-hex [str] [int]
+  (0 swap (btoi =c 16 mul c add c 57 gt (55) (48) if sub) each) effect def
+"11000000" a64-hex =A64-ADD-IMM  "0B000000" a64-hex =A64-ADD-SHIFT  "0B200000" a64-hex =A64-ADD-EXTEND
+"12000000" a64-hex =A64-AND-IMM  "0A000000" a64-hex =A64-AND-SHIFT  "12800000" a64-hex =A64-WIDE
+"13000000" a64-hex =A64-FIELD  "1AC00000" a64-hex =A64-TWO  "5AC00000" a64-hex =A64-ONE
+"1B000000" a64-hex =A64-THREE  "1A800000" a64-hex =A64-SELECT
+"38000000" a64-hex =A64-ACCESS  "28000000" a64-hex =A64-PAIR  "1E200000" a64-hex =A64-FLOAT
+"1F000000" a64-hex =A64-FLOAT-THREE  "10000000" a64-hex =A64-ADR  "14000000" a64-hex =A64-JUMP
+"54000000" a64-hex =A64-JUMP-IF  "34000000" a64-hex =A64-JUMP-ZERO  "36000000" a64-hex =A64-JUMP-BIT
+"D61F0000" a64-hex =A64-JUMP-REG  "D65F03C0" a64-hex =A64-RET  "D4200000" a64-hex =A64-BRK  "D4000001" a64-hex =A64-SVC
+"D503201F" a64-hex =A64-HINT
+
+-- An instruction is built on the stack: its bits, over the first reason why it has none, or "". Each word adds a field,
+-- whose lowest bit is at a place. After a reason the bits mean nothing.
+'a64-at (shl bor) def
+-- bits fine? (reason) a64-must: the reason is a row of texts, which only a failure makes
+'a64-must (=reason =fine fine () ((dup "" eq (drop reason apply "" join) when) dip) if) def
+-- a number without a sign, in so many bits
+'a64-u [str int int int int] [str int]
+  (=place =width =n  1 width shl dec =top
+   n 0 top within (["expected a number from 0 to " top int-str ", got " n int-str]) a64-must n place a64-at) effect def
+-- what a number with a sign holds in so many bits
+'a64-low [int int] [int]
+  (1 swap shl dec band) effect def
+'a64-reg-at [str int a64-reg int bool] [str int]
+  (=sp? =place {'x (=n n 0 30 within (["expected a register from 0 to 30, got " n int-str]) a64-must n)
+    'sp (drop sp? (["expected a register or zr, got sp"]) a64-must 31)
+    'zr (drop sp? not (["expected a register or sp, got zr"]) a64-must 31)} case place a64-at) effect def
+-- a register where number 31 is zr, and one where it is sp
+'a64-z (false a64-reg-at) def
+'a64-sp (true a64-reg-at) def
+'a64-v-at [str int a64-v int] [str int]
+  (=place {'v ()} case =n n 0 31 within (["expected a float register from 0 to 31, got " n int-str]) a64-must
+   n place a64-at) effect def
+'a64-is [int a64-size] [int]
+  ({'w (drop) 'x (drop 1 31 a64-at)} case) effect def
+'a64-float-is [int a64-float] [int]
+  ({'s (drop) 'd (drop 1 22 a64-at)} case) effect def
+'a64-cond-bits [a64-cond] [int]
+  ({'eq (drop 0) 'ne (drop 1) 'cs (drop 2) 'cc (drop 3) 'mi (drop 4) 'pl (drop 5) 'vs (drop 6) 'vc (drop 7) 'hi (drop 8)
+    'ls (drop 9) 'ge (drop 10) 'lt (drop 11) 'gt (drop 12) 'le (drop 13)} case) effect def
+'a64-shift-bits [a64-shift] [int]
+  ({'lsl (drop 0) 'lsr (drop 1) 'asr (drop 2) 'ror (drop 3)} case) effect def
+'a64-bits-in [a64-size] [int]
+  ({'w (drop 5) 'x (drop 6)} case) effect def
+-- The 13 bits that say a mask, or -1 for an int that is none: a run of ones, turned, in each 2, 4, 8, 16, 32 or 64 bits
+-- alike. For a 'w it may have its sign above bit 31
+'a64-mask [int a64-size] [int]
+  ({'x (drop) 'w (drop =n n -2147483648 4294967295 within (n 32 a64-low dup 32 a64-at) (0) if)} case =n
+   64 (=s s s 2 gt (n n s 2 div shr bxor s 2 div a64-low 0 eq) (false) if) (2 div) while =size
+   size 64 eq (-1) (1 size shl dec) if =all  n all band =part
+   0 size (part swap shr 1 band add) for =ones  ones 64 eq (-1) (1 ones shl dec) if =run
+   0 (=turn turn turn size lt (part turn shl part size turn sub size mod shr bor all band run neq) (false) if) (inc)
+     while =turn
+   ones 0 eq ones size eq or turn size eq or (-1)
+     (size 64 eq (4096) (0) if turn 6 a64-at size -2 mul 63 band bor ones dec bor) if) effect def
+
+-- how many bytes a label is from here. The distance has so many bits
+'a64-places [{'label int 'at int} list] type
+'a64-far [str int int a64-places int int] [str int int]
+  (=width =here =places =label
+   0 places len (=high =low low high low high lt)
+     (=high =low low high add 2 div =i places i nth .label label lt (i inc high) (low i) if) while drop =i
+   i places len lt (places i nth .label label eq) (false) if =found
+   found (["expected a label of this list, got " label a64-l]) a64-must
+   found (places i nth .at here sub) (0) if =n  1 width dec shl =reach
+   n reach neg reach dec within (["expected a label from " reach neg int-str " to " reach 4 sub int-str
+     " bytes away, got " label a64-l " at " n int-str]) a64-must n) effect def
+
+'a64-sp? [a64-reg] [bool]
+  ({'sp (drop true) '_ (false)} case) effect def
+-- the register that an access changes besides, or sp, which no access loads or stores
+'a64-near-moves [a64-near] [a64-reg]
+  ({'at (drop {} #sp) 'pre (.base) 'post (.base)} case) effect def
+'a64-mem-moves [a64-mem] [a64-reg]
+  ({'at (drop {} #sp) 'pre (.base) 'post (.base) 'index (drop {} #sp)} case) effect def
+'a64-apart [str int a64-reg a64-reg] [str int]
+  (neq (["expected two registers, since the instruction changes both, got one for both"]) a64-must) effect def
+-- a place in memory, for something whose size has a log2
+'a64-mem-at [str int a64-mem int] [str int]
+  (=by-log 1 by-log shl =size
+   (=m m .base 5 a64-sp m .n =n
+    n -256 255 within (["expected an offset from -256 to 255, got " n int-str]) a64-must n 9 a64-low 12 a64-at) =moving
+   {'at (=m m .n =n m .base 5 a64-sp
+      n size mod 0 eq n 0 size 4095 mul within and (1 24 a64-at n size div 10 a64-at) (
+        n -256 255 within (["expected an offset from -256 to 255, or a multiple of " size int-str " from 0 to "
+          size 4095 mul int-str ", got " n int-str]) a64-must n 9 a64-low 12 a64-at) if)
+    'pre (moving 3 10 a64-at) 'post (moving 1 10 a64-at)
+    'index (=m m .base 5 a64-sp m .reg 16 a64-z 1 21 a64-at 2 10 a64-at
+      m .by {'uxtw (drop 2) 'lsl (drop 3) 'sxtw (drop 6) 'sxtx (drop 7)} case 13 a64-at m .scaled (1 12 a64-at) when)}
+      case) effect def
+'a64-near-at [str int a64-near int] [str int]
+  (=by-log 1 by-log shl =size
+   (=m m .base 5 a64-sp m .n =n
+    n size mod 0 eq n size -64 mul size 63 mul within and (["expected a multiple of " size int-str " from "
+      size -64 mul int-str " to " size 63 mul int-str ", got " n int-str]) a64-must n size div 7 a64-low 15 a64-at)
+     =near
+   {'at (near 2 23 a64-at) 'pre (near 3 23 a64-at) 'post (near 1 23 a64-at)} case) effect def
+
+'a64-no-name [str int] [str int]
+  (false (["expected an instruction that needs no linker, got a name. Use a64-text and an assembler"]) a64-must)
+    effect def
+-- where a 'jump or a 'call goes
+'a64-target-at [str int a64-target a64-places int] [str int]
+  (=here =places {'label (places here 28 a64-far 2 shr 26 a64-low bor) 'name (drop a64-no-name)} case) effect def
+
+-- an instruction that is no label, `here` bytes from the start, and why it has no bits
+'a64-code [a64 a64-places int] [str int]
+  (=here =places "" swap {
+   'label (drop 0)
+   'mov (=o o .to a64-sp? o .a a64-sp? or (A64-ADD-IMM o .to 0 a64-sp o .a 5 a64-sp)
+     (A64-AND-SHIFT 1 29 a64-at 31 5 a64-at o .to 0 a64-z o .a 16 a64-z) if o .is a64-is)
+   'math (=o 0 o .is a64-is
+     o .op {'add (drop true 0) 'adds (drop false 1) 'sub (drop true 2) 'subs (drop false 3)} case =op =plain
+     op 29 a64-at
+     (=s A64-ADD-SHIFT bor o .to 0 a64-z o .a 5 a64-z s .reg 16 a64-z s .n o .is a64-bits-in 10 a64-u
+       s .by {'lsl (drop 0) 'lsr (drop 1) 'asr (drop 2)} case 22 a64-at) =shifted
+     (=e A64-ADD-EXTEND bor o .to 0 plain a64-reg-at o .a 5 a64-sp e .reg 16 a64-z
+       e .by {'uxtb (drop 0) 'uxth (drop 1) 'uxtw (drop 2) 'uxtx (drop 3) 'sxtb (drop 4) 'sxth (drop 5) 'sxtw (drop 6)
+         'sxtx (drop 7)} case 13 a64-at
+       e .n =n n 0 4 within (["expected a shift from 0 to 4, got " n int-str]) a64-must n 10 a64-at) =extended
+     -- where sp is, only the other form takes a register, and no shift but to the left
+     (=s o .to a64-sp? o .a a64-sp? or s .by {'lsl (drop true) '_ (false)} case and
+       ({'reg s .reg 'by o .is {'w (drop {} #uxtw) 'x (drop {} #uxtx)} case 'n s .n} extended) (s shifted) if) =moved
+     o .b {'extend (extended) 'shift (moved) 'reg (=r {'reg r 'by {} #lsl 'n 0} moved)
+       'imm (=n A64-ADD-IMM bor o .to 0 plain a64-reg-at o .a 5 a64-sp
+         n 4095 gt n 4096 mod 0 eq and (1 22 a64-at n 4096 div) (n) if =part part 0 4095 within
+           (["expected a number from 0 to 4095, or a multiple of 4096 up to 16773120, got " n int-str]) a64-must
+           part 10 a64-at)} case)
+   'logic (=o 0 o .is a64-is
+     o .op {'and (drop true 0) 'orr (drop true 1) 'eor (drop true 2) 'ands (drop false 3)} case =op =plain
+     op 29 a64-at
+     (=s A64-AND-SHIFT bor o .to 0 a64-z o .a 5 a64-z s .reg 16 a64-z s .n o .is a64-bits-in 10 a64-u
+       s .by a64-shift-bits 22 a64-at) =shifted
+     o .b {'shift (shifted) 'not (shifted 1 21 a64-at) 'reg (=r {'reg r 'by {} #lsl 'n 0} shifted)
+       'imm (=n A64-AND-IMM bor o .to 0 plain a64-reg-at o .a 5 a64-z n o .is a64-mask =mask mask 0 ge
+         (["expected a mask, which is a run of ones in each 2, 4, 8, 16, 32 or 64 bits alike, got " n int-str]) a64-must
+         mask 10 a64-at)} case)
+   'two (=o o .op
+     {'mul (drop A64-THREE 31) 'mneg (drop A64-THREE 63) 'udiv (drop A64-TWO 2) 'sdiv (drop A64-TWO 3)
+       'lsl (drop A64-TWO 8) 'lsr (drop A64-TWO 9) 'asr (drop A64-TWO 10) 'ror (drop A64-TWO 11)} case 10 a64-at
+     o .is a64-is o .to 0 a64-z o .a 5 a64-z o .b 16 a64-z)
+   'long (=o A64-THREE {} #x a64-is 31 10 a64-at
+     o .op {'smull (drop 1) 'smulh (drop 2) 'umull (drop 5) 'umulh (drop 6)} case 21 a64-at
+     o .to 0 a64-z o .a 5 a64-z o .b 16 a64-z)
+   'three (=o A64-THREE o .op {'madd (drop) 'msub (drop 1 15 a64-at)} case o .is a64-is
+     o .to 0 a64-z o .a 5 a64-z o .b 16 a64-z o .c 10 a64-z)
+   'one (=o A64-ONE o .is a64-is
+     o .op {'rbit (drop 0) 'rev16 (drop 1) 'rev (drop o .is {'w (drop 2) 'x (drop 3)} case) 'clz (drop 4) 'cls (drop 5)}
+       case 10 a64-at o .to 0 a64-z o .a 5 a64-z)
+   'shift (=o o .is a64-bits-in =width  1 width shl =size  o .n =n
+     (A64-FIELD o .is a64-is o .is {'w (drop) 'x (drop 1 22 a64-at)} case) =field
+     o .op {'lsl (drop field 2 29 a64-at size n sub size mod 16 a64-at size dec n sub 10 a64-at)
+       'lsr (drop field 2 29 a64-at n 16 a64-at size dec 10 a64-at) 'asr (drop field n 16 a64-at size dec 10 a64-at)
+       'ror (drop field 1 23 a64-at n 10 a64-at o .a 16 a64-z)} case o .to 0 a64-z o .a 5 a64-z
+     n 0 size dec within (["expected a shift from 0 to " size dec int-str ", got " n int-str]) a64-must)
+   'extend (=o A64-FIELD ({'w (drop) 'x (drop 1 31 a64-at 1 22 a64-at)} case) =wide
+     o .op {'sxtb (wide 7) 'sxth (wide 15) 'sxtw (drop {} #x wide 31) 'uxtb (drop 2 29 a64-at 7)
+       'uxth (drop 2 29 a64-at 15)} case 10 a64-at o .to 0 a64-z o .a 5 a64-z)
+   'wide (=o A64-WIDE o .is a64-is o .op {'movn (drop 0) 'movz (drop 2) 'movk (drop 3)} case 29 a64-at
+     o .to 0 a64-z o .n 16 5 a64-u o .at =to-bit o .is {'w (drop 16) 'x (drop 48)} case =top
+     to-bit 16 mod 0 eq to-bit 0 top within and (["expected a place of a multiple of 16 from 0 to " top int-str ", got "
+       to-bit int-str]) a64-must to-bit 16 div 21 a64-at)
+   'select (=o A64-SELECT o .is a64-is
+     o .op {'csel (drop) 'csinc (drop 1 10 a64-at) 'csinv (drop 1 30 a64-at) 'csneg (drop 1 30 a64-at 1 10 a64-at)} case
+     o .to 0 a64-z o .a 5 a64-z o .b 16 a64-z o .if a64-cond-bits 12 a64-at)
+   -- csinc of nothing and nothing, with the other condition
+   'set (=o A64-SELECT 1 10 a64-at o .is a64-is o .to 0 a64-z 31 5 a64-at 31 16 a64-at
+     o .if a64-cond-bits 1 bxor 12 a64-at)
+   'access (=o o .op a64-access-row =r
+     A64-ACCESS r .log 30 a64-at r .opc 22 a64-at o .reg 0 a64-z o .at r .log a64-mem-at
+     o .reg o .at a64-mem-moves a64-apart)
+   'pair (=o A64-PAIR o .is {'w (drop 2) 'x (drop 1 31 a64-at 3)} case =by-log
+     o .a 0 a64-z o .b 10 a64-z o .at by-log a64-near-at
+     o .op {'ldp (drop 1 22 a64-at o .a o .b a64-apart) 'stp (drop)} case
+     o .a o .at a64-near-moves a64-apart o .b o .at a64-near-moves a64-apart)
+   'float-access (=o A64-ACCESS 1 26 a64-at o .is a64-wide-log =by-log
+     by-log 3 band 30 a64-at by-log 4 eq (1 23 a64-at) when
+     o .op {'ldr (drop 1 22 a64-at) 'str (drop)} case o .reg 0 a64-v-at o .at by-log a64-mem-at)
+   'float-pair (=o A64-PAIR 1 26 a64-at o .is a64-wide-log =by-log by-log 2 sub 30 a64-at
+     o .a 0 a64-v-at o .b 10 a64-v-at o .at by-log a64-near-at
+     o .op {'ldp (drop 1 22 a64-at o .a o .b neq (["expected two registers, got one for both"]) a64-must) 'stp (drop)}
+       case)
+   'float-two (=o A64-FLOAT 2 10 a64-at o .is a64-float-is
+     o .op {'fmul (drop 0) 'fdiv (drop 1) 'fadd (drop 2) 'fsub (drop 3) 'fmax (drop 4) 'fmin (drop 5) 'fmaxnm (drop 6)
+       'fminnm (drop 7) 'fnmul (drop 8)} case 12 a64-at o .to 0 a64-v-at o .a 5 a64-v-at o .b 16 a64-v-at)
+   'float-one (=o A64-FLOAT 16 10 a64-at o .is a64-float-is
+     o .op {'fmov (drop 0) 'fabs (drop 1) 'fneg (drop 2) 'fsqrt (drop 3) 'frintn (drop 8) 'frintp (drop 9)
+       'frintm (drop 10) 'frintz (drop 11) 'frinta (drop 12)} case 15 a64-at o .to 0 a64-v-at o .a 5 a64-v-at)
+   'float-three (=o A64-FLOAT-THREE o .is a64-float-is
+     o .op {'fmadd (drop) 'fmsub (drop 1 15 a64-at) 'fnmadd (drop 1 21 a64-at) 'fnmsub (drop 1 21 a64-at 1 15 a64-at)}
+       case
+     o .to 0 a64-v-at o .a 5 a64-v-at o .b 16 a64-v-at o .c 10 a64-v-at)
+   'float-compare (=o A64-FLOAT 8 10 a64-at o .is a64-float-is o .op {'fcmp (drop) 'fcmpe (drop 1 4 a64-at)} case
+     o .a 5 a64-v-at o .b {'v (#v 16 a64-v-at) 'zero (drop 1 3 a64-at)} case)
+   'float-select (=o A64-FLOAT 3 10 a64-at o .is a64-float-is o .to 0 a64-v-at o .a 5 a64-v-at o .b 16 a64-v-at
+     o .if a64-cond-bits 12 a64-at)
+   'float-size (=o A64-FLOAT 16 10 a64-at o .is {'s (drop 1 22 a64-at 4) 'd (drop 5)} case 15 a64-at
+     o .to 0 a64-v-at o .a 5 a64-v-at)
+   'float-int (=o A64-FLOAT o .is a64-is o .of a64-float-is o .op {'fcvtzs (drop 24) 'fcvtzu (drop 25)} case 16 a64-at
+     o .to 0 a64-z o .a 5 a64-v-at)
+   'int-float (=o A64-FLOAT o .of a64-is o .is a64-float-is o .op {'scvtf (drop 2) 'ucvtf (drop 3)} case 16 a64-at
+     o .to 0 a64-v-at o .a 5 a64-z)
+   'float-bits (=o A64-FLOAT o .is a64-is o .is {'w (drop) 'x (drop 1 22 a64-at)} case 6 16 a64-at
+     o .to 0 a64-z o .a 5 a64-v-at)
+   'bits-float (=o A64-FLOAT o .is a64-is o .is {'w (drop) 'x (drop 1 22 a64-at)} case 7 16 a64-at
+     o .to 0 a64-v-at o .a 5 a64-z)
+   'adr (=o A64-ADR o .to 0 a64-z o .of places here 21 a64-far =n n 3 band 29 a64-at n 2 shr 19 a64-low 5 a64-at)
+   'name (drop 0 a64-no-name)
+   'jump (=to A64-JUMP to places here a64-target-at) 'call (=to A64-JUMP 1 31 a64-at to places here a64-target-at)
+   'jump-if (=o A64-JUMP-IF o .if a64-cond-bits bor o .to places here 21 a64-far 2 shr 19 a64-low 5 a64-at)
+   'jump-zero (=o A64-JUMP-ZERO o .is a64-is o .op {'cbz (drop) 'cbnz (drop 1 24 a64-at)} case o .a 0 a64-z
+     o .to places here 21 a64-far 2 shr 19 a64-low 5 a64-at)
+   'jump-bit (=o A64-JUMP-BIT o .op {'tbz (drop) 'tbnz (drop 1 24 a64-at)} case o .a 0 a64-z
+     o .bit =n n 0 63 within (["expected a bit from 0 to 63, got " n int-str]) a64-must
+     n 31 band 19 a64-at n 5 shr 31 a64-at
+     o .to places here 16 a64-far 2 shr 14 a64-low 5 a64-at)
+   'jump-reg (=r A64-JUMP-REG r 5 a64-z) 'call-reg (=r A64-JUMP-REG 1 21 a64-at r 5 a64-z) 'ret (drop A64-RET)
+   'brk (=n A64-BRK n 16 5 a64-u) 'svc (=n A64-SVC n 16 5 a64-u) 'hint (=n A64-HINT n 7 5 a64-u)} case) effect def
+
+-- each label and how many bytes lie before it, in the order of the labels
+'a64-places-of [a64 list] [a64-places]
+  (=code pile (0 code (=i =here i {'label (=label {'label label 'at here} push here) '_ (here 4 add)} case) each drop)
+   build (.label) sort-by) effect def
+'a64-bytes [a64 list] [{'ok str 'no str} either]
+  (=code code a64-places-of =places
+   "" -1 places (.label =label =last label last gt ()
+     (drop ["arm64: expected each label once, and from 0 on, got " label a64-l] "" join) if label) each drop =bad
+   {'code pile 'why bad 'at 0} (code (=place =i
+     i {'label (drop) '_ ('why of "" eq ('at of =here i places here a64-code =bits =why
+         why "" eq (([0 8 16 24] (bits swap shr 255 band itob push) each) 'code edit)
+           (["arm64: instruction " place int-str ", `" i a64-line "`: " why] "" join 'why set) if) when
+       (4 add) 'at edit)} case) each-at) build =done
+   done .why "" eq (done .code ok) (done .why no) if) effect def
+-- The row that puts any int into a register. It takes an instruction for each 16 bits that are not all 0, or, where
+-- more of them are all 1, for each that are not that
+'a64-int [int a64-reg] [a64 list]
+  (=to =n (n swap shr 65535 band) =part  [0 16 32 48] list =all
+   all (part 65535 eq) filter len all (part 0 eq) filter len gt =flip
+   all (part flip (65535) (0) if neq) filter =own
+   pile (own len 0 eq ([0] list) (own) if (=i =bit i 0 eq flip and (65535) (0) if bit part bxor =half
+     {'op i 0 neq ({} #movk) (flip ({} #movn) ({} #movz) if) if 'is {} #x 'to to 'n half 'at bit} #wide push) each-at)
+     build) effect def

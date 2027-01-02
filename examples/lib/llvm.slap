@@ -1,0 +1,211 @@
+-- llvm.slap: programs for LLVM (llvm.org) as values, and the text that clang, opt and llc read.
+--   [{'name "twice" 'link {} #external 'gives 32 #int 'takes [32 #int] list 'open false
+--     'body [0 #label  {'to 1 'op {} #add 'flags [{} #nsw] list 'is 32 #int 'a 0 #temp 'b 0 #temp} #two
+--       {'is 32 #int 'value 1 #temp} #give] list} #function] list ll-text
+-- is a function in C's `int twice(int)`. Write it to a file, and then:
+--   clang -c twice.ll
+-- A function is one row of labels, instructions and jumps. Each block starts with a 'label and ends with a jump, and no
+-- jump goes back to the first one. A temporary gets its value once. So what changes in a loop is a 'phi, or a place
+-- that an 'alloca in the first block makes, which clang -O2 turns into one.
+-- What is wrong in a program, such as a float where an int should be, LLVM says itself: opt -passes=verify.
+-- What is not here: vectors, atomics, exceptions, debug lines, and attributes. What is an intrinsic there, such as
+-- llvm.memcpy.p0.p0.i64, is a function that a program declares and calls.
+-- NOTE: Temporaries and labels are numbers, %t0 and %b0 in the text, and the parameters are the first temporaries, from
+-- 0 on. Alternative: LLVM's own %0. It wants them in order without a gap, blocks among them, so an optimizer that drops
+-- one would have to number all the others again.
+-- NOTE: An array or a struct holds only plain types and named ones, so a deeper type gets a name for each level.
+-- Alternative: a type that contains itself behind a list. An array's one element would then be a list too.
+-- NOTE: The data of a name is a row of items, as in qbe.slap, and a packed struct in the text. So the items lie side by
+-- side, and the program puts zeros where something has to be aligned. Alternative: a value of a type, with its parts
+-- nested. A pointer has no type here, so nothing reads which one the data had.
+
+-- ===== the types =====
+-- an int of so many bits, and a type that the program names
+'ll-plain [{'int int 'ptr {} 'float {} 'double {} 'named str} either] type
+'ll-type [{'int int 'ptr {} 'float {} 'double {} 'named str 'array {'n int 'of ll-plain} 'struct ll-plain list 'void {}}
+  either] type
+-- 'single is for a 'float, and rounds to what 32 bits hold. 'zeros is 0 in each part of an array or a struct
+'ll-value [{'temp int 'int int 'double float 'single float 'global str 'null {} 'zeros {} 'undef {} 'poison {}} either]
+  type
+'ll-typed [{'is ll-type 'value ll-value}] type
+-- a promise that an int does not wrap, without a sign or with one, and that a division or a shift loses nothing
+'ll-flag [{'nuw {} 'nsw {} 'exact {}} either] type
+-- that there is no NaN or infinity, that the sign of 0 does not matter, and so on. 'fast is all of them
+'ll-fast [{'fast {} 'nnan {} 'ninf {} 'nsz {} 'arcp {} 'contract {} 'afn {} 'reassoc {}} either] type
+'ll-two [{'add {} 'sub {} 'mul {} 'udiv {} 'sdiv {} 'urem {} 'srem {} 'shl {} 'lshr {} 'ashr {} 'and {} 'or {} 'xor {}}
+  either] type
+'ll-float-two [{'fadd {} 'fsub {} 'fmul {} 'fdiv {} 'frem {}} either] type
+'ll-compare [{'eq {} 'ne {} 'ugt {} 'uge {} 'ult {} 'ule {} 'sgt {} 'sge {} 'slt {} 'sle {}} either] type
+-- one that starts with an o is false for a NaN, and with a u true. 'ord and 'uno say only whether there is none or one
+'ll-float-compare [{'oeq {} 'ogt {} 'oge {} 'olt {} 'ole {} 'one {} 'ord {} 'ueq {} 'ugt {} 'uge {} 'ult {} 'ule {}
+  'une {} 'uno {}} either] type
+'ll-convert [{'trunc {} 'zext {} 'sext {} 'fptrunc {} 'fpext {} 'fptoui {} 'fptosi {} 'uitofp {} 'sitofp {} 'ptrtoint {}
+  'inttoptr {} 'bitcast {}} either] type
+-- 'rest stands before the arguments past the named ones, of a function such as printf
+'ll-argument [{'of ll-typed 'rest {}} either] type
+-- An 'align of 0 leaves it to LLVM. 'element is getelementptr: the address of a part of an 'of. Its first number counts
+-- whole ones, and a field of a struct takes a 32 #int. 'inbounds promises that the address lies in what is there.
+-- 'extract and 'insert go by the same numbers, without the first, into a value
+'ll-code [{'label int 'jump int 'branch {'test ll-value 'yes int 'no int}
+  'switch {'is ll-type 'value ll-value 'other int 'cases {'n int 'label int} list}
+  'return {} 'give ll-typed 'halt {}
+  'two {'to int 'op ll-two 'flags ll-flag list 'is ll-type 'a ll-value 'b ll-value}
+  'float-two {'to int 'op ll-float-two 'flags ll-fast list 'is ll-type 'a ll-value 'b ll-value}
+  'fneg {'to int 'is ll-type 'a ll-value}
+  'compare {'to int 'op ll-compare 'of ll-type 'a ll-value 'b ll-value}
+  'float-compare {'to int 'op ll-float-compare 'of ll-type 'a ll-value 'b ll-value}
+  'convert {'to int 'op ll-convert 'of ll-type 'a ll-value 'is ll-type}
+  'select {'to int 'test ll-value 'is ll-type 'a ll-value 'b ll-value}
+  'alloca {'to int 'is ll-type 'n ll-value 'align int}
+  'load {'to int 'is ll-type 'at ll-value 'align int}
+  'store {'is ll-type 'value ll-value 'at ll-value 'align int}
+  'element {'to int 'of ll-type 'inbounds bool 'at ll-value 'by ll-typed list}
+  'extract {'to int 'of ll-type 'a ll-value 'at int list}
+  'insert {'to int 'of ll-type 'a ll-value 'is ll-type 'value ll-value 'at int list}
+  'phi {'to int 'is ll-type 'from {'value ll-value 'label int} list}
+  'call {'to int 'gives ll-type 'of ll-value 'takes ll-argument list}} either] type
+-- who sees a name: only its file, for 'private and 'internal, or everyone. A 'weak one gives way to another
+'ll-link [{'private {} 'internal {} 'external {} 'weak {}} either] type
+-- 'at is the address of a name, and so many bytes past it
+'ll-item [{'text str 'of ll-typed 'at {'name str 'plus int} 'zeros int} either] type
+-- 'triple is the machine, as in "arm64-apple-macosx". 'open: it takes more than 'takes, as printf does. Nothing may
+-- write to the data that is 'constant, and each thread has its own of what is 'thread
+'ll-def [{'triple str 'type {'name str 'is ll-type}
+  'declare {'name str 'gives ll-type 'takes ll-type list 'open bool}
+  'function {'name str 'link ll-link 'gives ll-type 'takes ll-type list 'open bool 'body ll-code list}
+  'data {'name str 'link ll-link 'constant bool 'thread bool 'align int 'items ll-item list}} either] type
+
+-- ===== text =====
+-- the tag of an either whose tags hold nothing, which is a name of LLVM's
+'ll-name (show 4 skip) def
+'ll-number [byte pile int] [byte pile]
+  (int-str append) effect def
+'ll-digit [byte pile int] [byte pile]
+  (15 band =d d d 10 lt (48) (55) if add itob push) effect def
+-- a text in quotes, where LLVM takes any byte as two digits of hex
+'ll-quoted [byte pile str] [byte pile]
+  (=text "\"" append
+   text (=c c btoi =n n 32 126 within n 34 neq and n 92 neq and (c push) ("\\" append n 4 shr ll-digit n ll-digit) if)
+     each "\"" append) effect def
+-- a name after its @ or %, in quotes when it has a character that LLVM takes for none of a name
+'ll-plain-name [byte pile str] [byte pile]
+  (=name name (btoi =c {(c 65 90 within c 97 122 within or) (true) (c 48 57 within) (true)
+      (c 46 eq c 95 eq or c 36 eq or c 45 eq or)} if) every
+    name "" neq and (name 0 nth btoi 48 57 within not) (false) if (name append) (name ll-quoted) if) effect def
+'ll-global [byte pile str] [byte pile]
+  (=name "@" append name ll-plain-name) effect def
+'ll-temp [byte pile int] [byte pile]
+  (=n "%t" append n ll-number) effect def
+'ll-block [byte pile int] [byte pile]
+  (=n "label %b" append n ll-number) effect def
+'ll-between (=put-it (=i =x i 0 gt (", " append) when x put-it apply) each-at) def
+'ll-words (=put-it (=x x put-it apply " " append) each) def
+-- a float as its bits, since LLVM takes no digits that it would have to round
+'ll-bits [byte pile float] [byte pile]
+  (float-bits =bits "0x" append 16 (=i bits 60 i 4 mul sub shr ll-digit) for) effect def
+-- The nearest float of 32 bits. To add 1.5 * 2^n and take it away again leaves the bits that count, where n is 29 more
+-- than the exponent
+'ll-rounded [float] [float]
+  (=x x abs =size x float-bits =bits bits 52 shr 2047 band 897 max =power
+   {(power 2047 eq) (bits 12 shl 0 eq (bits) (bits 1 51 shl bor 29 shr 29 shl) if)
+    (size 3.4028235677973366e38 ge) (2047 52 shl)
+    (power 29 add 52 shl 1 51 shl bor bits-float =big size big add big sub float-bits)} if
+   bits 1 63 shl band bor bits-float) effect def
+'ll-plain-type [byte pile ll-plain] [byte pile]
+  ({'int (=n "i" append n ll-number) 'ptr (drop "ptr" append) 'float (drop "float" append) 'double (drop "double"
+    append) 'named (=name "%" append name ll-plain-name)} case) effect def
+'ll-is [byte pile ll-type] [byte pile]
+  ({'int (#int ll-plain-type) 'ptr (#ptr ll-plain-type) 'float (#float ll-plain-type) 'double (#double ll-plain-type)
+    'named (#named ll-plain-type) 'void (drop "void" append)
+    'array (=a "[" append a .n ll-number " x " append a .of ll-plain-type "]" append)
+    'struct (=parts "{ " append parts (ll-plain-type) ll-between " }" append)} case) effect def
+'ll-put [byte pile ll-value] [byte pile]
+  ({'temp (ll-temp) 'int (ll-number) 'double (ll-bits) 'single (ll-rounded ll-bits) 'global (ll-global)
+    'null (drop "null" append) 'zeros (drop "zeroinitializer" append) 'undef (drop "undef" append)
+    'poison (drop "poison" append)} case) effect def
+-- a type, a value of it, and the comma before one that is not the first
+'ll-typed-put [byte pile {'is ll-type 'value ll-value 'r}] [byte pile]
+  (=v v .is ll-is " " append v .value ll-put) effect def
+'ll-then [byte pile ll-value] [byte pile]
+  (=v ", " append v ll-put) effect def
+'ll-of [byte pile ll-type ll-value] [byte pile]
+  (=v =is {'is is 'value v} ll-typed-put) effect def
+'ll-at [byte pile ll-value] [byte pile]
+  (=v ", ptr " append v ll-put) effect def
+'ll-aligned [byte pile int] [byte pile]
+  (=n n 0 neq (", align " append n ll-number) when) effect def
+'ll-places [byte pile int list] [byte pile]
+  ((=n ", " append n ll-number) each) effect def
+'ll-to [byte pile int str] [byte pile]
+  (=op =to to ll-temp " = " append op append " " append) effect def
+-- what a function takes, and whether more may follow
+'ll-open [byte pile bool int] [byte pile]
+  (=n (n 0 gt (", " append) when "..." append) when) effect def
+-- one line of a function
+'ll-line [byte pile ll-code] [byte pile]
+  (=code code {'label (drop) '_ ("\t" append)} case
+   code {
+    'label (=n "b" append n ll-number ":" append)
+    'jump (=n "br " append n ll-block)
+    'branch (=o "br i1 " append o .test ll-put ", " append o .yes ll-block ", " append o .no ll-block)
+    'switch (=o "switch " append o ll-typed-put ", " append o .other ll-block " [ " append
+      o .cases (=c o .is c .n #int ll-of ", " append c .label ll-block) ll-words "]" append)
+    'return (drop "ret void" append) 'give (=v "ret " append v ll-typed-put) 'halt (drop "unreachable" append)
+    'two (=o o .to o .op ll-name ll-to o .flags (ll-name append) ll-words o .is o .a ll-of o .b ll-then)
+    'float-two (=o o .to o .op ll-name ll-to o .flags (ll-name append) ll-words o .is o .a ll-of o .b ll-then)
+    'fneg (=o o .to "fneg" ll-to o .is o .a ll-of)
+    'compare (=o o .to "icmp" ll-to o .op ll-name append " " append o .of o .a ll-of o .b ll-then)
+    'float-compare (=o o .to "fcmp" ll-to o .op ll-name append " " append o .of o .a ll-of o .b ll-then)
+    'convert (=o o .to o .op ll-name ll-to o .of o .a ll-of " to " append o .is ll-is)
+    'select (=o o .to "select" ll-to "i1 " append o .test ll-put ", " append o .is o .a ll-of ", " append o .is o .b
+    ll-of) 'alloca (=o o .to "alloca" ll-to o .is ll-is ", i64 " append o .n ll-put o .align ll-aligned)
+    'load (=o o .to "load" ll-to o .is ll-is o .at ll-at o .align ll-aligned)
+    'store (=o "store " append o ll-typed-put o .at ll-at o .align ll-aligned)
+    'element (=o o .to "getelementptr" ll-to o .inbounds ("inbounds " append) when o .of ll-is o .at ll-at
+      o .by (=v ", " append v ll-typed-put) each)
+    'extract (=o o .to "extractvalue" ll-to o .of o .a ll-of o .at ll-places)
+    'insert (=o o .to "insertvalue" ll-to o .of o .a ll-of ", " append o ll-typed-put o .at ll-places)
+    'phi (=o o .to "phi" ll-to o .is ll-is " " append
+      o .from (=f "[ " append f .value ll-put ", %b" append f .label ll-number " ]" append) ll-between)
+    'call (=o o .gives {'void (drop "call " append) '_ (o .to "call" ll-to)} case o .gives ll-is " " append
+      -- a call of a function that takes more than its named ones says what those are
+      o .takes ({'rest (drop true) 'of (drop false)} case) any (
+        "(" append o .takes 0 ({'rest (drop true) 'of (drop false)} case) seek =n
+        o .takes n take ({'of (.is ll-is) 'rest (drop)} case) ll-between true n ll-open ") " append) when
+      o .of ll-put "(" append
+      o .takes ({'of (drop true) 'rest (drop false)} case) filter ({'of (ll-typed-put) 'rest (drop)} case) ll-between
+      ")" append)} case
+   "\n" append) effect def
+'ll-linked [byte pile ll-link] [byte pile]
+  ({'external (drop) 'private (drop "private " append) 'internal (drop "internal " append) 'weak (drop "weak " append)}
+    case) effect def
+-- the line that a function starts with. Its body and then ll-foot follow
+'ll-head [byte pile {'name str 'link ll-link 'gives ll-type 'takes ll-type list 'open bool 'r}] [byte pile]
+  (=f "define " append f .link ll-linked f .gives ll-is " " append f .name ll-global "(" append
+   f .takes (=i =is i 0 gt (", " append) when is ll-is " " append i ll-temp) each-at
+   f .open f .takes len ll-open ") {\n" append) effect def
+'ll-foot [byte pile] [byte pile]
+  ("}\n" append) effect def
+'ll-bytes-type [byte pile int] [byte pile]
+  (=n "[" append n ll-number " x i8]" append) effect def
+'ll-item-type [byte pile ll-item] [byte pile]
+  ({'text (len ll-bytes-type) 'of (.is ll-is) 'at (drop "ptr" append) 'zeros (ll-bytes-type)} case) effect def
+'ll-item-put [byte pile ll-item] [byte pile]
+  (=item item ll-item-type " " append
+   item {'text (=text "c" append text ll-quoted) 'of (.value ll-put) 'zeros (drop "zeroinitializer" append)
+    'at (=a a .plus 0 eq (a .name ll-global)
+      ("getelementptr (i8, ptr " append a .name ll-global ", i64 " append a .plus ll-number ")" append) if)} case)
+        effect
+    def
+-- one definition
+'ll-define [byte pile ll-def] [byte pile]
+  ({'triple (=text "target triple = " append text ll-quoted "\n" append)
+    'type (=t "%" append t .name ll-plain-name " = type " append t .is ll-is "\n" append)
+    'declare (=f "declare " append f .gives ll-is " " append f .name ll-global "(" append f .takes (ll-is) ll-between
+      f .open f .takes len ll-open ")\n" append)
+    'function (=f f ll-head f .body (ll-line) each ll-foot)
+    'data (=d d .name ll-global " = " append d .link ll-linked d .thread ("thread_local " append) when
+      d .constant ("constant <{ ") ("global <{ ") if append d .items (ll-item-type) ll-between " }> <{ " append
+      d .items (ll-item-put) ll-between " }>" append d .align ll-aligned "\n" append)} case) effect def
+'ll-text [ll-def list] [str]
+  (=defs pile (defs (ll-define) each) build) effect def

@@ -1,0 +1,194 @@
+-- x86-run.slap: tests x86.slap.
+--   ./slap < examples/x86-run.slap
+-- prints "x86-selftest-ok". The bytes are llvm-mc's, and tests/asm-refs.py compares random instructions with it.
+'terminal platform
+"./lib/x86.slap" import
+
+'hex-of [str] [str]
+  (=code pile (code (btoi =n [4 0] (n swap shr 15 band =d d d 10 lt (48) (87) if add itob push) each) each) build)
+    effect def
+-- instructions, their text with a ; for each new line, and their bytes
+'same [x86 list str str] []
+  (=bytes =text =code  code (x86-line) map "; " join text expect  code x86-bytes (fail) else hex-of bytes expect) effect
+    def
+-- what makes an instruction of each of these, such as the operations of a group
+'row (=make list (make apply) map) def
+
+-- every register in every size
+[0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15] (=n {'is {} #b 'to n #r 'from 0 #r} #mov) row
+  "movb %al, %al; movb %al, %cl; movb %al, %dl; movb %al, %bl; movb %al, %spl; movb %al, %bpl; movb %al, %sil; movb %al, %dil; movb %al, %r8b; movb %al, %r9b; movb %al, %r10b; movb %al, %r11b; movb %al, %r12b; movb %al, %r13b; movb %al, %r14b; movb %al, %r15b"
+  "88c088c188c288c34088c44088c54088c64088c74188c04188c14188c24188c34188c44188c54188c64188c7" same
+[0 1 2 3 4 5 6 7 8 15] (=n {'is {} #w 'to 1 #r 'from n #r} #mov) row
+  "movw %ax, %cx; movw %cx, %cx; movw %dx, %cx; movw %bx, %cx; movw %sp, %cx; movw %bp, %cx; movw %si, %cx; movw %di, %cx; movw %r8w, %cx; movw %r15w, %cx"
+  "6689c16689c96689d16689d96689e16689e96689f16689f9664489c1664489f9" same
+[0 1 2 3 4 5 6 7 8 15] (=n {'is {} #l 'to n #r 'from 9 #r} #mov) row
+  "movl %r9d, %eax; movl %r9d, %ecx; movl %r9d, %edx; movl %r9d, %ebx; movl %r9d, %esp; movl %r9d, %ebp; movl %r9d, %esi; movl %r9d, %edi; movl %r9d, %r8d; movl %r9d, %r15d"
+  "4489c84489c94489ca4489cb4489cc4489cd4489ce4489cf4589c84589cf" same
+[0 1 2 3 4 5 6 7 8 15] (=n {'is {} #q 'to n #r 'from 3 #r} #mov) row
+  "movq %rbx, %rax; movq %rbx, %rcx; movq %rbx, %rdx; movq %rbx, %rbx; movq %rbx, %rsp; movq %rbx, %rbp; movq %rbx, %rsi; movq %rbx, %rdi; movq %rbx, %r8; movq %rbx, %r15"
+  "4889d84889d94889da4889db4889dc4889dd4889de4889df4989d84989df" same
+-- numbers, which take the least that holds them
+[{} #b {} #w {} #l {} #q] (=is {'is is 'to 6 #r 'from -1 #imm} #mov) row
+  "movb $-1, %sil; movw $-1, %si; movl $-1, %esi; movq $-1, %rsi"
+  "40b6ff66beffffbeffffffff48c7c6ffffffff" same
+[{'is {} #b 'to 0 #r 'from 255 #imm} #mov {'is {} #w 'to 8 #r 'from 65535 #imm} #mov {'is {} #l 'to 8 #r 'from
+ 4294967295 #imm} #mov {'is {} #q 'to 0 #r 'from 2147483647 #imm} #mov {'is {} #q 'to 0 #r 'from 2147483648 #imm} #mov
+ {'is {} #q 'to 9 #r 'from -2147483649 #imm} #mov] list
+  "movb $255, %al; movw $65535, %r8w; movl $4294967295, %r8d; movq $2147483647, %rax; movabsq $2147483648, %rax; movabsq $-2147483649, %r9"
+  "b0ff6641b8ffff41b8ffffffff48c7c0ffffff7f48b8000000800000000049b9ffffff7fffffffff" same
+-- each place in memory
+[{'base 0 #r 'n 0} #at {'base 5 #r 'n 0} #at {'base 13 #r 'n 0} #at {'base 4 #r 'n 0} #at {'base 12 #r 'n 127} #at
+ {'base 7 #r 'n -128} #at {'base 7 #r 'n 128} #at {'base 4 #r 'n -129} #at {'base 8 #r 'n 2147483647} #at
+ {'base 0 #r 'by 1 #r 'times 1 'n 0} #index {'base 5 #r 'by 12 #r 'times 2 'n 0} #index
+ {'base 13 #r 'by 9 #r 'times 4 'n -8} #index {'base 4 #r 'by 5 #r 'times 8 'n 1000} #index
+ {'by 10 #r 'times 8 'n 16} #scaled {'by 0 #r 'times 1 'n 0} #scaled] (=m {'is {} #q 'to 0 #r 'from m #mem} #mov) row
+
+  "movq 0(%rax), %rax; movq 0(%rbp), %rax; movq 0(%r13), %rax; movq 0(%rsp), %rax; movq 127(%r12), %rax; movq -128(%rdi), %rax; movq 128(%rdi), %rax; movq -129(%rsp), %rax; movq 2147483647(%r8), %rax; movq 0(%rax,%rcx,1), %rax; movq 0(%rbp,%r12,2), %rax; movq -8(%r13,%r9,4), %rax; movq 1000(%rsp,%rbp,8), %rax; movq 16(,%r10,8), %rax; movq 0(,%rax,1), %rax"
+  "488b00488b4500498b4500488b0424498b44247f488b4780488b8780000000488b84247fffffff498b80ffffff7f488b04084a8b4465004b8b448df8488b84ece80300004a8b04d510000000488b040500000000" same
+[{} #b {} #w {} #l {} #q] (=is [{'is is 'to {'base 5 #r 'n -8} #at 'from 6 #r} #store
+  {'is is 'to {'base 5 #r 'n -8} #at 'from 100 #imm} #store {'is is 'to 6 #r 'from {'base 5 #r 'n -8} #at #mem} #mov]
+  list) row [] list join
+  "movb %sil, -8(%rbp); movb $100, -8(%rbp); movb -8(%rbp), %sil; movw %si, -8(%rbp); movw $100, -8(%rbp); movw -8(%rbp), %si; movl %esi, -8(%rbp); movl $100, -8(%rbp); movl -8(%rbp), %esi; movq %rsi, -8(%rbp); movq $100, -8(%rbp); movq -8(%rbp), %rsi"
+  "408875f8c645f864408a75f8668975f866c745f86400668b75f88975f8c745f8640000008b75f8488975f848c745f864000000488b75f8" same
+[{} #l #movzb {} #q #movzb {} #l #movzw {} #q #movzw {} #l #movsb {} #q #movsb {} #l #movsw {} #q #movsw {} #movsl]
+  (=op {'op op 'to 0 #r 'from 6 #r} #extend) row
+  "movzbl %sil, %eax; movzbq %sil, %rax; movzwl %si, %eax; movzwq %si, %rax; movsbl %sil, %eax; movsbq %sil, %rax; movswl %si, %eax; movswq %si, %rax; movslq %esi, %rax"
+  "400fb6c6480fb6c60fb7c6480fb7c6400fbec6480fbec60fbfc6480fbfc64863c6" same
+[{'op {} #q #movsb 'to 9 #r 'from {'base 1 #r 'n 1} #at #mem} #extend] list
+  "movsbq 1(%rcx), %r9"
+  "4c0fbe4901" same
+-- arithmetic
+[{} #add {} #or {} #and {} #sub {} #xor {} #cmp] (=op [{'op op 'is {} #q 'to 1 #r 'from 2 #r} #math
+  {'op op 'is {} #l 'to 1 #r 'from 1000 #imm} #math {'op op 'is {} #b 'to 0 #r 'from 5 #imm} #math
+  {'op op 'is {} #w 'to 9 #r 'from {'base 4 #r 'n 8} #at #mem} #math
+  {'op op 'is {} #b 'to {'base 4 #r 'n 8} #at 'from 7 #r} #math-at
+  {'op op 'is {} #l 'to {'base 4 #r 'n 8} #at 'from -3 #imm} #math-at] list) row [] list join
+  "addq %rdx, %rcx; addl $1000, %ecx; addb $5, %al; addw 8(%rsp), %r9w; addb %dil, 8(%rsp); addl $-3, 8(%rsp); orq %rdx, %rcx; orl $1000, %ecx; orb $5, %al; orw 8(%rsp), %r9w; orb %dil, 8(%rsp); orl $-3, 8(%rsp); andq %rdx, %rcx; andl $1000, %ecx; andb $5, %al; andw 8(%rsp), %r9w; andb %dil, 8(%rsp); andl $-3, 8(%rsp); subq %rdx, %rcx; subl $1000, %ecx; subb $5, %al; subw 8(%rsp), %r9w; subb %dil, 8(%rsp); subl $-3, 8(%rsp); xorq %rdx, %rcx; xorl $1000, %ecx; xorb $5, %al; xorw 8(%rsp), %r9w; xorb %dil, 8(%rsp); xorl $-3, 8(%rsp); cmpq %rdx, %rcx; cmpl $1000, %ecx; cmpb $5, %al; cmpw 8(%rsp), %r9w; cmpb %dil, 8(%rsp); cmpl $-3, 8(%rsp)"
+  "4801d181c1e803000004056644034c240840007c240883442408fd4809d181c9e80300000c0566440b4c240840087c2408834c2408fd4821d181e1e803000024056644234c240840207c240883642408fd4829d181e9e80300002c0566442b4c240840287c2408836c2408fd4831d181f1e803000034056644334c240840307c240883742408fd4839d181f9e80300003c0566443b4c240840387c2408837c2408fd" same
+[127 #imm 128 #imm -128 #imm -129 #imm 65535 #imm 1000 #imm] (=n {'op {} #add 'is {} #w 'to 3 #r 'from n} #math) row
+  "addw $127, %bx; addw $128, %bx; addw $-128, %bx; addw $-129, %bx; addw $65535, %bx; addw $1000, %bx"
+  "6683c37f6681c380006683c3806681c37fff6683c3ff6681c3e803" same
+[127 #imm 128 #imm 2147483647 #imm -2147483648 #imm] (=n {'op {} #cmp 'is {} #q 'to 0 #r 'from n} #math) row
+  "cmpq $127, %rax; cmpq $128, %rax; cmpq $2147483647, %rax; cmpq $-2147483648, %rax"
+  "4883f87f483d80000000483dffffff7f483d00000080" same
+[{} #b {} #w {} #l {} #q] (=is [{'is is 'to 0 #r 'from 7 #r} #test {'is is 'to 0 #r 'from 7 #imm} #test
+  {'is is 'to 7 #r 'from 7 #imm} #test] list) row [] list join
+  "testb %dil, %al; testb $7, %al; testb $7, %dil; testw %di, %ax; testw $7, %ax; testw $7, %di; testl %edi, %eax; testl $7, %eax; testl $7, %edi; testq %rdi, %rax; testq $7, %rax; testq $7, %rdi"
+  "4084f8a80740f6c7076685f866a9070066f7c7070085f8a907000000f7c7070000004885f848a90700000048f7c707000000" same
+[{} #not {} #neg {} #mul {} #imul {} #div {} #idiv {} #inc {} #dec]
+  (=op [{'op op 'is {} #b 'to 6 #r} #one {'op op 'is {} #q 'to {'base 0 #r 'n 0} #at #mem} #one] list) row [] list join
+  "notb %sil; notq 0(%rax); negb %sil; negq 0(%rax); mulb %sil; mulq 0(%rax); imulb %sil; imulq 0(%rax); divb %sil; divq 0(%rax); idivb %sil; idivq 0(%rax); incb %sil; incq 0(%rax); decb %sil; decq 0(%rax)"
+  "40f6d648f71040f6de48f71840f6e648f72040f6ee48f72840f6f648f73040f6fe48f73840fec648ff0040fece48ff08" same
+[{} #l {} #q] (=is [{'is is 'to 1 #r 'from 10 #r} #imul {'is is 'to 1 #r 'from 2 #r 'n -128} #imul-by
+  {'is is 'to 1 #r 'from {'base 2 #r 'n 0} #at #mem 'n 128} #imul-by {'is is 'to 1 #r 'from {'base 2 #r 'n 4} #at} #lea
+  {'is is 'to 0 #r 'from 0 #r} #xchg {'is is 'to 0 #r 'from 9 #r} #xchg {'is is 'to 9 #r 'from 0 #r} #xchg
+  {'is is 'to 1 #r 'from 9 #r} #xchg] list) row [] list join
+  "imull %r10d, %ecx; imull $-128, %edx, %ecx; imull $128, 0(%rdx), %ecx; leal 4(%rdx), %ecx; xchgl %eax, %eax; xchgl %r9d, %eax; xchgl %eax, %r9d; xchgl %r9d, %ecx; imulq %r10, %rcx; imulq $-128, %rdx, %rcx; imulq $128, 0(%rdx), %rcx; leaq 4(%rdx), %rcx; xchgq %rax, %rax; xchgq %r9, %rax; xchgq %rax, %r9; xchgq %r9, %rcx"
+  "410fafca6bca80690a800000008d4a0487c0419141914187c9490fafca486bca8048690a80000000488d4a0490499149914987c9" same
+[{} #rol {} #ror {} #shl {} #shr {} #sar] (=op [{'op op 'is {} #q 'to 1 #r 'by 63 #imm} #shift
+  {'op op 'is {} #b 'to 7 #r 'by 1 #imm} #shift {'op op 'is {} #w 'to {'base 0 #r 'n 0} #at #mem 'by {} #cl} #shift]
+  list) row [] list join
+  "rolq $63, %rcx; rolb $1, %dil; rolw %cl, 0(%rax); rorq $63, %rcx; rorb $1, %dil; rorw %cl, 0(%rax); shlq $63, %rcx; shlb $1, %dil; shlw %cl, 0(%rax); shrq $63, %rcx; shrb $1, %dil; shrw %cl, 0(%rax); sarq $63, %rcx; sarb $1, %dil; sarw %cl, 0(%rax)"
+  "48c1c13f40d0c766d30048c1c93f40d0cf66d30848c1e13f40d0e766d32048c1e93f40d0ef66d32848c1f93f40d0ff66d338" same
+[{} #o {} #no {} #b {} #ae {} #e {} #ne {} #be {} #a {} #s {} #ns {} #p {} #np {} #l {} #ge {} #le {} #g]
+  (=so [{'if so 'to 7 #r} #set {'if so 'is {} #q 'to 8 #r 'from 1 #r} #cmov] list) row [] list join
+  "seto %dil; cmovoq %rcx, %r8; setno %dil; cmovnoq %rcx, %r8; setb %dil; cmovbq %rcx, %r8; setae %dil; cmovaeq %rcx, %r8; sete %dil; cmoveq %rcx, %r8; setne %dil; cmovneq %rcx, %r8; setbe %dil; cmovbeq %rcx, %r8; seta %dil; cmovaq %rcx, %r8; sets %dil; cmovsq %rcx, %r8; setns %dil; cmovnsq %rcx, %r8; setp %dil; cmovpq %rcx, %r8; setnp %dil; cmovnpq %rcx, %r8; setl %dil; cmovlq %rcx, %r8; setge %dil; cmovgeq %rcx, %r8; setle %dil; cmovleq %rcx, %r8; setg %dil; cmovgq %rcx, %r8"
+  "400f90c74c0f40c1400f91c74c0f41c1400f92c74c0f42c1400f93c74c0f43c1400f94c74c0f44c1400f95c74c0f45c1400f96c74c0f46c1400f97c74c0f47c1400f98c74c0f48c1400f99c74c0f49c1400f9ac74c0f4ac1400f9bc74c0f4bc1400f9cc74c0f4cc1400f9dc74c0f4dc1400f9ec74c0f4ec1400f9fc74c0f4fc1" same
+[3 #r #push 12 #r #push 3 #r #pop 12 #r #pop] list
+  "pushq %rbx; pushq %r12; popq %rbx; popq %r12"
+  "5341545b415c" same
+-- floats
+[{} #movss {} #movsd {} #movaps] (=op [{'op op 'to 1 #xmm 'from 9 #xmm} #float-mov
+  {'op op 'to 9 #xmm 'from {'base 4 #r 'n 16} #at #mem} #float-mov
+  {'op op 'to {'base 9 #r 'n 16} #at 'from 15 #xmm} #float-store] list) row [] list join
+  "movss %xmm9, %xmm1; movss 16(%rsp), %xmm9; movss %xmm15, 16(%r9); movsd %xmm9, %xmm1; movsd 16(%rsp), %xmm9; movsd %xmm15, 16(%r9); movaps %xmm9, %xmm1; movaps 16(%rsp), %xmm9; movaps %xmm15, 16(%r9)"
+  "f3410f10c9f3440f104c2410f3450f117910f2410f10c9f2440f104c2410f2450f117910410f28c9440f284c2410450f297910" same
+[{} #sqrt {} #add {} #mul {} #sub {} #min {} #div {} #max] (=op [{'op op 'is {} #s 'to 1 #xmm 'from 9 #xmm} #float-two
+  {'op op 'is {} #d 'to 9 #xmm 'from {'base 0 #r 'n 0} #at #mem} #float-two] list) row [] list join
+  "sqrtss %xmm9, %xmm1; sqrtsd 0(%rax), %xmm9; addss %xmm9, %xmm1; addsd 0(%rax), %xmm9; mulss %xmm9, %xmm1; mulsd 0(%rax), %xmm9; subss %xmm9, %xmm1; subsd 0(%rax), %xmm9; minss %xmm9, %xmm1; minsd 0(%rax), %xmm9; divss %xmm9, %xmm1; divsd 0(%rax), %xmm9; maxss %xmm9, %xmm1; maxsd 0(%rax), %xmm9"
+  "f3410f51c9f2440f5108f3410f58c9f2440f5808f3410f59c9f2440f5908f3410f5cc9f2440f5c08f3410f5dc9f2440f5d08f3410f5ec9f2440f5e08f3410f5fc9f2440f5f08" same
+[{} #and {} #andn {} #or {} #xor] (=op [{'op op 'is {} #s 'to 1 #xmm 'from 2 #xmm} #float-logic
+  {'op op 'is {} #d 'to 9 #xmm 'from 2 #xmm} #float-logic] list) row [] list join
+  "andps %xmm2, %xmm1; andpd %xmm2, %xmm9; andnps %xmm2, %xmm1; andnpd %xmm2, %xmm9; orps %xmm2, %xmm1; orpd %xmm2, %xmm9; xorps %xmm2, %xmm1; xorpd %xmm2, %xmm9"
+  "0f54ca66440f54ca0f55ca66440f55ca0f56ca66440f56ca0f57ca66440f57ca" same
+[{} #ucomi {} #comi] (=op [{'op op 'is {} #s 'to 1 #xmm 'from 2 #xmm} #float-compare
+  {'op op 'is {} #d 'to 1 #xmm 'from 2 #xmm} #float-compare] list) row [] list join
+  "ucomiss %xmm2, %xmm1; ucomisd %xmm2, %xmm1; comiss %xmm2, %xmm1; comisd %xmm2, %xmm1"
+  "0f2eca660f2eca0f2fca660f2fca" same
+[{} #s {} #d] (=f [{'is f 'to 1 #xmm 'from 2 #xmm} #float-size {'is {} #l 'of f 'to 8 #r 'from 2 #xmm} #float-int
+  {'is {} #q 'of f 'to 0 #r 'from 2 #xmm} #float-int {'is f 'of {} #l 'to 1 #xmm 'from 0 #r} #int-float
+  {'is f 'of {} #q 'to 1 #xmm 'from {'base 0 #r 'n 0} #at #mem} #int-float] list) row [] list join
+  "cvtsd2ss %xmm2, %xmm1; cvttss2sil %xmm2, %r8d; cvttss2siq %xmm2, %rax; cvtsi2ssl %eax, %xmm1; cvtsi2ssq 0(%rax), %xmm1; cvtss2sd %xmm2, %xmm1; cvttsd2sil %xmm2, %r8d; cvttsd2siq %xmm2, %rax; cvtsi2sdl %eax, %xmm1; cvtsi2sdq 0(%rax), %xmm1"
+  "f20f5acaf3440f2cc2f3480f2cc2f30f2ac8f3480f2a08f30f5acaf2440f2cc2f2480f2cc2f20f2ac8f2480f2a08" same
+[{} #l {} #q] (=is [{'is is 'to 0 #r 'from 9 #xmm} #float-bits {'is is 'to 1 #xmm 'from 9 #r} #bits-float] list) row
+  [] list join
+  "movd %xmm9, %eax; movd %r9d, %xmm1; movq %xmm9, %rax; movq %r9, %xmm1"
+  "66440f7ec866410f6ec9664c0f7ec866490f6ec9" same
+-- jumps, and places of the program itself, forwards and backwards
+[7 #label {'is {} #q 'to 0 #r 'from 9 #label} #lea {'op {} #cmp 'is {} #l 'to 7 #label 'from 1000 #imm} #math-at
+  {'op {} #mul 'is {} #d 'to 1 #xmm 'from 9 #label #mem} #float-two 9 #label 7 #label #call 9 #label #call 3 #label
+  #jump 7 #label #jump {'if {} #e 'to 3} #jump-if {'if {} #le 'to 9} #jump-if 3 #label 0 #r #jump-at 9 #r #call-at
+  {'base 0 #r 'n 8} #at #mem #call-at {} #cltd {} #cqto {} #ret {} #leave {} #ud2 {} #int3 {} #syscall {} #endbr64] list
+
+  "L7:; leaq L9(%rip), %rax; cmpl $1000, L7(%rip); mulsd L9(%rip), %xmm1; L9:; callq L7; callq L9; jmp L3; jmp L7; je L3; jle L9; L3:; jmpq *%rax; callq *%r9; callq *8(%rax); cltd; cqto; ret; leave; ud2; int3; syscall; endbr64"
+  "488d0512000000813defffffffe8030000f20f590d00000000e8e2ffffffe8f6ffffffeb06ebd974027eeeffe041ffd1ff5008994899c3c90f0bcc0f05f30f1efa" same
+
+-- ===== what is refused =====
+-- why a list has no bytes, or "" when it has them
+'why-not [x86 list] [str]
+  (x86-bytes {'no () 'ok (drop "")} case) effect def
+-- how the reason of one instruction ends
+'refused [x86 str] []
+  (=want =i [i] list why-not =why why want ends-with () (why want expect) if) effect def
+[{} #ret {'is {} #q 'to 16 #r 'from 1 #r} #mov] list why-not
+  "x86: instruction 1, `movq %rcx, %r16`: expected a register from 0 to 15, got 16" expect
+{'op {} #movaps 'to 1 #xmm 'from -1 #xmm} #float-mov "expected a register from 0 to 15, got -1" refused
+{'is {} #q 'to 0 #r 'from {'base 1 #r 'by 4 #r 'times 1 'n 0} #index} #lea
+  "expected a register to multiply other than rsp, got rsp" refused
+[0 3 16] (=n {'is {} #q 'to 0 #r 'from {'by 1 #r 'times n 'n 0} #scaled} #lea
+  "expected to multiply by 1, 2, 4 or 8, got " n int-str cat refused) each
+[2147483648 -2147483649] (=n {'is {} #q 'to 0 #r 'from {'base 1 #r 'n n} #at} #lea
+  "expected an offset of 32 bits with a sign, got " n int-str cat refused) each
+[256 -129] (=n {'op {} #add 'is {} #b 'to 1 #r 'from n #imm} #math
+  "expected a number from -128 to 255, got " n int-str cat refused) each
+[65536 -32769] (=n {'is {} #w 'to {'base 1 #r 'n 0} #at 'from n #imm} #store
+  "expected a number from -32768 to 65535, got " n int-str cat refused) each
+[4294967296 -2147483649] (=n {'is {} #l 'to 1 #r 'from n #imm} #mov
+  "expected a number from -2147483648 to 4294967295, got " n int-str cat refused) each
+[2147483648 -2147483649] (=n {'is {} #q 'to 1 #r 'from n #imm} #test
+  "expected a number from -2147483648 to 2147483647, got " n int-str cat refused) each
+{'op {} #shl 'is {} #q 'to 1 #r 'by 64 #imm} #shift "expected a shift from 0 to 63, got 64" refused
+{'op {} #shl 'is {} #b 'to 1 #r 'by 32 #imm} #shift "expected a shift from 0 to 31, got 32" refused
+"puts" #name #call
+  "instruction 0, `callq puts`: expected an instruction that needs no linker, got a name. Use x86-text and an assembler"
+  refused
+{'is {} #q 'to 0 #r 'from {'of "x" 'n 0} #name #mem} #mov "got a name. Use x86-text and an assembler" refused
+3 #label #jump "expected a label of this list, got L3" refused
+{'is {} #q 'to 0 #r 'from 3 #label} #lea "expected a label of this list, got L3" refused
+[4 #label {} #ret 4 #label] list why-not "x86: expected each label once, and from 0 on, got L4" expect
+[-1 #label] list why-not "x86: expected each label once, and from 0 on, got L-1" expect
+
+-- ===== the two lengths of a jump =====
+-- a jump to label 1 that stands so many bytes after it, or before it
+'ahead [x86 int] [str]
+  (=n =jump pile (jump push n (drop {} #int3 push) for 1 #label push) build x86-bytes (fail) else hex-of) effect def
+'behind [x86 int] [str]
+  (=n =jump pile (1 #label push n (drop {} #int3 push) for jump push) build x86-bytes (fail) else n skip hex-of) effect
+    def
+1 #label #jump =jump  {'if {} #e 'to 1} #jump-if =jump-if
+jump 127 ahead "eb7fcc" starts-with assert  jump 128 ahead "e980000000cc" starts-with assert
+jump 126 behind "eb80" expect  jump 127 behind "e97cffffff" expect
+jump-if 127 ahead "747fcc" starts-with assert  jump-if 128 ahead "0f8480000000cc" starts-with assert
+jump-if 126 behind "7480" expect  jump-if 127 behind "0f847bffffff" expect
+-- the second jump is too long for 2 bytes, and so puts the first one's label out of reach
+pile (1 #label #jump push 2 #label #jump push 125 (drop {} #int3 push) for 1 #label push 3 (drop {} #int3 push) for 2
+  #label push) build x86-bytes (fail) else hex-of "e982000000e980000000cc" starts-with assert
+
+-- ===== text =====
+[1 #label {'to 0 #r 'of "x" 'by 8 #near} #name {'to 0 #r 'of "x" 'by 0 #near} #name {'to 9 #r 'of "y" 'by {} #got} #name
+ {'to 1 #r 'of "z" 'by -8 #thread} #name {'op {} #add 'is {} #l 'to {'of "x" 'n 4} #name 'from 1 #imm} #math-at
+ "f" #name #call "g" #name #jump] list x86-text
+["L1:\n\tleaq x+8(%rip), %rax\n\tleaq x(%rip), %rax\n\tmovq y@GOTPCREL(%rip), %r9\n"
+ "\tmovq %fs:0, %rcx\n\tleaq z@TPOFF-8(%rcx), %rcx\n\taddl $1, x+4(%rip)\n\tcallq f\n\tjmp g\n"] "" join expect
+
+"x86-selftest-ok" print

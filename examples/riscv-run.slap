@@ -1,0 +1,150 @@
+-- riscv-run.slap: tests riscv.slap.
+--   ./slap < examples/riscv-run.slap
+-- prints "riscv-selftest-ok". The bytes are llvm-mc's, and tests/asm-refs.py compares random instructions with it.
+'terminal platform
+"./lib/riscv.slap" import
+
+'hex-of [str] [str]
+  (=code pile (code (btoi =n [4 0] (n swap shr 15 band =d d d 10 lt (48) (87) if add itob push) each) each) build)
+    effect def
+-- instructions, their text with a ; for each new line, and their bytes
+'same [rv list str str] []
+  (=bytes =text =code  code (rv-line) map "; " join text expect  code rv-bytes (fail) else hex-of bytes expect) effect
+    def
+-- what makes an instruction of each of these, such as the operations of a group
+'row (=make list (make apply) map) def
+
+[{} #add {} #sub {} #sll {} #slt {} #sltu {} #xor {} #srl {} #sra {} #or {} #and {} #addw {} #subw {} #sllw {} #srlw {}
+  #sraw]
+  (=op {'op op 'to 5 #x 'a 6 #x 'b 7 #x} #two) row
+  "add x5, x6, x7; sub x5, x6, x7; sll x5, x6, x7; slt x5, x6, x7; sltu x5, x6, x7; xor x5, x6, x7; srl x5, x6, x7; sra x5, x6, x7; or x5, x6, x7; and x5, x6, x7; addw x5, x6, x7; subw x5, x6, x7; sllw x5, x6, x7; srlw x5, x6, x7; sraw x5, x6, x7"
+  "b3027300b3027340b3127300b3227300b3327300b3427300b3527300b3527340b3627300b3727300bb027300bb027340bb127300bb527300bb527340" same
+[{} #mul {} #mulh {} #mulhsu {} #mulhu {} #div {} #divu {} #rem {} #remu {} #mulw {} #divw {} #divuw {} #remw {} #remuw]
+  (=op {'op op 'to 5 #x 'a 6 #x 'b 7 #x} #two) row
+  "mul x5, x6, x7; mulh x5, x6, x7; mulhsu x5, x6, x7; mulhu x5, x6, x7; div x5, x6, x7; divu x5, x6, x7; rem x5, x6, x7; remu x5, x6, x7; mulw x5, x6, x7; divw x5, x6, x7; divuw x5, x6, x7; remw x5, x6, x7; remuw x5, x6, x7"
+  "b3027302b3127302b3227302b3327302b3427302b3527302b3627302b3727302bb027302bb427302bb527302bb627302bb727302" same
+[{} #addi {} #slti {} #sltiu {} #xori {} #ori {} #andi {} #addiw] (=op {'op op 'to 5 #x 'a 6 #x 'n -2048} #with) row
+  "addi x5, x6, -2048; slti x5, x6, -2048; sltiu x5, x6, -2048; xori x5, x6, -2048; ori x5, x6, -2048; andi x5, x6, -2048; addiw x5, x6, -2048"
+  "9302038093220380933203809342038093620380937203809b020380" same
+[{} #slli {} #srli {} #srai] (=op {'op op 'to 5 #x 'a 6 #x 'n 63} #shift) row
+  "slli x5, x6, 63; srli x5, x6, 63; srai x5, x6, 63"
+  "9312f3039352f3039352f343" same
+[{} #slliw {} #srliw {} #sraiw] (=op {'op op 'to 5 #x 'a 6 #x 'n 31} #shift) row
+  "slliw x5, x6, 31; srliw x5, x6, 31; sraiw x5, x6, 31"
+  "9b12f3019b52f3019b52f341" same
+[0 1048575] (=n {'to 31 #x 'n n} #lui) row
+  "lui x31, 0; lui x31, 1048575"
+  "b70f0000b7ffffff" same
+[{} #lb {} #lh {} #lw {} #ld {} #lbu {} #lhu {} #lwu] (=op {'op op 'to 5 #x 'base 2 #x 'n 2047} #load) row
+  "lb x5, 2047(x2); lh x5, 2047(x2); lw x5, 2047(x2); ld x5, 2047(x2); lbu x5, 2047(x2); lhu x5, 2047(x2); lwu x5, 2047(x2)"
+  "8302f17f8312f17f8322f17f8332f17f8342f17f8352f17f8362f17f" same
+[{} #sb {} #sh {} #sw {} #sd] (=op {'op op 'from 5 #x 'base 2 #x 'n -2048} #store) row
+  "sb x5, -2048(x2); sh x5, -2048(x2); sw x5, -2048(x2); sd x5, -2048(x2)"
+  "23005180231051802320518023305180" same
+[{} #flw {} #fld] (=op {'op op 'to 5 #f 'base 2 #x 'n -8} #float-load) row
+  "flw f5, -8(x2); fld f5, -8(x2)"
+  "872281ff873281ff" same
+[{} #fsw {} #fsd] (=op {'op op 'from 5 #f 'base 2 #x 'n 2047} #float-store) row
+  "fsw f5, 2047(x2); fsd f5, 2047(x2)"
+  "a72f517ea73f517e" same
+[{} #fadd {} #fsub {} #fmul {} #fdiv {} #fsgnj {} #fsgnjn {} #fsgnjx {} #fmin {} #fmax]
+  (=op {'op op 'is {} #d 'to 5 #f 'a 6 #f 'b 7 #f} #float-two) row
+  "fadd.d f5, f6, f7; fsub.d f5, f6, f7; fmul.d f5, f6, f7; fdiv.d f5, f6, f7; fsgnj.d f5, f6, f7; fsgnjn.d f5, f6, f7; fsgnjx.d f5, f6, f7; fmin.d f5, f6, f7; fmax.d f5, f6, f7"
+  "d3727302d372730ad3727312d372731ad3027322d3127322d3227322d302732ad312732a" same
+[{} #fmadd {} #fmsub {} #fnmsub {} #fnmadd]
+  (=op {'op op 'is {} #s 'to 5 #f 'a 6 #f 'b 7 #f 'c 8 #f} #float-three) row
+  "fmadd.s f5, f6, f7, f8; fmsub.s f5, f6, f7, f8; fnmsub.s f5, f6, f7, f8; fnmadd.s f5, f6, f7, f8"
+  "c3727340c7727340cb727340cf727340" same
+[{} #feq {} #flt {} #fle] (=op {'op op 'is {} #d 'to 5 #x 'a 6 #f 'b 7 #f} #float-compare) row
+  "feq.d x5, f6, f7; flt.d x5, f6, f7; fle.d x5, f6, f7"
+  "d32273a2d31273a2d30273a2" same
+[{} #s {} #d] (=is [{'is is 'to 5 #f 'a 6 #f} #float-sqrt {'is is 'to 5 #f 'a 6 #f} #float-size
+  {'is is 'to 5 #x 'a 6 #f} #float-bits {'is is 'to 5 #f 'a 6 #x} #bits-float] list) row [] list join
+  "fsqrt.s f5, f6; fcvt.s.d f5, f6; fmv.x.w x5, f6; fmv.w.x f5, x6; fsqrt.d f5, f6; fcvt.d.s f5, f6; fmv.x.d x5, f6; fmv.d.x f5, x6"
+  "d3720358d3721340d30203e0d30203f0d372035ad3020342d30203e2d30203f2" same
+[{} #w {} #wu {} #l {} #lu] (=kind [{'is kind 'of {} #s 'to 5 #x 'a 6 #f} #float-int {'is kind 'of {} #d 'to 5 #x 'a 6
+  #f} #float-int {'is {} #s 'of kind 'to 5 #f 'a 6 #x} #int-float {'is {} #d 'of kind 'to 5 #f 'a 6 #x} #int-float]
+  list) row [] list join
+  "fcvt.w.s x5, f6, rtz; fcvt.w.d x5, f6, rtz; fcvt.s.w f5, x6; fcvt.d.w f5, x6; fcvt.wu.s x5, f6, rtz; fcvt.wu.d x5, f6, rtz; fcvt.s.wu f5, x6; fcvt.d.wu f5, x6; fcvt.l.s x5, f6, rtz; fcvt.l.d x5, f6, rtz; fcvt.s.l f5, x6; fcvt.d.l f5, x6; fcvt.lu.s x5, f6, rtz; fcvt.lu.d x5, f6, rtz; fcvt.s.lu f5, x6; fcvt.d.lu f5, x6"
+  "d31203c0d31203c2d37203d0d30203d2d31213c0d31213c2d37213d0d30213d2d31223c0d31223c2d37223d0d37223d2d31233c0d31233c2d37233d0d37233d2" same
+-- jumps, forwards and backwards
+[7 #label {'to 5 #x 'of 9} #adr {'to 6 #x 'of 7} #adr 9 #label 7 #label #jump 9 #label #call 3 #label #jump
+  {'op {} #beq 'a 1 #x 'b 2 #x 'to 3} #branch {'op {} #bne 'a 1 #x 'b 2 #x 'to 7} #branch
+  {'op {} #blt 'a 1 #x 'b 2 #x 'to 3} #branch {'op {} #bge 'a 1 #x 'b 2 #x 'to 7} #branch
+  {'op {} #bltu 'a 1 #x 'b 2 #x 'to 3} #branch {'op {} #bgeu 'a 1 #x 'b 2 #x 'to 7} #branch
+  3 #label {'to 0 #x 'base 1 #x 'n 0} #jalr {} #ecall {} #ebreak] list
+  "L7:; lla x5, L9; lla x6, L7; L9:; jal x0, L7; jal x1, L9; jal x0, L3; beq x1, x2, L3; bne x1, x2, L7; blt x1, x2, L3; bge x1, x2, L7; bltu x1, x2, L3; bgeu x1, x2, L7; L3:; jalr x0, 0(x1); ecall; ebreak"
+  "970200009382020117030000130383ff6ff01fffeff0dfff6f00c001638c2000e39020fe63c82000e3dc20fc63e42000e3f820fc678000007300000073001000" same
+
+-- ===== what is refused, and the ends of each range =====
+-- why a list has no bytes, or "" when it has them
+'why-not [rv list] [str]
+  (rv-bytes {'no () 'ok (drop "")} case) effect def
+-- how the reason of one instruction ends
+'refused [rv str] []
+  (=want =i [i] list why-not =why why want ends-with () (why want expect) if) effect def
+[{} #ecall {'op {} #add 'to 32 #x 'a 1 #x 'b 2 #x} #two] list why-not
+  "riscv: instruction 1, `add x32, x1, x2`: expected a register from 0 to 31, got 32" expect
+{'is {} #s 'to 5 #f 'a -1 #f} #float-sqrt "expected a register from 0 to 31, got -1" refused
+[2048 -2049] (=n {'op {} #addi 'to 5 #x 'a 6 #x 'n n} #with
+  "expected a number from -2048 to 2047, got " n int-str cat refused) each
+[2048 -2049] (=n {'op {} #sd 'from 5 #x 'base 6 #x 'n n} #store
+  "expected a number from -2048 to 2047, got " n int-str cat refused) each
+{'op {} #slli 'to 5 #x 'a 6 #x 'n 64} #shift "expected a number from 0 to 63, got 64" refused
+{'op {} #sraiw 'to 5 #x 'a 6 #x 'n 32} #shift "expected a number from 0 to 31, got 32" refused
+[1048576 -1] (=n {'to 5 #x 'n n} #lui "expected a number from 0 to 1048575, got " n int-str cat refused) each
+"puts" #name #call
+  "instruction 0, `call puts`: expected an instruction that needs no linker, got a name. Use rv-text and an assembler"
+  refused
+{'to 5 #x 'of "x" 'by {} #got} #name "got a name. Use rv-text and an assembler" refused
+3 #label #jump "expected a label of this list, got L3" refused
+[4 #label {} #ecall 4 #label] list why-not "riscv: expected each label once, and from 0 on, got L4" expect
+[-1 #label] list why-not "riscv: expected each label once, and from 0 on, got L-1" expect
+
+-- a branch to label 1 that stands so many instructions after it, or before it
+{'op {} #beq 'a 1 #x 'b 2 #x 'to 1} #branch =near
+'ahead [int] [rv list]
+  (=n pile (near push n dec (drop {} #ecall push) for 1 #label push) build) effect def
+'behind [int] [rv list]
+  (=n pile (1 #label push n (drop {} #ecall push) for near push) build) effect def
+1023 ahead rv-bytes (fail) else 4 take hex-of "e38e207e" expect
+1024 behind rv-bytes (fail) else 4096 skip hex-of "63802080" expect
+1024 ahead why-not
+  "riscv: instruction 0, `beq x1, x2, L1`: expected a label from -4096 to 4092 bytes away, got L1 at 4096" expect
+1025 behind why-not "from -4096 to 4092 bytes away, got L1 at -4100" ends-with assert
+-- 1 MiB and 2 GiB, without the program between: why not, or the bits from the top down
+'reach [rv int int] [str]
+  (=here =to [{'label 1 'at to}] list here rv-code =bits =why
+   why "" eq (pile (8 (=i bits 56 i 8 mul sub shr 255 band itob push) for) build hex-of) (why) if) effect def
+'far (1 #label #jump) def
+far 1048572 0 reach "000000007fdff06f" expect  far 0 1048576 reach "000000008000006f" expect
+far 1048576 0 reach "expected a label from -1048576 to 1048572 bytes away, got L1 at 1048576" expect
+far 0 1048580 reach "expected a label from -1048576 to 1048572 bytes away, got L1 at -1048580" expect
+'farther ({'to 5 #x 'of 1} #adr) def
+farther 2147481599 0 reach "7ff282937ffff297" expect  farther 0 2147485696 reach "8002829380000297" expect
+farther 2147481600 0 reach "expected a label from -2147485696 to 2147481599 bytes away, got L1 at 2147481600" expect
+farther 0 2147485697 reach "got L1 at -2147485697" ends-with assert
+
+-- ===== text =====
+[1 #label {'to 5 #x 'of "x" 'by 8 #near} #name {'to 5 #x 'of "x" 'by 0 #near} #name {'to 6 #x 'of "y" 'by {} #got} #name
+ {'to 7 #x 'of "z" 'by -8 #thread} #name "f" #name #call "g" #name #jump] list rv-text
+["L1:\n\tlla x5, x+8\n\tlla x5, x\n\tlga x6, y\n\tlui x7, %tprel_hi(z-8)\n\tadd x7, x7, x4, %tprel_add(z-8)\n"
+ "\taddi x7, x7, %tprel_lo(z-8)\n\tcall f\n\ttail g\n"] "" join expect
+
+-- ===== any int in a register =====
+-- what the row leaves there. It starts from 0 #x, and so from 0
+'low-32 [int] [int]
+  (2147483648 add 4294967295 band 2147483648 sub) effect def
+'after [rv list] [int]
+  (0 swap (=i =x i {'with (=o x o .n add o .op {'addiw (drop low-32) '_ ()} case) 'lui (.n 12 shl low-32)
+    'shift (.n x swap shl) '_ ("expected no such instruction from rv-int" fail)} case) each) effect def
+'right [int] []
+  (=n n 5 #x rv-int =steps  steps after n expect  steps len 1 8 within assert) effect def
+64 (1 swap shl =power  [-1 0 1 -2048 2048] (power add =n n right n neg right) each) for
+1 1000 (drop 2147483648 random =a 2147483648 random =b 64 random =cut a 33 shl b 2 shl bxor cut shr =n n right n neg
+  right) for drop
+81985529216486895 5 #x rv-int (rv-line) map "; " join
+"lui x5, 146; addiw x5, x5, -1493; slli x5, x5, 12; addi x5, x5, 965; slli x5, x5, 13; addi x5, x5, -1347; slli x5, x5, 12; addi x5, x5, -529"
+  expect
+
+"riscv-selftest-ok" print

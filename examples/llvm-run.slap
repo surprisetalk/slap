@@ -1,0 +1,168 @@
+-- llvm-run.slap: tests llvm.slap. It writes a module for LLVM that uses each form of the library and checks itself:
+--   ./slap < examples/llvm-run.slap > t.ll && clang t.ll -o t && ./t
+-- prints "llvm-selftest-ok", and its exit code is how many of its checks failed.
+'terminal platform
+"./lib/llvm.slap" import
+
+-- what is known of each operation: its type, what it takes and what it gives
+'I32 (32 #int) def  'I64 (64 #int) def  'I1 (1 #int) def
+'TWO
+  [{'op {} #add 'flags [{} #nuw {} #nsw] list 'is I32 'a 7 'b 9 'want 16}
+   {'op {} #sub 'flags [{} #nsw] list 'is I64 'a 7 'b 9 'want -2}
+   {'op {} #mul 'flags [] list 'is 8 #int 'a 100 'b 3 'want 44} {'op {} #udiv 'flags [] list 'is I32 'a -2 'b 2 'want
+   2147483647} {'op {} #sdiv 'flags [{} #exact] list 'is I64 'a -8 'b 2 'want -4} {'op {} #urem 'flags [] list 'is I32
+   'a -1 'b 10 'want 5} {'op {} #srem 'flags [] list 'is I64 'a -7 'b 2 'want -1} {'op {} #shl 'flags [{} #nuw] list 'is
+   16 #int 'a 3 'b 4 'want 48} {'op {} #lshr 'flags [] list 'is I64 'a -1 'b 60 'want 15} {'op {} #ashr 'flags [{}
+     #exact] list 'is I64 'a -16 'b 2 'want -4}
+   {'op {} #and 'flags [] list 'is I32 'a 12 'b 10 'want 8} {'op {} #or 'flags [] list 'is I32 'a 12 'b 10 'want 14}
+   {'op {} #xor 'flags [] list 'is 128 #int 'a 12 'b 10 'want 6}] list def
+'FLOAT-TWO
+  [{'op {} #fadd 'flags [] list 'is {} #double 'a 0.1 #double 'b 0.2 #double 'want 0.1 0.2 add #double}
+   {'op {} #fsub 'flags [{} #fast] list 'is {} #float 'a 1.5 #single 'b 4.0 #single 'want -2.5 #single}
+   {'op {} #fmul 'flags [{} #nnan {} #ninf {} #nsz {} #arcp {} #contract {} #afn {} #reassoc] list 'is {} #double
+     'a 1.5 #double 'b -4.0 #double 'want -6.0 #double}
+   {'op {} #fdiv 'flags [] list 'is {} #float 'a 1.0 #single 'b 10.0 #single 'want 0.1 #single}
+   {'op {} #frem 'flags [] list 'is {} #double 'a 7.5 #double 'b 2.0 #double 'want 1.5 #double}] list def
+'CONVERT
+  [{'op {} #trunc 'of I64 'a 511 #int 'is 8 #int 'want -1 #int} {'op {} #zext 'of 8 #int 'a -1 #int 'is I32 'want 255
+   #int} {'op {} #sext 'of 8 #int 'a 255 #int 'is I64 'want -1 #int}
+   {'op {} #fptrunc 'of {} #double 'a 0.1 #double 'is {} #float 'want 0.1 #single}
+   {'op {} #fpext 'of {} #float 'a 0.5 #single 'is {} #double 'want 0.5 #double}
+   {'op {} #fptoui 'of {} #double 'a 3e9 #double 'is I32 'want 3000000000 #int}
+   {'op {} #fptosi 'of {} #float 'a -2.5 #single 'is I64 'want -2 #int}
+   {'op {} #uitofp 'of I32 'a 4294967295 #int 'is {} #double 'want 4294967295.0 #double}
+   {'op {} #sitofp 'of I64 'a -3 #int 'is {} #float 'want -3.0 #single}
+   {'op {} #ptrtoint 'of {} #ptr 'a {} #null 'is I64 'want 0 #int}
+   {'op {} #inttoptr 'of I64 'a 0 #int 'is {} #ptr 'want {} #null}
+   {'op {} #bitcast 'of {} #double 'a 1.0 #double 'is I64 'want 4607182418800017408 #int}] list def
+-- each comparison of 1 with 2 and of -1 with 1, and of 1.0 with 2.0, of two that are equal and of a NaN with itself
+'INTS [{} #eq {} #ne {} #ugt {} #uge {} #ult {} #ule {} #sgt {} #sge {} #slt {} #sle] list def
+'FLOATS [{} #oeq {} #ogt {} #oge {} #olt {} #ole {} #one {} #ord {} #ueq {} #ugt {} #uge {} #ult {} #ule {} #une {}
+  #uno] list def
+'NAN (1e308 10.0 mul dup sub) def
+
+-- The checks of main. The memory at temporary 0 counts those that fail. Each check takes temporaries of its own
+'checks [{'code ll-code pile 'next int}] type
+'also [checks ll-code] [checks]
+  (=c (c push) 'code edit) effect def
+'fresh [checks] [checks int]
+  ('next of =n n inc 'next set n) effect def
+-- one more fails where an i1 is 0
+'holds [checks ll-value] [checks]
+  (=yes fresh =old {'to old 'is I32 'at 0 #temp 'align 4} #load also
+   fresh =more {'to more 'op {} #add 'flags [] list 'is I32 'a old #temp 'b 1 #int} #two also
+   fresh =now {'to now 'test yes 'is I32 'a old #temp 'b more #temp} #select also
+   {'is I32 'value now #temp 'at 0 #temp 'align 4} #store also) effect def
+-- and unless a value of a type is what it should be
+'same [checks ll-value ll-value ll-type] [checks]
+  (=is =want =got fresh =c
+   {'to c 'op {} #eq 'of is 'a got 'b want} #compare also c #temp holds) effect def
+'same-float [checks ll-value ll-value ll-type] [checks]
+  (=is =want =got fresh =c
+   {'to c 'op {} #oeq 'of is 'a got 'b want} #float-compare also c #temp holds) effect def
+'same-any [checks ll-value ll-value ll-type] [checks]
+  (=is is {'double (drop true) 'float (drop true) '_ (false)} case (is same-float) (is same) if) effect def
+'load-same [checks ll-value ll-value ll-type] [checks]
+  (=is =want =at-it fresh =t {'to t 'is is 'at at-it 'align 0} #load also t #temp want is same-any) effect def
+-- the address of a part
+'part [checks ll-type ll-value int list] [checks int]
+  (=by =from =is fresh =t
+   {'to t 'of is 'inbounds true 'at from 'by by (=n {'is I32 'value n #int}) map} #element also t) effect def
+'i64-of (=n {'is I64 'value n #int} #of) def
+
+'MAIN
+  {'code pile 'next 1} (
+    0 #label also {'to 0 'is I32 'n 1 #int 'align 4} #alloca also {'is I32 'value 0 #int 'at 0 #temp 'align 4} #store
+    also TWO (=o fresh =t {'to t 'op o .op 'flags o .flags 'is o .is 'a o .a #int 'b o .b #int} #two also
+      t #temp o .want #int o .is same) each
+    FLOAT-TWO (=o fresh =t {'to t 'op o .op 'flags o .flags 'is o .is 'a o .a 'b o .b} #float-two also
+      t #temp o .want o .is same-float) each
+    CONVERT (=o fresh =t {'to t 'op o .op 'of o .of 'a o .a 'is o .is} #convert also t #temp o .want o .is same-any)
+    each fresh =minus {'to minus 'is {} #double 'a 2.5 #double} #fneg also minus #temp -2.5 #double {} #double
+    same-float [{'a 1 'b 2 'want "0100110011"} {'a -1 'b 1 'want "0111000011"} {'a 3 'b 3 'want "1001010101"}] (=c
+      INTS (=i =op fresh =t {'to t 'op op 'of 8 #int 'a c .a #int 'b c .b #int} #compare also
+        t #temp c .want i nth btoi 48 sub #int I1 same) each-at) each
+    [{'a 1.0 'b 2.0 'want "00011110001110"} {'a 2.0 'b 2.0 'want "10101011010100"} {'a NAN 'b NAN 'want
+      "00000001111111"}] (=c FLOATS (=i =op fresh =t {'to t 'op op 'of {} #double 'a c .a #double 'b c .b #double}
+        #float-compare also t #temp c .want i nth btoi 48 sub #int I1 same) each-at) each
+    -- memory: an array of structs, and a place whose size the program works out
+    fresh =cells {'to cells 'is {'n 3 'of "pair" #named} #array 'n 1 #int 'align 16} #alloca also
+    {'is {'n 3 'of "pair" #named} #array 'value {} #zeros 'at cells #temp 'align 0} #store also
+    {'n 3 'of "pair" #named} #array cells #temp [0 2 1] list part =deep
+    deep #temp 0 #int I64 load-same {'is I64 'value 41 #int 'at deep #temp 'align 8} #store also
+    "pair" #named cells #temp [2] list part =whole
+    fresh =pair {'to pair 'is "pair" #named 'at whole #temp 'align 0} #load also
+    fresh =of-1 {'to of-1 'of "pair" #named 'a pair #temp 'at [1] list} #extract also of-1 #temp 41 #int I64 same
+    fresh =put-0 {'to put-0 'of "pair" #named 'a {} #undef 'is "row" #named 'value {} #zeros 'at [0] list} #insert also
+    fresh =put-1 {'to put-1 'of "pair" #named 'a put-0 #temp 'is I32 'value 9 #int 'at [0 1] list} #insert also
+    fresh =of-0 {'to of-0 'of "pair" #named 'a put-1 #temp 'at [0 1] list} #extract also of-0 #temp 9 #int I32 same
+    fresh =some {'to some 'is 8 #int 'n of-1 #temp 'align 0} #alloca also
+    {'is 8 #int 'value 7 #int 'at some #temp 'align 0} #store also some #temp 7 #int 8 #int load-same
+    fresh =picked {'to picked 'test 1 #int 'is [64 #int {} #ptr] list #struct 'a {} #zeros 'b {} #poison} #select also
+    fresh =nothing {'to nothing 'of [64 #int {} #ptr] list #struct 'a picked #temp 'at [1] list} #extract also
+    nothing #temp {} #null {} #ptr same
+    -- data: items side by side, an address in them, zeros, and memory of the thread's own
+    8 #int "nums" #global [0] list part #temp -1 #int I64 load-same
+    8 #int "nums" #global [8] list part #temp 2.5 #single {} #float load-same
+    8 #int "nums" #global [13] list part #temp 0 #int 24 #int load-same
+    fresh =p {'to p 'is {} #ptr 'at "points" #global 'align 0} #load also p #temp 2.5 #single {} #float load-same
+    "mine" #global 41 #int I32 load-same "shy" #global 5 #int I32 load-same
+    -- calls: a loop with a phi, one through an address, more arguments than named ones, and a struct that is given back
+    fresh =s {'to s 'gives I32 'of "sum-to" #global 'takes [{'is I32 'value 10 #int} #of] list} #call also s #temp 55
+    #int I32 same fresh =at-it {'to at-it 'is {} #ptr 'at "steps" #global 'align 0} #load also
+    fresh =s2 {'to s2 'gives I32 'of at-it #temp 'takes [{'is I32 'value 4 #int} #of] list} #call also s2 #temp 10 #int
+    I32 same fresh =room {'to room 'is {'n 32 'of 8 #int} #array 'n 1 #int 'align 0} #alloca also
+    fresh =v {'to v 'gives I32 'of "snprintf" #global 'takes [{'is {} #ptr 'value room #temp} #of 32 i64-of
+      {'is {} #ptr 'value "form" #global} #of {} #rest {'is I32 'value 12345 #int} #of {'is {} #double 'value 0.5
+      #double} #of] list} #call also
+    v #temp 9 #int I32 same room #temp 49 #int 8 #int load-same
+    fresh =w {'to w 'gives "pair" #named 'of "odd name" #global 'takes [6 i64-of] list} #call also
+    fresh =w-1 {'to w-1 'of "pair" #named 'a w #temp 'at [1] list} #extract also w-1 #temp 7 #int I64 same
+    [1 2 3] (=n fresh =c {'to c 'gives I32 'of "name-of" #global 'takes [{'is I32 'value n #int} #of] list} #call also
+      c #temp n {1 (10) 2 (20) '_ (-1)} case #int I32 same) each
+    fresh =bad {'to bad 'is I32 'at 0 #temp 'align 0} #load also
+    fresh =fine {'to fine 'op {} #eq 'of I32 'a bad #temp 'b 0 #int} #compare also {'test fine #temp 'yes 1 'no 2}
+    #branch also 1 #label also {'to 0 'gives {} #void 'of "say" #global 'takes [] list} #call also 2 #jump also
+    2 #label also {'is I32 'value bad #temp} #give also) build .code def
+
+-- what the module above can't say of itself
+[{'name "x" 'link {} #external 'constant false 'thread false 'align 0 'items [] list} #data
+ {'name "a\"b" 'gives {} #void 'takes [{} #float] list 'open true} #declare
+ {'name "never" 'link {} #external 'gives {} #void 'takes [] list 'open true 'body [0 #label {} #halt] list} #function]
+   list ll-text
+"@x = global <{  }> <{  }>\ndeclare void @\"a\\22b\"(float, ...)\ndefine void @never(...) {\nb0:\n\tunreachable\n}\n"
+  expect
+
+[{'name "row" 'is {'n 2 'of 32 #int} #array} #type {'name "pair" 'is ["row" #named 64 #int] list #struct} #type
+  {'name "said" 'link {} #private 'constant true 'thread false 'align 0 'items ["llvm-selftest-ok" #text {'is 8 #int
+  'value 0 #int} #of] list} #data {'name "form" 'link {} #private 'constant true 'thread false 'align 0 'items
+  ["%d %.1f" #text 1 #zeros] list} #data {'name "nums" 'link {} #external 'constant false 'thread false 'align 8 'items
+    [{'is I64 'value -1 #int} #of {'is {} #float 'value 2.5 #single} #of {'is 8 #int 'value 9 #int} #of 11 #zeros] list}
+      #data
+  {'name "points" 'link {} #internal 'constant false 'thread false 'align 0 'items [{'name "nums" 'plus 8} #at] list}
+  #data {'name "steps" 'link {} #internal 'constant true 'thread false 'align 0 'items [{'name "sum-to" 'plus 0} #at]
+  list} #data {'name "mine" 'link {} #internal 'constant false 'thread true 'align 4 'items [{'is I32 'value 41 #int}
+  #of] list} #data {'name "shy" 'link {} #weak 'constant false 'thread false 'align 4 'items [{'is I32 'value 5 #int}
+  #of] list} #data {'name "puts" 'gives I32 'takes [{} #ptr] list 'open false} #declare
+  {'name "snprintf" 'gives I32 'takes [{} #ptr 64 #int {} #ptr] list 'open true} #declare
+  {'name "say" 'link {} #internal 'gives {} #void 'takes [] list 'open false 'body [0 #label
+    {'to 0 'gives I32 'of "puts" #global 'takes [{'is {} #ptr 'value "said" #global} #of] list} #call {} #return] list}
+    #function
+  {'name "sum-to" 'link {} #external 'gives I32 'takes [I32] list 'open false 'body [0 #label 1 #jump 1 #label
+    {'to 1 'is I32 'from [{'value 0 #temp 'label 0} {'value 3 #temp 'label 2}] list} #phi
+    {'to 2 'is I32 'from [{'value 0 #int 'label 0} {'value 4 #temp 'label 2}] list} #phi
+    {'to 5 'op {} #ne 'of I32 'a 1 #temp 'b 0 #int} #compare {'test 5 #temp 'yes 2 'no 3} #branch 2 #label
+    {'to 3 'op {} #sub 'flags [] list 'is I32 'a 1 #temp 'b 1 #int} #two
+    {'to 4 'op {} #add 'flags [] list 'is I32 'a 2 #temp 'b 1 #temp} #two 1 #jump
+    3 #label {'is I32 'value 2 #temp} #give] list} #function
+  -- an int and the one after it, in a struct
+  {'name "odd name" 'link {} #private 'gives "pair" #named 'takes [I64] list 'open false 'body [0 #label
+    {'to 1 'op {} #add 'flags [] list 'is I64 'a 0 #temp 'b 1 #int} #two
+    {'to 2 'of "pair" #named 'a {} #zeros 'is I64 'value 1 #temp 'at [1] list} #insert
+    {'is "pair" #named 'value 2 #temp} #give] list} #function
+  {'name "name-of" 'link {} #internal 'gives I32 'takes [I32] list 'open false 'body [0 #label
+    {'is I32 'value 0 #temp 'other 3 'cases [{'n 1 'label 1} {'n 2 'label 2}] list} #switch
+    1 #label {'is I32 'value 10 #int} #give 2 #label {'is I32 'value 20 #int} #give 3 #label {'is I32 'value -1 #int}
+    #give] list} #function
+  {'name "main" 'link {} #external 'gives I32 'takes [] list 'open false 'body MAIN} #function
+] list ll-text out

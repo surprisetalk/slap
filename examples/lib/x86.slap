@@ -1,0 +1,408 @@
+-- x86.slap: instructions of a 64-bit x86 (x86-64) as values, their text for an assembler, and their machine code.
+--   [{'is {} #q 'to 0 #r 'from 7 #r} #mov  {'op {} #add 'is {} #q 'to 0 #r 'from 6 #r} #math  {} #ret] list
+-- is `long add(long a, long b)`. x86-text makes "\tmovq %rdi, %rax\n\taddq %rsi, %rax\n\tret\n" of it, which clang, cc
+-- and llvm-mc take, and x86-bytes 'ok with the 7 bytes 48 89 F8 48 01 F0 C3.
+--   0 #r to 15 #r are rax, rcx, rdx, rbx, rsp, rbp, rsi, rdi and r8 to r15, and 5 #xmm is the float register 5
+--   'is says how wide: {} #b, {} #w, {} #l and {} #q are 8, 16, 32 and 64 bits, and {} #s and {} #d a single and a
+-- double
+--   5 #label stands before the instruction that {'if {} #e 'to 5} #jump-if goes to, as L5 in the text
+-- An instruction changes what 'to names, by what 'from names. A source is 5 #r, 7 #imm or a place in memory, such as
+-- {'base 5 #r 'n -8} #at #mem, which is -8(%rbp). A write to an 'l makes the upper half of its register 0, and one to a
+-- 'b or a 'w leaves the rest as it was.
+-- A list is a whole program for its labels: number them on from one function to the next.
+-- What is not here: vectors, what a lock guards, the old floats, ah to bh, and the strings of `rep`.
+-- NOTE: The text is in AT&T's way. Alternative: Intel's. An assembler then takes a function called `rax` or `add` for
+-- something else, and cc wants a line that switches to it.
+-- NOTE: A register holds its number, in the machine's order. Alternative: a tag for each name. A register allocator
+-- counts, and would need a table from a number to each tag.
+-- NOTE: Of several encodings this takes the one that LLVM takes, which is the shortest. A jump to a label is 2 bytes
+-- where that reaches, as an assembler has it. Alternative: always the long form. It is simpler by a loop, and a fifth
+-- longer in code full of branches.
+-- NOTE: A register and a place in memory are two tags, and what may be either says so. So no instruction has two places
+-- in memory: one that writes there is a tag of its own, such as 'store and 'math-at. Alternative: one type for each
+-- operand, and a check.
+-- NOTE: A label is `L5`, as in arm64.slap. Alternative: `.L5`, which Linux leaves out of an object file. It is the
+-- other way around on macOS.
+
+-- ===== the types =====
+'x86-reg [{'r int} either] type
+'x86-xmm [{'xmm int} either] type
+'x86-size [{'b {} 'w {} 'l {} 'q {}} either] type
+'x86-long [{'l {} 'q {}} either] type
+'x86-float [{'s {} 'd {}} either] type
+-- as the machine numbers them. 'b to 'a compare without a sign, 'l to 'g with one, and floats as without one: then 'p
+-- says that one is a NaN
+'x86-cond [{'o {} 'no {} 'b {} 'ae {} 'e {} 'ne {} 'be {} 'a {} 's {} 'ns {} 'p {} 'np {} 'l {} 'ge {} 'le {} 'g {}}
+  either] type
+-- 'at is 'n bytes past a register, and 'index adds 'times another one, which is 1, 2, 4 or 8. 'scaled is that without
+-- the first. 'label and 'name are places of the program itself
+'x86-mem [{'at {'base x86-reg 'n int} 'index {'base x86-reg 'by x86-reg 'times int 'n int}
+  'scaled {'by x86-reg 'times int 'n int} 'label int 'name {'of str 'n int}} either] type
+'x86-place [{'r int 'mem x86-mem} either] type
+'x86-source [{'r int 'imm int 'mem x86-mem} either] type
+'x86-given [{'r int 'imm int} either] type
+'x86-float-place [{'xmm int 'mem x86-mem} either] type
+'x86-target [{'label int 'name str} either] type
+'x86-math [{'add {} 'or {} 'and {} 'sub {} 'xor {} 'cmp {}} either] type
+'x86-float-move [{'movss {} 'movsd {} 'movaps {}} either] type
+'x86 [{'label int
+  'mov {'is x86-size 'to x86-reg 'from x86-source} 'store {'is x86-size 'to x86-mem 'from x86-given}
+  'extend {'op {'movzb x86-long 'movzw x86-long 'movsb x86-long 'movsw x86-long 'movsl {}} either
+    'to x86-reg 'from x86-place}
+  'math {'op x86-math 'is x86-size 'to x86-reg 'from x86-source}
+  'math-at {'op x86-math 'is x86-size 'to x86-mem 'from x86-given}
+  'test {'is x86-size 'to x86-reg 'from x86-given}
+  'one {'op {'not {} 'neg {} 'mul {} 'imul {} 'div {} 'idiv {} 'inc {} 'dec {}} either 'is x86-size 'to x86-place}
+  'imul {'is x86-long 'to x86-reg 'from x86-place} 'imul-by {'is x86-long 'to x86-reg 'from x86-place 'n int}
+  'shift {'op {'rol {} 'ror {} 'shl {} 'shr {} 'sar {}} either 'is x86-size 'to x86-place 'by {'cl {} 'imm int} either}
+  'lea {'is x86-long 'to x86-reg 'from x86-mem} 'xchg {'is x86-long 'to x86-reg 'from x86-reg}
+  'cmov {'if x86-cond 'is x86-long 'to x86-reg 'from x86-place} 'set {'if x86-cond 'to x86-reg}
+  'push x86-reg 'pop x86-reg
+  'float-mov {'op x86-float-move 'to x86-xmm 'from x86-float-place}
+  'float-store {'op x86-float-move 'to x86-mem 'from x86-xmm}
+  'float-two {'op {'sqrt {} 'add {} 'mul {} 'sub {} 'min {} 'div {} 'max {}} either 'is x86-float 'to x86-xmm
+    'from x86-float-place}
+  'float-logic {'op {'and {} 'andn {} 'or {} 'xor {}} either 'is x86-float 'to x86-xmm 'from x86-float-place}
+  'float-compare {'op {'ucomi {} 'comi {}} either 'is x86-float 'to x86-xmm 'from x86-float-place}
+  'float-size {'is x86-float 'to x86-xmm 'from x86-float-place}
+  'float-int {'is x86-long 'of x86-float 'to x86-reg 'from x86-float-place}
+  'int-float {'is x86-float 'of x86-long 'to x86-xmm 'from x86-place}
+  'float-bits {'is x86-long 'to x86-reg 'from x86-xmm} 'bits-float {'is x86-long 'to x86-xmm 'from x86-reg}
+  'name {'to x86-reg 'of str 'by {'near int 'got {} 'thread int} either}
+  'jump x86-target 'call x86-target 'jump-if {'if x86-cond 'to int} 'jump-at x86-place 'call-at x86-place
+  'cltd {} 'cqto {} 'ret {} 'leave {} 'ud2 {} 'int3 {} 'syscall {} 'endbr64 {}} either] type
+-- 'extend makes a longer int, whose size its operation holds, as in {} #q #movzb. 'cmp and 'test change only the flags,
+-- and 'float-compare too. 'one of 'mul to 'idiv works on rdx and rax, which cltd and cqto make of an eax or a rax.
+-- 'float-size makes a float of the class 'is from one of the other, 'float-int cuts towards 0, and 'float-bits and
+-- 'bits-float move the bits as they are. 'name is the address of a name: 'near is so many bytes past one of this
+-- program, 'got one that a library may have, and 'thread so many bytes past one in the thread's own memory, on Linux
+
+-- ===== text =====
+-- the tag of an either whose tags hold nothing, which is a name of the assembler's
+'x86-name (show 4 skip) def
+'x86-l [int] [str]
+  (int-str "L" swap cat) effect def
+["ax" "cx" "dx" "bx" "sp" "bp" "si" "di"] =X86-NAMES
+'x86-r [x86-reg x86-size] [str]
+  (=is {'r ()} case =n
+   {(n 0 7 within not) (["%r" n int-str is {'b (drop "b") 'w (drop "w") 'l (drop "d") 'q (drop "")} case] "" join)
+    (is {'b (drop true) '_ (false)} case) ("%" X86-NAMES n nth n 4 lt (1 take) () if "l" cat cat)
+    (is {'l (drop "%e") 'q (drop "%r") '_ ("%")} case X86-NAMES n nth cat)} if) effect def
+'x86-x [x86-xmm] [str]
+  ({'xmm (int-str "%xmm" swap cat)} case) effect def
+'x86-n [int] [str]
+  (int-str "$" swap cat) effect def
+'x86-past [int] [str]
+  (=n n 0 eq ("") (n 0 gt ("+") ("") if n int-str cat) if) effect def
+'x86-m [x86-mem] [str]
+  ({'at (=m [m .n int-str "(" m .base {} #q x86-r ")"] "" join)
+    'index (=m [m .n int-str "(" m .base {} #q x86-r "," m .by {} #q x86-r "," m .times int-str ")"] "" join)
+    'scaled (=m [m .n int-str "(," m .by {} #q x86-r "," m .times int-str ")"] "" join)
+    'label (x86-l "(%rip)" cat) 'name (=m [m .of m .n x86-past "(%rip)"] "" join)} case) effect def
+'x86-place-text [x86-place x86-size] [str]
+  (=is {'r (#r is x86-r) 'mem (x86-m)} case) effect def
+'x86-source-text [x86-source x86-size] [str]
+  (=is {'r (#r is x86-r) 'imm (x86-n) 'mem (x86-m)} case) effect def
+'x86-given-text [x86-given x86-size] [str]
+  (=is {'r (#r is x86-r) 'imm (x86-n)} case) effect def
+'x86-float-text [x86-float-place] [str]
+  ({'xmm (#xmm x86-x) 'mem (x86-m)} case) effect def
+'x86-target-text [x86-target] [str]
+  ({'label (x86-l) 'name ()} case) effect def
+-- an int of one of two sizes as one of four
+'x86-of-long [x86-long] [x86-size]
+  ({'l (#l) 'q (#q)} case) effect def
+-- what makes an int longer: its name, both sizes, and its opcode
+'x86-extend-row [{'movzb x86-long 'movzw x86-long 'movsb x86-long 'movsw x86-long 'movsl {}} either]
+  [{'name str 'is x86-size 'of x86-size 'op str}]
+  ({'movzb (=is {'name "movzb" 'is is x86-of-long 'of {} #b 'op "0FB6"})
+    'movzw (=is {'name "movzw" 'is is x86-of-long 'of {} #w 'op "0FB7"})
+    'movsb (=is {'name "movsb" 'is is x86-of-long 'of {} #b 'op "0FBE"})
+    'movsw (=is {'name "movsw" 'is is x86-of-long 'of {} #w 'op "0FBF"})
+    'movsl (drop {'name "movsl" 'is {} #q 'of {} #l 'op "63"})} case) effect def
+'x86-fits-32 (-2147483648 2147483647 within) def
+-- a name, what comes, and where it goes
+'x86-row [str str str] [str]
+  (=to =from =name [name " " from ", " to] "" join) effect def
+-- an instruction as an assembler reads it
+'x86-line [x86] [str]
+  ({'label (x86-l ":" cat)
+    'mov (=o o .from {'imm (x86-fits-32 not o .is {'q (drop true) '_ (false)} case and) '_ (false)} case ("movabs")
+      ("mov") if o .is x86-name cat o .from o .is x86-source-text o .to o .is x86-r x86-row)
+    'store (=o "mov" o .is x86-name cat o .from o .is x86-given-text o .to x86-m x86-row)
+    'extend (=o o .op x86-extend-row =r
+      r .name r .is x86-name cat o .from r .of x86-place-text o .to r .is x86-r x86-row)
+    'math (=o o .op x86-name o .is x86-name cat o .from o .is x86-source-text o .to o .is x86-r x86-row)
+    'math-at (=o o .op x86-name o .is x86-name cat o .from o .is x86-given-text o .to x86-m x86-row)
+    'test (=o "test" o .is x86-name cat o .from o .is x86-given-text o .to o .is x86-r x86-row)
+    'one (=o [o .op x86-name o .is x86-name " " o .to o .is x86-place-text] "" join)
+    'imul (=o o .is x86-of-long =is "imul" o .is x86-name cat o .from is x86-place-text o .to is x86-r x86-row)
+    'imul-by (=o o .is x86-of-long =is
+      "imul" o .is x86-name cat o .n x86-n ", " cat o .from is x86-place-text cat o .to is x86-r x86-row)
+    'shift (=o o .op x86-name o .is x86-name cat o .by {'cl (drop "%cl") 'imm (x86-n)} case
+      o .to o .is x86-place-text x86-row)
+    'lea (=o "lea" o .is x86-name cat o .from x86-m o .to o .is x86-of-long x86-r x86-row)
+    'xchg (=o o .is x86-of-long =is "xchg" o .is x86-name cat o .from is x86-r o .to is x86-r x86-row)
+    'cmov (=o o .is x86-of-long =is
+      ["cmov" o .if x86-name o .is x86-name] "" join o .from is x86-place-text o .to is x86-r x86-row)
+    'set (=o ["set" o .if x86-name " " o .to {} #b x86-r] "" join)
+    'push ({} #q x86-r "pushq " swap cat) 'pop ({} #q x86-r "popq " swap cat)
+    'float-mov (=o o .op x86-name o .from x86-float-text o .to x86-x x86-row)
+    'float-store (=o o .op x86-name o .from x86-x o .to x86-m x86-row)
+    'float-two (=o [o .op x86-name "s" o .is x86-name] "" join o .from x86-float-text o .to x86-x x86-row)
+    'float-logic (=o [o .op x86-name "p" o .is x86-name] "" join o .from x86-float-text o .to x86-x x86-row)
+    'float-compare (=o [o .op x86-name "s" o .is x86-name] "" join o .from x86-float-text o .to x86-x x86-row)
+    'float-size (=o o .is {'s (drop "cvtsd2ss") 'd (drop "cvtss2sd")} case o .from x86-float-text o .to x86-x x86-row)
+    'float-int (=o ["cvtts" o .of x86-name "2si" o .is x86-name] "" join
+      o .from x86-float-text o .to o .is x86-of-long x86-r x86-row)
+    'int-float (=o ["cvtsi2s" o .is x86-name o .of x86-name] "" join
+      o .from o .of x86-of-long x86-place-text o .to x86-x x86-row)
+    'float-bits (=o o .is {'l (drop "movd") 'q (drop "movq")} case o .from x86-x o .to o .is x86-of-long x86-r x86-row)
+    'bits-float (=o o .is {'l (drop "movd") 'q (drop "movq")} case o .from o .is x86-of-long x86-r o .to x86-x x86-row)
+    'name (=o o .to {} #q x86-r =r  o .of =name
+      o .by {'near (=n ["leaq " name n x86-past "(%rip), " r] "" join)
+        'got (drop ["movq " name "@GOTPCREL(%rip), " r] "" join)
+        'thread (=n ["movq %fs:0, " r "\n\tleaq " name "@TPOFF" n x86-past "(" r "), " r] "" join)} case)
+    'jump (x86-target-text "jmp " swap cat) 'call (x86-target-text "callq " swap cat)
+    'jump-if (=o ["j" o .if x86-name " " o .to x86-l] "" join)
+    'jump-at ({} #q x86-place-text "jmpq *" swap cat) 'call-at ({} #q x86-place-text "callq *" swap cat)
+    'cltd (drop "cltd") 'cqto (drop "cqto") 'ret (drop "ret") 'leave (drop "leave") 'ud2 (drop "ud2") 'int3 (drop
+    "int3") 'syscall (drop "syscall") 'endbr64 (drop "endbr64")} case) effect def
+'x86-text [x86 list] [str]
+  (=code pile (code (=i i {'label (drop) '_ ("\t" append)} case i x86-line append "\n" append) each) build) effect def
+
+-- ===== machine code =====
+-- What an instruction leaves: its bytes at the end of 'code, and the first reason why it has none, or "". Before them
+-- come a 'prefix, and the 'rex byte that holds the high bits of its registers and asks for 64 bits, each of them 0 when
+-- it is not needed. 'hole is where 4 bytes wait for the way to instruction 'to, or -1. A jump that has a short form
+-- leaves no bytes but the opcode of that, 'short, which is 0 for all others
+'x86-item [{'from int 'size int 'hole int 'to int 'short int}] type
+'x86-state [{'code byte pile 'items x86-item pile 'why str 'prefix int 'rex int 'hole int 'to int 'short int}] type
+'x86-places [{'label int 'at int} list] type
+-- fine? (reason) x86-must: the reason is a row of texts, which only a failure makes
+'x86-must (=reason =fine fine () ('why of "" eq (reason apply "" join 'why set) when) if) def
+-- An opcode, as the manual writes it.
+-- NOTE: Each use reads its two to eight digits. Alternative: the number itself, which slap has only in decimal, and
+-- nobody could hold 4022 against the manual's 0FB6.
+'x86-hex [str] [int]
+  (0 swap (btoi =c 16 mul c add c 57 gt (55) (48) if sub) each) effect def
+'x86-byte [x86-state int] [x86-state]
+  (=n (n 255 band itob push) 'code edit) effect def
+-- so many bytes of a number, the low one first
+'x86-push [x86-state int int] [x86-state]
+  (=width =n width (8 mul =at-bit n at-bit shr x86-byte) for) effect def
+'x86-rex [x86-state int] [x86-state]
+  (=bits (bits bor) 'rex edit) effect def
+'x86-number [x86-state int] [x86-state int]
+  (=n n 0 15 within (["expected a register from 0 to 15, got " n int-str]) x86-must n) effect def
+'x86-reg-number [x86-state x86-reg] [x86-state int]
+  ({'r ()} case x86-number) effect def
+'x86-xmm-number [x86-state x86-xmm] [x86-state int]
+  ({'xmm ()} case x86-number) effect def
+'x86-cond-number [x86-cond] [int]
+  ({'o (drop 0) 'no (drop 1) 'b (drop 2) 'ae (drop 3) 'e (drop 4) 'ne (drop 5) 'be (drop 6) 'a (drop 7) 's (drop 8)
+    'ns (drop 9) 'p (drop 10) 'np (drop 11) 'l (drop 12) 'ge (drop 13) 'le (drop 14) 'g (drop 15)} case) effect def
+-- what a size asks for. The opcode for 8 bits is the one before the others'
+'x86-sized [x86-state int x86-size] [x86-state int]
+  (=is =op is {'b (drop op 1 sub) 'w (drop 102 'prefix set op) 'l (drop op) 'q (drop 72 x86-rex op)} case) effect def
+-- spl to dil need a rex. Without one the same numbers are ah to bh
+'x86-low [x86-state int x86-size] [x86-state]
+  (=is =n is {'b (drop n 4 7 within (64 x86-rex) when) '_ ()} case) effect def
+-- where a label is, as the number of its instruction
+'x86-goes-to [x86-state int x86-places] [x86-state]
+  (=places =label
+   0 places len (=last =first first last first last lt)
+     (=last =first first last add 2 div =i places i nth .label label lt (i inc last) (first i) if) while drop =i
+   i places len lt (places i nth .label label eq) (false) if =found
+   found (["expected a label of this list, got " label x86-l]) x86-must
+   found (places i nth .at) (0) if 'to set) effect def
+'x86-no-name [x86-state] [x86-state]
+  (false (["expected an instruction that needs no linker, got a name. Use x86-text and an assembler"]) x86-must)
+    effect def
+-- what comes before the bytes of the operands
+'x86-start [x86-state int] [x86-state]
+  (=op 'prefix of =prefix prefix 0 neq (prefix x86-byte) when  'rex of =rex rex 0 neq (rex x86-byte) when
+   op 255 gt (op 8 shr x86-byte) when op x86-byte) effect def
+-- an opcode that holds a register
+'x86-start-at [x86-state int x86-reg] [x86-state]
+  (=reg =op reg x86-reg-number =n n 7 gt (65 x86-rex) when op n 7 band add x86-start) effect def
+-- a register times 1, 2, 4 or 8, in the sib byte
+'x86-times [x86-state x86-reg int] [x86-state int]
+  (=times x86-reg-number =n n 7 gt (66 x86-rex) when
+   n 4 neq (["expected a register to multiply other than rsp, got rsp"]) x86-must
+   times {1 (0) 2 (64) 4 (128) 8 (192) '_ (-1)} case =high
+   high 0 ge (["expected to multiply by 1, 2, 4 or 8, got " times int-str]) x86-must
+   n 7 band 8 mul high bor) effect def
+-- An opcode and its two operands. The first is a register, or what else the opcode puts into those bits
+'x86-emit [x86-state int int x86-place x86-places] [x86-state]
+  (=places =place =reg =op  reg 7 gt (68 x86-rex) when
+   -- each form leaves the modrm byte, the sib byte or -1, and a distance and its bytes
+   (=n =base =sib =rm  base 7 gt (65 x86-rex) when
+     {(n 0 eq base 7 band 5 neq and) (rm sib 0 0) (n -128 127 within) (rm 64 bor sib n 1) (rm 128 bor sib n 4)} if)
+       =from-base
+   place {'r (#r x86-reg-number =n n 7 gt (65 x86-rex) when n 7 band 192 bor -1 0 0)
+     'mem ({'at (=m m .base x86-reg-number =n n 7 band 4 eq (4 36) (n 7 band -1) if n m .n from-base)
+       'index (=m m .by m .times x86-times =high m .base x86-reg-number =n 4 n 7 band high bor n m .n from-base)
+       'scaled (=m m .by m .times x86-times =high 4 high 5 bor m .n 4)
+       'label (places x86-goes-to 5 -1 0 4) 'name (drop x86-no-name 5 -1 0 4)} case)} case =width =n =sib =rm
+   n x86-fits-32 (["expected an offset of 32 bits with a sign, got " n int-str]) x86-must
+   op x86-start reg 7 band 8 mul rm bor x86-byte sib 0 ge (sib x86-byte) when
+   'to of 0 ge ((count) 'code ask 'hole set) when n width x86-push) effect def
+-- the number that an instruction of a size holds, with its sign, and how many bytes that takes
+'x86-imm [x86-state int x86-size] [x86-state int int]
+  (=is =n is {'b (drop -128 255 1) 'w (drop -32768 65535 2) 'l (drop -2147483648 4294967295 4)
+     'q (drop -2147483648 2147483647 4)} case =width =high =low
+   n low high within (["expected a number from " low int-str " to " high int-str ", got " n int-str]) x86-must
+   n low neg ge (n low 2 mul add) (n) if width) effect def
+'x86-digit [x86-math] [int]
+  ({'add (drop 0) 'or (drop 1) 'and (drop 4) 'sub (drop 5) 'xor (drop 6) 'cmp (drop 7)} case) effect def
+-- a 'math with a number. rax has an opcode of its own
+'x86-math-imm [x86-state x86-math x86-size int x86-place x86-places] [x86-state]
+  (=places =place =n =is x86-digit =digit  n is x86-imm =width =signed
+   {(width 1 gt signed -128 127 within and) ("83" x86-hex is x86-sized digit place places x86-emit signed 1 x86-push)
+    (place {'r (0 eq) '_ (false)} case) (digit 8 mul 5 add is x86-sized x86-start signed width x86-push)
+    ("81" x86-hex is x86-sized digit place places x86-emit signed width x86-push)} if) effect def
+-- a register and a place of one size, where the register may be spl to dil
+'x86-pair [x86-state int x86-size x86-reg x86-place x86-places] [x86-state]
+  (=places =place =reg =is =op  reg x86-reg-number =n n is x86-low
+   place {'r (is x86-low) '_ ()} case op is x86-sized n place places x86-emit) effect def
+'x86-float-prefix [x86-state x86-float] [x86-state]
+  ({'s (drop 243) 'd (drop 242)} case 'prefix set) effect def
+'x86-packed-prefix [x86-state x86-float] [x86-state]
+  ({'s (drop) 'd (drop 102 'prefix set)} case) effect def
+'x86-long-rex [x86-state x86-long] [x86-state]
+  ({'l (drop) 'q (drop 72 x86-rex)} case) effect def
+-- an opcode, a float register, and what may be one
+'x86-float-emit [x86-state int x86-xmm x86-float-place x86-places] [x86-state]
+  (=places =place =reg =op  reg x86-xmm-number =n
+   op n place {'xmm (#r) 'mem (#mem)} case places x86-emit) effect def
+'x86-move-prefix [x86-state x86-float-move] [x86-state]
+  ({'movss (drop 243 'prefix set) 'movsd (drop 242 'prefix set) 'movaps (drop)} case) effect def
+-- 4 bytes that say how far a label is
+'x86-way [x86-state int x86-places] [x86-state]
+  (x86-goes-to (count) 'code ask 'hole set 0 4 x86-push) effect def
+
+-- One instruction
+'x86-code [x86-state x86 x86-places] [x86-state]
+  (=places {
+   'label (drop)
+   'mov (=o o .is =is o .to {'r ()} case #r =place o .from {
+     'r (=n "89" x86-hex is n #r place places x86-pair) 'mem (=m "8B" x86-hex is o .to m #mem places x86-pair)
+     'imm (=n {
+       (is {'q (drop true) '_ (false)} case n x86-fits-32 not and)
+         ("B8" x86-hex is x86-sized o .to x86-start-at n 8 x86-push)
+       (is {'q (drop true) '_ (false)} case)
+         ("C7" x86-hex is x86-sized 0 place places x86-emit n 4 x86-push)
+       (o .to x86-reg-number is x86-low n is x86-imm =width =signed
+         width 1 eq ("B1") ("B8") if x86-hex is x86-sized o .to x86-start-at signed width x86-push)} if)} case)
+   'store (=o o .from {'r (=n "89" x86-hex o .is n #r o .to #mem places x86-pair)
+     'imm (o .is x86-imm =width =signed
+       "C7" x86-hex o .is x86-sized 0 o .to #mem places x86-emit signed width x86-push)} case)
+   'extend (=o o .op x86-extend-row =r o .from {'r (r .of x86-low) '_ ()} case
+     o .to x86-reg-number =n r .op x86-hex r .is x86-sized n o .from places x86-emit)
+   'math (=o o .from {'r (=n o .op x86-digit 8 mul 1 add o .is n #r o .to {'r (#r)} case places x86-pair)
+     'mem (=m o .op x86-digit 8 mul 3 add o .is o .to m #mem places x86-pair)
+     'imm (=n o .to x86-reg-number o .is x86-low o .op o .is n o .to {'r (#r)} case places x86-math-imm)} case)
+   'math-at (=o o .from {'r (=n o .op x86-digit 8 mul 1 add o .is n #r o .to #mem places x86-pair)
+     'imm (=n o .op o .is n o .to #mem places x86-math-imm)} case)
+   'test (=o o .from {'r (=n "85" x86-hex o .is n #r o .to {'r (#r)} case places x86-pair)
+     'imm (o .is x86-imm =width =signed o .to x86-reg-number =n n o .is x86-low
+       n 0 eq ("A9" x86-hex o .is x86-sized x86-start) ("F7" x86-hex o .is x86-sized 0 n #r places x86-emit) if
+       signed width x86-push)} case)
+   'one (=o o .to {'r (o .is x86-low) '_ ()} case
+     o .op {'not (drop "F7" 2) 'neg (drop "F7" 3) 'mul (drop "F7" 4) 'imul (drop "F7" 5) 'div (drop "F7" 6)
+       'idiv (drop "F7" 7) 'inc (drop "FF" 0) 'dec (drop "FF" 1)} case =digit =op
+     op x86-hex o .is x86-sized digit o .to places x86-emit)
+   'imul (=o "0FAF" x86-hex o .is x86-of-long o .to o .from places x86-pair)
+   'imul-by (=o o .is x86-of-long =is o .n is x86-imm =width =signed  signed -128 127 within =short
+     short ("6B") ("69") if x86-hex is o .to o .from places x86-pair signed short (1) (4) if x86-push)
+   'shift (=o o .to {'r (o .is x86-low) '_ ()} case
+     o .op {'rol (drop 0) 'ror (drop 1) 'shl (drop 4) 'shr (drop 5) 'sar (drop 7)} case =digit
+     o .is {'q (drop 63) '_ (31)} case =top
+     (x86-hex o .is x86-sized digit o .to places x86-emit) =emit
+     o .by {'cl (drop "D3" emit) 'imm (=n
+       n 0 top within (["expected a shift from 0 to " top int-str ", got " n int-str]) x86-must
+       n 1 eq ("D1" emit) ("C1" emit n x86-byte) if)} case)
+   'lea (=o "8D" x86-hex o .is x86-of-long o .to o .from #mem places x86-pair)
+   'xchg (=o o .is x86-of-long =is  o .to x86-reg-number =a o .from x86-reg-number =b
+     -- with rax there is a short form, which for eax and eax would do nothing at all
+     {(a 0 eq b 0 eq and) (is {'q (drop "90") '_ ("87C0")} case x86-hex x86-start)
+      (a 0 eq) ("90" x86-hex is x86-sized o .from x86-start-at) (b 0 eq) ("90" x86-hex is x86-sized o .to x86-start-at)
+      ("87" x86-hex is o .to o .from {'r (#r)} case places x86-pair)} if)
+   'cmov (=o o .is x86-long-rex o .to x86-reg-number =n
+     "0F40" x86-hex o .if x86-cond-number add n o .from places x86-emit)
+   'set (=o o .to x86-reg-number =n n {} #b x86-low "0F90" x86-hex o .if x86-cond-number add 0 n #r places x86-emit)
+   'push (=r "50" x86-hex r x86-start-at) 'pop (=r "58" x86-hex r x86-start-at)
+   'float-mov (=o o .op x86-move-prefix
+     o .op {'movaps (drop "0F28") '_ ("0F10")} case x86-hex o .to o .from places x86-float-emit)
+   'float-store (=o o .op x86-move-prefix
+     o .op {'movaps (drop "0F29") '_ ("0F11")} case x86-hex o .from o .to #mem places x86-float-emit)
+   'float-two (=o o .is x86-float-prefix
+     o .op {'sqrt (drop "0F51") 'add (drop "0F58") 'mul (drop "0F59") 'sub (drop "0F5C") 'min (drop "0F5D")
+       'div (drop "0F5E") 'max (drop "0F5F")} case x86-hex o .to o .from places x86-float-emit)
+   'float-logic (=o o .is x86-packed-prefix
+     o .op {'and (drop "0F54") 'andn (drop "0F55") 'or (drop "0F56") 'xor (drop "0F57")} case x86-hex
+     o .to o .from places x86-float-emit)
+   'float-compare (=o o .is x86-packed-prefix
+     o .op {'ucomi (drop "0F2E") 'comi (drop "0F2F")} case x86-hex o .to o .from places x86-float-emit)
+   'float-size (=o o .is {'s (#d) 'd (#s)} case x86-float-prefix "0F5A" x86-hex o .to o .from places x86-float-emit)
+   'float-int (=o o .of x86-float-prefix o .is x86-long-rex
+     "0F2C" x86-hex o .to {'r (#xmm)} case o .from places x86-float-emit)
+   'int-float (=o o .is x86-float-prefix o .of x86-long-rex o .to x86-xmm-number =n
+     "0F2A" x86-hex n o .from places x86-emit)
+   'float-bits (=o 102 'prefix set o .is x86-long-rex
+     "0F7E" x86-hex o .from o .to {'r (#xmm)} case places x86-float-emit)
+   'bits-float (=o 102 'prefix set o .is x86-long-rex
+     "0F6E" x86-hex o .to o .from {'r (#xmm)} case places x86-float-emit)
+   'name (drop x86-no-name)
+   'jump ({'label (places x86-goes-to "EB" x86-hex 'short set) 'name (drop x86-no-name)} case)
+   'jump-if (=o o .to places x86-goes-to "70" x86-hex o .if x86-cond-number add 'short set)
+   'call ({'label (=label "E8" x86-hex x86-start label places x86-way) 'name (drop x86-no-name)} case)
+   'jump-at (=place "FF" x86-hex 4 place places x86-emit) 'call-at (=place "FF" x86-hex 2 place places x86-emit)
+   'cltd (drop "99" x86-hex x86-start) 'cqto (drop "4899" x86-hex x86-start) 'ret (drop "C3" x86-hex x86-start)
+   'leave (drop "C9" x86-hex x86-start) 'ud2 (drop "0F0B" x86-hex x86-start) 'int3 (drop "CC" x86-hex x86-start)
+   'syscall (drop "0F05" x86-hex x86-start) 'endbr64 (drop "FA1E0FF3" x86-hex =n n 4 x86-push)} case) effect def
+-- Each instruction's bytes, with every jump still short. An item says where they lie
+'x86-coded [x86 list] [{'code str 'items x86-item list 'why str}]
+  (=code
+   -- each label with the number of its instruction, in the order of the labels
+   code pile (swap (=at-item {'label (=label {'label label 'at at-item} push) '_ ()} case) each-at) build
+     (.label) sort-by =places
+   "" -1 places (.label =label =before label before gt ()
+     (drop ["x86: expected each label once, and from 0 on, got " label x86-l] "" join) if label) each drop =bad
+   {'code pile 'items pile 'why bad 'prefix 0 'rex 0 'hole -1 'to -1 'short 0} (code (=place =i
+     'why of "" eq (
+       (count) 'code ask =from  0 'prefix set 0 'rex set -1 'hole set -1 'to set 0 'short set
+       i places x86-code
+       'why of =why why "" neq (["x86: instruction " place int-str ", `" i x86-line "`: " why] "" join 'why set) when
+       (count) 'code ask from sub =size  'hole of =hole 'to of =to 'short of =short
+       ({'from from 'size short 0 eq (size) (2) if 'hole hole 'to to 'short short} push) 'items edit) when) each-at)
+     build =done
+   {'code done .code 'items done .items 'why done .why}) effect def
+-- How long each item is, and where it starts. Each jump is short until that does not reach, and a longer one may put
+-- another one out of reach. So this goes on until none changes, and no jump is long without need. The 4 bytes of a long
+-- one always reach, since a program lies on a stack of 512 MiB
+'x86-layout [x86-item list] [{'size int list 'start int list}]
+  (=items {'size pile 'start pile} (
+     items (=i (i .size push) 'size edit (0 push) 'start edit) each
+     true () (
+       0 items (=n drop =start (start n put (fail) else drop) 'start edit (n peek (fail) else) 'size ask start add)
+         each-at drop
+       false items (=n =i =changed
+         i .short 0 neq ((n peek (fail) else) 'size ask 2 eq) (false) if (
+           (i .to peek (fail) else) 'start ask =to (n peek (fail) else) 'start ask =from
+           to from 2 add sub -128 127 within (changed)
+             ((i .short 235 eq (5) (6) if n put (fail) else drop) 'size edit true) if) (changed) if) each-at) while)
+     build) effect def
+'x86-bytes [x86 list] [{'ok str 'no str} either]
+  (x86-coded =coded coded .why "" neq (coded .why no) (
+     coded .items =items  items x86-layout =lay  coded .code =code
+     -- the 4 low bytes of a distance
+     (=far [0 8 16 24] (far swap shr 255 band itob push) each) =push-far
+     pile (items (=n =i  lay .size n nth =size
+       i .to 0 ge (lay .start i .to nth lay .start n nth size add sub) (0) if =far
+       {(i .short 0 neq size 2 eq and) (i .short itob push far 255 band itob push)
+        (i .short 235 eq) (233 itob push far push-far)
+        (i .short 0 neq) (15 itob push i .short 16 add itob push far push-far)
+        (i .hole 0 ge) (code i .from i .hole slice append far push-far code i .hole 4 add i .from size add slice append)
+        (code i .from i .from size add slice append)} if) each-at) build ok) if) effect def

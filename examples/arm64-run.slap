@@ -1,0 +1,247 @@
+-- arm64-run.slap: tests arm64.slap.
+--   ./slap < examples/arm64-run.slap
+-- prints "arm64-selftest-ok". The bytes are llvm-mc's, and tests/asm-refs.py compares random instructions with it.
+'terminal platform
+"./lib/arm64.slap" import
+
+'hex-of [str] [str]
+  (=code pile (code (btoi =n [4 0] (n swap shr 15 band =d d d 10 lt (48) (87) if add itob push) each) each) build)
+    effect def
+-- instructions, their text with a ; for each new line, and their bytes
+'same [a64 list str str] []
+  (=bytes =text =code  code (a64-line) map "; " join text expect  code a64-bytes (fail) else hex-of bytes expect) effect
+    def
+-- what makes an instruction of each of these, such as the operations of a group
+'row (=make list (make apply) map) def
+
+[{} #add {} #adds {} #sub {} #subs] (=op {'op op 'is {} #x 'to 0 #x 'a 1 #x 'b 2 #x #reg} #math) row
+  "add x0, x1, x2; adds x0, x1, x2; sub x0, x1, x2; subs x0, x1, x2"
+  "2000028b200002ab200002cb200002eb" same
+[0 #imm 4095 #imm 4096 #imm 16773120 #imm {} #zr #reg {'reg 3 #x 'by {} #lsr 'n 31} #shift {'reg 3 #x 'by {} #asr 'n 1}
+  #shift {'reg 3 #x 'by {} #lsl 'n 2} #shift] (=b {'op {} #add 'is {} #w 'to 0 #x 'a 1 #x 'b b} #math) row
+  "add w0, w1, #0; add w0, w1, #4095; add w0, w1, #1, lsl #12; add w0, w1, #4095, lsl #12; add w0, w1, wzr; add w0, w1, w3, lsr #31; add w0, w1, w3, asr #1; add w0, w1, w3, lsl #2"
+  "2000001120fc3f112004401120fc7f1120001f0b207c430b2004830b2008030b" same
+[{} #uxtb {} #uxth {} #uxtw {} #uxtx {} #sxtb {} #sxth {} #sxtw {} #sxtx]
+  (=by {'op {} #add 'is {} #x 'to {} #sp 'a {} #sp 'b {'reg 7 #x 'by by 'n 4} #extend} #math) row
+  "add sp, sp, w7, uxtb #4; add sp, sp, w7, uxth #4; add sp, sp, w7, uxtw #4; add sp, sp, x7, uxtx #4; add sp, sp, w7, sxtb #4; add sp, sp, w7, sxth #4; add sp, sp, w7, sxtw #4; add sp, sp, x7, sxtx #4"
+  "ff13278bff33278bff53278bff73278bff93278bffb3278bffd3278bfff3278b" same
+-- with sp the plain form is another one
+[{'op {} #sub 'is {} #x 'to {} #sp 'a {} #sp 'b 16 #x #reg} #math
+ {'op {} #add 'is {} #x 'to 0 #x 'a {} #sp 'b {'reg 1 #x 'by {} #lsl 'n 3} #shift} #math
+ {'op {} #subs 'is {} #w 'to {} #zr 'a {} #sp 'b 1 #x #reg} #math
+ {'is {} #x 'to 29 #x 'a {} #sp} #mov {'is {} #w 'to {} #sp 'a 1 #x} #mov {'is {} #x 'to 9 #x 'a {} #zr} #mov] list
+  "sub sp, sp, x16; add x0, sp, x1, lsl #3; subs wzr, wsp, w1; mov x29, sp; mov wsp, w1; mov x9, xzr"
+  "ff6330cbe06f218bff43216bfd0300913f000011e9031faa" same
+[{} #and {} #orr {} #eor {} #ands] (=op {'op op 'is {} #x 'to 0 #x 'a 1 #x 'b 2 #x #reg} #logic) row
+  "and x0, x1, x2; orr x0, x1, x2; eor x0, x1, x2; ands x0, x1, x2"
+  "2000028a200002aa200002ca200002ea" same
+[{} #and {} #orr {} #eor {} #ands]
+  (=op {'op op 'is {} #w 'to 0 #x 'a 1 #x 'b {'reg 2 #x 'by {} #ror 'n 31} #not} #logic) row
+  "bic w0, w1, w2, ror #31; orn w0, w1, w2, ror #31; eon w0, w1, w2, ror #31; bics w0, w1, w2, ror #31"
+  "207ce20a207ce22a207ce24a207ce26a" same
+[1 #imm 255 #imm -2 #imm -256 #imm 6148914691236517205 #imm -9223372036854775807 #imm {'reg 2 #x 'by {} #asr 'n 63}
+  #shift]
+  (=b {'op {} #and 'is {} #x 'to 0 #x 'a 1 #x 'b b} #logic) row
+  "and x0, x1, #1; and x0, x1, #255; and x0, x1, #-2; and x0, x1, #-256; and x0, x1, #6148914691236517205; and x0, x1, #-9223372036854775807; and x0, x1, x2, asr #63"
+  "20004092201c409220f87f9220dc789220f000922004419220fc828a" same
+[{'op {} #orr 'is {} #x 'to {} #sp 'a 1 #x 'b 7 #imm} #logic] list
+  "orr sp, x1, #7"
+  "3f0840b2" same
+[1 #imm -2 #imm 4294967294 #imm 2863311530 #imm 65537 #imm] (=b {'op {} #orr 'is {} #w 'to 0 #x 'a {} #zr 'b b} #logic)
+  row
+  "orr w0, wzr, #1; orr w0, wzr, #-2; orr w0, wzr, #4294967294; orr w0, wzr, #2863311530; orr w0, wzr, #65537"
+  "e0030032e07b1f32e07b1f32e0f30132e0830032" same
+[{} #mul {} #mneg {} #udiv {} #sdiv {} #lsl {} #lsr {} #asr {} #ror]
+  (=op {'op op 'is {} #x 'to 0 #x 'a 1 #x 'b 2 #x} #two) row
+  "mul x0, x1, x2; mneg x0, x1, x2; udiv x0, x1, x2; sdiv x0, x1, x2; lsl x0, x1, x2; lsr x0, x1, x2; asr x0, x1, x2; ror x0, x1, x2"
+  "207c029b20fc029b2008c29a200cc29a2020c29a2024c29a2028c29a202cc29a" same
+[{} #smull {} #umull {} #smulh {} #umulh] (=op {'op op 'to 0 #x 'a 1 #x 'b 2 #x} #long) row
+  "smull x0, w1, w2; umull x0, w1, w2; smulh x0, x1, x2; umulh x0, x1, x2"
+  "207c229b207ca29b207c429b207cc29b" same
+[{} #madd {} #msub] (=op {'op op 'is {} #w 'to 0 #x 'a 1 #x 'b 2 #x 'c 3 #x} #three) row
+  "madd w0, w1, w2, w3; msub w0, w1, w2, w3"
+  "200c021b208c021b" same
+[{} #rbit {} #rev16 {} #rev {} #clz {} #cls] (=op {'op op 'is {} #x 'to 0 #x 'a 1 #x} #one) row
+  "rbit x0, x1; rev16 x0, x1; rev x0, x1; clz x0, x1; cls x0, x1"
+  "2000c0da2004c0da200cc0da2010c0da2014c0da" same
+[{'op {} #rev 'is {} #w 'to 0 #x 'a 1 #x} #one] list
+  "rev w0, w1"
+  "2008c05a" same
+[{} #lsl {} #lsr {} #asr {} #ror] (=op {'op op 'is {} #x 'to 0 #x 'a 1 #x 'n 63} #shift) row
+  "lsl x0, x1, #63; lsr x0, x1, #63; asr x0, x1, #63; ror x0, x1, #63"
+  "200041d320fc7fd320fc7f9320fcc193" same
+[{} #lsl {} #lsr {} #asr {} #ror] (=op {'op op 'is {} #w 'to 0 #x 'a 1 #x 'n 0} #shift) row
+  "lsl w0, w1, #0; lsr w0, w1, #0; asr w0, w1, #0; ror w0, w1, #0"
+  "207c0053207c0053207c001320008113" same
+[{} #x #sxtb {} #w #sxth {} #sxtw {} #uxtb {} #uxth] (=op {'op op 'to 0 #x 'a 1 #x} #extend) row
+  "sxtb x0, w1; sxth w0, w1; sxtw x0, w1; uxtb w0, w1; uxth w0, w1"
+  "201c4093203c0013207c4093201c0053203c0053" same
+[{} #movz {} #movn {} #movk] (=op {'op op 'is {} #x 'to 0 #x 'n 65535 'at 48} #wide) row
+  "movz x0, #65535, lsl #48; movn x0, #65535, lsl #48; movk x0, #65535, lsl #48"
+  "e0ffffd2e0ffff92e0fffff2" same
+[{} #csel {} #csinc {} #csinv {} #csneg] (=op {'op op 'is {} #x 'to 0 #x 'a 1 #x 'b 2 #x 'if {} #ne} #select) row
+  "csel x0, x1, x2, ne; csinc x0, x1, x2, ne; csinv x0, x1, x2, ne; csneg x0, x1, x2, ne"
+  "2010829a2014829a201082da201482da" same
+[{} #eq {} #ne {} #cs {} #cc {} #mi {} #pl {} #vs {} #vc {} #hi {} #ls {} #ge {} #lt {} #gt {} #le]
+  (=so {'is {} #w 'to 0 #x 'if so} #set) row
+  "cset w0, eq; cset w0, ne; cset w0, cs; cset w0, cc; cset w0, mi; cset w0, pl; cset w0, vs; cset w0, vc; cset w0, hi; cset w0, ls; cset w0, ge; cset w0, lt; cset w0, gt; cset w0, le"
+  "e0179f1ae0079f1ae0379f1ae0279f1ae0579f1ae0479f1ae0779f1ae0679f1ae0979f1ae0879f1ae0b79f1ae0a79f1ae0d79f1ae0c79f1a"
+    same
+-- memory
+[{} #ldrb {} #ldrh {} #w #ldr {} #x #ldr {} #w #ldrsb {} #x #ldrsb {} #w #ldrsh {} #x #ldrsh {} #ldrsw {} #strb {} #strh
+  {} #w #str {} #x #str] (=op {'op op 'reg 0 #x 'at {'base 1 #x 'n 8} #at} #access) row
+  "ldrb w0, [x1, #8]; ldrh w0, [x1, #8]; ldr w0, [x1, #8]; ldr x0, [x1, #8]; ldrsb w0, [x1, #8]; ldrsb x0, [x1, #8]; ldrsh w0, [x1, #8]; ldrsh x0, [x1, #8]; ldrsw x0, [x1, #8]; strb w0, [x1, #8]; strh w0, [x1, #8]; str w0, [x1, #8]; str x0, [x1, #8]"
+  "2020403920104079200840b9200440f92020c039202080392010c07920108079200880b92020003920100079200800b9200400f9" same
+[{'base 1 #x 'n 32760} #at {'base 1 #x 'n 7} #at {'base 1 #x 'n -256} #at {'base {} #sp 'n -16} #pre {'base 1 #x 'n 255}
+  #post {'base 1 #x 'reg 2 #x 'by {} #lsl 'scaled false} #index {'base 1 #x 'reg 2 #x 'by {} #lsl 'scaled true} #index
+  {'base 1 #x 'reg 2 #x 'by {} #uxtw 'scaled false} #index {'base 1 #x 'reg 2 #x 'by {} #sxtw 'scaled true} #index
+  {'base 1 #x 'reg {} #zr 'by {} #sxtx 'scaled true} #index] (=m {'op {} #x #ldr 'reg 0 #x 'at m} #access) row
+  "ldr x0, [x1, #32760]; ldr x0, [x1, #7]; ldr x0, [x1, #-256]; ldr x0, [sp, #-16]!; ldr x0, [x1], #255; ldr x0, [x1, x2]; ldr x0, [x1, x2, lsl #3]; ldr x0, [x1, w2, uxtw]; ldr x0, [x1, w2, sxtw #3]; ldr x0, [x1, xzr, sxtx #3]"
+  "20fc7ff9207040f8200050f8e00f5ff820f44ff8206862f8207862f8204862f820d862f820f87ff8" same
+[false true] (=scaled {'op {} #strb 'reg 0 #x 'at {'base 1 #x 'reg 2 #x 'by {} #lsl 'scaled scaled} #index} #access) row
+  "strb w0, [x1, x2]; strb w0, [x1, x2, lsl #0]"
+  "2068223820782238" same
+[{} #ldp {} #stp] (=op {'op op 'is {} #w 'a 0 #x 'b 2 #x 'at {'base 1 #x 'n 8} #at} #pair) row
+  "ldp w0, w2, [x1, #8]; stp w0, w2, [x1, #8]"
+  "2008412920080129" same
+[{'base {} #sp 'n -512} #pre {'base {} #sp 'n 504} #post {'base 1 #x 'n 0} #at]
+  (=m {'op {} #stp 'is {} #x 'a 29 #x 'b 30 #x 'at m} #pair) row
+  "stp x29, x30, [sp, #-512]!; stp x29, x30, [sp], #504; stp x29, x30, [x1, #0]"
+  "fd7ba0a9fdfb9fa83d7800a9" same
+[{} #s {} #d {} #q] (=is [{'op {} #ldr 'is is 'reg 31 #v 'at {'base 1 #x 'n 16} #at} #float-access
+  {'op {} #str 'is is 'reg 0 #v 'at {'base 1 #x 'reg 2 #x 'by {} #lsl 'scaled true} #index} #float-access
+  {'op {} #ldp 'is is 'a 8 #v 'b 9 #v 'at {'base {} #sp 'n 16} #post} #float-pair
+  {'op {} #stp 'is is 'a 8 #v 'b 8 #v 'at {'base {} #sp 'n -16} #at} #float-pair] list) row [] list join
+  "ldr s31, [x1, #16]; str s0, [x1, x2, lsl #2]; ldp s8, s9, [sp], #16; stp s8, s8, [sp, #-16]; ldr d31, [x1, #16]; str d0, [x1, x2, lsl #3]; ldp d8, d9, [sp], #16; stp d8, d8, [sp, #-16]; ldr q31, [x1, #16]; str q0, [x1, x2, lsl #4]; ldp q8, q9, [sp], #16; stp q8, q8, [sp, #-16]"
+  "3f1040bd207822bce827c22ce8233e2d3f0840fd207822fce827c16ce8233f6d3f04c03d2078a23ce8a7c0ace8a33fad" same
+-- floats
+[{} #fmul {} #fdiv {} #fadd {} #fsub {} #fmax {} #fmin {} #fmaxnm {} #fminnm {} #fnmul]
+  (=op {'op op 'is {} #d 'to 0 #v 'a 1 #v 'b 2 #v} #float-two) row
+  "fmul d0, d1, d2; fdiv d0, d1, d2; fadd d0, d1, d2; fsub d0, d1, d2; fmax d0, d1, d2; fmin d0, d1, d2; fmaxnm d0, d1, d2; fminnm d0, d1, d2; fnmul d0, d1, d2"
+  "2008621e2018621e2028621e2038621e2048621e2058621e2068621e2078621e2088621e" same
+[{} #fmov {} #fabs {} #fneg {} #fsqrt {} #frintn {} #frintp {} #frintm {} #frintz {} #frinta]
+  (=op {'op op 'is {} #s 'to 0 #v 'a 1 #v} #float-one) row
+  "fmov s0, s1; fabs s0, s1; fneg s0, s1; fsqrt s0, s1; frintn s0, s1; frintp s0, s1; frintm s0, s1; frintz s0, s1; frinta s0, s1"
+  "2040201e20c0201e2040211e20c0211e2040241e20c0241e2040251e20c0251e2040261e" same
+[{} #fmadd {} #fmsub {} #fnmadd {} #fnmsub]
+  (=op {'op op 'is {} #d 'to 0 #v 'a 1 #v 'b 2 #v 'c 3 #v} #float-three) row
+  "fmadd d0, d1, d2, d3; fmsub d0, d1, d2, d3; fnmadd d0, d1, d2, d3; fnmsub d0, d1, d2, d3"
+  "200c421f208c421f200c621f208c621f" same
+[{} #fcmp {} #fcmpe] (=op {'op op 'is {} #d 'a 1 #v 'b 2 #v} #float-compare) row
+  "fcmp d1, d2; fcmpe d1, d2"
+  "2020621e3020621e" same
+[{} #s {} #d] (=is {'op {} #fcmpe 'is is 'a 1 #v 'b {} #zero} #float-compare) row
+  "fcmpe s1, #0.0; fcmpe d1, #0.0"
+  "3820201e3820601e" same
+[{} #s {} #d] (=is {'is is 'to 0 #v 'a 1 #v 'b 2 #v 'if {} #mi} #float-select) row
+  "fcsel s0, s1, s2, mi; fcsel d0, d1, d2, mi"
+  "204c221e204c621e" same
+[{} #s {} #d] (=is {'is is 'to 0 #v 'a 1 #v} #float-size) row
+  "fcvt s0, d1; fcvt d0, s1"
+  "2040621e20c0221e" same
+[{} #w {} #x] (=is [{} #fcvtzs {} #fcvtzu] (=op {'op op 'is is 'of {} #d 'to 0 #x 'a 1 #v} #float-int) row) row
+  [] list join
+  "fcvtzs w0, d1; fcvtzu w0, d1; fcvtzs x0, d1; fcvtzu x0, d1"
+  "2000781e2000791e2000789e2000799e" same
+[{} #w {} #x] (=is [{} #scvtf {} #ucvtf] (=op {'op op 'is {} #s 'of is 'to 0 #v 'a 1 #x} #int-float) row) row
+  [] list join
+  "scvtf s0, w1; ucvtf s0, w1; scvtf s0, x1; ucvtf s0, x1"
+  "2000221e2000231e2000229e2000239e" same
+[{} #w {} #x] (=is {'is is 'to 0 #x 'a 1 #v} #float-bits) row
+  "fmov w0, s1; fmov x0, d1"
+  "2000261e2000669e" same
+[{} #w {} #x] (=is {'is is 'to 0 #v 'a {} #zr} #bits-float) row
+  "fmov s0, wzr; fmov d0, xzr"
+  "e003271ee003679e" same
+-- jumps, forwards and backwards
+[7 #label {'to 0 #x 'of 9} #adr {'to 1 #x 'of 7} #adr 9 #label 7 #label #jump 9 #label #call 3 #label #jump
+  {'if {} #lt 'to 3} #jump-if {'if {} #vs 'to 9} #jump-if
+  {'op {} #cbz 'is {} #w 'a 1 #x 'to 3} #jump-zero {'op {} #cbnz 'is {} #x 'a 1 #x 'to 7} #jump-zero
+  {'op {} #tbz 'a 1 #x 'bit 0 'to 3} #jump-bit {'op {} #tbnz 'a 1 #x 'bit 63 'to 7} #jump-bit
+  3 #label 16 #x #jump-reg 17 #x #call-reg {} #ret 1000 #brk 0 #svc 34 #hint 0 #hint] list
+  "L7:; adr x0, L9; adr x1, L7; L9:; b L7; bl L9; b L3; b.lt L3; b.vs L9; cbz w1, L3; cbnz x1, L7; tbz x1, #0, L3; tbnz x1, #63, L7; L3:; br x16; blr x17; ret; brk #1000; svc #0; hint #34; hint #0"
+  "40000010e1ffff10feffff17ffffff9707000014cb00005486ffff548100003401ffffb541000036c1feffb700021fd620023fd6c0035fd6007d20d4010000d45f2403d51f2003d5" same
+
+-- ===== what is refused, and the ends of each range =====
+-- why a list has no bytes, or "" when it has them
+'why-not [a64 list] [str]
+  (a64-bytes {'no () 'ok (drop "")} case) effect def
+-- how the reason of one instruction ends
+'refused [a64 str] []
+  (=want =i [i] list why-not =why why want ends-with () (why want expect) if) effect def
+[{} #ret {'op {} #add 'is {} #x 'to 32 #x 'a 1 #x 'b 2 #x #reg} #math] list why-not
+  "arm64: instruction 1, `add x32, x1, x2`: expected a register from 0 to 30, got 32" expect
+[4097 -1 16777216] (=n {'op {} #add 'is {} #x 'to 0 #x 'a 1 #x 'b n #imm} #math
+  "expected a number from 0 to 4095, or a multiple of 4096 up to 16773120, got " n int-str cat refused) each
+{'op {} #subs 'is {} #x 'to {} #sp 'a 1 #x 'b 1 #imm} #math "expected a register or zr, got sp" refused
+{'op {} #add 'is {} #x 'to 0 #x 'a {} #zr 'b 1 #imm} #math "expected a register or sp, got zr" refused
+{'op {} #ands 'is {} #x 'to {} #sp 'a 1 #x 'b 1 #imm} #logic "expected a register or zr, got sp" refused
+{'op {} #add 'is {} #x 'to 0 #x 'a 1 #x 'b {'reg 1 #x 'by {} #uxtb 'n 5} #extend} #math
+  "expected a shift from 0 to 4, got 5" refused
+{'op {} #add 'is {} #w 'to 0 #x 'a 1 #x 'b {'reg 1 #x 'by {} #lsl 'n 32} #shift} #math "from 0 to 31, got 32" refused
+[5 0 -1] (=n {'op {} #and 'is {} #x 'to 0 #x 'a 1 #x 'b n #imm} #logic "bits alike, got " n int-str cat refused) each
+[4294967295 -1 4294967296] (=n {'op {} #eor 'is {} #w 'to 0 #x 'a 1 #x 'b n #imm} #logic "got " n int-str cat refused)
+  each
+{'op {} #lsl 'is {} #x 'to 0 #x 'a 1 #x 'n 64} #shift "expected a shift from 0 to 63, got 64" refused
+{'op {} #ror 'is {} #w 'to 0 #x 'a 1 #x 'n -1} #shift "expected a shift from 0 to 31, got -1" refused
+{'op {} #movz 'is {} #x 'to 0 #x 'n 65536 'at 0} #wide "expected a number from 0 to 65535, got 65536" refused
+{'op {} #movz 'is {} #w 'to 0 #x 'n 1 'at 32} #wide "expected a place of a multiple of 16 from 0 to 16, got 32" refused
+[32768 -257 257] (=n {'op {} #x #ldr 'reg 0 #x 'at {'base 1 #x 'n n} #at} #access
+  "expected an offset from -256 to 255, or a multiple of 8 from 0 to 32760, got " n int-str cat refused) each
+{'op {} #ldrb 'reg 0 #x 'at {'base 1 #x 'n 256} #pre} #access "expected an offset from -256 to 255, got 256" refused
+{'op {} #x #ldr 'reg 1 #x 'at {'base 1 #x 'n 8} #post} #access "changes both, got one for both" refused
+{'op {} #x #ldr 'reg 0 #x 'at {'base {} #zr 'n 8} #at} #access "expected a register or sp, got zr" refused
+[512 -520 4] (=n {'op {} #stp 'is {} #x 'a 0 #x 'b 1 #x 'at {'base {} #sp 'n n} #at} #pair
+  "expected a multiple of 8 from -512 to 504, got " n int-str cat refused) each
+{'op {} #ldp 'is {} #x 'a 1 #x 'b 1 #x 'at {'base {} #sp 'n 0} #at} #pair "got one for both" refused
+{'op {} #ldp 'is {} #d 'a 1 #v 'b 1 #v 'at {'base {} #sp 'n 0} #at} #float-pair "got one for both" refused
+{'op {} #fmov 'is {} #s 'to 32 #v 'a 1 #v} #float-one "expected a float register from 0 to 31, got 32" refused
+{'op {} #tbz 'a 1 #x 'bit 64 'to 0} #jump-bit "expected a bit from 0 to 63, got 64" refused
+128 #hint "expected a number from 0 to 127, got 128" refused
+"_puts" #name #call
+  "instruction 0, `bl _puts`: expected an instruction that needs no linker, got a name. Use a64-text and an assembler"
+  refused
+3 #label #jump "expected a label of this list, got L3" refused
+[4 #label {} #ret 4 #label] list why-not "arm64: expected each label once, and from 0 on, got L4" expect
+[-1 #label] list why-not "arm64: expected each label once, and from 0 on, got L-1" expect
+
+-- a jump to label 1 that stands so many instructions after it, or before it
+'ahead [a64 int] [a64 list]
+  (=n =jump pile (jump push n dec (drop 0 #hint push) for 1 #label push) build) effect def
+'behind [a64 int] [a64 list]
+  (=n =jump pile (1 #label push n (drop 0 #hint push) for jump push) build) effect def
+{'op {} #tbz 'a 0 #x 'bit 0 'to 1} #jump-bit =near
+near 8191 ahead a64-bytes (fail) else 4 take hex-of "e0ff0336" expect
+near 8192 behind a64-bytes (fail) else 32768 skip hex-of "00000436" expect
+near 8192 ahead why-not
+  "arm64: instruction 0, `tbz x0, #0, L1`: expected a label from -32768 to 32764 bytes away, got L1 at 32768" expect
+near 8193 behind why-not "from -32768 to 32764 bytes away, got L1 at -32772" ends-with assert
+[{'if {} #eq 'to 1} #jump-if {'to 0 #x 'of 1} #adr] list ["e0ff7f54" "00008054" "e0ff7f10" "00008010"] =wants (=i =jump
+  jump 262143 ahead a64-bytes (fail) else 4 take hex-of wants i 2 mul nth expect
+  jump 262144 behind a64-bytes (fail) else 1048576 skip hex-of wants i 2 mul inc nth expect
+  jump 262144 ahead why-not "from -1048576 to 1048572 bytes away, got L1 at 1048576" ends-with assert
+  jump 262145 behind why-not "from -1048576 to 1048572 bytes away, got L1 at -1048580" ends-with assert) each-at
+-- 128 MiB, without the program between
+'reach [int int] [str]
+  (=here =to "" 0 1 #label [{'label 1 'at to}] list here a64-target-at int-str "." cat cat) effect def
+134217724 0 reach "33554431." expect  0 134217728 reach "33554432." expect
+134217728 0 reach "expected a label from -134217728 to 134217724 bytes away, got L1 at 134217728" starts-with assert
+0 134217732 reach "expected a label from -134217728 to 134217724 bytes away, got L1 at -134217732" starts-with assert
+
+-- ===== text =====
+[1 #label {'to 0 #x 'of "_x" 'by 8 #near} #name {'to 0 #x 'of "_x" 'by 0 #near} #name {'to 1 #x 'of "_y" 'by {} #got}
+ #name {'to 2 #x 'of "_z" 'by {} #thread} #name "_f" #name #call "_g" #name #jump] list a64-text
+["L1:\n\tadrp x0, _x@PAGE+8\n\tadd x0, x0, _x@PAGEOFF+8\n\tadrp x0, _x@PAGE\n\tadd x0, x0, _x@PAGEOFF\n"
+ "\tadrp x1, _y@GOTPAGE\n\tldr x1, [x1, _y@GOTPAGEOFF]\n\tadrp x2, _z@TLVPPAGE\n\tldr x2, [x2, _z@TLVPPAGEOFF]\n\tbl _f\n\tb _g\n"]
+  "" join expect
+-- any int in a register
+'makes [int str] []
+  (=text 3 #x a64-int (a64-line) map "; " join text expect) effect def
+0 "movz x3, #0, lsl #0" makes  -1 "movn x3, #0, lsl #0" makes
+65536 "movz x3, #1, lsl #16" makes  -65537 "movn x3, #1, lsl #16" makes
+81985529216486895 "movz x3, #52719, lsl #0; movk x3, #35243, lsl #16; movk x3, #17767, lsl #32; movk x3, #291, lsl #48"
+  makes
+-4294967296 "movz x3, #65535, lsl #32; movk x3, #65535, lsl #48" makes
+-9223372036854775807 "movz x3, #1, lsl #0; movk x3, #32768, lsl #48" makes
+
+"arm64-selftest-ok" print
