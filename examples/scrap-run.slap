@@ -1,0 +1,14 @@
+-- scrap-run.slap: runs a program of scrapscript in the terminal, as scrap does.
+--   ./slap path/to/scrap prog.ss < examples/scrap-run.slap
+-- The folder is a copy of scrap. Its src/core.ss is the standard library, and its yard/ has the modules, such as tt/json.
+-- NOTE: A program that fails ends with slap's own failure and code 1, and its error stands in that. Alternative: the
+-- error as it is, and `1 exit`. slap writes to stdout only, so a script would take the error for the answer.
+'terminal platform  'files platform
+"./lib/scrap.slap" import
+
+args 0 get (drop "scrap: expected the folder of scrap as argument 1, got none" fail) else =HOME
+args 1 get (drop "scrap: expected the path of a program as argument 2, got none" fail) else =PATH
+PATH read (fail) else =TEXT
+ss-fresh (HOME ss-core PATH TEXT ss-program =said
+  said .out len 0 gt (said .out say) when
+  said .err len 0 gt (said .err fail) when) build drop

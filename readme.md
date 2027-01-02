@@ -852,7 +852,7 @@ The first lines of each file say what it does and how to run it. A file that end
 | `strings.slap` | `words`, `trim`, `lines`, `lower`, `pad-left` and the like |
 | `checker.slap` | the type checker of slap, for `slap.slap`: it takes and refuses what `slap` does, in the same words |
 | `args.slap` | the file that an argument names, for the programs in `utils/` |
-| `uxn.slap` `lua.slap` `dusk.slap` `lil.slap` | the four machines below |
+| `uxn.slap` `lua.slap` `dusk.slap` `lil.slap` `scrap.slap` | the five machines below |
 
 ```bash
 ./slap <<'END'                                       # [2 3 4] 'ok
@@ -900,9 +900,9 @@ END
 ./slap examples/euler/1.slap < examples/slap.slap
 ```
 
-### four machines
+### five machines
 
-`uxn.slap` runs [uxn](https://100r.co/site/uxn.html) ROMs. `lua.slap` runs Lua in pico8's dialect, pico8 carts, and tic80 carts that are Lua text. A pico8 number is 16.16 fixed point. A tic80 cart has Lua 5.3's 64-bit ints and floats, `math`, `string` and `table`, but no varargs, `goto`, metatables, `pcall`, coroutines, `_G`, `debug`, `string.pack` or `math.cosh` and its like. A word it lacks is refused by name. `dusk.slap` is the small ARM that [Dusk OS](http://duskos.org) runs on under POSIX, and a text of Forth runs in it. Dusk's source is not here: `make posix/fs.tar` in a copy of it makes the disk once. `dusk-sdl.slap` shows Dusk's editor and console in a window, in 4 greys, about 5 s after it starts: control and Return run the line under the caret, and `bye` closes it. `lil.slap` runs Lil, the language of [Decker](https://beyondloom.com/decker). It has the whole language, and a host gives a program its interfaces, as the head of the file shows. `deck.slap` reads a deck and writes it back, byte for byte what Decker writes, and runs none of its scripts. `decker-sdl.slap` opens a deck in a window, in 4 greys, to click through as in Decker itself. It changes no file, and `decker.slap` lists what of Decker is not here.
+`uxn.slap` runs [uxn](https://100r.co/site/uxn.html) ROMs. `lua.slap` runs Lua in pico8's dialect, pico8 carts, and tic80 carts that are Lua text. A pico8 number is 16.16 fixed point. A tic80 cart has Lua 5.3's 64-bit ints and floats, `math`, `string` and `table`, but no varargs, `goto`, metatables, `pcall`, coroutines, `_G`, `debug`, `string.pack` or `math.cosh` and its like. A word it lacks is refused by name. `dusk.slap` is the small ARM that [Dusk OS](http://duskos.org) runs on under POSIX, and a text of Forth runs in it. Dusk's source is not here: `make posix/fs.tar` in a copy of it makes the disk once. `dusk-sdl.slap` shows Dusk's editor and console in a window, in 4 greys, about 5 s after it starts: control and Return run the line under the caret, and `bye` closes it. `lil.slap` runs Lil, the language of [Decker](https://beyondloom.com/decker). It has the whole language, and a host gives a program its interfaces, as the head of the file shows. `deck.slap` reads a deck and writes it back, byte for byte what Decker writes, and runs none of its scripts. `decker-sdl.slap` opens a deck in a window, in 4 greys, to click through as in Decker itself. It changes no file, and `decker.slap` lists what of Decker is not here. `scrap.slap` runs [scrapscript](https://scrapscript.org) with the standard library and the modules of a copy of scrap, and prints each value and most errors as scrap does. It has no type checker, and a task is a value that prints.
 
 ```bash
 ./slap-sdl game.rom < examples/uxn-sdl.slap
@@ -912,10 +912,11 @@ END
 ./slap path/to/duskos '."hello"' < examples/dusk-run.slap
 ./slap-sdl path/to/duskos < examples/dusk-sdl.slap        # Dusk's own screen
 ./slap prog.lil < examples/lil-run.slap
+./slap path/to/scrap prog.ss < examples/scrap-run.slap
 ./slap-sdl tour.deck < examples/decker-sdl.slap
 ```
 
-The first two are checked against other implementations, pixel for pixel. `make test-uxn-refs` compares uxn with [raven](https://github.com/mkeeter/raven)'s reference renders, checks that still ROMs stay still and moving ones move, and says how fast a busy one runs. The carts of `tests/pico8` and `tests/tic80` have renders from [zepto8](https://github.com/samhocevar/zepto8) and tic80 itself. `python3 tests/dusk-refs.py path/to/duskos` compares what Dusk prints with its machine in C: random instructions, lines of Forth and all of Dusk's own tests. It also types and clicks in both, and compares the pictures. `python3 tests/decker-refs.py path/to/decker` does the same with Lil in C: Decker's own tests and random programs, and then Decker's own decks and random ones, read and written. Last it clicks, drags and types in each deck of Decker's in both, and compares each picture and each sample of sound.
+The first two are checked against other implementations, pixel for pixel. `make test-uxn-refs` compares uxn with [raven](https://github.com/mkeeter/raven)'s reference renders, checks that still ROMs stay still and moving ones move, and says how fast a busy one runs. The carts of `tests/pico8` and `tests/tic80` have renders from [zepto8](https://github.com/samhocevar/zepto8) and tic80 itself. `python3 tests/dusk-refs.py path/to/duskos` compares what Dusk prints with its machine in C: random instructions, lines of Forth and all of Dusk's own tests. It also types and clicks in both, and compares the pictures. `python3 tests/decker-refs.py path/to/decker` does the same with Lil in C: Decker's own tests and random programs, and then Decker's own decks and random ones, read and written. Last it clicks, drags and types in each deck of Decker's in both, and compares each picture and each sample of sound. `python3 tests/scrap-refs.py path/to/scrap` runs scrap's own table of answers and random programs in both.
 
 ## building
 
