@@ -1,7 +1,7 @@
 -- source.slap: reads a program of slap, and the files that it imports, as a tree, for slap.slap and compiler.slap.
 --   "prog.slap" "1 print" read-program   gives the symbols, the files and the nodes that checker.slap takes
 -- It holds the text of slap's own words too, which slap keeps in slap.c, and stops the program at the first thing that
--- can't be read.
+-- can't be read. What is not here: slap.c's limits on how long a program is, and on how deep imports lead to imports.
 
 'files platform
 "./checker.slap" import
@@ -113,7 +113,8 @@ send [socket str] [socket {'ok {} 'no str} either]" =WORD-TYPES
 'S-FIRST
   ["let" "def" "case" "if" "import" "platform" "slots" "effect" "type" "ask" "of" "swap" "apply" "eq" "fail" "else" "_"
    "ok" "no" "place" "year" "month" "day" "hour" "minute" "second" "weekday" "yearday" "dst"] list def
-0 =S-LET 1 =S-DEF 2 =S-CASE 3 =S-IF 4 =S-IMPORT 5 =S-PLATFORM 6 =S-SLOTS 7 =S-EFFECT 8 =S-TYPE 9 =S-ASK 10 =S-OF 11 =S-SWAP 12 =S-APPLY 13 =S-EQ
+0 =S-LET 1 =S-DEF 2 =S-CASE 3 =S-IF 4 =S-IMPORT 5 =S-PLATFORM 6 =S-SLOTS 7 =S-EFFECT 8 =S-TYPE 9 =S-ASK 10 =S-OF 11
+  =S-SWAP 12 =S-APPLY 13 =S-EQ
 14 =S-FAIL 15 =S-ELSE 16 =S-ANY 17 =S-OK 18 =S-NO 19 =S-PLACE 20 =S-YEAR 11 =S-SPECIALS
 -- 'open has the nodes of the brackets that are not closed yet, and those of the innermost start at 'base. Of the file
 -- that is read now, 'text is read up to 'i
@@ -171,8 +172,8 @@ send [socket str] [socket {'ok {} 'no str} either]" =WORD-TYPES
 -- x {1 (A) 2 (B) '_ (C)} case is x =v {(v 1 eq) (A) (v 2 eq) (B) (C)} if, with a name that no program can write
 'src-match [src-reader slap-node list int] [src-reader]
   (=where =parts parts len =n parts 0 nth letter-of =kind
-   n 2 mod 0 neq (true) (parts n 2 sub nth .is {'sym (S-ANY neq) '_ (true)} case) if (where S-CLAUSES src-blame fail) when
-   kind "f" eq (where "case takes tags, ints or texts. Compare floats with if" src-blame fail) when
+   n 2 mod 0 neq (true) (parts n 2 sub nth .is {'sym (S-ANY neq) '_ (true)} case) if (where S-CLAUSES src-blame fail)
+   when kind "f" eq (where "case takes tags, ints or texts. Compare floats with if" src-blame fail) when
    n 402 gt (where ["case by a value takes 200 values at most, and this one has " n 2 div dec int-str
      ". Look the value up in a list instead"] "" join src-blame fail) when
    (inc) 'matches edit 'matches of int-str "case's value " swap cat src-sym =v
@@ -181,7 +182,9 @@ send [socket str] [socket {'ok {} 'no str} either]" =WORD-TYPES
    n 2 div (=k parts k 2 mul nth =lit parts k 2 mul inc nth =then-do
      then-do letter-of "b" neq (where S-CLAUSES src-blame fail) when
      k 2 mul 2 add n lt (
-       lit letter-of kind neq (where "case by a value takes numbers alone or texts alone, and this one has both or something else" src-blame fail) when
+       lit letter-of kind neq (where
+         "case by a value takes numbers alone or texts alone, and this one has both or something else" src-blame fail)
+           when
        k (=j parts j 2 mul nth .is lit .is eq (lit .at "case has this value twice" src-blame fail) when) for
        [{'is v #sym 'at lit .at} lit S-EQ S-EQ lit .at word-node] list drop
        [v v lit .at word-node lit S-EQ S-EQ lit .at word-node] list src-keep =test
@@ -214,17 +217,19 @@ send [socket str] [socket {'ok {} 'no str} either]" =WORD-TYPES
         parts len 3 lt parts len 2 mod 0 eq or parts (letter-of "b" eq) every not or (where S-IFS src-blame fail) when
         parts where src-chain) (plain src-push) if)
     (w S-IMPORT eq) (
-      "t" src-ends () (where "import needs a written path right before it, as in: \"./nodes.slap\" import" src-blame fail)
-      if
+      "t" src-ends () (where "import needs a written path right before it, as in: \"./nodes.slap\" import" src-blame
+      fail) if
       outer () (where "import stands outside of all brackets" src-blame fail) if
       src-pop .is {'text () '_ ("")} case where src-import =file {'is file #import 'at where} src-push)
     (w S-PLATFORM eq) (
-      "s" src-ends () (where "platform needs a written name right before it, as in: 'terminal platform" src-blame fail) if
-      outer () (where "platform stands outside of all brackets" src-blame fail) if
+      "s" src-ends () (where "platform needs a written name right before it, as in: 'terminal platform" src-blame fail)
+      if outer () (where "platform stands outside of all brackets" src-blame fail) if
       src-pop .is {'sym () '_ (0)} case =name {'is name #platform 'at where} src-push)
     (w S-SLOTS eq) (
       "i" src-ends (src-pop .is {'int () '_ (-1)} case) (-1) if =n
-      n 0 4096 within () (where "slots needs a written number right before it, 0 to 4096, as in: 4 slots. How many is part of the type" src-blame fail) if
+      n 0 4096 within () (where
+        "slots needs a written number right before it, 0 to 4096, as in: 4 slots. How many is part of the type"
+          src-blame fail) if
       {'is n #slots 'at where} src-push)
     (w S-EFFECT eq) (
       {("llb" src-ends) (
@@ -233,7 +238,8 @@ send [socket str] [socket {'ok {} 'no str} either]" =WORD-TYPES
        ("sll" src-ends) (
          src-pop =gives src-pop =takes src-pop =name [takes gives] list src-keep =said
          {'is {'name name .is {'sym () '_ (0)} case 'said said} #ahead 'at where} src-push)
-       (where "effect needs [takes] [gives] (body) before it, as in: 'area [int int] [int] (mul) effect def. For two words that call each other it takes 'name [takes] [gives], and the body follows later" src-blame fail)} if)
+       (where
+         "effect needs [takes] [gives] (body) before it, as in: 'area [int int] [int] (mul) effect def. For two words that call each other it takes 'name [takes] [gives], and the body follows later" src-blame fail)} if)
     (w S-TYPE eq) (
       "sl" src-ends () (where "type needs 'name [what it stands for] before it" src-blame fail) if
       src-pop inside-of =l src-pop .is {'sym () '_ (0)} case =name {'is {'name name 'of l} #type 'at where} src-push)
@@ -241,11 +247,12 @@ send [socket str] [socket {'ok {} 'no str} either]" =WORD-TYPES
       "bs" src-ends (true) ("bw" src-ends (   -- a word that holds the name, and not one of the language
         (count dec peek (fail) else .is {'word (.name) '_ (-1)} case) 'open ask =name
         (name peek (fail) else) 'syms ask platform-of len 0 gt (true) (
-          (0 peek (fail) else .of) 'files ask src-list (.is {'word (.name name eq) '_ (false)} case) any not) if) (false) if) if
+          (0 peek (fail) else .of) 'files ask src-list (.is {'word (.name name eq) '_ (false)} case) any not) if)
+            (false) if) if
         () (where "ask needs its (body) and a 'name right before it, as in: r (count) 'xs ask" src-blame fail) if
       plain src-push)
-    (w S-OF eq ('base of =base (count) 'open ask base eq) (false) if) (where "of needs a 'name before it" src-blame fail)
-    (plain src-push)} if) effect def
+    (w S-OF eq ('base of =base (count) 'open ask base eq) (false) if) (where "of needs a 'name before it" src-blame
+    fail) (plain src-push)} if) effect def
 -- the word at a place, which may be short for two: .x is 'x at, =x is 'x let, and #x is 'x tag
 'src-word [src-reader str int bool] [src-reader]
   (=outer =where =w w 0 text-byte =a w len 1 gt (w 1 text-byte) (0) if =b (=c c 48 57 within) =digit
@@ -282,13 +289,14 @@ send [socket str] [socket {'ok {} 'no str} either]" =WORD-TYPES
         i inc (=j j n lt not (where "the text ends inside a string" src-blame fail) when
           text j text-byte 34 neq j swap) (=j text j text-byte 92 eq (
           j inc n lt not (where "a string has an unknown escape" src-blame fail) when j 2 add) (j inc) if) while =j
-        j inc 'i set text i inc j slice unescape {'no (drop where "a string has an unknown escape" src-blame fail) 'ok ()}
-        case =t
+        j inc 'i set text i inc j slice unescape {'no (drop where "a string has an unknown escape" src-blame fail) 'ok
+        ()} case =t
         {'is t #text 'at where} src-push true)
       (i (=j j n lt (text j text-byte ends-word not) (false) if j swap) (inc) while =j
         text i j slice =w
         w [239 itob 187 itob 191 itob] list starts-with
-        (where "a byte order mark: three bytes that some editors put at the start of a file. Save the file as UTF-8 without it" src-blame fail) when
+        (where
+          "a byte order mark: three bytes that some editors put at the start of a file. Save the file as UTF-8 without it" src-blame fail) when
         j i sub 127 gt (where "a word longer than 127 characters" src-blame fail) when
         j 'i set w where ender 0 eq src-word true)} if) if) effect def
 'src-row
@@ -298,8 +306,8 @@ send [socket str] [socket {'ok {} 'no str} either]" =WORD-TYPES
 -- reads the text of a file that 'files has
 'src-read [src-reader int] [src-reader]
   (=file 'text of =text 'i of =i 'file of =was 'depth of =depth (file peek (fail) else .text) 'files ask =new
-   file 'file set new [0 itob] list find {'ok (=k file FILE-STEP mul k add "the program holds a NUL byte" src-blame fail)
-   'no
+   file 'file set new [0 itob] list find {'ok (=k file FILE-STEP mul k add "the program holds a NUL byte" src-blame
+   fail) 'no
    (drop)} case
    new 'text set 0 'i set 0 'depth set 0 file FILE-STEP mul src-row =l
    ((l 'of set) file edit-at) 'files edit text 'text set i 'i set was 'file set depth 'depth set) effect def
@@ -322,7 +330,9 @@ send [socket str] [socket {'ok {} 'no str} either]" =WORD-TYPES
    (count =n 0 n copy-out) 'files ask =known known 0 (.path full eq) seek =there
    there known len lt (
      known there nth .of .from 0 lt (where
-     ["\"" path "\" is a file that leads here by its own imports, so neither can be first. Move what both need to a third file"] "" join src-blame fail) when
+     ["\"" path
+       "\" is a file that leads here by its own imports, so neither can be first. Move what both need to a third file"]
+         "" join src-blame fail) when
      there) (
      full read {'ok () 'no (=why where ["can't import \"" path "\": " why] "" join src-blame fail)} case =text
      ({'path full 'text text without-mark 'of {'from -1 'n 0}} push) 'files edit there src-read there) if) def
@@ -331,8 +341,8 @@ send [socket str] [socket {'ok {} 'no str} either]" =WORD-TYPES
   (=t =s
    0 (=i i s len lt i t len lt and (s i text-byte t i text-byte eq) (false) if i swap) (inc) while =i
    i t len lt (i s len lt (s i text-byte t i text-byte lt) (true) if) (false) if) effect def
--- a program by its path and its text: the symbols, the place of each among all by their bytes, the files, and the nodes.
--- The program is the file OWN-FILE
+-- a program by its path and its text: the symbols, the place of each among all by their bytes, the files, and the
+-- nodes. The program is the file OWN-FILE
 'read-program [str str] [{'syms str list 'ranks int list 'files slap-file list 'nodes slap-node list}]
   (=text =path
    {'syms pile 'first pile 'older pile 'files pile 'nodes pile 'open stack 'base 0 'text "" 'i 0 'file 0 'depth 0

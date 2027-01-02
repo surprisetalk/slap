@@ -12,7 +12,7 @@ sys.path.insert(0, "tests")
 import harness
 
 # what only slap has: limits that follow from its memory, and a build without a window
-ONLY_SLAP = re.compile(r"words of the stack|needs a window|more than (256 fields|64 )|this is nested too deep|nested more than|too long to compile")
+ONLY_SLAP = re.compile(r"words of the stack|needs a window|more than (256 fields|64 |100 deep)|longer than 16 MiB|this is nested too deep|nested more than|too long to compile")
 OWN = "examples/compiler.slap"
 
 

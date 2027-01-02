@@ -32,6 +32,11 @@ pile (5 push) build f 4 (=i pile (i int-str push) build drop) for pile (1 push) 
     "{'n 7} .n =n " + " ".join("(" + " ".join(f"n {k} mul {make}" for k in range(40)) + " 101 (=i " + " ".join(f"=v{k}" for k in reversed(range(40))) + " pile (i push) build drop "
       + " ".join(f"v{(k * 7 + 3) % 40}" for k in range(40)) + ") for " + "print " * 40 + ") apply" for make in ("", "itof", "3 mod 1 eq")),
     "'f [int] [int] (=n n 1 add f 1 add) effect def\n0 f print",
+    # a loop inside a loop, which leaves values where they are and moves others, and a record with more fields that change in a turn than qbe can move at once
+    ''''f [int] [] (=a false "s1" 2.5 12 a 4 lt "s5" "s6" a 7 lt true a a itof "s11" "s12" a itof a int-str 96 103 17.5 a -0.0 a 138 a itof 22.25 mul a itof 23.25 mul 159 "s25" false 5 (=i V
+  i 1 eq (v0) (v4) if i 0 eq (v5) (v14) if v2 v3 v4 v1 v25 v7 v8 v9 v10 v11 v6 v13 v12 v15 i v17 v18 v19 v20 v21 v22 v23 v24 v14 v26 1 (=j W
+  w0 w1 i 1 eq (w22) (w17) if w9 w7 i 1 eq (w5) (w11) if w6 w4 w26 w15 w19 w11 w12 w10 w14 w16 w18 w17 w20 w23 w21 w24 w13 w2 w3 w25 w8) for) for print print print print print print print print print print print print print print print print print print print print print print print print print print print) effect def 3 f'''.replace("V", " ".join(f"=v{k}" for k in reversed(range(27)))).replace("W", " ".join(f"=w{k}" for k in reversed(range(27)))).replace("PRINTS", "print " * 27),
+    "{" + " ".join(f"'a{k} {k}" for k in range(90)) + "} 100 (=i " + " ".join(f"'a{(k * 7 + 1) % 90} of =v{k}" for k in range(90)) + " " + " ".join(f"(v{k} add i bxor) 'a{k} edit" for k in range(90)) + ") for print",
     "'zero [bool] [float] ((-0.0) (0.0) if) effect def true zero float-bits print false zero float-bits print 0.0 3 (=i drop i 1 eq (-0.0) (0.0) if) for float-bits print",
     "[10 20] list\n  5 nth print",
     "1 print 7 0\n  div print",

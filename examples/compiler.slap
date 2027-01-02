@@ -76,6 +76,11 @@ FOUND .calls =CALLS  FOUND .steps =STEPS  FOUND .live =LIVE
 -- where a part of a value lies: an int, a bool or a float in a word of its own, or so many words of memory. 'off is its
 -- place in the value's own layout, in words, as slap.c has it
 -1 =INT-WORD -2 =BOOL-WORD -3 =FLOAT-WORD
+-- NOTE: Where ways meet, and at the end of a turn, 24 words at most are variables, and the others lie in the frame. And
+-- where more words than that were loaded or stored on the way, a store that may be to any block keeps QBE from making
+-- variables of those. Alternative: none of it. qbe 1.3 has room for 64 moves from one block to the next, and stops at
+-- more.
+24 =VARIABLES-MOST
 -- NOTE: A float that gets its value in two places, in a loop or after a branch, is the int with its bits there.
 -- Alternative: a float. qbe 1.3 can't move one from a place of the frame to another on arm64, and stops.
 -4 =HELD-FLOAT
@@ -88,7 +93,8 @@ FOUND .calls =CALLS  FOUND .steps =STEPS  FOUND .live =LIVE
 -- A value that the code works on is a row of these. 'site is the temporary that the memory of a block hangs on, and
 -- 'off how many words past it. 'own: nothing else has it. A site of -1 may be any block, and NEVER-CHANGES is one
 -2 =NEVER-CHANGES
-'arg [{'word {'v q-value 'is int} 'block {'v q-value 'site int 'off int 'n int 'own bool} 'later {}} either] type
+'arg [{'word {'v q-value 'is int} 'block {'v q-value 'site int 'off int 'n int 'own bool} 'later {}
+  'kept {'v q-value 'is int}} either] type
 -- What peek, ref, put and pop give, until a case asks which of the two it is: its words are 'later ones in 'ops, from
 -- the place 'late-at on. 'test is whether there is such an element in 'box, whose first one is at 'from, and 'i and 'n
 -- are what was asked for and how many there are. A pop changes the count of its stack, which lies at 'count in 'ops
@@ -105,12 +111,23 @@ FOUND .calls =CALLS  FOUND .steps =STEPS  FOUND .live =LIVE
   'facts fact pile 'fact-at int pile 'ends {'label int 'n int} stack 'ended arg stack 'blocks {'temp int 'n int} stack
   'texts str pile 'addresses str pile 'globals {'val int 'n int} pile 'formats str pile 'types int pile 'queue int pile
     'typed int pile 'layouts int pile 'laid int pile 'words str pile
-  'acyclic bool pile 'temps int 'labels int 'stuck bool 'at int 'frame int 'loops int 'calls q-value 'joint int
+  'acyclic bool pile 'temps int stack 'labels int 'stuck bool 'at int 'frame int 'loops int 'calls q-value 'joint int
+  'anywhere int 'touches int
   'late late 'late-at int 'late-gives int}] type
 'emit [gen q-code] [gen]
-  (=c (c q-line) 'code edit) effect def
+  (=c (c q-line) 'code edit
+   c {'load (drop 1) 'store (drop 1) 'blit (.bytes 8 div) '_ (0)} case =words (words add) 'touches edit) effect def
+-- 'temps says of each temporary which one it is a copy of, or itself: one that gets its value in several places may get
+-- the same there each time, and QBE then takes the two for one
 'temp [gen] [gen int]
-  ('temps of =n n inc 'temps set n) effect def
+  ((count =n n push n) 'temps ask) effect def
+'copy-of [gen int int] [gen]
+  (=from =t (from t put (fail) else drop) 'temps edit) effect def
+-- what a value is in the end: a temporary, or -1
+'root-of [gen q-value] [gen int]
+  ({'temp (=t (t (=i i peek (fail) else =up up i neq up swap) () while) 'temps ask) '_ (-1)} case) effect def
+'word-root [gen arg] [gen int]
+  ({'word (.v root-of) '_ (-1)} case) effect def
 'label-of [gen] [gen int]
   ('labels of =n n inc 'labels set n) effect def
 'class-of [int] [q-class]
@@ -330,41 +347,49 @@ FOUND .calls =CALLS  FOUND .steps =STEPS  FOUND .live =LIVE
      '_ (false)} case) effect def
 -- a variable as the code works with it
 'seen [gen arg] [gen arg]
-  (=a a {'word (.is HELD-FLOAT eq) '_ (false)} case (
-     a word-of FLOAT-WORD from-int =v {'v v 'is FLOAT-WORD} #word) (a) if) effect def
+  (=a a {'word (=w w .is HELD-FLOAT eq (w .v FLOAT-WORD from-int =v {'v v 'is FLOAT-WORD} #word) (a) if)
+     'kept (=k k .v k .is word-from =v {'v v 'is k .is} #word) '_ (a)} case) effect def
 'held [int] [int]
   (=is is FLOAT-WORD eq (HELD-FLOAT) (is) if) effect def
 -- what stands for some values of one kind after the ways meet
-'met-as [gen arg list] [gen arg]
-  (=vs vs 0 nth =a vs (a eq) every (a) (
-     a {'word (=w temp =t {'v t #temp 'is w .is held} #word)
+'met-as [gen arg list bool] [gen arg]
+  (=in-memory =vs vs 0 nth =a vs (a eq) every (a) (
+     a {'word (=w in-memory (1 block-new addr-of =to {'v to 'is w .is} #kept) (
+           a word-root =from true vs (=x =all x word-root from eq all and) each =all
+           temp =t all from 0 ge and (t from copy-of) when {'v t #temp 'is w .is held} #word) if)
        'block (=b vs (shared {'block (drop true) '_ (false)} case) every drop
          vs ({'block (.own) '_ (false)} case) every =own
          vs (a same-block) every (b own 'own set #block) (
            temp =t {'v t #temp 'site -1 'off 0 'n b .n 'own own} #block) if)
-       'later (drop a)} case) if) effect def
+       '_ (a)} case) if) effect def
 -- gives a word its value, or an address
 'word-gets [gen arg arg] [gen]
   (=to =from
    from to eq () (to {'word (=w w .v {'temp (=t w .is HELD-FLOAT eq (from as-int) (from word-of) if =v
           v w .v eq () (t v w .is set-temp) if) '_ ()} case)
-     'block (=b from to same-block () (from addr-of =v b .v {'temp (=t t v INT-WORD set-temp) '_ ()} case) if) 'later
+     'block (=b from to same-block () (from addr-of =v b .v {'temp (=t t v INT-WORD set-temp) '_ ()} case) if)
+     'kept (=k from k .v word-to) 'later
        (drop)} case) if) effect def
+-- hides what blocks hold, if many words of them were loaded or stored since there were so many of these
+'forget [gen int] [gen]
+  (=before 'touches of before sub VARIABLES-MOST gt (
+     'anywhere of =to {'op {} #l 'value 0 #int 'at to #temp} #store emit) when) effect def
 -- takes the values of the last ways
 'ended-from [gen int] [gen arg list]
   (=n (count =m m n sub =from from m copy-out =vs (count from gt) (pop (fail) else drop) while vs) 'ended ask) effect
     def
--- the ways from `first` on meet here
-'meet [gen int] [gen]
-  (=first (count =n first n copy-out) 'ends ask =es ((count first gt) (pop (fail) else drop) while) 'ends edit
+-- the ways from `first` on meet here, with the stores that there were before them
+'meet [gen int int] [gen]
+  (=before =first (count =n first n copy-out) 'ends ask =es ((count first gt) (pop (fail) else drop) while) 'ends edit
    0 es (.n add) each ended-from =all es len =ways
    {(ways 0 eq) (true 'stuck set) (ways 1 eq) (es 0 nth .label goes-on all give)
     (es 0 nth .n =n
-     n (=p pile (ways (n mul p add all swap nth push) for) build met-as push-arg) for
+     0 n (=p =changed pile (ways (n mul p add all swap nth push) for) build =vs vs changed VARIABLES-MOST ge met-as
+       push-arg vs (vs 0 nth eq) every (0) (1) if changed add) for drop
      0 ops-from =targets label-of =here
      es (=w =e e .label goes-on
        n (=p all w n mul p add nth targets p nth word-gets) for here #jump emit) each-at
-     here goes-on targets (seen push-arg) each)} if) effect def
+     here goes-on before forget targets (seen push-arg) each)} if) effect def
 
 -- ===== what stays =====
 -- A word, a turn of a loop and a build give back what they made at their end, unless a value that they leave can lead
@@ -531,10 +556,10 @@ FOUND .calls =CALLS  FOUND .steps =STEPS  FOUND .live =LIVE
   ({'get (.test) 'ref (.test) 'put (.if .test) 'pop (.test) 'none (drop 0 #int)} case) effect def
 -- goes two ways by a test, and each body runs with the same values
 'two-ways
-  (=no-way =yes-way =test (count) 'ends ask =first 0 ops-from =base label-of =yes-label label-of =no-label
-   {'test test 'yes yes-label 'no no-label} #branch emit
+  (=no-way =yes-way =test 'touches of =before (count) 'ends ask =first 0 ops-from =base label-of =yes-label label-of
+   =no-label {'test test 'yes yes-label 'no no-label} #branch emit
    yes-label goes-on base give yes-way apply end-way no-label goes-on base give no-way apply end-way
-   first meet) def
+   first before meet) def
 -- makes an either of what may be there, since something else than a case comes next
 'settle [gen] [gen]
   ('late of =l l {'none (drop false) '_ (true)} case (
@@ -576,14 +601,14 @@ FOUND .calls =CALLS  FOUND .steps =STEPS  FOUND .live =LIVE
    s .parts len 1 eq (
      s .parts 0 nth =p clauses (=c c .tag p .name eq c .tag S-ANY eq or) filter 0 nth =c
      c .tag S-ANY neq (vs s p payload-out) when c .body run-row) (
-     vs s tag-at =mark (count) 'ends ask =first 0 ops-from =base
+     vs s tag-at =mark 'touches of =before (count) 'ends ask =first 0 ops-from =base
      'labels of =labels labels clauses len add 'labels set
      pile (clauses (=i =c c .tag S-ANY neq ({'tag c .tag 'label labels i add} push) when) each-at) build =ways
      clauses (.tag S-ANY eq) any (labels clauses len add dec) (-1) if =default
      mark ways (.tag) sort-by default pick-way
      clauses (=i =c labels i add goes-on base give
        c .tag S-ANY neq (s c .tag part-of =p vs s p payload-out) when c .body run-row end-way) each-at
-     first meet) if) effect def
+     first before meet) if) effect def
 
 -- ===== names =====
 'name-at [gen int] [gen named]
@@ -680,41 +705,48 @@ FOUND .calls =CALLS  FOUND .steps =STEPS  FOUND .live =LIVE
 'touched [gen int int] [gen int]
   (=from find-term =top 0 top (=s s from ge (s term-at .k 'push eq) (false) if s swap)
      (=s =n s term-at =x x .b width n add x .a find-term) while drop) effect def
--- The last words of the stack become the variables of a loop, which are left. A block that only the loop has is its own
--- variable
-'loop-vars [gen int] [gen arg list]
-  (=k k taken (=a a {
-     'word (=w w .is held =is w .is FLOAT-WORD eq (a as-int) (w .v) if is new-temp #temp is push-word)
+-- The last words of the stack become the variables of a loop, which are left over what they were. A block that only the
+-- loop has is its own variable
+'loop-vars [gen int] [gen arg list arg list]
+  (=k k taken =vs vs (=i =a a {
+     'word (=w i VARIABLES-MOST ge (1 block-new addr-of =to a to word-to {'v to 'is w .is} #kept push-arg) (
+         w .is FLOAT-WORD eq (a as-int) (w .v) if w .is held new-temp #temp w .is held push-word) if)
      'block (drop a own-it known-site push-arg)
-     'later (drop)} case) each k taken) effect def
--- A copy that QBE takes for another value. NOTE: Two variables of a loop that change places come to it as a swap, and
--- qbe 1.3 stops at one of two places in the frame, on arm64. Alternative: a plain copy, which it sees through.
+     '_ (LIES-OTHERWISE fail)} case) each-at k taken =vars vs vars) effect def
+-- A copy that QBE takes for another value. NOTE: Variables that change places come to it as a swap, and qbe 1.3 stops
+-- at one of two places in the frame, on arm64. Alternative: a plain copy, which it sees through, and through the
+-- variables of a loop inside this one too.
 'hidden-copy [gen q-value int] [gen q-value]
   (=is =v is BOOL-WORD eq (v {} #s {} #cast one =bits bits {} #w {} #cast one) (
      v {} #d {} #cast one =bits bits {} #l {} #cast one) if) effect def
 -- The values of the last turn go into those variables, all at once: one that another of them still has to give is kept
--- aside first. `heads` are the variables as the turn saw them
-'turn-over [gen arg list arg list] [gen]
-  (=heads =vars vars len taken =vs
+-- aside first. `heads` are the variables as the turn saw them, and `starts` what they were before the loop
+'turn-over [gen arg list arg list arg list] [gen]
+  (=heads =vars =starts vars len taken =vs
    0 vs (=i =a vars i nth =v a v same-block a {'block (drop true) '_ (false)} case not or () (inc) if) each-at 1 gt
    =many vs (=i =a vars i nth =v a {
-     'word (=w {(a heads i nth eq) (v push-arg) (w .is FLOAT-WORD eq) (a as-int HELD-FLOAT push-word)
-         (vars (a eq) any) (w .v w .is hidden-copy w .is push-word) (a push-arg)} if)
+     'word (=w a word-root =from v word-root =own from 0 ge from own eq and a heads i nth eq or =stays
+         starts i nth word-root =start
+         own 0 ge start 0 ge and stays from start eq or and (own start copy-of) when
+         from 0 ge vars ({'word (.v {'temp (from eq) '_ (false)} case) '_ (false)} case) any and =moves
+         {(stays) (v push-arg) (v {'kept (drop true) '_ (false)} case) (a v word-gets v push-arg)
+           (w .is FLOAT-WORD eq) (a as-int HELD-FLOAT push-word)
+           (moves) (w .v w .is hidden-copy w .is push-word) (a push-arg)} if)
      'block (=b many a v same-block not and b .site -1 eq vars (site-of b .site eq) any or and (
          a shared own-it push-arg) (a push-arg) if)
-     'later (drop)} case) each-at
+     '_ (LIES-OTHERWISE fail)} case) each-at
    vars len taken (=i =a vars i nth =v a v same-block () (
      a {'block (=b a addr-of =from v addr-of =to from to b .n copy-words) '_ (a v word-gets)} case) if) each-at) effect
        def
 'while-step [gen int] [gen]
   (=id STEPS id nth =st id fact-of .frees =frees
-   st .is {'while (=w frees marks-of =marks w .left st .terms touched loop-vars =vars
-     label-of =top label-of =turn-at label-of =end-at top goes-on vars (seen push-arg) each vars len top-ops =heads
-     w .test run-row
+   st .is {'while (=w frees marks-of =marks w .left st .terms touched loop-vars =vars =starts
+     label-of =top label-of =turn-at label-of =end-at 'touches of =before top goes-on vars (seen push-arg) each
+     vars len top-ops =heads w .test run-row
      'stuck of () (pop-word =test {'test test 'yes turn-at 'no end-at} #branch emit ops-count top-ops =later-ops
-       turn-at goes-on w .body run-row 'stuck of () (vars heads turn-over marks put-back top #jump emit) if
-       false 'stuck set 0 ops-cut later-ops give end-at goes-on w .tested st .terms keeps () (marks put-back) if) if) '_
-         ()} case) effect def
+       turn-at goes-on w .body run-row 'stuck of () (starts vars heads turn-over marks put-back before forget top #jump
+       emit) if false 'stuck set 0 ops-cut later-ops give end-at goes-on w .tested st .terms keeps () (marks put-back)
+         if) if) '_ ()} case) effect def
 -- an element of a pack goes to a buffer, and what comes after it in the pack is left
 'unpack [gen q-value int q-value] [gen q-value]
   (=to =elem =from elem layout-of =layout here-arg =where
@@ -744,17 +776,17 @@ FOUND .calls =CALLS  FOUND .steps =STEPS  FOUND .live =LIVE
        z 0 eq packed or =counts
        from INT-WORD new-temp =p counts (n INT-WORD new-temp) (-1) if =c
        counts (0 #int) (n z times =by from by added) if =end
-       e .left st .terms touched loop-vars =vars
+       e .left st .terms touched loop-vars =vars =starts
        packed (elem shape-of .size block-new addr-of) (0 #int) if =buffer
-       label-of =top label-of =turn-at label-of =end-at top goes-on vars (seen push-arg) each vars len top-ops =heads
-       ops-count top-ops =later-ops
+       label-of =top label-of =turn-at label-of =end-at 'touches of =before top goes-on
+       vars (seen push-arg) each vars len top-ops =heads ops-count top-ops =later-ops
        counts (c #temp end {} #l {} #ne compare) (p #temp end {} #l {} #ult compare) if =test
        {'test test 'yes turn-at 'no end-at} #branch emit turn-at goes-on
        packed (p #temp elem buffer unpack =next p next INT-WORD set-temp
            elem shape-of .comps =comps comps buffer 0 load-comps) (
          kind p #temp load-elem z 0 gt ({'to p 'is {} #l 'op {} #add 'a p #temp 'b z #int} #two emit) when) if
        counts ({'to c 'is {} #l 'op {} #sub 'a c #temp 'b 1 #int} #two emit) when
-       e .body run-row 'stuck of () (vars heads turn-over marks put-back top #jump emit) if
+       e .body run-row 'stuck of () (starts vars heads turn-over marks put-back before forget top #jump emit) if
        false 'stuck set 0 ops-cut later-ops give end-at goes-on) if) '_ ()} case) effect def
 
 -- ===== calls =====
@@ -796,7 +828,7 @@ FOUND .calls =CALLS  FOUND .steps =STEPS  FOUND .live =LIVE
        " calls are open, which is the most. A word calls itself too deep"] "" join [] list stop-unless) if
    flat (0 #int) (calls 1 plus) if =deeper
    ops-count =args-from
-   mine (=a a {'word (=w a push-arg) 'block (drop a addr-of push-int) 'later (drop)} case) each
+   mine (=a a {'block (drop a addr-of push-int) '_ (a push-arg)} case) each
    n-words 1 gt (rest-at push-int) when outs (addr-of push-int) each args-from ops-from =words
    temp =to
    gives (.is 0 lt) filter =given-words
@@ -1064,7 +1096,7 @@ FOUND .calls =CALLS  FOUND .steps =STEPS  FOUND .live =LIVE
 -- written over that way.
 1 =BODY-LABEL 2 =NEVER-LABEL
 'write-frame [gen int] [gen]
-  (=f f 'frame set 1 'temps set 3 'labels set f signature-of =sig sig .gives =gives
+  (=f f 'frame set (empty 0 push) 'temps edit 3 'labels set f signature-of =sig sig .gives =gives
    (f peek (fail) else) 'acyclic ask =flat
    flat (0 #int) (temp #temp) if 'calls set
    sig .takes (=c temp =t c .is 0 gt ({'v t #temp 'site t 'off 0 'n c .is 'own true} #block push-arg)
@@ -1075,7 +1107,7 @@ FOUND .calls =CALLS  FOUND .steps =STEPS  FOUND .live =LIVE
    ops-count =from
    gives (=i =c c .is 0 gt (sig i home-of 0 lt) (false) if (
      temp =t {'v t #temp 'site t 'off 0 'n c .is 'own true} #block push-arg) when) each-at from ops-from =outs
-   'temps of =n-takes
+   temp =anywhere anywhere 'anywhere set
    FRAMES f nth .steps =steps
    f 0 neq (f gives-back) (false) if (steps raised .up) (0) if marks-of =marks
    steps run-row
@@ -1087,7 +1119,7 @@ FOUND .calls =CALLS  FOUND .steps =STEPS  FOUND .live =LIVE
            each-at
        drop) build =homes
      ({'block (drop true) '_ (false)} case) =is-block
-     vs (is-block) filter give homes homes turn-over marks put-back
+     vs (is-block) filter give homes homes homes turn-over marks put-back
      vs (is-block not) filter =words
      words (=i =a i 0 gt (rest-at i 1 sub 8 mul plus =to a to word-to) when) each-at
      words len 0 eq ({} #return emit) (words 0 nth word-of #give emit) if) if
@@ -1100,10 +1132,13 @@ FOUND .calls =CALLS  FOUND .steps =STEPS  FOUND .live =LIVE
    0 blocks (.n add) each =words-of FRAME-MOST words-of lt (["the values of '" f name-of-frame " take " words-of int-str
      " words, and the most is " FRAME-MOST int-str ". Slots lie inside the value: use a pile, or list"] "" join fail)
        when
-   temp =test
+   temp =test temp =unused
    ({'name f function-name 'links f 0 eq ([{} #export] list) ([] list) if
        'gives given-words len 0 eq ({} #none) (given-words 0 nth .is abi-of) if 'takes params 'open false} q-head
-     0 #label q-line blocks (=b {'to b .temp 'op {} #alloc8 'bytes b .n 8 mul #int} #alloc q-line) each
+     0 #label q-line {'to anywhere 'is {} #l 'op {} #l 'at "slap_anywhere" #global} #load q-line
+     -- a block whose address goes to another instruction may be anywhere, for QBE
+     blocks (=b {'to b .temp 'op {} #alloc8 'bytes b .n 8 mul #int} #alloc q-line
+       {'to unused 'is {} #d 'op {} #cast 'a b .temp #temp} #one q-line) each
      {'to test 'is {} #w 'op {} #ne 'of {} #l 'a 0 #temp 'b 0 #int} #compare q-line
      {'test test #temp 'yes BODY-LABEL 'no NEVER-LABEL} #branch q-line NEVER-LABEL #label q-line {} #halt q-line
      BODY-LABEL #label q-line) 'heads edit
@@ -1112,8 +1147,8 @@ FOUND .calls =CALLS  FOUND .steps =STEPS  FOUND .live =LIVE
 -- ===== the run =====
 {'known pile 'shapes pile 'parting stack 'code pile 'heads pile 'pieces pile 'ops stack 'saved pile 'names pile 'facts
   pile 'fact-at pile 'ends stack 'ended stack 'blocks stack 'texts pile 'addresses pile 'globals pile 'formats pile
-  'types pile 'queue pile 'typed pile 'layouts pile 'laid pile 'words pile 'acyclic pile 'temps 0 'labels 0 'stuck false
-  'at 0 'frame 0 'loops 0 'calls 0 #int 'joint -1 'late {} #none 'late-at 0 'late-gives 0} (
+  'types pile 'queue pile 'typed pile 'layouts pile 'laid pile 'words pile 'acyclic pile 'temps stack 'labels 0 'stuck
+  false 'at 0 'frame 0 'loops 0 'calls 0 #int 'joint -1 'anywhere 0 'touches 0 'late {} #none 'late-at 0 'late-gives 0} (
   TERMS len =n (n (drop -1 push) for) 'known edit (n (drop -1 push) for) 'typed edit (n (drop -1 push) for) 'laid edit
   (STEPS len (drop -1 push) for) 'fact-at edit (VALUES len (drop {'from 0 'n 0 'reads 0 'loops 0 'deep false 'frame -1
   'far false} push) for) 'names edit (LIVE (drop false push) for) 'acyclic edit
@@ -1145,6 +1180,7 @@ pile (
     #data push
   {'name "slap_files" 'links [{} #export] list 'align 8 'items pile (SOURCES (=i =f FILE-STARTS i nth =from
     from #l push from f .text len add #l push {'name "p" i int-str cat 'plus 0} #at push) each-at) build} #data push
+  {'name "slap_anywhere" 'links [] list 'align 8 'items [{'name "slap_anywhere" 'plus 8} #at 0 #l] list} #data push
   {'name "slap_at" 'links [] list 'align 8 'items pile (MADE .addresses (=name {'name name 'plus 0} #at push) each 0 #l
     push) build} #data push
   MADE .globals (=g {'name "g" g .val int-str cat 'links [] list 'align 8 'items [g .n 8 mul #zeros] list} #data push)

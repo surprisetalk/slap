@@ -17,19 +17,19 @@ slap-run.o: $(NEEDS)
 	$(CC) $(CFLAGS) -Wno-unused -O3 -DSLAP_PROGRAM -c -o $@ slap.c $(filter -I%,$(TLS))
 slap-run-sdl.o: $(NEEDS)
 	$(CC) $(CFLAGS) -Wno-unused -O3 -DSLAP_PROGRAM -DSLAP_SDL -c -o $@ slap.c $(filter -I% -D%,$(TLS) $(SDL))
-# One program as a program of this machine, through QBE. FILE is its file, and names what is made. One that asks for 'window gets SDL2.
+# One program as a program of this machine, through QBE, in native/. FILE is its file, and names what is made. One that asks for 'window gets SDL2.
 # STACK: on a Mac the first thread gets the largest stack that the linker allows, and on Linux the run time makes a thread for that.
 COMMA = ,
 STACK = $(if $(filter Darwin,$(shell uname -s)),-Wl$(COMMA)-stack_size$(COMMA)0x20000000)
 slap-native: slap slap-run.o $(if $(shell command -v sdl2-config),slap-run-sdl.o)
-	@case "$(FILE)" in slap.slap|*/slap.slap) echo "slap-native: this would write over ./slap itself. Copy $(FILE) to another name first" >&2; exit 1;; *.slap) [ -f "$(FILE)" ];; *) false;; esac || \
-	    { echo 'usage: make slap-native FILE=program.slap, one file. It imports the others. Received: "$(FILE)"' >&2; exit 1; }
+	@if [ ! -f "$(FILE)" ]; then echo 'usage: make slap-native FILE=program.slap, one file. It imports the others. Received: "$(FILE)"' >&2; exit 1; fi
 	@command -v qbe > /dev/null || { echo "slap-native: expected qbe on PATH, and it is not there. Install it with: brew install qbe" >&2; exit 1; }
-	@NAME=$(basename $(notdir $(FILE))); SHOWN=$$(./slap --show --check < "$(FILE)") && RUN="slap-run.o" && \
+	@TO="native/$$(basename "$(FILE)" .slap)"; SHOWN=$$(./slap --show --check < "$(FILE)") && RUN="slap-run.o" && \
 	if printf '%s\n' "$$SHOWN" | grep -q "^'window is given"; then \
 	    command -v sdl2-config > /dev/null || { echo "slap-native: $(FILE) asks for 'window, so this expected sdl2-config on PATH, and it is not there. Install it with: brew install sdl2" >&2; exit 1; }; RUN="slap-run-sdl.o $(filter-out -I% -D%,$(SDL))"; fi && \
 	SSA=$$(./slap --run examples/compiler.slap "$(FILE)") && ASM=$$(printf '%s\n' "$$SSA" | qbe) && \
-	ASM=$$(printf '%s\n' "$$ASM" | awk -f mend.awk) && printf '%s\n' "$$ASM" | $(CC) -pthread -o $$NAME -x assembler - -x none $$RUN -lm $(filter-out -I%,$(TLS)) $(STACK) && echo "wrote $$NAME"
+	ASM=$$(printf '%s\n' "$$ASM" | awk -f mend.awk) && mkdir -p native && \
+	printf '%s\n' "$$ASM" | $(CC) -pthread -o "$$TO" -x assembler - -x none $$RUN -lm $(filter-out -I%,$(TLS)) $(STACK) && echo "wrote $$TO"
 # One program as a web page. FILE is its file, and names the page, which holds what it imports and the fonts that ui.slap reads.
 # GROWABLE_ARRAYBUFFERS=0: with ALLOW_MEMORY_GROWTH, emscripten >=6 backs the heap with a *resizable* ArrayBuffer, and
 # TextDecoder.decode() refuses those. Startup throws before the main loop runs and the canvas stays blank.
@@ -45,7 +45,7 @@ slap-wasm: slap shell.html
 	    $$FILES --embed-file fonts@fonts -o $$NAME.html slap.c -lm --shell-file .wasm_$$NAME.html && \
 	echo "wrote $$NAME.html $$NAME.js $$NAME.wasm"
 clean:
-	rm -rf slap slap-sdl slap-asan slap-asan.dSYM *.wasm *.js slap-run.o slap-run-sdl.o
+	rm -rf slap slap-sdl slap-asan slap-asan.dSYM *.wasm *.js slap-run.o slap-run-sdl.o native
 	@find . -maxdepth 1 -name '*.html' ! -name 'shell.html' -delete
 # slap-sdl only where SDL2 is installed. No test in the suite opens a window.
 test: slap slap-asan slap-run.o $(if $(shell command -v sdl2-config),slap-sdl)

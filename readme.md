@@ -903,7 +903,7 @@ END
 ./slap 8080 examples/wiki-pages < examples/wiki.slap     # http://localhost:8080
 ./slap example.com 443 / -s < examples/fetch.slap
 ./slap examples/euler/1.slap < examples/slap.slap
-make slap-native FILE=examples/euler/1.slap && ./1
+make slap-native FILE=examples/euler/1.slap && native/1
 ```
 
 ### five machines
@@ -937,7 +937,7 @@ make slap-native FILE=examples/snake.slap    # needs qbe
 make clean
 ```
 
-`slap-native` writes a program of the machine, `snake`, which needs no slap. It does what `./slap` does with the same file, error for error, and several times as fast. Only the limits differ: calls take 512 MiB in place of 64, so a word with many values may call itself deeper, and past that the error names no word.
+`slap-native` writes a program of the machine, `native/snake`, which needs no slap. It does what `./slap` does with the same file, error for error, and several times as fast. What differs: calls take 512 MiB in place of 64, so a word with many values may call itself deeper, and past that the error names no word. A NaN may have another sign, which only `float-bits` shows. And QBE's time grows with the square of a word's length, so a file of many thousand lines outside of all words takes it minutes.
 
 `slap-wasm` writes `scratch.html`, `scratch.js` and `scratch.wasm`, in the frame of `shell.html`. On a page a stack takes 64 MiB instead of 512, and `'net platform`, `'process platform`, `read-line` and `sleep` are refused.
 

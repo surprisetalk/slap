@@ -12,6 +12,7 @@ slap-asan
 /.wasm_*
 /slap-run.o
 /slap-run-sdl.o
+/native/
 slap-asan.dSYM/
 .env
 .env.*
