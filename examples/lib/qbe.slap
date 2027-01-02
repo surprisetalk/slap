@@ -1,0 +1,145 @@
+-- qbe.slap: programs for QBE (c9x.me/compile), a small back end for compilers, as values, and the text that qbe reads.
+--   [{'name "twice" 'links [{} #export] list 'gives {} #w 'takes [{} #w] list 'open false
+--     'body [0 #label  {'to 1 'is {} #w 'op {} #add 'a 0 #temp 'b 0 #temp} #two  1 #temp #give] list} #function] list
+--     q-text
+-- is a function in C's `int twice(int)`. Write it to a file, and then:
+--   qbe twice.ssa > twice.s && cc -c twice.s
+-- A function is one row of labels, instructions and jumps. Each block starts with a 'label, and ends with a jump or
+-- runs on into the next one. An instruction may give a temporary that has a value already: qbe makes the phis itself.
+-- An 'alloc in the first block is a place of the frame, and in any other it takes more of the stack each time it runs.
+-- What is wrong in a program, such as a float where an int should be, qbe says itself. Of its language only the binary
+-- names are missing: temporaries and labels are numbers.
+-- NOTE: Temporaries and labels are numbers, and the parameters are the first temporaries, from 0 on. Alternative:
+-- names, as in qbe's text. A compiler then makes a name from a number for each, and another program's names need an
+-- escape.
+-- NOTE: An instruction is one value, and q-code writes it on a pile of bytes. Alternative: a word for each, as in
+-- `pile 1 2 q-add`. Nothing but text then comes of a program, so nothing can look at it or change it first.
+
+'q-class [{'w {} 'l {} 's {} 'd {}} either] type
+-- what a function takes and gives: 'type is an aggregate by its name, 'env the environment of a closure, which comes
+-- first and is an l, and 'none is for a function that gives nothing
+'q-abi [{'w {} 'l {} 's {} 'd {} 'sb {} 'ub {} 'sh {} 'uh {} 'type str 'env {} 'none {}} either] type
+-- 'single is a float that is rounded to 32 bits. 'thread is a name in the thread's own memory, and 'extern one that the
+-- dynamic linker finds
+'q-value [{'temp int 'int int 'float float 'single float 'global str 'thread str 'extern str} either] type
+'q-two [{'add {} 'sub {} 'mul {} 'div {} 'udiv {} 'rem {} 'urem {} 'and {} 'or {} 'xor {} 'sar {} 'shr {} 'shl {}}
+  either] type
+'q-one [{'neg {} 'copy {} 'cast {} 'extsb {} 'extub {} 'extsh {} 'extuh {} 'extsw {} 'extuw {} 'exts {} 'truncd {}
+  'stosi {} 'stoui {} 'dtosi {} 'dtoui {} 'swtof {} 'uwtof {} 'sltof {} 'ultof {}} either] type
+-- the first ten are for ints, and eq, ne and the last six for floats
+'q-compare [{'eq {} 'ne {} 'sle {} 'slt {} 'sge {} 'sgt {} 'ule {} 'ult {} 'uge {} 'ugt {} 'le {} 'lt {} 'ge {} 'gt {}
+  'o {} 'uo {}} either] type
+'q-load [{'sb {} 'ub {} 'sh {} 'uh {} 'sw {} 'uw {} 'l {} 's {} 'd {}} either] type
+'q-store [{'b {} 'h {} 'w {} 'l {} 's {} 'd {}} either] type
+'q-alloc [{'alloc4 {} 'alloc8 {} 'alloc16 {}} either] type
+-- 'rest stands before the arguments past the named ones, of a function such as printf
+'q-argument [{'of {'is q-abi 'value q-value} 'rest {}} either] type
+-- 'compare gives a 1 or a 0 of the class 'is, for two values of the class 'of. 'branch goes to 'yes when its test is
+-- not 0. 'line says where in the source the code from here on stands, in the last 'file
+'q-code [{'label int 'jump int 'branch {'test q-value 'yes int 'no int} 'return {} 'give q-value 'halt {}
+  'two {'to int 'is q-class 'op q-two 'a q-value 'b q-value} 'one {'to int 'is q-class 'op q-one 'a q-value}
+  'compare {'to int 'is q-class 'op q-compare 'of q-class 'a q-value 'b q-value}
+  'load {'to int 'is q-class 'op q-load 'at q-value} 'store {'op q-store 'value q-value 'at q-value}
+  'blit {'from q-value 'to q-value 'bytes int} 'alloc {'to int 'op q-alloc 'bytes q-value}
+  'call {'to int 'gives q-abi 'of q-value 'takes q-argument list}
+  'phi {'to int 'is q-class 'from {'label int 'value q-value} list}
+  'vastart q-value 'vaarg {'to int 'is q-class 'at q-value} 'line int} either] type
+-- where the linker puts it and who sees it. The names of sections, and their flags, if any, are the assembler's
+'q-link [{'export {} 'thread {} 'section {'name str 'flags str}} either] type
+-- 'at is the address of a name, and so many bytes past it
+'q-item [{'text str 'b int 'h int 'w int 'l int 's float 'd float 'at {'name str 'plus int} 'zeros int} either] type
+'q-field [{'is {'b {} 'h {} 'w {} 'l {} 's {} 'd {} 'type str} either 'n int}] type
+-- 'takes has the temporaries 0, 1 and so on. 'open: it takes more than those, as printf does. An 'align of 0 leaves it
+-- to qbe
+'q-def [{'function {'name str 'links q-link list 'gives q-abi 'takes q-abi list 'open bool 'body q-code list}
+  'data {'name str 'links q-link list 'align int 'items q-item list}
+  'type {'name str 'align int 'of {'fields q-field list 'union q-field list list 'bytes int} either}
+  'file str} either] type
+
+-- the tag of an either whose tags hold nothing, which is a name of qbe's
+'q-name (show 4 skip) def
+'q-number [byte pile int] [byte pile]
+  (int-str append) effect def
+-- a text in quotes, for the assembler
+'q-quoted [byte pile str] [byte pile]
+  (=text "\"" append
+   text (=c c btoi =n {(n 34 eq n 92 eq or) ("\\" append c push) (n 32 126 within) (c push)
+     ("\\" append [6 3 0] (=by n by shr 7 band 48 add itob push) each)} if) each "\"" append) effect def
+'q-is [byte pile q-abi] [byte pile]
+  (=is is {'type (=name ":" append name append) 'none (drop) '_ (is q-name append)} case " " append) effect def
+-- NOTE: A float that no digits can say, such as an infinity, is the int with its bits, which qbe takes too.
+'q-float [byte pile float str] [byte pile]
+  (=mark =x x x sub 0.0 eq (mark append x float-str append) (x float-bits q-number) if) effect def
+-- a global name, in quotes when it has a character that qbe takes for none of a name
+'q-global [byte pile str] [byte pile]
+  (=name "$" append
+   name (btoi =c {(c 65 90 within c 97 122 within or) (true) (c 48 57 within) (true) (c 46 eq c 95 eq or)} if) every
+     name "" neq and (name 0 nth btoi 48 57 within not) (false) if (name append) (name q-quoted) if) effect def
+'q-put [byte pile q-value] [byte pile]
+  ({'temp (=n "%t" append n q-number) 'int (q-number) 'float ("d_" q-float)
+    'single (=x x x sub 0.0 eq ("s_" append x float-str append) (
+      ["qbe: expected a finite float for a 'single, got " x float-str ". Give its 32 bits as an 'int"] "" join fail) if)
+    'global (q-global) 'thread (=name "thread " append name q-global)
+    'extern (=name "extern " append name q-global)} case) effect def
+'q-to [byte pile int q-class] [byte pile]
+  (=is =to "%t" append to q-number " =" append is q-name append " " append) effect def
+'q-block [byte pile int] [byte pile]
+  (=n "@b" append n q-number) effect def
+'q-between (=put-it (=i =x i 0 gt (", " append) when x put-it apply) each-at) def
+-- one line of a function
+'q-line [byte pile q-code] [byte pile]
+  (=code code {'label (drop) '_ ("\t" append)} case
+   code {
+    'two (=o o .to o .is q-to o .op q-name append " " append o .a q-put ", " append o .b q-put)
+    'one (=o o .to o .is q-to o .op q-name append " " append o .a q-put)
+    'compare (=o o .to o .is q-to "c" append o .op q-name append o .of q-name append " " append o .a q-put ", " append
+      o .b q-put)
+    'load (=o o .to o .is q-to "load" append o .op q-name append " " append o .at q-put)
+    'store (=o "store" append o .op q-name append " " append o .value q-put ", " append o .at q-put)
+    'blit (=o "blit " append o .from q-put ", " append o .to q-put ", " append o .bytes q-number)
+    'alloc (=o "%t" append o .to q-number " =l " append o .op q-name append " " append o .bytes q-put)
+    'call (=o
+      o .gives {'none (drop) '_ ("%t" append o .to q-number " =" append o .gives q-is)} case
+      "call " append o .of q-put "(" append
+      o .takes ({'of (=a a .is q-is a .value q-put) 'rest (drop "..." append)} case)
+        q-between ")" append)
+    'phi (=o o .to o .is q-to "phi " append o .from (=f f .label q-block " " append f .value q-put) q-between)
+    'vastart (=v "vastart " append v q-put) 'vaarg (=o o .to o .is q-to "vaarg " append o .at q-put)
+    'line (=n "dbgloc " append n q-number)
+    'label (q-block) 'jump (=n "jmp " append n q-block)
+    'branch (=o "jnz " append o .test q-put ", " append o .yes q-block ", " append o .no q-block)
+    'return (drop "ret" append) 'give (=v "ret " append v q-put) 'halt (drop "hlt" append)} case
+   "\n" append) effect def
+'q-links [byte pile q-link list] [byte pile]
+  (({'export (drop "export " append) 'thread (drop "thread " append)
+    'section (=s "section " append s .name q-quoted " " append s .flags "" neq (s .flags q-quoted " " append) when)}
+      case) each) effect def
+-- the line that a function starts with. Its body and then q-foot follow
+'q-head [byte pile {'name str 'links q-link list 'gives q-abi 'takes q-abi list 'open bool 'r}] [byte pile]
+  (=f f .links q-links "function " append f .gives {'none (drop) '_ (f .gives q-is)} case f .name q-global "(" append
+   f .takes len =n f .takes (=i =is i 0 gt (", " append) when is q-is "%t" append i q-number) each-at
+   f .open (n 0 gt (", " append) when "..." append) when ") {\n" append) effect def
+'q-foot [byte pile] [byte pile]
+  ("}\n" append) effect def
+'q-fields [byte pile q-field list] [byte pile]
+  (=fields "{ " append
+   fields (=f f .is =is is {'type (=name ":" append name append) '_ (is q-name append)} case
+     f .n 1 neq (" " append f .n q-number) when) q-between " }" append) effect def
+'q-align [byte pile int] [byte pile]
+  (=n n 0 neq ("align " append n q-number " " append) when) effect def
+'q-data [byte pile q-item] [byte pile]
+  ({'text (=text "b " append text q-quoted) 'b (=n "b " append n q-number) 'h (=n "h " append n q-number)
+    'w (=n "w " append n q-number) 'l (=n "l " append n q-number) 's (=x "s " append x #single q-put)
+    'd (=x "d " append x "d_" q-float) 'zeros (=n "z " append n q-number)
+    'at (=a "l " append a .name q-global a .plus 0 neq (" + " append a .plus q-number) when)} case) effect def
+-- one definition
+'q-define [byte pile q-def] [byte pile]
+  ({'function (=f f q-head f .body (q-line) each q-foot)
+    'data (=d d .links q-links "data " append d .name q-global " = " append d .align q-align
+      "{ " append d .items (q-data) q-between " }\n" append)
+    'type (=t "type :" append t .name append " = " append t .align q-align
+      t .of {'fields (q-fields) 'union (=parts "{ " append parts (q-fields " " append) each "}" append)
+        'bytes (=n "{ " append n q-number " }" append)} case "\n" append)
+    'file (=path "dbgfile " append path q-quoted "\n" append)} case) effect def
+'q-text [q-def list] [str]
+  (=defs pile (defs (q-define) each) build) effect def

@@ -1,0 +1,147 @@
+-- qbe-run.slap: tests qbe.slap. It writes a program for QBE that uses each form of the language and checks itself:
+--   ./slap < examples/qbe-run.slap > t.ssa && qbe t.ssa > t.s && cc t.s -o t && ./t
+-- prints "qbe-selftest-ok", and its exit code is how many of its checks failed.
+'terminal platform
+"./lib/qbe.slap" import
+
+-- what is known of each operation: its class, what it takes and what it gives
+'TWO
+  [{'op {} #add 'is {} #l 'a 7 #int 'b -9 #int 'want -2 #int} {'op {} #sub 'is {} #w 'a 7 #int 'b 9 #int 'want -2 #int}
+   {'op {} #mul 'is {} #d 'a 1.5 #float 'b -4.0 #float 'want -6.0 #float}
+   {'op {} #div 'is {} #s 'a 1.0 #single 'b 4.0 #single 'want 0.25 #single} {'op {} #div 'is {} #l 'a -7 #int 'b 2 #int
+     'want -3 #int}
+   {'op {} #udiv 'is {} #w 'a -2 #int 'b 2 #int 'want 2147483647 #int} {'op {} #rem 'is {} #l 'a -7 #int 'b 2 #int 'want
+     -1 #int}
+   {'op {} #urem 'is {} #w 'a -1 #int 'b 10 #int 'want 5 #int} {'op {} #and 'is {} #l 'a 12 #int 'b 10 #int 'want 8
+     #int}
+   {'op {} #or 'is {} #l 'a 12 #int 'b 10 #int 'want 14 #int} {'op {} #xor 'is {} #w 'a 12 #int 'b 10 #int 'want 6 #int}
+   {'op {} #sar 'is {} #l 'a -16 #int 'b 2 #int 'want -4 #int} {'op {} #shr 'is {} #l 'a -1 #int 'b 60 #int 'want 15
+     #int}
+   {'op {} #shl 'is {} #w 'a 3 #int 'b 4 #int 'want 48 #int}
+   {'op {} #div 'is {} #d 'a 1.0 #float 'b 0.0 #float 'want 1e308 10.0 mul #float}] list def
+'ONE
+  [{'op {} #neg 'is {} #l 'a 5 #int 'want -5 #int} {'op {} #copy 'is {} #d 'a 0.1 #float 'want 0.1 #float}
+   {'op {} #cast 'is {} #l 'a 1.0 #float 'want 4607182418800017408 #int} {'op {} #extsb 'is {} #l 'a 255 #int 'want -1
+     #int}
+   {'op {} #extub 'is {} #w 'a 511 #int 'want 255 #int} {'op {} #extsh 'is {} #l 'a 65535 #int 'want -1 #int}
+   {'op {} #extuh 'is {} #l 'a 65537 #int 'want 1 #int} {'op {} #extsw 'is {} #l 'a 4294967295 #int 'want -1 #int}
+   {'op {} #extuw 'is {} #l 'a -1 #int 'want 4294967295 #int} {'op {} #exts 'is {} #d 'a 0.5 #single 'want 0.5 #float}
+   {'op {} #truncd 'is {} #s 'a 0.75 #float 'want 0.75 #single} {'op {} #stosi 'is {} #w 'a -2.5 #single 'want -2 #int}
+   {'op {} #stoui 'is {} #l 'a 2.5 #single 'want 2 #int} {'op {} #dtosi 'is {} #l 'a -2.5 #float 'want -2 #int}
+   {'op {} #dtoui 'is {} #l 'a 3e9 #float 'want 3000000000 #int} {'op {} #swtof 'is {} #d 'a -3 #int 'want -3.0 #float}
+   {'op {} #uwtof 'is {} #d 'a 4294967295 #int 'want 4294967295.0 #float} {'op {} #sltof 'is {} #s 'a -3 #int 'want -3.0
+     #single}
+   {'op {} #ultof 'is {} #d 'a 3 #int 'want 3.0 #float}] list def
+-- each comparison of 1 with 2, -1 with 1, and a NaN with itself
+'INTS [{} #eq {} #ne {} #sle {} #slt {} #sge {} #sgt {} #ule {} #ult {} #uge {} #ugt] list def
+'FLOATS [{} #eq {} #ne {} #le {} #lt {} #ge {} #gt {} #o {} #uo] list def
+'COMPARE
+  [{'of {} #w 'a 1 #int 'b 2 #int 'ops INTS 'want "0111001100"} {'of {} #l 'a -1 #int 'b 1 #int 'ops INTS 'want
+    "0111000011"}
+   {'of {} #d 'a 1.0 #float 'b 2.0 #float 'ops FLOATS 'want "01110010"}
+   {'of {} #s 'a 2.0 #single 'b 2.0 #single 'ops FLOATS 'want "10101010"}
+   {'of {} #d 'a 1e308 10.0 mul dup sub #float 'b 1.0 #float 'ops FLOATS 'want "01000001"}] list def
+
+-- The checks of main. Temporary 0 counts those that fail. Each check takes temporaries of its own
+'checks [{'code q-code pile 'next int}] type
+'also [checks q-code] [checks]
+  (=c (c push) 'code edit) effect def
+'fresh [checks] [checks int]
+  ('next of =n n inc 'next set n) effect def
+-- one more fails unless a value of a class is what it should be
+'same [checks q-value q-value q-class] [checks]
+  (=is =want =got fresh =c fresh =bad
+   {'to c 'is {} #w 'op {} #eq 'of is 'a got 'b want} #compare also
+   {'to bad 'is {} #w 'op {} #eq 'of {} #w 'a c #temp 'b 0 #int} #compare also
+   {'to 0 'is {} #w 'op {} #add 'a 0 #temp 'b bad #temp} #two also) effect def
+'load-same [checks q-value q-load q-class q-value] [checks]
+  (=want =is =op =at-it fresh =t {'to t 'is is 'op op 'at at-it} #load also t #temp want is same) effect def
+
+'l-of [q-value] [q-argument]
+  (=v {'is {} #l 'value v} #of) effect def
+'MAIN
+  {'code pile 'next 1} (
+    0 #label also {'to 0 'is {} #w 'op {} #copy 'a 0 #int} #one also
+    fresh =cell {'to cell 'op {} #alloc8 'bytes 32 #int} #alloc also
+    fresh =small {'to small 'op {} #alloc4 'bytes 4 #int} #alloc also
+    fresh =wide {'to wide 'op {} #alloc16 'bytes 32 #int} #alloc also
+    1 #line also
+    TWO (=o fresh =t {'to t 'is o .is 'op o .op 'a o .a 'b o .b} #two also t #temp o .want o .is same) each
+    ONE (=o fresh =t {'to t 'is o .is 'op o .op 'a o .a} #one also t #temp o .want o .is same) each
+    COMPARE (=c c .ops (=i =op fresh =t {'to t 'is {} #w 'op op 'of c .of 'a c .a 'b c .b} #compare also
+      t #temp c .want i nth btoi 48 sub #int {} #w same) each-at) each
+    -- memory: each width, and a copy of a whole
+    {'op {} #l 'value -2 #int 'at cell #temp} #store also
+    cell #temp {} #sb {} #w -2 #int load-same cell #temp {} #ub {} #l 254 #int load-same
+    cell #temp {} #sh {} #l -2 #int load-same cell #temp {} #uh {} #w 65534 #int load-same
+    cell #temp {} #sw {} #l -2 #int load-same cell #temp {} #uw {} #l 4294967294 #int load-same
+    cell #temp {} #l {} #l -2 #int load-same
+    {'op {} #b 'value 1 #int 'at cell #temp} #store also cell #temp {} #l {} #l -255 #int load-same
+    {'op {} #h 'value 0 #int 'at cell #temp} #store also cell #temp {} #l {} #l -65536 #int load-same
+    {'op {} #w 'value 7 #int 'at small #temp} #store also small #temp {} #uw {} #l 7 #int load-same
+    {'op {} #s 'value 0.5 #single 'at small #temp} #store also small #temp {} #s {} #s 0.5 #single load-same
+    {'op {} #d 'value -0.1 #float 'at cell #temp} #store also cell #temp {} #d {} #d -0.1 #float load-same
+    {'from "nums" #global 'to wide #temp 'bytes 26} #blit also
+    fresh =at-8 {'to at-8 'is {} #l 'op {} #add 'a wide #temp 'b 8 #int} #two also at-8 #temp {} #l {} #l 3 #int
+      load-same
+    fresh =at-16 {'to at-16 'is {} #l 'op {} #add 'a "nums" #global 'b 16 #int} #two also at-16 #temp {} #s {} #s 2.5
+      #single load-same
+    -- data: an address in it, zeros, and memory of the thread's own
+    fresh =p {'to p 'is {} #l 'op {} #l 'at "points" #global} #load also p #temp {} #l {} #l 3 #int load-same
+    "mine" #thread {} #uw {} #w 41 #int load-same
+    -- calls: a loop with a phi, more arguments than named ones, a struct that is given back, and a closure
+    fresh =s {'to s 'gives {} #w 'of "sum-to" #global 'takes [{'is {} #w 'value 10 #int} #of] list} #call also
+    s #temp 55 #int {} #w same
+    fresh =v {'to v 'gives {} #l 'of "second" #global 'takes [{'is {} #w 'value 2 #int} #of {} #rest 5 #int l-of 6 #int
+      l-of] list} #call also
+    v #temp 6 #int {} #l same
+    fresh =d {'to d 'gives "pair" #type 'of "swapped" #global 'takes [{'is "pair" #type 'value "two" #global} #of] list}
+      #call also
+    d #temp {} #l {} #l 9 #int load-same
+    fresh =e {'to e 'gives {} #l 'of "add-env" #global 'takes [{'is {} #env 'value 40 #int} #of 2 #int l-of] list} #call
+      also
+    e #temp 42 #int {} #l same
+    fresh =u {'to u 'gives {} #w 'of "strlen" #extern 'takes [{'is {} #l 'value "said" #global} #of] list} #call also
+    u #temp 15 #int {} #w same
+    {'test 0 #temp 'yes 2 'no 1} #branch also
+    1 #label also {'to 0 'gives {} #none 'of "say" #global 'takes [] list} #call also 2 #label also 0 #temp #give also)
+      build .code def
+
+-- what differs from one assembler to another
+[{'name "never" 'links [{'name ".text" 'flags "ax"} #section {} #export] list 'gives {} #none 'takes [{} #s] list 'open
+  true
+  'body [0 #label {'to 1 'is {} #d 'op {} #copy 'a 1e308 10.0 mul #float} #one {} #halt] list} #function] list q-text
+"section \".text\" \"ax\" export function $never(s %t0, ...) {\n@b0\n\t%t1 =d copy 9218868437227405312\n\thlt\n}\n"
+  expect
+
+[ "qbe-run.slap" #file
+  {'name "pair" 'align 0 'of [{'is {} #l 'n 2}] list #fields} #type
+  {'name "either" 'align 8 'of [[{'is {} #b 'n 1}] list [{'is {} #d 'n 1} {'is "pair" #type 'n 3}] list] list #union}
+    #type
+  {'name "dark" 'align 16 'of 32 #bytes} #type
+  {'name "said" 'links [] list 'align 1 'items ["qbe-selftest-ok" #text 0 #b] list} #data
+  {'name "two" 'links [] list 'align 8 'items [4 #l 9 #l] list} #data
+  {'name "nums" 'links [{} #export] list 'align 0 'items [-1 #l 3 #w 0 #w 2.5 #s 7 #h 9 #b 1 #b 0.25 #d] list} #data
+  {'name "points" 'links [] list 'align 0 'items [{'name "nums" 'plus 8} #at 8 #zeros "\"\\\n\t" #text] list} #data
+  {'name "mine" 'links [{} #thread] list 'align 0 'items [41 #w] list} #data
+  {'name "say" 'links [] list 'gives {} #none 'takes [] list 'open false 'body [0 #label
+    {'to 0 'gives {} #w 'of "puts" #extern 'takes ["said" #global l-of] list} #call {} #return] list} #function
+  {'name "sum-to" 'links [] list 'gives {} #w 'takes [{} #w] list 'open false 'body [0 #label 1 #jump 1 #label
+    {'to 1 'is {} #w 'from [{'label 0 'value 0 #temp} {'label 2 'value 3 #temp}] list} #phi
+    {'to 2 'is {} #w 'from [{'label 0 'value 0 #int} {'label 2 'value 4 #temp}] list} #phi
+    {'test 1 #temp 'yes 2 'no 3} #branch 2 #label
+    {'to 3 'is {} #w 'op {} #sub 'a 1 #temp 'b 1 #int} #two {'to 4 'is {} #w 'op {} #add 'a 2 #temp 'b 1 #temp} #two 1
+      #jump
+    3 #label 2 #temp #give] list} #function
+  {'name "second" 'links [] list 'gives {} #l 'takes [{} #w] list 'open true 'body [0 #label
+    {'to 1 'op {} #alloc8 'bytes 32 #int} #alloc 1 #temp #vastart
+    {'to 2 'is {} #l 'at 1 #temp} #vaarg {'to 3 'is {} #l 'at 1 #temp} #vaarg 3 #temp #give] list} #function
+  {'name "swapped" 'links [] list 'gives "pair" #type 'takes ["pair" #type] list 'open false 'body [0 #label
+    {'to 1 'op {} #alloc8 'bytes 16 #int} #alloc {'to 2 'is {} #l 'op {} #l 'at 0 #temp} #load
+    {'to 3 'is {} #l 'op {} #add 'a 0 #temp 'b 8 #int} #two {'to 4 'is {} #l 'op {} #l 'at 3 #temp} #load
+    {'to 5 'is {} #l 'op {} #add 'a 1 #temp 'b 8 #int} #two {'op {} #l 'value 4 #temp 'at 1 #temp} #store
+    {'op {} #l 'value 2 #temp 'at 5 #temp} #store 1 #temp #give] list} #function
+  {'name "add-env" 'links [] list 'gives {} #l 'takes [{} #env {} #l] list 'open false 'body [0 #label
+    {'to 2 'is {} #l 'op {} #add 'a 0 #temp 'b 1 #temp} #two 2 #temp #give] list} #function
+  {'name "main" 'links [{} #export] list 'gives {} #w 'takes [] list 'open false 'body MAIN} #function
+] list q-text out

@@ -851,6 +851,7 @@ The first lines of each file say what it does and how to run it. A file that end
 | `state.slap` | the file in which an app keeps its state |
 | `strings.slap` | `words`, `trim`, `lines`, `lower`, `pad-left` and the like |
 | `checker.slap` | the type checker of slap, for `slap.slap`: it takes and refuses what `slap` does, in the same words |
+| `qbe.slap` | programs for [QBE](https://c9x.me/compile), a back end for compilers, as values, and their text |
 | `args.slap` | the file that an argument names, for the programs in `utils/` |
 | `uxn.slap` `lua.slap` `dusk.slap` `lil.slap` `scrap.slap` | the five machines below |
 
@@ -948,7 +949,7 @@ python3 tests/run_slap.py 1000 1500      # 500 random programs
 - `tests/checker-refs.py` runs the checker of `slap.c` and `examples/lib/checker.slap` on the same programs. They must agree on each, in the same words.
 - `tests/suite.py` runs them all, and each `slap` sample of this readme.
 
-`make test` runs the windows only where SDL2 is installed, and none of them opens one. Commits need jj, gitleaks and shellcheck. Enable the hooks once per clone:
+`make test` runs the windows only where SDL2 is installed, and none of them opens one. Commits need jj, gitleaks, shellcheck and qbe. Enable the hooks once per clone:
 
 ```bash
 git config core.hooksPath .githooks

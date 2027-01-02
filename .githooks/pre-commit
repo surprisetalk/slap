@@ -1,7 +1,7 @@
 #!/bin/sh
-# Runs gitleaks, shellcheck and `make test`; enable once with `git config core.hooksPath .githooks`.
+# Runs gitleaks, shellcheck and `make test`, which needs qbe; enable once with `git config core.hooksPath .githooks`.
 set -eu
-for tool in gitleaks shellcheck; do command -v "$tool" >/dev/null || { echo "pre-commit: expected $tool on PATH, received none. Fix: brew install $tool" >&2; exit 1; }; done
+for tool in gitleaks shellcheck qbe; do command -v "$tool" >/dev/null || { echo "pre-commit: expected $tool on PATH, received none. Fix: brew install $tool" >&2; exit 1; }; done
 # gitleaks scans each commit that main@origin lacks, @ included. Alternative: gitleaks dir. It ignores .gitignore, so it scans .env and node_modules.
 ids=$(jj log --no-graph -r 'trunk()..@' -T 'commit_id ++ " "')
 gitleaks git --no-banner --redact -v --log-level warn --log-opts="--no-walk ${ids% }"
