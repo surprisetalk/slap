@@ -1048,13 +1048,14 @@
   (=from (count) 'items ask from sub from -1 0 ss-new-list) effect def
 'ss-room-at [scrap int] [scrap ss-room]
   (=i i 0 lt ({'from 0 'low -1 'high -1 'to 0}) ((i peek (fail) else) 'rooms ask) if) effect def
--- the items of a list from the left on, written to a place and what follows it, but for those of one of its pieces
-'ss-write [scrap int int int] [scrap]
-  (=but =to =i ss-held =held i ss-hold
-   to (=at-item ss-held held gt at-item swap) (=at-item (pop (fail) else) 'open ask =piece piece ss-list-at =y
-     {(piece but eq) () (y .from 0 lt) (y .r ss-hold y .l ss-hold)
-      (y .n (=k y .from k add ss-item =v (v at-item k add put (fail) else drop) 'items edit) for)} if
-     y .from 0 lt piece but neq and (at-item) (at-item y .n add) if) while drop) effect def
+-- The items of a list from the left on, written to a place and what follows it. A piece that lies where it would go
+-- stays. The same piece may come again further on, and is written there
+'ss-write [scrap int int] [scrap]
+  (=to =i ss-held =held i ss-hold
+   to (=at-item ss-held held gt at-item swap) (=at-item (pop (fail) else) 'open ask ss-list-at =y
+     {(y .from 0 lt) (y .r ss-hold y .l ss-hold at-item) (y .from at-item eq) (at-item y .n add)
+      (y .n (=k y .from k add ss-item =v (v at-item k add put (fail) else drop) 'items edit) for at-item y .n add)} if)
+   while drop) effect def
 -- A list that grows by another where there is room for it: -1, or where the two begin then. 'x is the one that stays
 'ss-grown-right [scrap ss-list int] [scrap int]
   (=more =x x .from 0 lt (-1) (x .l) if ss-room-at =m m .high x .from x .n add eq m .to m .high sub more ge and (
@@ -1072,9 +1073,9 @@
    {(a 0 eq) (r) (b 0 eq) (l)
     (x .from 0 ge x .from a add y .from eq and) (n x .from x .l y .l eq (x .l) (-1) if 0 ss-new-list)
     (b SS-SHORT le a SS-SHORT gt and) (x b ss-grown-right =from
-      from 0 lt (n -1 l r ss-new-list) (r from a add -1 ss-write n from x .l 0 ss-new-list) if)
+      from 0 lt (n -1 l r ss-new-list) (r from a add ss-write n from x .l 0 ss-new-list) if)
     (a SS-SHORT le b SS-SHORT gt and) (y a ss-grown-left =from
-      from 0 lt (n -1 l r ss-new-list) (l from -1 ss-write n from y .l 0 ss-new-list) if)
+      from 0 lt (n -1 l r ss-new-list) (l from ss-write n from y .l 0 ss-new-list) if)
     (n -1 l r ss-new-list)} if) effect def
 -- the last piece of a list on its left side, or on its right side
 'ss-side-piece [scrap int bool] [scrap int]
@@ -1086,9 +1087,9 @@
      x .n =n i true ss-side-piece =a i false ss-side-piece =b a ss-list-at =first b ss-list-at =last
      first n first .n sub ss-grown-right =from-a
      from-a 0 ge (-1) (last n last .n sub ss-grown-left) if =from-b
-     {(from-a 0 ge) (i from-a a ss-write from-a first .l) (from-b 0 ge) (i from-b b ss-write from-b last .l)
+     {(from-a 0 ge) (i from-a ss-write from-a first .l) (from-b 0 ge) (i from-b ss-write from-b last .l)
       (ss-list-start =start n SS-SHORT gt (n 2 div) (0) if =spare
-       n spare 2 mul add (drop {} #hole ss-push) for i start spare add -1 ss-write
+       n spare 2 mul add (drop {} #hole ss-push) for i start spare add ss-write
        spare 0 eq (-1) ((count =m {'from start 'low start spare add 'high start spare add n add
          'to start n add spare 2 mul add} push m) 'rooms ask) if =made start spare add made)} if =room =from
      ({'n n 'from from 'l room 'r 0} i put (fail) else drop) 'lists edit from) if) effect def
@@ -1708,10 +1709,20 @@
          {'later (drop false) 'busy (drop false) 'unset (drop false) '_ (true)} case =known
          v known) if) if)
      '_ ({} #hole false)} case) effect def
--- the last name or value that is written in a tree, where scrap marks a check that fails
+-- the last name or value that is written in a tree, where scrap marks a check that fails. A tag is marked, not what it
+-- holds
+'ss-last-of [scrap int] [scrap int]
+  (=x x (=y y ss-node-at .is {
+       'join (=j j .op O-APP eq (j .l ss-node-at .is {'tag (drop true) '_ (false)} case) (false) if (j .l) (j .r) if)
+       'sole (.x) '_ (-1)} case =next next 0 ge (next true) (y false) if) () while) effect def
 'ss-last-at [scrap int] [scrap int]
-  (=x x (=y y ss-node-at .is {'join (.r) 'sole (.x) '_ (-1)} case =next next 0 ge (next true)
-    (y false) if) () while ss-at) effect def
+  (ss-last-of ss-at) effect def
+-- where the left side of `&&` ends, when that is a name or a text or belongs to a longer tree, or else -1
+'ss-left-at [scrap int] [scrap int]
+  (=x x ss-last-of =y y ss-node-at =node
+   node .is {'list (drop false) 'rec (drop false) 'dict (drop false) 'int (drop y x neq)
+     'float (drop y x neq) '_ (true)} case
+     (node .at node .is {'tag (drop inc) '_ ()} case) (-1) if) effect def
 -- a spread is at fault at its end, and at the start of what it stands in when it is a number
 'ss-spread-at [scrap int int] [scrap int]
   (=node =x x ss-node-at .is {'int (drop node) 'float (drop node) '_ (x)} case =y y node eq (node ss-at)
@@ -1918,7 +1929,6 @@
          arm .body ss-is-fun (so-far arm .body env ss-collected =more step more k inc true) (
           so-far ss-is-none (arm .body env ss-ask so-far k false)
             (step so-far k inc true) if) if) if)} if) if) while drop drop) effect def
--- The tree of a text, with the place of each name in it, or 0 when 'why says what is wrong
 -- A module that is not there is an error before the program runs: each that the trees from a place on name, once
 'ss-missing [scrap int str] [scrap]
   (=path =from
@@ -1944,6 +1954,9 @@
 'ss-work-out [scrap int int int] [scrap ss-step]
   (=env =node =c {} #busy c ss-set-cell {'cell c 'node node 'env env} #fill ss-wait-for node env ss-ask) effect def
 -- a module of the yard is a file, which is read when a name first asks for it. Its checks are not run
+-- NOTE: The functions of a module show their names when it is one of tt/, which scrap is built with. Alternative: a
+-- list of those modules, since scrap shows the source of any other. A new module of scrap's would have to be added to
+-- it
 'ss-module [scrap int int] [scrap ss-step]
   (=where =name name ss-name-of =w w ss-yard-path =path
    path read {
@@ -1951,7 +1964,8 @@
      'ok (=text true 'quiet set path text -1 w "tt/trig" eq w "tt/digest" eq or ss-tree-in =x false 'quiet set
         'why of len 0 gt ({} #hole ss-give) (
           (count =c {'node x 'env -1} #later push c) 'cells ask =c (c name put (fail) else drop) 'roots edit
-          {} #busy c ss-set-cell {'cell c 'node x 'env -1} #fill ss-wait-for name #module ss-wait-for x -1 ss-ask) if)}
+          {} #busy c ss-set-cell {'cell c 'node x 'env -1} #fill ss-wait-for w "tt/" starts-with
+            (name #module ss-wait-for) when x -1 ss-ask) if)}
     case) effect def
 -- what a cell holds, which is worked out first when nothing has asked for it yet
 'ss-cell-step [scrap int str int] [scrap ss-step]
@@ -2161,7 +2175,7 @@
      'right (=r ss-back =b r .node ss-node-at .is {'join (.op) '_ (0)} case =o o v b r .at ss-operated)
      'logic (=l l .node ss-node-at .is {'join (=j j .op j .r) '_ (0 0)} case =r =o v {
         'bool (=b b o O-EITHER eq eq (v ss-give) (l .node #truth ss-wait-for r l .env ss-ask) if)
-        '_ (v ss-kind =kind l .node ss-sides drop ss-mark-of =mark mark 0 ge (mark) (l .at) if
+        '_ (v ss-kind =kind l .node ss-sides drop ss-left-at =mark mark 0 ge (mark) (l .at) if
           [SS-OPS o nth .text " left must be bool, got " kind] "" join ss-fault ss-give)} case)
      'truth (=node v {'bool (drop v ss-give) '_ (
         node ss-node-at .is {'join (=j j .op j .r) '_ (0 0)} case =r =o v ss-kind =kind r ss-last-at =where
@@ -2247,10 +2261,12 @@
     | #succeed x -> #ok x
     | #fail why -> #no why
     | #try { f, x } -> run x |> (| #ok v -> run (f v) | #no why -> #no why)
-    | #file-read _ -> #ok (#ok program)" =SS-INFER
+    | #file-read _ -> #ok program" =SS-INFER
 'ss-infer [scrap str] [scrap {'out str 'err str}]
   (=text (count) 'cells ask =from ss-held =held "program" ss-name ss-hold "module" ss-name ss-hold held ss-row =names
-   text ss-text-value ss-give-cell "a module" ss-new-rock ss-give-cell -1 names
+   text str-utf8 {'ok (ss-text-value ss-ok) 'no (=at-byte ["`/dev/stdin` is not UTF-8 at byte offset " at-byte int-str
+     "; expected text, and a text cannot hold that byte. likely fix: save it as UTF-8, or read it as bytes with #file-read-bytes (tt/file.read-bytes), or convert the file, like iconv -f latin1 -t utf-8"]
+     "" join ss-text-value =v v N-NO ss-tag-of)} case ss-give-cell "a module" ss-new-rock ss-give-cell -1 names
      ss-new-scope =scope -1 from ss-new-env =env
    "<scrap.slap>" SS-INFER scope true ss-tree-in =x x env ss-ask ss-go {'tag () '_ ({'name N-NO 'box -1})} case =t
    t .box ss-boxed {'text (ss-str) '_ ("")} case =said

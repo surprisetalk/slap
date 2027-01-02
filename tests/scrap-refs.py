@@ -168,6 +168,45 @@ def scope_with(scope, names):
     return [x for x in scope if x[0] not in {n for n, _ in names}] + names
 
 
+# Lists that grow at both ends from older ones, each of which must still be as it was. The sizes lie about those at which scrap.slap keeps a list in another way
+SIZES = [0, 1, 2, 3, 7, 8, 9, 10, 15, 16, 17, 31, 32, 33, 63, 64, 65, 66, 127, 128, 129, 140]
+
+
+def lists(seed):
+    r, steps, size, count = random.Random(seed), [], {}, [0]
+
+    def new(n):
+        count[0] += n
+        return f"range-from {count[0] - n} {count[0]}"
+
+    def items(n):
+        count[0] += n
+        return ", ".join(str(i) for i in range(count[0] - n, count[0]))
+
+    def step(text, n):
+        size[f"v{len(steps)}"] = n
+        steps.append((f"v{len(steps)}", text))
+
+    for _ in range(r.randint(1, 3)):
+        n = r.choice(SIZES)
+        step(r.choice([f"{new(n)}", f"fold [] (a -> x -> [..a, x]) ({new(n)})", f"fold [] (a -> x -> [x, ..a]) ({new(n)})"]), n)
+    for _ in range(r.randint(10, 40)):
+        v, w = r.choice(list(size)[-4:] if r.random() < 0.6 else list(size)), r.choice(list(size)[-3:] if r.random() < 0.5 else list(size))
+        n, m, q, i = size[v], size[w], r.choice([1, 1, 1, 2, 3, 7, 8, 9, r.choice(SIZES)]), r.choice([0, 1, r.choice(SIZES)])
+        i, j = min(i, n), max(min(i, n), min(n, r.choice([n, n - 1, i + r.choice(SIZES)])))
+        if r.random() < 0.3:
+            i, j = n - (j - i), n
+        choices = [(f"[{items(q + 1)}, ..{v}]", n + q + 1), (f"[..{v}, {items(q + 1)}]", n + q + 1), (f"{v} ++ {new(q).join('()')}", n + q), (f"{new(q).join('()')} ++ {v}", n + q)]
+        choices += [(f"$$slice {i} {j} {v}", j - i)] * 2 + [(f"({v} |> (| [_, ..r] -> r | _ -> []))", max(0, n - 1)), (f"({v} |> (| [..r, _] -> r | _ -> []))", max(0, n - 1))]
+        choices += [(f"({v} == {w} |> (_ -> {w}))", m), (f"(nth {r.randint(0, n)} {v} |> (_ -> {v}))", n), (f"fold {v} (a -> x -> {r.choice(['[..a, x]', '[x, ..a]'])}) (range {q})", n + q)]
+        if n + m < 700:
+            choices += [(f"{v} ++ {w}", n + m), (f"{v} ++ {v}", 2 * n), (f"[..{v}, 7, ..{w}]", n + m + 1)]
+        # a part of a list that is a row by then, twice
+        choices += [(f"({v} == {v} |> (_ -> $$slice {i} {j} {v} |> (y -> {r.choice(['y ++ y', 'y ++ [7] ++ y', '[..y, 7, ..y]'])} |> (z -> {r.choice(['z', '[..z, 7]', '[7, ..z]'])} |> (u -> u == u |> (_ -> z))))))", 2 * (j - i))] * 2
+        step(*r.choice(choices))
+    return "\n".join(f"{text} |> ({v} ->" for v, text in steps) + f" [{', '.join(r.sample(list(size), len(size)))}]" + ")" * len(steps)
+
+
 # NOTE: A number may differ in its last digits where `$$log` or a power is in the program, since scrap has a log of its own. Alternative: its table of 128 rows in slap too
 def rounded(text, program):
     return re.sub(r"\d+\.\d+", lambda m: f"{float(m[0]):.13g}", text) if re.search(r"log|\^", program) else text
@@ -207,9 +246,10 @@ if __name__ == "__main__":
     scrap, programs, seed = os.path.abspath(sys.argv[1]), int(sys.argv[2]) if len(sys.argv) > 2 else 1000, int(sys.argv[3]) if len(sys.argv) > 3 else 0
     with open(f"{scrap}/tests/answers.txt") as f:
         texts = [re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t"}.get(m[1], m[1]), line.split("\t")[0]) for line in f][seed % 3 :: 3]
-    for s in range(seed, seed + programs):
+    for s in range(seed, seed + programs // 2):
         g = G(s)
         texts.append(g.of(g.r.choice(KINDS[:-1]), [], g.r.randint(2, 6)))
+        texts.append(lists(s))
     table = run_scrap.rows(run_scrap.PROGRAMS + run_scrap.DEEP[1:])
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(os.cpu_count() // 2) as ex:
 
