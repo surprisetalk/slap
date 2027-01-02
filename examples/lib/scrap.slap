@@ -1,10 +1,10 @@
 -- scrap.slap: an interpreter for scrapscript (scrapscript.org), as scrap has it.
 -- It reads a program as scrap's own parser does (yard/tt/script.ss there), runs it in the order of scrap's second
 -- evaluator (yard/tt/eval.ss), and prints its value and its errors as scrap does. The standard library and the modules
--- are scrap's own files: `ss-fresh` makes a machine, `"path/to/scrap" ss-core` reads the library into it, and
--- `path text ss-program` runs a text. What scrap says in scrapscript, such as its sines and its hashes, runs from there.
--- What is not here: scrap's type checker, so a program that it refuses runs until something is wrong with a value, and
--- tasks and apps: a task is a value, which prints.
+-- are scrap's own files: `ss-fresh` makes a machine, and `"path/to/scrap" ss-core` reads the library into it. Then
+-- `path text ss-program` runs a text, or `text ss-infer` gives its type. What scrap says in scrapscript, such as its
+-- sines, its hashes and its type checker, runs from there.
+-- What is not here: tasks and apps. A task is a value, which prints.
 -- NOTE: `$$log`, and a power with a fraction, take slap's `log`, which may differ from scrap's in the last bit.
 -- Alternative: a port of scrap's. It needs a table of 128 rows, of which yard/tt/wasm.ss gives no copy.
 -- NOTE: What a program makes is kept until it ends, up to the 512 MiB of a stack. Alternative: collect what nothing
@@ -77,18 +77,23 @@
 -- A text that was put together is a pair of others until something reads it, so a loop may add to a text, or to a list,
 -- without a copy at each turn
 'ss-text [{'n int 'is {'flat str 'pair {'l int 'r int}} either}] type
-'ss-list [{'n int 'from int 'l int 'r int}] type                          -- 'from is -1 for a pair
+'ss-list [{'n int 'from int 'l int 'r int}] type
+-- A 'from of -1 is a pair of two others, 'l and 'r. The items of any other list lie side by side on 'items, and 'l may
+-- be one of 'rooms: a stretch of 'items from 'from to 'to, of which 'low to 'high is taken. A list that ends where that
+-- does grows in place, and one that lies further in is copied first
+'ss-room [{'from int 'low int 'high int 'to int}] type
 'ss-tree [{'key ss-val 'of ss-val 'l int 'r int 'high int 'n int}] type   -- a dict, balanced by how high each side is
 'ss-arm [{'env int 'pattern int 'guard int 'body int}] type
--- a rock with the first n of its arguments, and the name that the language has for it, or -1
-'ss-call [{'which int 'as int 'n int 'a ss-val 'b ss-val}] type
+-- A function that waits for all of its arguments and has the first n, which lie in 'boxes: a rock, by its place in
+-- SS-ROCKS, or -1 and in 'of, a place in 'boxes, a function that the language or a module has a name for
+'ss-call [{'which int 'as int 'arity int 'n int 'from int 'of int}] type
 -- What waits for a value: 'env is where its tree runs, and 'k how far a row of things is. Values that wait with it lie
 -- in 'vals, in the order in which they are named here
 'ss-wait [{'head {'node int 'env int 'at int}        -- an argument is here: the function comes next
    'arg int                                          -- a function is here, and its argument waits
    'left {'node int 'env int 'at int}                -- the right side of an operator is here
    'right {'node int 'at int}                        -- its left side is here, and the right one waits
-   'logic {'node int 'env int 'at int} 'truth int 'field int 'fill int
+   'logic {'node int 'env int 'at int} 'truth int 'field int 'sole int 'fill {'cell int 'node int 'env int} 'module int
    'act {'chain int 'k int 'env int} 'weak {'node int 'k int 'env int} 'pin {'node int 'env int 'check int}
    'guard {'k int 'env int 'at int}                  -- the function, its argument and the branches so far wait
    'item {'node int 'k int 'env int}
@@ -100,18 +105,19 @@
 -- the names that stand in one place, and those around it
 'ss-scope [{'up int 'names ss-span}] type
 -- A chain of `;`: what each of its names stands for, as a tree or -1, and what runs before its body, as rows of three:
--- 0 and a tree that is worked out for nothing, 1 and a pattern and its tree, 2 and a check, or 3 and a name that is
--- there twice
+-- 0 and a tree that is worked out for nothing, 1 and a pattern and its tree, 2 and a check, 3 and a name that is
+-- there twice, or 4 and a tree that binds nothing
 'ss-chain [{'body int 'trees ss-span 'acts ss-span}] type
--- 'why-at is a place, or a call, as -1 less its tree. 'own is where the trees of the program start, after those of the
--- language, and 'here the last call of the program
-'scrap [{'names str pile 'first int pile 'older int pile 'files {'path str 'text str} pile 'tokens ss-token stack
+-- 'why-at is a place, or a call, as -1 less its tree, and 'here the last call outside of the language
+'scrap [{'names str pile 'first int pile 'older int pile 'files {'path str 'text str
+  'inner bool} pile 'tokens ss-token stack
    'nodes ss-node pile 'kids int pile 'open int stack 'notes int pile 'chains ss-chain pile 'scopes ss-scope pile
-   'texts ss-text pile 'lists ss-list pile 'items ss-val pile 'fields {'name int 'of ss-val} pile 'boxes ss-val pile
+   'texts ss-text pile 'lists ss-list pile 'rooms ss-room pile 'items ss-val pile
+     'fields {'name int 'of ss-val} pile 'boxes ss-val pile
    'trees ss-tree pile 'arms ss-arm pile 'calls ss-call pile 'cells ss-val pile 'envs {'up int 'from int} pile
    'waits ss-wait stack 'home str 'quiet bool 'keyed bool 'roots int pile 'vals ss-val stack 'scratch byte stack 'i int
-     'typed int 'why str 'trouble str 'why-at int
-   'failed int 'reports str 'own int 'here int}] type
+     'typed int 'deep int 'why str 'trouble str 'why-at int
+   'failed int 'reports str 'here int}] type
 
 -- ===== names, places and errors =====
 'ss-name-of [scrap int] [scrap str]
@@ -127,22 +133,37 @@
      (new h put (fail) else drop) 'first edit new) if) effect def
 -- a place is the number of a file times 2^32, and a byte of its text
 4294967296 =SS-FILE
+-- A place in a file of the language is this much higher: core.ss, and what a `$$` word runs. NOWHERE is no place
+2305843009213693952 =SS-LANGUAGE  -9223372036854775807 =SS-NOWHERE
 -- says what is wrong. The first thing that is wrong stays
 'ss-wrong [scrap int str] [scrap]
   (=why =where 'why of =was was len 0 eq (why 'why set where 'why-at set) when) effect def
 -- a text with its place, as scrap shows it: the line, and a mark under the place
-'ss-blame [scrap int str] [scrap str]
-  (=why =where (where SS-FILE div peek (fail) else) 'files ask =file file .text =text where
-    SS-FILE mod text len min =spot
+'ss-spot [scrap int] [scrap str]
+  (=where0 where0 SS-LANGUAGE mod =where (where SS-FILE div peek (fail) else) 'files ask =file file .text =text
+   -- the end of a file is on its last line
+   text where SS-FILE mod text len min dup text len eq text "\n" ends-with and (dec) when swap drop =spot
    1 spot (=i text i nth btoi 10 eq (inc) when) for =line
    spot (=i i 0 gt (text i dec nth btoi 10 neq) (false) if i swap) (dec) while =from
    text spot (btoi 10 eq) seek =to line int-str =n
-   pile ("error: " append why append "\n  --> " append file .path append ":" append n append ":" append
-     spot from sub inc int-str append "\n" append n len 4 max (drop " " append) for " |\n" append
+   -- a character is one column, and a tab stays a tab
+   pile (from (dup spot lt) (=i text i nth btoi =c c 128 191 within ()
+     (c 9 eq ("\t") (" ") if append) if i inc) while drop)
+     build =pad
+   pile ("\n  --> " append file .path append ":" append n append ":" append pad len inc int-str append "\n" append
+     n len 4 max (drop " " append) for " |\n" append
      n len 4 max n len sub (drop " " append) for n append " | " append text from to slice append "\n" append
-     n len 4 max (drop " " append) for " | " append spot from sub
-       (=i text from i add nth btoi 9 eq ("\t") (" ") if append) for
-     "^" append) build) effect def
+     n len 4 max (drop " " append) for " | " append pad append "^" append) build) effect def
+'ss-blame [scrap int str] [scrap str]
+  (=why =where where SS-NOWHERE eq ("") (where ss-spot) if =spot ["error: " why spot] "" join) effect def
+
+-- a file of the yard
+'ss-yard-path [scrap str] [scrap str]
+  (=w 'home of =home [home "/yard/" w ".ss"] "" join) effect def
+-- what is said of a module that is not there: its name, the file that names it, and where it should be
+'ss-absent [str str str] [str]
+  (=file =from =w ["undefined variable `" w "`, named in `" from "`. expected: a file " file
+    ". likely fix: check the spelling, or add the file"] "" join) effect def
 
 -- ===== from a text to tokens =====
 'ss-letter [int] [bool]
@@ -152,6 +173,37 @@
 -- a byte of a text, or -1 past its end
 'ss-byte [str int] [int]
   (=i =t i 0 ge i t len lt and (t i nth btoi) (-1) if) effect def
+-- the code points that print as \u{..}, as they show nothing or change the order of what follows: each from and to
+'SS-UNSEEN
+  [1 6 8 8 11 12 14 26 28 31 127 159 173 173 847 847 1536 1541 1564 1564 1757 1757 1807 1807
+    2192 2193 2274 2274 4447 4448
+    6068 6069 6155 6159 8203 8207 8232 8238 8288 8303 12644 12644 65024 65039 65279 65279 65440 65440 65520 65531 69821
+    69821 69837 69837 78896 78911 113824 113827 119155 119162 917504 921599] list def
+-- how many bytes the character at a place has. A byte that starts none is one of its own
+'ss-char-size [str int] [int]
+  (=i =t t i ss-byte =a {(a 194 lt) (1) (a 224 lt) (2) (a 240 lt) (3) (a 245 lt) (4) (1)} if =n
+   t i 1 add ss-byte =b
+   true n 1 sub (=k =fits fits (t i k add 1 add ss-byte 192 band 128 eq i k add 1 add t len lt and) (false) if) for
+    {(a 224 eq) (b 160 ge) (a 237 eq) (b 160 lt) (a 240 eq) (b 144 ge) (a 244 eq) (b 144 lt)
+      (true)} if and (n) (1) if) effect def
+'ss-char-code [str int] [int]
+  (=i =t t i ss-byte =a t i ss-char-size =n
+   n 1 eq (a) (a {(n 2 eq) (31) (n 3 eq) (15) (7)} if band n 1 sub
+     (=k 6 shl t i k add 1 add ss-byte 63 band add) for) if) effect def
+'ss-hex-text [int] [str]
+  (=n "" n (dup 0 gt) (=m =text "0123456789abcdef" m 15 band dup inc slice text cat m 4 shr) while drop =text
+   text len 0 eq ("0") (text) if) effect def
+'ss-unseen [int] [bool]
+  (=c c 127 lt (c 32 lt) (
+     false SS-UNSEEN len 2 div (=i =hit hit (true) (c SS-UNSEEN i 2 mul nth SS-UNSEEN i 2 mul inc nth
+       within) if) for) if) effect def
+'ss-escaped [str] [str]
+  (=t t len =n
+   pile (0 (dup n lt) (=i t i ss-byte =a t i ss-char-size =z
+     a {92 ("\\\\") 34 ("\\\"") 10 ("\\n") 13 ("\\r") 9 ("\\t") 7 ("\\a") 27 ("\\e") 0 ("\\0") 96 ("\\`") '_ (
+       a 128 ge z 1 eq and (false) (t i ss-char-code ss-unseen) if (
+         ["\\u{" t i ss-char-code ss-hex-text "}"] "" join) (t i i z add slice) if)} case append i z
+           add) while drop) build) effect def
 -- a `-` or a `/` goes on with a name when a letter follows it
 'ss-name-end [str int] [int]
   (=from =t from (=i t i ss-byte =c
@@ -180,13 +232,17 @@
         (point n ge) ([minus digits "0" point n sub repeat "" join ".0"] "" join)
         ([minus digits point take "." digits point skip] "" join)} if)} case)} if) effect def
 -- a number from a place on, and where it ends
+"number literal out of range: expected an int from -4611686018427387904 to 4611686018427387903; write a float with a decimal point, as in 4611686018427387904.0"
+  =SS-TOO-FAR
 'ss-number [scrap str int int] [scrap int]
   (=where =from =t t t from ss-byte 45 eq (from inc) (from) if ss-digits-end =end
    t end ss-byte 46 eq (t end inc ss-byte ss-digit) (false) if (
     t end inc ss-digits-end =past
-    t from past slice str-float (fail) else #float where ss-token-at past) (
-    t from end slice ss-int-of {'ok (#int where ss-token-at) 'no (drop where
-      "number literal out of range: expected an int from -4611686018427387904 to 4611686018427387903; write a float with a decimal point, as in 4611686018427387904.0"
+    -- a float that is too near to zero is zero, and one that is too far from it is an error
+    t from past slice str-float {'ok () 'no (drop
+      t from end slice (btoi 49 57 within) any (where SS-TOO-FAR ss-wrong) when
+        0.0)} case #float where ss-token-at past) (
+    t from end slice ss-int-of {'ok (#int where ss-token-at) 'no (drop where SS-TOO-FAR
       ss-wrong)} case end) if) effect def
 'ss-utf8 [int] [str]
   (=c c 128 lt ([c itob] list) (
@@ -217,12 +273,12 @@
 -- are added up, in round brackets
 'ss-quote [scrap str int int] [scrap int]
   (=quote =base =t   quote inc quote false true (=go =inside =from =i i from inside go) (=inside =from =i t i ss-byte =c
-     {(c -1 eq) (base i add "unterminated string literal" ss-wrong i from inside false)
+     {(c -1 eq) (base quote add "unterminated string literal" ss-wrong i from inside false)
       (c 34 eq) (ss-scratched #text base from add ss-token-at inside
         (41 #hug base i add ss-token-at) when i inc from inside false)
       (c 92 eq) (
         t i inc ss-byte =e e 117 eq (t i 2 add ss-code-point) (e ss-escape i 2 add) if =past =made
-        {(e -1 eq) (base i inc add "unterminated string literal" ss-wrong i from inside false)
+        {(e -1 eq) (base quote add "unterminated string literal" ss-wrong i from inside false)
          (made 0 lt) (t i inc ss-byte 117 eq (t i inc past 1 add t len min slice) (t i inc i 2 add slice) if =shown
            base i inc add ["invalid escape sequence `\\" shown
              "`: expected one of \\n \\r \\t \\a \\e \\0 \\\" \\\\ \\` \\u{hex}, where hex is 1 to 6 digits that name a Unicode scalar value (at most 10ffff, not a surrogate d800-dfff); write \\\\ for a backslash"]
@@ -255,7 +311,8 @@
     {'ok (from add 3 add) 'no (drop -1)} case) effect def
 -- the tokens of a file
 'ss-lex [scrap int] [scrap]
-  (=file (file peek (fail) else .text) 'files ask =t t len =n file SS-FILE mul =base
+  (=file (file peek (fail) else) 'files ask =f f .text =t t len =n
+   file SS-FILE mul f .inner (SS-LANGUAGE add) when =base
    0 (=i 'why of len 0 eq i n lt and i swap) (=i t i ss-byte =c t i inc ss-byte =d base i add =where
      {(c 32 eq c 10 eq or c 9 eq or c 13 eq or) (i inc)
       (c 40 eq c 41 eq or c 91 eq or c 93 eq or c 123 eq or c 125 eq or) (c #hug where ss-token-at i inc)
@@ -274,10 +331,51 @@
       (c 34 eq) (t base i ss-quote)
       (t i ss-op-at =op op 0 ge (op #op where ss-token-at i SS-OPS op nth .text len add) (
         where c 36 eq ("unexpected character `$`: a rock starts with `$$`, as in `$$ifold`; write `$$` and the name")
-          (t i i inc slice =x ["unexpected character `" x
+          (t i i t i ss-char-size add slice ss-escaped =x ["unexpected character `" x
             "`: no operator or token starts with it; delete it, or put it inside a text literal"] "" join)
           if ss-wrong i inc) if)} if) while drop
    {} #end base n add ss-token-at) effect def
+
+-- ===== what the language is built on =====
+-- a rock is a function that the machine has: what it does, and how many arguments it waits for
+-- what a `$$` word does. Scrap itself says most of them in scrapscript, and those run from there
+'ss-deed [{'said str 'module {} 'size {} 'sqrt {} 'log {} 'abs {} 'truncate {} 'to-float {} 'to-pairs {}
+  'text-bytes {} 'bytes-text {}
+   'size-bytes {} 'to-bytes {} 'from-bytes {} 'float64-to-bytes {} 'bytes-to-float64 {}
+     'same {} 'band {} 'add {} 'sub {}
+   'mul {} 'div {} 'idiv {} 'mod {} 'byte-at {} 'get {} 'equal-ct {} 'eval {} 'find-byte {} 'slice-bytes {} 'slice {}
+   'insert {} 'update {}} either] type
+'ss-rock [str int ss-deed] [{'name str 'arity int 'does ss-deed}]
+  (=does =arity =name {'name name 'arity arity 'does does}) effect def
+'SS-ROCKS
+  pile (["size" 1 {} #size ss-rock "sqrt" 1 {} #sqrt ss-rock "log" 1 {} #log ss-rock "abs" 1 {} #abs ss-rock
+   "truncate" 1 {} #truncate ss-rock "to-float" 1 {} #to-float ss-rock "to-pairs" 1 {} #to-pairs ss-rock
+   "text-bytes" 1 {} #text-bytes ss-rock "bytes-text" 1 {} #bytes-text ss-rock "size-bytes" 1 {} #size-bytes ss-rock
+   "to-bytes" 1 {} #to-bytes ss-rock "from-bytes" 1 {} #from-bytes ss-rock "float64-to-bytes" 1
+     {} #float64-to-bytes ss-rock
+   "bytes-to-float64" 1 {} #bytes-to-float64 ss-rock "same" 2 {} #same ss-rock "band" 2 {} #band ss-rock
+   "add" 2 {} #add ss-rock "sub" 2 {} #sub ss-rock "mul" 2 {} #mul ss-rock "div" 2 {} #div ss-rock
+   "idiv" 2 {} #idiv ss-rock "mod" 2 {} #mod ss-rock "byte-at" 2 {} #byte-at ss-rock "get" 2 {} #get ss-rock
+   "equal-ct" 2 {} #equal-ct ss-rock "eval" 2 {} #eval ss-rock "find-byte" 3 {} #find-byte ss-rock
+   "slice-bytes" 3 {} #slice-bytes ss-rock "slice" 3 {} #slice ss-rock "insert" 3 {} #insert ss-rock
+   "update" 3 {} #update ss-rock
+   -- no program can write this name: only ss-infer hands it over
+   "a module" 1 {} #module ss-rock
+   "char-at" 2 "i -> t -> char-at i t |> | [] -> ##no | c -> #ok c" #said ss-rock
+   "float-to-text" 1 "text-from-float" #said ss-rock "dict-from-pairs" 1 "from-pairs" #said ss-rock "atan2" 2
+     "y -> x -> tt/trig.atan2 ($$to-float y) ($$to-float x)" #said ss-rock] list (push) each
+   ["floor" "ceiling" "round" "radians" "turns" "is-finite" "is-definite" "is-infinite"
+     "indexes" "text-len-bytes" "to-chars"
+    "text-len-points" "text-to-int" "int-to-text" "from-chars" "from-utf8" "utf8-valid" "base64-encode" "base64-decode"
+    "base64url-encode" "base64url-decode" "text-len-cols" "text-to-float" "float32-to-bytes" "bytes-to-float32"]
+    list (=w w 1 w #said ss-rock push) each
+   ["remainder" "find-indexes" "iloop" "nth" "sort" "starts-with" "find-text" "split" "join" "drop-l-text" "cols-fit"]
+    list (=w w 2 w #said ss-rock push) each
+   ["ifold" "replace" "slice-text"] list (=w w 3 w #said ss-rock push) each
+   ["sin" "cos" "tan" "asin" "acos" "atan"] list (=w w 1 ["x -> tt/trig." w " ($$to-float x)"]
+     "" join #said ss-rock push) each
+   ["sha256" "sha1"] list (=w w 1 "tt/digest." w cat #said ss-rock push) each
+   ["hmac-sha256" "hmac-sha1"] list (=w w 2 "tt/digest." w cat #said ss-rock push) each) build def
 
 -- ===== from tokens to a tree =====
 'ss-token-now [scrap] [scrap ss-token]
@@ -343,17 +441,20 @@
 -- is this node this operator between two others?
 'ss-is-join [scrap int int] [scrap bool]
   (=o ss-node-at .is {'join (.op o eq) '_ (false)} case) effect def
+'ss-is-sym [scrap int int] [scrap bool]
+  (=n ss-node-at .is {'sym (n eq) '_ (false)} case) effect def
 'ss-sides [scrap int] [scrap int int]
   (ss-node-at .is {'join (=j j .l j .r) '_ (0 0)} case) effect def
--- every name that a pattern binds goes on 'open, in order
 -- the place of the first name or text in a tree, where scrap marks a call that fails, or -1
 'ss-mark-of [scrap int] [scrap int] effect
 'ss-mark-of
   (=x x ss-node-at =node node .is {
-     'sym (drop node .at) 'text (drop node .at) 'tag (drop node .at) 'rock (drop node .at)
+     'sym (drop node .at) 'text (drop node .at) 'tag (drop node .at inc) 'rock (drop node .at)
        'sole (.x ss-mark-of) 'join (.l ss-mark-of)
      'list (=s s .n 0 eq (-1) (s .from ss-kid =k k 0 lt (-1 k sub) (k) if ss-mark-of) if)
+     'rec (.n 0 eq (-1) (node .at) if)
        'fun (.from ss-kid ss-mark-of) '_ (-1)} case) def
+-- every name that a pattern binds goes on 'open, in order
 'ss-bound [scrap int] [scrap] effect
 'ss-bound-all [scrap ss-span int int] [scrap]
   (=step =from =s from (dup s .n lt) (=i s .from i add ss-kid =k k 0 lt (-1 k sub) (k) if ss-bound i
@@ -504,14 +605,14 @@
   (=bracket =closer =end {(O-COMMA ss-at-op) (ss-next) (end ss-at-hug) () (closer bracket ss-unclosed)} if) effect def
 'ss-list-of [scrap] [scrap int]
   (ss-token-now .at =where ss-held =from
-   (93 ss-at-hug (false) (ss-at-end not) if) (
+   (93 ss-at-hug =there 'why of len 0 eq there not and) (
      {(O-SPREAD ss-at-op) (ss-next 0 ss-expr =x -1 x sub ss-hold) (O-REST ss-at-op)
        (0 ss-rest =x -1 x sub ss-hold) (0 ss-expr ss-hold)} if
      93 "',' or ']'" "'['" ss-between) while
    93 ss-at-hug (ss-next) ("',' or ']'" "'['" ss-unclosed) if from ss-row #list where ss-new) effect def
 'ss-dict-of [scrap] [scrap int]
   (ss-token-now .at =where ss-held =from
-   (93 ss-at-hug (false) (ss-at-end not) if) (
+   (93 ss-at-hug =there 'why of len 0 eq there not and) (
      ss-token-now .at =at-pair 0 ss-expr =x
      x O-PAIR ss-is-join (x ss-sides =r =l l ss-hold r ss-hold)
        (at-pair "dict element must be a pair (key ' value): write `~[key ' value]`" ss-stop) if
@@ -519,7 +620,7 @@
    93 ss-at-hug (ss-next) ("',' or ']'" "'['" ss-unclosed) if from ss-row #dict where ss-new) effect def
 'ss-record-of [scrap] [scrap int]
   (ss-token-now .at =where ss-held =from
-   (125 ss-at-hug (false) (ss-at-end not) if) (
+   (125 ss-at-hug =there 'why of len 0 eq there not and) (
      {(O-SPREAD ss-at-op) (ss-next 0 ss-expr =x N-SPREAD ss-hold x ss-hold)
       (O-REST ss-at-op) (0 ss-rest =x N-SPREAD ss-hold x ss-hold)
       (ss-at-name =name name 0 lt ("a field name or a `..` spread"
@@ -601,6 +702,7 @@
        bare ({} #hole where ss-new =held t held O-APP where ss-join) (t) if)
     (bare (false) (O-BAR ss-at-op) if) (ss-either-of)
     ("a tag name after '#'" "write `#name` for a tag or `# | a | b` for a sum" ss-wanted 0)} if) effect def
+8000 =SS-NESTED
 'ss-one [scrap] [scrap int]
   (ss-token-now =t t .at =where
    t .is {
@@ -608,10 +710,17 @@
      'int (=n ss-next n #int where ss-new) 'float (=x ss-next x #float where ss-new)
        'text (=x ss-next x #text where ss-new)
      'sym (=n ss-next n N-TRUE eq n N-FALSE eq or (n N-TRUE eq #bool where ss-new) (n where ss-sym) if)
-     'rock (=n ss-next n #rock where ss-new)
-     'hug (=c {(c 40 eq) (ss-next ss-group) (c 91 eq) (ss-next ss-list-of) (c 123 eq) (ss-next ss-record-of)
+     'rock (=n ss-next n ss-name-of =w
+       SS-ROCKS (.name w eq) any w "eval" neq and () (where ["unknown rock `$$" w "`"
+         w "eval" eq (": it is now `tt/embed.eval`") ("") if "; yard/tt/paren.ss lists every rock"] "" join ss-stop) if
+       n #rock where ss-new)
+     'hug (=c 'deep of =deep deep inc 'deep set
+        {(deep SS-NESTED ge) (where
+           "expression nested too deeply (limit: 8000); flatten deeply nested literals or split them across bindings" ss-stop 0)
+         (c 40 eq) (ss-next ss-group) (c 91 eq) (ss-next ss-list-of) (c 123 eq) (ss-next ss-record-of)
         (where ["unexpected '" [c itob] list
-          "': expected an expression here; add one, or delete the stray bracket"] "" join ss-stop 0)} if)
+          "': expected an expression here; add one, or delete the stray bracket"] "" join
+            ss-stop 0)} if =x deep 'deep set x)
      'op (=o
        {(o O-DICT eq) (ss-next 91 ss-at-hug (ss-next ss-dict-of)
          (ss-primary =x {'op O-DICT 'x x} #sole where ss-new) if)
@@ -632,7 +741,7 @@
 'ss-dotted [scrap int] [scrap int]
   (=x x (=l O-DOT ss-at-op l swap) (=l
      ss-next ss-token-now .at =where ss-check-field ss-one =r
-     r ss-node-at .is {'sym (N-ANY eq) '_ (false)} case (where
+     r N-ANY ss-is-sym (where
        "a field access cannot name `_`: expected a field name as in `r.age`, got `_`" ss-stop) when
      l r O-DOT where ss-join) while) effect def
 -- what an operator stands between. `_.a.b` is a function that reads a field of a field
@@ -646,122 +755,121 @@
     (ss-one ss-dotted) if) def
 -- a file as a tree
 'ss-parse [scrap int] [scrap int]
-  (=file (empty) 'tokens edit 0 'i set 0 'typed set file ss-lex
-   'why of len 0 gt (0) (
+  (=file (empty) 'tokens edit 0 'i set 0 'typed set 0 'deep set file ss-lex
+   'why of len 0 gt ((empty) 'scratch edit 0) (
      0 ss-expr =x ss-at-end () ("unexpected token after the end of the program: expected end of input; delete the stray text, or balance the bracket it closes" ss-stop-here) if x) if)
   effect def
 -- a machine with nothing in it yet
 'ss-fresh
   ({'names pile 'first pile 'older pile 'files pile 'tokens stack 'nodes pile 'kids pile 'open stack
     'notes pile 'chains pile 'scopes pile
-     'texts pile 'lists pile 'items pile 'fields pile 'boxes pile 'trees pile 'arms pile
+     'texts pile 'lists pile 'rooms pile 'items pile 'fields pile 'boxes pile 'trees pile 'arms pile
        'calls pile 'cells pile 'envs pile
-     'waits stack 'roots pile 'vals stack 'scratch stack 'i 0 'typed 0 'why "" 'trouble "" 'why-at 0 'failed 0
-       'reports "" 'home "" 'quiet false 'keyed false 'own 0 'here 0}
+     'waits stack 'roots pile 'vals stack 'scratch stack 'i 0 'typed 0 'deep 0 'why "" 'trouble "" 'why-at 0 'failed 0
+       'reports "" 'home "" 'quiet false 'keyed false 'here 0}
    (1024 (drop -1 push) for) 'first edit SS-NAMES (ss-name drop) each {} #hole 0 ss-new drop) def
 
 -- ===== a tree as text =====
 -- A printed tree shows at each end how loosely it binds there. A place says what the tree in it must beat on its left
 -- and its right, and it goes in round brackets when it does not
-'ss-frag [{'text str 'l int 'r int}] type
--- the code points that print as \u{..}, as they show nothing or change the order of what follows: each from and to
-'SS-UNSEEN
-  [1 6 8 8 11 12 14 26 28 31 127 159 173 173 847 847 1536 1541 1564 1564 1757 1757 1807 1807
-    2192 2193 2274 2274 4447 4448
-    6068 6069 6155 6159 8203 8207 8232 8238 8288 8303 12644 12644 65024 65039 65279 65279 65440 65440 65520 65531 69821
-    69821 69837 69837 78896 78911 113824 113827 119155 119162 917504 921599] list def
--- how many bytes the character at a place has. A byte that starts none is one of its own
-'ss-char-size [str int] [int]
-  (=i =t t i ss-byte =a {(a 194 lt) (1) (a 224 lt) (2) (a 240 lt) (3) (a 245 lt) (4) (1)} if =n
-   t i 1 add ss-byte =b
-   true n 1 sub (=k =fits fits (t i k add 1 add ss-byte 192 band 128 eq i k add 1 add t len lt and) (false) if) for
-    {(a 224 eq) (b 160 ge) (a 237 eq) (b 160 lt) (a 240 eq) (b 144 ge) (a 244 eq) (b 144 lt)
-      (true)} if and (n) (1) if) effect def
-'ss-char-code [str int] [int]
-  (=i =t t i ss-byte =a t i ss-char-size =n
-   n 1 eq (a) (a {(n 2 eq) (31) (n 3 eq) (15) (7)} if band n 1 sub
-     (=k 6 shl t i k add 1 add ss-byte 63 band add) for) if) effect def
-'ss-hex-text [int] [str]
-  (=n "" n (dup 0 gt) (=m =text "0123456789abcdef" m 15 band dup inc slice text cat m 4 shr) while drop =text
-   text len 0 eq ("0") (text) if) effect def
-'ss-unseen [int] [bool]
-  (=c c 127 lt (c 32 lt) (
-     false SS-UNSEEN len 2 div (=i =hit hit (true) (c SS-UNSEEN i 2 mul nth SS-UNSEEN i 2 mul inc nth
-       within) if) for) if) effect def
-'ss-escaped [str] [str]
-  (=t t len =n
-   pile (0 (dup n lt) (=i t i ss-byte =a t i ss-char-size =z
-     a {92 ("\\\\") 34 ("\\\"") 10 ("\\n") 13 ("\\r") 9 ("\\t") 7 ("\\a") 27 ("\\e") 0 ("\\0") 96 ("\\`") '_ (
-       a 128 ge z 1 eq and (false) (t i ss-char-code ss-unseen) if (
-         ["\\u{" t i ss-char-code ss-hex-text "}"] "" join) (t i i z add slice) if)} case append i z
-           add) while drop) build) effect def
+'ss-frag [{'text int 'l int 'r int}] type
 -- -1, 0 or 1 by which of two comes first
 'ss-sign-of (=b =a a b lt (-1) (b a lt (1) (0) if) if) def
 'ss-text-order [str str] [int]
   (=b =a a len b len min =n 0 (=i i n lt (a i nth btoi b i nth btoi eq) (false) if i swap) (inc) while =i
    i n lt (a i nth btoi b i nth btoi ss-sign-of) (a len b len ss-sign-of) if) effect def
-'ss-sorted [str list] [str list]
-  ((ss-text-order 0 lt) sort) effect def
-'ss-wrapped [ss-frag int int] [str]
-  (=r =l =f f .l l le f .r r lt or (["(" f .text ")"] "" join) (f .text) if) effect def
+-- What is printed is put together from pieces, so a value costs as much as its text, however long or deep it is
+'ss-new-text [scrap str] [scrap int]
+  (=t (count =i {'n t len 'is t #flat} push i) 'texts ask) effect def
+'ss-text-at [scrap int] [scrap ss-text]
+  (=i (i peek (fail) else) 'texts ask) effect def
+-- a text put together from several becomes one when something reads it
+'ss-str [scrap int] [scrap str]
+  (=i i ss-text-at .is {'flat () 'pair (drop
+     ss-held =from i ss-hold
+     (ss-held from gt) ((pop (fail) else) 'open ask ss-text-at .is {'flat (=t (t append) 'scratch edit)
+        'pair (=p p .r ss-hold p .l ss-hold)} case) while
+     ss-scratched =t ({'n t len 'is t #flat} i put (fail) else drop) 'texts edit t)} case) effect def
+'ss-cat [scrap int int] [scrap int]
+  (=r =l l ss-text-at .n =a r ss-text-at .n =b
+   {(a 0 eq) (r) (b 0 eq) (l) ((count =i {'n a b add 'is {'l l 'r r} #pair} push i) 'texts ask)} if) effect def
+-- the piece at the left end of a text, or at its right end
+'ss-end-piece [scrap int bool] [scrap str]
+  (=left (=x x ss-text-at .is {'flat (drop x false) 'pair (=p left (p .l) (p .r) if true)} case) () while
+   ss-text-at .is {'flat () '_ ("")} case) effect def
+'ss-around [scrap int str str] [scrap int]
+  (=after =before =x before ss-new-text =a after ss-new-text =b a x ss-cat b ss-cat) effect def
+'ss-wrapped [scrap ss-frag int int] [scrap int]
+  (=r =l =f f .l l le f .r r lt or (f .text "(" ")" ss-around) (f .text) if) effect def
 -- a text that would be read as another sign right after a prefix
-'ss-leads-badly [str] [bool]
-  (0 ss-byte =a a 126 eq a 38 eq or) effect def
-'ss-leaf [str] [ss-frag]
+'ss-leads-badly [scrap int] [scrap bool]
+  (true ss-end-piece 0 ss-byte =a a 126 eq a 38 eq or) effect def
+'ss-leaf [scrap int] [scrap ss-frag]
   (=t {'text t 'l 101 'r 255}) effect def
-'ss-atom [str] [ss-frag]
-  (=t {'text t 'l 255 'r 255}) effect def
+'ss-atom [scrap str] [scrap ss-frag]
+  (ss-new-text =t {'text t 'l 255 'r 255}) effect def
 'ss-print [scrap int] [scrap ss-frag] effect
-'ss-text-of-tree [scrap int] [scrap str]
+'ss-printed [scrap int] [scrap int]
   (ss-print .text) effect def
--- what a key says, which is the same for 1 and 1.0, and for a dict in any order
+'ss-text-of-tree [scrap int] [scrap str]
+  (ss-printed ss-str) effect def
+-- what a key says, which is the same for 1 and 1.0, and for a dict or a record in any order
 'ss-key-text [scrap int] [scrap str]
   (=x true 'keyed set x ss-text-of-tree =t false 'keyed set t) effect def
 -- a tree in a place that it must beat
-'ss-placed [scrap int int int] [scrap str]
+'ss-placed [scrap int int int] [scrap int]
   (=r =l =x x ss-print l r ss-wrapped) effect def
-'ss-printed-list [scrap ss-span] [scrap str]
-  (ss-kids =xs xs len 0 eq ("[]") (
-     "" xs (=k =text
-       k 0 ge (k ss-text-of-tree) (-1 k sub =x x ss-node-at .is {'sym (N-ANY eq) '_ (false)} case ("...")
-         (x ss-text-of-tree ".." swap cat) if) if =item
-       [text text len 0 eq ("") (", ") if item] "" join) each =all ["[ " all " ]"] "" join) if) effect def
-'ss-printed-record [scrap ss-span] [scrap str]
-  (ss-kids =xs xs len 0 eq ("{}") (
-     "" xs len 2 div (=i =text xs i 2 mul nth =name xs i 2 mul inc nth =x x ss-node-at .is =is
-       {(name N-SPREAD eq) (is {'sym (=s s N-ANY eq ("...") (s ss-name-of ".." swap cat) if)
-         '_ (x ss-text-of-tree ".." swap cat)} case)
-        (is {'sym (name eq) '_ (false)} case) (name ss-name-of)
-        (x O-TYPED ss-is-join) (x ss-sides =type-of =value-of type-of 8 8 ss-placed =shown value-of
-          ss-text-of-tree =rest name ss-name-of =w
-          [w " : " shown " = " rest] "" join)
-        (x ss-text-of-tree =rest name ss-name-of =w [w " = " rest] "" join)} if =item
-       [text text len 0 eq ("") (", ") if item] "" join) for =all ["{ " all " }"] "" join) if) effect def
-'ss-printed-dict [scrap ss-span] [scrap str]
-  (ss-kids =xs xs len 0 eq ("~[]") (
-     "" xs len 2 div (=i =text xs i 2 mul nth 0 13 ss-placed =k xs i 2 mul inc nth 12 0 ss-placed =v
-       [text text len 0 eq ("") ("\n") if k "'" v] "" join) for "\n" split =rows 'keyed of =keyed
-     ["~[" rows keyed (ss-sorted) when ", " join "]"] "" join) if) effect def
-'ss-printed-either [scrap ss-span] [scrap str]
-  (ss-kids =xs xs len 2 div =n n 0 eq ("never") (
-     "#" n (=i =text xs i 2 mul nth =name xs i 2 mul inc nth =x x ss-node-at .is =is i n dec eq (0) (11) if =bar
-       {(name N-SPREAD eq) (is {'sym (N-ANY eq) '_ (false)} case (" | ...") (x 10 bar ss-placed " | .." swap cat) if)
-        (name ss-name-of =w is {'hole (drop true) '_ (false)} case ([" | " w] "" join) (
-           x ss-print =f f .text ss-leads-badly (["(" f .text ")"] "" join) (f 99 bar ss-wrapped) if =shown
-             [" | " w " " shown] "" join) if)} if
-       text swap cat) for) if) effect def
+-- the items on 'open from a place on, between two brackets
+'ss-printed-row [scrap int bool str str] [scrap int]
+  (=after =before =any-order =from from ss-taken =xs 'keyed of any-order and =sorted
+   {(xs len 0 eq) (before after cat " " split "" join ss-new-text)
+    (sorted) ("" xs (=x =so-far x ss-str =t [so-far "\n" t] "" join) each "\n" split 1 skip (ss-text-order 0 lt) sort
+       ", " join ss-new-text before after ss-around)
+    (", " ss-new-text =comma xs 0 nth xs 1 skip (=x =so-far so-far comma ss-cat x ss-cat) each before after ss-around)}
+   if) effect def
+'ss-printed-list [scrap ss-span] [scrap int]
+  (ss-kids =xs ss-held =from
+   xs (=k k 0 ge (k ss-printed) (-1 k sub =x x N-ANY ss-is-sym
+     ("..." ss-new-text) (x ss-printed ".." "" ss-around) if) if ss-hold) each
+   from false "[ " " ]" ss-printed-row) effect def
+'ss-printed-record [scrap ss-span] [scrap int]
+  (ss-kids =xs ss-held =from
+   xs len 2 div (=i xs i 2 mul nth =name xs i 2 mul inc nth =x x ss-node-at .is =is
+     {(name N-SPREAD eq) (is {'sym (N-ANY eq) '_ (false)} case
+        ("..." ss-new-text) (x ss-printed ".." "" ss-around) if)
+      (is {'sym (name eq) '_ (false)} case) (name ss-name-of ss-new-text)
+      (name ss-name-of =w x O-TYPED ss-is-join =typed
+       typed (x ss-sides =type-of =value-of type-of 8 8 ss-placed [w " : "] "" join " = " ss-around =head
+           value-of ss-printed =rest head rest ss-cat)
+        (x ss-printed [w " = "] "" join "" ss-around) if)} if ss-hold) for
+   from true "{ " " }" ss-printed-row) effect def
+'ss-printed-dict [scrap ss-span] [scrap int]
+  (ss-kids =xs ss-held =from
+   xs len 2 div (=i xs i 2 mul nth 0 13 ss-placed "" "'" ss-around =k xs i 2 mul inc nth 12 0 ss-placed =v
+     k v ss-cat ss-hold) for
+   from true "~[" "]" ss-printed-row) effect def
+'ss-printed-either [scrap ss-span] [scrap int]
+  (ss-kids =xs xs len 2 div =n n 0 eq ("never" ss-new-text) (
+     "#" ss-new-text n (=i =so-far xs i 2 mul nth =name xs i 2 mul inc nth =x x ss-node-at .is =is
+       i n dec eq (0) (11) if =bar
+       {(name N-SPREAD eq) (is {'sym (N-ANY eq) '_ (false)} case
+          (" | ..." ss-new-text) (x 10 bar ss-placed " | .." "" ss-around) if)
+        (name ss-name-of =w is {'hole (drop true) '_ (false)} case ([" | " w] "" join ss-new-text) (
+           x ss-print =f f .text ss-leads-badly (f .text "(" ")" ss-around) (f 99 bar ss-wrapped) if
+             [" | " w " "] "" join "" ss-around) if)} if =item
+       so-far item ss-cat) for) if) effect def
 -- the two shapes of a function that the parser makes of a shorter text: (op) and (op x), by the operator and x or -1
 'ss-section-of [scrap int int int] [scrap int int]
   (=body =guard =pattern
-   pattern ss-node-at .is {'sym (N-X eq) '_ (false)} case (guard ss-node-at .is {'bool () '_ (false)} case) (false) if (
+   pattern N-X ss-is-sym (guard ss-node-at .is {'bool () '_ (false)} case) (false) if (
      body ss-node-at .is =is
-     is {'join (=j j .l ss-node-at .is {'sym (N-X eq) '_ (false)} case SS-OPS j .op nth .low 0 ge and
+     is {'join (=j j .l N-X ss-is-sym SS-OPS j .op nth .low 0 ge and
            j .op O-BAR neq and j .op O-ARROW neq and j .op O-APP neq and j .op O-DOT neq and (j .op j .r) (-1 -1) if)
          'fun (=f f .n 3 eq (
             f ss-kids =ks ks 2 nth ss-node-at .is {'join () '_ ({'op -1 'l 0 'r 0})} case =j
-            ks 0 nth ss-node-at .is {'sym (N-Y eq) '_ (false)} case =is-y
-            is-y j .op 0 ge and (j .l ss-node-at .is {'sym (N-X eq) '_ (false)} case =lx j .r
-              ss-node-at .is {'sym (N-Y eq) '_ (false)} case lx and) (false) if
+            ks 0 nth N-Y ss-is-sym =is-y
+            is-y j .op 0 ge and (j .l N-X ss-is-sym =lx j .r
+              N-Y ss-is-sym lx and) (false) if
              (j .op -1) (-1 -1) if) (-1 -1) if) '_ (-1 -1)} case) (-1 -1) if) effect def
 -- the name that a chain of dots starts with, or -1
 'ss-dot-root [scrap int] [scrap int]
@@ -771,59 +879,65 @@
   (=body =pattern pattern ss-node-at .is {'rec () '_ ({'from 0 'n 0})} case ss-kids =ks
    ks len 4 eq (ks 0 nth N-ANY neq ks 2 nth N-SPREAD eq and) (false) if (
      ks 1 nth ss-node-at .is {'sym (ks 0 nth eq) '_ (false)} case =named ks 3 nth
-       ss-node-at .is {'sym (N-ANY eq) '_ (false)} case =open
+       N-ANY ss-is-sym =open
      body ss-dot-root ks 0 nth eq named and open and) (false) if) effect def
 'ss-is-true [scrap int] [scrap bool]
   (ss-node-at .is {'bool () '_ (false)} case) effect def
-'ss-printed-head [scrap int int] [scrap str]
+'ss-printed-head [scrap int int] [scrap int]
   (=guard =pattern guard ss-is-true (pattern 11 10 ss-placed) (
-     pattern 11 11 ss-placed =p guard 11 10 ss-placed =g [p " ? " g] "" join) if) effect def
+     pattern 11 11 ss-placed "" " ? " ss-around =p guard 11 10 ss-placed =g p g ss-cat) if) effect def
 -- a branch. A body that is one plain function more is printed as more of the same row
-'ss-printed-branch [scrap int int int bool] [scrap str]
-  (=several =body =guard =pattern pattern guard ss-printed-head =head
+'ss-printed-branch [scrap int int int bool] [scrap int]
+  (=several =body =guard =pattern pattern guard ss-printed-head "" " -> " ss-around =head
    body ss-node-at .is {'fun (ss-kids) '_ ([] list)} case =ks
    ks len 3 eq (
-     ks 0 nth ks 2 nth ss-is-accessor =short ks 0 nth ks 1 nth ks 2 nth ss-section-of drop 0
-       ge short or not) (false) if (
+     ks 0 nth ks 2 nth ss-is-accessor =short
+     ks 0 nth ks 1 nth ks 2 nth ss-section-of drop 0 ge short or not) (false) if (
      ks 0 nth ks 1 nth ks 2 nth several ss-printed-branch) (body 9 several (11) (0) if ss-placed) if =rest
-       [head " -> " rest] "" join) effect def
+   head rest ss-cat) effect def
 'ss-printed-fun [scrap ss-span] [scrap ss-frag]
   (ss-kids =ks ks len 3 eq (
      ks 0 nth ks 1 nth ks 2 nth =body =guard =pattern
-     pattern body ss-is-accessor (guard ss-is-true) (false) if (body ss-text-of-tree "_."
-       swap cat =t {'text t 'l 101 'r 99}) (
+     pattern body ss-is-accessor (guard ss-is-true) (false) if (
+      body ss-printed "_." "" ss-around =t {'text t 'l 101 'r 99}) (
       pattern guard body ss-section-of =x =o
       {(o 0 lt) (pattern guard body false ss-printed-branch =t {'text t 'l 10 'r 9})
        (x 0 lt) (["(" SS-OPS o nth .text ")"] "" join ss-atom)
-       (x ss-text-of-tree =t ["(" SS-OPS o nth .text " " t ")"] "" join ss-atom)} if) if) (
-     "" ks len 3 div (=i =text ks i 3 mul nth ks i 3 mul 1 add nth ks i 3 mul 2 add nth true ss-printed-branch =t
-       [text i 0 eq ("| ") (" | ") if t] "" join) for =t {'text t 'l 9 'r 9}) if) effect def
+       (x ss-printed ["(" SS-OPS o nth .text " "] "" join ")" ss-around =t {'text t 'l 255 'r 255})} if) if) (
+     "" ss-new-text ks len 3 div (=i =so-far
+       ks i 3 mul nth ks i 3 mul 1 add nth ks i 3 mul 2 add nth true ss-printed-branch
+         i 0 eq ("| ") (" | ") if "" ss-around =t
+       so-far t ss-cat) for =t {'text t 'l 9 'r 9}) if) effect def
 'ss-printed-join [scrap {'op int 'l int 'r int}] [scrap ss-frag]
   (=j SS-OPS j .op nth =op
-   j .op O-APP eq (j .l ss-node-at .is {'tag () '_ (-1)} case =name j .r
-     ss-node-at .is {'hole (drop name) '_ (-1)} case) (-1) if =bare
-   bare 0 ge (bare ss-name-of "##" swap cat ss-leaf) (
+   j .op O-APP eq (j .l ss-node-at .is {'tag () '_ (-1)} case =name
+     j .r ss-node-at .is {'hole (drop name) '_ (-1)} case) (-1) if =bare
+   bare 0 ge (bare ss-name-of "##" swap cat ss-new-text ss-leaf) (
     j .l ss-print =a j .r ss-print =b
-    a .r j .op O-BAR eq (11) (op .l) if lt j .op O-DOT eq a .text "_" eq and or =lp b .l op .r le =rp
-    lp (["(" a .text ")"] "" join) (a .text) if =lt-text rp (["(" b .text ")"] "" join) (b .text) if =rt-text
+    a .text ss-text-at .is {'flat ("_" eq) '_ (false)} case =any-field
+    a .r j .op O-BAR eq (11) (op .l) if lt j .op O-DOT eq any-field and or =lp b .l op .r le =rp
+    lp (a .text "(" ")" ss-around) (a .text) if =lt-text rp (b .text "(" ")" ss-around) (b .text) if =rt-text
+    lt-text false ss-end-piece =lt-end rt-text true ss-end-piece =rt-end
     op .tight not lp not a .l 99 eq and or rp not b .l 99 eq and or
-     op .glue rt-text 0 ss-byte ss-digit and lt-text lt-text len dec ss-byte ss-digit and or =spaced
-    {'text [lt-text {(j .op O-APP eq) (" ") (spaced) ([" " op .text " "] "" join) (op .text)} if rt-text] "" join
-     'l lp (op .l) (op .l a .l min) if 'r rp (op .r) (op .r b .r min) if}) if) effect def
+     op .glue rt-end 0 ss-byte ss-digit and lt-end lt-end len dec ss-byte ss-digit and or =spaced
+    lt-text "" {(j .op O-APP eq) (" ") (spaced) ([" " op .text " "] "" join) (op .text)} if ss-around =lt-and-op
+    lt-and-op rt-text ss-cat =t
+    {'text t 'l lp (op .l) (op .l a .l min) if 'r rp (op .r) (op .r b .r min) if}) if) effect def
 'ss-print
   (=x x ss-node-at .is {
-     'hole (drop "()" ss-leaf) 'bool (("true") ("false") if ss-leaf) 'int (int-str ss-atom)
-       'float (=f 'keyed of f f floor eq and (f floor ftoi int-str) (f ss-float-text) if ss-atom)
-     'text (=t ["\"" t ss-escaped "\""] "" join ss-leaf) 'sym (ss-name-of ss-atom)
-       'tag (ss-name-of "#" swap cat ss-leaf)
-     'rock (=n n N-EVAL eq ("tt/embed.eval") (n ss-name-of "$$" swap cat) if ss-leaf)
+     'hole (drop "()" ss-new-text ss-leaf) 'bool (("true") ("false") if ss-new-text ss-leaf) 'int (int-str ss-atom)
+     'float (=f 'keyed of f f floor eq and (f floor ftoi int-str) (f ss-float-text) if ss-atom)
+     'text (=t ["\"" t ss-escaped "\""] "" join ss-new-text ss-leaf) 'sym (ss-name-of ss-atom)
+     'tag (ss-name-of "#" swap cat ss-new-text ss-leaf)
+     'rock (=n n N-EVAL eq ("tt/embed.eval") (n ss-name-of "$$" swap cat) if ss-new-text ss-leaf)
      'list (ss-printed-list ss-leaf) 'rec (ss-printed-record ss-leaf) 'dict (ss-printed-dict ss-leaf)
      'either (=s s ss-printed-either =t s .n 0 eq (t ss-leaf) ({'text t 'l 12 'r 10}) if)
      'fun (ss-printed-fun) 'join (ss-printed-join)
-     'sole (=j SS-OPS j .op nth =op j .x ss-print =f
-       f .l op .r le f .text ss-leads-badly or f .text "[" starts-with or =boxed
-       {'text boxed ([op .text "(" f .text ")"] "" join) (op .text f .text cat) if 'l op .l 'r boxed (op .r)
-         (op .r f .r min) if})} case) def
+     'sole (=j SS-OPS j .op nth =op j .x ss-print =f f .text ss-leads-badly =badly f .text true
+       ss-end-piece 0 ss-byte =first
+       f .l op .r le badly or first 91 eq or =boxed
+       f .text boxed ([op .text "("] "" join ")") (op .text "") if ss-around =t
+       {'text t 'l op .l 'r boxed (op .r) (op .r f .r min) if})} case) def
 
 -- ===== where each name stands =====
 -- The tree says which names a pattern binds and which a chain does, so the place of each is known before the program
@@ -835,25 +949,15 @@
   (=x =n (x n put (fail) else drop) 'notes edit) effect def
 -- the names that a pattern binds, in the order in which ss-match fills them, on 'open
 'ss-cells-of [scrap int] [scrap] effect
--- a spread comes last, and one at most stands in a pattern
-'ss-spread-of [scrap int list str] [scrap]
-  (=what =spreads
-   spreads len 1 gt (spreads 1 nth ss-at =where
-     spreads 0 nth ss-text-of-tree =a spreads 1 nth ss-text-of-tree =b
-     where ["a " what " pattern takes at most one `..`; this one has two: `.." a "` and `.." b
-       "`. likely fix: match one end here and the rest in a second match"] "" join ss-wrong) when
-   spreads (ss-cells-of) each) effect def
+-- a spread comes last
 'ss-cells-of
   (ss-node-at .is {
      'sym (=n n N-ANY neq (n ss-hold) when)
-     'list (ss-kids =ks ks (=k k 0 ge (k ss-cells-of) when) each ks (0 lt) filter (-1 swap sub) map "list" ss-spread-of)
-     'rec (ss-kids =ks ss-held =from ks len 2 div (=i ks i 2 mul inc nth =k ks i 2 mul nth N-SPREAD eq
-       (k ss-hold) when) for from ss-taken =spreads
-       ks len 2 div (=i ks i 2 mul nth N-SPREAD neq (ks i 2 mul inc nth ss-cells-of) when) for
-         spreads "record" ss-spread-of)
+     'list (ss-kids =ks ks (=k k 0 ge (k ss-cells-of) when) each ks (=k k 0 lt (-1 k sub ss-cells-of) when) each)
+     'rec (ss-kids =ks [false true] (=spreads
+       ks len 2 div (=i ks i 2 mul nth N-SPREAD eq spreads eq (ks i 2 mul inc nth ss-cells-of) when) for) each)
      'join (=j {(j .op O-APP eq) (j .r ss-cells-of) (j .op O-PAIR eq) (j .l ss-cells-of j .r ss-cells-of)
-       (j .op O-TYPED eq) (j .l ss-cells-of)
-        ()} if) '_ ()} case) def
+        (j .op O-TYPED eq) (j .l ss-cells-of) ()} if) '_ ()} case) def
 'ss-new-scope [scrap int ss-span] [scrap int]
   (=names =up (count =s {'up up 'names names} push s) 'scopes ask) effect def
 -- a pattern gets how many names it binds as its note, and what follows it a scope with them, if there are any
@@ -903,7 +1007,7 @@
    links (ss-peeled =checks =core core O-IS ss-is-join (
        core ss-sides =value =left left O-TYPED ss-is-join (left ss-sides drop) (left) if =to
        value scope ss-settle to scope ss-settle
-       to ss-node-at .is {'sym (drop) 'rec (drop 1 core value ss-act) '_ (4 to 0 ss-act)} case
+       to ss-node-at .is {'sym (drop) 'rec (drop 1 core value ss-act) '_ (4 core 0 ss-act)} case
        quiet not (checks (=c c scope ss-settle 2 c 0 ss-act) each) when) when) each
    from-acts ss-row =acts
    body scope ss-settle
@@ -921,25 +1025,13 @@
         (o O-WEAK eq) (
           j .r ss-names-of-fields ss-span-of =names scope names ss-new-scope =inner
           j .r inner ss-settle j .l inner ss-settle)
-        (o O-DOT eq o O-TYPED eq or) (j .l scope ss-settle) (o O-BINDS eq) ()
+        -- `tt/embed.eval` is a word, and reads no module
+        (o O-DOT eq) (j .l N-EMBED ss-is-sym =there j .r N-EVAL ss-is-sym there and () (j .l scope ss-settle) if)
+        (o O-TYPED eq) (j .l scope ss-settle) (o O-BINDS eq) ()
         (j .l scope ss-settle j .r scope ss-settle)} if)
      '_ ()} case) def
 
 -- ===== texts and lists =====
-'ss-new-text [scrap str] [scrap int]
-  (=t (count =i {'n t len 'is t #flat} push i) 'texts ask) effect def
-'ss-text-at [scrap int] [scrap ss-text]
-  (=i (i peek (fail) else) 'texts ask) effect def
--- a text put together from several becomes one when something reads it
-'ss-str [scrap int] [scrap str]
-  (=i i ss-text-at .is {'flat () 'pair (drop
-     ss-held =from i ss-hold
-     (ss-held from gt) ((pop (fail) else) 'open ask ss-text-at .is {'flat (=t (t append) 'scratch edit)
-        'pair (=p p .r ss-hold p .l ss-hold)} case) while
-     ss-scratched =t ({'n t len 'is t #flat} i put (fail) else drop) 'texts edit t)} case) effect def
-'ss-cat [scrap int int] [scrap int]
-  (=r =l l ss-text-at .n =a r ss-text-at .n =b
-   {(a 0 eq) (r) (b 0 eq) (l) ((count =i {'n a b add 'is {'l l 'r r} #pair} push i) 'texts ask)} if) effect def
 'ss-push [scrap ss-val] [scrap]
   (=v (v push) 'items edit) effect def
 'ss-list-start [scrap] [scrap int]
@@ -950,23 +1042,56 @@
   (=i (i peek (fail) else) 'lists ask) effect def
 'ss-new-list [scrap int int int int] [scrap int]
   (=r =l =from =n (count =i {'n n 'from from 'l l 'r r} push i) 'lists ask) effect def
+8 =SS-SHORT
 -- what was pushed on 'items from a place on, as a list
 'ss-pushed [scrap int] [scrap int]
-  (=from (count) 'items ask from sub from 0 0 ss-new-list) effect def
--- two lists as one. Those that lie side by side are one row already
+  (=from (count) 'items ask from sub from -1 0 ss-new-list) effect def
+'ss-room-at [scrap int] [scrap ss-room]
+  (=i i 0 lt ({'from 0 'low -1 'high -1 'to 0}) ((i peek (fail) else) 'rooms ask) if) effect def
+-- the items of a list from the left on, written to a place and what follows it, but for those of one of its pieces
+'ss-write [scrap int int int] [scrap]
+  (=but =to =i ss-held =held i ss-hold
+   to (=at-item ss-held held gt at-item swap) (=at-item (pop (fail) else) 'open ask =piece piece ss-list-at =y
+     {(piece but eq) () (y .from 0 lt) (y .r ss-hold y .l ss-hold)
+      (y .n (=k y .from k add ss-item =v (v at-item k add put (fail) else drop) 'items edit) for)} if
+     y .from 0 lt piece but neq and (at-item) (at-item y .n add) if) while drop) effect def
+-- A list that grows by another where there is room for it: -1, or where the two begin then. 'x is the one that stays
+'ss-grown-right [scrap ss-list int] [scrap int]
+  (=more =x x .from 0 lt (-1) (x .l) if ss-room-at =m m .high x .from x .n add eq m .to m .high sub more ge and (
+     ({'from m .from 'low m .low 'high m .high more add 'to m .to} x .l put (fail) else drop)
+       'rooms edit x .from) (-1) if)
+  effect def
+'ss-grown-left [scrap ss-list int] [scrap int]
+  (=more =x x .from 0 lt (-1) (x .l) if ss-room-at =m m .low x .from eq m .low m .from sub more ge and (
+     ({'from m .from 'low m .low more sub 'high m .high 'to m .to} x .l put (fail) else drop)
+       'rooms edit x .from more sub)
+    (-1) if) effect def
+-- two lists as one. Those that lie side by side are one already, and a short one goes into the room of the other
 'ss-both [scrap int int] [scrap int]
-  (=r =l l ss-list-at =x r ss-list-at =y x .n =a y .n =b
-   {(a 0 eq) (r) (b 0 eq) (l) (x .from 0 ge x .from a add y .from eq and) (a b add x .from 0 0 ss-new-list)
-    (a b add -1 l r ss-new-list)} if) effect def
--- where the items of a list lie. One put together from several gets a row of its own, or the end of what it starts with
+  (=r =l l ss-list-at =x r ss-list-at =y x .n =a y .n =b a b add =n
+   {(a 0 eq) (r) (b 0 eq) (l)
+    (x .from 0 ge x .from a add y .from eq and) (n x .from x .l y .l eq (x .l) (-1) if 0 ss-new-list)
+    (b SS-SHORT le a SS-SHORT gt and) (x b ss-grown-right =from
+      from 0 lt (n -1 l r ss-new-list) (r from a add -1 ss-write n from x .l 0 ss-new-list) if)
+    (a SS-SHORT le b SS-SHORT gt and) (y a ss-grown-left =from
+      from 0 lt (n -1 l r ss-new-list) (l from -1 ss-write n from y .l 0 ss-new-list) if)
+    (n -1 l r ss-new-list)} if) effect def
+-- the last piece of a list on its left side, or on its right side
+'ss-side-piece [scrap int bool] [scrap int]
+  (=left (=i i ss-list-at =x x .from 0 lt (left (x .l) (x .r) if true) (i false) if) () while) effect def
+-- Where the items of a list lie. One in pieces becomes a row: in the room at the end of one of its pieces, or else in a
+-- new stretch with half as much room again on each side
 'ss-row-of [scrap int] [scrap int]
   (=i i ss-list-at =x x .from 0 ge (x .from) (
-     x .l ss-list-at =first (count) 'items ask =top   first .from 0 ge first .from first .n add top eq and =grows
-     ss-held =held x .r ss-hold grows () (x .l ss-hold) if
-     (ss-held held gt) ((pop (fail) else) 'open ask ss-list-at =y
-        y .from 0 lt (y .r ss-hold y .l ss-hold) (y .from =a y .n =n (a a n add copy-out append) 'items edit) if) while
-     grows (first .from) (top) if =from ({'n x .n 'from from 'l 0 'r 0} i put (fail) else drop)
-       'lists edit from) if) effect def
+     x .n =n i true ss-side-piece =a i false ss-side-piece =b a ss-list-at =first b ss-list-at =last
+     first n first .n sub ss-grown-right =from-a
+     from-a 0 ge (-1) (last n last .n sub ss-grown-left) if =from-b
+     {(from-a 0 ge) (i from-a a ss-write from-a first .l) (from-b 0 ge) (i from-b b ss-write from-b last .l)
+      (ss-list-start =start n SS-SHORT gt (n 2 div) (0) if =spare
+       n spare 2 mul add (drop {} #hole ss-push) for i start spare add -1 ss-write
+       spare 0 eq (-1) ((count =m {'from start 'low start spare add 'high start spare add n add
+         'to start n add spare 2 mul add} push m) 'rooms ask) if =made start spare add made)} if =room =from
+     ({'n n 'from from 'l room 'r 0} i put (fail) else drop) 'lists edit from) if) effect def
 -- the piece of a list in which a part of it lies, and where in there. A list in which that is deep becomes one row
 -- first
 'ss-piece [scrap int int int] [scrap int int]
@@ -979,17 +1104,20 @@
       (l at-item steps false)} if) () while drop) effect def
 'ss-slice [scrap int int int] [scrap int]
   (=to0 =from0 =i0 to0 from0 sub =width i0 from0 to0 ss-piece =from =i from width add =to i ss-list-at =x
-   {(width 0 eq) (0 0 0 0 ss-new-list) (x .from 0 ge) (width x .from from add 0 0 ss-new-list) (width x .n eq) (i)
-    (-- the pieces from the left on, as long as they are few
+   {(width 0 eq) (0 0 -1 0 ss-new-list) (x .from 0 ge) (width x .from from add x .l 0 ss-new-list) (width x .n eq) (i)
+    -- The pieces from the left on, when the part is short. For a long one the list becomes a row, which then has room
+    -- to grow in place, so a loop that takes from one end and adds at the other copies once
+    (
      ss-list-start =start ss-held =held i ss-hold
-     0 0 (=steps =at-item ss-held held gt at-item to lt and steps width 64 add lt and =go
+     0 0 (=steps =at-item ss-held held gt at-item to lt and steps 128 lt and width 64 le and =go
        at-item steps go) (=steps =at-item
        (pop (fail) else) 'open ask ss-list-at =y at-item y .n add =end from at-item sub 0
          max =lo to at-item sub y .n min =hi
        {(end from le) (end) (y .from 0 lt) (y .r ss-hold y .l ss-hold at-item)
         ((y .from lo add y .from hi add copy-out append) 'items edit end)} if steps inc) while drop =reached
      ((count held gt) (pop (fail) else drop) while) 'open edit
-     reached to ge (start ss-pushed) (i ss-row-of =row width row from add 0 0 ss-new-list) if)} if) effect def
+     reached to ge (start ss-pushed) (i ss-row-of =row i ss-list-at .l =room width row from add room 0
+       ss-new-list) if)} if) effect def
 -- an item of a list
 'ss-nth-of [scrap int int] [scrap ss-val]
   (=k k k inc ss-piece =at-item ss-list-at .from at-item add ss-item) effect def
@@ -1062,7 +1190,13 @@
   (=b =a (view) 'names ask =names names a .name nth names b .name nth ss-text-order =o o 0 neq (o) (
      a .box ss-boxed =x b .box ss-boxed =y
      x {'tag (.name) 'ctor () '_ (-1)} case =p y {'tag (.name) 'ctor () '_ (-1)} case =q
-     {(p 0 ge q 0 ge and) (names p nth names q nth ss-text-order =o2 o2 0 neq (o2) (x y ss-order) if)
+     -- of two with one name, the bare one comes after one that holds a number, a text or a tag, and before one that
+     -- holds more
+     (ss-boxed =z 7 z {'tag (drop 6) '_ (z ss-rank)} case ss-sign-of) =against
+     {(p 0 ge q 0 ge and) (names p nth names q nth ss-text-order =o2 o2 0 neq (o2) (
+         x {'ctor (drop true) '_ (false)} case =bare-x y {'ctor (drop true) '_ (false)} case =bare-y
+         {(bare-x bare-y eq) (x y ss-order) (bare-x) (y {'tag (.box) '_ (-1)} case against)
+          (x {'tag (.box) '_ (-1)} case against neg)} if) if)
       (p 0 ge) (6 y ss-rank ss-sign-of) (q 0 ge) (x ss-rank 6 ss-sign-of) (x y ss-order)} if) if) effect def
 'ss-order
   (=b =a a ss-rank =p b ss-rank =q p q neq (p q ss-sign-of) (
@@ -1290,67 +1424,26 @@
          '_ (o a b where ss-no-sum)} case)} case)
   effect def
 
--- ===== what the language is built on =====
--- a rock is a function that the machine has: what it does, and how many arguments it waits for
--- what a `$$` word does. Scrap itself says most of them in scrapscript, and those run from there
-'ss-deed [{'said str 'size {} 'sqrt {} 'log {} 'abs {} 'truncate {} 'to-float {} 'to-pairs {}
-  'text-bytes {} 'bytes-text {}
-   'size-bytes {} 'to-bytes {} 'from-bytes {} 'float64-to-bytes {} 'bytes-to-float64 {}
-     'same {} 'band {} 'add {} 'sub {}
-   'mul {} 'div {} 'idiv {} 'mod {} 'byte-at {} 'get {} 'equal-ct {} 'eval {} 'find-byte {} 'slice-bytes {} 'slice {}
-   'insert {} 'update {}} either] type
-'ss-rock [str int ss-deed] [{'name str 'arity int 'does ss-deed}]
-  (=does =arity =name {'name name 'arity arity 'does does}) effect def
-'SS-ROCKS
-  pile (["size" 1 {} #size ss-rock "sqrt" 1 {} #sqrt ss-rock "log" 1 {} #log ss-rock "abs" 1 {} #abs ss-rock
-   "truncate" 1 {} #truncate ss-rock "to-float" 1 {} #to-float ss-rock "to-pairs" 1 {} #to-pairs ss-rock
-   "text-bytes" 1 {} #text-bytes ss-rock "bytes-text" 1 {} #bytes-text ss-rock "size-bytes" 1 {} #size-bytes ss-rock
-   "to-bytes" 1 {} #to-bytes ss-rock "from-bytes" 1 {} #from-bytes ss-rock "float64-to-bytes" 1
-     {} #float64-to-bytes ss-rock
-   "bytes-to-float64" 1 {} #bytes-to-float64 ss-rock "same" 2 {} #same ss-rock "band" 2 {} #band ss-rock
-   "add" 2 {} #add ss-rock "sub" 2 {} #sub ss-rock "mul" 2 {} #mul ss-rock "div" 2 {} #div ss-rock
-   "idiv" 2 {} #idiv ss-rock "mod" 2 {} #mod ss-rock "byte-at" 2 {} #byte-at ss-rock "get" 2 {} #get ss-rock
-   "equal-ct" 2 {} #equal-ct ss-rock "eval" 2 {} #eval ss-rock "find-byte" 3 {} #find-byte ss-rock
-   "slice-bytes" 3 {} #slice-bytes ss-rock "slice" 3 {} #slice ss-rock "insert" 3 {} #insert ss-rock
-   "update" 3 {} #update ss-rock
-   "char-at" 2 "i -> t -> char-at i t |> | [] -> ##no | c -> #ok c" #said ss-rock
-   "float-to-text" 1 "text-from-float" #said ss-rock "dict-from-pairs" 1 "from-pairs" #said ss-rock "atan2" 2
-     "tt/trig.atan2" #said ss-rock] list (push) each
-   ["floor" "ceiling" "round" "radians" "turns" "is-finite" "is-definite" "is-infinite"
-     "indexes" "text-len-bytes" "to-chars"
-    "text-len-points" "text-to-int" "int-to-text" "from-chars" "from-utf8" "utf8-valid" "base64-encode" "base64-decode"
-    "base64url-encode" "base64url-decode" "text-len-cols" "text-to-float" "float32-to-bytes" "bytes-to-float32"]
-    list (=w w 1 w #said ss-rock push) each
-   ["remainder" "find-indexes" "iloop" "nth" "sort" "starts-with" "find-text" "split" "join" "drop-l-text" "cols-fit"]
-    list (=w w 2 w #said ss-rock push) each
-   ["ifold" "replace" "slice-text"] list (=w w 3 w #said ss-rock push) each
-   ["sin" "cos" "tan" "asin" "acos" "atan"] list (=w w 1 "tt/trig." w cat #said ss-rock push) each
-   ["sha256" "sha1"] list (=w w 1 "tt/digest." w cat #said ss-rock push) each
-   ["hmac-sha256" "hmac-sha1"] list (=w w 2 "tt/digest." w cat #said ss-rock push) each) build def
 -- text in base64, by its 64 letters
 "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/" =SS-64
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_" =SS-64-URL
-'ss-encoded [str str bool] [str]
-  (=padded =letters =t t len =n
-   pile (0 (dup n lt) (=i t i nth btoi 16 shl t i 1 add ss-byte 0 max 8 shl add t i 2 add
-     ss-byte 0 max add =v n i sub =rest
-      letters v 18 shr nth push letters v 12 shr 63 band nth push
-      rest 1 gt (letters v 6 shr 63 band nth push) (padded ("=" append) when) if
-      rest 2 gt (letters v 63 band nth push) (padded ("=" append) when) if i 3 add) while drop) build) effect def
 'ss-base64 [str] [str]
-  (SS-64 true ss-encoded) effect def
+  (=t t len =n
+   pile (0 (dup n lt) (=i n i sub =rest
+      t i nth btoi 16 shl t i 1 add ss-byte 0 max 8 shl add t i 2 add ss-byte 0 max add =v
+      SS-64 v 18 shr nth push SS-64 v 12 shr 63 band nth push
+      rest 1 gt (SS-64 v 6 shr 63 band nth push) ("=" append) if
+      rest 2 gt (SS-64 v 63 band nth push) ("=" append) if i 3 add) while drop) build) effect def
 -- the bytes of a text in base64. Nothing may be left over, and the bits past the end are 0
-'ss-decoded [str str bool] [{'ok str 'no {}} either]
-  (=padded =letters =t t len =n
-   padded (n 0 gt (t "==" ends-with (2) (t "=" ends-with (1) (0) if) if) (0) if) (0) if =pads n pads sub =m
-   padded (n 4 mod 0 eq) (true) if m 4 mod 1 neq and t m take (=c letters (c eq) any) every and (
-     pile (0 (dup m lt) (=i
-        (=k i k add m lt (letters 0 (t i k add nth eq) seek) (0) if) =six
-        0 six 18 shl 1 six 12 shl add 2 six 6 shl add 3 six add =v m i sub =rest
-        v 16 shr itob push rest 2 gt (v 8 shr 255 band itob push) when rest 3 gt (v 255 band itob push) when i
-          4 add) while drop) build =decoded
+'ss-decoded [str] [{'ok str 'no {}} either]
+  (=t t len =n {(t "==" ends-with) (2) (t "=" ends-with) (1) (0)} if =pads n pads sub =m
+   n 4 mod 0 eq m 4 mod 1 neq and t m take (=c SS-64 (c eq) any) every and (
+     pile (0 (dup m lt) (=i m i sub =rest
+        (=k i k add m lt (SS-64 0 (t i k add nth eq) seek) (0) if) =six
+        0 six 18 shl 1 six 12 shl add 2 six 6 shl add 3 six add =v
+        v 16 shr itob push rest 2 gt (v 8 shr 255 band itob push) when rest 3 gt (v 255 band itob push) when
+        i 4 add) while drop) build =decoded
      -- written again, it must be the same text
-     decoded letters padded ss-encoded t eq (decoded ok) (none) if) (none) if) effect def
+     decoded ss-base64 t eq (decoded ok) (none) if) (none) if) effect def
 
 -- ===== what names stand for =====
 'ss-cell [scrap int] [scrap ss-val]
@@ -1364,13 +1457,8 @@
 'ss-tree-of [scrap ss-val] [scrap int] effect
 'ss-arm-tree [scrap ss-arm] [scrap]
   (=a a .pattern ss-hold a .guard ss-hold a .body ss-hold) effect def
--- A function of the language shows its name and what it has of its arguments. The note of each tree in such a function
--- is how many that is, and 8 times the name
-'ss-fun-tree [scrap {'node int 'env int}] [scrap int]
-  (=f f .node =node node ss-note =note note 0 lt (node) (
-     note 8 div 0 ss-sym note 8 mod (dup 0 gt) (=k =so-far
-       f .env k 1 sub (drop ss-env-at .up) for ss-env-at .from ss-cell ss-tree-of =x so-far x O-APP 0 ss-join k
-         dec) while drop) if) effect def
+'ss-call-at [scrap int] [scrap ss-call]
+  (=i (i peek (fail) else) 'calls ask) effect def
 'ss-tree-of
   ({'hole (drop {} #hole 0 ss-new) 'int (#int 0 ss-new) 'float (#float 0 ss-new) 'bool (#bool 0 ss-new)
      'text (ss-str #text 0 ss-new) 'bytes (ss-str ss-base64 #text 0 ss-new =x {'op O-BYTES 'x x} #sole 0 ss-new)
@@ -1380,15 +1468,12 @@
      'dict (ss-pairs =ps ss-held =from ps (ss-tree-at =t t .key ss-tree-of ss-hold t .of ss-tree-of
        ss-hold) each from ss-row #dict 0 ss-new)
      'tag (=t t .box ss-boxed ss-tree-of =x t .name #tag 0 ss-new =name name x O-APP 0 ss-join) 'ctor (#tag 0 ss-new)
-     'fun (ss-fun-tree) 'sum ()
+     'fun (.node) 'sum ()
      'arms (=s ss-held =from s .n (=i (s .from i add peek (fail) else) 'arms ask
        ss-arm-tree) for from ss-row #fun 0 ss-new)
-     'comp (=i i 2 add ss-boxed {'int (0 ss-sym) '_ (i ss-boxed ss-tree-of =f i inc ss-boxed ss-tree-of =g f
-       g O-COMPOSE 0 ss-join)} case)
-     'rock (=i (i peek (fail) else) 'calls ask =c c .as 0 ge (c .as 0 ss-sym)
-       (SS-ROCKS c .which nth .name ss-name #rock 0 ss-new) if =r
-       c .n 0 gt (c .a ss-tree-of =x r x O-APP 0 ss-join) (r) if =r2
-       c .n 1 gt (c .b ss-tree-of =x r2 x O-APP 0 ss-join) (r2) if)
+     'comp (=i i ss-boxed ss-tree-of =f i inc ss-boxed ss-tree-of =g f g O-COMPOSE 0 ss-join)
+     'rock (ss-call-at =c c .as 0 ge (c .as 0 ss-sym) (SS-ROCKS c .which nth .name ss-name #rock 0 ss-new) if
+       c .n (=i =f c .from i add ss-boxed ss-tree-of =x f x O-APP 0 ss-join) for)
      '_ ({} #hole 0 ss-new)} case) def
 'ss-show [scrap ss-val] [scrap str]
   (ss-tree-of ss-text-of-tree) effect def
@@ -1445,14 +1530,28 @@
   (=where =finds =k k finds ss-key-fault =bad
    bad {'hole (drop true)
      'float (drop where "a dict key cannot hold NaN: NaN equals nothing, so the entry could never be found; use a number or text key" ss-wrong false)
-     '_ (bad {'rock (drop "a rock") '_ (bad ss-kind)} case =kind k ss-show =shown bad ss-show =part
+     '_ (bad {'rock (ss-call-at .which 0 ge ("a rock") ("a function") if) '_ (bad ss-kind)} case =kind k
+       ss-show =shown bad ss-show =part
        where ["a dict key cannot hold " kind
          ": it has no equality, so no lookup could find the entry. expected: a key of numbers, text, bools, bytes and tags, or of lists, records and dicts of them. received: `"
          shown "`" shown part eq ("") ([", which holds `" part "`"] "" join) if
            ". likely fix: use a text or an int as the key, and keep " kind
          " in the value"] "" join ss-wrong false)} case) effect def
+'ss-field-text [scrap ss-span str] [scrap str]
+  (=w =s w ss-name =name s name ss-field-in =i i 0 lt ({} #hole) (i ss-field-at .of) if {'text (ss-str) '_ ("")} case)
+  effect def
+'ss-text-field [scrap str str] [scrap]
+  (=t =w w ss-name =name t ss-text-value =v name v ss-add-field) effect def
 'ss-rock-one [scrap int ss-val int] [scrap ss-val]
   (=where =a =which SS-ROCKS which nth .does {
+    -- what scrap's host answers when its checker asks for a module
+    'module (drop a {'rec () '_ ({'from 0 'n 0})} case =asked
+      asked "name" ss-field-text =name asked "from" ss-field-text =from-file
+      name ss-yard-path =path
+      path read {
+        'ok (=text (count) 'fields ask =from
+          "text" text ss-text-field "path" path ss-text-field "digest" "" ss-text-field from ss-record-from ss-ok)
+        'no (drop name from-file path ss-absent ss-text-value =v "absent" ss-name =n v n ss-tag-of)} case)
     'size (drop a {'list (ss-list-at .n #int) 'rec (.n #int) 'dict (ss-count #int)
        '_ (which "a list or a record or a dict" a where ss-expects)} case)
     'sqrt (drop a which where (sqrt #float) ss-with-float) 'log (drop a which where (log #float) ss-with-float)
@@ -1522,6 +1621,11 @@
 -- a value against a pattern: 1 and what its names stand for on 'cells, in the order of ss-cells-of, or 0. -1 is an
 -- error
 'ss-match [scrap int ss-val int] [scrap int] effect
+-- what fields a record has, for an error
+'ss-fields-text [scrap ss-span] [scrap str]
+  (=s s .n 0 eq (" no fields") (
+     ": " s .n (=j =t s .from j add ss-field-at .name ss-name-of =w [t j 0 eq ("") (", ") if w]
+       "" join) for) if) effect def
 'ss-match-rows [scrap int list ss-val int] [scrap int]
   (=where =v =ks
    v {'list (=l l ss-list-at .n =n ks len =m
@@ -1541,7 +1645,7 @@
         so 1 neq name N-SPREAD eq or (so) (s name ss-field-in =at-field at-field 0 lt (0)
           (at-field ss-field-at .of =x k x where ss-match) if) if) for
      n (=i =so ks i 2 mul nth =name ks i 2 mul inc nth =k
-        so 1 neq name N-SPREAD neq or (so) (k ss-node-at .is {'sym (N-ANY eq) '_ (false)} case (1) (
+        so 1 neq name N-SPREAD neq or (so) (k N-ANY ss-is-sym (1) (
           -- the fields that the pattern does not name
           (count) 'fields ask =from
           s .n (=j s .from j add ss-field-at =f
@@ -1558,7 +1662,15 @@
      'float (=x v {'float (x eq (1) (0) if) 'int (drop x #float v where ss-not-equal) '_ (0)} case)
      'text (=x v {'text (ss-str x eq (1) (0) if) '_ (0)} case)
      'tag (=n v {'ctor (n eq (1) (0) if) 'tag (=t t .name n eq t .box 0 lt and (1) (0) if) '_ (0)} case)
-     'list (ss-kids v where ss-match-rows) 'rec (ss-kids v where ss-match-fields)
+     'list (ss-kids =ks ks (0 lt) filter =spreads
+       spreads len 1 gt (
+         -1 spreads 0 nth sub ss-text-of-tree =a -1 spreads 1 nth sub =second second ss-text-of-tree =b second ss-at
+         ["a list pattern takes at most one `..`; this one has two: `.." a "` and `.." b
+           "`. likely fix: match one end here and the rest in a second match"] "" join ss-wrong -1)
+             (ks v where ss-match-rows) if)
+     'rec (ss-kids =ks 0 ks len 2 div (=i ks i 2 mul nth N-SPREAD eq (inc) when) for 1 gt (
+         where "a record pattern binds at most one ..rest; this one has two" ss-wrong -1)
+           (ks v where ss-match-fields) if)
      'join (=j
        {(j .op O-APP eq) (
           j .l ss-node-at .is {'tag () '_ (-1)} case =n
@@ -1616,7 +1728,9 @@
      c .acts .from k 3 mul add =i i ss-kid =what i 1 add ss-kid =a i 2 add ss-kid =b
      {(what 3 eq) (a ss-name-of =w b ss-at ["cannot shadow `" w
        "` - already defined in this scope"] "" join ss-fault ss-give)
-      (what 4 eq) (a ss-at "a binding's left side is not a name or a record pattern: expected `name = value` or `{ a, b } = value`" ss-fault ss-give)
+      (what 4 eq) (a ss-sides drop ss-node-at .is {'int (drop "an int") 'list (drop "a list")
+        '_ ("an expression")} case =kind
+        a ss-at "= left must be symbol or record, got " kind cat ss-fault ss-give)
       ({'chain at-chain 'k k 'env env} #act ss-wait-for what 1 eq (b) (a) if env ss-ask)} if) if) effect def
 -- the names of a pattern of records take their values. Each has its cell already
 'ss-destructure [scrap int ss-val int int] [scrap]
@@ -1632,12 +1746,12 @@
              from ss-record-from =rest k rest env where ss-destructure) (
              s name ss-field-in =at-field
              at-field 0 lt (
-               name ss-name-of =w "" s .n (=j =t s .from j add ss-field-at .name ss-name-of =fw
-                 [t t len 0 eq ("") (", ") if fw] "" join) for =there
-               where ["field `" w "` not found for this destructure; the record has: " there] "" join ss-wrong)
+               name ss-name-of =w s ss-fields-text =there
+               where ["field `" w "` not found for this destructure; the record has" there] "" join ss-wrong)
               (at-field ss-field-at .of =x k x env where ss-destructure) if) if) for)
        '_ (v ss-kind =kind where "destructure requires record, got " kind cat ss-wrong)} case)
-     '_ (where "an unsupported destructure: expected a name, `_` or a record pattern" ss-wrong)} case) effect def
+     '_ (where (node .is {'list (drop "a list") 'int (drop "an int") '_ ("an expression")} case
+       "unsupported destructure: " swap cat) apply ss-wrong)} case) effect def
 'ss-chain-step [scrap int int] [scrap ss-step]
   (=up =node node ss-note =at-chain (at-chain peek (fail) else) 'chains ask =c
    (count) 'cells ask =from up from ss-new-env =env
@@ -1764,12 +1878,22 @@
 'ss-is-fun [scrap int] [scrap bool]
   (ss-node-at .is {'fun (drop true) '_ (false)} case) effect def
 -- No branch takes an argument. The language says what is wrong with a text that it matches against "", and that is the
--- error
+-- error. One record pattern alone says what it misses
 'ss-no-match [scrap ss-val ss-val int] [scrap ss-step]
-  (=where =arg =f 'own of =own f 0 ss-arm-at drop =arm arm .pattern
-    ss-node-at .is {'text (len 0 eq) '_ (false)} case arm .body own lt and =says
-   arg {'text (=t says (t ss-str) (t #text ss-show "pattern match failed on: " swap cat) if)
-     '_ (arg ss-show "pattern match failed on: " swap cat)} case =why where why ss-fault ss-give) effect def
+  (=where0 =arg =f f 0 ss-arm-at drop =arm f 1 ss-arm-at =several drop arm .pattern =p
+   p ss-mark-of =mark mark 0 ge (mark) (where0) if =where
+   p ss-node-at .is {'text (len 0 eq) '_ (false)} case =asks-empty arm .body ss-at SS-LANGUAGE ge asks-empty and =says
+   p ss-node-at .is {'rec () '_ ({'from 0 'n 0})} case ss-kids =ks
+   p ss-node-at .is {'rec (drop several not) '_ (false)} case =one-record
+   arg {'rec () '_ ({'from 0 'n -1})} case =s
+   -1 ks len 2 div (=i =was ks i 2 mul nth =name s name ss-field-in =at-field
+     was 0 lt name N-SPREAD neq at-field 0 lt and and (name) (was) if) for =missing
+   arg {'text (ss-str) '_ ("")} case =said
+   {(says said len 0 gt and) (said) (one-record s .n 0 lt and) (arg ss-kind =kind
+     "a record pattern needs a record, got " kind cat)
+    (one-record missing 0 ge and) (missing ss-name-of =w p ss-text-of-tree =shown s ss-fields-text =there
+      ["field `" w "` not found for the pattern `" shown "`; the record has" there] "" join)
+    (arg ss-show "pattern match failed on: " swap cat)} if =why where why ss-fault ss-give) effect def
 -- how many trees may wait at once
 500000 =SS-DEPTH
 -- The branches of a function from the k-th on, against its argument. One whose body is a function gives the branches of
@@ -1795,28 +1919,51 @@
           so-far ss-is-none (arm .body env ss-ask so-far k false)
             (step so-far k inc true) if) if) if)} if) if) while drop drop) effect def
 -- The tree of a text, with the place of each name in it, or 0 when 'why says what is wrong
-'ss-tree-in [scrap str str int] [scrap int]
-  (=scope =text =path (count =i {'path path 'text text} push i) 'files ask ss-parse =x
-   'why of len 0 eq (x scope ss-settle) when x) effect def
+-- A module that is not there is an error before the program runs: each that the trees from a place on name, once
+'ss-missing [scrap int str] [scrap]
+  (=path =from
+   (count) 'nodes ask from sub =many "" 0 [] list many (=k =seen =found =notes
+     from k add =x x ss-node-at .is {'sym () '_ (-1)} case =n x ss-note =place
+     n 0 ge place -2 n sub eq and seen (n eq) any not and (n ss-name-of) ("") if =w   w ss-yard-path =file
+     w ss-has-slash (file 0 0 read-at {'ok (drop true) 'no (drop false)} case) (true) if (notes found seen) (
+       x ss-at ss-spot =spot
+       [notes "\nnote: " w path file ss-absent spot] "" join found inc [n] list seen cat) if) for drop =found =notes
+   found 0 gt (SS-NOWHERE [path " names " found int-str
+     found 1 eq (" module that does not exist") (" modules that do not exist") if notes]
+       "" join ss-wrong) when) effect def
+-- The tree of a text, with the place of each name in it, or 0 when 'why says what is wrong. 'inner is for the
+-- language's own files
+'ss-tree-in [scrap str str int bool] [scrap int]
+  (=inner =scope =text =path (count =i {'path path 'text text 'inner inner} push i) 'files ask =file
+   (count) 'nodes ask =from
+   {(text len 0 eq) (SS-NOWHERE ["the program is empty: expected an expression (check that the file or stdin has content)\n  --> "
+       path ": (location unavailable)"] "" join ss-wrong 0)
+    (file ss-parse =x 'why of len 0 eq (x scope ss-settle) when
+     'quiet of =quiet 'why of len 0 eq quiet not and (from path ss-missing) when x)} if) effect def
+-- what waits for a tree that a cell stands for
+'ss-work-out [scrap int int int] [scrap ss-step]
+  (=env =node =c {} #busy c ss-set-cell {'cell c 'node node 'env env} #fill ss-wait-for node env ss-ask) effect def
 -- a module of the yard is a file, which is read when a name first asks for it. Its checks are not run
 'ss-module [scrap int int] [scrap ss-step]
-  (=where =name name ss-name-of =w 'home of =home [home "/yard/" w ".ss"] "" join =path
+  (=where =name name ss-name-of =w w ss-yard-path =path
    path read {
      'no (drop where ["undefined variable `" w "`: expected a file " path] "" join ss-fault ss-give)
-     'ok (=text true 'quiet set path text -1 ss-tree-in =x false 'quiet set
-        (count =c {} #busy push c) 'cells ask =c (c name put (fail) else drop) 'roots edit
-        c #fill ss-wait-for x -1 ss-ask)} case) effect def
+     'ok (=text true 'quiet set path text -1 w "tt/trig" eq w "tt/digest" eq or ss-tree-in =x false 'quiet set
+        'why of len 0 gt ({} #hole ss-give) (
+          (count =c {'node x 'env -1} #later push c) 'cells ask =c (c name put (fail) else drop) 'roots edit
+          {} #busy c ss-set-cell {'cell c 'node x 'env -1} #fill ss-wait-for name #module ss-wait-for x -1 ss-ask) if)}
+    case) effect def
 -- what a cell holds, which is worked out first when nothing has asked for it yet
 'ss-cell-step [scrap int str int] [scrap ss-step]
   (=where =w =c c ss-cell =v v {
-     'later (=l {} #busy c ss-set-cell c #fill ss-wait-for l .node l .env ss-ask)
+     'later (=l c l .node l .env ss-work-out)
      'busy (drop where ["cyclic dependency in binding `" w "`"] "" join ss-fault ss-give)
      'unset (drop where ["undefined variable `" w "`"] "" join ss-fault ss-give)
      '_ (v ss-give)} case) effect def
 'ss-name-step [scrap int int] [scrap ss-step]
-  (=env =node node ss-node-at =x x .at =where x .is {'sym () '_ (0)} case =name name
-    ss-name-of =w node env ss-place-of =c
-   {(c 0 ge) (c w where ss-cell-step) (w "tt/" starts-with) (name where ss-module)
+  (=env =node node ss-node-at =x x .at =where x .is {'sym () '_ (0)} case =name name ss-name-of =w
+   node env ss-place-of =c
+   {(c 0 ge) (c w where ss-cell-step) (w ss-has-slash) (name where ss-module)
     (where ["undefined variable `" w "`"] "" join ss-fault ss-give)} if) effect def
 
 -- ===== a call =====
@@ -1827,22 +1974,46 @@
        "" join ss-fault) effect def
 'ss-apply-to [scrap ss-val ss-val int] [scrap ss-step] effect
 'ss-eval-step [scrap ss-val ss-val int] [scrap ss-step] effect
+'ss-new-call [scrap ss-call] [scrap ss-val]
+  (=c (count =i c push i) 'calls ask #rock) effect def
 -- a rock without an argument yet
-'ss-new-rock [scrap int str] [scrap ss-val]
-  (=w =where SS-ROCKS 0 (.name w eq) seek =which
-   which SS-ROCKS len eq (where ["unknown rock `$$" w "`; yard/tt/paren.ss lists every rock"] "" join ss-fault) (
-     (count =i {'which which 'as -1 'n 0 'a {} #hole 'b {} #hole} push i) 'calls ask #rock) if) effect def
--- a word that scrap says in scrapscript: a cell of its own holds the function, which the arguments wait for
+'ss-new-rock [scrap str] [scrap ss-val]
+  (=w SS-ROCKS 0 (.name w eq) seek =which
+   {'which which 'as -1 'arity SS-ROCKS which nth .arity 'n 0 'from 0 'of -1} ss-new-call) effect def
+-- how many arguments a function waits for, whichever of its branches takes them
+'ss-arity [scrap int] [scrap int] effect
+'ss-arity
+  (ss-node-at .is {'fun (ss-kids) '_ ([] list)} case =ks
+   ks len 0 eq (0) (ks 2 nth ss-arity ks len 3 div (=i =least ks i 3 mul 2 add nth ss-arity least min) for inc) if) def
+-- a value that the language or a module has a name for. A function shows that name, and takes its arguments at once
+'ss-named [scrap ss-val int] [scrap ss-val]
+  (=as =v v {
+     'rock (ss-call-at =c c .arity c .n sub) 'fun (.node ss-arity) 'arms (drop 1) 'comp (drop 1) '_ (0)} case =arity
+   arity 0 eq (v) (v ss-box =box {'which -1 'as as 'arity arity 'n 0 'from 0 'of box} ss-new-call) if) effect def
+-- a record whose functions show the names of its fields, after the name of what it is
+'ss-exported [scrap ss-span str] [scrap ss-span]
+  (=prefix =s ss-vals =base
+   s .n (=i s .from i add ss-field-at =f f .name ss-name-of =w prefix w cat ss-name =as f .of as ss-named ss-keep) for
+   (count) 'fields ask =from
+   s .n (=i s .from i add ss-field-at .name =name base i add ss-val-at =v name v ss-add-field) for
+   base ss-cut-vals {'from from 'n s .n}) effect def
+-- the arguments of a full call from the k-th on wait for what a function gives, the first of them on top
+'ss-hand-over [scrap ss-call ss-val int int] [scrap]
+  (=where =k =arg =c arg ss-keep where #arg ss-wait-for
+   c .n k sub (=i c .from c .n i sub dec add ss-boxed ss-keep where #arg ss-wait-for) for) effect def
+-- a word that scrap says in scrapscript: a cell of its own holds the function
 'ss-said-step [scrap ss-call ss-val str int] [scrap ss-step]
   (=where =said =arg =c "$$" SS-ROCKS c .which nth .name cat =w w ss-name =name
    (name peek (fail) else) 'roots ask 0 lt (
-     "<scrap.slap>" said -1 ss-tree-in =x (count =i {'node x 'env -1} #later push i) 'cells ask =i
-     (i name put (fail) else drop) 'roots edit) when
-   arg ss-keep where #arg ss-wait-for  c .n 1 gt (c .b ss-keep where #arg ss-wait-for) when
-   c .n 0 gt (c .a ss-keep where #arg ss-wait-for) when
-   (name peek (fail) else) 'roots ask =i i w where ss-cell-step) effect def
-'ss-rock-step [scrap ss-call ss-val int] [scrap ss-step]
-  (=where =arg =c c .which =which c .a =a c .b =b
+     true 'quiet set "<scrap.slap>" said -1 true ss-tree-in =x false 'quiet set
+     (count =i {'node x 'env -1} #later push i) 'cells ask =i (i name put (fail) else drop) 'roots edit) when
+   c arg 0 where ss-hand-over (name peek (fail) else) 'roots ask =i i w where ss-cell-step) effect def
+-- a call that has all of its arguments: those before, and one more
+'ss-call-step [scrap ss-call ss-val int] [scrap ss-step]
+  (=where =arg =c c .which =which
+   c .n 0 gt (c .from ss-boxed) ({} #hole) if =a c .n 1 gt (c .from inc ss-boxed) ({} #hole) if =b
+   which 0 lt (
+     c .of ss-boxed =f c .n 0 eq (f arg where ss-apply-to) (c arg 1 where ss-hand-over f a where ss-apply-to) if) (
    SS-ROCKS which nth .does {
     'said (=said c arg said where ss-said-step)
     'update (drop arg {'dict (=d
@@ -1850,28 +2021,25 @@
         i 0 lt (ss-nothing) (i ss-tree-at .of ss-ok) if =was b was where ss-apply-to)
           '_ (which "a dict" arg where ss-expects ss-give)} case)
     'eval (drop a arg where ss-eval-step)
-    '_ (SS-ROCKS which nth .arity {1 (which arg where ss-rock-one) 2 (which a arg where ss-rock-two)
+    '_ (c .arity {1 (which arg where ss-rock-one) 2 (which a arg where ss-rock-two)
       '_ (which a b arg where ss-rock-three)} case ss-give)}
-    case) effect def
+    case) if) effect def
 'ss-apply-to
-  (=where =arg =f 'own of =own where neg dec own ge (where 'here set) when f {
+  (=where =arg =f where 0 lt (where 'here set) when f {
      'fun (drop f arg {} #hole 0 where ss-try) 'arms (drop f arg {} #hole 0 where ss-try)
      'ctor (=n arg n ss-tag-of ss-give)
      'comp (=i i inc ss-boxed ss-keep where #then ss-wait-for i ss-boxed =g g arg where ss-apply-to)
-     'rock (=i (i peek (fail) else) 'calls ask =c SS-ROCKS c .which nth .arity =arity
-       c .n inc arity lt (
-         {'which c .which 'as c .as 'n c .n inc 'a c .n 0 eq (arg) (c .a) if 'b c .n 1 eq (arg) (c .b) if} =more
-         (count =j more push j) 'calls ask #rock ss-give)
-        (c arg where ss-rock-step) if)
+     'rock (ss-call-at =c c .n inc c .arity lt (
+         (count =from c .from dup c .n add copy-out append arg push from) 'boxes ask =from
+         {'which c .which 'as c .as 'arity c .arity 'n c .n inc 'from from 'of c .of} ss-new-call ss-give)
+        (c arg where ss-call-step) if)
      -- a type is ##type, and so is one that is applied
      'tag (=t t .name N-TYPE eq t .box 0 lt and (f ss-give) (f arg where ss-no-call ss-give) if)
      '_ (f arg where ss-no-call ss-give)} case) def
 
 -- ===== the machine =====
-'ss-composed [scrap ss-val ss-val ss-val] [scrap ss-val]
-  (=name =g =f f ss-box =i g ss-box drop name ss-box drop i #comp) effect def
 'ss-operated [scrap int ss-val ss-val int] [scrap ss-step]
-  (=where =b =a =o o O-COMPOSE eq (a b {} #hole ss-composed) (o a b where ss-binary) if ss-give) effect def
+  (=where =b =a =o o O-COMPOSE eq (a ss-box =i b ss-box drop i #comp) (o a b where ss-binary) if ss-give) effect def
 -- the right side of an operator is here: the left one is next
 'ss-left-side [scrap int int ss-val int] [scrap ss-step]
   (=where =b =env =node node ss-node-at .is {'join (=j j .op j .l) '_ (0 0)} case =l =o
@@ -1886,10 +2054,7 @@
   (=node =v node ss-sides =name-node drop name-node ss-node-at =x x .at =where
     x .is {'sym () '_ (0)} case =name name ss-name-of =w
    v {'rec (=s s name ss-field-in =i i 0 ge (i ss-field-at .of) (
-          "" s .n (=j =t s .from j add ss-field-at .name ss-name-of =fw
-            [t t len 0 eq ("") (", ") if fw] "" join) for =there
-          where ["field `" w "` not found; the record has" s .n 0 eq (" no fields") (": ") if
-            there] "" join ss-fault) if)
+          s ss-fields-text =there where ["field `" w "` not found; the record has" there] "" join ss-fault) if)
       'sum (ss-node-at .is {'either (ss-kids) '_ ([] list)} case =ks ks len 2 div =n
         -1 n (=j =was ks j 2 mul nth name eq (ks j 2 mul inc nth) (was) if) for =type-node
         type-node 0 ge (type-node ss-node-at .is {'hole (drop {'name name 'box -1} #tag) '_ (name #ctor)} case) (
@@ -1898,6 +2063,22 @@
           where ["either has no variant `" w "`; available variants: " there] "" join ss-fault) if)
       '_ (v ss-kind =kind where "field access requires a record or either, got " kind cat
         ss-fault)} case ss-give) effect def
+-- `~` makes a dict of a list of pairs, and `&` bytes of a text in base64
+'ss-sole-step [scrap ss-val int] [scrap ss-step]
+  (=node =v node ss-node-at .is {'sole (=j j .op j .x) '_ (0 0)} case =x =o
+   x ss-mark-of =mark mark 0 ge (mark) (x ss-at) if =where
+   o O-DICT eq (v {
+      'list (ss-items-of =vs -1 vs (=e =d
+         e {'rec (=s s N-L ss-field-in s swap =l N-R ss-field-in =r l r min 0 lt (-1 -1)
+           (l r) if) '_ (-1 -1)} case =r =l
+         l 0 lt (e ss-kind =kind where "~ element must be pair, got " kind cat ss-wrong d) (
+           l ss-field-at .of =key r ss-field-at .of =to key false where ss-key
+             (d key to ss-put-key) (d) if) if) each #dict)
+      '_ (v ss-kind =kind where "~ expects list, got " kind cat ss-fault)} case) (v {
+      'text (ss-str =t t ss-decoded {'ok (ss-bytes-value) 'no (drop where
+         ["& expects canonical standard base64: a length that is a multiple of 4, `=` padding and zero trailing bits, got \"" t "\"; fix the text, or re-encode the bytes with a standard base64 encoder"]
+         "" join ss-fault)} case)
+      '_ (v ss-kind =kind where "& expects text, got " kind cat ss-fault)} case) if ss-give) effect def
 -- what a tree does first: a value at once, or one tree more with a wait behind it
 'ss-begin [scrap int int] [scrap ss-step]
   (=env =node node ss-node-at =x x .at =where x .is {
@@ -1908,28 +2089,25 @@
      'sym (N-ANY eq ({} #hole ss-give) (node env ss-name-step) if)
      -- so is a rock without an argument
      'rock (ss-name-of =w node ss-note =known known 0 ge (known #rock)
-       (where w ss-new-rock =v v {'rock () '_ (-1)} case =new node new ss-set-note v) if ss-give)
+       (w ss-new-rock =v v {'rock () '_ (-1)} case =new node new ss-set-note v) if ss-give)
      'fun (drop {'node node 'env env} #fun ss-give)
      'list (drop node 0 env ss-row-next) 'rec (drop node 0 env ss-row-next) 'dict (drop node 0 env ss-row-next)
        'either (drop node 0 env ss-row-next)
-     'sole (=j j .op O-BYTES eq (j .x ss-node-at .is {'text () '_ ("-")} case =t
-         t SS-64 true ss-decoded {'ok (ss-bytes-value ss-give) 'no (drop j .x ss-at
-           ["& expects canonical standard base64: a length that is a multiple of 4, `=` padding and zero trailing bits, got \"" t "\"; fix the text, or re-encode the bytes with a standard base64 encoder"]
-           "" join ss-fault ss-give)} case) (where
-             "`~` in front of something that is not a list: expected a dict, `~[key ' value]`" ss-fault ss-give) if)
+     'sole (=j j .x env ss-quick =known =v known (v node ss-sole-step) (node #sole ss-wait-for j .x env ss-ask) if)
      'join (=j j .op =o {
        (o O-APP eq o O-PIPE eq or) (
          o O-APP eq (j .r j .l) (j .l j .r) if =f =a
-         node neg dec =call a env ss-quick =known =v known (f env v call ss-head-side)
+         where SS-LANGUAGE ge (where) (node neg dec) if =call a env ss-quick =known =v known (f env v call ss-head-side)
            ({'node f 'env env 'at call} #head ss-wait-for a env ss-ask) if)
        (o O-COMPOSE O-LEAST within) (j .r env ss-quick =known =b known (node env b where ss-left-side)
          ({'node node 'env env 'at where} #left ss-wait-for j .r env ss-ask) if)
        (o O-CHAIN eq) (node env ss-chain-step) (o O-WEAK eq) (node env ss-weak-step)
        (o O-DOT eq) (
-         j .l ss-node-at .is {'sym (N-EMBED eq) '_ (false)} case =there j .r
-           ss-node-at .is {'sym (N-EVAL eq) '_ (false)} case there and (
-           where "eval" ss-new-rock ss-give) (
-           j .l env ss-quick =known =v known (v node ss-read-field) (node #field ss-wait-for j .l env ss-ask) if) if)
+         j .l N-EMBED ss-is-sym =embed j .r N-EVAL ss-is-sym =eval j .r ss-node-at =field
+         {(embed eval and) ("eval" ss-new-rock ss-give)
+          (field .is {'sym (drop false) '_ (true)} case) (field .at
+            "`.` needs a field name: expected a name as in `r.age`; for a computed key use `get key r`" ss-fault ss-give)
+          (j .l env ss-quick =known =v known (v node ss-read-field) (node #field ss-wait-for j .l env ss-ask) if)} if)
        (o O-BOTH eq o O-EITHER eq or) ({'node node 'env env 'at where} #logic ss-wait-for j .l env ss-ask)
        (o O-PAIR eq) ({'node j .l 'env env} #pair ss-wait-for j .r env ss-ask)
        (o O-PIN eq) (node ss-note 1 eq (j .l env ss-ask) ({'node j .l 'env env 'check j .r} #pin
@@ -1943,14 +2121,14 @@
    case) effect def
 -- where a call went wrong: at the first name of its function, or at the call. A place is as it is
 'ss-place [scrap int] [scrap int]
-  (=where where 0 ge (where) (
+  (=where where 0 ge where SS-NOWHERE eq or (where) (
      where neg dec =call call ss-node-at .is {'join (=j j .op O-APP eq (j .l) (j .r) if) '_ (call)} case
        ss-mark-of =mark mark 0 ge (mark) (call ss-at) if) if)
   effect def
 -- what went wrong, as scrap shows it, and the machine is as if it had not. In the words of the language it is the
 -- program's last call that went wrong
 'ss-told [scrap] [scrap str]
-  ('why-at of =raw raw ss-place =place 'own of =own 'here of =here own 0 gt place SS-FILE lt and here 0 lt and
+  ('why-at of =raw raw ss-place =place 'here of =here place SS-LANGUAGE ge here 0 lt and
     (here ss-place) (place) if =where 'why of =why "" 'why set where why ss-blame) effect def
 'ss-refused [scrap str] [scrap ss-step]
   (ss-text-value =v v N-NO ss-tag-of ss-give) effect def
@@ -1966,7 +2144,7 @@
         (count) 'cells ask =from ss-held =held
         s .n (=i s .from i add ss-field-at =f f .name ss-hold f .of ss-give-cell) for held ss-row =names
         -1 names ss-new-scope =scope -1 from ss-new-env =env
-        "<eval>" text scope ss-tree-in =x
+        "<eval>" text scope false ss-tree-in =x
         'why of len 0 gt (ss-told ss-refused) (
           'reports of ss-text-value ss-keep "" 'reports set 'failed of =failed 0 'failed set ss-vals =vals
           {'failed failed 'vals vals} #caught ss-wait-for x env ss-ask) if)
@@ -1983,12 +2161,15 @@
      'right (=r ss-back =b r .node ss-node-at .is {'join (.op) '_ (0)} case =o o v b r .at ss-operated)
      'logic (=l l .node ss-node-at .is {'join (=j j .op j .r) '_ (0 0)} case =r =o v {
         'bool (=b b o O-EITHER eq eq (v ss-give) (l .node #truth ss-wait-for r l .env ss-ask) if)
-        '_ (v ss-kind =kind l .at [SS-OPS o nth .text " left must be bool, got " kind] "" join ss-fault ss-give)} case)
+        '_ (v ss-kind =kind l .node ss-sides drop ss-mark-of =mark mark 0 ge (mark) (l .at) if
+          [SS-OPS o nth .text " left must be bool, got " kind] "" join ss-fault ss-give)} case)
      'truth (=node v {'bool (drop v ss-give) '_ (
         node ss-node-at .is {'join (=j j .op j .r) '_ (0 0)} case =r =o v ss-kind =kind r ss-last-at =where
         where [SS-OPS o nth .text " right must be bool, got " kind] "" join ss-fault ss-give)} case)
      'field (v swap ss-read-field)
-     'fill (=c v c ss-set-cell v ss-give)
+     'fill (=w v w .cell ss-set-cell v ss-give)
+     'module (=name v {'rec (=s name ss-name-of "." cat =prefix s prefix ss-exported #rec) '_ (v)} case ss-give)
+     'sole (=node v node ss-sole-step)
      'act (=a (a .chain peek (fail) else) 'chains ask =c c .acts .from a .k 3 mul add =i i
        ss-kid =what i 1 add ss-kid =x
         {(what 1 eq) (x ss-sides drop =left left O-TYPED ss-is-join (left ss-sides drop)
@@ -2006,7 +2187,7 @@
      'then (=where ss-back =g g v where ss-apply-to)
      'update (=where ss-back =d ss-back =k d {'dict () '_ (-1)} case =i
         v {'tag () 'ctor (=n {'name n 'box -2}) '_ ({'name N-ANY 'box -3})} case =t
-        {(t .name N-OK eq t .box 0 ge and) (t .box ss-boxed =x i k x ss-put-key #dict ss-give)
+        {(t .name N-OK eq t .box -1 ge and) (t .box ss-boxed =x i k x ss-put-key #dict ss-give)
           (t .name N-NO eq t .box -2 neq and) (i k ss-drop-key #dict ss-give)
          (t .name ss-name-of =w where ["$$update: expected the callback to answer `#ok value` or `##no`, got "
            t .box -3 eq ("a value that is not a tag; answer one of those two") (
@@ -2022,7 +2203,10 @@
   ({} #hole ss-give false true (=go =more =step step more go) (=more2 =step2
      (count) 'waits ask 0 eq (0 ss-cut-vals step2 false false) (
        (pop (fail) else) 'waits ask {'caught (=c 'reports of =before c ss-uncaught ss-told =t [before t] "" join
-         ss-refused true false) '_ (step2 false true)} case) if) while)
+         ss-refused true false)
+         -- what a cell stood for is worked out again when something asks for it once more
+         'fill (=w {'node w .node 'env w .env} #later w .cell ss-set-cell step2 false true)
+           '_ (step2 false true)} case) if) while)
   effect def
 'ss-turn [scrap ss-step] [scrap ss-step bool]
   (=step 'why of len 0 gt (ss-unwound) (
@@ -2033,32 +2217,42 @@
   ((ss-turn) () while {'give () '_ ({} #hole)} case) effect def
 
 -- ===== a program =====
--- a function that the language has a name for: its tree, and those of what it gives for one argument more, if that has
--- a name
-'ss-named [scrap int int] [scrap]
-  (=name =node0
-   node0 0 true (=go =k =node node k go) (=k =node
-     node name 8 mul k add ss-set-note
-     node ss-node-at .is {'fun (ss-kids) '_ ([] list)} case =ks
-     ks len 3 eq k 7 lt and (ks 0 nth ss-node-at .is {'sym (N-ANY neq) '_ (false)} case =plain ks 2 nth =body body
-       ss-is-fun =more body k inc plain more and)
-      (node k false) if) while drop drop) effect def
 -- the names of the language, from the folder of scrap
 'ss-core [scrap str] [scrap]
   (=home home 'home set home "/src/core.ss" cat =path
    path read (=why ["scrap: expected the standard library of scrap. " why] "" join fail) else =text
-   true 'quiet set path text -1 ss-tree-in =x false 'quiet set
-   (count) 'nodes ask 'own set x -1 ss-ask ss-go
-   {'rec () '_ (0 "src/core.ss: expected a record with the names of the language" ss-wrong {'from 0 'n 0})} case =s
-   s .n (=i s .from i add ss-field-at =f f .name =name
-     f .of {'fun (=g g .node ss-note 0 lt (g .node name ss-named) when f .of)
-       'rock (=r (r peek (fail) else) 'calls ask =c (count =new
-         {'which c .which 'as name 'n c .n 'a c .a 'b c .b} push new) 'calls ask #rock)
-       'comp (=both both ss-boxed =a both inc ss-boxed =b a b name #int ss-composed) '_ (f .of)} case =v
-     (count =c v push c) 'cells ask =c (c name put (fail) else drop) 'roots edit) for) effect def
+   true 'quiet set path text -1 true ss-tree-in =x false 'quiet set x -1 ss-ask ss-go
+   {'rec () '_ (0 "src/core.ss: expected a record with the names of the language" ss-wrong {'from 0 'n 0})} case =names
+   names "" ss-exported =s s .n (=i s .from i add ss-field-at =f
+     (count =c f .of push c) 'cells ask =c (c f .name put (fail) else drop) 'roots edit) for) effect def
 -- what a text prints when it runs, and what went wrong, which is empty when nothing did
 'ss-program [scrap str str] [scrap {'out str 'err str}]
-  (=text =path path text -1 ss-tree-in =x x -1 ss-ask ss-go =v
+  (=text =path
+   text str-utf8 {'ok (drop path text -1 false ss-tree-in) 'no (=at-byte SS-NOWHERE
+     ["the program is not UTF-8 at byte offset "
+     at-byte int-str ". expected: source text. likely fix: save the source as UTF-8"] "" join ss-wrong
+       0)} case =x x -1 ss-ask ss-go =v
    'why of len 0 gt (ss-told =t 'reports of =before {'out "" 'err before t cat}) (
      v ss-show =shown 'failed of =n
      'reports of =told {'out shown 'err n 0 eq ("") ([told "\n" n ss-failed-text] "" join) if}) if) effect def
+
+-- ===== the types of a program =====
+-- scrap's checker is scrapscript (yard/tt/flat.ss), and so is `scrap infer` (yard/tt/scrap.ss), which answers a task.
+-- The task asks for the program as a file and for each module by its name, and its answer is the text of a type or an
+-- error.
+-- NOTE: The checker runs from there, so its types and its words are scrap's own. Alternative: a port to slap. It would
+-- be as long as this file, and a change of scrap's would have to be made here too
+"run (tt/scrap.infer { module })
+  ; run =
+    | #succeed x -> #ok x
+    | #fail why -> #no why
+    | #try { f, x } -> run x |> (| #ok v -> run (f v) | #no why -> #no why)
+    | #file-read _ -> #ok (#ok program)" =SS-INFER
+'ss-infer [scrap str] [scrap {'out str 'err str}]
+  (=text (count) 'cells ask =from ss-held =held "program" ss-name ss-hold "module" ss-name ss-hold held ss-row =names
+   text ss-text-value ss-give-cell "a module" ss-new-rock ss-give-cell -1 names
+     ss-new-scope =scope -1 from ss-new-env =env
+   "<scrap.slap>" SS-INFER scope true ss-tree-in =x x env ss-ask ss-go {'tag () '_ ({'name N-NO 'box -1})} case =t
+   t .box ss-boxed {'text (ss-str) '_ ("")} case =said
+   {('why of len 0 gt) (ss-told =t2 {'out "" 'err t2}) (t .name N-OK eq) ({'out said 'err ""})
+     ({'out "" 'err said})} if) effect def

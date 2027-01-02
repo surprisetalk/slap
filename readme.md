@@ -902,7 +902,7 @@ END
 
 ### five machines
 
-`uxn.slap` runs [uxn](https://100r.co/site/uxn.html) ROMs. `lua.slap` runs Lua in pico8's dialect, pico8 carts, and tic80 carts that are Lua text. A pico8 number is 16.16 fixed point. A tic80 cart has Lua 5.3's 64-bit ints and floats, `math`, `string` and `table`, but no varargs, `goto`, metatables, `pcall`, coroutines, `_G`, `debug`, `string.pack` or `math.cosh` and its like. A word it lacks is refused by name. `dusk.slap` is the small ARM that [Dusk OS](http://duskos.org) runs on under POSIX, and a text of Forth runs in it. Dusk's source is not here: `make posix/fs.tar` in a copy of it makes the disk once. `dusk-sdl.slap` shows Dusk's editor and console in a window, in 4 greys, about 5 s after it starts: control and Return run the line under the caret, and `bye` closes it. `lil.slap` runs Lil, the language of [Decker](https://beyondloom.com/decker). It has the whole language, and a host gives a program its interfaces, as the head of the file shows. `deck.slap` reads a deck and writes it back, byte for byte what Decker writes, and runs none of its scripts. `decker-sdl.slap` opens a deck in a window, in 4 greys, to click through as in Decker itself. It changes no file, and `decker.slap` lists what of Decker is not here. `scrap.slap` runs [scrapscript](https://scrapscript.org) with the standard library and the modules of a copy of scrap, and prints each value and most errors as scrap does. It has no type checker, and a task is a value that prints.
+`uxn.slap` runs [uxn](https://100r.co/site/uxn.html) ROMs. `lua.slap` runs Lua in pico8's dialect, pico8 carts, and tic80 carts that are Lua text. A pico8 number is 16.16 fixed point. A tic80 cart has Lua 5.3's 64-bit ints and floats, `math`, `string` and `table`, but no varargs, `goto`, metatables, `pcall`, coroutines, `_G`, `debug`, `string.pack` or `math.cosh` and its like. A word it lacks is refused by name. `dusk.slap` is the small ARM that [Dusk OS](http://duskos.org) runs on under POSIX, and a text of Forth runs in it. Dusk's source is not here: `make posix/fs.tar` in a copy of it makes the disk once. `dusk-sdl.slap` shows Dusk's editor and console in a window, in 4 greys, about 5 s after it starts: control and Return run the line under the caret, and `bye` closes it. `lil.slap` runs Lil, the language of [Decker](https://beyondloom.com/decker). It has the whole language, and a host gives a program its interfaces, as the head of the file shows. `deck.slap` reads a deck and writes it back, byte for byte what Decker writes, and runs none of its scripts. `decker-sdl.slap` opens a deck in a window, in 4 greys, to click through as in Decker itself. It changes no file, and `decker.slap` lists what of Decker is not here. `scrap.slap` runs [scrapscript](https://scrapscript.org) with the standard library and the modules of a copy of scrap, and prints each value and most errors as scrap does. `scrap-infer.slap` prints the type of a program, or its type errors: it runs scrap's own checker, which is scrapscript. A task is a value that prints.
 
 ```bash
 ./slap-sdl game.rom < examples/uxn-sdl.slap
@@ -912,7 +912,8 @@ END
 ./slap path/to/duskos '."hello"' < examples/dusk-run.slap
 ./slap-sdl path/to/duskos < examples/dusk-sdl.slap        # Dusk's own screen
 ./slap prog.lil < examples/lil-run.slap
-./slap path/to/scrap prog.ss < examples/scrap-run.slap
+./slap path/to/scrap prog.ss < examples/scrap-run.slap        # its value
+./slap path/to/scrap prog.ss < examples/scrap-infer.slap      # its type
 ./slap-sdl tour.deck < examples/decker-sdl.slap
 ```
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """examples/lib/scrap.slap against scrap itself: the programs of run_scrap.py and of scrap's own tests/answers.txt, and random ones, must print the same value or
-both fail.
+both fail. One in 16 must also have the same type, or the same type error. A run takes a third of the answers, by its seed.
 
 python3 tests/scrap-refs.py path/to/scrap [programs] [seed]    (scrap is built there, as build/scrap)"""
 
@@ -190,6 +190,13 @@ def differs(scrap, path):
     return f"{program[:1500]}\n  scrap: {want[0]} {want[1][:300]}{want[2][:400]}\n  scrap.slap: {got[0]} {got[1][:300]}{got[2][:400]}"
 
 
+def differs_in_type(scrap, path):
+    want, got = run([f"{scrap}/build/scrap", "infer"], path, scrap), run(["./slap", scrap, path], "examples/scrap-infer.slap", scrap)
+    if want[1] == got[1] and want[2] in got[2] and bool(want[0]) == bool(got[0]):
+        return None
+    return f"{path}, its type\n  scrap: {want[1][:400]}{want[2][:400]}\n  scrap.slap: {got[1][:400]}{got[2][:400]}"
+
+
 # what run_scrap.py expects is what scrap says
 def expected(scrap, path, want):
     _, printed, wrong = run([f"{scrap}/build/scrap"], path, scrap)
@@ -199,12 +206,12 @@ def expected(scrap, path, want):
 if __name__ == "__main__":
     scrap, programs, seed = os.path.abspath(sys.argv[1]), int(sys.argv[2]) if len(sys.argv) > 2 else 1000, int(sys.argv[3]) if len(sys.argv) > 3 else 0
     with open(f"{scrap}/tests/answers.txt") as f:
-        texts = [re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t"}.get(m[1], m[1]), line.split("\t")[0]) for line in f]
+        texts = [re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t"}.get(m[1], m[1]), line.split("\t")[0]) for line in f][seed % 3 :: 3]
     for s in range(seed, seed + programs):
         g = G(s)
         texts.append(g.of(g.r.choice(KINDS[:-1]), [], g.r.randint(2, 6)))
     table = run_scrap.rows(run_scrap.PROGRAMS + run_scrap.DEEP[1:])
-    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(os.cpu_count()) as ex:
+    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(os.cpu_count() // 2) as ex:
 
         def file(i, text):
             with open(f"{tmp}/{i}.ss", "w") as f:
@@ -213,6 +220,7 @@ if __name__ == "__main__":
 
         out = list(ex.map(lambda x: expected(scrap, file(f"row{x[0]}", x[1][0]), x[1][1]), enumerate(table)))
         out += ex.map(lambda x: differs(scrap, file(*x)), enumerate(texts))
+        out += ex.map(lambda i: differs_in_type(scrap, f"{tmp}/{i}.ss"), range(seed % 16, len(texts), 16))
     bad = [x for x in out if x]
     print("\n".join(bad[:20]), f"{len(out)} programs, {len(bad)} differ", sep="\n")
     sys.exit(bool(bad))

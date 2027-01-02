@@ -1,0 +1,12 @@
+-- scrap-infer.slap: prints the type of a program of scrapscript, or what is wrong with it, as `scrap infer` does.
+--   ./slap path/to/scrap prog.ss < examples/scrap-infer.slap
+-- NOTE: scrap-run.slap runs a program unchecked, as scrap does. Alternative: check before each run, as slap.slap does. It
+-- costs half a second at the least, and refuses programs that scrap runs.
+'terminal platform  'files platform
+"./lib/scrap.slap" import
+
+args 0 get (drop "scrap: expected the folder of scrap as argument 1, got none" fail) else =HOME
+args 1 get (drop "scrap: expected the path of a program as argument 2, got none" fail) else =PATH
+PATH read (fail) else =TEXT
+ss-fresh (HOME ss-core TEXT ss-infer =said
+  said .err len 0 gt (said .err fail) (said .out out) if) build drop
