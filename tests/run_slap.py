@@ -505,6 +505,8 @@ def mixed(seed):
 DEEP = "'g [int] [int] effect (" + "pile (" * 20 + ") build drop" * 20 + ") 'g let "
 NODE="'node [{'key int 'next {'ok node ref 'no {}} either}] type 'new [node pile int] [node pile node ref] effect ('k let {'key k 'next none} push count dec ref (fail) else) 'new let "
 C=[ # (program, text the refusal must hold)
+# an error inside of a word of the language, and a type in round brackets that is no body
+("pile (1 push view =v (1 add) update v print) build", "both viewed as a list and changed"), ("\"x\" fail map", "apply: which body runs here isn't known"), ("'f [(1)] [] (drop) effect def", "a type is int, float"),
 # what an effect says of a ref holds for each call, and a word that nothing calls is checked with the piles and words that it would meet
 ("'put-at [int pile int ref int] [int pile] (swap store) effect def pile (1 push 0 ref (fail) else =r pile (2 push r 3 put-at) build drop) build print", "in the place of one it was given"),
 ("(pile (1 push view swap 2 0 put (fail) else drop) build) =unused 1 print", "both viewed as a list and changed"), ("'pair [int pile] [int pile] (view swap 2 0 put (fail) else drop swap drop) effect def (pile (1 push pair) build) =unused 1 print", "both viewed as a list and changed"),
@@ -744,6 +746,8 @@ RUNS = [
 ("'two [{'x int 'r} {'x int 'r}] [{'x int 'r} {'x int 'r}] (swap) effect def pile (1 push-ref =r pile (2 push-ref =q {'x 1 'p r} {'x 2 'p q} two .p load print .p load print) build print) build print", "1\n2\n[2]\n[1]\n"),
 ("'w0 ['a pile 'a] ['a pile] (push) effect def " + " ".join(f"'w{i} ['a pile 'a] ['a pile] (=v v w{i-1} v w{i-1}) effect def" for i in range(1, 23)) + " pile (false (1 w22) when 1 w3) build len print", "8\n"),
 ("'s [int] [int] (=a 30 slots a push =b b sum) effect def 'r [int] [int] (=n n 0 eq (0) (n 1 sub r " + "n s add " * 60 + ") if) effect def 100000 r print", "300003000000\n"),
+# `of` takes its name from the stack, whatever word left it there
+("{'x 5} 'y 'x swap drop of print print {'x 6} 'x 1 drop of print print {'x 7} 1 1 eq ('x) ('x) if of print print", "5\n{'x 5}\n6\n{'x 6}\n7\n{'x 7}\n"),
 # a word with an effect may hand out a ref into a list of its own, as its caller never stores through it
 ("'mk [int] [int ref] effect ('i let [i] list 0 ref (fail) else swap drop) 'mk let 3 mk load print 4 mk 5 mk load swap load print print", "3\n4\n5\n"),
 ("(1 'x with) =addx (1 'y with) =addy {'z 2.5} addy addx {'z 2.5} addx addy eq print", 'true\n'),
@@ -1400,12 +1404,13 @@ SELF_RUNS = [
     ("'f [int] [int] effect 'g [int] [int] effect (f g) =h (1 add) =f (2 mul) =g 3 h print", "8\n"),
     ("(10 =c 'g [int] [int] effect (g) =h 5 =x (=n c n add) =g 1 h x add print) apply", "16\n"),
     ("'g [int] [int] effect (g) =h \"./slap-lib.slap\" import (1 add) =g 1 h lib print print", "7\n2\n"),
+    ("'x =cell {'x 5} (dup 1 add) cell ask print print", "6\n{'x 5}\n"),
     ("'age =field \".//slap-lib.slap\" import lib 5 field let age print print", "5\n7\n")]
 SELF_LIB = "(1 =field 'g [int] [int] effect (g) =lib-h (3 add) =g field lib-h 3 add) =lib"
 with open(f"{TMP}/slap-lib.slap", "w") as f: f.write(SELF_LIB)
 # what stops a program that is well typed
 SELF_STOPS = [("[1 2] list\n 5 get (fail) else print", "line 2: fail got {'of 2 'place 5}"), ("3 0 mod print", "line 1: mod: 3 by 0"), ("-9223372036854775808 -1 quot print", "line 1: div: -9223372036854775808 by -1"),
-    ("pile (\"ab\" append view 0 ref (fail) else =r drop r r eq print) build drop", "line 1: eq: slap.slap can't compare refs into a text"), ("80 listen (fail) else close", "line 1: listen: slap.slap has no windows, sound or sockets, and no words for the system")]
+    ("pile (\"ab\" append view 0 ref (fail) else =r drop r r eq print) build drop", "line 1: eq: slap.slap can't compare refs into a text"), ("1899 0 1 calendar print", "line 1: calendar: expected a day in the years 1900 to 9999, got year 1899"), ("0 entropy print", "line 1: entropy: expected 1 to 256 bytes, got 0"), ("80 listen (fail) else close", "line 1: listen: slap.slap has no windows, sound or sockets, and no words for the system")]
 # a sample of the refusals, without those for a limit that only slap.c has
 SELF_REFUSED = [i for i in range(5, len(C), 17) if C[i][1] and "more than" not in C[i][1]]
 def in_slap(name, text, *args, within=()):

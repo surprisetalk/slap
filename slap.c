@@ -148,10 +148,10 @@ static Nodes parse(int close) {
         else if (IS("type")) { if (!after(&l, "sl")) err("type needs 'name [what it stands for] before it"); n.k = N_TYPE; n.sym = p[-1].sym; n.x = p->x; l.n -= 2; }
         else if (IS("if") && after(&l, "r") && p->x.n && p->x.v[0].k == N_BODY) { /* {(test) (body) ... (else)} if is ifs inside ifs */
             Nodes q = p->x; l.n--; if (q.n < 3 || q.n % 2 == 0) err(IFS); FOR(i, q.n) if (q.v[i].k != N_BODY) err(IFS); chain(&l, q, n); continue; }
-        else if (IS("ask") || IS("of")) { /* (f) 'x ask is (f swap) 'x edit swap, and 'x of is (dup) 'x edit swap. The name may come from the stack */
+        else if (IS("ask") || IS("of")) { /* (f) 'x ask is (f swap) 'x edit swap, and 'x of is (dup) 'x edit swap. Where no name is written, of finds it on the stack: (dup) swap edit swap */
             int ask = IS("ask"); if (ask && (!(after(&l, "bs") || after(&l, "bw")) || (p->k == N_WORD && is_prim(p->sym)))) err("ask needs its (body) and a 'name right before it, as in: r (count) 'xs ask"); if (!p) err("of needs a 'name before it");
-            Node f = { .k = N_BODY, .at = n.at, .prelude = n.prelude }, w = n, name = *p; l.n--; if (ask) { l.n--; addn(&f.x, p[-1]); w.sym = sym("apply"); addn(&f.x, w); w.sym = sym("swap"); } else w.sym = sym("dup"); addn(&f.x, w);
-            addn(&l, f); addn(&l, name); n.w = ask ? "ask" : "of"; n.sym = sym("edit"); addn(&l, n); n.w = NULL; n.sym = sym("swap"); }
+            Node f = { .k = N_BODY, .at = n.at, .prelude = n.prelude }, w = n, name = *p; int held = !ask && name.k != N_SYM; l.n -= !held; if (ask) { l.n--; addn(&f.x, p[-1]); w.sym = sym("apply"); addn(&f.x, w); w.sym = sym("swap"); } else w.sym = sym("dup"); addn(&f.x, w);
+            addn(&l, f); if (held) { name = n; name.w = "of"; name.sym = sym("swap"); } addn(&l, name); n.w = ask ? "ask" : "of"; n.sym = sym("edit"); addn(&l, n); n.w = NULL; n.sym = sym("swap"); }
         addn(&l, n); } }
 
 static void add_text(const char *s, size_t n) { text = more(text, ntext + n + 1); memcpy(text + ntext, s, n); text[ntext += n] = 0; }

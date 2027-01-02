@@ -326,7 +326,8 @@ send [socket str] [socket {'ok {} 'no str} either]" =WORD-TYPES
     (w ASK eq) (
       "bs" r-ends (true) ("bw" r-ends (   -- a word that holds the name, and not one of the language
         (count dec peek (fail) else .is {'word (.name) '_ (-1)} case) 'open ask =name
-        (0 peek (fail) else .of) 'files ask r-list (.is {'word (.name name eq) '_ (false)} case) any not) (false) if) if
+        (name peek (fail) else) 'syms ask platform-of len 0 gt (true) (
+          (0 peek (fail) else .of) 'files ask r-list (.is {'word (.name name eq) '_ (false)} case) any not) if) (false) if) if
         () (where "ask needs its (body) and a 'name right before it, as in: r (count) 'xs ask" r-blame fail) if
       plain r-push)
     (w OF eq ('base of =base (count) 'open ask base eq) (false) if) (where "of needs a 'name before it" r-blame fail)
@@ -365,7 +366,8 @@ send [socket str] [socket {'ok {} 'no str} either]" =WORD-TYPES
         {(c 40 eq) ({'of l 'said NO-NODES} #body) (c 91 eq) (l #list) (l #rec)} if =is {'is is 'at where} r-push true)
       (c 34 eq) (
         i inc (=j j n lt not (where "the text ends inside a string" r-blame fail) when
-          text j text-byte 34 neq j swap) (=j text j text-byte 92 eq (j 2 add) (j inc) if) while =j
+          text j text-byte 34 neq j swap) (=j text j text-byte 92 eq (
+          j inc n lt not (where "a string has an unknown escape" r-blame fail) when j 2 add) (j inc) if) while =j
         j inc 'i set text i inc j slice unescape {'no (drop where "a string has an unknown escape" r-blame fail) 'ok ()}
         case =t
         {'is t #text 'at where} r-push true)
@@ -765,6 +767,15 @@ MADE .ops =OPS MADE .places =PLACES
   (=word m-pop =by m-pop =x x m-push by m-push
    by {'int (=b x {'int (=a b 0 eq a a neg eq a 0 neq and b -1 eq and or
         (word ": " cat a int-str cat " by " cat b int-str cat m-stop) when) '_ ()} case) '_ ()} case) effect def
+-- the days from 1970 on to a day, whose month counts from 0 and may lie outside of its year
+'days-to [int int int] [int]
+  (=day =month =year year month 12 div add =y month 12 mod 1 add =m   m 2 gt (y) (y 1 sub) if =from-march
+   from-march 400 div =era from-march era 400 mul sub =of-era   153 m m 2 gt (-3) (9) if add mul 2 add 5 div =of-year
+   era 146097 mul of-era 365 mul add of-era 4 div add of-era 100 div sub of-year add day add 719469 sub) effect def
+-- stops when a time, in milliseconds since 1970, is not in the years that the language knows
+'m-in-time [machine int str] [machine]
+  (=why =at-time at-time -2208988800000 253402300799999 within () (why m-stop) if) effect def
+"expected a time in the years 1900 to 9999" =IN-YEARS
 'm-shift [machine str] [machine int]
   (=word word m-int =by by 0 63 within not (word ": a shift by " cat by int-str cat m-stop) when by) effect def
 -- a word of PRIMS
@@ -854,20 +865,29 @@ MADE .ops =OPS MADE .places =PLACES
     'write (drop "write" m-text =text "write" m-text =path
       path text write {'ok (drop EMPTY #rec m-push OK m-tag) 'no (#text m-push NO m-tag)} case)
     'read-at (drop "read-at" m-int =most "read-at" m-int =from
-      "read-at" m-text from most read-at {'ok (#text m-push OK m-tag) 'no (#text m-push NO m-tag)} case)
+      "read-at" m-text =path
+      from 0 lt most 0 268435456 within not or (["read-at: expected a place of 0 or more and 0 to 268435456 bytes, got place " from int-str
+        " and " most int-str " bytes"] "" join m-stop) when path from most read-at {'ok (#text m-push OK m-tag) 'no (#text m-push NO m-tag)} case)
     'read (drop "read" m-text read {'ok (#text m-push OK m-tag) 'no (#text m-push NO m-tag)} case)
     'ls (drop "ls" m-text ls {'ok (m-texts OK m-tag) 'no (#text m-push NO m-tag)} case) 'args (drop args 1 skip m-texts)
     'str-float (drop "str-float" m-text str-float {'ok (#float m-push OK m-tag)
        'no (drop EMPTY #rec m-push NO m-tag)} case)
     'str-utf8 (drop "str-utf8" m-text str-utf8 {'ok (#text m-push OK m-tag) 'no (#int m-push NO m-tag)} case)
     'millis (drop millis #int m-push) 'datetime (drop datetime m-date)
-     'calendar (drop "calendar" m-int =day "calendar" m-int =month "calendar" m-int =year year month day calendar
-     m-date)
-    'posix (drop posix #int m-push) 'posix-utc (drop "posix-utc" m-int posix-utc m-date)
-     'posix-local (drop "posix-local" m-int posix-local m-date)
+     'calendar (drop "calendar" m-int =day "calendar" m-int =month "calendar" m-int =year
+      year month day days-to 86400000 mul ["calendar: expected a day in the years 1900 to 9999, got year " year int-str ", month "
+         month int-str " (0 is January), day " day int-str] "" join m-in-time year month day calendar m-date)
+    'posix (drop posix #int m-push) 'posix-utc (drop "posix-utc" m-int =t
+      t ["posix-utc: " IN-YEARS ", as milliseconds since 1970, got " t int-str] "" join m-in-time t posix-utc m-date)
+     'posix-local (drop "posix-local" m-int =t
+      t ["posix-local: " IN-YEARS ", as milliseconds since 1970, got " t int-str] "" join m-in-time t posix-local m-date)
     'utc-posix (drop "utc-posix" m-int =second "utc-posix" m-int =minute "utc-posix" m-int =hour "utc-posix" m-int =day
-      "utc-posix" m-int =month "utc-posix" m-int =year year month day hour minute second utc-posix #int m-push)
-    'entropy (drop "entropy" m-int entropy #text m-push)
+      "utc-posix" m-int =month "utc-posix" m-int =year
+      year month day days-to 24 mul hour add 60 mul minute add 60 mul second add 1000 mul
+       ["utc-posix: " IN-YEARS ", got year " year int-str ", month " month int-str " (0 is January), day " day int-str ", "
+         hour int-str ":" minute int-str ":" second int-str] "" join m-in-time year month day hour minute second utc-posix #int m-push)
+    'entropy (drop "entropy" m-int =n
+      n 1 256 within () (["entropy: expected 1 to 256 bytes, got " n int-str] "" join m-stop) if n entropy #text m-push)
     'add (drop "add" (add #int) (add #float) with-lanes)
      'sub (drop "sub" (sub #int) (sub #float) with-lanes) 'mul (drop "mul" (mul #int) (mul #float) with-lanes)
     'below (drop "below" m-span =q "below" m-span =p p q "below" (lt #bool) (lt #bool) m-lanes m-push)

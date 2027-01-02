@@ -36,7 +36,10 @@
    spot (=i i to lt (text i text-byte ends-word not) (false) if i swap) (inc) while =past
    pile (file .path append ", line " append line int-str append
      ": " append why append "\n\n    " append text from to slice append "\n    " append
-    spot from sub (drop " " append) for   past spot sub 1 max (drop "^" append) for) build) effect def
+    -- one mark for each letter, however many bytes it has
+   (=from-here =i from-here i add =at-byte text at-byte text-byte 192 band 128 neq) =starts-one
+   spot from sub (from starts-one (" " append) when) for   past spot sub 1 max (=i i 0 eq (true) (i spot starts-one) if ("^" append) when) for) build)
+  effect def
 
 -- ===== what the checker knows =====
 -- A type is a term, with at most two terms inside it, 'a and 'b, and 0 for none. 'var and 'kind can still become
@@ -689,6 +692,7 @@
     (x .k 'rec eq x .k 'tag eq or (true) (in t-kinds T-SLOTS eq) if) (t x .a t-endless) (false)} if) effect def
 't-is-list [checker int] [checker bool]
   (t-node .is {'list (drop true) '_ (false)} case) effect def
+"a type is int, float, number, byte, bool, sym, str, 'a, {'name type}, or one of these with list, pile, stack, pack, packed, 4 slots, ref or either after it, or ([takes] [gives]), a body" =A-TYPE-IS
 't-parse [checker slap-nodes int] [checker int int] effect
 -- what the name of a type stands for
 't-type-of [checker int] [checker int]
@@ -777,11 +781,11 @@
     'rec (t-parse-row =r 'rec r 0 t-new)
     'body (.of =b   -- what lies below what it takes is what the word was found to keep there
       b .n 2 eq (b .from t-is-list (b .from inc t-is-list) (false) if) (false) if
-       () ("a type in round brackets is a body, ([takes] [gives])" t-blame fail) if
+       () (A-TYPE-IS t-blame fail) if
       'claiming of () ("a word that calls itself can't take or give a body, and neither can a type" t-frameless) if
       t-var t-flex =under (inc) 'in-body edit b .from under t-parse-stack =in b .from inc under t-parse-stack =outs
       (dec) 'in-body edit 'fn in outs t-new)
-    '_ ("a type is int, float, number, byte, bool, sym, str, 'a, {'name type}, or one of these with list, pile, stack, pack, packed, 4 slots, ref or either after it, or ([takes] [gives]), a body" t-blame fail)} case =t
+    '_ (A-TYPE-IS t-blame fail)} case =t
    l i inc t true is {'rec (drop true) '_ (false)} case t-suffix) def
 -- an effect as a type
 't-effect [checker slap-nodes int] [checker int]
@@ -1247,7 +1251,8 @@
    'second of () ('n-world of =n (0 n copy-out) 'owns ask (=b b t-bind-at .name t-name platform-of w eq (b t-bring)
    when) each) if) effect def
 't-visit
-  (=id id t-node =n 'prelude of () (n .at 'at set) if
+  (=id id t-node =n   -- an error inside of a word of the language is one of the word that the program says
+   n .at OWN-FILE FILE-STEP mul ge (n .at 'at set) when
    (inc) 'words edit 'words of WORDS-MAX gt (WORDS-MAX "words" t-too-long fail) when
    n .is {
     'int (drop T-INT t-push) 'float (drop T-FLT t-push) 'sym (=name T-SYM name t-push-as) 'text
