@@ -50,6 +50,7 @@ LOW int-str "-9223372036854775808" expect  HIGH int-str "9223372036854775807" ex
 [1 -2 9] (5 swap {1 (inc) -2 (drop 0) '_ ()} case) map [6 0 5] list expect  1 {1 ({'a 2 {2 (3) '_ (4)} case}) '_ ({'a 5})} case .a 3 expect
 [4 5] 1 nth 5 expect  "ab" 0 nth btoi 97 expect
 [int] [int] (dup 1 le (drop 1) (dup dec fact mul) if) effect 'fact let 5 fact 120 expect  0 fact 1 expect
+'triple (3 mul) def 4 triple 12 expect  'sum-to [int] [int] (=n n 0 eq (0) (n n dec sum-to add) if) effect def 4 sum-to 10 expect
 'odd? [int] [bool] effect 'even? [int] [bool] effect (dup 0 eq (drop false) (dec even?) if) 'odd? let (dup 0 eq (drop true) (dec odd?) if) 'even? let 101 odd? assert  100 odd? not assert
 
 -- ===== numbers of either kind =====

@@ -182,7 +182,7 @@
 [val] [str] ({'str () '_ ("")} case) effect =dw-word-of      -- a text, and an empty one for what is none
 
 -- ===== nodes and what they were given =====
-[str int int pair list] [dw-node] (=is =def =up =kind {'kind kind 'up up 'def def 'kids [] list 'is is
+[str int int pair list] [dw-node] (=is =proto =up =kind {'kind kind 'up up 'def proto 'kids [] list 'is is
  'dead false}) effect =dw-node-of
 [dw dw-node] [dw int] (=t t .up =up (pop) 'spare-nodes ask {'ok (=id (t id put (fail) else drop) 'nodes edit id)
  'no (drop (count =n t push n) 'nodes ask)} case =id
@@ -972,8 +972,8 @@
  -- outside of its contraption a widget is not hot
  'said of .ask-hot w eq over not and ((before 'ask-hot set) 'said edit) when) each) =dw-widgets
 (=showing =box =w showing "none" eq () (
- box dw-clip-to =old-clip w dw-node-at .def =def def dw-image-of =pic
- pic 0 ge (def "margin" dw-attr dk-box-of =m pic box m showing "solid" eq showing "invert" eq dw-tiles) when
+ box dw-clip-to =old-clip w dw-node-at .def =proto proto dw-image-of =pic
+ pic 0 ge (proto "margin" dw-attr dk-box-of =m pic box m showing "solid" eq showing "invert" eq dw-tiles) when
  w {'x box .x 'y box .y} box dw-widgets old-clip 'clip set) if) =dw-contraption
 1000000 =DW-FAR
 -- all of a card, on the picture `to`
@@ -993,7 +993,7 @@
 [pair list list] [pair list] (=l pile (l (append) each) build) effect =dw-all
 -- an attribute that a deck may leave out: what it says, the key, and what makes a value of it
 (=f =k {'ok (f apply =v [k v dw-entry] list) 'no (drop NO-PAIRS)} case) =dw-may
-[dw dk-widget int int] [dw int] (=def =up =w
+[dw dk-widget int int] [dw int] (=proto =up =w
  w .kind {'canvas (.image "image" (dw-keep-image) dw-may) '_ (NO-PAIRS)} case =picture
  w .kind {
   'button (=b "button"
@@ -1030,14 +1030,14 @@
    'transparent (drop "transparent") 'none (drop "none")} case
   #str dw-entry] list
   w .font "font" (#str) dw-may w .pattern "pattern" (l-num) dw-may more] list dw-all =is
- kind up def is dw-node-of dw-add-node) effect =dw-load-widget
+ kind up proto is dw-node-of dw-add-node) effect =dw-load-widget
 -- the widgets of a run of the deck. Those of a contraption stand in a run of their own
 [deck dk-run] [deck dk-widget list] (=r (r .from dup r .n add copy-out) 'widgets ask) effect =dw-run-of
 'dw-load-run [dw deck int dk-widget list] [dw deck] effect
 (=ws =up
  ws (=w
   w .kind {'contraption (=c c .parts dw-run-of =parts
-   (DW-PROTOS dw-kids-of c .def nth =def w up def dw-load-widget) dip swap =id id parts dw-load-run)
+   (DW-PROTOS dw-kids-of c .def nth =proto w up proto dw-load-widget) dip swap =id id parts dw-load-run)
    '_ ((w up -1 dw-load-widget drop) dip)} case) each) =dw-load-run
 [dw int str pair list] [dw int] (=is =kind =up kind up -1 is dw-node-of dw-add-node) effect =dw-add-part
 [dw deck] [dw deck] (
@@ -1630,10 +1630,10 @@
 -- canvas larger draws outside of its clip.
 'dw-set-size [dw int dk-point] [dw] effect
 (dk-small =s =w w dw-node-at =n {
- (n .kind "contraption" eq) (n .def =def def "margin" dw-attr dk-box-of =m def "size" dw-point =from
+ (n .kind "contraption" eq) (n .def =proto proto "margin" dw-attr dk-box-of =m proto "size" dw-point =from
   w s .x m .x m .w add max s .y m .y m .h add max dw-pair "size" dw-put w dw-size-val dk-point-of =to
   (from .x to .x m .x m .w dk-reflow-side) =flow-x   (from .y to .y m .y m .h dk-reflow-side) =flow-y
-  def dw-kids-of (=part part "name" dw-own-text =name w name dw-kid-named =twin
+  proto dw-kids-of (=part part "name" dw-own-text =name w name dw-kid-named =twin
    twin 0 ge (part "pos" dw-point =p part "size" dw-point =z
     p .x flow-x =x0 p .y flow-y =y0
     p .x z .x add flow-x =x1 p .y z .y add flow-y =y1
@@ -2055,8 +2055,8 @@ pile ([["SlideRight" "c.paste[a c.size*t,0] c.paste[b c.size*(t-1),0]"]
  n .kind up n .def is "name" #str name #str l-with dw-node-of dw-add-node =new
  from dw-kids-of (=part part "name" dw-own-text =part-name part new part-name dw-copy-into drop) each
  new) =dw-copy-into
-[dw int str int] [dw int] (=def =kind =up
- kind up def ["name" "" #str dw-entry] list dw-node-of dw-add-node) effect =dw-new-widget
+[dw int str int] [dw int] (=proto =kind =up
+ kind up proto ["name" "" #str dw-entry] list dw-node-of dw-add-node) effect =dw-new-widget
 'dw-add-widget [dw int val list] [dw val] effect
 (=z =card z 0 arg-at =x z len 1 gt (z 1 nth l-str #str ok) (none) if =name x dw-word-of =word
  card dw-kind-of "prototype" eq
@@ -2066,12 +2066,12 @@ pile ([["SlideRight" "c.paste[a c.size*t,0] c.paste[b c.size*(t-1),0]"]
   old card "" dw-copy-into name {'ok (ok) 'no (drop own #str ok)} case dw-name-new =new
   -- as in C, a widget that was taken away says no size and no place, and its copy has none
   shows not (new 0 0 dw-pair "size" dw-put new 0 0 dw-pair "pos" dw-put) when new dw-node-val)
-  (word "contraption" eq) (DW-PROTOS z 1 arg-at l-str dw-kid-named =def def 0 lt (NIL) (
-   card "contraption" def dw-new-widget z len 2 gt (z 2 nth l-str #str ok) (none) if dw-name-new =new
-   def dw-kids-of (=part part "name" dw-own-text =part-name part new part-name dw-copy-into =twin
+  (word "contraption" eq) (DW-PROTOS z 1 arg-at l-str dw-kid-named =proto proto 0 lt (NIL) (
+   card "contraption" proto dw-new-widget z len 2 gt (z 2 nth l-str #str ok) (none) if dw-name-new =new
+   proto dw-kids-of (=part part "name" dw-own-text =part-name part new part-name dw-copy-into =twin
     ((=n n n .is (.k l-str ["value" "scroll" "row" "col"] list dw-among not) filter 'is set)
      twin edit-at) 'nodes edit) each
-   def "size" dw-point =whole new whole dw-set-size new dw-node-val) if)
+   proto "size" dw-point =whole new whole dw-set-size new dw-node-val) if)
   (word DW-WIDGETS dw-among) (card word -1 dw-new-widget name dw-name-new dw-node-val) (NIL)} if =made
  dw-redraw made) =dw-add-widget
 'dw-drop-widget [dw int val] [dw bool] effect
@@ -3054,8 +3054,8 @@ pile (254 itob push) build =DW-MARK
  ((heap append) 'heap edit (things append) 'things edit
   (things (=i .kind 0 eq (i push) when) each-at) 'spare-things edit) in-world
  (dw-read-str =kind kind len 0 eq ("" -1 -1 NO-PAIRS dw-node-of true 'dead set) (
-  dw-read-int =up dw-read-int =def read-flag =dead dw-read-ints =kids dw-read-pairs =is
-  kind up def is dw-node-of kids 'kids set dead 'dead set) if) dw-read-list =nodes
+  dw-read-int =up dw-read-int =proto read-flag =dead dw-read-ints =kids dw-read-pairs =is
+  kind up proto is dw-node-of kids 'kids set dead 'dead set) if) dw-read-list =nodes
  ((nodes append) 'nodes edit (nodes (=i .kind len 0 eq (i push) when) each-at) 'spare-nodes edit) in-world
  (dw-read-int =w dw-read-int =h dw-read-int =space dw-read-str =widths dw-read-str =bits
   {'w w 'h h 'space space 'widths widths 'bits bits}) dw-read-list =fonts

@@ -107,8 +107,8 @@
   "posix-local" "entropy"] list ABSENT cat =PLATFORM-WORDS
 -- the first symbols, so their places here are their numbers
 ["let" "effect" "type" "import" "slots" "case" "fail" "else" "if" "_" "ok" "no" "of" "place"
- "year" "month" "day" "hour" "minute" "second" "weekday" "yearday" "dst" "platform"] list =FIRST
-23 =PLATFORM
+ "year" "month" "day" "hour" "minute" "second" "weekday" "yearday" "dst" "platform" "def"] list =FIRST
+23 =PLATFORM 24 =DEF
 0 =LET 1 =EFFECT 2 =TYPE 3 =IMPORT 4 =SLOTS 5 =CASE 6 =FAIL 7 =ELSE 8 =IF 9 =ANY 10 =OK 11 =NO 12 =OF 13 =PLACE 14 =YEAR
 
 -- ===== places and errors =====
@@ -130,8 +130,9 @@
   spot from sub (drop " " append) for   past spot sub 1 max (drop "^" append) for) build) effect =blame
 
 -- ===== from a text to tokens =====
--- 'shut is where the bracket that an 'open opens is closed
-'token [{'is {'lit val 'sym int 'word int 'open int 'close int 'end {}} either 'where int 'shut int}] type
+-- 'shut is where the bracket that an 'open opens is closed. 'name and 'def are the two ends of 'name value def
+'token [{'is {'lit val 'sym int 'word int 'open int 'close int 'name int 'def int 'end {}} either
+  'where int 'shut int}] type
 -- what a name stands for: a name of a body, by how many lie before it, one outside of all bodies, a word that starts
 -- somewhere with so many names before it, or an instruction
 'meaning [{'none {} 'local int 'global int 'word {'start int 'seen int} 'prim int 'absent {}} either] type
@@ -184,7 +185,8 @@
     {(e 110 eq) (10) (e 116 eq) (9) (e 114 eq) (13) (e 92 eq e 34 eq or) (e) (0)} if
      itob push i 2 add) if) while drop) build =read-so
   read-so [0 itob] list has (none) (read-so ok) if) if) effect =unescape
-'c-token [compiler {'lit val 'sym int 'word int 'open int 'close int 'end {}} either int] [compiler] effect
+'c-token [compiler {'lit val 'sym int 'word int 'open int 'close int 'name int 'def int 'end {}} either int]
+ [compiler] effect
 (=where =is ({'is is 'where where 'shut -1} push) 'tokens edit) =c-token
 -- the word at a place, which may be short for two
 'c-word [compiler str int] [compiler] effect
@@ -234,6 +236,26 @@
 [compiler int] [compiler meaning] (=w (w peek (fail) else) 'means ask) effect =c-means
 [compiler bound] [compiler] (=b (b .means b .name put (fail) else drop) 'means edit
   (b .holds b .name put (fail) else drop) 'holds edit) effect =c-known
+-- does the word at a token take the name right before it?
+[compiler int] [compiler bool] (=w w LET c-is =let-it w c-at .is {
+  'word (c-means {'prim (=p p FIRST-FIELD ge p LAST-FIELD le and) '_ (false)} case) '_ (false)} case
+  let-it or) effect =c-takes
+-- tells each def and its name of each other, from a token on. The name is the last symbol in these brackets that no
+-- word takes, but for one right before def, which is the value. Until then 'shut leads from such a symbol to the one
+-- before it, and from the end of a bracket to the one before the bracket
+'c-defs [compiler int] [compiler] effect
+(-1 swap (=i =last (count) 'tokens ask i gt last swap i swap) (=i =last i c-at =t
+  t .is {
+   'open (drop t .shut 0 ge (((last 'shut set) t .shut edit-at) 'tokens edit) when -1)
+   'close (drop t .shut)
+   'sym (drop i inc c-takes (last) (((last 'shut set) i edit-at) 'tokens edit i) if)
+   'word (DEF eq last 0 ge and (
+      last i dec eq (last c-at .shut) (last) if =name
+      name 0 ge (
+       name c-at =n n .is {'sym () '_ (-1)} case =k
+       ((k #name 'is set) name edit-at) 'tokens edit ((k #def 'is set) i edit-at) 'tokens edit n .shut) (last) if)
+     (last) if)
+   '_ (last)} case i inc) while drop drop) =c-defs
 'c-bind [compiler bound int] [compiler] effect
 (=where =b b .name =name
  name c-name =text  PLATFORM-WORDS (text eq) any (U #none) (name c-means) if {'none (drop) '_ (name c-name =n
@@ -316,7 +338,8 @@
   ({'path full 'text text} push) 'sources edit known-files len =new ({'from 0 'to -1} push) 'done edit
   'now of =now 'base of =base 'waits of =waits ({'now now 'file file 'base base 'waits waits} push) 'callers edit
   (count =n base n copy-out) 'bound ask (.name =name {'name name 'means U #none 'holds -1 'own false} c-known) each
-  (count) 'bound ask 'base set (count) 'waiting ask 'waits set new 'file set new c-tokens 'now set) if) =c-import
+  (count) 'bound ask 'base set (count) 'waiting ask 'waits set new 'file set
+  new c-tokens =start start c-defs start 'now set) if) =c-import
 -- the end of a file: nothing still waits for its body, and the one that imported it goes on
 'c-leave [compiler] [compiler] effect
 ('waits of =first-late (count =n first-late n copy-out) 'waiting ask =lates
@@ -351,8 +374,7 @@
      (inside {'cases (drop true) '_ (false)} case) (v #value next c-clause)
      (v #lit where c-op next 'now set)} if)
    'sym (=k next 91 c-past =p1   p1 0 ge (p1 91 c-past) (-1) if =p2
-    next c-at .is {'word (c-means {'prim (=p p FIRST-FIELD ge p LAST-FIELD le and) '_ (false)} case)
-      '_ (false)} case =for-a-field
+    next c-takes =for-a-field
     {(next PLATFORM c-is) (i 2 add 'now set)
      (next LET c-is) (i 0 gt (i dec c-at .is {'sym () '_ (-1)} case) (-1) if =holds
        k holds where c-let i 2 add 'now set)
@@ -361,12 +383,20 @@
      (inside {'rec (drop for-a-field not) '_ (false)} case) (k #key where c-op next 'now set)
      (inside {'cases (drop true) '_ (false)} case) (k ANY eq (U #any) (k #tag) if p2 0 ge (p2) (next) if c-clause)
      (k #sym #lit where c-op next 'now set)} if)
+   -- a body right there is a word. Anything else is a value, which def takes when it has come
+   'name (=k next 91 c-past =p1   p1 0 ge (p1 91 c-past) (-1) if =p2   p2 0 ge (p2) (next) if =body
+    body 40 c-past =past   past 0 ge (past EFFECT c-is) (false) if (past inc) (past) if =after
+    past 0 ge (after c-at .is {'def (drop true) '_ (false)} case) (false) if (
+     body c-at =b   k #word b .shut after inc -1 #jump b .where c-open k c-sees 'seen set body inc 'now set)
+     (next 'now set) if)
+   'def (=k i dec c-at .is {'sym () '_ (-1)} case =holds k holds where c-let next 'now set)
    'word (=w (w peek (fail) else) 'holds ask =holds
     next 40 c-past i 4 add eq (i 2 add FAIL c-is) (false) if (i 4 add ELSE c-is) (false) if =sure
     w c-means =m
     {(w EFFECT eq) (next 'now set)
      (holds 0 ge (next LET c-is) (false) if) (holds -1 where c-let i 2 add 'now set)
      (w LET eq) ("let needs a 'name right before it" where c-stop)
+     (w DEF eq) ("def needs a 'name and a value before it" where c-stop)
      (w TYPE eq w IMPORT eq or w SLOTS eq w CASE eq or or) (w c-name " stands where it can't" cat where c-stop)
      (sure (m {'prim (SURE lt) '_ (false)} case) (false) if)
       (m {'prim (SURE add) '_ (FAIL-WORD)} case #prim where c-op i 5 add 'now set)
@@ -423,7 +453,8 @@ args 0 get (drop "slap.slap: expected the path of a slap program as argument 1, 
 PROGRAM read (=why "slap.slap: can't read " why cat fail) else =text-read
 text-read "#!" starts-with ("--" text-read 2 skip cat) (text-read) if =TEXT
 -- reads a file to its end, with all that it imports
-[compiler int] [compiler] (=file file 'file set file c-tokens 'now set ('now of 0 ge) (c-step) while) effect =c-file
+[compiler int] [compiler] (=file file 'file set
+  file c-tokens =start start c-defs start 'now set ('now of 0 ge) (c-step) while) effect =c-file
 {'syms pile 'first pile 'older pile 'means pile 'holds pile 'asked pile
   'sources pile 'tokens pile 'unshut stack 'ops pile 'places pile 'open stack 'bound stack 'clauses stack 'waiting stack
  'seen 0 'globals 0 'now 0 'file 0 'base 0 'waits 0 'callers stack 'shares pile 'done pile} (

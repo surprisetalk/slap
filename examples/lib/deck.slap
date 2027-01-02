@@ -475,7 +475,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
  'grid (.value (drop {'n 0 'cols NO-PAIRS}) else #table) '_ (NIL)} case) effect =dk-value-of
 -- whether Decker leaves a value out: it is what the prototype has, or what a new widget has
 [deck val val {'ok dk-run 'no {}} either str] [deck bool]
-(=name =def =new =v def {'ok (name dk-named {'ok (dk-value-of v l-same) 'no (drop false)} case)
+(=name =usual =new =v usual {'ok (name dk-named {'ok (dk-value-of v l-same) 'no (drop false)} case)
    'no (drop v new l-same)} case) effect =dk-is-usual
 
 -- ----- a widget as the dict that stands in a deck -----
@@ -488,7 +488,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 [pair list pair list] [pair list] (=b =a
   b (=p a p .k l-place =i i 0 lt (true) (a i nth .v p .v l-same not) if) filter) effect =dk-delta
 'dk-widget-pairs [deck dk-widget {'ok dk-run 'no {}} either] [deck pair list] effect
-(=def =w (count) 'vals ask =from
+(=usual =w (count) 'vals ask =from
  w .volatile =volatile
  "name" w .name #str dk-say
  "type" w .kind {'button (drop "button") 'field (drop "field") 'slider (drop "slider")
@@ -512,10 +512,10 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
    "align" f .align {'left (drop "") 'center (drop "center") 'right (drop "right")} case dk-say-text
    volatile () ("scroll" f .scroll 0 dk-say-place
     f .value {'ok (=t t dk-is-plain (
-      t #table "" dk-span #table def w .name dk-is-usual () ("value" t dk-rich-text #str dk-say) if)
+      t #table "" dk-span #table usual w .name dk-is-usual () ("value" t dk-rich-text #str dk-say) if)
        (t dk-write-rich =d "value" d #dict dk-say) if) 'no (drop)} case) if)
   'slider (=s s .interval {'ok (=r "interval" [r .lo l-num r .hi l-num] list #list dk-say) 'no (drop)} case
-   volatile () (s .value {'ok (l-num =v v 0 l-whole def w .name dk-is-usual () ("value" v dk-say) if)
+   volatile () (s .value {'ok (l-num =v v 0 l-whole usual w .name dk-is-usual () ("value" v dk-say) if)
       'no (drop)} case) if
    s .step 1.0 eq () ("step" s .step l-num dk-say) if   s .format "%f" eq () ("format" s .format #str dk-say) if
    "style" s .style {'horiz (drop "") 'vert (drop "vert") 'bar (drop "bar") 'compact (drop "compact")} case dk-say-text)
@@ -550,13 +550,13 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 (=to =c c .image {'ok (=m c .scale (drop 1.0) else =z
   m to .x z dk-scaled 0 max to .y z dk-scaled 0 max dk-resize-image =m2
   c m2 ok 'image set {'x 0 'y 0 'w m2 .w 'h m2 .h} ok 'clip set) 'no (drop c)} case) effect =dk-resize-canvas
-[deck int dk-point] [deck dk-point] (=to =def def dk-proto-at .margin =m
+[deck int dk-point] [deck dk-point] (=to =proto proto dk-proto-at .margin =m
   to dk-small (m .x m .w add max) 'x edit (m .y m .h add max) 'y edit) effect =dk-held-size
 (=m2 =m1 =to =s =x {(x m1 lt) (x) (x s m2 sub gt) (to s x sub sub) (x s to dk-stretched)} if) =dk-reflow-side
 -- gives the parts of a contraption their places for its size: a corner stays as far from the near margin, or moves with
 -- the far one, or stretches
 'dk-reflow [deck dk-run int dk-point] [deck] effect
-(=to =def =parts def dk-proto-at =p p .size =s p .margin =m
+(=to =proto =parts proto dk-proto-at =p p .size =s p .margin =m
  parts .n (=i
   p .widgets .from i add dk-widget-at =model   model dk-size-of =size   parts .from i add =part-at
   (s .x to .x m .x m .w dk-reflow-side) =across   (s .y to .y m .y m .h dk-reflow-side) =along
@@ -590,7 +590,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 -- A widget from its dict, the place in 'names from where its siblings' names stand, and the widgets of its
 -- contraption's prototype. 'no is a contraption without a prototype, which Decker leaves out
 'dk-read-widget [deck pair list int {'ok dk-run 'no {}} either] [deck {'ok dk-widget 'no {}} either] effect
-(=def =first-name =d
+(=proto =first-name =d
  (=k d k dk-get) =field
  "type" field {'ok (l-str) 'no (drop "button")} case =type-name
  type-name "contraption" eq ("def" field (drop type-name #str) else l-str) (type-name) if =root
@@ -606,7 +606,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
     {'kind kind 'size given-size (drop {'x 100 'y 20}) else} ok)
   "grid" (
    "col" field (=v v l-is-num (v l-float -1.0 max l-int) (
-      def name dk-inherited (drop NIL) else {'table (.cols v l-place) '_ (-1)} case) if ok) then =col
+      proto name dk-inherited (drop NIL) else {'table (.cols v l-place) '_ (-1)} case) if ok) then =col
    "value" field (dk-own l-to-tab ok) then =value
    {'value value 'scrollbar "scrollbar" field dk-flag 'headers "headers"
      field dk-flag 'lines "lines" field dk-flag 'bycell "bycell" field dk-flag
@@ -617,7 +617,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
    "interval" field (=v v {'list (=l (=i l i get (drop NIL) else l-float) =end
        0 end =a 1 end =b {'lo a b min 'hi a b max}) '_ ({'lo 0.0 'hi 0.0})} case ok) then =interval
    interval (drop {'lo 0.0 'hi 100.0}) else =range-of
-   interval (=r def name dk-inherited (drop 0.0 r .lo l-int itof r .hi l-int itof clamp #num) else l-float =v
+   interval (=r proto name dk-inherited (drop 0.0 r .lo l-int itof r .hi l-int itof clamp #num) else l-float =v
      r v 1.0 dk-on-steps ok) then =first-value
    "step" field {'ok (l-float =v v 0.0 le (0.000001) (v) if) 'no (drop 1.0)} case =step
    -- what the interval alone gives is not put on the steps again

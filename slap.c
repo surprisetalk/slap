@@ -121,9 +121,11 @@ static Nodes parse(int close) {
         if (strchr(".=#", b[0]) && b[1] && b[1] != b[0] && !(b[0] == '.' && b[1] >= '0' && b[1] <= '9')) { Node y = n; y.k = N_SYM; y.sym = sym(b+1); addn(&l, y); strcpy(b, b[0] == '.' ? "at" : b[0] == '=' ? "let" : "tag"); }
         n.k = N_WORD; n.sym = sym(b); Node *p = l.n ? &l.v[l.n-1] : NULL;
 #define IS(w) !strcmp(b, w)
-        if (IS("let") && after(&l, "bs")) { n.k = N_DEF; n.sym = p->sym; n.x = p[-1].x; n.y = p[-1].y; l.n -= 2;
+        int def = IS("def"); /* 'x v def is 'x v swap let, and with a body right there, it is (body) 'x let */
+        if (def ? after(&l, "sb") : IS("let") && after(&l, "bs")) { Node body = p[-!def], name = p[-def]; n.k = N_DEF; n.sym = name.sym; n.at = name.at; n.x = body.x; n.y = body.y; l.n -= 2;
             /* a word that calls itself is known by its effect while its body is read */
             if (n.y.n && says(&n.x, n.sym)) { Node g = n; g.k = N_SIG; g.x = n.y.v[0].x; g.y = n.y.v[1].x; n.y = (Nodes){0}; addn(&l, g); } }
+        else if (def) { n.w = "def"; n.sym = sym("swap"); addn(&l, n); n.sym = sym("let"); }
         else if (IS("case") && after(&l, "r") && p->x.n && strchr("ift", "iftswblr-------"[p->x.v[0].k])) {
             /* x {1 (A) 2 (B) '_ (C)} case is x =v {(v 1 eq) (A) (v 2 eq) (B) (C)} if, with a name that no program can write */
             Nodes q = p->x, to = {0}; int last = q.n - 2, kind = q.v[0].k; static int ncases; char v[32];
@@ -171,7 +173,7 @@ static int import(const char *rel) { char dir[PATH_MAX] = ".", full[2*PATH_MAX];
    Alternative: an index that make writes. It costs a build step, and a file that goes stale. */
 static const char *library_of(int s) { static char path[300]; DIR *d = opendir("examples/lib"); files[0].open = 0;
     for (struct dirent *e; d && (e = readdir(d));) { size_t n = strlen(e->d_name); if (*e->d_name == '.' || n < 6 || strcmp(e->d_name + n - 5, ".slap")) continue; snprintf(path, sizeof path, "examples/lib/%s", e->d_name); int k = load(path, path, "."); Nodes l = files[k].nodes;
-        FOR(i, l.n) { Node *q = &l.v[i]; if ((q->k == N_DEF && q->sym == s) || (i && q->k == N_WORD && !strcmp(syms[q->sym], "let") && q[-1].k == N_SYM && q[-1].sym == s)) return path; } }
+        FOR(i, l.n) { Node *q = &l.v[i]; if ((q->k == N_DEF || q->k == N_SYM) && q->sym == s) return path; } }
     return NULL; }
 
 /* ---- types ----
@@ -369,7 +371,7 @@ static int platform_of(const char *w) { size_t n = strlen(w); for (int i = 1; pl
 static const char *owner(Bind *b, int path) { static char q[2][PATH_MAX + 40]; static int turn; char *o = q[turn ^= 1]; int i = b->prelude ? platform_of(syms[b->sym]) : 0;
     snprintf(o, sizeof *q, i ? "by '%s platform" : b->prelude ? "by the language" : "in %s", i ? platforms[i][0] : path ? shown_path(file_at(b->at)) : place(b->at)); return o; }
 static int among(const char *w, const char *all) { char t[140]; snprintf(t, sizeof t, " %s ", w); return strstr(all, t) != NULL; }
-static Bind *define(int s) { Bind *o = *now(s); const char *w = syms[s], *sign = w + (w[0] == '-'); int form = (w[0] && strchr(".=#", w[0]) && w[1]) || among(w, " ask case slots of effect type import platform ");
+static Bind *define(int s) { Bind *o = *now(s); const char *w = syms[s], *sign = w + (w[0] == '-'); int form = (w[0] && strchr(".=#", w[0]) && w[1]) || among(w, " ask case def slots of effect type import platform ");
     if (!w[0] || w[0] == '\'' || (*sign >= '0' && *sign <= '9')) err("'%s can't be a name: %s", w, !w[0] ? "it has no letters" : w[0] == '\'' ? "it would read as a symbol" : "it would read as a number");
     if (o || form) err("'%s' is already defined%s%s. Names are never rebound; pick another", w, form || o->prelude || file_at(o->at) ? " " : "", form ? "by the language" : o->prelude || file_at(o->at) ? owner(o, 0) : "");
     Bind *b = calloc(1, sizeof *b); b->sym = s; b->at = user_at; b->prelude = prelude_on; enter(b, 1); return b; }
@@ -537,7 +539,7 @@ static void prim(int p, Node *n) { const char *w = n->w ? n->w : words[p][0]; in
     case P_FAIL: { int a = pop(w); only(a, NOOWN|NOFN, w); r = emit(p, s0); r->a = makes(r) ? lane() : 0; cur = var(); dead = 1; break; }
     case P_PILE: case P_STACK: case P_PACK: { int m = p == P_PILE ? PILE : p == P_STACK ? STACK : PACK, k = kind(m), l = 0; ty[k].sym = -2; /* it was made here */ if (elab) { ty[k].r = region(OPEN | (m == PACK ? PACKY : 0)); l = lane(); GROW(region_lane, ty[k].r, cregion_lane); region_lane[ty[k].r] = l; lane_kind[l] = m; used |= (U)1 << l; } push(seq(var_f(NOOWN|NOFN), k)); emit(p, s0)->a = l; break; }
     case P_BUILD: { int f = pop(w), q = pop(w); if (is(q, T_VAR)) err("build needs its starting value right before it, as in: pile (...) build"); push(q); r = emit(p, s0); r->a = cur; run(f, &r->x, w); r->b = cur; clash("%s: its body was given %s but left %s%s", q, pop(w), w); r->t = q; push(finish(q)); r->s1 = cur; break; }
-    case P_LET: { int y = name_of(w); s0 = cur; int k = known(), t = pop(w); char q[160]; snprintf(q, 160, n->w ? "case" : "'%s let", syms[y]); only(t, NOOWN, q); if (!elab) { Bind *b = n->made = define(y); b->t = t; b->known = k; b->mono = !lvl; break; }
+    case P_LET: { int y = name_of(w); s0 = cur; int k = known(), t = pop(w); char q[160]; snprintf(q, 160, !strcmp(w, "case") ? w : "'%s %s", syms[y], w); only(t, NOOWN, q); if (!elab) { Bind *b = n->made = define(y); b->t = t; b->known = k; b->mono = !lvl; break; }
         if (n->made->mono) want(t, copy_as(LEARNED, n->made->t), q); Val *v = val(n->made); v->t = t; v->known = k; emit(p, s0)->v = v; break; }
     case P_AT: { int y = name_of(w), t = var_f(NOOWN), rest = var_f(NOOWN); s0 = cur; want(pop(w), rec(y, t, rest), w); push(t); emit(p, s0)->i = y; break; }
     case P_EDIT: { int y = name_of(w); s0 = cur; int f = pop(w), t = var(), rest = var(), q = pop(w); want(q, rec(y, t, rest), w); int below = cur; r = emit(p, s0); r->i = y; push(t); r->a = cur; run(f, &r->x, w); r->b = cur; int g = pop(w), b = find(cur); below = find(below); while (b > below && ty[b].k == S_EXT) b = find(ty[b].a); r->n = b != below; /* it took what lies below the record */ r->t = q; push(rec(y, g, rest)); r->s1 = cur; break; }

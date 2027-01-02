@@ -118,6 +118,17 @@ Code in `(...)` is a body. It does not run until something runs it, and a body w
 3 (2 mul) twice print            --> 12
 ```
 
+`def` is `let` with the name first, so a long word says what it is called before it says what it does. A body right there becomes a word, with its effect or without, and anything else a value:
+
+```slap
+'square (dup mul) def
+'total [int list] [int] (0 swap (add) each) effect def
+'width 640 def
+7 square print                   --> 49
+[1 2 3] list total print         --> 6
+width print                      --> 640
+```
+
 A word is written out at each call with the types of that call, so one definition works for all types and costs nothing at run time.
 
 ### choosing
@@ -577,6 +588,7 @@ These take a list, so they work on a text too. The first three of them share it,
 | Form | |
 |---|---|
 | `let` | `x 'name let` or `x =name` |
+| `def` | `'name x def`, which is `x 'name let` with the name first |
 | `at` `of` | `r 'key at` or `r .key`, and `r 'key of` |
 | `set` | `r value 'key set`. The new value may have another type |
 | `with` | `r value 'key with` adds a field that r lacks: `{'a 1}` is `{} 1 'a with` |
@@ -956,6 +968,7 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - A decoder or a codec that is built and then named works in one place only, since its types are settled there: write `("a" jd-int jd-field) 'a-of let`, a body that builds it at each use.
 - Each open pile or stack takes one of 32 stacks, and a call takes those of the word that it calls.
 - `NOTE:` `=x`, `.x` and `#x` are read as `'x let`, `'x at` and `'x tag`, so nothing past the parser knows of them. Alternative: only the long forms. It costs a token in fourteen of the programs here.
+- `NOTE:` `'name x def` is read as `'name x swap let`, so it has no rule of its own. Alternative: a block, `{'a (...) 'b (...)} lets`. It looks like a record and is none, and it says what it is only at its end. Second alternative: a mark in front, as `a= (...)`. It would be the one mark that acts on what follows, and it can't say where a value ends.
 - `NOTE:` `add`, `sub` and `mul` take slots, and `below` and `pick` stand for `lt` and `if` there. Alternative: arithmetic on lists. It reads as well, but each step makes a new list, and a body gives none back before it ends. Second alternative: a word for each loop, as `dot`. Four loops here wanted four such words.
 - `NOTE:` `below` is not `lt`. Alternative: `lt` for both. It would give a `bool` or slots of them by what it takes, and then `max`, `clamp` and `sort` have no one type.
 - `NOTE:` A `bool` is a type of its own, one word that is 0 or 1 inside. Alternative: 0 is false and every other int is true. It saves a `0 neq` at each test of a bit, but `n 2 band 1 eq m lt` then means something, and a record's `'open` says nothing of what it holds.

@@ -621,6 +621,7 @@ C=[ # (program, text the refusal must hold)
 ("[int list ([int container] [int])] [int] (apply) effect =f", "but it takes [int list ([int list] [int])]"),
 ("'tree [{'v int 'kids tree list-or-slots}] type [tree] [int] (.v) effect =f", "a type that names itself can't have list-or-slots"), ("{'a 1} (=x x x) 'a 5 (drop) apply ask", "ask needs its (body) and a 'name right before it"), ("[int list-or-pie] [int] (len) effect =f", "'list-or-pie' is not a type"), ("[{'x int 'x int}] [] (drop) effect =f", "twice"), ("'n [{'k int 'next n list 'r}] type [n] [int] (.k) effect =f", "has no type here"),
 # set and ask take a name, and ask its body
+("def", "def needs another value"), ("'x def", "def needs another value"), ("5 6 def", "def needs a 'name before it"), ("(1 add) 'x def", "def needs a 'name before it"), ("'p pile def", "'p def: got 'a pile, but a pile, a stack or a pack has one owner"), ("'x 5 def 'x 6 def", "'x' is already defined"), ("5 =def", "already defined by the language"), ("'x (1) def 'x (2) def", "'x' is already defined"), ("'x [int] [str] (inc) effect def", "'x says that it gives [str], but it gives [int]"), ("(y) 'f let 'x (y) def", "'y' is not defined"),
 ("1 set", "needs a 'name before it"), ("1 'a ask", "ask needs its (body)"), ("{'a 1} 2 'b set", "only one of them has 'b"), ("{'a pile} (1 'a set) build", "one owner"), ("5 =set", "already defined by the language"), ("5 =ask", "already defined by the language"),
 # a stop shows what the program got
 ('"/nope" read (fail) else', "/nope: No such file or directory"), ("5 none (fail) else print", "fail got {}"), ("{'at 3} 'no tag (fail) else print", "fail got {'at 3}"),
@@ -703,6 +704,11 @@ C=[ # (program, text the refusal must hold)
 
 # programs that once went wrong, and what they print
 RUNS = [
+# def: a name and then its body, which may say its effect, call itself, be general, or follow an effect that was given before
+("'inc-2 (2 add) def 1 inc-2 print 'fact [int] [int] (=n n 2 lt (1) (n n dec fact mul) if) effect def 5 fact print 'pair (=x [x x]) def 1 pair print \"a\" pair print", "3\n120\n[1 1]\n[\"a\" \"a\"]\n"),
+("'odd? [int] [bool] effect 'even? [int] [bool] (=n n 0 eq (true) (n dec odd?) if) effect def 'odd? (=n n 0 eq (false) (n dec even?) if) def 7 odd? print 5 ('near (1 add) def near) apply print {'def 3} .def print", "true\n6\n3\n"),
+# what is no body right there is a value, as with let: one that is computed, a symbol, and a body that came from elsewhere
+("'width 640 def 'height 600 40 add def width height sub print 'kind 'box def kind print 'ann {'name \"Ann\"} def ann .name print (1 add) ('run-it swap def 1 run-it apply) apply print 5 (=v 'w v v mul def w) apply print", "0\n'box\nAnn\n2\n25\n"),
 # the code writer leaves values where they are until an op needs them. Each of these once read a place that another value had taken
 ("{'f 1} dup 2 'g with print print {'f \"x\"} dup [1] 'g with print print", "{'f 1 'g 2}\n{'f 1}\n{'f \"x\" 'g [1]}\n{'f \"x\"}\n"),
 ("4 slots \"\" push #b {'b (count inc) 'c (5)} case print drop", "2\n"),
@@ -1360,6 +1366,8 @@ SELF = """'odd? [int] [bool] effect
 SELF_OUT = "true\n{'age 43 'name \"Ann\"}\n{'age 41 'name \"Ann\"}\n[1 2]\n[1]\n[\"a\" \"bb\"]\n8\n{'n 2}\n{'n 1}\n[1 2]\n[1]\n{'n 2}\n{'n 1}\n"
 # what slap.slap once had wrong: each is a program and what it prints, as in RUNS
 SELF_RUNS = [
+    ("'inc-2 (2 add) def 1 inc-2 print 'fact [int] [int] (=n n 2 lt (1) (n n dec fact mul) if) effect def 5 fact print 5 ('near (1 add) def near) apply print {'def 3} .def print [1 2] list 'twice [int] [int] (2 mul) effect def (twice) map print", "3\n120\n6\n3\n[2 4]\n"),
+    ("'width 640 def 'height 600 40 add def width height sub print 'kind 'box def kind print 'r {'x 1} def 'y r .x inc def y print 5 (=v 'w v v mul def w) apply print", "0\n'box\n2\n25\n"),
     ("{'a [1 2]} =r r () build .a 9 0 put (fail) else drop print r print", "[9 2]\n{'a [1 2]}\n"),
     ("pile (7 push 0 ref (fail) else =r view 0 ref (fail) else =q drop 9 (=n [n n] list drop n push) for 0 ref (fail) else =s view 0 ref (fail) else =t drop view 1 ref (fail) else =u drop r q eq print q s eq print r t eq print q t eq print t u eq print) build len print", "true\ntrue\ntrue\ntrue\nfalse\n10\n"),
     ("[5 #a 5 #b 5 #c] list ({'a [int] [int] (1 add) effect 'b (2 add) '_ (9)} case print) each", "6\n7\n9\n"),
