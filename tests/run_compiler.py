@@ -9,6 +9,9 @@ import harness
 
 check, count = harness.make_check("compiler")
 
+# 18 ints and 6 floats, each of which takes the next one's place and some of what is in use outside
+TURN = (" ".join(f"=v{k}" for k in reversed(range(24))) + " " + " ".join(f"v{(k + 1) % 18} " + " ".join(f"i{u} bxor" for u in range(k, 26, 18)) for k in range(18))
+  + " " + " ".join(f"v{18 + (k + 1) % 6} " + " ".join(f"f{u} add" for u in range(k, 16, 6)) for k in range(6)))
 # what must print, or stop, as in slap itself: slots and large records that change while a name keeps them, in loops, branches and calls, and places in the text
 RUNS = [
     """'big [{'n int 'at int 40 slots 'by float 'on bool}] type
@@ -35,8 +38,17 @@ pile (5 push) build f 4 (=i pile (i int-str push) build drop) for pile (1 push) 
     # a loop inside a loop, which leaves values where they are and moves others, and a record with more fields that change in a turn than qbe can move at once
     ''''f [int] [] (=a false "s1" 2.5 12 a 4 lt "s5" "s6" a 7 lt true a a itof "s11" "s12" a itof a int-str 96 103 17.5 a -0.0 a 138 a itof 22.25 mul a itof 23.25 mul 159 "s25" false 5 (=i V
   i 1 eq (v0) (v4) if i 0 eq (v5) (v14) if v2 v3 v4 v1 v25 v7 v8 v9 v10 v11 v6 v13 v12 v15 i v17 v18 v19 v20 v21 v22 v23 v24 v14 v26 1 (=j W
-  w0 w1 i 1 eq (w22) (w17) if w9 w7 i 1 eq (w5) (w11) if w6 w4 w26 w15 w19 w11 w12 w10 w14 w16 w18 w17 w20 w23 w21 w24 w13 w2 w3 w25 w8) for) for print print print print print print print print print print print print print print print print print print print print print print print print print print print) effect def 3 f'''.replace("V", " ".join(f"=v{k}" for k in reversed(range(27)))).replace("W", " ".join(f"=w{k}" for k in reversed(range(27)))).replace("PRINTS", "print " * 27),
+  w0 w1 i 1 eq (w22) (w17) if w9 w7 i 1 eq (w5) (w11) if w6 w4 w26 w15 w19 w11 w12 w10 w14 w16 w18 w17 w20 w23 w21 w24 w13 w2 w3 w25 w8) for) for print print print print print print print print print print print print print print print print print print print print print print print print print print print) effect def 3 f'''.replace("V", " ".join(f"=v{k}" for k in reversed(range(27)))).replace("W", " ".join(f"=w{k}" for k in reversed(range(27)))),
     "{" + " ".join(f"'a{k} {k}" for k in range(90)) + "} 100 (=i " + " ".join(f"'a{(k * 7 + 1) % 90} of =v{k}" for k in range(90)) + " " + " ".join(f"(v{k} add i bxor) 'a{k} edit" for k in range(90)) + ") for print",
+    # blocks that change places where ways meet, and then change, in a loop and under an ask
+    """{'a 1 'b 20 slots} {'a 2 'b 20 slots} 3 (=i i 1 eq (swap) () if (5 push) 'b edit) for print print
+4 slots 7 push 4 slots 9 push 3 (=i i 1 eq (swap) () if 1 (=j =q =p p q) for) for print print
+'two [int 9 slots int 9 slots int] [int 9 slots int 9 slots] (0 eq () (swap) if 1 (=j =q =p p q) for) effect def 9 slots 7 push 9 slots 9 push 1 two print print
+{'f {'v 16 slots 1 push} 'n 1} 2 (=i (i 1 eq (drop {'v 16 slots 4 push}) () if (9 push) 'v edit {'v 16 slots 5 push} swap) 'f ask print) for print""",
+    # what qbe 1.3 has no room for, or no instruction: more blocks that ways leave than it can move, ints and floats that turn while others are in use, and a swap it sees through `1 mul`
+    f"""'f [int] [] (=i {" ".join(f"2 slots {k} push =l{k}" for k in range(64))} {" ".join(f"l{k}" for k in range(64))} i 1 eq ({" ".join(f"=m{k}" for k in reversed(range(64)))} {" ".join(f"m{(k + 1) % 64}" for k in range(64))}) () if {"print " * 64}) effect def 1 f
+'g [int] [] (=a {" ".join(f"a {k} add =i{k}" for k in range(26))} {" ".join(f"a itof {k}.5 mul =f{k}" for k in range(16))} {" ".join(f"a {k} mul" for k in range(18))} {" ".join(f"a itof {k}.25 mul" for k in range(6))} a (=z {TURN} 2 (=w {TURN.replace("v", "w")}) for) for {"print " * 24}) effect def 2 g 5 g
+'h [int] [] (=a {" ".join(f"a {k} mul" for k in range(28))} a (=z {" ".join(f"=x{k}" for k in reversed(range(28)))} {" ".join(f"x{k ^ 1} 1 mul" for k in range(28))}) for {"print " * 28}) effect def 3 h""",
     "'zero [bool] [float] ((-0.0) (0.0) if) effect def true zero float-bits print false zero float-bits print 0.0 3 (=i drop i 1 eq (-0.0) (0.0) if) for float-bits print",
     "[10 20] list\n  5 nth print",
     "1 print 7 0\n  div print",
