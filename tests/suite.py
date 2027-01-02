@@ -423,7 +423,7 @@ def audio_in_time():
         " f 2 gt p not and (\"probe-done\" fail) when f 2 eq (13 'keydown tag) (f 'tick tag) if) '_ (ev)} case) 'probe let\n"
     )
     src = harness.source("audio-app")
-    for part, other in (("'session [player] [player] effect", probe + "'session [player] [player] effect"), ("event {'ok (file react", "event {'ok (probe file react")):
+    for part, other in (("'session [player] [player]\n", probe + "'session [player] [player]\n"), ("event {'ok (file react", "event {'ok (probe file react")):
         assert src.count(part) == 1, part
         src = src.replace(part, other)
     cmd = ["./slap-sdl", os.path.join(SCRATCH, "realtime.cbor"), "tests/audio/chord"]

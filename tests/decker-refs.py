@@ -321,7 +321,7 @@ def window(deck, player, d):
     source, last = harness.source("decker-sdl"), " s grey rect to"
     if source.count(last) != 1:
         return "decker-sdl.slap: expected one rect"
-    source = source.replace(last, " s grey shows to").replace("[shell str dk-point] [shell] effect", "[shell str dk-point] [shell] effect", 1)
+    source = source.replace(last, " s grey shows to")
     source = source.replace("'paint [shell", "(=c =rh =rw =y =x [x y rw rh c] list print) =shows\n'paint [shell", 1)
     env = dict(os.environ, SHOTS="9", EVENTS="1 resize 1100 700\n3 mousemove 200 300\n3 mousedown 200 300\n5 mouseup 200 300\n6 keydown 9\n6 keyup 9\n")
     r = subprocess.run(["./slap-asan", "--headless", deck], input=source, env=env, capture_output=True, text=True, timeout=120)

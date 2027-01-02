@@ -8,15 +8,15 @@
 (=n pile (4 (8 mul n swap shr 255 band itob push) for) build) =le4
 args 0 nth read (fail) else dw-open (fail) else =held
 args 1 nth read (fail) else "\n" split (len 0 gt) filter =script
-'play-turn [dw lil-vm] [dw lil-vm] effect (dw-turn dw-hear =pcm pcm len 0 gt (('sheet of .frame) dip swap =f "pcm " f int-str cat " " cat pcm len int-str cat say pcm say) when) =play-turn
-'play-line [dw lil-vm str int] [dw lil-vm] effect
+'play-turn [dw lil-vm] [dw lil-vm] (dw-turn dw-hear =pcm pcm len 0 gt (('sheet of .frame) dip swap =f "pcm " f int-str cat " " cat pcm len int-str cat say pcm say) when) effect def
+'play-line [dw lil-vm str int] [dw lil-vm]
 (=line-at =l l " " split =ws ws 0 nth =w (=i ws i nth str-float (fail) else ftoi) =n
  w {"tick" (1 n (drop play-turn) for)
   "dump" ((dw-shown-screen =px DW-DECK "size" dw-point =size args 2 nth line-at int-str cat size .x le4 size .y le4 cat px cat write (fail) else drop) dip play-turn)
   "move" ((1 n 2 n dw-point-at) dip) "down" ((dw-press) dip) "up" ((dw-let-go) dip)
   "keydown" ((1 n dw-key-down) dip) "keyup" ((1 n dw-key-up) dip) "text" ((l 5 skip dw-text-in) dip)
   "packs" (dw-pack {'ok (len) 'no (drop -1)} case print) "drew" (('course of .drew) dip swap print)
-  "pack" () "go" (([l 3 skip #str] list dw-go) dip) '_ ("decker-play: no event " w cat fail)} case) =play-line
+  "pack" () "go" (([l 3 skip #str] list dw-go) dip) '_ ("decker-play: no event " w cat fail)} case) effect def
 args 3 nth str-float (fail) else ftoi =gap
 0 stack (((dup script len lt) dip swap) (
  count =n-was 0 n-was copy-out =was empty (dup) dip swap =from
