@@ -193,6 +193,7 @@ static Ty *ty; static int nty, cty; static int lvl, elab; /* elab: in the second
    take all of the memory, and thirty records that each hold the one before twice take minutes. */
 #define WORDS_MAX 1000000
 #define TYPES_MAX (1 << 23)
+#define FNS_MAX 100000
 #define STEPS_MAX 100000000
 static void too_long(int max, const char *what) { err("the program is too long to compile: it takes more than %d %s, once each word is written out at its calls. If a word calls another twice, and that one too, the length doubles each time: give one of them an effect, as in 'name [takes] [gives] (body) effect def, so that it is compiled once. If a record holds another twice, and that one too, its size doubles: keep them in a pile. If the program holds a long list, read it from a file", max, what); }
 static void step(void) { static int steps; if (++steps > STEPS_MAX) too_long(STEPS_MAX, "steps over its types"); }
@@ -274,9 +275,9 @@ static int region_in(int r) { if (copying == FREEZE) { r = rfind(r); int i = 0; 
 /* A copy of a type. INST is a word's own of its general type. LEARNED is what the first pass found, without its bodies. FREEZE is what a word with an effect is planned for: what is still open then stands for nothing */
 static int copy(int t) { step(); t = find(t); Ty x = ty[t]; if (!t || x.shut) return t; if (open_(x)) { if (copying == FREEZE) return least(x); if (x.lvl != GEN) return t; }
     if (2*t+1 < ccopied && copied[2*t] == turn_) return copied[2*t+1]; int n, turn = turn_;
-    if (x.k == T_VAR) n = var_f(x.flags); else if (open_(x)) n = kind(x.flags); else if (x.k == T_FN && copying) { if (copying == FREEZE) err("a word with an effect can't take or give a body"); n = var(); }
+    if (x.k == T_VAR) n = var_f(x.flags); else if (open_(x)) { n = kind(x.flags); if (copying == LEARNED && x.flags & OWNED) { int r = region(0); ty[n].r = r; } } /* of a pile that it may be, nothing is known */ else if (x.k == T_FN && copying) { if (copying == FREEZE) err("a word with an effect can't take or give a body"); n = var(); }
     else if (copying == FREEZE && (x.k == T_REC || x.k == T_TAG)) { Field f[256]; int m = fields(x.a, f), r = rnil; while (m--) r = rext(f[m].s, copy(f[m].t), r); n = mk(x.k, r, 0); }
-    else { int a = copy(x.a), b = copy(x.b), r = elab && (x.k == T_REF || (x.k == T_OWN && ty[x.lvl].passed) || (x.k == T_KIND && x.flags & OWNED)) ? region_in(x.r) : x.k == T_OWN ? 0 : x.r;
+    else { int a = copy(x.a), b = copy(x.b), r = elab && (x.k == T_REF || (x.k == T_OWN && ty[x.lvl].passed) || (x.k == T_KIND && x.flags & OWNED)) ? region_in(x.r) : x.k == T_OWN && elab ? 0 : x.r;
         if (elab && x.k == T_KIND && x.r < 0 && r > 0 && !(rg[rfind(r)].bits & (OPEN|SHUT|FOREIGN))) rg[r].bits |= HELD | (x.flags == PACK ? PACKY : 0);
         /* a record always gets a copy, since unify may link it to a type that names itself */
         if (x.k != T_REC && x.k != T_TAG && a == find(x.a) && b == find(x.b) && r == x.r) n = t; else { n = mk(x.k, a, b); ty[n].sym = x.sym; ty[n].flags = x.flags; ty[n].r = r; if (x.k == T_OWN) ty[n].lvl = x.lvl; else ty[n].ex = x.ex; } }
@@ -352,8 +353,8 @@ static void gen(int t) { step(); t = find(t); Ty x = ty[t]; if (!t || x.shut) re
 /* ---- names ----
    The first walk resolves each name once, since a name is never rebound: now holds what each symbol names where the walk is, and scope the names
    that it must forget on the way out. The second walk has a Val for what a name stands for there. Outside of all bodies it lies in the Bind, and inside on a chain. */
-typedef struct Val Val; struct Val { Bind *b; Val *next, *env; Nodes *body; int t, slot, inst, stamp, known, reads, fixed; I k; }; /* fixed: k is its value. known: the symbol that it is, and 1 */
-struct Bind { int sym, at, prelude, prim, t, known, self, mono; /* mono: no call of a word changes its type */ Nodes *sig; Nodes *body, *type, *in; /* the brackets that hold its effect */ Val *val; };
+typedef struct Val Val; struct Val { Bind *b; Val *next, *env; Nodes *body; int t, slot, inst, stamp, known, reads, fixed, fns; I k; }; /* fixed: k is its value. known: the symbol that it is, and 1 */
+struct Bind { int sym, at, prelude, prim, t, known, self, mono, twice; /* mono: no call of a word changes its type. twice: its effect takes two values of one type that the caller picks */ Nodes *sig; Nodes *body, *type, *in; /* the brackets that hold its effect */ Val *val; };
 static struct { Bind *b; int own; } *scope; static int nscope, cscope, nfile, stamps; static Bind **now_; static int cnow; /* nfile: how many names there were before those of this file */
 static Bind **now(int s) { if (s >= cnow) { int c = cnow; now_ = more(now_, sizeof *now_ * (cnow = 2*s + 64)); memset(now_ + c, 0, sizeof *now_ * (cnow - c)); } return &now_[s]; }
 static int is_prim(int s) { Bind *b = *now(s); return b && b->prim; }
@@ -379,7 +380,7 @@ static Bind *define(int s) { Bind *o = *now(s); const char *w = syms[s], *sign =
 static void bring(Bind *v) { Bind *o = *now(v->sym); if (o == v) return; if (o) err("'%s' is defined twice for this file: %s, and %s. Names are never rebound, so one of them needs another", syms[v->sym], owner(v, 1), owner(o, 0)); enter(v, 0); }
 
 /* ---- types as written in an effect ---- */
-static struct { struct { int name, t, flags; } nm[65]; struct { int t, flags, takes; } kinds[64]; int n, nk; } says_; /* the names of an effect and its kinds of container, to see that a body takes each of them */ static struct { char *of; int region, piles, refs; } reg[128]; static struct { int region, kind; } pst[64];
+static struct { struct { int name, t, flags; } nm[65]; struct { int t, flags, takes; } kinds[64]; int n, nk, twice; } says_; /* the names of an effect and its kinds of container, to see that a body takes each of them */ static struct { char *of; int region, piles, refs; } reg[128]; static struct { int region, kind; char *of; } pst[64];
 /* Whether a word with this effect can have a frame: loose is 1 while tsig looks, and 2 once it can't. 0: it must, as it calls itself */
 static int loose;
 #define FRAMELESS(...) do { if (!loose) err(__VA_ARGS__); loose = 2; } while (0)
@@ -390,11 +391,11 @@ static int flex(int t) { if (!claiming) ty[t].lvl = GEN; return t; }
 static int region_for(int t, int pile) { if (in_type) return SELF; if (claiming) return 0; if (nregion == 126) err("more than 64 piles in one effect, or refs to more than 62 types"); const char *k = str_of(t); int i = 0; while (i < nreg && strcmp(reg[i].of, k)) i++;
     if (i == nreg) { reg[nreg].of = strdup(k); reg[nreg].region = ++nregion; reg[nreg].piles = reg[nreg].refs = 0; nreg++; } if (!pile) { reg[i].refs = 1; return -reg[i].region; } return reg[i].piles++ ? -++nregion : -reg[i].region; }
 /* The nth pile that a word gives back is the nth it took. */
-static int sigpile(int t, int k) { if (claiming || in_type) return kind(k); int n = npile++; if (n == 64) err("more than 64 piles in one effect"); if (n == npst) { pst[n].kind = k; pst[n].region = region_for(t, 1); npst++; }
-    if (pst[n].kind != k) FRAMELESS("a word gives back its piles, stacks and packs in the order it took them, and here a %s stands for a %s", grows(k), grows(pst[n].kind)); int q = kind(k); ty[q].r = pst[n].region; return q; }
+static int sigpile(int t, int k) { if (claiming || in_type) return kind(k); int n = npile++; if (n == 64) err("more than 64 piles in one effect"); char *e = strdup(str_of(t)); if (n == npst) { pst[n].kind = k; pst[n].of = e; pst[n].region = region_for(t, 1); npst++; }
+    if (pst[n].kind != k || strcmp(pst[n].of, e)) FRAMELESS("a word gives back its piles, stacks and packs in the order it took them, and here %s %s stands for %s %s", e, grows(k), pst[n].of, grows(pst[n].kind)); int q = kind(k); ty[q].r = pst[n].region; return q; }
 static int tparse(Nodes *l, int *i);
 /* What a name stands for in all of the effect: a type that the caller picks, or with more, the fields that a record may have beyond those written */
-static int named(int s, int flags, int more_) { int key = more_ ? -1 - s : s, t; FOR(k, says_.n) if (says_.nm[k].name == key) return says_.nm[k].t; t = flex(var_f((claiming || loose ? 0 : NOOWN|NOFN) | flags)); ty[t].sym = s; /* a claim leaves it to the body whether a pile may stand here */
+static int named(int s, int flags, int more_) { int key = more_ ? -1 - s : s, t; FOR(k, says_.n) if (says_.nm[k].name == key) { says_.twice |= !side_; return says_.nm[k].t; } t = flex(var_f((claiming || loose ? 0 : NOOWN|NOFN) | flags)); ty[t].sym = s; /* a claim leaves it to the body whether a pile may stand here */
     if (says_.n == 64) err("more than 64 type names"); says_.nm[says_.n].name = key; says_.nm[says_.n].flags = flags; says_.nm[says_.n++].t = t; return t; }
 static int trow(Nodes *l) { int s[256], t[256], n = 0, r = rnil; for (int i = 0; i < l->n; ) { if (l->v[i].k != N_SYM) err("a record type is {'name type ...}"); int y = l->v[i++].sym; if (i == l->n) { if (in_type) err("'%s has no type here", syms[y]); r = named(y, 0, 1); break; }
         FOR(q, n) if (s[q] == y) err("'%s is in this type twice", syms[y]); if (n == 256) err("a record of more than 256 fields"); int q = n++, e = tparse(l, &i); for (; q && strcmp(syms[s[q-1]], syms[y]) > 0; q--) { s[q] = s[q-1]; t[q] = t[q-1]; } s[q] = y; t[q] = e; }
@@ -427,7 +428,7 @@ static int tparse(Nodes *l, int *i) { /* one type: an atom, then list, pile or e
         else { int m = *w ? kinds_of(w) : 0; if (!m) return t; if (prelude_on) { int key = INT_MAX - q->sym; k = 0; FOR(j, says_.n) if (says_.nm[j].name == key) k = says_.nm[j].t; if (!k) { says_.nm[says_.n].name = key; says_.nm[says_.n++].t = k = flex(kind(m)); } t = seq(t, k); continue; }
             if (in_type) err("a type that names itself can't have %s, a choice of its user: every use of the name is the same type", w); if (!claiming) FRAMELESS("a word that calls itself says which container it takes, and %s names more than one", w);
             k = flex(kind(m)); if (says_.nk == 64) err("more than 64 kinds of container in one effect"); says_.kinds[says_.nk].t = k; says_.kinds[says_.nk].flags = m; says_.kinds[says_.nk++].takes = !side_ && !in_body; t = seq(t, k); } } }
-static int tsig(Nodes *effect, int s) { says_.n = nreg = nregion = npst = nshown = says_.nk = 0; int rest = flex(var()), t[2], n[2];
+static int tsig(Nodes *effect, int s) { says_.n = nreg = nregion = npst = nshown = says_.nk = says_.twice = 0; int rest = flex(var()), t[2], n[2];
     FOR(k, 2) { npile = 0; side_ = k; Nodes *l = &effect->v[k].x; t[k] = rest; for (int i = 0; i < l->n; ) { int e = tparse(l, &i); t[k] = mk(S_EXT, t[k], e); } n[k] = npile; }
     if (n[0] != n[1]) FRAMELESS("'%s takes %d piles and gives %d; a word with an effect gives back each pile it takes", syms[s], n[0], n[1]); FOR(i, nreg) { if (reg[i].piles > 1 && reg[i].refs) FRAMELESS("this word takes two piles of %s, so which one a ref points into isn't known. Take one of them", reg[i].of); free(reg[i].of); }
     return mk(T_FN, t[0], t[1]); }
@@ -470,6 +471,7 @@ struct IR { int p, s0, s1, n, from, regions, when, a, b, t, at, who, done, stop,
 static IRs *out; static int cur, dead, nest, who; static U used; static Val *env; /* who: the word that the walk is at. used: the stacks of the open piles */
 static int show_, shell_, headless, windows; /* shell_: names lie at one place from line to line. windows: this run may ask for a window */
 static Nodes *brackets; static int since; /* the regions from here on were made in the body being walked */
+static int live; /* how many words with an effect the program runs, once the words that nothing calls are planned */
 static Val *planning; static Val **defs; static int ndefs, cdefs; /* the words that the second pass met: those with an effect, and those outside of all brackets */
 enum { LANES = 32 }; static int lane_kind[LANES], lane_of_region(int r);
 static IR *emit(int p, int s0) { static IR none; if (!elab) return &none; IR *r = calloc(1, sizeof *r); r->p = p; r->s0 = s0; r->s1 = cur; r->at = user_at; r->who = who; r->from = nty; r->regions = nrg; r->when = clock_; GROW(out->v, out->n, out->c); out->v[out->n++] = r; return r; }
@@ -493,8 +495,8 @@ static void run(int f, IRs *to, const char *w) { f = find(f); U u = used; if (el
     int o = var(); if (ty[f].k == T_FN) { clash("%s: its body takes %s, but the stack is %s%s", ty[f].a, cur, w); cur = find(ty[f].b); } else { want(f, mk(T_FN, cur, o), w); cur = find(o); } }
 static int infer(Nodes *l) { int d = dead, c = cur, in = var(); cur = in; walk(l); int f = mk(T_FN, in, cur); cur = c; dead = d; return f; }
 static int body_of(Nodes *x) { if (!elab) { int from = nty, f = infer(x); for (int s = find(ty[f].b); ty[s].k == S_EXT; s = find(ty[s].a)) { int k = find(ty[find(ty[s].b)].b); if (k >= from && ty[k].k == T_KIND && ty[k].sym == -2) err(LEFT_OPEN, "this body", grows(ty[k].flags)); } return f; } GROW(written, nwritten, cwritten); written[nwritten] = (Body){ x, env }; int f = mk(T_FN, 0, 0); ty[f].sym = nwritten++; return f; }
-/* Whether a value can lead to what the bits of m say: 1 memory made while it was made, as a list, a ref and a body can, 2 an open pile, 4 a socket, 8 a body */
-static int holds(int t, int m) { step(); t = find(t); Ty x = ty[t]; if (!t) return 0; if (x.k == T_SEQ) { int k = kinds(t); return (k == SLOTS ? 0 : k & OWNED ? m & 2 : m & 1) || holds(x.a, m); } return x.k == T_FN ? m & 9 : x.k == T_REF || x.k == T_OWN ? m & 1 : x.k == T_SOCK ? m & 4 : x.k != T_KIND && (holds(x.a, m) || holds(x.b, m)); }
+/* Whether a value can lead to what the bits of m say: 1 memory made while it was made, as a list, a ref and a body can, 2 an open pile, 4 a socket, 8 a body, 16 a ref */
+static int holds(int t, int m) { step(); t = find(t); Ty x = ty[t]; if (!t) return 0; if (x.k == T_SEQ) { int k = kinds(t); return (k == SLOTS ? 0 : k & OWNED ? m & 2 : m & 1) || holds(x.a, m); } return x.k == T_FN ? m & 9 : x.k == T_REF || x.k == T_OWN ? m & 17 : x.k == T_SOCK ? m & 4 : x.k != T_KIND && (holds(x.a, m) || holds(x.b, m)); }
 #define NOT_MADE "build can only finish a pile, a stack or a pack made in the same body"
 /* What build gives for what its body left: each pile it owns becomes a list, and each pack a packed. */
 static int finish(int t) { t = find(t); Ty x = ty[t]; if (x.k == T_SEQ) { int k = find(x.b), m = ty[k].flags; if (!(m & OWNED)) return t; if (m & (m - 1)) err(NOT_MADE);
@@ -518,7 +520,7 @@ static int claim(Nodes *effect, Nodes *body, int s) { lvl++; int t = said(effect
     int ok = side && unify(gave, ty[t].b) && general(); lvl--; if (ok) { gen(t); return t; } v = viol; t = said(effect, s); nshown = 0; hide_rest = 1; viol = v; char w[160] = "this body"; if (s) snprintf(w, 160, "'%s", syms[s]); err("%s says that it %s %s, but it %s %s%s", w, what, str_of(side ? ty[t].b : ty[t].a), what, is_, why()); return 0; }
 
 /* Gives the word b a frame if its effect allows one. What a name may stand for there is what the body was found to take, so a pile may stand where the body neither copies nor drops it. */
-static void frame(Bind *b, Nodes *effect) { loose = 1; int t = tsig(effect, b->sym); if (loose == 1) { lvl++; t = inst(t); if (!unify(t, inst(b->t))) err("'%s: %s", syms[b->sym], viol); lvl--; gen(t); b->t = t; b->sig = effect; } loose = 0; }
+static void frame(Bind *b, Nodes *effect) { loose = 1; int t = tsig(effect, b->sym); if (loose == 1) { lvl++; t = inst(t); if (!unify(t, inst(b->t))) err("'%s: %s", syms[b->sym], viol); lvl--; gen(t); b->t = t; b->sig = effect; b->twice = says_.twice; } loose = 0; }
 static Val *val(Bind *b) { Val *v = calloc(1, sizeof *v); v->b = b; v->env = env; v->inst = instn; v->stamp = ++stamps; if (nest) { v->next = env; env = v; } else b->val = v; return v; }
 static Val *val_of(Bind *b) { Val *v = b->val; if (!v) for (v = env; v && v->b != b; ) v = v->next; return v; }
 
@@ -552,7 +554,7 @@ static void prim(int p, Node *n) { const char *w = n->w ? n->w : words[p][0]; in
     case P_WITH: { int y = name_of(w); s0 = cur; int v = pop(w), rest = var(); want(pop(w), mk(T_REC, rest, 0), w); for (int in = find(rest); ty[in].k == R_EXT; in = find(ty[in].b)) if (ty[in].sym == y) err("with: the record has '%s already. set gives it another value", syms[y]); push(rec(y, v, rest)); emit(p, s0)->i = y; break; }
     case P_TAG: { int y = name_of(w); s0 = cur; int t = pop(w); push(mk(T_TAG, rext(y, t, var()), 0)); emit(p, s0)->i = y; break; }
     case P_EQ: { int b = pop(w), a = pop(w); comparing = 1; want(b, a, w); comparing = 0; only(a, NOOWN|NOFN, w); push(tbool); emit(p, s0)->n = 2; break; }
-    case P_CLOSE: { int q = find(pop(w)); if (ty[q].k != T_SOCK && (elab || ty[q].k != T_VAR)) want(q, tsock, w); /* or a listener: the second pass knows */ emit(p, s0)->n = 1; break; }
+    case P_CLOSE: { int q = find(pop(w)); if (ty[q].k != T_SOCK && ((elab && !live) || ty[q].k != T_VAR)) want(q, tsock, w); /* or a listener: the second pass knows, unless nothing calls the word */ emit(p, s0)->n = 1; break; }
     default: {
 #ifdef __EMSCRIPTEN__
         if (p == P_READLINE || p == P_SLEEP) err("'%s' is not in the wasm build: a page has no stdin, and may not wait", w);
@@ -622,7 +624,7 @@ static void walk_node(Node *n) { int by = who; who = n->k == N_WORD ? n->sym : 0
         else if (!v->body && !b->sig) { if (v->inst != instn) { if (v->inst) err("'%s is a name of the word around '%s. A word with an effect runs in its own frame, so pass it in", w, syms[planning->b->sym]); if (v->stamp > planning->stamp) err("'%s must have its value before '%s's effect, since '%s can be called from there on", w, syms[planning->b->sym], syms[planning->b->sym]); }
             push(v->t); ty[cur].sym = v->known; v->reads++; emit(I_NAME, s0)->v = v; break; }
         else if (b->sig && !v->body && !instn) err("'%s is called before its body", w);
-        int nin = 0, nout = 0, whole = !b->sig; if (b->sig) { for (int q = find(ty[b->t].a), k = find(s0); ty[q].k == S_EXT; q = find(ty[q].a), nin++) if (ty[k].k == S_EXT) { whole |= holds(ty[k].b, 8); k = find(ty[k].a); } for (int q = find(ty[b->t].b); ty[q].k == S_EXT; q = find(ty[q].a)) nout++; }
+        int nin = 0, nout = 0, whole = !b->sig; if (b->sig) { for (int q = find(ty[b->t].a), k = find(s0); ty[q].k == S_EXT; q = find(ty[q].a), nin++) if (ty[k].k == S_EXT) { whole |= holds(ty[k].b, b->twice ? 8|2|16 : 8); k = find(ty[k].a); } for (int q = find(ty[b->t].b); ty[q].k == S_EXT; q = find(ty[q].a)) nout++; }
         if (elab && whole) { v->reads++; r = emit(I_SCOPE, s0); plan(v->body, v->env, &r->x); r->s1 = cur; break; }
         int f = inst(b->t);
         clash("%s: it takes %s, but the stack is %s%s", ty[f].a, s0, w); cur = find(ty[f].b); if (!b->sig || !elab) break;
@@ -669,7 +671,7 @@ static int layout_of(int t) { int from = nlayouts; joint = -1; lay_type(t, 0); l
 
 /* ---- instances: one per word with an effect and the types it runs at ----
    in and out are the stacks that it takes and gives, with a number below 0 for each region. */
-typedef struct { Val *v; int in, out, bits[64], regions[64], nregions, s0, s1, start, frame, stacks, win, wout, callers, weight, loops, inside; U frees; IRs ir, calls; } Fn; static Fn **fns; static int nfns;
+typedef struct { Val *v; int in, out, bits[64], regions[64], nregions, s0, s1, start, frame, stacks, win, wout, callers, weight, large, rings, for_ring, inside, next; U frees; IRs ir, calls; } Fn; static Fn **fns; static int nfns;
 static int owns(int t, int r) { step(); t = find(t); Ty x = ty[t]; return !t ? 0 : x.k == T_KIND && x.r == r ? x.flags & OWNED : x.k == T_OWN ? 0 : owns(x.a, r) | owns(x.b, r); } /* the kind of the open pile in t that the region r is of, or 0 */
 static int mentions(int t, int r) { step(); t = find(t); Ty x = ty[t]; return t && (x.r == r || mentions(x.a, r) || mentions(x.b, r)); }
 static int top_of(int s, int n) { s = find(s); return n && ty[s].k == S_EXT ? mk(S_EXT, top_of(ty[s].a, n - 1), ty[s].b) : snil; }
@@ -677,10 +679,9 @@ static int top_of(int s, int n) { s = find(s); return n && ty[s].k == S_EXT ? mk
 static Fn fn_of(Val *v, int in, int out_, int when) { Fn g = { .v = v, .in = in, .out = out_, .nregions = nfrozen }; FOR(k, nfrozen) { int own = owns(in, -k-1), b = frozen[k] ? rg[frozen[k]].bits : own == PACK ? PACKY : 0, taken = mentions(in, -k-1), open = frozen[k] && (b & (OPEN|FOREIGN|HELD) || rg[frozen[k]].shut > when);
         /* Where a ref that the word gives points when nothing says it: into a list, or when the caller stores through it, into a pile that no one has, so the word can't give a ref into a list there */
         g.bits[k] = (b & PACKY) | (own ? OPEN : taken ? frozen[k] && seen(frozen[k]) & SHUT && !open ? SHUT : FOREIGN : b & STORED ? FOREIGN|STORED : SHUT); if (!own && !taken && frozen[k] && !mark_bits(frozen[k], open ? MIXED : g.bits[k] == SHUT ? SHUT : 0)) err("%s: %s", syms[v->b->sym], viol); } return g; }
-static int add_fn(Fn g) { fns = more(fns, sizeof *fns * (nfns + 1)); fns[nfns] = more(NULL, sizeof g); *fns[nfns] = g; return nfns++; }
+static int add_fn(Fn g) { static int c; if (nfns == FNS_MAX) too_long(FNS_MAX, "words with an effect, each counted once for each set of types it runs at"); g.next = g.v->fns; g.v->fns = nfns; GROW(fns, nfns, c); fns[nfns] = more(NULL, sizeof g); *fns[nfns] = g; return nfns++; }
 static int instance(IR *r) { nfrozen = 0; user_at = r->at; int in = copy_as(FREEZE, top_of(r->s0, r->n)), out_ = copy_as(FREEZE, top_of(r->s1, r->b)); r->cs = memcpy(more(NULL, sizeof frozen), frozen, sizeof frozen); r->a = nfrozen; Fn g = fn_of(r->v, in, out_, r->when);
-    FOR(k, nfns) { Fn *f = fns[k]; if (f->v == g.v && f->nregions == g.nregions && !memcmp(f->bits, g.bits, sizeof g.bits) && same(g.in, f->in) && same(g.out, f->out)) return k; }
-    if (nfns > 2000) err("'%s makes it more than 2000 words with an effect, each counted once for each set of types it runs at", syms[r->v->b->sym]);
+    for (int k = r->v->fns; k; k = fns[k]->next) { Fn *f = fns[k]; if (f->nregions == g.nregions && !memcmp(f->bits, g.bits, sizeof g.bits) && same(g.in, f->in) && same(g.out, f->out)) return k; }
     return add_fn(g); }
 /* Plans the body of a word with an effect at its own types */
 static void plan_fn(Fn *f) { int before = since; planning = f->v; used = 0; dead = 0; out = &f->ir; user_at = f->v->b->at; memset(rmap, 0, sizeof rmap); FOR(k, f->nregions) rmap[k] = f->regions[k] = region(f->bits[k]);
@@ -690,7 +691,7 @@ static int is_sys(int p) { return (p >= P_SHOW && p <= P_SEND) || p == P_CLOSE; 
 static int makes(IR *r) { return r->p == P_FAIL ? !is_text(cell(r->s0, 0)) : r->p == P_STRFLT || (is_sys(r->p) && gives(r->p) && holds(cell(r->s1, 0), 1)); } /* whether a word of the run time writes on a stack */
 /* Settles what the walk left open in code: which instance each call runs, and how many stacks f needs. A number whose type nothing says, as in a loop over an empty list, is an int */
 static void settle_ir(IRs *l, Fn *f) { FOR(i, l->n) { IR *r = l->v[i]; int p = r->p; if ((p >= P_BELOW && p <= P_BITSF) || p == P_EQ) FOR(k, r->n) { int t = find(cell(r->s0, k)); if (ty[t].k == T_SEQ) t = find(elem(t)); if (ty[t].k == T_VAR && ty[t].flags & (NUM|LANED)) ty[t].to = tint; }
-        if (p == I_CALL) { if (!r->v->body) { user_at = r->at; err("'%s has an effect but no body", syms[r->v->b->sym]); } r->t = instance(r); GROW(f->calls.v, f->calls.n, f->calls.c); f->calls.v[f->calls.n++] = r; } else if (((p >= P_PILE && p <= P_PACK) || makes(r)) && r->a >= f->stacks) f->stacks = r->a + 1;
+        if (p == I_CALL) { if (!r->v->body && live) continue; /* its body comes in a later line of the shell */ if (!r->v->body) { user_at = r->at; err("'%s has an effect but no body", syms[r->v->b->sym]); } r->t = instance(r); GROW(f->calls.v, f->calls.n, f->calls.c); f->calls.v[f->calls.n++] = r; } else if (((p >= P_PILE && p <= P_PACK) || makes(r)) && r->a >= f->stacks) f->stacks = r->a + 1;
         settle_ir(&r->x, f); settle_ir(&r->y, f); FOR(k, r->ncl) settle_ir(&r->cl[k], f); } }
 #define CALLS(r, f) for (IR **c_ = (f)->calls.v, *r; c_ < (f)->calls.v + (f)->calls.n && (r = *c_); c_++)
 /* What each word does to each pile: its own code first, then what the words it calls do to the piles they take. It is known only after the walk, since a loop's end can tell which pile a ref in it points into. */
@@ -698,16 +699,18 @@ static void carry(void) { do { carried = 0; FOR(i, nfns) { instn = i; CALLS(r, f
 /* The word i needs more stacks than there are: some word leads back to itself with a pile open, or a call lies too deep. Words
    that lead to each other are in one ring, which Tarjan's algorithm finds in one walk over the calls */
 static int *met, *ring, *path, npath, nmet; static int visit(int f) { int l = met[f] = ++nmet, at = npath; path[npath++] = f; CALLS(r, fns[f]) if (!ring[r->t]) { int m = met[r->t] ? met[r->t] : visit(r->t); if (m < l) l = m; } if (l == met[f]) while (npath > at) ring[path[--npath]] = f + 1; return l; }
-static void too_deep(Fn *f) { size_t z = sizeof(int) * nfns; met = memset(more(NULL, z), 0, z); ring = memset(more(NULL, z), 0, z); path = more(NULL, z); FOR(k, nfns) if (!met[k]) visit(k);
+static void rings(void) { size_t z = sizeof(int) * nfns; met = memset(more(met, z), 0, z); ring = memset(more(ring, z), 0, z); path = more(path, z); nmet = npath = 0; FOR(k, nfns) if (!met[k]) visit(k); }
+static void too_deep(Fn *f) { rings();
     FOR(k, nfns) CALLS(r, fns[k]) if (r->i > 0 && ring[r->t] == ring[k]) { user_at = r->at; err("'%s %s, so each call would need another stack. Pass the pile to it instead", syms[r->v->b->sym], r->t == k ? "calls itself while a pile is open here" : "leads back here while a pile is open"); }
     CALLS(r, f) if (r->i > 0 && r->i + fns[r->t]->stacks > LANES) { user_at = r->at; err("'%s takes %d stacks and %lld are in use here, of the %d that there are. Each open pile takes one", syms[r->v->b->sym], fns[r->t]->stacks, r->i, LANES); } }
 static void count_stacks(void) { for (int ch = 1; ch; ) { ch = 0; FOR(i, nfns) CALLS(r, fns[i]) { int m = r->i + fns[r->t]->stacks; if (m > fns[i]->stacks) { fns[i]->stacks = m; ch = 1; if (m > LANES) too_deep(fns[i]); } } } }
 
-/* A short word, and one with a single call, is written at its call, and has no code of its own. In each ring of words that call each other, one that the walk over the calls meets again has its own.
+/* A short word, and one with a single call, is written at its call, and has no code of its own. A word that leads back to itself always has its own.
+   What is written inside of such a word takes room at each depth of the calls, so there it is a short word of small values alone.
    NOTE: This changes no meaning, since the plan is the same one. Alternative: each call is a call. Programs then run up to a fifth slower. */
-enum { SHORT = 16 };
-static int weigh_ir(IRs *l); static int weigh(Fn *f) { if (!f->weight) { f->weight = -1; f->weight = 1 + weigh_ir(&f->ir); f->inside = !shell_ && !f->loops && (f->weight <= SHORT || f->callers == 1); } else if (f->weight < 0) f->loops = 1; return f->inside ? f->weight : 1; }
-static int weigh_ir(IRs *l) { int w = l->n; FOR(i, l->n) { IR *r = l->v[i]; if (r->p == I_CALL) w += weigh(fns[r->t]); w += weigh_ir(&r->x) + weigh_ir(&r->y); FOR(k, r->ncl) w += weigh_ir(&r->cl[k]); } return w; }
+enum { SHORT = 16, SMALL = 32 };
+static int weigh_ir(IRs *l, int *large); static int weigh(Fn *f) { if (!f->weight) { f->weight = 1; if (!shell_ && !f->rings) { int large = 0; f->weight += weigh_ir(&f->ir, &large); f->inside = f->for_ring ? f->weight <= SHORT && large <= SMALL : f->weight <= SHORT || f->callers == 1; f->large = large; } } return f->inside ? f->weight : 1; }
+static int weigh_ir(IRs *l, int *large) { int w = l->n; FOR(i, l->n) { IR *r = l->v[i]; if (r->p == I_CALL) { Fn *f = fns[r->t]; w += weigh(f); if (f->inside && f->large > *large) *large = f->large; } if (is(r->s1, S_EXT)) { int z = size(cell(r->s1, 0)); if (z > *large) *large = z; } w += weigh_ir(&r->x, large) + weigh_ir(&r->y, large); FOR(k, r->ncl) w += weigh_ir(&r->cl[k], large); } return w; }
 
 /* ---- what stays ----
    A word, a turn of a loop and a build give back what they made at their end, unless a value that they leave can lead there, or they store a list
@@ -1433,13 +1436,13 @@ static void plan_text(const char *from) { src = from; Nodes l = parse(0); int in
         if (!elab && !shell_) bodies(in); seen_[elab].cur = cur; seen_[elab].used = used; } elab = 1; fns[0]->s1 = cur; }
 static void plan_user(size_t from) { no_nul(from); plan_text(text + from); }
 /* A word that nothing calls is planned too, and then dropped: for what its effect says it takes, or with nothing known of the piles that it takes. One that takes a body has no plan without a call */
-static void uncalled(Val *v, int live) { Bind *b = v->b; int called = file_at(b->at) || (!b->sig && (v->reads || holds(ty[b->t].a, 8))); FOR(i, live) called |= fns[i]->v == v; if (called) return; Fn g = { .v = v };
+static void uncalled(Val *v) { Bind *b = v->b; int called = file_at(b->at) || (!b->sig && (v->reads || holds(ty[b->t].a, 8))); FOR(i, live) called |= fns[i]->v == v; if (called) return; Fn g = { .v = v };
     if (b->sig) { int f = tsig(b->sig, b->sym); memset(frozen, 0, sizeof frozen); nfrozen = nregion; g = fn_of(v, top_of(ty[f].a, INT_MAX), top_of(ty[f].b, INT_MAX), 0); } add_fn(g); }
-static void write_text(void) { int live = 0;
-    for (int i = 0; ; i = i ? i + 1 : planned) { if (i == nfns) { if (!live) live = nfns; while (i == nfns && checked < ndefs) uncalled(defs[checked++], live); if (i == nfns) break; }
+static void write_text(void) { live = 0;
+    for (int i = 0; ; i = i ? i + 1 : planned) { if (i == nfns) { if (!live) live = nfns; while (i == nfns && checked < ndefs) uncalled(defs[checked++]); if (i == nfns) break; }
         Fn *f = fns[i]; instn = f->in ? i : 0; if (i) { plan_fn(f); f->frees = left(f->s1, 0) < 0; } f->calls.n = 0; settle_ir(&f->ir, f); }
-    carry(); count_stacks(); nfns = live; if (show_) { FOR(i, nfns) loops(&fns[i]->ir); printf("stacks: %d\n", fns[0]->stacks); }
-    FOR(i, nfns) CALLS(r, fns[i]) fns[r->t]->callers++; FOR(i, nfns) weigh(fns[i]); write_fn(fns[0], 0); int gmx = mx, gloc = nloc; for (; planned < nfns; planned++) if (!fns[planned]->inside) write_fn(fns[planned], planned); mx = gmx; nloc = gloc; }
+    carry(); count_stacks(); while (nfns > live) { nfns--; fns[nfns]->v->fns = fns[nfns]->next; } live = 0; if (show_) { FOR(i, nfns) loops(&fns[i]->ir); printf("stacks: %d\n", fns[0]->stacks); }
+    rings(); FOR(i, nfns) CALLS(r, fns[i]) { fns[r->t]->callers++; fns[i]->rings |= ring[i] == ring[r->t]; } FOR(i, nfns) CALLS(r, fns[i]) fns[r->t]->for_ring |= fns[i]->rings; FOR(i, nfns) weigh(fns[i]); write_fn(fns[0], 0); int gmx = mx, gloc = nloc; for (; planned < nfns; planned++) if (!fns[planned]->inside) write_fn(fns[planned], planned); mx = gmx; nloc = gloc; }
 static void make_stacks(void) {
     size_t lb = LANE_BYTES + GUARD; top_ = calloc(LANES + 1, sizeof *top_); high_ = calloc(LANES + 1, sizeof *high_);
 #ifdef __EMSCRIPTEN__

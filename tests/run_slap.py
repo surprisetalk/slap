@@ -525,7 +525,7 @@ C=[ # (program, text the refusal must hold)
 ("pack (1 push) build 2 push","a finished pack never changes"),("pack (1 push (print) each) build","Finish it with build first"),("pack =x","one owner"),("pack","ends with a pack it made still open"),("pack (1 push-ref 5 swap store) build","an element of a pack never changes"),("'f [int pack int ref] [int pack] effect (5 swap store) =f","an element of a pack never changes"),("pack (1 push-ref =a a push) build","expected int, got int ref"),
 ("pile (1 push-ref swap) build drop =a pack (2 push-ref =b true (a) (b) if load drop) build","one ref points into a pack and the other does not"),("pack (1 push-ref swap) build drop =a pile (2 push-ref =b true (a) (b) if load drop) build","one ref points into a pack and the other does not"),("pack (1 push-ref swap) build drop =a pack (2 push-ref =b true (a) (b) if 5 swap store) build","an element of a pack never changes"),("[1] list 0 ref (fail) else swap drop =a pack (2 push-ref =b true (a) (b) if load drop) build","one ref points into a pack and the other does not"),("stack (1 push-ref drop) build","a stack can shrink"),("2 slots 1 push-ref","slots lie inside the value"),("[int pack] [int pack] (0 peek drop) effect =f","peek: expected 'a container, got int pack.\n   the elements of a pack differ in size"),("[int pile] [int pile] (pop drop) effect =f","pop: expected 'a stack-or-slots, got int pile.\n   a pile only grows, so that what points into it stays good. Use a stack"),("'f [int pack] [int pack] effect (f) =f pile (1 push f) build","it must be a pack"),
 ("'f [int pile] [int pile] effect (f) =f pack (1 push f) build","the elements of a pack differ in size"),("'f [int list] [int] effect (f) =f pack (1 push) build f","the elements of a pack differ in size"),("[int list-or-slots] [int] (sum) effect =s pack (1 push) build s","the elements of a pack differ in size"),
-("'f [int pack int pile] [int pile int pack] effect (f) =f","in the order it took them, and here a pile stands for a pack"),("'pack [int] type","'pack is already a type"),
+("'f [int pack int pile] [int pile int pack] effect (f) =f","in the order it took them, and here int pile stands for int pack"),("'pack [int] type","'pack is already a type"),
 # a test is a bool, and an int is not one
 *((t, "an int is not a bool: compare it, as in n 0 neq") for t in ("1 (2) (3) if", "{(1) (2) (3)} if", "3 (dup) (dec) while", "1 assert", "1 2 eq 1 band", "true 1 and", "1 not", "true 1 add", "true 1 eq", "[true 1]", "true (1) (false) if", "'f [int] [bool] effect () 'f let", "{'a true} (inc) 'a edit")),
 ("1 'true let", "already defined"), ("1 'and let", "already defined"), ("true false lt", "it is neither an int nor a float"),
@@ -541,7 +541,7 @@ C=[ # (program, text the refusal must hold)
     (DEEP + "pile (" * 13 + "1 g drop" + ") build drop" * 13, "'g takes 20 stacks and 13 are in use here"), (DEEP + "pile (" * 12 + "1 g drop" + ") build drop" * 12, None),
     ("'ev [int] [int] effect 'od [int] [int] effect ('n let n 0 eq (1) (pile (n 1 sub od push) build 0 get (fail) else) if) 'ev let ('n let n 0 eq (0) (n 1 sub ev) if) 'od let 10 ev print", "'od leads back here while a pile is open"),
     ("'down [int] [int] effect ('n let n 0 eq (0) ([1 2] list (drop n dec down) map sum) if) 'down let ('n let pile (n down push) build sum) 'g let 3 g print", "'down calls itself while a pile is open"),
-    ("".join(f"'w{i} [int] [int] effect () 'w{i} let " for i in range(2001)) + "1 " + " ".join(f"w{i}" for i in range(2001)), "'w2000 makes it more than 2000 words with an effect, each counted once for each set of types it runs at"),
+    ("\n".join(f"'w{i} [int] [int] () effect def" for i in range(100001)) + "\n1 " + " ".join(f"w{i}" for i in range(100001)), "it takes more than 100000 words with an effect, each counted once for each set of types it runs at"),
     # the call that lies too deep is named, not the word's own call of itself before it
     (DEEP + "'f [int] [int] effect ('n let n 0 eq (0) (n 1 sub f " + "pile (" * 13 + "1 g drop" + ") build drop" * 13 + ") if) 'f let 3 f print", "'g takes 20 stacks and 13 are in use here"),
     # the body goes where its effect is, so a branch that does not run defines no word
@@ -644,7 +644,7 @@ C=[ # (program, text the refusal must hold)
 ("1 'x0 let "+"".join(f"{{'a x{i} 'b x{i}}} 'x{i+1} let " for i in range(22))+"x22 inc","'b ...}"),("'f [socket] [] effect (drop) 'f let","a socket has one owner"),("event","this is the terminal build"),
 ("[1 2 3] 0 ref","Use a pile, or a finished list"),("[1 2 3] 0 1 slice","slots are not a list"),("stack 's let","one owner"),("pile (1 push (print) each) build","Loop over its view"),
 ("4 'n let n slots","written number"),("1 slots 1 push 2 push","all 1 slots are full"),("stack (1 push pile (0 2 pour) build swap) build","pour: 0 to 2 of a pile of 1"),("stack (1 push pile (1 0 pour) build swap) build","pour: 1 to 0 of a pile of 1"),("pile (1 push empty) build","Use a stack"),("true ([1 2]) ([1 2 3]) if print","how many slots is part of the type"),("[[1 2] [3]]","how many slots is part of the type"),
-("'f [int stack] [int stack] effect (pop (fail) else drop) 'f let pile (1 push f) build","Use a stack"),("'f [int pile int stack] [int stack int pile] effect (swap) 'f let","stands for a"),
+("'f [int stack] [int stack] effect (pop (fail) else drop) 'f let pile (1 push f) build","Use a stack"),("'f [int pile int stack] [int stack int pile] effect (swap) 'f let","here int stack stands for int pile"),
 
 # a list never changes, so what is viewed is never changed
 ("pile (3 push view 'r let 9 0 put (fail) else drop r print) build","viewed as a list and changed"),("pile (3 push count dec ref (fail) else 'r let view print 9 r store) build","viewed as a list and changed"),
@@ -726,6 +726,19 @@ RUNS = [
 ("'same ['a] ['a] () effect def pile (1 push same 2 push) build print 3 (inc) same apply print {'n 1 'p pile} (same (4 push) 'p edit) build print", "[1 2]\n4\n{'n 1 'p [4]}\n"),
 ("'down [int] [int] (=n n 0 eq (0) (n dec down inc) if) effect def 50 down print 'odd? [int] [bool] effect 'even? [int] [bool] (=n n 0 eq (true) (n dec odd?) if) effect def 'odd? (=n n 0 eq (false) (n dec even?) if) def 10 even? print", "50\ntrue\n"),
 ("'w0 [int] [int] (inc) effect def " + "".join(f"'w{i+1} [int] [int] (w{i} w{i}) effect def " for i in range(40)) + "1 w3 print false (1 w40 print) when", "9\n"),
+# what an effect says of piles and refs: a type that names itself keeps its region, piles may come back in another order, and ['a 'a] takes two piles. And an uncalled word that is fine
+("'T [{'v int 'up {'ok T ref 'no {}} either}] type 'mk [T pile T] [T pile] (push) effect def pile ({'v 1 'up none} mk) build len print", "1\n"),
+("'T [{'v int 'up {'ok T ref 'no {}} either}] type 'same [T] [T] () effect def pack ({'v 1 'up none} push-ref =r {'v 2 'up r ok} same .up {'ok (load .v) 'no (drop 0)} case print) build len print", "1\n1\n"),
+("'T [{'v int 'up {'ok T ref 'no {}} either}] type 'mk [T pile int {'ok T ref 'no {}} either] [T pile T ref] (=up =v {'v v 'up up} push count dec ref (fail) else) effect def pile (1 none mk =a 2 a ok mk load .up (fail) else load .v print) build len print", "1\n2\n"),
+("(5 push-ref =r 6 r store) =w 1 print", "1\n"),
+("(count dec ref (fail) else =r 6 r store) =w ((5 push-ref =r 6 r store) 'p edit) =w2 1 print", "1\n"),
+("'flip [int pile str pile] [str pile int pile] (swap) effect def pile (pile (flip swap) build print) build print", "[]\n[]\n"),
+("'keep ['a 'a] ['a 'a] () effect def {'n 1 'p pile} ({'n 2 'p pile} (keep) build print) build print", "{'n 2 'p []}\n{'n 1 'p []}\n"),
+("'one ['a 'a] ['a] (drop) effect def pile (1 push 0 ref (fail) else =r pile (2 push 0 ref (fail) else =q r q one load print) build drop) build drop", "1\n"),
+("'net platform (close) =w 'c ['a] [] (close) effect def 1 print", "1\n"),
+# a word with one call is not written inside of a word that calls itself when its values are large, since each depth would hold them
+("'row [int] [int] effect (=k 300 slots k push =v v sum) =row 'down [int] [int] effect (=n n 0 eq (0) (n 1 sub down n row add) if) =down 200000 down print", "20000100000\n"),
+(" ".join(f"'w{i} [int] [int] ({i} add) effect def" for i in range(2500)) + " 0 " + " ".join(f"w{i}" for i in range(2500)) + " print", "3123750\n"),
 # a word with an effect may hand out a ref into a list of its own, as its caller never stores through it
 ("'mk [int] [int ref] effect ('i let [i] list 0 ref (fail) else swap drop) 'mk let 3 mk load print 4 mk 5 mk load swap load print print", "3\n4\n5\n"),
 ("(1 'x with) =addx (1 'y with) =addy {'z 2.5} addy addx {'z 2.5} addx addy eq print", 'true\n'),
@@ -1572,7 +1585,9 @@ BY_LINE = [("1 2 add", "3"), ("dup", "3 3"), ("add 'x let", "(empty)"), ("x 1 ad
     # the line after an import is the shell's own
     ('"./examples/lib/strings.slap" import', "(empty)"), ("zork", "-- line 30: 'zork' is not defined.*\n\\(empty\\)"), ("(1) 'only let 2 'only let", "-- line 31: 'only' is already defined\\. Names.*\n\\(empty\\)"), ("1 drop", "(empty)"),
     # a body keeps a name of the line that it comes from, a word with an effect leaves an open pile to its line, and a ref that it gives only loads on any line
-    ("4 (=kept-4 (kept-4 add)) apply =plus-4", "(empty)"), ("1 plus-4 apply", "5"), ("drop pile 5 push", "[5]"), ("3 sq", "[5] 9"), ("drop () build", "[5]"), ("drop 'one-ref [] [int ref] effect ([1] list 0 ref (fail) else swap drop) =one-ref one-ref =q-ref", "(empty)"), ("9 q-ref store", "-- line 39: store: .*\n.*a finished list never changes.*\n\\(empty\\)"), ("q-ref load", "1")]
+    ("4 (=kept-4 (kept-4 add)) apply =plus-4", "(empty)"), ("1 plus-4 apply", "5"), ("drop pile 5 push", "[5]"), ("3 sq", "[5] 9"), ("drop () build", "[5]"), ("drop 'one-ref [] [int ref] effect ([1] list 0 ref (fail) else swap drop) =one-ref one-ref =q-ref", "(empty)"), ("9 q-ref store", "-- line 39: store: .*\n.*a finished list never changes.*\n\\(empty\\)"), ("q-ref load", "1"),
+    # two words that call each other, and a word that stores through its own ref, which no line has called yet
+    ("drop 'odd? [int] [bool] effect", "(empty)"), ("'even? [int] [bool] (=n n 0 eq (true) (n 1 sub odd?) if) effect def", "(empty)"), ("'odd? (=n n 0 eq (false) (n 1 sub even?) if) def", "(empty)"), ("10 even?", "true"), ("drop (5 push-ref =r 6 r store) =put-six pile (1 push put-six) build", "[1 6]")]
 # each step waits for a text and sends another, or None for ^C, which reaches every process of the shell
 def talk(b, steps, *args):
     up, down = pty.openpty(); p = subprocess.Popen(["sh", "-c", 'ulimit -n 32; exec "$0" "$@"', b, *args], stdin=down, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True); os.close(down)

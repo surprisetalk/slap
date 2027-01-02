@@ -993,7 +993,7 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - `NOTE:` An effect is a claim that the checker proves, and it also has its word compiled once, if that can be. Alternative: a mark for that, as an effect before the body. Who writes the word then has to know that it is long and called often, and a program of many words without the mark passes the limit of a million. Second alternative: every effect does so. A word could then not say what it does and take a body, or hand back a pile.
 - `NOTE:` The name of a field is known before the run. Alternative: look it up during it. A record is then a table, and each `at` costs a search. Second alternative: a type for each symbol, so that a word could take one. Each error about a symbol would then show such a type.
 - `NOTE:` An effect names no arguments. Alternative: `['x int 'y int]`, which would bind them too. The body then depends on its type, and a record looks the same.
-- `NOTE:` A claim says of piles and refs which kind they are, and the body says which pile. Alternative: names for piles. No word here needed one to be read.
+- `NOTE:` An effect says by its types alone which pile a ref points into, and a word gives its piles back in the order it took them. So one that swaps two piles of one type, or takes two refs of one type into two piles, goes without an effect, or takes them as `'a` and `'b`. Alternative: names for piles. No word here needed one to be read.
 
 ### words of the prelude
 
