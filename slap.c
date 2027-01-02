@@ -348,7 +348,8 @@ static int unify(int a, int b) { step(); a = find(a); b = find(b); if (a == b) r
 static const char *why(void) { static char b[1100]; snprintf(b, sizeof b, "%s%.1000s", viol ? ".\n   " : "", viol ? viol : ""); return b; }
 static void want(int got, int need, const char *who) { viol = NULL; nshown = 0; if (!unify(got, need)) { const char *v = why(), *n = str_of(need), *g = str_of(got); if (viol && strlen(n) + strlen(g) > 800) err("%s: the two types are not the same: %s", who, viol); err("%s: expected %s, got %s%s", who, n, g, v); } }
 static void only(int t, int f, const char *who) { viol = NULL; if (!restrict_(t, f)) err("%s: got %s, but %s.", who, str_of(t), viol); }
-static void gen(int t) { step(); t = find(t); Ty x = ty[t]; if (!t || x.shut) return; if (open_(x)) { if (x.lvl > lvl && x.lvl != GEN) ty[t].lvl = GEN; return; } gen(x.a); gen(x.b); }
+/* What is open and newer than this level can be another thing at each use. Gives whether nothing in t can change, which is then shut. What holds a region is not, as each copy gets one of its own */
+static int gen(int t) { step(); t = find(t); Ty x = ty[t]; if (!t || x.shut) return 1; if (open_(x)) { if (x.lvl > lvl && x.lvl != GEN) ty[t].lvl = GEN; return 0; } int a = gen(x.a), b = gen(x.b); return ty[t].shut = a && b && x.k != T_OWN && x.k != T_REF && !(x.k == T_KIND && x.flags & OWNED); }
 
 /* ---- names ----
    The first walk resolves each name once, since a name is never rebound: now holds what each symbol names where the walk is, and scope the names
@@ -388,7 +389,7 @@ static int nreg, nregion, npst, npile, claiming, in_type, in_body, side_; /* cla
 static const char *grows(int k) { return k == PACK ? "pack" : k == STACK ? "stack" : "pile"; }
 static int flex(int t) { if (!claiming) ty[t].lvl = GEN; return t; }
 /* In an effect, a ref points into the pile there whose elements have its type. With no such pile, it points into one that only the caller knows. */
-static int region_for(int t, int pile) { if (in_type) return SELF; if (claiming) return 0; if (nregion == 126) err("more than 64 piles in one effect, or refs to more than 62 types"); const char *k = str_of(t); int i = 0; while (i < nreg && strcmp(reg[i].of, k)) i++;
+static int region_for(int t, int pile) { if (in_type) return SELF; if (claiming) return 0; if (nregion == 64) err("more than 64 piles in one effect, with the kinds of refs that no pile there holds"); const char *k = str_of(t); int i = 0; while (i < nreg && strcmp(reg[i].of, k)) i++;
     if (i == nreg) { reg[nreg].of = strdup(k); reg[nreg].region = ++nregion; reg[nreg].piles = reg[nreg].refs = 0; nreg++; } if (!pile) { reg[i].refs = 1; return -reg[i].region; } return reg[i].piles++ ? -++nregion : -reg[i].region; }
 /* The nth pile that a word gives back is the nth it took. */
 static int sigpile(int t, int k) { if (claiming || in_type) return kind(k); int n = npile++; if (n == 64) err("more than 64 piles in one effect"); char *e = strdup(str_of(t)); if (n == npst) { pst[n].kind = k; pst[n].of = e; pst[n].region = region_for(t, 1); npst++; }
@@ -408,7 +409,7 @@ static int kinds_of(const char *w) { static const char *k[] = { "list", "pile", 
 static int endless(int t, int in) { in = find(in); Ty x = ty[in]; if (x.k == T_OWN) return x.lvl == t; if (x.k == R_EXT) return endless(t, x.a) || endless(t, x.b); return (x.k == T_REC || x.k == T_TAG || (x.k == T_SEQ && kinds(in) == SLOTS)) && endless(t, x.a); } /* whether t is met again inside with no list between: such a value would have no end */
 /* A type's name stands for what it was given, so each use of one with piles in it means new piles. */
 static int tnamed(Node *n) { Bind *b = n->b ? n->b : (n->b = *now(n->sym)); const char *w = syms[n->sym]; if (!b || !b->type) err("'%s' is not a type", w); int t = b->self, i = 0;
-    if (!t) { int self = says(b->type, b->sym), was = in_type; if (self) { t = b->self = mk(T_OWN, 0, 0); ty[t].sym = b->sym; ty[t].lvl = t; in_type = t; } int s = tparse(b->type, &i); in_type = was; if (i != b->type->n) err("'%s stands for more than one type", w); if (!self) return s;
+    if (!t) { int self = says(b->type, b->sym), was = in_type; if (self) { t = b->self = mk(T_OWN, 0, 0); ty[t].sym = b->sym; ty[t].lvl = t; in_type = t; } int s = tparse(b->type, &i); in_type = was; if (i != b->type->n) err("'%s stands for more than one type", w); if (!self) return gen(s) ? b->self = s : s; /* one without piles and refs is the same type at each use */
         s = find(s); if (ty[s].k != T_REC && ty[s].k != T_TAG) err("'%s names itself, so it must be a record or an either", w); if (endless(t, ty[s].a)) err("'%s lies inside itself, so it would have no end. Put it in a list: %s list", w, w); only(ty[s].a, NOOWN|NOFN, w); ty[t].ex = s; }
     return t; }
 static int tparse(Nodes *l, int *i) { /* one type: an atom, then list, pile or either after it */
@@ -431,7 +432,7 @@ static int tparse(Nodes *l, int *i) { /* one type: an atom, then list, pile or e
 static int tsig(Nodes *effect, int s) { says_.n = nreg = nregion = npst = nshown = says_.nk = says_.twice = 0; int rest = flex(var()), t[2], n[2];
     FOR(k, 2) { npile = 0; side_ = k; Nodes *l = &effect->v[k].x; t[k] = rest; for (int i = 0; i < l->n; ) { int e = tparse(l, &i); t[k] = mk(S_EXT, t[k], e); } n[k] = npile; }
     if (n[0] != n[1]) FRAMELESS("'%s takes %d piles and gives %d; a word with an effect gives back each pile it takes", syms[s], n[0], n[1]); FOR(i, nreg) { if (reg[i].piles > 1 && reg[i].refs) FRAMELESS("this word takes two piles of %s, so which one a ref points into isn't known. Take one of them", reg[i].of); free(reg[i].of); }
-    return mk(T_FN, t[0], t[1]); }
+    int f = mk(T_FN, t[0], t[1]); gen(f); return f; }
 /* ---- the words ----
    Each word of the language that is no slap text: its name, and its type as an effect says it. A word without a type has code of its own in prim. */
 #define CAN_PUT "'a pile-or-stack-or-slots"
@@ -675,11 +676,11 @@ static int layout_of(int t) { int from = nlayouts; joint = -1; lay_type(t, 0); l
 /* ---- instances: one per word with an effect and the types it runs at ----
    in and out are the stacks that it takes and gives, with a number below 0 for each region. */
 typedef struct { Val *v; int in, out, bits[64], regions[64], nregions, s0, s1, start, frame, stacks, win, wout, callers, weight, large, rings, for_ring, inside, next; U frees; IRs ir, calls; } Fn; static Fn **fns; static int nfns;
-static int owns(int t, int r) { step(); t = find(t); Ty x = ty[t]; return !t ? 0 : x.k == T_KIND && x.r == r ? x.flags & OWNED : x.k == T_OWN ? 0 : owns(x.a, r) | owns(x.b, r); } /* the kind of the open pile in t that the region r is of, or 0 */
-static int mentions(int t, int r) { step(); t = find(t); Ty x = ty[t]; return t && (x.r == r || mentions(x.a, r) || mentions(x.b, r)); }
+/* Says in found, for each region of a frozen type, which kind of open pile it is of, and NAMED when the type has it at all */
+enum { NAMED = 64 }; static int found[64]; static void find_regions(int t) { step(); t = find(t); Ty x = ty[t]; if (!t || x.shut) return; if (x.r < 0) found[-x.r-1] |= NAMED | (x.k == T_KIND ? x.flags & OWNED : 0); find_regions(x.a); find_regions(x.b); }
 static int top_of(int s, int n) { s = find(s); return n && ty[s].k == S_EXT ? mk(S_EXT, top_of(ty[s].a, n - 1), ty[s].b) : snil; }
 /* The word v at the types in and out. What its regions stand for at the call is in frozen, and when says when that was: a pile that was finished since was open then */
-static Fn fn_of(Val *v, int in, int out_, int when) { Fn g = { .v = v, .in = in, .out = out_, .nregions = nfrozen }; FOR(k, nfrozen) { int own = owns(in, -k-1), b = frozen[k] ? rg[frozen[k]].bits : own == PACK ? PACKY : 0, taken = mentions(in, -k-1), open = frozen[k] && (b & (OPEN|FOREIGN|HELD) || rg[frozen[k]].shut > when);
+static Fn fn_of(Val *v, int in, int out_, int when) { Fn g = { .v = v, .in = in, .out = out_, .nregions = nfrozen }; memset(found, 0, sizeof found); find_regions(in); FOR(k, nfrozen) { int own = found[k] & OWNED, b = frozen[k] ? rg[frozen[k]].bits : own == PACK ? PACKY : 0, taken = found[k] & NAMED, open = frozen[k] && (b & (OPEN|FOREIGN|HELD) || rg[frozen[k]].shut > when);
         /* Where a ref that the word gives points when nothing says it: into a list, or when the caller stores through it, into a pile that no one has, so the word can't give a ref into a list there */
         g.bits[k] = (b & PACKY) | (own ? OPEN : taken ? frozen[k] && seen(frozen[k]) & SHUT && !open ? SHUT : FOREIGN : b & STORED ? FOREIGN|STORED : SHUT); if (!own && !taken && frozen[k] && !mark_bits(frozen[k], open ? MIXED : g.bits[k] == SHUT ? SHUT : 0)) err("%s: %s", syms[v->b->sym], viol); } return g; }
 static int add_fn(Fn g) { static int c; if (nfns == FNS_MAX) too_long(FNS_MAX, "words with an effect, each counted once for each set of types it runs at"); g.next = g.v->fns; g.v->fns = nfns; GROW(fns, nfns, c); fns[nfns] = more(NULL, sizeof g); *fns[nfns] = g; return nfns++; }

@@ -574,7 +574,7 @@ C=[ # (program, text the refusal must hold)
 *((t, "'f has an effect but no body") for t in ("'f [int] [int] effect 1 print", "('f [int] [int] effect 1) apply print", "'f [int] [int] effect 'g [int] [int] effect (f) 'g let 1 g print")),
 # the limits
 ("{" + " ".join(f"'f{i} 1" for i in range(257)) + "} print", "more than 256 fields"), ("pile (" * 41 + "1 push" + ") build drop" * 41, "piles are open at once"), ("'f [" + "'a%d " * 65 % (*range(65),) + "] [] effect (" + "drop " * 65 + ") 'f let", "more than 64 type names"),
-("'f [" + "int " * 65 + "] [] effect (" + "drop " * 65 + ") 'f let " + "1 " * 65 + "f", None), ("'f [" + "int pile " * 65 + "] [" + "int pile " * 65 + "] effect () 'f let", "more than 64 piles in one effect"),
+("'f [" + " ".join("{'a%d int} ref" % i for i in range(70)) + "] [] (" + "drop " * 70 + ") effect def 1 print", "more than 64 piles in one effect, with the kinds of refs"), ("'f [" + "int " * 65 + "] [] effect (" + "drop " * 65 + ") 'f let " + "1 " * 65 + "f", None), ("'f [" + "int pile " * 65 + "] [" + "int pile " * 65 + "] effect () 'f let", "more than 64 piles in one effect"),
 ("1.0e30 ftoi", "ftoi: 1e+30 does not fit an int"), ("70000 listen {'ok (close) 'no (print)} case", "listen: port 70000 is outside 0-65535"),
 ("[1 2] 5 get (fail) else print", "fail got {'of 2 'place 5}"), ("[1 2] list -1 get (fail) else print", "fail got {'of 2 'place -1}"),
 ('"abc" "" split print', "split: expected a separator of at least 1 element"),
