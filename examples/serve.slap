@@ -38,13 +38,13 @@ args 1 get (drop ".") else =ROOT
    title "</h1>" inside] "" join}) effect def
 -- reading a path failed. The log gets the reason with the path; the client gets it under the name
 -- that it asked for, since where the root lies is the server's own business
-'unread [str str str] [reply] effect
+'unread [str str str] [reply]
   (=shown =path =why
    why path is-missing (404 "<p>No such file or directory.</p>" "404" page) (
-   why note 500 "<p>Cannot read " shown why path len skip cat escape cat ".</p>" cat "500" page) if) =unread
+   why note 500 "<p>Cannot read " shown why path len skip cat escape cat ".</p>" cat "500" page) if) effect def
 -- Links are whole paths. A relative one would lead elsewhere from /sub than from /sub/, and one that starts with two
 -- slashes would name another host. A name that safe-path refuses gets no link, since a GET of it is a 403
-'listing [str] [reply] effect
+'listing [str] [reply]
   (=path 0 (path (dup) dip swap skip "//" starts-with) (inc) while =cut path cut skip =one
    one "/" ends-with (one) (one "/" cat) if =base
    ROOT base cat ls {
@@ -54,22 +54,22 @@ args 1 get (drop ".") else =ROOT
          base name cat safe-path ("<li><a href=\"" base escape cat
            name escape cat "\">" cat name escape cat "</a></li>" cat) ("<li>" name escape cat "</li>" cat) if append)
            each
-         "</ul>" append) build "index of " base cat page)} case) =listing
+         "</ul>" append) build "index of " base cat page)} case) effect def
 -- NOTE: A symlink under the root is followed, wherever it leads. Alternative: resolve each path and refuse what lies
 -- outside.
 -- Who can make a link there can as well put the file itself there.
 -- The file comes first: reading a directory fails with "Is a directory", and only then does the path get a listing
-'serve-path [str] [reply] effect
+'serve-path [str] [reply]
   (url-decode =path path safe-path not
     (403 "<p>Refused: a path may hold letters, digits, dot, dash, underscore and slash, and may not contain \"..\".</p>"
       "403" page) (
     ROOT path cat =file file read {
       'ok (=bytes {'code 200 'headers "Content-Type: " path type-of cat CRLF cat 'body bytes})
-      'no (=why why file ": Is a directory" cat eq (path listing) (why file path unread) if)} case) if) =serve-path
+      'no (=why why file ": Is a directory" cat eq (path listing) (why file path unread) if)} case) if) effect def
 
 'answer (=r r .method "GET" eq (r .path serve-path) (405 "<p>Only GET and HEAD are served.</p>" "405" page) if) def
 
-'self-test [] [] effect
+'self-test [] []
   (
   "/a/b" safe-path assert  "/" safe-path assert  "/a_b-c.d/e" safe-path assert
   "" safe-path not assert                           -- GET ?x asks for an empty path
@@ -83,7 +83,7 @@ args 1 get (drop ".") else =ROOT
   "%41%4a%4Az%2%zz%" url-decode "AJJz%2%zz%" expect
   "x.HTML" type-of "text/html; charset=utf-8" expect
    "x.png" type-of "image/png" expect  "x" type-of "application/octet-stream" expect
-  "a<b" escape "a&lt;b" expect) =self-test
+  "a<b" escape "a&lt;b" expect) effect def
 self-test
 
 ROOT ls {'ok (drop) 'no (fail)} case              -- a root that can't be read stops the start, not each request

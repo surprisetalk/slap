@@ -505,11 +505,13 @@ def mixed(seed):
 DEEP = "'g [int] [int] effect (" + "pile (" * 20 + ") build drop" * 20 + ") 'g let "
 NODE="'node [{'key int 'next {'ok node ref 'no {}} either}] type 'new [node pile int] [node pile node ref] effect ('k let {'key k 'next none} push count dec ref (fail) else) 'new let "
 C=[ # (program, text the refusal must hold)
-# TODO: You: say whether a plain word that nothing calls may go unchecked for which pile is which. The third case here had such a word and now calls it, since only a call knows the piles.
+# what an effect says of a ref holds for each call, and a word that nothing calls is checked with the piles and words that it would meet
+("'put-at [int pile int ref int] [int pile] (swap store) effect def pile (1 push 0 ref (fail) else =r pile (2 push r 3 put-at) build drop) build print", "in the place of one it was given"),
+("(pile (1 push view swap 2 0 put (fail) else drop) build) =unused 1 print", "both viewed as a list and changed"), ("'pair [int pile] [int pile] (view swap 2 0 put (fail) else drop swap drop) effect def (pile (1 push pair) build) =unused 1 print", "both viewed as a list and changed"),
 # a field that with gives twice in a word that is never called, and a record that one call of a word must not change for the next
 ("(1 'x with) =addx ({'x 2 'y 2 'z 3} {'x 2 'y 2} addx eq) =unused 1 print", "only one of them has 'x"),
-("(1 'x with) =addx {'x 2} addx {'x 3} eq print", "only one of them has 'x"),
-("'n [{'v int 'up {'ok n ref 'no {}} either}] type 'same [n int] [n] effect (=k k 0 le () (k dec same) if) =same 'kd [n pack n] [n pack n ref] effect (push-ref) =kd [{'v 1 'up none}] list =l l 0 ref (fail) else =r [] [{'v int 'up {'ok n ref 'no {}} either}] ({'v 2 'up r ok}) effect =m m 1 same .v print pack (m kd drop) build drop", 'one ref points into a pack and the other does not'),
+("(1 'x with) =addx {'x 2} addx {'x 3} eq print", "only one of them has 'x"), ("(1 'x with) =addx (1 'y with) =addy ({'x 2.5} addy addx {'x 2.5} addx addy eq) =unused 1 print", "with: the record has 'x already"),
+("'n [{'v int 'up {'ok n ref 'no {}} either}] type 'same [n int] [n] effect (=k k 0 le () (k dec same) if) =same 'kd [n pack n] [n pack n ref] effect (push-ref) =kd [{'v 1 'up none}] list =l l 0 ref (fail) else =r [] [{'v int 'up {'ok n ref 'no {}} either}] ({'v 2 'up r ok}) effect =m m 1 same .v print (pack m kd) =unused", 'one ref points into a pack and the other does not'),
 ("'tree [{'v int 'kids tree list}] type 'idt [tree] [tree] effect () =idt 'f [{'v int 'kids tree list}] [int] effect (.v) =f {'v 1 'kids [] list} idt f print 3 f print", "f: it takes ['a {'kids tree list 'v int}]"),
 ("[1 2] list [1 2] list add","only slots will do here"),("pile (pile add) build","only slots will do here"),("['a list-or-slots] [] (dup add drop) effect =f","only slots will do here"),
 ("[1 2] [1 2 3] add","how many slots is part of the type"),("[1 2] [1.0 2.0] mul","an int is not a float"),("[1 2] 1 add","expected int, got int 2 slots"),("[\"a\"] [\"b\"] add","nor slots of them"),("[[1] [2]] dup add","neither an int nor a float"),
@@ -688,7 +690,7 @@ C=[ # (program, text the refusal must hold)
 # messages
 (NODE+"pile (1 new 'o let 'f [int] [int] effect (o load (drop 9) 'key edit o store) 'f let 5 f drop) build count print drop","Pass in both the ref and its pile"),
 ("pile (1 push count dec ref (fail) else 'q let 'q2 let) build","'q2 let: got int pile"),
-("'f [int] [int] effect (250 slots 4096 slots 7 push push 'a let " + "".join(f"a empty 'b{i} let " for i in range(8)) + "".join(f"b{i} len add " for i in range(8)) + ") 'f let 1 f print","'f needs"),
+("'f [int] [int] effect (dup 0 lt (f) () if 250 slots 4096 slots 7 push push 'a let " + "".join(f"a empty 'b{i} let " for i in range(8)) + "".join(f"b{i} len add " for i in range(8)) + ") 'f let 1 f print","'f needs"),
 ("'tree [{'leaf int 'branch tree list} either] type 'id2 [tree] [tree] effect () 'id2 let 7 print 1 'leaf tag id2 200000 (drop 'x let [x] list 'branch tag id2) for print","nested too deep"),
 ("'tree [{'leaf int 'branch tree list} either] type 'id2 [tree] [tree] effect () 'id2 let 7 print 1 'leaf tag id2 200000 (drop 'x let [x] list 'branch tag id2) for 'a let a a eq print","7\n-- line 1: this is nested too deep"),
 ("'f [int] [int] effect ('n let " + "".join(f"n {i} add 'a{i} let " for i in range(2, 12)) + "n 1 add f " + "".join(f"a{i} add " for i in range(2, 12)) + ") 'f let 1 f print","'f needs 613 words"),
@@ -718,9 +720,15 @@ RUNS = [
 ("'f [int {'f int}] [int] effect ((7) dip 'f of =y 9 'f set drop drop drop y) =f 1 {'f 4} f print", "4\n"),
 ("{'a 1 2 add 'b dup} print {'b [4] list 0 ref (fail) else swap drop load 'a dup} print 5 (=n {'a n 1 add 'b dup}) apply print {'x {'q 1 2 add 'r dup} 'y dup .r} print {'b \"x\" \"y\" cat 'a dup 'c dup} print {'a {'x 1 'y 1 2 add} .y 'b dup} print {'b {'x 1 'y 1 2 add} .y 'a dup} print 5 (=n {'a {'x n 'y n 1 add} .y 'b dup}) apply print", "{'a 3 'b 3}\n{'a 4 'b 4}\n{'a 6 'b 6}\n{'x {'q 3 'r 3} 'y 3}\n{'a \"xy\" 'b \"xy\" 'c \"xy\"}\n{'a 3 'b 3}\n{'a 3 'b 3}\n{'a 6 'b 6}\n"),
 ("2 slots pile (((count 1 lt (\" \" push) () if) update) dip) build print print", "[]\n[]\n"),
+# a word with an effect is compiled once for each set of types, and a short one is written at each call from that one plan: with a constant and without, under open piles of its caller, and with a body, which can only be written out
+("'up [int] [int] (=x x 1 add x mul) effect def 3 up print 2 2 add up print 4 up 5 up add print", "12\n20\n50\n"),
+("5 =K 'ends [int] [int list] (=n pile (n push pile (K push) build append) build) effect def pile (7 ends append 8 ends append) build print 1 (=i i 9 ends print) apply", "[7 5 8 5]\n[9 5]\n"),
+("'same ['a] ['a] () effect def pile (1 push same 2 push) build print 3 (inc) same apply print {'n 1 'p pile} (same (4 push) 'p edit) build print", "[1 2]\n4\n{'n 1 'p [4]}\n"),
+("'down [int] [int] (=n n 0 eq (0) (n dec down inc) if) effect def 50 down print 'odd? [int] [bool] effect 'even? [int] [bool] (=n n 0 eq (true) (n dec odd?) if) effect def 'odd? (=n n 0 eq (false) (n dec even?) if) def 10 even? print", "50\ntrue\n"),
+("'w0 [int] [int] (inc) effect def " + "".join(f"'w{i+1} [int] [int] (w{i} w{i}) effect def " for i in range(40)) + "1 w3 print false (1 w40 print) when", "9\n"),
 # a word with an effect may hand out a ref into a list of its own, as its caller never stores through it
 ("'mk [int] [int ref] effect ('i let [i] list 0 ref (fail) else swap drop) 'mk let 3 mk load print 4 mk 5 mk load swap load print print", "3\n4\n5\n"),
-("(1 'x with) =addx (1 'y with) =addy ({'x 2.5} addy addx {'x 2.5} addx addy eq) =unused 1 print", '1\n'),
+("(1 'x with) =addx (1 'y with) =addy {'z 2.5} addy addx {'z 2.5} addx addy eq print", 'true\n'),
 ("4 slots 4 slots add print 4 slots 4 slots below print", "[]\n[]\n"),
 # a pack: each element takes its own tag's size, in a word that calls itself and in a type that holds packs of itself
 ("'shape [{'dot {} 'circle float 'rect {'w float 'h float}} either] type pack ({} #dot push 2.0 #circle push {'w 2.0 'h 3.0} #rect push) build =xs xs print xs ({'dot (drop 0.0) 'circle () 'rect (=s s .w s .h mul)} case print) each", "[{} 'dot 2.0 'circle {'h 3.0 'w 2.0} 'rect]\n0.0\n2.0\n6.0\n"),
@@ -1550,7 +1558,7 @@ wav-open (fail) else .frames print"""
     if code or whole < 50_000_000 or sum(n for p, n in spent if "append" in p) * 20 > whole or sum(n for p, n in spent if "spin" in p) * 2 < whole: return f"--profile of a loop and a copy: exit {code} {err[-500:]}"
     # the ticks of the profile's clock come seldom on a busy machine, so each path that is asked for takes some 80 ms.
     # call paths: a word called by its own frame and one written out in place, a recursion that folds, a chain of ifs as one, and a name that copies
-    code, _, err = go("--profile", code="'fib [int] [int] effect ('n let {(n 0 eq) (0) (n 1 eq) (1) (n 1 sub fib n 2 sub fib add)} if) 'fib let (35 fib drop) 'f let [1 2 3 4 5 6 7 8] 'v let [v v v v v v v v] 'u let [u u u u u u u u] 'w let 'look [int] [int] effect (w drop 1 add) 'look let 0 (dup 2000000 lt) (look) while drop f 1 0 div")
+    code, _, err = go("--profile", code="'fib [int] [int] effect ('n let {(n 0 eq) (0) (n 1 eq) (1) (n 1 sub fib n 2 sub fib add)} if) 'fib let (35 fib drop) 'f let [1 2 3 4 5 6 7 8] 'v let [v v v v v v v v] 'u let [u u u u u u u u] 'w let 'look [int] [int] (dup 0 lt (look) () if w drop 1 add) effect def 0 (dup 2000000 lt) (look) while drop f 1 0 div")
     lines = [l for l in err.splitlines() if l != "-- line 1: div: 1 by 0"]; paths = {l.rsplit(" ", 1)[0] for l in lines}
     if code != 1 or len(lines) == len(err.splitlines()) or not {"f;fib", "f;fib;if;add", "while;look;w"} <= paths or any(bad in p for p in paths for bad in ("fib;fib", "if;if", "w;")) or not all(re.fullmatch(r"\S+ [1-9]\d*", l) for l in lines): return f"--profile: exit {code} {err}"
 # The shell, a line at a time from a terminal: what it shows after each, as a text or, when it fails, a pattern. A failed line leaves everything as it was

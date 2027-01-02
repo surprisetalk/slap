@@ -60,15 +60,16 @@
   (p-int "(" p-token then-blanks (total) (swap drop) p-keep ")" p-token p-skip p-or then-blanks apply) effect def
 'product [text-at] [text-at {'ok int 'no str} either]
   ((atom) "*" p-token then-blanks (atom) (swap drop) p-keep (mul) p-fold apply) effect def
-((product) "+" p-token then-blanks (product) (swap drop) p-keep (add) p-fold apply) =total
+'total
+  ((product) "+" p-token then-blanks (product) (swap drop) p-keep (add) p-fold apply) def
 "2 * (3 + 4) + 5*6" (total) p-run 44 ok expect
 "2 * (3 + )" (total) p-run why "line 1, column 10: expected an int or \"(\", found \")\"" expect
 "1 + 2 3" (total) p-run why "line 1, column 7: expected the end, found \"3\"" expect
 -- a tree, whose lists grow by cat
 'tree [{'leaf int 'node tree list} either] type
-'branch [text-at] [text-at {'ok tree 'no str} either] effect
+'branch [text-at] [text-at {'ok tree 'no str} either]
   (p-int (#leaf) p-map  "(" p-token (drop [] list) p-map  (branch) (=kid [kid] list cat) p-fold
-    ")" p-token p-skip (#node) p-map  p-or p-spaces p-skip apply) =branch
+    ")" p-token p-skip (#node) p-map  p-or p-spaces p-skip apply) effect def
 'leaves [tree] [int]
   ({'leaf () 'node (0 swap (leaves add) each)} case) effect def
 "(1 (2 3) () 4)" (branch) p-run (leaves ok) then 10 ok expect

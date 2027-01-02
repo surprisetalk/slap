@@ -25,9 +25,9 @@ pile (50 leaf =top  [30 70 20 40] (=k top k insert) each  top swap) build drop =
 pile (root keys) build print
 
 -- the same tree from the root down, with a stack of the refs still to visit
-'visit [node ref stack] [node ref stack] effect
+'visit [node ref stack] [node ref stack]
   (pop (fail) else load =n
    n .key print
    n .right {'ok (push) 'no (drop)} case
-   n .left {'ok (push) 'no (drop)} case) =visit
+   n .left {'ok (push) 'no (drop)} case) effect def
 stack (root push (count 0 gt) (visit) while) build drop

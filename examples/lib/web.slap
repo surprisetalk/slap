@@ -32,7 +32,7 @@
   (=all all "host" values-of 0 get (drop "") else =here
     all "origin" values-of (=from ["http://" "https://"] (here cat from eq) any not) any) effect def
 -- what came so far. It is a 'part while more must come, and 'big when it is more than this server takes
-'request-in [str] [{'ok web-request 'part {} 'big {} 'no str} either] effect
+'request-in [str] [{'ok web-request 'part {} 'big {} 'no str} either]
   (=text text "\r\n\r\n" find {'no (drop {} text len WEB-HEAD ge (#big) (#part) if) 'ok (=cut text cut 4 add skip =body
    text cut take headers-of {'no (=why "bad request: " why cat no) 'ok (=headers
     headers "content-length" values-of =lengths  lengths 0 get {'ok (digits) 'no (drop 0)} case =length
@@ -45,7 +45,7 @@
      (body len length lt) ({} #part)
      (text parse-request (=line line .path line .query cat (btoi 33 126 within) every (line ok)
         ("bad request: a target with a blank or a byte that is not ASCII" no) if) then (body length take
-    'body with headers 'headers with ok) then)} if)} case)} case) =request-in
+    'body with headers 'headers with ok) then)} if)} case)} case) effect def
 
 -- NOTE: A request that is too large gets its 413 and a hang-up, which may cut the 413 short, since the rest is unread.
 -- Alternative: read on and drop it. A client that waits for the end then holds the server for 30 s.

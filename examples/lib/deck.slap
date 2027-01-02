@@ -205,13 +205,13 @@
 pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-BASE64-OF
 -- the bytes of a block, up to the first that is no digit of it. NULs follow where C's buffer has them, since l-byte
 -- gives 0 past the end
-'dk-bytes [str] [str] effect
+'dk-bytes [str] [str]
   (=s s len =n pile (6 (dup n lt) (=z
     (=o z o add =i i n lt (DK-BASE64-OF s i nth btoi nth) (-1) if) =six   0 six =a 1 six =b 2 six =c 3 six =d
     a 0 lt b 0 lt or (n) (
      a 2 shl b 4 shr bor itob push
      c 0 lt (n) (b 4 shl c 2 shr bor 255 band itob push
-       d 0 lt (n) (c 6 shl d bor 255 band itob push z 4 add) if) if) if) while drop) build) =dk-bytes
+       d 0 lt (n) (c 6 shl d bor 255 band itob push z 4 add) if) if) if) while drop) build) effect def
 'dk-block [str str] [str]
   (=s =head s len =n pile (head append 0 (dup n lt) (=z
     s z l-byte 16 shl s z inc l-byte 8 shl bor s z 2 add l-byte bor =v   (=by DK-BASE64 v by shr 63 band nth push)
@@ -295,7 +295,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
    pile (h (=y y mh lt (s y mw mul dup mw w min add slice append w mw sub 0 max) (w) if
       (drop 0 itob push) for) for) build) effect def
 'dk-image-text ({'str () '_ ("")} case) def      -- an image that is no text is an empty one
-'dk-read-image [deck str] [deck dk-image] effect
+'dk-read-image [deck str] [deck dk-image]
   (=s s "%%IMG" starts-with s len 5 gt and (s dk-bytes) ("") if =b
    (=i b i l-byte 8 shl b i inc l-byte bor) =word   0 word =w 2 word =h w h mul =n b len 4 sub =have
    {(have 0 lt n 0 eq or) (DK-NO-IMAGE) (n dk-room-less) (
@@ -306,9 +306,9 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
       (kind 50 eq) (pile (4 (dup 2 add b len le) (=i
           b i nth =p  count n swap sub b i inc l-byte min (drop p push) for i 2 add) while drop) build)
       (kind 51 eq) (b 5 skip 2 b 4 l-byte max 8 min n dk-unpacked) ("")} if =pixels
-     {'w w 'h h 'pixels pixels n dk-fitted}) (DK-NO-IMAGE)} if) =dk-read-image
+     {'w w 'h h 'pixels pixels n dk-fitted}) (DK-NO-IMAGE)} if) effect def
 -- the shortest of four ways to write an image: a bit for each pixel, a byte, runs, or LZW
-'dk-write-image [dk-image] [str] effect
+'dk-write-image [dk-image] [str]
   (=m m .w =w m .h =h m .pixels =s s len =n pile (w dk-push2 h dk-push2) build =head
    0 s (btoi max) each =most   most 1 gt =colours
    pile (head append 0 (dup n lt) (=i s i nth =p i (dup =j j n lt (s j nth p eq j i sub 255 lt and) (false) if)
@@ -319,7 +319,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
    {(n 0 neq packed len runs len lt and colours packed len plain lt or and) ("%%IMG3" packed)
     (colours not runs len plain gt and) ("%%IMG0" pile (head append h (=y stride (=c 0 8 (=i 2 mul c 8 mul i add =x
           x w lt (s y w mul x add nth btoi 0 neq) (false) if (inc) when) for itob push) for) for) build)
-    (runs len 4 n add gt) ("%%IMG1" head s cat) ("%%IMG2" runs)} if dk-block) =dk-write-image
+    (runs len 4 n add gt) ("%%IMG1" head s cat) ("%%IMG2" runs)} if dk-block) effect def
 -- a sound has 80000 samples at most, which is 10 seconds
 'dk-read-sound [str] [{'ok str 'no {}} either]
   (=s s "%%SND0" starts-with (s dk-bytes 80000 take ok) (none) if) effect def
@@ -362,9 +362,9 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
     {(kind "%%img" eq kind "%%dat" eq or s 2 take "%%" eq not or) (v ok)
       (kind "%%snd" eq) (s dk-read-sound (drop v ok) then) (NIL ok)} if) '_ (v ok)} case) effect def
 -- what a dict has under a text. Of two lines with one name the later counts, so this looks from the end
-'dk-get [pair list str] [{'ok val 'no {}} either] effect
+'dk-get [pair list str] [{'ok val 'no {}} either]
   (=k =d d len dec (=i i i 0 ge (d i nth .k {'str (k neq) '_ (true)} case) (false) if) (dec) while =i
-    i 0 lt (none) (d i nth .v dk-known) if) =dk-get
+    i 0 lt (none) (d i nth .v dk-known) if) effect def
 'dk-text ({'ok (l-str) 'no (drop "")} case) def
 'dk-true ({'ok (l-true) 'no (drop false)} case) def
 'dk-flag ((l-true ok) then) def
@@ -410,7 +410,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 'dk-new-image [deck str] [deck val]
   (dk-read-image =m "image" m #image dk-new-thing) effect def
 -- puts each %% block of a value among the deck's things
-'dk-own [deck val] [deck val] effect
+'dk-own [deck val] [deck val]
   (=v (count) 'vals ask =from
    v {'list ((dk-own =o (o push) 'vals edit) each (from l-gather swap) 'vals edit swap #list)
     'dict ((=p p .k dk-own =k p .v dk-own =e (k push e push) 'vals edit) each
@@ -421,7 +421,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
       {(known l-is-nil s 2 take "%%" eq not or) (known) (s dk-says-image (s dk-new-image) (
      s dk-read-sound {'ok (=b "sound" b #sound dk-new-thing)
        'no (drop "array" s dk-read-array #array dk-new-thing)} case) if)} if)
-    '_ (v)} case) =dk-own
+    '_ (v)} case) effect def
 
 -- ===== rich text =====
 -- The value of a field is a table of Lil with the columns text, font, arg and pat, and a picture in it is an interface
@@ -430,12 +430,12 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 -- that it does not know. Alternative: a list of spans. They read better here, but each read and write by a script turns
 -- them over, and such a deck comes back changed.
 ["text" "font" "arg" "pat"] list =DK-SPAN
-'dk-column [tab str] [{'ok val list 'no {}} either] effect
-  (=k .cols k dk-get (l-list ok) then) =dk-column
+'dk-column [tab str] [{'ok val list 'no {}} either]
+  (=k .cols k dk-get (l-list ok) then) effect def
 'dk-span [str] [tab]
   (=s [{'k "text" #str 'v [s #str] list #list} {'k "font" #str 'v ["" #str] list #list} {'k "arg" #str
       'v ["" #str] list #list} {'k "pat" #str 'v [1 l-whole] list #list}] list =cols {'n 1 'cols cols}) effect def
-'dk-cast-rich [tab] [tab] effect
+'dk-cast-rich [tab] [tab]
   (=t (=k t k dk-column) =column
    DK-SPAN (column {'ok (drop true) 'no (drop false)} case) every =whole
    (=k =i k column (drop NO-VALS) else i get (drop NIL) else) =cell
@@ -449,7 +449,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
     u .cols (=p p .k l-str =k {'k p .k 'v pile (p .v l-list (=i =e links i nth dk-is-image =pic {
       (k "pat" eq) (e l-is-num (e l-float 0.0 255.0 clamp l-num) (1 l-whole) if) (k "font" eq)
        (e l-str #str) (pic not) (e l-str #str) (k "text" eq) ("i" #str) (e)} if push) each-at) build #list}) map =cols
-    {'n u .n 'cols cols}) if) =dk-cast-rich
+    {'n u .n 'cols cols}) if) effect def
 'dk-read-rich [deck val] [deck tab]
   (dk-own =v v {'str (dk-span) '_ (v l-dict =d
     d "arg" dk-get {'ok (l-list =links (count) 'vals ask =from
@@ -466,10 +466,10 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
     ("font" cell l-str len 0 eq "arg" cell =a
       a dk-is-image not and a l-str len 0 eq and "pat" cell l-float 1.0 eq and)} if) effect def
 'dk-thing-at (=i (i peek (fail) else) 'things ask) def
-'dk-encoded [deck val] [deck str] effect
+'dk-encoded [deck val] [deck str]
   ({'iface (=f f .id dk-thing-at {'image (dk-write-image) 'sound ("%%SND0" swap dk-block)
        'array (=a pile ("%%DAT" append a .cast 48 add itob push) build a .data dk-block)} case) '_ ("")} case)
-       =dk-encoded
+       effect def
 'dk-write-rich [deck tab] [deck pair list]
   (=t (count) 'vals ask =from
    t "arg" dk-column (drop NO-VALS) else (=a a dk-is-image (a dk-encoded #str) (a) if =e (e push) 'vals edit) each
@@ -516,7 +516,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 'dk-delta [pair list pair list] [pair list]
   (=b =a
     b (=p a p .k l-place =i i 0 lt (true) (a i nth .v p .v l-same not) if) filter) effect def
-'dk-widget-pairs [deck dk-widget {'ok dk-run 'no {}} either] [deck pair list] effect
+'dk-widget-pairs [deck dk-widget {'ok dk-run 'no {}} either] [deck pair list]
   (=usual =w (count) 'vals ask =from
    w .volatile =volatile
    "name" w .name #str dk-say
@@ -569,7 +569,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
        (.k "name" #str l-same not) filter =changed
       part .name changed #dict dk-say) for
      (from-parts l-gather-pairs swap) 'vals edit swap =parts   "widgets" parts #dict dk-say)} case
-   (from l-gather-pairs swap) 'vals edit swap) =dk-widget-pairs
+   (from l-gather-pairs swap) 'vals edit swap) effect def
 
 -- ----- a dict as a widget -----
 'dk-resize-image [deck dk-image int int] [deck dk-image]
@@ -586,7 +586,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
 'dk-reflow-side (=m2 =m1 =to =s =x {(x m1 lt) (x) (x s m2 sub gt) (to s x sub sub) (x s to dk-stretched)} if) def
 -- gives the parts of a contraption their places for its size: a corner stays as far from the near margin, or moves with
 -- the far one, or stretches
-'dk-reflow [deck dk-run int dk-point] [deck] effect
+'dk-reflow [deck dk-run int dk-point] [deck]
   (=to =proto =parts proto dk-proto-at =p p .size =s p .margin =m
    parts .n (=i
     p .widgets .from i add dk-widget-at =model   model dk-size-of =size   parts .from i add =part-at
@@ -598,7 +598,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
      'canvas (room-for dk-resize-canvas #canvas =k w k 'kind set room-for dk-small 'size set part-at dk-put-widget)
      'contraption (=c c .def room-for dk-held-size =own   w own 'size set part-at dk-put-widget
       w own 'size set dk-size-of =now   c .parts c .def now dk-reflow)
-     '_ (w room-for dk-small 'size set part-at dk-put-widget)} case) for) =dk-reflow
+     '_ (w room-for dk-small 'size set part-at dk-put-widget)} case) for) effect def
 'dk-on-steps (=step =n =r n step div round step mul =v {(v r .lo lt) (r .lo) (v r .hi gt) (r .hi) (v)} if) def
 -- what a part of a contraption takes from its prototype before it has a value of its own
 'dk-inherited [deck {'ok dk-run 'no {}} either str] [deck {'ok val 'no {}} either]
@@ -621,7 +621,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
    (count) 'widgets ask =start   (ready append) 'widgets edit   {'from start 'n ready len}) effect def
 -- A widget from its dict, the place in 'names from where its siblings' names stand, and the widgets of its
 -- contraption's prototype. 'no is a contraption without a prototype, which Decker leaves out
-'dk-read-widget [deck pair list int {'ok dk-run 'no {}} either] [deck {'ok dk-widget 'no {}} either] effect
+'dk-read-widget [deck pair list int {'ok dk-run 'no {}} either] [deck {'ok dk-widget 'no {}} either]
   (=proto =first-name =d
    (=k d k dk-get) =field
    "type" field {'ok (l-str) 'no (drop "button")} case =type-name
@@ -707,7 +707,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
         NIL) else dk-point-of 'locked "locked" field dk-true 'animated "animated" field dk-true
       'volatile "volatile" field dk-true 'script "script"
        field dk-text 'font font 'pattern "pattern" field (l-float 0.0 255.0 clamp ok) then
-      'show show-as 'kind made .kind} ok) then) =dk-read-widget
+      'show show-as 'kind made .kind} ok) then) effect def
 
 -- ===== the text of a deck =====
 -- A deck's text is sections of lines `key:value`. This cuts it up, and what the values mean comes later. Of a card, a
@@ -748,14 +748,14 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
     'i of =i s i word dk-has-at =is is (i word len add 'i set) when is) effect def
 -- the text up to a mark, which is taken too, or up to the end. A few characters have a spelling in braces
 [{'word "{l}" 'is 123} {'word "{r}" 'is 125} {'word "{c}" 'is 58} {'word "{s}" 'is 47}] list =DK-SPELLED
-'dk-until [dk-text-reader str] [dk-text-reader str] effect
+'dk-until [dk-text-reader str] [dk-text-reader str]
   (=stop-word 'text of =s 'i of =start stop-word 0 l-byte =m s len =n
    pile (start true (=go =i i go go) (drop =i s i l-byte =c
     {(i n ge) (i false) (c 60 eq (s i "</script>" dk-has-at) (false) if) (i false)
       (c m eq (s i stop-word dk-has-at) (false) if) (i stop-word len add false)
      (c 123 eq) (none DK-SPELLED (=e {'ok (ok) 'no (drop s i e .word dk-has-at (e .is ok) (none) if)} case) each
        {'ok (itob push i 3 add true) 'no (drop c itob push i inc true)} case)
-     (c itob push i inc true)} if) while drop swap) build =found =end end 'i set found) =dk-until
+     (c itob push i inc true)} if) while drop swap) build =found =end end 'i set found) effect def
 'dk-value [dk-text-reader] [dk-text-reader val]
   ('text of =s 'i of =i (s i s len i sub true l-read-value =e =v v swap e swap) 'vals edit
     swap =e swap =v e 'i set v) effect def
@@ -802,13 +802,13 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
   (=root =asked (count =n 0 n copy-out) 'names ask =taken
     taken asked root dk-free-name =name (name push) 'names edit name) effect def
 'dk-not-empty ((=v v {'str (len 0 neq) '_ (true)} case (v ok) (none) if) then) def
-'dk-read-widgets [deck pair list pair list] [deck dk-run] effect
+'dk-read-widgets [deck pair list pair list] [deck dk-run]
   (=scripts =items (count) 'names ask =first-name (count) 'waiting ask =from
    items (.v l-dict =d
     scripts d "script" dk-get dk-script-of {'ok (=v d "script" #str v l-with) 'no (drop d)} case =whole
     d "name" dk-get (drop whole first-name none dk-read-widget) then
      {'ok (=w (w push) 'waiting edit (w .name push) 'names edit) 'no (drop)} case) each
-   from first-name dk-settle) =dk-read-widgets
+   from first-name dk-settle) effect def
 'dk-number ({'ok (l-float) 'no (drop 0.0)} case) def
 'dk-read-patterns [deck {'ok val 'no {}} either {'ok val 'no {}} either] [deck dk-patterns]
   (=anims =given given {'ok (l-str) 'no (drop DK-PATTERNS)} case dk-read-image =m   m 8 230 dk-resize-image .pixels =s
@@ -826,7 +826,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
      {'ok (=sort-of v l-is-str v l-str len 0 neq and ({'name v l-str 'label t "label" dk-column (drop ns) else i nth
      l-str
           'type sort-of} push) when) 'no (drop)} case) each-at) 'no (drop)} case) 'no (drop)} case) build) effect def
-'dk-fill [deck str] [deck] effect
+'dk-fill [deck str] [deck]
   (=raw raw [239 itob 187 itob 191 itob] list starts-with (raw 3 skip) (raw) if =raw-text
    -- a NUL ends a text in C
    raw-text [0 itob] list find {'ok (raw-text swap take) 'no (drop raw-text)} case l-from-utf8 =s
@@ -883,17 +883,17 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
        0.0 #num) else l-is-nil not) filter #dict dk-own l-dict =data
     {'name name 'description "description" line dk-text 'version "version"
       line dk-number 'data data 'script "script" line dk-text} =module (module push) 'modules edit) each
-   (0 dk-cut-to) 'names edit) =dk-fill
+   (0 dk-cut-to) 'names edit) effect def
 -- what Decker makes of no text at all
 'deck-new
   ({'card 0 'size {'x 512 'y 342} 'esize {'x 512 'y 342}
      'locked false 'script "" 'name "" 'author "" 'corners 1.0 'patterns {'pixels "" 'colors DK-COLORS 'anims DK-ANIMS}
     'fonts stack 'sounds stack 'cards stack 'protos stack 'modules stack
      'widgets stack 'things stack 'room DK-ROOM 'vals stack 'waiting stack 'names stack} "" dk-fill) def
-'deck-read [deck str] [deck {'ok {} 'no str} either] effect
+'deck-read [deck str] [deck {'ok {} 'no str} either]
   (dk-fill 'room of =left
     left 0 lt ("" dk-fill ["deck: expected " DK-ROOM int-str " pixels at most in all images together, got "
-      DK-ROOM left sub int-str ". Fix: make its images smaller"] list "" join no) ({} ok) if) =deck-read
+      DK-ROOM left sub int-str ". Fix: make its images smaller"] list "" join no) ({} ok) if) effect def
 
 -- ===== the text from a deck =====
 -- 'scripts holds each script once, under the name of the first place that has it. 'told is how many of them stand in
@@ -905,8 +905,8 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
   (=in-name =s (0 s (btoi =c =b {(c 123 eq) ("{l}" append) (c 125 eq) ("{r}" append) (c 58 eq in-name and)
    ("{c}" append)
        (c 47 eq b 60 eq and) ("{s}" append) (c itob push)} if c) each drop) 'text edit) effect def
-'dk-line [dk-page str val] [dk-page] effect
-  (=v =k k dk-out ":" dk-out (v l-write-json) 'text edit "\n" dk-out) =dk-line
+'dk-line [dk-page str val] [dk-page]
+  (=v =k k dk-out ":" dk-out (v l-write-json) 'text edit "\n" dk-out) effect def
 'dk-lines [dk-page str pair list shown] [dk-page]
   (=texts =d =head d len 0 eq () (head dk-out) if
    d (=p p .k l-str true dk-out-escaped ":" dk-out (texts p .v l-write-love) 'text edit
@@ -932,7 +932,7 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
       (drop "rich")
         'data (drop "data") 'note (drop "note")} case #str) map #list}] list) effect def
 -- the widgets of a card or a prototype, and then the scripts that no part before has had
-'dk-write-widgets [deck dk-page dk-run str str shown] [deck dk-page] effect
+'dk-write-widgets [deck dk-page dk-run str str shown] [deck dk-page]
   (=texts =behind =before =run
    run .n (=i
     i 0 eq ("{widgets}\n" dk-out) when
@@ -941,8 +941,8 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
     d "script" dk-get {'ok (l-str before behind dk-script-name =name d "script" #str name l-with) 'no (drop d)} case
      (.k "name" #str l-same not) filter =rest-of
     (texts rest-of #dict l-write-love) 'text edit "\n" dk-out) for
-   dk-write-scripts) =dk-write-widgets
-'deck-write [deck] [deck str] effect
+   dk-write-scripts) effect def
+'deck-write [deck] [deck str]
   ((count) 'things ask =thing-count
    pile (thing-count (=i
      (i dk-thing-at {'image (drop "image") 'sound (drop "sound") 'array (drop "array")} case =name
@@ -993,4 +993,4 @@ pile (256 (=i DK-BASE64 [i itob] list find (drop -1) else push) for) build =DK-B
      p .template len 0 eq () ("template" p .template #str dk-line) if
      p .attributes {'ok (=as "attributes" as dk-attribute-columns #dict dk-line) 'no (drop)} case
      p .widgets p .name "." cat "p" texts dk-write-widgets) for
-    "\n" dk-out) build .text l-to-utf8) =deck-write
+    "\n" dk-out) build .text l-to-utf8) effect def

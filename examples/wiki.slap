@@ -45,8 +45,9 @@ args 1 get (drop "examples/wiki-pages") else =DIR
     "Bad Request" layout) def
 -- a read, a write or an ls of a path failed. The log gets the reason with the path, and the client what failed
 -- with the reason, since where the pages lie is the server's own business
-'broken [str str str] [reply] effect
-  (=what =path =why why note 500 "<p>" what cat why path len skip escape cat ".</p>" cat "Server Error" layout) =broken
+'broken [str str str] [reply]
+  (=what =path =why why note 500 "<p>" what cat why path len skip escape cat ".</p>" cat "Server Error" layout)
+  effect def
 -- whether a page failed to read because there is no such page. With the directory of the pages gone, no page is
 -- missing: the server is broken, and an offer to make the page would fail on save
 'no-page [str str] [bool]
@@ -89,15 +90,15 @@ args 1 get (drop "examples/wiki-pages") else =DIR
     'no (=why why name page-path "Cannot save page " name cat broken)} case) if) if) effect def
 
 -- ===== requests =====
-'route [web-request] [reply] effect
+'route [web-request] [reply]
   (=r r .path =path path "/edit/" starts-with =edits path 6 skip =edited path 1 skip =name
    {(r .method "GET" eq) (
       {(path "/" eq) ("Home" view-page) (path "/index" eq) (index-page)
         (edits) (edited page-name (edited edit-page) (bad-name) if)
        (path "/" starts-with name valid-name and) (name view-page) (bad-name)} if)
     (r .method "POST" eq edits and) (edited page-name (edited r .body save-page) (bad-name) if)
-    (405 "<p>Method not allowed.</p>" "Not Allowed" layout)} if) =route
-'self-test [] [] effect
+    (405 "<p>Method not allowed.</p>" "Not Allowed" layout)} if) effect def
+'self-test [] []
   (
   "a<b>& c\"" render "a&lt;b&gt;&amp; c&quot;" expect  "x\r\ny" render "x<br>y" expect
   "see [Home] here" render "see <a href='/Home'>Home</a> here" expect
@@ -105,7 +106,7 @@ args 1 get (drop "examples/wiki-pages") else =DIR
   "a+b%21" form-decode "a b!" expect  "a%2Fb%2B" form-decode "a/b+" expect  "a%zz%" form-decode "a%zz%" expect
   "Home" valid-name assert  "a_b-9" valid-name assert
    "" valid-name not assert  "a/b" valid-name not assert  "a.b" valid-name not assert
-   "a%2E" valid-name not assert) =self-test
+   "a%2E" valid-name not assert) effect def
 self-test
 
 DIR ls {'ok (drop) 'no (fail)} case               -- a missing directory of pages stops the start, not the first save

@@ -27,7 +27,7 @@
 
 'next-chunk (try-chunk (fail) else) def
 'seek-to (=k (dup) dip swap swap k mp3-seek) def
-'self-test [] [] effect
+'self-test [] []
   (
   -- The streams are cut from LAME and ffmpeg output; every expected frame count and hash is what minimp3 gave.
   -- MPEG-1 stereo: an Info frame that names 2 frames, a delay of 1105 and a padding of 303, then 2 frames; 896 samples
@@ -179,5 +179,5 @@ a678e172e221133424a3080335a5903249ce8318b0218f144f18c810d040c20c367ba70a9218be2b
   (=far =b =a a b sub =d d far lt far fneg d lt and assert) =near
   8 pow43 16.0 0.000001 near 1000 pow43 10000.0 0.02 near 8206 pow43 165516.775 1.0 near 4096 pow43 65536.0 0.01 near
   GAIN 4 nth 0.5 0.0000001 near GAIN 1021 nth GAIN 1017 nth 0.5 mul 0.0 sub div 1.0 0.0000001 near
-  "mp3-selftest-ok" print) =self-test
+  "mp3-selftest-ok" print) effect def
 args 0 get {'ok (read (mp3-decode) then (fail) else .pcm out) 'no (drop self-test)} case

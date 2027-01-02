@@ -46,7 +46,7 @@
         extension int-str " bytes, but " room int-str " remain in it"]) rd-refuse
      (n 1 band add) 'pos edit new-fmt -1)                             -- a chunk's data is padded to an even length
     '_ ((n add n 1 band add) 'pos edit fmt -1)} case) effect def
-'wav-open [str] [{'ok wav 'no str} either] effect
+'wav-open [str] [{'ok wav 'no str} either]
   (=file file rd-from
    (["wav: " file len int-str " bytes; the RIFF header alone holds 12"]) =too-short
    4 (too-short) rd-take =riff 4 (too-short) rd-take drop 4 (too-short) rd-take =wave
@@ -76,10 +76,10 @@
    bits 8 div =width  channels width mul =step
    step 0 gt (data-size file len data sub min step div) (0) if =frames
    frames 0 eq (["wav: holds no audio"]) rd-refuse
-   ({'rate rate 'start data 'width width 'format format 'channels channels 'frames frames 'at 0}) rd-end) =wav-open
+   ({'rate rate 'start data 'width width 'format format 'channels channels 'frames frames 'at 0}) rd-end) effect def
 
 -- the next so many sample frames, or fewer
-'wav-take [str wav int] [wav str] effect
+'wav-take [str wav int] [wav str]
   (=want =d =file d .width =width width d .channels mul =step
    d .at want add d .frames min =to d .start d .at step mul add =from d .start to step mul add =end
    -- the right channel's sample is so many bytes after the left's; mono plays it twice
@@ -93,12 +93,12 @@
       -- wider PCM keeps its top 16 bits
       (d .format 1 eq) (width 2 sub =low-bytes (low-bytes add =i i byte i inc byte) each-frame)
       (width 4 eq) ((file swap 4 wav-number 23 127 float-sample low-high) each-frame)
-      ((file swap 8 wav-number 52 1023 float-sample low-high) each-frame)} if) build) =wav-take
+      ((file swap 8 wav-number 52 1023 float-sample low-high) each-frame)} if) build) effect def
 -- NOTE: Decode 8192 frames a chunk. Alternative: the whole file at once. The first sound then waits for all of it,
 -- where a chunk is 186 ms at 44.1 kHz.
 'wav-next (8192 wav-take ok) def
 'wav-seek (=to =d drop d to 0 max d .frames min 'at set) def
-'wav-decode [str] [{'ok {'rate int 'pcm str} 'no str} either] effect
+'wav-decode [str] [{'ok {'rate int 'pcm str} 'no str} either]
   (=file file wav-open (=d d .frames 4 mul =size
      size WAV-MAX gt (["wav: decodes to " size int-str " bytes of audio; wav-decode gives at most " WAV-MAX int-str]
-      "" join no) (file d d .frames wav-take =pcm .rate =rate {'rate rate 'pcm pcm} ok) if) then) =wav-decode
+      "" join no) (file d d .frames wav-take =pcm .rate =rate {'rate rate 'pcm pcm} ok) if) then) effect def

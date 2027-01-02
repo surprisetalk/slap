@@ -13,10 +13,10 @@ N 1 lt ("plasma: size must be at least 1" fail) when
 3.141592653589793 =PI  6.283185307179586 =TAU
 -- Bhaskara I's sine, from about the year 650: sin t ~ 16 t (pi - t) / (5 pi^2 - 4 t (pi - t)) for t from 0 to pi. It is
 -- off by 0.0016 at most, less than one step of a colour's 256
-'fsin [float] [float] effect
+'fsin [float] [float]
   (=t t t TAU div floor TAU mul sub =turn PI turn lt =low
    low (turn PI sub) (turn) if =u u PI u sub mul =q
-   16.0 q mul 5.0 PI PI mul mul 4.0 q mul sub div low (0.0 swap sub) when) =fsin
+   16.0 q mul 5.0 PI PI mul mul 4.0 q mul sub div low (0.0 swap sub) when) effect def
 -- from 0.0 to 1.0, and what lies outside goes to the nearer end
 'chan [float] [byte]
   (=v {(v 1.0 lt not) (255) (0.0 v lt) (v 255.0 mul round ftoi) (0)} if itob) effect def

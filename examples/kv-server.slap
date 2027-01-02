@@ -63,26 +63,26 @@
   (=h =v (count) 'slots ask dec =mask h mask band (=i i slot-at v neq i swap) (inc mask band) while) effect def
 
 -- doubles the slots, so that one more entry leaves half of them free
-'more-slots [dict] [dict] effect
+'more-slots [dict] [dict]
   ((count =n (drop 0) update n (drop 0 push) for) 'slots edit
-   n-entries =n n (=i i entry-at .hash =h 0 h slot-with =s i inc s slot!) for) =more-slots
+   n-entries =n n (=i i entry-at .hash =h 0 h slot-with =s i inc s slot!) for) effect def
 
 -- moves the live text together, over what no entry uses
-'compact [dict] [dict] effect
+'compact [dict] [dict]
   (n-entries =n
    pile (n (=i swap i entry-at =e swap e push) for) build =all
    (pile (all (=e swap e .at e .at e .size add copy-out =live swap live append) each) build
     =kept empty kept append) 'text edit
-   0 all (=i .size =size =to ((to 'at set) i edit-at) 'entries edit to size add) each-at drop) =compact
+   0 all (=i .size =size =to ((to 'at set) i edit-at) 'entries edit to size add) each-at drop) effect def
 'tidy ((dup) 'live edit swap 2 mul 4096 add =most (count) 'text ask most gt (compact) when) def
 
-'dict-get [dict str] [dict {'ok str 'no {}} either] effect
-  (=key key key hash-of slot-of slot-at =v v 0 eq (none) (v dec entry-at value-text ok) if) =dict-get
+'dict-get [dict str] [dict {'ok str 'no {}} either]
+  (=key key key hash-of slot-of slot-at =v v 0 eq (none) (v dec entry-at value-text ok) if) effect def
 -- the key's line in the snapshot has so many bytes, or 0
-'pair-size [dict str] [dict int] effect
-  (=key key key hash-of slot-of slot-at =v v 0 eq (0) (v dec entry-at .size 2 add) if) =pair-size
+'pair-size [dict str] [dict int]
+  (=key key key hash-of slot-of slot-at =v v 0 eq (0) (v dec entry-at .size 2 add) if) effect def
 
-'dict-set [dict str str] [dict] effect
+'dict-set [dict str str] [dict]
   (=val =key
    n-entries 2 mul 2 add =want (count) 'slots ask want lt (more-slots) when
    key hash-of =h key h slot-of =s s slot-at =v
@@ -90,9 +90,9 @@
    {'at start 'key key len 'size key len val len add 'hash h} =e
    (e .size add) 'live edit
    v 0 eq (n-entries inc s slot! (e push) 'entries edit)
-          (v dec entry-at .size =old (old sub) 'live edit ((drop e) v dec edit-at) 'entries edit) if tidy) =dict-set
+          (v dec entry-at .size =old (old sub) 'live edit ((drop e) v dec edit-at) 'entries edit) if tidy) effect def
 
-'dict-del [dict str] [dict] effect
+'dict-del [dict str] [dict]
   (=key key key hash-of slot-of =s s slot-at =v
    v 0 eq () (
      v dec entry-at .size =old (old sub) 'live edit
@@ -105,7 +105,7 @@
      -- the last entry takes its place
      n-entries =n n v eq () (n dec entry-at =last n last .hash slot-with =t
        v t slot! ((drop last) v dec edit-at) 'entries edit) if
-     (pop (fail) else drop) 'entries edit tidy) if) =dict-del
+     (pop (fail) else drop) 'entries edit tidy) if) effect def
 
 -- ===== snapshot: one line for each pair, key TAB value LF =====
 args 0 get {'no (drop 4321) 'ok (=s
@@ -113,17 +113,17 @@ args 0 get {'no (drop 4321) 'ok (=s
   p 0 gt p 65536 lt and (p) ("expected a port from 1 to 65535, got " s cat fail) if)} case =PORT
 args 1 get (drop "kv.snap") else =SNAP
 
-'save [dict] [dict {'ok {} 'no str} either] effect
+'save [dict] [dict {'ok {} 'no str} either]
   (n-entries =n pile (n (=i
      swap i entry-at =e e key-text =k e value-text =v swap k append 9 itob push v append 10 itob push) for) build
-   SNAP swap write) =save
+   SNAP swap write) effect def
 
 'full-text ("the store would hold " swap int-str cat " of " cat STORE-CAP int-str cat " bytes" cat) def
 "ERR bad key: expected 1-64 printable bytes, no spaces" =BAD-KEY
 
 -- Each line must be what save writes, each key once. Anything else means that the file was cut or changed: refuse to
 -- load it, since the next save would write over what the store left out.
-'load-line [dict str int] [dict] effect
+'load-line [dict str int] [dict]
   (=n =line
    (=why ["refusing to load corrupt snapshot " SNAP " -- line " n int-str ": " why] "" join fail) =corrupt
    line len 0 eq ("the line is empty" corrupt) when
@@ -134,20 +134,20 @@ args 1 get (drop "kv.snap") else =SNAP
    val has-control ("the value holds a control byte" corrupt) when
    key pair-size 0 gt ("key " key cat " appears twice" cat corrupt) when
    dict-size line len add inc =size size STORE-CAP gt (size full-text corrupt) when
-   key val dict-set) =load-line
+   key val dict-set) effect def
 
 -- A missing file is a first run. Any other failure stops the start, since the save at the start would overwrite the
 -- store.
-'restore [dict] [dict] effect
+'restore [dict] [dict]
   (SNAP read {
     'no (=why why SNAP ": No such file or directory" cat eq () ("cannot read snapshot " why cat fail) if)
     'ok (=text text len 0 gt text "\n" ends-with not and ("refusing to load corrupt snapshot "
        SNAP cat " -- the last line has no newline" cat fail) when
-      text "\n" split =lines 1 lines lines len dec take (=line =n line n load-line n inc) each drop)} case) =restore
+      text "\n" split =lines 1 lines lines len dec take (=line =n line n load-line n inc) each drop)} case) effect def
 
 -- ===== protocol =====
 -- the reply, and false once the server must stop
-'answer [dict str] [dict str bool] effect
+'answer [dict str] [dict str bool]
   (=line line " " find (drop line len) else =cut
    line cut take upper =cmd line cut inc skip =rest
    cmd "PING" eq cmd "KEYS" eq or cmd "SAVE" eq or cmd "SHUTDOWN" eq or rest len 0 gt and =extra
@@ -167,27 +167,27 @@ args 1 get (drop "kv.snap") else =SNAP
     (cmd "SHUTDOWN" eq) (save {'ok (drop "BYE" false) 'no ("ERR save failed: " swap cat "; still running" cat true)}
     case)
     (cmd len 0 eq) ("ERR empty command; try PING" true)
-    ("ERR unknown command: " cmd cat "; try SET GET DEL KEYS SAVE PING SHUTDOWN" cat true)} if) =answer
+    ("ERR unknown command: " cmd cat "; try SET GET DEL KEYS SAVE PING SHUTDOWN" cat true)} if) effect def
 
 -- ===== connections =====
 -- up to the first newline, a hang-up, one byte more than a line may have, or 30 s. A client that
 -- sends a byte now and then would hold the others up for hours otherwise. The last read may take 30 s more
-'recv-line [socket] [socket str] effect
+'recv-line [socket] [socket str]
   (millis =start pile ((swap 4096 recv (=why "recv failed: " why cat note "") else =got swap got append
      got "\n" has not got len 0 gt and =more count LINE-CAP le more and
      (millis start sub 30000 lt (true) ("recv failed: no whole line within 30 s" note false) if) (false) if)
-      () while) build) =recv-line
+      () while) build) effect def
 'reply
   (=text pile (text append 10 itob push) build
     send {'ok (drop) 'no (=why "send failed: " why cat note)} case close) def
 
 -- one client, and false once the server must stop
-'client [dict socket] [dict bool] effect
+'client [dict socket] [dict bool]
   (recv-line =got got "\n" find {'ok (true) 'no (drop got len false)} case =ended =end
    got end take "\r" ends-with ended and (end dec) (end) if =n                -- a client may end its line with CR LF
    {(n LINE-CAP ge) ("ERR line too long: a command holds at most 4095 bytes before its newline" reply true)
     (ended not) (close true)
-    (swap got n take dup print answer =go =text swap text reply go)} if) =client
+    (swap got n take dup print answer =go =text swap text reply go)} if) effect def
 
 dict-new (
   -- a snapshot that can't be written must stop the start, not the first SAVE

@@ -44,7 +44,7 @@
    =i i last lt (i) (-1) if) effect def
 
 -- ===== opening a file =====
-'flac-open [str] [{'ok flac 'no str} either] effect
+'flac-open [str] [{'ok flac 'no str} either]
   (=file file len =end
    (file swap flac-byte) =u8  (file (swap) dip swap (swap) dip swap flac-number) =number
    (int-str cat) =&
@@ -85,22 +85,22 @@
      -- the first sync code says how the frames number themselves: 0xFFF8 by block, 0xFFF9 by sample
      file first (254 band 248 eq) sync-from =sync sync 0 lt (0) (sync inc u8 248 eq (most) (0) if) if =block
      {'rate info 44 shr 'channels channels 'bits info 36 shr 31 band inc 'total info 68719476735 band
-      'first first 'block block 'most most 'next first 'ask 0 'at 0 'skip 0} ok) if)} if) =flac-open
+      'first first 'block block 'most most 'next first 'ask 0 'at 0 'skip 0} ok) if)} if) effect def
 
 -- "" at the end of a whole file, or why the file is refused
-'flac-end [flac] [{'ok str 'no str} either] effect
+'flac-end [flac] [{'ok str 'no str} either]
   (=d
    {(d .next -2 eq) (["flac: decodes to more than " FLAC-MAX int-str " bytes of audio, the most that flac-decode gives"]
       "" join no)
     (d .total 0 neq d .at d .total lt and)
      (["flac: cut short: " d .at int-str " of " d .total int-str " frames"] "" join no)
     (d .at 0 eq) ("flac: holds no audio" no)
-    ("" ok)} if) =flac-end
+    ("" ok)} if) effect def
 
 -- ===== a frame's header =====
 -- 'good: where the data starts, the block's size, the channel layout and the bits of a sample. 'bad: the scan for a
 -- sync code goes on from there. 'cut: dr_flac gives up on the frame, and may go on from there.
-'flac-header [str int int] [{'good {'data int 'size int 'layout int 'bits int} 'bad int 'cut int} either] effect
+'flac-header [str int int] [{'good {'data int 'size int 'layout int 'bits int} 'bad int 'cut int} either]
   (=s =bits =file file len =end (file swap flac-byte) =u8
    s inc u8 =b1 s 2 add u8 =b2 s 3 add u8 =b3 s 4 add u8 =b4
    b2 4 shr =size-code b2 15 band =rate-code b3 4 shr =layout b3 1 shr 7 band =bits-code
@@ -123,14 +123,14 @@
       (r end ge) (end #cut)
       (bits 32 eq wide 32 eq neq) (r #cut)
       (0 file s r slice (btoi bxor CRC8 swap nth) each r u8 neq) (r inc #bad)
-      ({'data r inc 'size size 'layout layout 'bits wide} #good)} if)} if) =flac-header
+      ({'data r inc 'size size 'layout layout 'bits wide} #good)} if)} if) effect def
 
 -- ===== a subframe =====
 -- one channel of a frame, and 'no when dr_flac gives up in it. bits is the
 -- width of a sample, and stream the width that the file's header gives.
 -- a and s are the bit reader's state: a holds the bits of the bytes read so far, and s is the next byte's place times
 -- 64 plus the count of bits in a that are still unread, 63 at most.
-'subframe [int int str int int int] [int int {'ok int list 'no {}} either] effect
+'subframe [int int str int int int] [int int {'ok int list 'no {}} either]
   (=stream =size =bits =file file len =end
    -- at least 40 bits are unread
    ((dup 63 band 40 lt) (=s =a file s 6 shr flac-byte a 8 shl bor s 72 add) while) =fill
@@ -197,14 +197,14 @@
    {(whole not) (none)
     -- dr_flac refuses a frame of a 32-bit stream with a sample outside its width
     (stream 32 eq (samples (=v v top neg lt v top ge or) any) (false) if) (none)
-    (waste 0 eq) (samples ok) (samples (waste shl) map ok)} if) if) =subframe
+    (waste 0 eq) (samples ok) (samples (waste shl) map ok)} if) if) effect def
 
 -- ===== a frame =====
 -- adds the frame's audio to out. 'audio: the next byte to scan and
 -- the sample frames it gave, 0 when its CRC-16 was bad. 'cut: dr_flac gives up on it, and may go on from there.
 -- 'full: the audio would pass FLAC-MAX.
 'flac-frame [byte pile str int {'data int 'size int 'layout int 'bits int} int int]
- [byte pile {'audio {'next int 'count int} 'cut int 'full {}} either] effect
+ [byte pile {'audio {'next int 'count int} 'cut int 'full {}} either]
   (=channels =stream =h =start =file file len =end
    h .size =size h .layout =layout h .bits =bits
    {(layout 0 eq) (1) (layout 8 lt) (layout inc) (2)} if channels neq (h .data #cut) (
@@ -226,11 +226,11 @@
      (=tell bits 16 eq (() tell each-pair) ((16 shl bits shr) tell each-pair) if) =write-pairs
      {(layout 8 lt) (() write-pairs) (layout 8 eq) ((=side dup side sub) write-pairs)
       (layout 9 eq) ((=r r add r) write-pairs) ((=side side 2 div sub dup side add swap) write-pairs)} if
-     {'next q 2 add 'count size} #audio)} if) if) =flac-frame
+     {'next q 2 add 'count size} #audio)} if) if) effect def
 
 -- ===== chunks =====
 -- whole frames until the chunk holds so many sample frames after those to skip, or the file ends
-'flac-read [str flac int] [flac str] effect
+'flac-read [str flac int] [flac str]
   (=want =d =file d .skip =unheard want unheard add 4 mul =limit
    pile (d .ask d .next
      (=next =wanted count limit lt next 0 ge and =more wanted next more) (=next =wanted
@@ -247,14 +247,14 @@
      (swap) dip swap) build =pcm =next =wanted
    unheard 4 mul pcm len min =gone
    d next 'next set wanted 'ask set (pcm len gone sub 4 div add) 'at edit (gone 4 div sub) 'skip edit
-   pcm gone skip) =flac-read
+   pcm gone skip) effect def
 
-'flac-decode [str] [{'ok {'rate int 'pcm str} 'no str} either] effect
+'flac-decode [str] [{'ok {'rate int 'pcm str} 'no str} either]
   (=file file flac-open (file swap 1 40 shl flac-read =pcm =d
-     d flac-end (drop {'rate d .rate 'pcm pcm} ok) then) then) =flac-decode
-'flac-next [str flac] [flac {'ok str 'no str} either] effect
+     d flac-end (drop {'rate d .rate 'pcm pcm} ok) then) then) effect def
+'flac-next [str flac] [flac {'ok str 'no str} either]
   (=d =file d .next 0 lt (d d flac-end) (file d 8192 flac-read =pcm
-     pcm len 0 eq (dup flac-end) (pcm ok) if) if) =flac-next
+     pcm len 0 eq (dup flac-end) (pcm ok) if) if) effect def
 
 -- ===== seeking =====
 -- NOTE: A seek bisects the file's bytes: it scans for a sync code and keeps the last header whose sample number is at
@@ -262,7 +262,7 @@
 -- without one, and it leaves up to 10 s of frames to decode and drop.
 -- the sample number of the frame header at a byte, or -1 when no header there fits this stream: the
 -- channels and the rate of the file's header, a block within its largest, and a sample inside the file
-'sample-at [str flac int] [int] effect
+'sample-at [str flac int] [int]
   (=s =d =file
    file d .bits s flac-header {
     'good (=h h .layout =layout
@@ -277,19 +277,19 @@
         ([0 88200 176400 192000 8000 16000 22050 24000 32000 44100 48000 96000] rate-code nth d .rate neq) if) (-1)
       (d .total 0 neq n d .total ge and) (-1)
       (n)} if)
-    '_ (-1)} case) =sample-at
+    '_ (-1)} case) effect def
 -- the first frame header from one byte up to another and its sample number, or -1 -1.
 -- It gives up after 4096 sync codes that are no header
-'header-from [str flac int int] [int int] effect
+'header-from [str flac int int] [int int]
   (=hi =from =d =file d .block 0 eq (249) (248) if =second
    from -1 0 (=tries =n =p p n tries n 0 lt p hi lt and tries 4096 lt and) (=tries drop =p
      file p (second eq) sync-from =s s 0 lt s hi ge or (hi -1 tries)
       (s inc file d s sample-at tries inc) if) while =tries =n =p
    n 0 lt p hi lt and (["flac: seek: " tries int-str " sync codes in a row from byte "
       from int-str " are no frame header; expected one within 4096 of them"] "" join fail) when
-   n 0 lt (-1 -1) (p dec n) if) =header-from
+   n 0 lt (-1 -1) (p dec n) if) effect def
 
-'flac-seek [str flac int] [flac] effect
+'flac-seek [str flac int] [flac]
 -- 2^60 is past the end of any file, and four times a larger number would wrap
 (1 60 shl min =to =d =file d .total =total
  [flac int int int] [flac] (=unheard =pos =next next 'next set 0 'ask set pos 'at set unheard 'skip set) effect =aim
@@ -303,4 +303,4 @@
      s2 0 lt (s n mid) (n2 to gt (s n s2) (s2 n2 hi) if) if c inc) while =c =hi =n =s
    s inc hi lt (["flac: seek: " c int-str " halvings did not find the frame of sample "
       to int-str "; expected at most 64"] "" join fail) when
-   to n sub 0 max =unheard d s n unheard add unheard aim) if)} if) =flac-seek
+   to n sub 0 max =unheard d s n unheard add unheard aim) if)} if) effect def

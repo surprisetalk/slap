@@ -15,14 +15,14 @@
 -- place in 'symbols. 'used is how many of the 32768 texts of 15 bits start with a code: more say that codes overlap,
 -- and fewer that some texts are no code
 'huffman [{'ends int list 'shifts int list 'symbols int list 'used int}] type
-'to-huffman [int list] [huffman] effect
+'to-huffman [int list] [huffman]
   (=sizes
    pile (1 16 range (=size sizes (=s size eq (s push) when) each-at) each) build =symbols
    {'ends pile 'shifts pile} (0 0 1 (dup 16 lt) (=size =place =code
      0 sizes (size eq (inc) when) each =n-codes
      (code n-codes add 15 size sub shl push) 'ends edit (place code sub push) 'shifts edit
      code n-codes add 1 shl place n-codes add size inc) while drop drop drop) build =made
-   made symbols 'symbols with made .ends 14 nth 'used with) =to-huffman
+   made symbols 'symbols with made .ends 14 nth 'used with) effect def
 -- as zlib has it, a code may leave texts out only when it has no symbol, or one with 1 bit
 'is-usable [huffman] [bool]
   (=h h .symbols len =n h .used 32768 eq n 0 eq or n 1 eq h .used 16384 eq and or) effect def
@@ -44,7 +44,7 @@
   ["it ends too early" "its bits are no code" "it holds more than was asked for"
     "a copy reaches back before the start" "a block's codes are damaged"
    "a stored block's length does not match its check" "a block of the unknown kind 3"] list def
-'zlib-decode [str int] [{'ok str 'no str} either] effect
+'zlib-decode [str int] [{'ok str 'no str} either]
   (=most =in in len =size size 8 mul =end (=why "zlib: " why cat no) =refuse-zlib
    -- zeros behind the end, so that a block's header or a symbol can be read first and checked against the end
    -- afterwards
@@ -104,7 +104,7 @@
      -- Adler-32
      stop 7 add 3 shr =k 1 0 held (=v =high v btoi add 65521 mod dup high add 65521 mod) each 16 shl bor =checksum
      {(k 4 add size gt) ("it ends too early" refuse-zlib) (in k skip 4 take big-endian checksum neq)
-       ("its checksum does not match" refuse-zlib) (held ok)} if) if)} if) if) =zlib-decode
+       ("its checksum does not match" refuse-zlib) (held ok)} if) if)} if) if) effect def
 
 -- ===== chunks and rows =====
 0 256 range (8 (drop dup 1 band 3988292384 mul swap 1 shr bxor) for) map =CRCS
@@ -127,7 +127,7 @@
        rows from x add 1 add nth btoi add 255 band itob push) each) each) build) effect def
 
 -- the next chunk, whose data goes to the image's when it is a part of it. It gives whether another one follows
-'png-chunk [{'pos int 'src str 'why str 'data byte pile}] [{'pos int 'src str 'why str 'data byte pile} bool] effect
+'png-chunk [{'pos int 'src str 'why str 'data byte pile}] [{'pos int 'src str 'why str 'data byte pile} bool]
   ('src of =file 'pos of =from
    (["png: the file ends too early"]) =too-early
    4 (too-early) rd-be =n  n 4 add (too-early) rd-take =chunk  4 (too-early) rd-be =checksum
@@ -141,8 +141,8 @@
      ("png: one colour is marked as transparent (tRNS), which this reader does not know" rd-fail false)
     -- a small first letter marks a chunk that a reader may skip. PLTE only suggests colours to a screen that has few
     (from 8 eq kind "PLTE" eq or kind 0 nth btoi 96 gt or) (true)
-    ("png: a chunk of a kind that this reader does not know is marked as needed" rd-fail false)} if) =png-chunk
-'png-decode [str] [{'ok png 'no str} either] effect
+    ("png: a chunk of a kind that this reader does not know is marked as needed" rd-fail false)} if) effect def
+'png-decode [str] [{'ok png 'no str} either]
   (=file (=n =i file i skip n take big-endian) =field
    16 4 field =width  20 4 field =height  [24 25 26 27 28] (1 field) map =form
    25 1 field 2 eq (3) (4) if =n  width n mul =stride  stride 1 add =line
@@ -161,4 +161,4 @@
      (0 height range (line mul rows swap nth btoi 4 gt) any) ("png: a row's filter is not one of 0 to 4" no)
      (rows stride height n unfilter =bytes
       {'width width 'height height 'pixels n 4 eq (bytes) (pile (0 (dup bytes len lt)
-          (=i bytes i i 3 add slice append 255 itob push i 3 add) while drop) build) if} ok)} if) then) =png-decode
+          (=i bytes i i 3 add slice append 255 itob push i 3 add) while drop) build) if} ok)} if) then) effect def

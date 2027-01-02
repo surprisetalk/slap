@@ -16,7 +16,7 @@
 
 'next-chunk (try-chunk (fail) else) def
 'seek-to (=k (dup) dip swap swap k flac-seek) def
-'self-test [] [] effect
+'self-test [] []
   (
   -- Four small files made by an independent FLAC writer and checked against dr_flac. ft-f1 is stereo 16-bit in four
   -- frames of 8 samples: independent channels (verbatim, constant), mid/side (fixed 2, LPC 3 in Rice2 with an escape
@@ -190,5 +190,5 @@
     64 240 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 255 248 96 8 0 7 174 2 0 100 0 101 0 102 0 103 0 104
     0 105 0 106 0 107 237 107 255 248 96 8 1 7 187 64 0 1 240 255 248 96 8 1 7 187 2 0 200 0 201 0 202 0 203 0 204 0 205
     0 206 0 207 59 68 255 248 96 8 2 7 132 2 1 44 1 45 1 46 1 47 1 48 1 49 1 50 1 51 140 231] bytes pcm-of len 96 expect
-  "flac-selftest-ok" print) =self-test
+  "flac-selftest-ok" print) effect def
 args 0 get {'ok (read (flac-decode) then (fail) else .pcm out) 'no (drop self-test)} case

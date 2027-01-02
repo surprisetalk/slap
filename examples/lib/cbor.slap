@@ -60,9 +60,9 @@
          (b 5 shr 3 neq) ("cbor: map key is not a text string" at-key cbor-bad)
         (cbor-head =len-key drop len-key at-key cbor-text-at =key ({'in n 'pos at-key 'key key} push) 'keys edit
          key #key rd-open =k d inc cbor-value k rd-close)} if) if left dec) while drop n rd-close)} if) effect def
-'cbor-parse [str] [{'ok cbor 'no str} either] effect
+'cbor-parse [str] [{'ok cbor 'no str} either]
   ("cbor: duplicate key" (0 cbor-value 'pos of =end
-     'src of len end gt ("cbor: expected the end of input after the value" end cbor-bad) when) rd-whole) =cbor-parse
+     'src of len end gt ("cbor: expected the end of input after the value" end cbor-bad) when) rd-whole) effect def
 'cbor-run (=d cbor-parse d jd-from) def
 'cd-bytes ((=v v node-is {'bytes (ok) '_ (v "bytes" jd-not)} case)) def
 'ce-bytes (#bytes node-one) def
@@ -87,5 +87,5 @@
      'float (float-bits =bits 251 itob push bits 8 cbor-be) 'bool ((245) (244) if itob push) 'null (drop 246 itob push)
     'str (cbor-put-text) 'bytes (=bytes 2 bytes len cbor-put-head bytes append)
     'key (cbor-put-text v 1 node-part cbor-write) 'arr (drop 4 parts) 'obj (drop 5 parts)} case) effect def
-'cbor-render [cbor] [str] effect
-  (=v pile (v cbor-write) build) =cbor-render
+'cbor-render [cbor] [str]
+  (=v pile (v cbor-write) build) effect def

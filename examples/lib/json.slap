@@ -92,9 +92,9 @@
     (c MINUS eq c digit? or) (json-number)
      ("json: expected a value: { [ \" - a digit true false or null" i rd-found)} if) effect def
 
-'json-parse [str] [{'ok json 'no str} either] effect
+'json-parse [str] [{'ok json 'no str} either]
   ("json: duplicate key" (0 json-value rd-spaces 'pos of =end
-     'src of len end gt ("json: expected the end of input after the value" end rd-found) when) rd-whole) =json-parse
+     'src of len end gt ("json: expected the end of input after the value" end rd-found) when) rd-whole) effect def
 
 -- ===== decoders =====
 -- only CBOR has bytes
@@ -161,5 +161,5 @@
     ("json: json-render: " f float-str cat " is not a JSON number" cat fail) if)
   'key (json-quote ":" append v 1 node-part json-write)
   'arr (drop "[" append parts "]" append) 'obj (drop "{" append parts "}" append)} case) effect =json-write
-'json-render [json] [str] effect
-  (=v pile (v json-write) build) =json-render
+'json-render [json] [str]
+  (=v pile (v json-write) build) effect def

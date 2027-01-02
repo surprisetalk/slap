@@ -254,7 +254,7 @@
    ) effect def
 -- an attribute. What a widget of a contraption was not given in the first four, it has from the same widget of the
 -- prototype
-'dw-attr [dw int str] [dw val] effect
+'dw-attr [dw int str] [dw val]
   (=k =id id dw-node-at =n n .is k dk-get {'ok () 'no (drop
    k ["value" "scroll" "row" "col"] list dw-among n .up 0 ge and (n .up dw-node-at .def) (-1) if =proto
    proto 0 lt (-1) (id "name" dw-own-text =name proto name dw-kid-named) if =twin
@@ -262,7 +262,7 @@
     (k "value" eq n .kind "slider" eq and) (id "interval" dw-attr dk-point-of =p p .x 0 p .y clamp l-whole)
     (k "font" eq n .kind "field" eq and) (id "style" dw-own-text "code" eq ("mono") ("body") if #str)
     (k "pattern" eq n .kind "slider" eq and) (id "style" dw-own-text "compact" eq (32) (1) if l-whole)
-    (n .kind k dw-usual)} if)} case) =dw-attr
+    (n .kind k dw-usual)} if)} case) effect def
 'dw-flag (dw-attr l-true) def
 'dw-int (dw-attr l-int-of) def
 'dw-num (dw-attr l-float) def
@@ -321,10 +321,10 @@
 'dw-ink [int int int str] [int]
   (=pats =y =x =p {(p 2 lt) (p) (p 31 gt) (p 32 eq (0) (1) if) (p 27 gt) (0)
     (pats p 64 mul y 7 band 8 mul add x 7 band add l-byte 1 band)} if) effect def
-'dw-fill [dw dw-box int] [dw] effect
+'dw-fill [dw dw-box int] [dw]
   (itob =b dw-clipped =r 'to of =t
    (r .h (r .y add t .w mul r .x add t .at add =row r .w
-     (row add =i b i put (fail) else drop) for) for) 'heap edit) =dw-fill
+     (row add =i b i put (fail) else drop) for) for) 'heap edit) effect def
 'dw-across [dw int int int int] [dw]
   (=p =y =to =from {'x from 'y y 'w to from sub 'h 1} p dw-fill) effect def
 'dw-down [dw int int int int] [dw]
@@ -340,11 +340,11 @@
    x0 x1 r .y p dw-across x0 x1 r .y r .h add dec p dw-across r .x y0 y1 p dw-down r .x r .w add dec y0 y1 p
    dw-down) when) effect def
 -- each pixel of a box becomes what the body makes of whether it was black
-'dw-flip [dw dw-box int int] [dw] effect
+'dw-flip [dw dw-box int int] [dw]
   (=if-not =if-black dw-clipped =r 'to of =t 'sheet of .pats =pats
    (r .h (r .y add =y y t .w mul t .at add =row r .w (r .x add =x row x add =i
     i peek (fail) else btoi x y pats dw-ink 1 eq (if-not)
-    (if-black) if itob i put (fail) else drop) for) for) 'heap edit) =dw-flip
+    (if-black) if itob i put (fail) else drop) for) for) 'heap edit) effect def
 'dw-invert [dw dw-box] [dw]
   (1 32 dw-flip) effect def
 'dw-invert-raw [dw dw-box] [dw]
@@ -356,22 +356,22 @@
   (=solid =back =fore =r solid (r back dw-fill) when r fore dw-frame
    r .x 3 add r .x r .w add r .y r .h add fore dw-across r .x r .w add r .y 2 add r .y r .h add inc fore
    dw-down) effect def
-'dw-round [dw dw-box int int bool] [dw] effect
+'dw-round [dw dw-box int int bool] [dw]
   (=solid =back =fore =r r .x =x r .y =y x r .w add =x1 y r .h add =y1
    x 2 add x1 2 sub y fore dw-across x 2 add x1 2 sub y1 dec fore dw-across x y 2 add y1 2 sub fore dw-down x1 dec y
    2 add y1 2 sub fore dw-down
    x inc y inc fore dw-dot x1 2 sub y inc fore dw-dot x inc y1 2 sub fore dw-dot x1 2 sub y1 2 sub fore dw-dot
    solid (x 2 add x1 2 sub y inc back dw-across x 2 add x1 2 sub y1 2 sub back dw-across
-    {'x x inc 'y y 2 add 'w r .w 2 sub 'h r .h 4 sub} back dw-fill) when) =dw-round
+    {'x x inc 'y y 2 add 'w r .w 2 sub 'h r .h 4 sub} back dw-fill) when) effect def
 -- a shape of bits, 8 pixels to a byte, whose rows start on a byte
-'dw-stamp [dw str int dw-box int] [dw] effect
+'dw-stamp [dw str int dw-box int] [dw]
   (=p =r =from =bits 'clip of =c 'to of =t r .w 7 add 3 shr =wide p itob =b c .x c .w add =x1 c .y c .h add =y1
    (r .h (=j r .y j add =y y c .y ge y y1 lt and (
     y t .w mul t .at add =row
     wide (=q bits from j wide mul add q add l-byte =eight eight 0 neq (
      8 (=k eight 7 k sub shr 1 band 1 eq (q 8 mul k add =dx r .x dx add =x
       dx r .w lt x c .x ge and x x1 lt and (b row x add put (fail) else drop) when) when) for) when) for) when) for)
-   'heap edit) =dw-stamp
+   'heap edit) effect def
 'dw-shape [{'w int 'h int 'bits str}] type
 'dw-shape-of [str] [dw-shape]
   (dk-bytes =b {'w b 1 l-byte 'h b 3 l-byte 'bits b 4 skip}) effect def
@@ -395,17 +395,17 @@
   (=p =y =x =which DW-ARROWS .bits which 24 mul {'x x 'y y 'w 12 'h 12}
    p dw-stamp) effect def
 -- a picture over another one: its clear pixels too, or not
-'dw-paste [dw int int int bool] [dw] effect
+'dw-paste [dw int int int bool] [dw]
   (=solid =y =x dw-thing-at =s 'to of =t {'x x 'y y 'w s .w 'h s .h} dw-clipped =r
    (r .h (=j r .y j add y sub s .w mul r .x x sub add s .at add =from r .y j add t .w mul r .x add t .at add =to
     r .w (=i from i add peek (fail) else =b solid b btoi 0 neq or
-     (b to i add put (fail) else drop) when) for) for) 'heap edit) =dw-paste
+     (b to i add put (fail) else drop) when) for) for) 'heap edit) effect def
 -- where each pixel of a stretched side comes from
 'dw-stretch [int int] [int list]
   (=from-n =to-n to-n itof from-n 0 eq (0.000001) (from-n itof) if div 0.000001 max =by
    pile (to-n (itof by div l-int push) for) build) effect def
 -- a picture without pixels, 'bare, stretches to clear ones
-'dw-paste-scaled [dw int dw-box bool] [dw] effect
+'dw-paste-scaled [dw int dw-box bool] [dw]
   (=solid =r =id id dw-thing-at =s r .w 0 gt r .h 0 gt and (
    {(r .w s .w eq r .h s .h eq and) (id r .x r .y solid dw-paste)
     ('to of =t 'clip of =c r .w s .w dw-stretch =xs r .h s .h dw-stretch =ys s .w s .h mul 0 eq =bare c .x c .w add =x1
@@ -413,9 +413,9 @@
      (r .h (=j r .y j add =y y c .y ge y y1 lt and (ys j nth s .w mul s .at add =from y t .w mul t .at add =row
       r .w (=i r .x i add =x x c .x ge x x1 lt and (bare (0 itob) (from xs i nth add peek (fail) else) if =b
        solid b btoi 0 neq or (b row x add put (fail) else drop) when) when) for) when) for) 'heap edit)} if) when)
-       =dw-paste-scaled
+       effect def
 -- a stretched picture in 'show' invert: what is black in only one of the two
-'dw-paste-flipped [dw int dw-box] [dw] effect
+'dw-paste-flipped [dw int dw-box] [dw]
   (=r dw-thing-at =s r .w 0 gt r .h 0 gt and (
    'to of =t 'clip of =c 'sheet of .pats =pats r .w s .w dw-stretch =xs r .h s .h dw-stretch =ys
    s .w s .h mul 0 eq =bare
@@ -424,17 +424,17 @@
     r .w (=i r .x i add =x x c .x ge x x1 lt and (
      bare (0 itob) (from xs i nth add peek (fail) else) if btoi x y pats dw-ink =a
      row x add peek (fail) else btoi x y pats dw-ink a bxor itob row x add put (fail) else drop) when) for) when) for)
-   'heap edit) when) =dw-paste-flipped
+   'heap edit) when) effect def
 -- a part of a picture, again and again until the box is full
-'dw-tile [dw int dw-box dw-box bool bool] [dw] effect
+'dw-tile [dw int dw-box dw-box bool bool] [dw]
   (=flips =solid =part0 =o dw-thing-at =s part0 s dw-whole dw-meet =part 'to of =t 'sheet of .pats =pats o dw-clipped =r
    r .w 0 gt r .h 0 gt and part .w 0 gt part .h 0 gt and and (
     (r .h (r .y add =y part .y y o .y sub part .h mod add s .w mul s .at add part .x add =from y t .w mul t .at add =row
      r .w (r .x add =x from x o .x sub part .w mod add peek (fail) else =c row x add =to
       flips (to peek (fail) else btoi x y pats dw-ink c btoi x y pats dw-ink bxor itob to put (fail) else drop)
-      (solid c btoi 0 neq or (c to put (fail) else drop) when) if) for) for) 'heap edit) when) =dw-tile
+      (solid c btoi 0 neq or (c to put (fail) else drop) when) if) for) for) 'heap edit) when) effect def
 -- a picture whose corners keep their size, and whose sides and middle repeat
-'dw-tiles [dw int dw-box dw-box bool bool] [dw] effect
+'dw-tiles [dw int dw-box dw-box bool bool] [dw]
   (=flips =solid =m =r =pic pic dw-thing-at =s s .w 1 lt s .h 1 lt or () (
    (=full =b =a [{'at 0 'to 0 'n a 'w a} {'at full b sub 'to -1 'n b 'w b}
      {'at a 'to a 'n -1 'w full a b add sub}] list) =parts-of
@@ -444,7 +444,7 @@
     (=side =ends =u u .n 0 lt (side ends sub) (u .n) if) =size-of
     pic {'x r .x a r .w m .w to-of add 'y r .y d r .h m .h to-of add 'w a m .x m .w add r .w size-of 'h d m .y m .h add
      r .h size-of}
-     {'x a .at 'y d .at 'w a .w 'h d .w} solid flips dw-tile) each) if) =dw-tiles
+     {'x a .at 'y d .at 'w a .w 'h d .w} solid flips dw-tile) each) if) effect def
 
 -- ===== text =====
 127 =DW-DOTS      -- the letter of the three dots
@@ -463,7 +463,7 @@
      y) if) each drop drop) effect def
 'dw-glyph-at (=i (i peek (fail) else) 'glyphs ask) def
 -- in the middle of a box, or what fits of it, with three dots behind
-'dw-write-fit [dw str int dw-box int] [dw] effect
+'dw-write-fit [dw str int dw-box int] [dw]
   (=p =r =id =s id dw-font-at =f f DW-DOTS dw-wide =dots s len =n (empty) 'glyphs edit
    (=c =y =x {'x x 'y y 'w 0 'h 0 'line 0 'c c 'font id 'chunk 0 'link false 'pic -1 'ink 0} =g
     (g push) 'glyphs edit) =at-place
@@ -473,7 +473,7 @@
       (inc) while =end end n lt (end inc 0 y f .h add) (end 0 y) if)
      (x y c at-place i inc x f c dw-wide add f .space add y)} if) while =y drop drop
    r .h y f .h add sub itof 2.0 div dk-ceil l-int 0 max =down
-   (count) 'glyphs ask (=i i dw-glyph-at =g id g .c g .x r .x add g .y r .y add down add p dw-letter) for) =dw-write-fit
+   (count) 'glyphs ask (=i i dw-glyph-at =g id g .c g .x r .x add g .y r .y add down add p dw-letter) for) effect def
 'dw-write-center [dw str int dw-box int] [dw]
   (=p =r =id =s s id dw-text-size =h =w
    w r .w lt (r w h dw-center =c s id c .x c .y p dw-write) (s id r p dw-write-fit) if) effect def
@@ -487,7 +487,7 @@
   ((0 'px set) 'sheet edit ((inc) 'row edit) 'sheet edit) effect def
 -- one part of a text: its words go to the next line when they do not fit. 'most is how high a plain text may get, or
 -- -1. One that is higher ends in three dots
-'dw-words [dw {'text str 'font int 'chunk int 'link bool 'ink int 'width int 'most int}] [dw] effect
+'dw-words [dw {'text str 'font int 'chunk int 'link bool 'ink int 'width int 'most int}] [dw]
   (=job job .font dw-font-at =f job .text =s s len =n job .width =width f .h =fh f .space =space f .widths =widths
    (s swap l-byte =c c 10 eq c 32 eq or) =gap-at
    (s swap l-byte =c c 10 eq (0) (widths c l-byte space add) if) =wide-at
@@ -508,10 +508,10 @@
       (count 3 sub 1 max =keep (count keep gt) (pop (fail) else drop) while
        (DW-DOTS 'c set widths DW-DOTS l-byte space add 'w set) keep dec edit-at) 'glyphs edit
       (true 'cut set) 'sheet edit b) (i inc) if) while drop
-    'sheet of .cut (n) (b) if) while drop) =dw-words
+    'sheet of .cut (n) (b) if) while drop) effect def
 -- puts the lines under each other, and says how high they are together. A letter wider than all of them leaves empty
 -- lines in front of it, which do not count
-'dw-set-lines [dw int int bool] [dw int] effect
+'dw-set-lines [dw int int bool] [dw int]
   (=plain =width =align (count) 'glyphs ask =n
    0 0 0 (=line =y =a a y line a n lt) (=line =y =a
     a (=i i n dec lt ((i inc peek (fail) else .line) 'glyphs ask line eq) (false) if i swap) (inc) while =z
@@ -521,7 +521,7 @@
     {'x x 'y y 'w w 'h h 'from a 'to z} =l (l push) 'lines edit
     (a (dup z le) (=i (=g g y h g .h sub 2 quot add 'y set (x add) 'x edit line 'line set) i edit-at i inc) while
      drop) 'glyphs edit
-    z inc plain z n dec ge and (y) (y h add) if line inc) while drop =y drop y) =dw-set-lines
+    z inc plain z n dec ge and (y) (y h add) if line inc) while drop =y drop y) effect def
 'dw-no-lines [dw] [dw]
   ((empty) 'glyphs edit (empty) 'lines edit (0 'px set 0 'row set
     false 'cut set) 'sheet edit) effect def
@@ -531,7 +531,7 @@
    font dw-font-at .h y add) effect def
 'dw-column [tab str] [val list]
   (dk-column (drop NO-VALS) else) effect def
-'dw-lay-rich [dw tab int int int] [dw int] effect
+'dw-lay-rich [dw tab int int int] [dw int]
   (=width =align =font =t dw-no-lines
    t "text" dw-column =texts t "font" dw-column =fonts-of t "arg" dw-column =args-of t "pat" dw-column =inks
    t .n (=i fonts-of i nth l-str dw-font-named =named named 0 lt (font) (named) if =id args-of i nth =arg
@@ -543,25 +543,25 @@
      (g push) 'glyphs edit x p .w add ('px set) in-sheet) (
      {'text texts i nth l-str 'font id 'chunk i 'link arg l-str len 0 gt 'ink ink 'width width 'most -1}
      dw-words) if) for
-   align width false dw-set-lines) =dw-lay-rich
+   align width false dw-set-lines) effect def
 -- what the layout holds, from a corner on. Of the links, the part `lit` is black and the others have a pattern
-'dw-draw-lines [dw dw-box int bool int] [dw] effect
+'dw-draw-lines [dw dw-box int bool int] [dw]
   (=lit =solid =p =r (count) 'glyphs ask (=i i dw-glyph-at =g
    g .w 1 lt g .y g .h add 0 lt or g .y r .h gt or not (
     g .x r .x add =x g .y r .y add =y
     g .link (x x g .w add y g .h add dec g .chunk lit eq (p) (19) if dw-across) when
     g .pic 0 ge (g .pic x y solid dw-paste) (g .font g .c x y g .ink 1 eq
-     (p) (g .ink) if dw-letter) if) when) for) =dw-draw-lines
+     (p) (g .ink) if dw-letter) if) when) for) effect def
 -- a label: in the middle, and with a line of another colour around it when that is not 0
-'dw-label [dw str int dw-box int int] [dw] effect
+'dw-label [dw str int dw-box int int] [dw]
   (=around =p =r =font =s font dw-font-at .h =fh s font 1 r .w r .h fh max dw-lay-plain =h r r .w h dw-center =c
    around 0 neq ([{'x -1 'y 0} {'x 0 'y -1} {'x 1 'y 0} {'x 0 'y 1} {'x -1 'y -1} {'x -1 'y 1} {'x 1 'y -1} {'x 1 'y 1}]
     (=d c c .x d .x add 'x set c .y d .y add 'y set around true -1 dw-draw-lines) each) when
-   c p true -1 dw-draw-lines) =dw-label
+   c p true -1 dw-draw-lines) effect def
 -- a value as the table that a field holds
-'dw-to-rich [val] [tab] effect
+'dw-to-rich [val] [tab]
   (=v v {'iface (=f f .name "image" eq ("i" #str v dw-rich) (v l-str dk-span) if)
-    'dict (drop v l-to-tab dk-cast-rich) 'table (dk-cast-rich) '_ (v l-str dk-span)} case) =dw-to-rich
+    'dict (drop v l-to-tab dk-cast-rich) 'table (dk-cast-rich) '_ (v l-str dk-span)} case) effect def
 -- the part of the layout that is a link under the pointer, or -1
 'dw-link-at [dw dw-box] [dw int]
   (=r (count) 'glyphs ask -1 swap (=i =lit i dw-glyph-at =g
@@ -605,7 +605,7 @@
 -- 'scroll is what the widget filled, and what comes back is the box that is left for what it shows, and how far that
 -- is scrolled now
 'dw-scrollbar [dw {'box dw-box 'n int 'line int 'page int 'scroll int 'shown bool 'inverted bool
- 'target int}] [dw dw-box int] effect
+ 'target int}] [dw dw-box int]
   (=k k .box =r k .n =n k .inverted =inv k .target dw-is-hot =hot 'sheet of .live =live
    -- NOTE: a place outside of the range goes to its end, as in C, whose widgets scroll to 999999 to see the last line.
    -- Alternative: an error, which would stop such a deck
@@ -637,10 +637,10 @@
      thumb-y 0 gt ({'x s .x 'y s .y 'w s .w 'h thumb-y} k .page neg gap) when
      thumb-y thumb-h add s .h lt ({'x s .x 'y s .y thumb-y add thumb-h add 'w s .w 'h s .h thumb-y sub thumb-h sub}
       k .page gap) when) when) when
-   'pen of .scrolled =at-last left at-last) =dw-scrollbar
+   'pen of .scrolled =at-last left at-last) effect def
 
 'dw-button [dw {'target int 'text str 'box dw-box 'font int 'ink int 'style str 'show str 'locked bool
- 'shortcut str 'on bool}] [dw bool] effect
+ 'shortcut str 'on bool}] [dw bool]
   (=k k .show "none" eq (false) (
    'sheet of .live k .locked not and =awake k .show =showing showing "invert" eq =inv k .ink =ink k .box =b
    k .style =style k .font "menu" dw-font-or =font
@@ -678,10 +678,10 @@
    'hand of .md =md 'hand of .mu md and hot or now or clicked and t 0 ge and
    ((t 'to-click set now 'click-now set) 'said edit) when
    'sheet of .counts k .locked not and style "invisible" neq and (((inc) 'count edit) 'pen edit) when
-   clicked) if) =dw-button
+   clicked) if) effect def
 
 'dw-slider [dw {'target int 'box dw-box 'font int 'format str 'ink int 'show str 'style str 'locked bool 'lo float
- 'hi float 'step float 'value float}] [dw] effect
+ 'hi float 'step float 'value float}] [dw]
   (=k k .show =showing showing "none" eq () (
    'sheet of .live k .locked not and =awake k .box =b k .target =t k .font "menu" dw-font-or =font k .style =style
    showing "invert" eq =inv showing "transparent" neq =solid
@@ -745,9 +745,9 @@
    t 0 ge was is sub abs step 2.0 div gt and ((t 'to-change set) 'said edit is l-num ('changed set) in-said
     (now 'change-now set) 'said edit) when
    old-clip 'clip set
-   'sheet of .counts k .locked not and (((inc) 'count edit) 'pen edit) when) if) =dw-slider
+   'sheet of .counts k .locked not and (((inc) 'count edit) 'pen edit) when) if) effect def
 
-'dw-canvas [dw {'target int 'box dw-box 'scale float 'border bool 'movable bool 'show str 'picture int}] [dw] effect
+'dw-canvas [dw {'target int 'box dw-box 'scale float 'border bool 'movable bool 'show str 'picture int}] [dw]
   (=k k .show =showing showing "none" eq () (
    k .box =b k .picture =pic k .target =t pic 0 ge =filled
    {(showing "solid" eq) (filled (pic b true dw-paste-scaled) (b 0 dw-fill) if) (filled not) ()
@@ -770,24 +770,24 @@
      {(md mu and over and) (in-pixels clicks in-pixels releases) (md over and)
       (in-pixels clicks (in-pixels 'last-drag set t 'ask-hot set) 'said edit)
       (mu hot and) (in-pixels releases) (drag hot and over and moved and)
-      (in-pixels drags (in-pixels 'last-drag set) 'said edit) ()} if) if) when) if) =dw-canvas
+      (in-pixels drags (in-pixels 'last-drag set) 'said edit) ()} if) if) when) if) effect def
 
 -- where a point is in the text of the layout
-'dw-letter-near [dw dk-point] [dw int] effect
+'dw-letter-near [dw dk-point] [dw int]
   (=p (count) 'lines ask =rows (count) 'glyphs ask =n
    -1 0 (=i =found found i found 0 lt i rows lt and) (=i =found (i peek (fail) else) 'lines ask =l
     {(p .y l .y l .h add gt) (-1) (p .y l .y lt) (l .from)
      (l .from (=j j l .to gt (j false) (j dw-glyph-at =g p .x g .x g .w 2 quot add lt (j false) (j inc true) if) if)
       () while =j
       {(j l .to le) (j) (i rows dec eq) (n) (l .to)} if)} if i inc) while drop =found
-   found 0 lt (n) (found) if) =dw-letter-near
+   found 0 lt (n) (found) if) effect def
 -- where the cursor stands in front of a letter, or behind the last one
-'dw-cursor-box [dw int int str int] [dw dw-box] effect
+'dw-cursor-box [dw int int str int] [dw dw-box]
   (=width =align =font =i (count) 'glyphs ask =n font dw-font-at .h =h
    n 0 eq ({'x align {"center" (width 1 sub 2 quot) "right" (width 1 sub) '_ (0)} case 'y 0 'w 1 'h h}) (
     i n dec min 0 max dw-glyph-at =g
     {(i n lt) ({'x g .x 'y g .y 'w 1 'h g .h}) (g .c 10 eq) ({'x 0 'y g .y g .h add 'w 1 'h g .h})
-     ({'x g .x g .w add dec 'y g .y 'w 1 'h g .h})} if) if) =dw-cursor-box
+     ({'x g .x g .w add dec 'y g .y 'w 1 'h g .h})} if) if) effect def
 'dw-align-of ({"center" (1) "right" (2) '_ (0)} case) def
 
 'dw-field-view [{'target int 'box dw-box 'font int 'ink int 'show str 'scrollbar bool 'border bool 'style str 'align
@@ -799,7 +799,7 @@
 'dw-field-inside [dw-field-view] [dw-field-view dw-box]
   (=k k .box 2 dw-inset =bi
    k k .scrollbar (bi bi .w 15 sub 'w set) (bi) if) effect def
-'dw-field [dw dw-field-view] [dw] effect
+'dw-field [dw dw-field-view] [dw]
   (=k0 k0 .show "none" eq () (
    k0 dw-field-fits =k k .box =b k .target =t k .locked =locked k .show =showing k .ink =ink showing "invert" eq =inv
    'sheet of .live =live live not locked not and =asleep
@@ -856,7 +856,7 @@
     {'x c .x bi .x add 'y c .y os sub bi .y add 'w c .w 'h c .h} dw-invert) when
    'pen of .scrolled =now os now neq ((t 'to-scroll set now 'scroll-by set) 'said edit) when
    old-clip 'clip set
-   'sheet of .counts locked not and (((inc) 'count edit) 'pen edit) when) if) =dw-field
+   'sheet of .counts locked not and (((inc) 'count edit) 'pen edit) when) if) effect def
 
 'dw-grid-view [{'target int 'box dw-box 'font int 'widths int list 'format str 'headers bool 'lines bool 'scrollbar
   bool 'bycell bool 'show str 'locked bool 'value tab 'scroll int 'row int 'col int}] type
@@ -895,15 +895,15 @@
 'dw-cells [{'k dw-grid-view 'cw int list 'rows dw-rows 'bb dw-box 'bh dw-box 'n int 'from int 'high int 'font int
   'head-font int 'fore int 'back int 'inks int 'hot bool 'sel bool}] type
 -- a click on a cell that can be edited: a tick changes at once, and another cell opens a field over itself
-'dw-edit-cell [dw dw-cells int int val str dw-box] [dw] effect
+'dw-edit-cell [dw dw-cells int int val str dw-box] [dw]
   (=box =f =v =y =z =g g .k .target =t g .rows y dw-row-of =row
    {(f ["I" "L" "T"] list dw-among) ()
     (f ["B" "b"] list dw-among) (t z l-whole "col" dw-put t row l-whole "row" dw-put (t 'to-cell set) 'said edit v
      l-true not l-flag l-str #str ('cell-is set) in-said)
     (v f dw-shown =text (t 'cell-of set {'x z 'y row} 'cell-at set) 'pen edit f "t" eq ('cell-rich set)
      in-pen ({'x box .x 'y box .y dec 'w box .w inc 'h box .h 2 add} 'cell-box set) 'pen edit
-     f "t" eq (v dw-to-rich) (text dk-span) if ('typed set) in-pen)} if) =dw-edit-cell
-'dw-draw-cell [dw dw-cells int int dw-box] [dw] effect
+     f "t" eq (v dw-to-rich) (text dk-span) if ('typed set) in-pen)} if) effect def
+'dw-draw-cell [dw dw-cells int int dw-box] [dw]
   (=cell =z =y =g g .k =k k .value =t g .rows g .from y add dw-row-of =row t z row dw-cell =v k .format =fmt
    z fmt len lt (fmt z skip 1 take) ("") if =f g .fore =fore g .font =font
    'pen of .lit-row =lit-row 'pen of .lit-col =lit-col 'pen of .on-row =on-row 'pen of .on-col =on-col 'sheet
@@ -925,8 +925,8 @@
    eq and g .from y add g .rows on-row dw-shown-at eq and twice or =opens
    k .locked not g .sel and opens and k .target 0 ge and (
     g .bb =bb {'x cell .x 'y cell .y 'w z g .cw len dec eq (bb .x bb .w add cell .x sub) (g .cw z nth) if 'h cell .h}
-    bb dw-meet =whole g z g .from y add v f len 0 eq ("s") (f) if whole dw-edit-cell) when) =dw-draw-cell
-'dw-draw-cells [dw dw-cells] [dw] effect
+    bb dw-meet =whole g z g .from y add v f len 0 eq ("s") (f) if whole dw-edit-cell) when) effect def
+'dw-draw-cells [dw dw-cells] [dw]
   (=g g .k =k g .cw =cw g .bb =bb g .bh =bh g .fore =fore g .back =back k .target =t
    k .lines =lines 'sheet of .live t 0 ge and =live 'hand of .mu =mu 'hand of .drag =drag 'pen
    of .col-drag =moving 'hand of .down-at =down-at
@@ -952,8 +952,8 @@
        'pen of .col-from =was 'hand of .pos .x was add down-at .x sub 10 max bb .w 10 sub min =to
        t pile (k .widths len z inc max (=i i z eq (to) (cw i nth) if l-whole push) for) build #list "widths"
        dw-put) when) when
-     cx w add) each-at drop) when) =dw-draw-cells
-'dw-grid [dw dw-grid-view] [dw] effect
+     cx w add) each-at drop) when) effect def
+'dw-grid [dw dw-grid-view] [dw]
   (=k0 k0 .show "none" eq () (
    k0 dw-grid-fits =k k .box =b k .target =t k .value =tv k .show "invert" eq =inv k .lines =lines
    k .bycell =bycell k .format =fmt fmt len =fk
@@ -1012,7 +1012,7 @@
     'pen of .on-row =r1 'pen of .on-col =c2
     r1 k .row neq c2 k .col neq or ((t 'to-pick set {'x c2 'y r1} 'pick-at set) 'said edit) when
     'pen of .clicks ((t 'to-click set {'x 0 'y r1} 'click-at set) 'said edit) when) when
-   ((inc) 'count edit) 'pen edit) if) =dw-grid
+   ((inc) 'count edit) 'pen edit) if) effect def
 
 -- ===== the widgets of a card =====
 -- what is under a widget hears nothing of the pointer
@@ -1035,22 +1035,24 @@
 'dw-place-of [dw int dk-point] [dw dw-box]
   (=from =w w "pos" dw-point =p w "size" dw-point =s
    {'x p .x from .x add 'y p .y from .y add 'w s .x 'h s .y}) effect def
-'dw-contraption [dw int dw-box str] [dw] effect   'dw-field-of [dw int dw-box] [dw dw-field-view] effect
- 'dw-grid-of [dw int dw-box] [dw dw-grid-view] effect
-(=box =w w dw-font-of =font w "pattern" dw-int =ink w "show" dw-text =showing w "scrollbar" dw-flag =bar
- w "border" dw-flag =border w "style" dw-text =style w "align" dw-text =align w "locked" dw-flag =locked
- w "scroll" dw-int =scroll
- 'pen of .in-field w eq ('pen of .typed) (w "value" dw-attr dw-to-rich) if =now
- {'target w 'box box 'font font 'ink ink 'show showing 'scrollbar bar 'border border 'style style 'align align 'locked
-  locked 'scroll scroll 'value now}) =dw-field-of
-(=box =w w "value" dw-attr l-to-tab =t w dw-font-of =font w "widths" dw-attr =ws w "format" dw-text =format
- w "headers" dw-flag =headers w "lines" dw-flag =lines w "scrollbar" dw-flag =bar w "bycell" dw-flag =bycell
- w "show" dw-text =showing w "locked" dw-flag =locked w "scroll" dw-int =scroll w "row" dw-int =row
- w "col" dw-int =col
- {'target w 'box box 'font font 'widths ws l-list (l-int-of) map 'format format 'headers headers 'lines lines
-  'scrollbar bar 'bycell bycell 'show showing 'locked locked 'value t
-  'scroll scroll 'row row -1 t .n dec max min -1 max 'col col -1 t .cols len dec max min -1 max}) =dw-grid-of
-'dw-widget [dw int dw-box] [dw] effect
+'dw-contraption [dw int dw-box str] [dw] effect
+
+'dw-field-of [dw int dw-box] [dw dw-field-view]
+  (=box =w w dw-font-of =font w "pattern" dw-int =ink w "show" dw-text =showing w "scrollbar" dw-flag =bar
+   w "border" dw-flag =border w "style" dw-text =style w "align" dw-text =align w "locked" dw-flag =locked
+   w "scroll" dw-int =scroll
+   'pen of .in-field w eq ('pen of .typed) (w "value" dw-attr dw-to-rich) if =now
+   {'target w 'box box 'font font 'ink ink 'show showing 'scrollbar bar 'border border 'style style 'align align 'locked
+    locked 'scroll scroll 'value now}) effect def
+'dw-grid-of [dw int dw-box] [dw dw-grid-view]
+  (=box =w w "value" dw-attr l-to-tab =t w dw-font-of =font w "widths" dw-attr =ws w "format" dw-text =format
+   w "headers" dw-flag =headers w "lines" dw-flag =lines w "scrollbar" dw-flag =bar w "bycell" dw-flag =bycell
+   w "show" dw-text =showing w "locked" dw-flag =locked w "scroll" dw-int =scroll w "row" dw-int =row
+   w "col" dw-int =col
+   {'target w 'box box 'font font 'widths ws l-list (l-int-of) map 'format format 'headers headers 'lines lines
+    'scrollbar bar 'bycell bycell 'show showing 'locked locked 'value t
+    'scroll scroll 'row row -1 t .n dec max min -1 max 'col col -1 t .cols len dec max min -1 max}) effect def
+'dw-widget [dw int dw-box] [dw]
   (=box =w w dw-kind-of =kind w "show" dw-text =showing w "locked" dw-flag =locked w dw-font-of =font
    kind {"button" (w "text" dw-text =text w "pattern" dw-int =ink w "style" dw-text =style
     w "shortcut" dw-text =shortcut w "value" dw-flag =on
@@ -1063,18 +1065,19 @@
     "canvas" (w "scale" dw-num =scale w "border" dw-flag =border w "draggable" dw-flag =movable w dw-image-of =pic
      {'target w 'box box 'scale scale 'border border 'movable movable 'show showing 'picture pic} dw-canvas)
     "grid" (w box dw-grid-of dw-grid) "field" (w box dw-field-of dw-field)
-    '_ (w box showing dw-contraption)} case) =dw-widget
-'dw-widgets [dw int dk-point dw-box] [dw] effect
+    '_ (w box showing dw-contraption)} case) effect def
+'dw-widgets [dw int dk-point dw-box] [dw]
   (=edge =from =up up dw-kids-of (=w 'said of .ask-hot =before w from dw-place-of =box box edge dw-meet dw-over =over
     w "show" dw-text "none" neq =seen
    over seen and (dw-covered) when
    w box dw-widget
    -- outside of its contraption a widget is not hot
-   'said of .ask-hot w eq over not and ((before 'ask-hot set) 'said edit) when) each) =dw-widgets
-(=showing =box =w showing "none" eq () (
- box dw-clip-to =old-clip w dw-node-at .def =proto proto dw-image-of =pic
- pic 0 ge (proto "margin" dw-attr dk-box-of =m pic box m showing "solid" eq showing "invert" eq dw-tiles) when
- w {'x box .x 'y box .y} box dw-widgets old-clip 'clip set) if) =dw-contraption
+   'said of .ask-hot w eq over not and ((before 'ask-hot set) 'said edit) when) each) effect def
+'dw-contraption
+  (=showing =box =w showing "none" eq () (
+   box dw-clip-to =old-clip w dw-node-at .def =proto proto dw-image-of =pic
+   pic 0 ge (proto "margin" dw-attr dk-box-of =m pic box m showing "solid" eq showing "invert" eq dw-tiles) when
+   w {'x box .x 'y box .y} box dw-widgets old-clip 'clip set) if) def
 1000000 =DW-FAR
 -- all of a card, on the picture `to`
 'dw-draw-card [dw int int] [dw]
@@ -1140,12 +1143,12 @@
 -- the widgets of a run of the deck. Those of a contraption stand in a run of their own
 'dw-run-of [deck dk-run] [deck dk-widget list]
   (=r (r .from dup r .n add copy-out) 'widgets ask) effect def
-'dw-load-run [dw deck int dk-widget list] [dw deck] effect
+'dw-load-run [dw deck int dk-widget list] [dw deck]
   (=ws =up
    ws (=w
     w .kind {'contraption (=c c .parts dw-run-of =parts
      (DW-PROTOS dw-kids-of c .def nth =proto w up proto dw-load-widget) dip swap =id id parts dw-load-run)
-     '_ ((w up -1 dw-load-widget drop) dip)} case) each) =dw-load-run
+     '_ ((w up -1 dw-load-widget drop) dip)} case) each) effect def
 'dw-add-part [dw int str pair list] [dw int]
   (=is =kind =up kind up -1 is dw-node-of dw-add-node) effect def
 'dw-load [dw deck] [dw deck]
@@ -1231,11 +1234,11 @@
 'dw-arg-point [val list int] [dk-point]
   (=i =z i z len lt (z i nth l-list #list dk-point-of) (DW-ORIGIN) if) effect def
 -- new bytes for a thing. They go to its own place when they fit there
-'dw-set-bytes [dw int int int str] [dw] effect
+'dw-set-bytes [dw int int int str] [dw]
   (=s =h =w =id id dw-thing-at =t s len =n
    n t .n eq ((t .at s (=b =i b i put (fail) else drop i inc) each drop) 'heap edit t w 'w set h 'h set) (
     n dw-room-for =at-byte (s append) 'heap edit {'kind t .kind 'w w 'h h 'at at-byte 'n n 'root -1}) if =u
-   (u id put (fail) else drop) 'things edit) =dw-set-bytes
+   (u id put (fail) else drop) 'things edit) effect def
 -- the pixels of a picture of w by h, row by row, each as the body gives it for its x and y
 'dw-raster (=f =h =w pile (h (=y w (=x x y f apply itob push) for) for) build) def
 -- a picture of w by h whose pixel x y is the one that the body finds in the old one
@@ -1243,16 +1246,16 @@
 -- a pixel of a picture of w by h, and clear outside of it
 'dw-pixel-of (=y =x =h =w =s x 0 ge x w lt y 0 ge y h lt and and and (s y w mul x add l-byte) (0) if) def
 -- NOTE: A picture that loses or gains room keeps its top left corner, as in C.
-'dw-resize [dw int int int] [dw] effect
+'dw-resize [dw int int int] [dw]
   (dw-size-of =h =w =id id dw-thing-at =t t .w w eq t .h h eq and () (
    id dw-bytes-of =s
-   id w h w h (=y =x s t .w t .h x y dw-pixel-of) dw-raster dw-set-bytes) if) =dw-resize
+   id w h w h (=y =x s t .w t .h x y dw-pixel-of) dw-raster dw-set-bytes) if) effect def
 'dw-copy-thing [dw int] [dw int]
   (=id id dw-thing-at =t id dw-bytes-of =s t .kind t .w t .h s dw-hold) effect def
-'dw-cut [dw int dw-box] [dw int] effect      -- a part of a picture, as a new one. What lies outside is clear
+'dw-cut [dw int dw-box] [dw int]      -- a part of a picture, as a new one. What lies outside is clear
 (=r =id id dw-thing-at =t id dw-bytes-of =s r .w r .h dw-size-of =h =w
  DW-IMAGE w h r .x 0 eq r .y 0 eq t .w w eq t .h h eq and and and (s) (
-  w h (=y =x s t .w t .h x r .x add y r .y add dw-pixel-of) dw-raster) if dw-hold) =dw-cut
+  w h (=y =x s t .w t .h x r .x add y r .y add dw-pixel-of) dw-raster) if dw-hold) effect def
 'DW-ANCHORS
   ["top_left" "top_center" "top_right" "center_left" "center" "center_right" "bottom_left" "bottom_center"
    "bottom_right"] list def
@@ -1277,7 +1280,7 @@
   (dw-map-of =m =id id dw-thing-at =t id dw-bytes-of =s
    id t .w t .h s (btoi m swap nth itob) map dw-set-bytes) effect def
 -- each pixel of `to` and of a picture that repeats over it
-'dw-merge-op [dw int str] [dw] effect
+'dw-merge-op [dw int str] [dw]
   (0 l-byte =op-is dw-thing-at =s 'to of =t s .w 0 gt s .h 0 gt and (
    (t .h (=y
     t .w (=x y t .w mul x add t .at add =i x s .w mod y s .h mod s .w mul add s .at add peek (fail) else btoi =b
@@ -1285,9 +1288,9 @@
      op-is {43 (a b add) 45 (a b sub) 42 (a b mul) 38 (a b min) 124 (a b max)
       60 (a b lt (1) (0) if) 62 (a b gt (1) (0) if)
       61 (a b eq (1) (0) if) 94 (a b bxor) '_ (a)} case 255 band itob i put (fail) else drop) for) for) 'heap edit)
-      when) =dw-merge-op
+      when) effect def
 -- each pixel chooses by its number the picture that it comes from
-'dw-merge [dw val list] [dw] effect
+'dw-merge [dw val list] [dw]
   (=z z 0 arg-at =first-one first-one l-is-str (z 1 arg-at "image" dw-id-of =id
    id 0 ge (id first-one l-str dw-merge-op) when) (
     first-one {'list () '_ (z)} case 256 take =zs {'kind 0 'w 0 'h 0 'at 0 'n 0 'root -1} =nothing
@@ -1297,8 +1300,8 @@
      p ts len lt (ts p nth) (nothing) if =s
      s .n 0 gt (x s .w mod y s .h mod s .w mul add s .at add peek (fail) else)
      (0 itob) if i put (fail) else drop) for) for)
-    'heap edit) if) =dw-merge
-'dw-dither [dw int] [dw] effect
+    'heap edit) if) effect def
+'dw-dither [dw int] [dw]
   (=id id dw-thing-at =t t .w =w id dw-bytes-of =s w 2 mul =span [0 1 w 2 sub w dec w span dec] list =later
    span 0 gt (stack (span (drop 0.0 push) for
     pile (s (=i =b (i span mod =e e peek (fail) else b btoi itof 256.0 div add dk-f32 =v v 0.5 gt =lit
@@ -1306,15 +1309,15 @@
      0.0 e put (fail) else drop later (i add inc span mod =j
       j peek (fail) else rest add dk-f32 j put (fail) else drop) each lit) dip swap
      (0) (1) if itob push) each-at) build =made
-    (id w t .h made dw-set-bytes) dip) build drop) when) =dw-dither
-'dw-transform [dw int str] [dw] effect
+    (id w t .h made dw-set-bytes) dip) build drop) when) effect def
+'dw-transform [dw int str] [dw]
   (=how =id id dw-thing-at =t t .w =w t .h =h
    how {"horiz" (id w h (=y =x y w mul w dec x sub add) dw-remap)
     "vert" (id w h (=y =x h dec y sub w mul x add) dw-remap)
     "flip" (id h w (=y =x x w mul y add) dw-remap) "left" (id h w (=y =x x w mul w dec y sub add) dw-remap)
     "right" (id h w (=y =x h dec x sub w mul y add) dw-remap)
     "turn" (id w h (=y =x h dec y sub w mul w dec x sub add) dw-remap)
-    "dither" (id dw-dither) '_ ()} case) =dw-transform
+    "dither" (id dw-dither) '_ ()} case) effect def
 'dw-shear-x [dw int float] [dw]
   (=by =id id dw-thing-at =t t .w =w
    id w t .h (=y =x y t .h 2 quot sub itof by mul dk-f32 round ftoi x add w mod y w mul add)
@@ -1331,18 +1334,18 @@
    (id "turn" dw-transform n n 0.0 lt (DW-HALF-TURN) (DW-HALF-TURN neg) if add dk-f32) (n) if =m
    m 2.0 div =half id half 0 l-sine half 1 l-sine div neg dk-f32 dw-shear-x id m 0 l-sine dk-f32 dw-shear-y id half 0
    l-sine half 1 l-sine div neg dk-f32 dw-shear-x) effect def
-'dw-move [dw int dk-point bool] [dw] effect
+'dw-move [dw int dk-point bool] [dw]
   (=wraps =by =id id dw-thing-at =t t .w =w t .h =h id dw-bytes-of =s
    by .x 0 neq by .y 0 neq or w 0 gt and (id w h w h (by .y sub =y by .x sub =x
-    wraps (s y h mod w mul x w mod add l-byte) (s w h x y dw-pixel-of) if) dw-raster dw-set-bytes) when) =dw-move
+    wraps (s y h mod w mul x w mod add l-byte) (s w h x y dw-pixel-of) if) dw-raster dw-set-bytes) when) effect def
 -- a line around what is there, or with colour 0 the edge away
-'dw-outline [dw int int] [dw] effect
+'dw-outline [dw int int] [dw]
   (=p =id p 0 255 within (id dw-thing-at =t t .w =w t .h =h id dw-bytes-of =s
    id w h pile (s (=i =b i w mod =x i w quot =y p 0 eq =erodes erodes (1) (0) if =beyond
     x 0 gt (s i dec l-byte) (beyond) if =l x w dec lt (s i inc l-byte) (beyond) if =r
     y 0 gt (s i w sub l-byte) (beyond) if =u y h dec lt (s i w add l-byte) (beyond) if =d
     erodes (l 0 eq r 0 eq or u 0 eq or d 0 eq or (0 itob) (b) if) (b btoi 0 neq l r bor u bor d bor 0 eq or
-     (b) (p itob) if) if push) each-at) build dw-set-bytes) when) =dw-outline
+     (b) (p itob) if) if push) each-at) build dw-set-bytes) when) effect def
 'dw-outlines [dw int val list] [dw]
   (=z =id z 0 arg-at =p p l-is-num (id p l-int-of dw-outline)
    (p l-list (l-int-of =c id c dw-outline) each) if) effect def
@@ -1355,7 +1358,7 @@
     x0 x min y0 y min x1 x max y1 y max) if) each-at =y1 =x1 =y0 =x0
    x1 0 lt (w t .h DW-ORIGIN) (x0 y0 {'x x1 x0 sub inc 'y y1 y0 sub inc}) if =size =y =x
    ["pos" {'x x 'y y} dk-point-val dw-entry "size" size dk-point-val dw-entry] list #dict) effect def
-'dw-scale [dw int val bool] [dw] effect
+'dw-scale [dw int val bool] [dw]
   (=exact =by =id id dw-thing-at =t by {'list (drop by) '_ ([by by] list #list)} case l-list =l
    l 0 arg-at l-float =sx l 1 arg-at l-float =sy
    sx exact (1.0) (t .w itof) if mul l-int 0 max =w sy exact (1.0) (t .h itof) if mul l-int 0 max =h
@@ -1363,7 +1366,7 @@
     w t .w dw-stretch =xs h t .h dw-stretch =ys
     id dw-bytes-of =s
     id w h s len 0 eq (w h mul dw-zeros)
-    (pile (ys (t .w mul =row xs (row add s swap nth push) each) each) build) if dw-set-bytes) when) =dw-scale
+    (pile (ys (t .w mul =row xs (row add s swap nth push) each) each) build) if dw-set-bytes) when) effect def
 
 -- ===== what a script draws on a canvas =====
 "%%IMG0AAAAEAAAAAAAABA4EAAAAAAAGDw8GAAAADh8fHw4AAA4fP7+/nw4ABAAQQiAEQAiAAAAGBgAAAAAADg4OAAAAAAAPDw8PAAAAHx8fHx8AAD+/v7+/v7+ACAKgCQBSAJRAAAQEBAAAAAQEBAQEBAQABAAEAAQABAAAAAIECAAAAACBAgQIECAAAIACAAgAIAAAAAAOAAAAAAAAAD+AAAAAAAAAKoAAAAAAAAgEAgAAACAQCAQCAQCAIAAIAAIAAIA"
@@ -1371,24 +1374,24 @@
 
 -- one touch of a brush: of the 24 that are built in, or of a picture, where colour 1 is the pattern of the canvas and
 -- black stays black
-'dw-dab [dw int int int int] [dw] effect
+'dw-dab [dw int int int int] [dw]
   (=p =y =x =pic pic dw-thing-at =s 'to of =t 'clip of =c x s .w 2 quot sub =x0 y s .h 2 quot sub =y0
    (s .h (=j y0 j add =v v c .y ge v c .y c .h add lt and
      (s .w (=i x0 i add =u j s .w mul i add s .at add peek (fail) else btoi =m
     m 0 neq u c .x ge and u c .x c .w add lt and
     (m {1 (p) 47 (1) '_ (m)} case itob v t .w mul u add t .at add put (fail) else drop) when) for) when) for)
-    'heap edit) =dw-dab
+    'heap edit) effect def
 -- the pixels from one point to another
-'dw-steps [int int int int] [dk-point list] effect
+'dw-steps [int int int int] [dk-point list]
   (=y1 =x1 =y0 =x0 x1 x0 sub abs =dx y1 y0 sub abs neg =dy x0 x1 lt (1) (-1) if =sx y0 y1 lt (1) (-1) if =sy
    pile ({'x x0 'y y0 'off dx dy add 'on true} (=s s s .on) (=s {'x s .x 'y s .y} push s
     s .x x1 eq s .y y1 eq and (false 'on set) (
      s .off 2 mul =e2 s .off e2 dy ge (dy add) when e2 dx le (dx add) when 'off set
-     e2 dy ge ((sx add) 'x edit) when e2 dx le ((sy add) 'y edit) when) if) while drop) build) =dw-steps
+     e2 dy ge ((sx add) 'x edit) when e2 dx le ((sy add) 'y edit) when) if) while drop) build) effect def
 'dw-over-zero [float float] [float]
   (=b =a a b 0.0 eq (0.000001) (b) if div) effect def
 -- the part of a line that is near the clip, or none
-'dw-near [dw-box int int int int] [{'ok {'x0 int 'y0 int 'x1 int 'y1 int} 'no {}} either] effect
+'dw-near [dw-box int int int int] [{'ok {'x0 int 'y0 int 'x1 int 'y1 int} 'no {}} either]
   (=y1 =x1 =y0 =x0 =c c .x 10 sub =left c .x c .w add 10 add =right c .y 10 sub =top c .y c .h add 10 add =low
    (=y =x x left lt (1) (0) if x right gt (2) (0) if bor y top lt (4) (0) if bor y low gt (8) (0) if bor) =out-at
    {'l {'x0 x0 'y0 y0 'x1 x1 'y1 y1} 'on true 'hit true}
@@ -1399,8 +1402,8 @@
      (=x {'x x 'y l .y0 itof h x l .x0 sub itof w dw-over-zero mul add l-int}) =at-col
      {(o 8 band 0 neq) (low at-row) (o 4 band 0 neq) (top at-row) (o 2 band 0 neq) (right at-col) (left at-col)} if =q
      s o o1 eq ({'x0 q .x 'y0 q .y 'x1 l .x1 'y1 l .y1})
-     ({'x0 l .x0 'y0 l .y0 'x1 q .x 'y1 q .y}) if 'l set)} if) while =s s .hit (s .l ok) (none) if) =dw-near
-'dw-flood [dw int int int] [dw] effect
+     ({'x0 l .x0 'y0 l .y0 'x1 q .x 'y1 q .y}) if 'l set)} if) while =s s .hit (s .l ok) (none) if) effect def
+'dw-flood [dw int int int] [dw]
   (=p =y =x 'to of =t 'clip of =c c {'x x 'y y} dw-holds (
    p itob =to (y t .w mul x add t .at add peek (fail) else) 'heap ask =from from to neq (
     c .x =x0 c .x c .w add =x1 c .y =y0 c .y c .h add =y1
@@ -1409,7 +1412,7 @@
        same (to i put (fail) else drop) when same) 'heap ask) dip swap (
       q .x x0 gt ({'x q .x dec 'y q .y} push) when q .y y0 gt ({'x q .x 'y q .y dec} push) when
       q .x inc x1 lt ({'x q .x inc 'y q .y} push) when q .y inc y1 lt ({'x q .x 'y q .y inc} push) when) when) while)
-    build drop) when) when) =dw-flood
+    build drop) when) when) effect def
 'dw-corner [{'x float 'y float}] type
 'dw-corner-of [val] [dw-corner]
   ({'list () '_ (NO-VALS)} case =l {'x l 0 arg-at l-float 'y l 1 arg-at l-float}) effect def
@@ -1418,7 +1421,7 @@
    pile (z (=a a {'list (=l l (l-is-num) any not) '_ (false)} case (a l-list (dw-corner-of push) each)
     (a dw-corner-of push) if) each
     count 1 eq (0 peek (fail) else push) when) build) effect def
-'dw-polygon [dw dw-corner list int] [dw] effect
+'dw-polygon [dw dw-corner list int] [dw]
   (=p =ps 'clip of =c ps len =n
    c .x c .w add c .y c .h add c .x c .y ps (=q =y1 =x1 =y0 =x0
     x0 itof q .x min l-int y0 itof q .y min l-int x1 itof q .x max l-int y1 itof q .y max l-int) each =y1 =x1 =y0 =x0
@@ -1428,7 +1431,7 @@
      a .y y ge b .y y ge neq (b .x a .x sub y a .y sub b .y a .y sub dw-over-zero mul a .x add
       push) when) each-at) build =cuts
     r .w (r .x add =col col itof =x false cuts (x ge (not) when) each =inside
-     inside (true) (ps (=a a .x x eq a .y y eq and) any) if (col row p dw-dot) when) for) for) =dw-polygon
+     inside (true) (ps (=a a .x x eq a .y y eq and) any) if (col row p dw-dot) when) for) for) effect def
 
 -- ===== rich text, as spans =====
 'dw-as-list [val] [val list]
@@ -1442,12 +1445,12 @@
    pile (t .n (=i {'text a i nth l-str 'font b i nth 'arg c i nth 'pat d i nth} push) for) build) effect def
 -- NOTE: Spans that follow each other and look the same become one, and a picture is a span of one letter, as in C. So
 -- what a script counts is what it counts there.
-'dw-add-span [dw-span pile dw-span] [dw-span pile] effect
+'dw-add-span [dw-span pile dw-span] [dw-span pile]
   (=x x .arg dk-is-image (x x .text 1 take 'text set) (x) if =y y .text len 0 gt (
    count =n n 0 gt (n dec peek (fail) else =l y .arg dk-is-image not l .font y .font l-same and l .arg y .arg l-same and
     l .pat
     y .pat l-same and) (false) if
-   ((=l l l .text y .text cat 'text set) n dec edit-at) (y push) if) when) =dw-add-span
+   ((=l l l .text y .text cat 'text set) n dec edit-at) (y push) if) when) effect def
 'dw-joined [dw-span list] [dw-span list]
   (=xs pile (xs (dw-add-span) each) build) effect def
 'dw-from-spans [dw-span list] [tab]
@@ -1476,7 +1479,7 @@
       (k len 0 gt text i skip k len take k eq and (n) (-1) if) if) each-at =which
     which 0 ge (ks which nth len =n {'at i 'n n 'which which} push i n add)
     (i inc) if) while drop) build) effect def
-'dw-call-rich [val list str] [val] effect
+'dw-call-rich [val list str] [val]
   (=k =z z 0 arg-at =x x dw-to-rich dw-spans-of =xs
    (z len 1 gt (z 1 dw-arg-point =q q .x q .y) (0 2147483647) if) =range-of
    (dw-span-at dw-from-spans #table) =part
@@ -1511,7 +1514,7 @@
      xs false dw-letters =s
      pile (0 s ks z 3 arg-at l-true dw-finds (=f =from xs from f .at dw-span-at append vs f .which nth append
       f .at f .n add) each =from xs from s len dw-span-at append) build dw-joined dw-from-spans #table) if)
-    '_ ("decker: rtext has no " k cat fail)} case) =dw-call-rich
+    '_ ("decker: rtext has no " k cat fail)} case) effect def
 
 -- the picture of a canvas or a card. One that has none gets it here
 'dw-picture-of [dw int] [dw int]
@@ -1535,7 +1538,7 @@
 'dw-margin-of [val int int] [dw-box]
   (=h =w dk-box-of =m {'x m .x w min 0 max 'y m .y h min 0 max 'w m .w w m .x sub min 0 max 'h
     m .h h m .y sub min 0 max}) effect def
-'dw-canvas-text [dw int val list] [dw] effect
+'dw-canvas-text [dw int val list] [dw]
   (=z =id id dw-font-of 0 max =font id "pattern" dw-int =p z 0 arg-at =x x l-is-table =rich z 1 arg-at =where
    where {'list (len 4 ge) '_ (false)} case rich or (
     where {'list (len 4 ge) '_ (false)} case (where dk-box-of =b b z 2 arg-at dw-anchor-of) (z 1 dw-arg-point =o
@@ -1544,7 +1547,7 @@
     rich (x dw-to-rich font align r .w dw-lay-rich) (x l-str font align r .w r .h 0 max dw-lay-plain) if =h
     r r .y r .h h sub a 3 quot mul 2 quot add 'y set h 'h set p false -1 dw-draw-lines) (
      x l-str =s s font dw-text-size =h =w z 1 dw-arg-point =o {'x o .x 'y o .y 'w w 'h h} z 2 dw-anchored =r
-     s font r .x r .y p dw-write) if) =dw-canvas-text
+     s font r .x r .y p dw-write) if) effect def
 'dw-rich-size [dw val int int] [dw dk-point]
   (=most =font =x x dw-to-rich font 0 most dw-lay-rich =h
    most 2147483647 eq ((0 (=l =w w l .x l .w add max) dw-fold) 'lines ask) (most) if =w
@@ -1554,13 +1557,13 @@
   (=z =pic z len 2 gt (z 2 nth l-true not) (true) if =solid z 1 arg-at =where pic 0 ge (
    where l-list len 2 le (z 1 dw-arg-point =q pic q .x q .y solid dw-paste)
    (pic where dk-box-of solid dw-paste-scaled) if) when) effect def
-'dw-call-image [dw int val list str] [dw val] effect
+'dw-call-image [dw int val list str] [dw val]
   (=k =z =id id dw-image-val =me id dw-thing-at =t t dw-onto
    k {"map" (id z dw-map-colours me) "merge" (z dw-merge me) "transform" (id z 0 arg-at l-str dw-transform me)
     "rotate" (id z 0 arg-at l-float dw-rotate me) "translate" (id z 0 arg-at dk-point-of z 1 arg-at l-true dw-move me)
     "scale" (id z 0 arg-at z 1 arg-at l-true dw-scale me) "outline" (id z dw-outlines me)
     "copy" (id z t .w t .h dw-arg-box dw-cut dw-image-val)
-    '_ (z 0 arg-at "image" dw-id-of =pic pic id eq (id dw-copy-thing) (pic) if z dw-paste-at me)} case) =dw-call-image
+    '_ (z 0 arg-at "image" dw-id-of =pic pic id eq (id dw-copy-thing) (pic) if z dw-paste-at me)} case) effect def
 
 -- ===== what a script reads and sets =====
 -- the functions that a script can hold, as what they belong to and their name. The place here is the number of the
@@ -1588,9 +1591,9 @@
 'dw-node-val [dw int] [dw val]
   (=id id dw-kind-of =kind id kind dw-val) effect def
 -- these nodes by their names
-'dw-names [dw int list] [dw pair list] effect
+'dw-names [dw int list] [dw pair list]
   (=ids pile (ids (=i (i "name" dw-own-text #str) dip swap =name (i dw-node-val) dip swap =v
-     {'k name 'v v} push) each) build) =dw-names
+     {'k name 'v v} push) each) build) effect def
 'dw-is-rooted [dw int] [dw bool]
   (true (=well =i i well i 0 ge well and)
    (=well =i i dw-node-at =n n .up n .dead not) while swap drop) effect def
@@ -1652,7 +1655,7 @@
 'dw-has [str str] [bool]
   (=k =kind DW-HAS (=e e .kind kind eq (k e .has dw-among) (false) if) any) effect def
 -- what a widget has, or none for an attribute of its own that a contraption makes up
-'dw-read-widget [dw int str] [dw {'ok val 'no {}} either] effect
+'dw-read-widget [dw int str] [dw {'ok val 'no {}} either]
   (=k =w w dw-node-at =n n .kind =kind n .up =up k {
    "index" (up dw-kids-of w dw-place-in l-whole ok) "parent" (up dw-node-val ok)
    "toggle" (w "widget" k dw-fn ok) "event" (w "widget" k dw-fn ok)
@@ -1670,7 +1673,7 @@
       '_ (r 0 lt c 0 lt or (NIL) (t c r dw-cell) if)} case ok)
     (kind "canvas" eq k "lsize" eq and) (w "size" dw-point =s w "scale" dw-num dk-f32 =z
      {'x s .x z dk-scaled 'y s .y z dk-scaled} dk-point-val ok)
-    (k DW-MASKS dw-among k "image" neq and kind k dw-has or) (w k dw-attr ok) (NIL ok)} if)} case) =dw-read-widget
+    (k DW-MASKS dw-among k "image" neq and kind k dw-has or) (w k dw-attr ok) (NIL ok)} if)} case) effect def
 'dw-read-node [dw int str] [dw val]
   (=k =id id dw-kind-of =kind {
    (kind k dw-has kind k dw-is-fn or not) (NIL)
@@ -1695,7 +1698,7 @@
   (=at-place =s at-place 0.0 max s len dec 0 max itof min =p p floor ftoi =i
    i itof p lt (i inc) (i) if =j
    s i l-byte dw-signed =a s j l-byte dw-signed =b a itof p i itof sub b a sub itof mul add l-int) effect def
-'dw-read-thing [dw int val str] [dw val] effect
+'dw-read-thing [dw int val str] [dw val]
   (=kind =k =id id dw-thing-at =t k dw-word-of =word (=i kind "sound" eq (i dw-signed) (i) if) =seen-as
    {(k l-is-list kind "image" eq and) (k dk-point-of =p
     t dw-whole p dw-holds ((t .at p .y t .w mul p .x add add peek (fail) else btoi) 'heap ask l-whole) (NIL) if)
@@ -1712,7 +1715,7 @@
      "hist" (id dw-hist) "bounds" (id dw-bounds)
      "encoded" (id dw-bytes-of =s kind "image" eq ({'w t .w 'h t .h 'pixels s} dk-write-image)
       ("%%SND0" s dk-block) if #str)
-     '_ (NIL)} case)} if) =dw-read-thing
+     '_ (NIL)} case)} if) effect def
 -- an array: 'w of its thing is the type, 'h the place to read from, and a slice shares the bytes with the array that
 -- it was cut from
 ["u8" "i8" "u16b" "u16l" "i16b" "i16l" "u32b" "u32l" "i32b" "i32l" "char" "f32b" "f32l" "f64b" "f64l"] list =DW-CASTS
@@ -1737,15 +1740,15 @@
 'dw-span-of [val] [int int]
   (=i i l-is-list (i l-list =l l 0 arg-at l-int-of l len 0 eq (0) (l l len dec nth l-int-of) if 0 max)
    (i l-int-of -1) if) effect def
-'dw-array-get [dw dw-thing int int] [dw val] effect
+'dw-array-get [dw dw-thing int int] [dw val]
   (=n =i =t {(t .w 10 eq) (pile (n abs (=j (t i j add dw-array-at) dip swap l-int itob push) for) build #str) (n 0 lt)
     (t i dw-array-at l-num)
-   (pile (n (=j (t i j add dw-array-at) dip swap l-num push) for) build #list)} if) =dw-array-get
-'dw-array-set [dw dw-thing int int val] [dw] effect
+   (pile (n (=j (t i j add dw-array-at) dip swap l-num push) for) build #list)} if) effect def
+'dw-array-set [dw dw-thing int int val] [dw]
   (=v =n =i =t v "array" dw-id-of =other n abs (=j
    {(other 0 ge) (other dw-thing-at =b b j dw-array-at) (v
      {'str (=s j s len lt (s j l-byte itof) (0.0) if) 'list (j arg-at l-float) '_ (v l-float)} case)} if =x
-     t i j add x dw-array-put) for) =dw-array-set
+     t i j add x dw-array-put) for) effect def
 'dw-array-size [dw int int] [dw]
   (=n =id id dw-thing-at =t n 0 max t .n neq t .root 0 lt and
    (id dw-bytes-of =old pile (old n 0 max take append n old len sub 0 max (drop 0 itob push) for) build =s
@@ -1791,9 +1794,9 @@
    pile (others 0 at-place slice append w push others at-place skip append) build =order
    ((order 'kids set) up edit-at) 'nodes edit) when) effect def
 -- a name for a part that no other part of the same kind has: the one asked for, or the root with a number
-'dw-free-name [dw int {'ok val 'no {}} either str] [dw str] effect
+'dw-free-name [dw int {'ok val 'no {}} either str] [dw str]
   (=root =asked =id id dw-node-at .up dw-kids-of (id neq) filter =others
-   pile (others (=i (i "name" dw-own-text) dip swap push) each) build asked root dk-free-name) =dw-free-name
+   pile (others (=i (i "name" dw-own-text) dip swap push) each) build asked root dk-free-name) effect def
 -- names a new part. NOTE: As in C, its type is the root, or its prototype's name, and not the name asked for.
 -- Alternative: a root from that name, which reads better, and a script that looks for canvas1 would not find it.
 'dw-name-new [dw int {'ok val 'no {}} either] [dw int]
@@ -1811,7 +1814,7 @@
 -- NOTE: A new size does here what it does in Decker: a canvas cuts its picture, and a contraption lays out its parts
 -- again. Alternative: a size that is only stored, as dk-put-widget of deck.slap does. Then a script that makes a
 -- canvas larger draws outside of its clip.
-'dw-set-size [dw int dk-point] [dw] effect
+'dw-set-size [dw int dk-point] [dw]
   (dk-small =s =w w dw-node-at =n {
    (n .kind "contraption" eq) (n .def =proto proto "margin" dw-attr dk-box-of =m proto "size" dw-point =from
     w s .x m .x m .w add max s .y m .y m .h add max dw-pair "size" dw-put w dw-size-val dk-point-of =to
@@ -1821,7 +1824,7 @@
       p .x flow-x =x0 p .y flow-y =y0
       p .x z .x add flow-x =x1 p .y z .y add flow-y =y1
       twin x0 y0 dw-pair "pos" dw-put twin {'x x1 x0 sub 'y y1 y0 sub} dw-set-size) when) each)
-   (w s dk-point-val "size" dw-put n .kind "canvas" eq (w dw-fit-canvas) when)} if) =dw-set-size
+   (w s dk-point-val "size" dw-put n .kind "canvas" eq (w dw-fit-canvas) when)} if) effect def
 -- NOTE: A field that is being written in keeps what was typed, unless its new text is empty, as in C. Alternative:
 -- take each new text. Then a script that tidies a field moves the cursor at every key.
 'dw-set-text [dw int val] [dw]
@@ -1834,7 +1837,7 @@
    z 0 arg-at l-float x by div round by mul max z 1 arg-at l-float min =r
    w r l-num "value" dw-put) effect def
 ["solid" "invert" "transparent" "none"] list =DW-SHOWS
-'dw-write-widget [dw int str val] [dw bool] effect
+'dw-write-widget [dw int str val] [dw bool]
   (=x =k =w w dw-node-at .kind =kind true =done
    (w swap k dw-put done) =puts   (x l-true l-flag puts) =puts-flag   (x l-str #str puts) =puts-text
    (x l-int-of 0 max l-whole puts) =puts-place
@@ -1879,7 +1882,7 @@
       "scale" (w x l-float 0.1 max l-num k dw-put w dw-fit-canvas done)
       "lsize" (x dk-point-of =p w "scale" dw-num dk-f32 =z
        w {'x p .x itof z mul dk-f32 l-int 'y p .y itof z mul dk-f32 l-int} dw-set-size done)
-      '_ (done)} case)} case)} case) =dw-write-widget
+      '_ (done)} case)} case)} case) effect def
 -- a sound that is written in goes on to play as it was, as in C, so what plays gets a copy
 'dw-keep-playing [dw int] [dw]
   (=id (dw-copied) 'plays ask =plays 'course of .looping =looping
@@ -1887,7 +1890,7 @@
     id dw-copy-thing =new (=e e .id id eq (e new 'id set) (e) if) =moved (empty plays (moved) map append) 'plays edit
     looping (moved) map ('looping set) in-course) when) effect def
 -- the part of a picture, a sound or an array that a key names
-'dw-write-thing [dw int val val str] [dw] effect
+'dw-write-thing [dw int val val str] [dw]
   (=kind =x =k =id kind "sound" eq (id dw-keep-playing) when id dw-thing-at =t k dw-word-of =word
    {(k l-is-list kind "image" eq and) (k dk-point-of =p
     t dw-whole p dw-holds ((x l-int-of 255 band itob t .at p .y t .w mul p .x add add put
@@ -1900,7 +1903,7 @@
     (word "pixels" eq) (pile (x l-list #list l-raze l-list t .n take (l-int-of 255 band itob push) each) build =new
      (new (=i =b b t .at i add put (fail) else drop) each-at) 'heap edit)
     (word "size" eq) (kind "image" eq (x dk-point-of =p id p .x p .y dw-resize) (x l-int-of 0 max 80000 min =n
-     id n dw-array-size) if) ()} if) =dw-write-thing
+     id n dw-array-size) if) ()} if) effect def
 'dw-write-array [dw int val val] [dw]
   (=x =k =id id dw-thing-at =t k l-is-str
    (k l-str {"size" (id x l-int-of DK-SIZES t .w nth mul dw-array-size)
@@ -1919,7 +1922,7 @@
     f .widths c inc skip append) build 'bits pile (f .bits 0 c size mul slice append bits append
      f .bits c inc size mul skip append) build} =new
    (new id put (fail) else drop) 'fonts edit) effect def
-'dw-write-font [dw int val val] [dw] effect
+'dw-write-font [dw int val val] [dw]
   (=x =k =id id dw-font-at =f x "image" dw-id-of =pic k dw-word-of =word {
    (k l-is-num) (k l-int-of =c c 0 255 within (id c pic dw-set-glyph) when)
    (word len 1 eq) (id word 0 l-byte pic dw-set-glyph)
@@ -1927,8 +1930,8 @@
    (word "size" eq) (x dk-point-of =p p .x 1 max =w p .y 1 max =h
     pile (256 (=c (id c dw-glyph-of "image" dw-id-of) dip swap push) for) build =pics
     {'w w 'h h 'space f .space 'widths 256 dw-zeros 'bits w 7 add 3 shr h mul 256 mul dw-zeros} =blank
-    (blank id put (fail) else drop) 'fonts edit pics (=c =pic1 id c pic1 dw-set-glyph) each-at) ()} if) =dw-write-font
-'dw-write-pattern [dw int val] [dw] effect
+    (blank id put (fail) else drop) 'fonts edit pics (=c =pic1 id c pic1 dw-set-glyph) each-at) ()} if) effect def
+'dw-write-pattern [dw int val] [dw]
   (=x =p x "image" dw-id-of =pic {
    (p 2 ge p 27 le pic 0 ge and and) (pic dw-thing-at =t pic dw-bytes-of =s 'sheet of .pats =old
     pile (old 0 p 64 mul slice append
@@ -1939,9 +1942,9 @@
     pile (old (=i =l i p 28 sub eq (new) (l) if push) each-at) build ('anims set) in-sheet)
    (p 32 47 within) (x l-int-of =c 'sheet of .colors =old
     pile (old (=i =l i p 32 sub eq (c) (l) if push) each-at) build ('colors set) in-sheet)
-   ()} if dw-redraw) =dw-write-pattern
+   ()} if dw-redraw) effect def
 'dw-go [dw val list] [dw] effect
-'dw-write-node [dw int str val] [dw] effect
+'dw-write-node [dw int str val] [dw]
   (=x =k =id id dw-kind-of =kind
    kind "prototype" eq k ["size" "margin" "resizable" "attributes"] list dw-among and (
     "decker: a prototype keeps its " k cat " here: this program only uses a deck" cat fail) when
@@ -1957,16 +1960,16 @@
     '_ (k ["script" "author" "description" "template"] list dw-among (
      kind "module" eq k "script" eq and (
       "decker: a module cannot get a new script here: this program only uses a deck" fail) when
-     id x l-str #str k dw-put) when)} case) =dw-write-node
+     id x l-str #str k dw-put) when)} case) effect def
 -- ===== dialogs and ways to other cards =====
 DW-NO-TEXT l-to-tab =DW-BLANK
 'in-dialog (=f ((f map) 'dialog edit) 'course edit) def      -- changes the dialog that is open
-'dw-ask [dw int val str tab pair list int] [dw] effect
+'dw-ask [dw int val str tab pair list int] [dw]
   (=row =choices =written =verb =text =kind 'pen of =was
    [{'kind kind 'text text 'verb verb 'written written 'choices choices 'row row 'scroll 0 'target -1 'at DW-ORIGIN
     'rich false 'was was}] list ('dialog set) in-course
    DW-PEN 0 'active set written 'typed set kind 5 eq (written dk-rich-text len) (0) if 'mark-b set 0 'blink set
-   was .cell-box 'cell-box set =pen pen 'pen set (false 'md set false 'mu set false 'dclick set) 'hand edit) =dw-ask
+   was .cell-box 'cell-box set =pen pen 'pen set (false 'md set false 'mu set false 'dclick set) 'hand edit) effect def
 'dw-message-of [val] [val]
   (=x x l-is-table (x dw-to-rich #table) (x l-str #str) if) effect def
 -- a dialog that only says something
@@ -1984,19 +1987,19 @@ DW-NO-TEXT l-to-tab =DW-BLANK
   ('course of .dialog 0 nth =d d .was 'pen set
    ([] list 'dialog set true 'next-view set true 'fresh set) 'course edit d) effect def
 -- a card on a picture of its own, drawn as if nobody pointed at it
-'dw-still [dw int] [dw int] effect
+'dw-still [dw int] [dw int]
   (=card 'hand of =hand 'pen of =pen 'sheet of .live =live
    (false 'md set false 'mu set false 'drag set false 'dclick set {'x -9999 'y -9999} 'pos set) 'hand edit
    (-1 'active set -1 'in-field set) 'pen edit (false 'live set) 'sheet edit
    0 "size" dw-point =s s .x s .y dw-new-image =pic card pic dw-draw-card
-   hand 'hand set pen 'pen set (live 'live set) 'sheet edit pic) =dw-still
+   hand 'hand set pen 'pen set (live 'live set) 'sheet edit pic) effect def
 -- NOTE: After a transition the same widget of the new card has the focus, as in Decker, which puts back what it kept
 -- aside. Without one, none has it.
 -- NOTE: A link that leads out of the deck shows where it leads. Alternative: open it in a browser, for which slap has
 -- no word.
 -- As in C, what has the focus keeps it over a transition, with its cursor. Then the widget of the new card that has
 -- the same place among the others takes it.
-'dw-leave-card [dw val list int] [dw] effect
+'dw-leave-card [dw val list int] [dw]
   (=to =z 'course of .change len 0 eq =still
    z 0 arg-at {'str (=s pile (s (btoi l-lower itob push) each) build =low
     ["http://" "https://" "ftp://" "gopher://" "gemini://"] list (=p low p starts-with) any) '_ (false)} case
@@ -2013,17 +2016,18 @@ DW-NO-TEXT l-to-tab =DW-BLANK
      ('change set) in-course) when
     moved ((true 'loop-now set) 'course edit) when moved z len 1 gt or ((-1 'held set) 'said edit
      'course of .change len 0 eq (dw-grid-exit dw-field-exit (-1 'active set) 'pen edit) when) when
-    (true 'next-view set true 'fresh set) 'course edit) if) =dw-leave-card
-(=z z 0 arg-at =x 0 dw-kids-of =cs cs len =n 0 "card" dw-int =i x "card" dw-id-of =cid
- x l-str =s 'course of .history =hist
- s "Back" eq x l-is-str and hist len 1 gt and (hist hist len dec take) (hist) if =hist1
- (hist1 'history set) 'course edit
- hist1 len hist len lt (hist1 hist1 len dec nth =c c 0 ge c n lt and (c) (-1) if) (-1) if =back
- {(back 0 ge) (back) (x l-is-num) (x l-int-of 0 max n dec min) (cid 0 ge) (cs cid dw-place-in) (s "First" eq) (0)
-  (s "Last" eq) (n dec) (s "Prev" eq) (i dec n add n mod) (s "Next" eq) (i inc n mod)
-  (0 s dw-kid-named =c cs c dw-place-in)} if =to
- z to dw-leave-card to 0 ge (0 to l-whole "card" dw-put to i neq back 0 lt and
-  (((=h pile (h append to push) build) 'history edit) 'course edit) when) when) =dw-go
+    (true 'next-view set true 'fresh set) 'course edit) if) effect def
+'dw-go
+  (=z z 0 arg-at =x 0 dw-kids-of =cs cs len =n 0 "card" dw-int =i x "card" dw-id-of =cid
+   x l-str =s 'course of .history =hist
+   s "Back" eq x l-is-str and hist len 1 gt and (hist hist len dec take) (hist) if =hist1
+   (hist1 'history set) 'course edit
+   hist1 len hist len lt (hist1 hist1 len dec nth =c c 0 ge c n lt and (c) (-1) if) (-1) if =back
+   {(back 0 ge) (back) (x l-is-num) (x l-int-of 0 max n dec min) (cid 0 ge) (cs cid dw-place-in) (s "First" eq) (0)
+    (s "Last" eq) (n dec) (s "Prev" eq) (i dec n add n mod) (s "Next" eq) (i inc n mod)
+    (0 s dw-kid-named =c cs c dw-place-in)} if =to
+   z to dw-leave-card to 0 ge (0 to l-whole "card" dw-put to i neq back 0 lt and
+    (((=h pile (h append to push) build) 'history edit) 'course edit) when) when) def
 
 -- ===== the machine and the deck =====
 -- NOTE: The scripts around a widget run as scopes inside each other, and the machine asks the host for the next one
@@ -2064,13 +2068,13 @@ DW-NO-TEXT l-to-tab =DW-BLANK
     (({'text s 'block block 'from from 'to to 'temps temps} push) 'scripts edit) dip block) if) effect def
 -- starts an event: the scopes of its targets, outermost first, and then the function with its name
 0 "deck" dw-val =DW-DECK-IS   0 "patterns" dw-val =DW-PATTERNS-ARE
-'dw-begin [dw lil-vm int list int bool str val list] [dw lil-vm] effect
+'dw-begin [dw lil-vm int list int bool str val list] [dw lil-vm]
   (=zs =name =proxy =me =targets
    -1 m-open (inc) 'fns edit 'globals of =gs gs m-bind-all 'env of =home (count) 'outer ask =deep
    (me dw-node-val) dip swap =it
    [{'k "me" #str 'v it} {'k "deck" #str 'v DW-DECK-IS} {'k "patterns" #str 'v DW-PATTERNS-ARE}] list m-bind-all
    (({'targets targets 'level 0 'name name 'args zs 'me me 'proxy proxy 'home home 'deep deep} push) 'events edit) dip
-   pile (0 itob push targets len itob push) build dw-block-of m-enter) =dw-begin
+   pile (0 itob push targets len itob push) build dw-block-of m-enter) effect def
 -- the nodes around a target whose scripts answer, outermost first. -1 stands for the handlers that every deck has,
 -- and inside a contraption or a prototype no script of the card or the deck is asked
 'dw-targets [dw int bool] [dw int list]
@@ -2086,17 +2090,17 @@ DW-NO-TEXT l-to-tab =DW-BLANK
        {'k name #str 'v v} push) each) build =ms1 t dw-kids-of dw-names =cs ms1 cs cat)
     (kind ["card" "prototype"] list dw-among as-def or) (t dw-node-val =v t dw-kids-of dw-names =ws
      [{'k "card" #str 'v v}] list ws cat) (NO-PAIRS)} if) effect def
-'dw-step [dw lil-vm] [dw lil-vm] effect
+'dw-step [dw lil-vm] [dw lil-vm]
   (((count dec =n ((inc) 'level edit) n edit-at n peek (fail) else) 'events ask =e e .targets e .level dec nth =t
    t 0 lt (false) (t dw-kind-of "contraption" eq) if e .proxy e .targets len e .level gt or and =as-def
    t as-def dw-locals =ps
    {(t 0 lt) (DW-HANDLERS) (as-def) (t dw-node-at .def "script" dw-text)
     (t "script" dw-text)} if =s ps s) dip swap =s swap =ps
-   'env of =up up m-open (inc) 'fns edit ps m-bind-all s dw-block-of lil-start) =dw-step
-'dw-answer [dw lil-vm] [dw lil-vm] effect
+   'env of =up up m-open (inc) 'fns edit ps m-bind-all s dw-block-of lil-start) effect def
+'dw-answer [dw lil-vm] [dw lil-vm]
   (((count dec peek (fail) else) 'events ask) dip swap =e e .name m-id m-get =f
    f {'fn (drop true) 'nat (drop true) '_ (false)} case (f e .args #list false m-call {'ok (drop)
-    'no (dw-host m-push)} case) (NIL m-push) if) =dw-answer
+    'no (dw-host m-push)} case) (NIL m-push) if) effect def
 'dw-end [dw lil-vm] [dw lil-vm]
   (((count dec peek (fail) else) 'events ask) dip swap =e
    ((pop (fail) else drop) 'events edit) dip
@@ -2118,21 +2122,21 @@ DW-NO-TEXT l-to-tab =DW-BLANK
 -- NOTE: The function of a brush, of a transition and of an attribute runs to its end at once, with a limit on its
 -- steps, while the program that asked for it waits. What goes over the limit gives nil, as in C. Its steps do not
 -- count for the program.
-'dw-finish [dw lil-vm dw-waiting float int] [dw lil-vm val] effect
+'dw-finish [dw lil-vm dw-waiting float int] [dw lil-vm val]
   (=most =steps =w (((inc) 'alone edit) 'course edit) dip most dw-run =done-so
    (((dec) 'alone edit) 'course edit done-so not ('overran set) in-course) dip done-so (lil-result) (NIL) if =r
-   (count w .height sub 0 max (drop pop (fail) else drop) for) 'vals edit steps 'count set w dw-unpark r) =dw-finish
-'dw-run-alone [dw lil-vm val val list int] [dw lil-vm val] effect
+   (count w .height sub 0 max (drop pop (fail) else drop) for) 'vals edit steps 'count set w dw-unpark r) effect def
+'dw-run-alone [dw lil-vm val val list int] [dw lil-vm val]
   (=most =zs =f 'count of =steps dw-park =w f zs #list false m-call {'ok (drop) 'no (dw-host m-push)} case w steps most
-   dw-finish) =dw-run-alone
+   dw-finish) effect def
 -- what the script of a contraption gives for an attribute
-'dw-made-up [dw lil-vm int str val list] [dw lil-vm val] effect
+'dw-made-up [dw lil-vm int str val list] [dw lil-vm val]
   (=zs =name =w ('course of .attr-deep) dip swap =deep deep 2 ge (NIL) (
    'count of =steps (deep inc ('attr-deep set) in-course) dip dw-park =p
    NIL m-push [w] list w true name zs dw-begin p steps DW-ATTR-QUOTA dw-finish =r
-   ((deep 'attr-deep set) 'course edit) dip r) if) =dw-made-up
+   ((deep 'attr-deep set) 'course edit) dip r) if) effect def
 -- a line with a brush. A brush that is a function says for each step what picture to put down
-'dw-stroke [dw lil-vm int int int int int int] [dw lil-vm] effect
+'dw-stroke [dw lil-vm int int int int int int] [dw lil-vm]
   (=p =b =y1 =x1 =y0 =x0 ('clip of) dip swap x0 y0 x1 y1 dw-near
    {'no (drop) 'ok (=l l .x0 l .y0 l .x1 l .y1 dw-steps =qs
    {(b 0 eq) ((qs (=q q .x q .y p dw-dot) each) dip)
@@ -2143,13 +2147,13 @@ DW-NO-TEXT l-to-tab =DW-BLANK
       how [{'x l .x1 l .x0 sub 'y l .y1 l .y0 sub} dk-point-val i 0 eq l-flag q dk-point-val] list
       DW-BRUSH-QUOTA dw-run-alone "image" dw-id-of =made
       (kept 'to set kept-clip 'clip set made 0 ge (made q .x q .y p dw-dab) when) dip) each-at) ()} if)} case)} if)}
-   case) =dw-stroke
-'dw-line-box [dw lil-vm dw-box int int] [dw lil-vm] effect
+   case) effect def
+'dw-line-box [dw lil-vm dw-box int int] [dw lil-vm]
   (=p =b =r ('to of) dip swap =t r .x =x0 r .y =y0 r .x r .w add dec =x1 r .y r .h add dec =y1
    r .w 0 neq r .h 0 neq and x0 r .w add 0 ge and x0 t .w le and y0 r .h add 0 ge and y0 t .h le and (
     y0 0 ge (x0 y0 x1 y0 b p dw-stroke) when y0 r .h add t .h le (x0 y1 x1 y1 b p dw-stroke) when
-    x0 0 ge (x0 y0 x0 y1 b p dw-stroke) when x0 r .w add t .w le (x1 y0 x1 y1 b p dw-stroke) when) when) =dw-line-box
-'dw-call-canvas [dw lil-vm int val list str] [dw lil-vm val] effect
+    x0 0 ge (x0 y0 x0 y1 b p dw-stroke) when x0 r .w add t .w le (x1 y0 x1 y1 b p dw-stroke) when) when) effect def
+'dw-call-canvas [dw lil-vm int val list str] [dw lil-vm val]
   (=k =z =id id "canvas" dw-val =me
    (id dw-pick id "pattern" dw-int) dip swap =p
    (dip me) =does
@@ -2169,7 +2173,7 @@ DW-NO-TEXT l-to-tab =DW-BLANK
     "outline" ((id dw-picture-of z dw-outlines) does)
     "textsize" ((id dw-font-of 0 max =font
      z 0 arg-at font z len 1 gt (z 1 nth l-int-of) (2147483647) if dw-rich-size dk-point-val) dip swap)
-    '_ ("decker: a canvas has no " k cat fail)} case) =dw-call-canvas
+    '_ ("decker: a canvas has no " k cat fail)} case) effect def
 
 -- ===== the host =====
 'dw-pad-key [dw int list str] [dw val]
@@ -2208,7 +2212,7 @@ DW-NO-TEXT l-to-tab =DW-BLANK
 ["card" "prototype" "deck" "module"] list =DW-NODES
 'dw-store-of [dw int] [dw pair list]
   ("dict" dw-own (drop NO-PAIRS #dict) else l-dict) effect def
-'dw-get-of [dw {'name str 'id int 'key val}] [dw {'ok val 'no {}} either] effect
+'dw-get-of [dw {'name str 'id int 'key val}] [dw {'ok val 'no {}} either]
   (=g g .name =kind g .id =id g .key =k k dw-word-of =word k l-is-str =texts
    kind {"image" (id k kind dw-read-thing ok) "sound" (id k kind dw-read-thing ok) "array" (id k dw-read-array ok)
     "font" (id k dw-read-font ok) "patterns" (k dw-read-pattern ok) "pointer" (word dw-pointer ok)
@@ -2222,12 +2226,12 @@ DW-NO-TEXT l-to-tab =DW-BLANK
       (kind "canvas" eq) (id dw-image-of =pic pic 0 ge (pic k "image" dw-read-thing) (NIL) if ok) (NIL ok)} if)
       (NIL ok) if)
      (kind DW-NODES dw-among) (id dw-is-rooted texts and (id word dw-read-node) (NIL) if ok)
-     ("decker: no interface " kind cat fail)} if)} case) =dw-get-of
+     ("decker: no interface " kind cat fail)} if)} case) effect def
 'dw-store [dw int val val] [dw]
   (=v =k =id id dw-store-of =d id v l-is-nil (d (.k k l-same not) filter)
    (d k v l-with) if #dict "dict" dw-put) effect def
 -- false for an attribute that a contraption makes up
-'dw-set-of [dw {'name str 'id int 'key val 'is val}] [dw bool] effect
+'dw-set-of [dw {'name str 'id int 'key val 'is val}] [dw bool]
   (=g g .name =kind g .id =id g .key =k g .is =x k dw-word-of =word k l-is-str =texts dw-redraw
    kind {"image" (id k x kind dw-write-thing true) "sound" (id k x kind dw-write-thing true)
     "array" (id k x dw-write-array true) "font" (id k x dw-write-font true)
@@ -2240,7 +2244,7 @@ DW-NO-TEXT l-to-tab =DW-BLANK
      (kind DW-WIDGETS dw-among) (id dw-is-rooted ({(texts) (id word x dw-write-widget)
       (kind "canvas" eq) (id dw-picture-of k x "image" dw-write-thing true) (true)} if) (true) if)
      (kind DW-NODES dw-among) (id dw-is-rooted texts and (id word x dw-write-node) when true)
-     (true)} if)} case) =dw-set-of
+     (true)} if)} case) effect def
 
 -- a store with these pairs
 'dw-new-store [dw pair list] [dw val]
@@ -2250,7 +2254,7 @@ DW-NO-TEXT l-to-tab =DW-BLANK
 -- ===== new parts of a card =====
 -- NOTE: A node that was taken away stays where it is and is marked, since a script may hold it. Alternative: give its
 -- number to the next one. Then an old value would name a new widget.
-'dw-copy-into [dw int int str] [dw int] effect
+'dw-copy-into [dw int int str] [dw int]
   (=name =up =from from dw-node-at =n from "volatile" dw-flag =forgets
    n .kind "button" eq ("menu") ("body") if =plain-font
    -- as in C, a copy does not have what a volatile widget shows, nor a font that most of its kind have. So a field of
@@ -2262,11 +2266,11 @@ DW-NO-TEXT l-to-tab =DW-BLANK
    v l-is-nil (is-now) (is-now "image" #str v l-with) if =is
    n .kind up n .def is "name" #str name #str l-with dw-node-of dw-add-node =new
    from dw-kids-of (=part part "name" dw-own-text =part-name part new part-name dw-copy-into drop) each
-   new) =dw-copy-into
+   new) effect def
 'dw-new-widget [dw int str int] [dw int]
   (=proto =kind =up
    kind up proto ["name" "" #str dw-entry] list dw-node-of dw-add-node) effect def
-'dw-add-widget [dw int val list] [dw val] effect
+'dw-add-widget [dw int val list] [dw val]
   (=z =card z 0 arg-at =x z len 1 gt (z 1 nth l-str #str ok) (none) if =name x dw-word-of =word
    card dw-kind-of "prototype" eq
    ("decker: a prototype gets no new widgets here: this program only uses a deck" fail) when
@@ -2282,13 +2286,13 @@ DW-NO-TEXT l-to-tab =DW-BLANK
        twin edit-at) 'nodes edit) each
      proto "size" dw-point =whole new whole dw-set-size new dw-node-val) if)
     (word DW-WIDGETS dw-among) (card word -1 dw-new-widget name dw-name-new dw-node-val) (NIL)} if =made
-   dw-redraw made) =dw-add-widget
-'dw-drop-widget [dw int val] [dw bool] effect
+   dw-redraw made) effect def
+'dw-drop-widget [dw int val] [dw bool]
   (=x =card {(x l-is-list) (true x l-list (=e =well card e dw-drop-widget well and) each)
    (x l-is-dict) (true x l-list (=e =well card e dw-drop-widget well and) each)
    (x dw-widget-of =w card dw-kids-of w dw-place-in 0 lt (false) (
     ((true 'dead set) w edit-at (=n n n .kids (w neq) filter 'kids set) card edit-at) 'nodes edit dw-redraw
-    true) if)} if) =dw-drop-widget
+    true) if)} if) effect def
 
 -- ===== sounds =====
 -- NOTE: Four sounds at most play at once, and a fifth takes the place of the one that has come furthest, as in C.
@@ -2313,14 +2317,14 @@ DW-NO-TEXT l-to-tab =DW-BLANK
 -- NOTE: `read` and `write` say that there is no dialog for files, and give what Decker gives when its dialog is
 -- closed. Alternative: a dialog that lists folders. slap has no word that lists one.
 "This program has no dialog for files." =DW-NO-FILES
-'dw-open-nothing [dw val list bool] [dw val] effect
+'dw-open-nothing [dw val list bool] [dw val]
   (=reads =z z 0 arg-at l-str =kind z 1 arg-at l-str =hint 6 DW-NO-FILES #str dw-tell
    {(reads not) (0 l-whole) (kind "array" eq) (DW-ARRAY 0 0 "" dw-hold "array" dw-val)
     (kind "image" eq hint ["frames" "gray_frames"] list dw-among and) ([{'k "frames" #str 'v NO-VALS #list}
      {'k "delays" #str 'v NO-VALS #list}] list #dict)
     (kind "image" eq) (0 0 dw-new-image dw-image-val) (kind "sound" eq) ("" dw-keep-sound)
     (kind "deck" eq) ("decker: no second deck: this program only uses the one that it opened" fail)
-    ("" #str)} if) =dw-open-nothing
+    ("" #str)} if) effect def
 'dw-told [dw val list bool] [dw str]
   (=raw =z pile (z (=i =v i 0 gt (32 itob push) when
      (raw (("%j" #str [v] list #list [] list l-format) 'vals ask l-str) (v l-str) if)
@@ -2331,23 +2335,23 @@ DW-NO-TEXT l-to-tab =DW-BLANK
   (=x x l-is-list (x l-list =l l 0 arg-at dw-cast-of l l len dec nth l-int-of 0 max)
    (x dw-cast-of -1) if) effect def
 'dw-is-part (=x x l-is-str x l-is-list or) def
-'dw-struct-size [val] [int] effect
+'dw-struct-size [val] [int]
   (=shape {(shape l-is-dict) (0 shape l-dict (.v =v v l-is-num ("decker: a struct of single bits is not here" fail) when
    v dw-struct-size add) each) (shape dw-is-part) (shape dw-part-of =n =c
-    DK-SIZES c nth n abs mul) (0)} if) =dw-struct-size
+    DK-SIZES c nth n abs mul) (0)} if) effect def
 -- the next part of an array, as an array of its own, and its count. The place to read from moves on
 'dw-next-part [dw int val] [dw dw-thing int]
   (=shape =id id dw-thing-at =t shape dw-part-of =n =c
    ((t .h shape dw-struct-size add 'h set) id edit-at) 'things edit
    t c 'w set t .at t .h add 'at set t .n t .h sub 'n set n) effect def
-'dw-struct-read [dw int val] [dw val] effect
+'dw-struct-read [dw int val] [dw val]
   (=shape =id {
    (shape l-is-dict) ([] list shape l-dict (=p =sofar id p .v dw-struct-read =v
     sofar [{'k p .k 'v v}] list cat) each #dict)
-   (shape dw-is-part) (id shape dw-next-part =n 0 n dw-array-get) (0 l-whole)} if) =dw-struct-read
-'dw-struct-write [dw int val val] [dw] effect
+   (shape dw-is-part) (id shape dw-next-part =n 0 n dw-array-get) (0 l-whole)} if) effect def
+'dw-struct-write [dw int val val] [dw]
   (=v =shape =id {(shape l-is-dict) (shape l-dict (=p id p .v v l-dict p .k l-look dw-struct-write) each)
-   (shape dw-is-part) (id shape dw-next-part =n 0 n v dw-array-set) ()} if) =dw-struct-write
+   (shape dw-is-part) (id shape dw-next-part =n 0 n v dw-array-set) ()} if) effect def
 'dw-struct [dw int val list] [dw val]
   (=z =id id dw-thing-at =t z 0 arg-at =shape z len 1 gt (
     shape dw-struct-size =n t .h n add t .n ge (id t .h n add dw-array-size) when id shape z 1 nth dw-struct-write z 1
@@ -2373,7 +2377,7 @@ DW-NO-TEXT l-to-tab =DW-BLANK
   (=rows =k k .font 0 lt (11) (k .font dw-font-at .h) if 5 add =rh
    k .box .h k .headers (15) (0) if sub inc rh quot rows .n min) effect def
 -- NOTE: A field or a grid that is asked to show a place scrolls only as far as it must, as in C.
-'dw-scroll-to [dw int int] [dw] effect
+'dw-scroll-to [dw int int] [dw]
   (=i =w w dw-kind-of "field" eq (
    w DW-ORIGIN dw-place-of =box w box dw-field-of =k k dw-field-inside =bi drop k .font "body" dw-font-or =font
    k .value font k .align dw-align-of bi .w dw-lay-rich drop
@@ -2384,7 +2388,7 @@ DW-NO-TEXT l-to-tab =DW-BLANK
      rows .all 0 gt (i 0 rows .all dec clamp (=r r r rows .all lt (rows r dw-shown-at 0 lt) (false) if) (inc) while
       rows .all dec min =r rows r dw-shown-at =at-row
       {(at-row k .scroll lt) (at-row) (at-row k .scroll sub nrd ge) (at-row nrd dec sub) (k .scroll)} if =to
-      w to l-whole "scroll" dw-put) when) if) =dw-scroll-to
+      w to l-whole "scroll" dw-put) when) if) effect def
 -- NOTE: The text that `card.copy` gives names copies that stay in this program. No pack can take them away, since any
 -- text may be one of these, so a deck that copies in each turn grows for as long as it runs. Alternative: the widgets
 -- written out, as in C. Then the text is good for another deck too, and a copy costs only its text. No example deck
@@ -2438,23 +2442,23 @@ DW-NO-TEXT l-to-tab =DW-BLANK
 -- made, between two bytes 254, which are no letter of Decker. Alternative: a host for lil.slap's writer. Nothing else
 -- would use it.
 pile (254 itob push) build =DW-MARK
-'dw-xml-marks [dw val] [dw val] effect
+'dw-xml-marks [dw val] [dw val]
   (=x x {'list (=l [] list l (=e =sofar e dw-xml-marks =v sofar [v] list cat) each #list)
    'dict (=d [] list d (=p =sofar p .k l-str "children" eq (p .v dw-xml-marks) (p .v) if =v
      sofar [{'k p .k 'v v}] list cat) each #dict)
-   '_ (x "array" dw-id-of =id id 0 ge (DW-MARK id int-str cat DW-MARK cat #str) (x) if)} case) =dw-xml-marks
+   '_ (x "array" dw-id-of =id id 0 ge (DW-MARK id int-str cat DW-MARK cat #str) (x) if)} case) effect def
 -- C draws a brush that is a function once for its menu, so the function runs these 36 steps when it is given
-'dw-try-brush [dw lil-vm str] [dw lil-vm] effect
+'dw-try-brush [dw lil-vm str] [dw lil-vm]
   (=name (64 32 dw-new-image dw-thing-at dw-onto DW-BRUSHES dw-node-at .is
    (.k) map name #str dw-val-place) dip swap 24 add =b
-   [16 32 40 44 48] list =xs 4 (=i xs i nth 16 xs i inc nth 16 b 1 dw-stroke) for) =dw-try-brush
+   [16 32 40 44 48] list =xs 4 (=i xs i nth 16 xs i inc nth 16 b 1 dw-stroke) for) effect def
 -- ends the program that runs, and what waits for it. One that runs aside ends by itself, and what it left goes with
 -- it
 'dw-panic [dw lil-vm] [dw lil-vm]
   (('course of .alone 0 gt) dip swap ((empty) 'callers edit 'now of len 'pc set)
    (lil-halt ((empty) 'events edit) dip) if) effect def
 -- the functions that no value is asked for but the machine has to know of
-'dw-do-any [dw lil-vm str val list] [dw lil-vm val] effect
+'dw-do-any [dw lil-vm str val list] [dw lil-vm val]
   (=z =k z 0 arg-at =x k {
    "play" ((z dw-play) dip NIL) "go" ((z dw-go 0 "card" dw-attr) dip swap) "alert" ((z dw-alert) dip NIL)
    "transition" (x {'fn (0 nth .name =name (DW-TRANSITIONS x name dw-put) dip) '_ ()} case
@@ -2481,15 +2485,15 @@ pile (254 itob push) build =DW-MARK
    "array" ((x l-is-str (x l-str =s s "%%DAT" starts-with (s dw-decode) (DW-ARRAY 0 0 "" dw-hold "array" dw-val) if) (
     z len 1 gt (z 1 nth dw-cast-of) (0) if =c
     DW-ARRAY c 0 x l-int-of 0 max DK-SIZES c nth mul dw-new-thing "array" dw-val) if) dip swap)
-   '_ ((x "keystore" dw-id-of =old old 0 ge (old dw-store-of) (x l-dict) if dw-new-store) dip swap)} case) =dw-do-any
-'dw-purge [dw int] [dw] effect
+   '_ ((x "keystore" dw-id-of =old old 0 ge (old dw-store-of) (x l-dict) if dw-new-store) dip swap)} case) effect def
+'dw-purge [dw int] [dw]
   (=w w dw-kind-of =kind
    w "volatile" dw-flag ({(kind ["button" "slider"] list dw-among) (w "value" 0 l-whole dw-write-widget drop)
     (kind "field" eq) (w "" #str dw-set-text w 0 l-whole "scroll" dw-put)
     (kind "grid" eq) (w {'n 0 'cols NO-PAIRS} #table "value" dw-put w 0 l-whole "scroll" dw-put)
-    (kind "canvas" eq) (w dw-pick 'to of =t t dw-whole 0 dw-fill) (w dw-kids-of (dw-purge) each)} if) when) =dw-purge
+    (kind "canvas" eq) (w dw-pick 'to of =t t dw-whole 0 dw-fill) (w dw-kids-of (dw-purge) each)} if) when) effect def
 -- what needs only the deck
-'dw-do-deck [dw int str str val list] [dw val] effect
+'dw-do-deck [dw int str str val list] [dw val]
   (=z =k =on =id z 0 arg-at =x on {
    "image" (id z k dw-call-image =made dw-redraw made) "rtext" (z k dw-call-rich)
    "font" (x l-str id dw-text-size dw-pair)
@@ -2510,7 +2514,7 @@ pile (254 itob push) build =DW-MARK
      id "show" to dw-write-widget drop dw-redraw to)
     '_ (k "scrollto" eq (id x l-int-of dw-scroll-to id dw-node-val) (
      "decker: " name cat " is not here: this program only uses a deck, and does not build one" cat fail) if)} case)}
-   case) =dw-do-deck
+   case) effect def
 -- NOTE: `sys.now` is the local time as if it were that of Greenwich, and `sys.z` is 0. Alternative: both as they are.
 -- slap has no word for the time zone, and what a clock shows is right this way too.
 'dw-sys [dw lil-vm val] [dw lil-vm val]
@@ -2526,31 +2530,33 @@ pile (254 itob push) build =DW-MARK
   (('course of =c c .alone 0 eq c .waiting len 0 eq and c .sleeps 0 gt c .sleeps-for-sound or
     c .dialog len 0 gt or c .change len 0 gt or and) dip swap
     (dw-park =w ([w] list ('waiting set) in-course) dip) when) effect def
-(=want-of want-of {
- 'get (=g
-  g .name "system" eq (g .key dw-sys) ((g dw-get-of) dip swap {'ok ()
-   'no (drop g .id "get_" g .key l-str cat NO-VALS dw-made-up)} case) if)
- 'set (=g
-  g .name "system" eq (SYS-ID g .key g .is m-set-field)
-  ((g dw-set-of) dip swap () (g .id "set_" g .key l-str cat [g .is] list dw-made-up drop) if g .is) if)
- 'call (=c DW-FNS c .id nth "." split =parts parts 0 nth =on parts 1 nth =k c .self =id c .args =z
-  {(on "do" eq) (k {"step" (dw-step) "call" (dw-answer) '_ (dw-end)} case NIL) (on "any" eq) (k z dw-do-any)
-   (on "canvas" eq) (id z k dw-call-canvas =made (dw-redraw) dip made)
-   (k "event" eq) ((id false dw-targets) dip swap =ts ts id false z 0 arg-at l-str z 1 skip dw-begin NIL)
-   ((id on k z dw-do-deck) dip swap)} if)
- 'import (drop "decker: import reads a file, and a deck has none" fail)
- 'encode (=u (u .name u .id dw-encoded #str) dip swap)
- 'decode (=s (s dw-decode) dip swap)} case =answer-is dw-rest answer-is) =dw-host
-((dw-host) lil-run) =dw-run
+'dw-host
+  (=want-of want-of {
+   'get (=g
+    g .name "system" eq (g .key dw-sys) ((g dw-get-of) dip swap {'ok ()
+     'no (drop g .id "get_" g .key l-str cat NO-VALS dw-made-up)} case) if)
+   'set (=g
+    g .name "system" eq (SYS-ID g .key g .is m-set-field)
+    ((g dw-set-of) dip swap () (g .id "set_" g .key l-str cat [g .is] list dw-made-up drop) if g .is) if)
+   'call (=c DW-FNS c .id nth "." split =parts parts 0 nth =on parts 1 nth =k c .self =id c .args =z
+    {(on "do" eq) (k {"step" (dw-step) "call" (dw-answer) '_ (dw-end)} case NIL) (on "any" eq) (k z dw-do-any)
+     (on "canvas" eq) (id z k dw-call-canvas =made (dw-redraw) dip made)
+     (k "event" eq) ((id false dw-targets) dip swap =ts ts id false z 0 arg-at l-str z 1 skip dw-begin NIL)
+     ((id on k z dw-do-deck) dip swap)} if)
+   'import (drop "decker: import reads a file, and a deck has none" fail)
+   'encode (=u (u .name u .id dw-encoded #str) dip swap)
+   'decode (=s (s dw-decode) dip swap)} case =answer-is dw-rest answer-is) def
+'dw-run
+  ((dw-host) lil-run) def
 
 -- ===== writing in a field, and keys in a grid =====
 -- the field that has the keys: one of a card, or that of a dialog
-'dw-writing [dw] [dw dw-field-view] effect
+'dw-writing [dw] [dw dw-field-view]
   ('pen of =p p .in-field =f f 0 ge (f DW-ORIGIN dw-place-of =box f box dw-field-of) (
    'course of .dialog 0 nth =d p .cell-box =box "body" dw-font-named =font
    {'target -1 'box box 'font font 'ink 1 'show "solid" 'scrollbar d .rich 'border true
     'style d .rich ("rich") ("plain") if 'align "left" 'locked false 'scroll d .scroll
-    'value p .typed}) if dw-field-fits) =dw-writing
+    'value p .typed}) if dw-field-fits) effect def
 'dw-lay-field [dw dw-field-view] [dw int int]
   (=k k .font k .style "code" eq ("mono") ("body") if dw-font-or =font
    k dw-field-inside =bi drop k .value font k .align dw-align-of bi .w dw-lay-rich drop font bi .w) effect def
@@ -2563,23 +2569,23 @@ pile (254 itob push) build =DW-MARK
    y 0 lt (y) (0) if y h add bi .h ge (y h add bi .h sub) (0) if add =by
    by 0 neq (k .target k .scroll by add dw-scroll-field) when) effect def
 -- what stands between two places gives way to these spans, and the cursor goes behind them
-'dw-edit-text [dw dw-span list int int] [dw] effect
+'dw-edit-text [dw dw-span list int int] [dw]
   (=b =a =new a b min 0 max =lo a b max =hi 'pen of .typed dw-spans-of new lo hi dw-spliced dw-from-spans
    ('typed set) in-pen new false dw-letters len lo add =at-end (at-end 'mark-a set at-end 'mark-b set) 'pen edit
-   dw-show-cursor (true 'edited set 15 'change-in set) 'pen edit dw-redraw) =dw-edit-text
+   dw-show-cursor (true 'edited set 15 'change-in set) 'pen edit dw-redraw) effect def
 -- what is written looks as the letter does that it stands before
-'dw-write-in [dw str] [dw] effect
+'dw-write-in [dw str] [dw]
   (=s 'pen of =p p .typed dw-spans-of =xs 0 none xs (=x =found =i
     found {'ok (drop i found) 'no (drop i x .text len add =j
       j p .mark-b ge (j x ok) (j none) if)} case) each =at-letter drop
    at-letter {'ok (=x {'text s 'font x .font 'arg DW-EMPTY 'pat x .pat})
     'no (drop {'text s 'font DW-EMPTY 'arg DW-EMPTY 'pat 1 l-whole})} case =new
-    [new] list p .mark-a p .mark-b dw-edit-text) =dw-write-in
+    [new] list p .mark-a p .mark-b dw-edit-text) effect def
 -- text that the keyboard gives, as UTF-8
 'dw-text-in [dw str] [dw]
   (=s 'pen of .field-on (s l-from-utf8 dw-write-in) when) effect def
 -- each marked line moves by a space
-'dw-indent [dw bool] [dw] effect
+'dw-indent [dw bool] [dw]
   (=back dw-show-cursor 'pen of =p p .typed dw-spans-of false dw-letters =s
    p .mark-a p .mark-b min p .mark-a p .mark-b max =b =a
    a (=i i 0 gt (s i dec l-byte 10 neq) (false) if i swap) (dec) while =from
@@ -2588,10 +2594,10 @@ pile (254 itob push) build =DW-MARK
    (rows (=i =l i 0 gt (10 itob push) when back (l len 0 gt (l 0 l-byte 32 eq) (false) if (l 1 skip) (l) if)
      (l len 0 eq i rows len dec eq and (l) (" " l cat) if) if append) each-at) build =made
    [{'text made 'font DW-EMPTY 'arg DW-EMPTY 'pat 1 l-whole}] list from to dw-edit-text
-   (from 'mark-a set) 'pen edit) =dw-indent
+   (from 'mark-a set) 'pen edit) effect def
 -- NOTE: Nothing undoes what was written, as Decker undoes only through its menu. Alternative: control and z. Then
 -- each field keeps what it held.
-'dw-field-key [dw int] [dw] effect
+'dw-field-key [dw int] [dw]
   (=code dw-writing =k k dw-field-inside =bi drop k dw-lay-field =wide =font 'pen of =p p .mark-a =ma p .mark-b =mb
    ma mb neq =marks (count) 'glyphs ask =n (count) 'lines ask =rows 'hand of =hh hh .shift =shift hh .alt =alt
    mb n ge (rows dec) ((mb peek (fail) else .line) 'glyphs ask) if =row mb font k .align wide dw-cursor-box =c
@@ -2616,7 +2622,7 @@ pile (254 itob push) build =DW-MARK
         (so-far) if) for)
       (0) if =dents
       "\n" 32 itob dents repeat cat dw-write-in) if)
-    (code 9 eq k .style "code" eq and) (marks shift or (shift dw-indent) (" " dw-write-in) if) ()} if) =dw-field-key
+    (code 9 eq k .style "code" eq and) (marks shift or (shift dw-indent) (" " dw-write-in) if) ()} if) effect def
 'dw-without-row [tab int] [tab]
   (=r =t {'n t .n dec 'cols t .cols (=c c .v l-list =l
      {'k c .k 'v pile (l 0 r slice append l r inc skip append) build #list}) map}) effect def
@@ -2632,7 +2638,7 @@ pile (254 itob push) build =DW-MARK
 -- TODO: Delete takes a row from the grid as it was last drawn, as in Decker, and not from what a script gave it since.
 --   1. Keep the value of the grid with the keys in 'pen when dw-grid draws it, and take the row from that one.
 --   2. `tests/decker-refs.py path/to/decker 60 161803` then ends with 0 differ. Decker loses what the script wrote.
-'dw-grid-key [dw int] [dw] effect
+'dw-grid-key [dw int] [dw]
   (=code 'pen of .in-grid =g g 0 ge (g DW-ORIGIN dw-place-of =box g box dw-grid-of) ('pen of .cell-box =d-box
    'course of .dialog 0 nth =d1 d1 d-box dw-choices) if dw-grid-fits =k k .value =t t dw-rows-of =rows t .n =all
    k rows dw-rows-seen =nrd t .cols len 256 min =nc
@@ -2661,7 +2667,7 @@ pile (254 itob push) build =DW-MARK
     ((r2 'row set to 'scroll set) in-dialog) if dw-redraw) when
    k .locked not g 0 ge and code [8 127] list dw-among and (r 0 ge r t .n lt and (t r dw-without-row) (t) if #table =t1
     g t1 "value" dw-put g -1 l-whole "row" dw-put (g 'to-change set t1 'changed set) 'said edit
-    dw-redraw) when) =dw-grid-key
+    dw-redraw) when) effect def
 
 -- ===== what the user does =====
 'dw-point-at [dw int int] [dw]
@@ -2723,11 +2729,11 @@ pile (254 itob push) build =DW-MARK
    200 h more add dw-frame-dialog =r 'clip of =old {'x r .x 'y r .y 'w r .w 'h h} old dw-meet =cut
    cut 'clip set cut 1 false -1 dw-draw-lines old 'clip set r) effect def
 -- closes the dialog, and gives the program its answer
-'dw-answer-dialog [dw lil-vm val] [dw lil-vm] effect
-  (=v (dw-close-dialog) dip swap =d d .kind 1 4 within (m-pop drop v m-push) when) =dw-answer-dialog
+'dw-answer-dialog [dw lil-vm val] [dw lil-vm]
+  (=v (dw-close-dialog) dip swap =d d .kind 1 4 within (m-pop drop v m-push) when) effect def
 'dw-keep-scroll [dw] [dw]
   ('pen of .scrolled =to (to 'scroll set) in-dialog) effect def
-'dw-draw-dialog [dw] [dw {'ok val 'no {}} either] effect
+'dw-draw-dialog [dw] [dw {'ok val 'no {}} either]
   ('course of .dialog 0 nth =d 'hand of =hh hh   .exit =left
    {(d .kind 5 eq) (
     'pen of .cell-box =c c -2 dw-inset 32 dw-fill c -2 dw-inset 1 dw-frame
@@ -2749,7 +2755,7 @@ pile (254 itob push) build =DW-MARK
      (at-box 'cell-box set) 'pen edit d at-box dw-choices dw-grid
      'pen of =p p .on-row =row (row 'row set p .scrolled 'scroll set) in-dialog
      "OK" b 60 dw-right-part 20 dw-low-part row 0 ge dw-press-button p .clicks hh .dclick and or p .grid-on
-     hh .action and or (row 0 ge (d .choices row nth .v) (NIL) if ok) (none) if)} if) =dw-draw-dialog
+     hh .action and or (row 0 ge (d .choices row nth .v) (NIL) if ok) (none) if)} if) effect def
 
 
 -- ===== a turn =====
@@ -2757,7 +2763,7 @@ pile (254 itob push) build =DW-MARK
 -- turn, and then run the scripts. So a script shows its work one turn later. Alternative: run first. Then a deck that
 -- counts frames runs out of step with Decker.
 -- what was clicked and not covered by another widget
-'dw-settle [dw] [dw] effect
+'dw-settle [dw] [dw]
   ('said of =m m .ask-hot 0 ge (m .ask-hot ('hot set) in-said) when
    'hand of .mu ((-1 'hot set) 'said edit) when (-1 'ask-hot set) 'said edit
    (=kinds =w w 0 lt (false) (w dw-kind-of kinds dw-among) if) =isa
@@ -2768,7 +2774,7 @@ pile (254 itob push) build =DW-MARK
    m .to-scroll ["field" "grid"] list isa (m .to-scroll m .scroll-by l-whole "scroll" dw-put dw-redraw) when
    m .to-pick ["grid"] list isa (m .to-pick =w w m .pick-at .x l-whole "col" dw-put
     w m .pick-at .y l-whole "row" dw-put dw-redraw) when
-   (-1 'to-scroll set -1 'to-pick set false 'click-now set false 'change-now set) 'said edit) =dw-settle
+   (-1 'to-scroll set -1 'to-pick set false 'click-now set false 'change-now set) 'said edit) effect def
 -- what has the focus, and how many could have it. Under a transition both stay as the card before left them
 'dw-ready-widgets [dw] [dw]
   ('course of .change len 0 eq ('pen of =p 'hand of =h
@@ -2782,14 +2788,14 @@ pile (254 itob push) build =DW-MARK
    (0 'count set) 'pen edit) when (0 'scrolls set false 'field-on set
    false 'grid-on set) 'pen edit) effect def
 -- while a script runs on, nothing on the card answers
-'dw-show-card [dw] [dw] effect
+'dw-show-card [dw] [dw]
   ('course of =c c .dialog len 0 eq c .change len 0 eq and c .running not and c .waiting len 0 eq and
    c .overshot not and
    ('live set) in-sheet c .dialog len 0 eq c .change len 0 eq and ('counts set) in-sheet 'sheet of .screen =s
    dw-this-card =card card s dw-draw-card dw-settle
    'pen of =p p .cell-of 0 ge (p .cell-of =g p .cell-at =cell p .cell-rich =rich (-1 'cell-of set) 'pen edit
     5 NIL "" p .typed NO-PAIRS -1 dw-ask
-    (g 'target set cell 'at set rich 'rich set) in-dialog) when) =dw-show-card
+    (g 'target set cell 'at set rich 'rich set) in-dialog) when) effect def
 -- a canvas that the pointer moves
 'dw-move-held [dw] [dw]
   ('said of =m 'hand of =h m .held 0 ge h .drag and
@@ -2797,7 +2803,7 @@ pile (254 itob push) build =DW-MARK
    up dw-kind-of "contraption" eq (up "pos" dw-point) (DW-ORIGIN) if =base
    w p .x off .x sub base .x sub p .y off .y sub base .y sub dw-pair "pos" dw-put dw-redraw) when) effect def
 -- a transition whose function takes too long ends with what it drew
-'dw-move-on [dw lil-vm] [dw lil-vm] effect
+'dw-move-on [dw lil-vm] [dw lil-vm]
   (('course of .change) dip swap =l l len 0 gt (l 0 nth =c
    c .on NO-VALS "clear" dw-call-canvas drop
    c .how [c .on "canvas" dw-val c .from dw-image-val c .to dw-image-val c .at itof c .n itof div dk-f32 l-num] list
@@ -2806,10 +2812,10 @@ pile (254 itob push) build =DW-MARK
     t dw-onto c .on dw-picture-of =pic pic 0 0 true dw-paste
     c .at inc =next next c .n gt ends or ([] list ('change set) in-course (true 'next-view set) 'course edit 'pen of =p
      p .in-field 0 ge ('field-on set) in-pen p .in-grid 0 ge ('grid-on set) in-pen)
-    ([c next 'at set] list ('change set) in-course) if dw-redraw) dip) when) =dw-move-on
-'dw-fire [dw lil-vm int bool str val list] [dw lil-vm] effect
+    ([c next 'at set] list ('change set) in-course) if dw-redraw) dip) when) effect def
+'dw-fire [dw lil-vm int bool str val list] [dw lil-vm]
   (=zs =name =proxy =t (t dw-is-rooted) dip swap ((empty) 'vals edit NIL m-push (t proxy dw-targets) dip swap =ts
-    ts t proxy name zs dw-begin ((true 'running set) 'course edit) dip) when) =dw-fire
+    ts t proxy name zs dw-begin ((true 'running set) 'course edit) dip) when) effect def
 -- the next event, if there is one
 'dw-clicked [dw int] [dw val]
   (=w 'said of =m w dw-kind-of {"grid" (m .click-at .y l-whole) "canvas" (m .click-at dk-point-val)
@@ -2825,7 +2831,7 @@ pile (254 itob push) build =DW-MARK
    pile (ws (=w w push (w dw-kids-of) dip swap append) each) build =all
    pile (all (=w (w "animated" dw-flag) dip swap (w 2 mul push) when) each) build
    (=n old n 2 quot dw-place-in 0 lt) filter) effect def
-'dw-next-event [dw lil-vm] [dw lil-vm bool] effect
+'dw-next-event [dw lil-vm] [dw lil-vm bool]
   (('said of) dip swap =m ('course of) dip swap =c (dw-this-card) dip swap =card
    c .steps len 0 eq c .view-now and
    ((card dw-viewed-by ('steps set) in-course (false 'view-now set) 'course edit) dip) when
@@ -2844,12 +2850,12 @@ pile (254 itob push) build =DW-MARK
       (m .to-cell 0 ge) (m .to-cell m .cell-is "changecell" ('to-cell set) tell)
       (m .to-change 0 ge) (m .to-change m .changed "change" ('to-change set) tell)
       (m .to-navigate 0 ge) (m .to-navigate m .navigate-to "navigate" ('to-navigate set) tell)
-      ((card dw-animated =l (l 'steps set) 'course edit l len 0 gt) dip swap)} if) if) =dw-next-event
+      ((card dw-animated =l (l 'steps set) 'course edit l len 0 gt) dip swap)} if) if) effect def
 -- NOTE: A turn starts at most this many events. Alternative: no limit, as in C. A script that fires without a step
 -- would then hold the window for ever.
 10000 =DW-EVENTS-MOST
 -- runs what waits to run for one turn
-'dw-interpret [dw lil-vm] [dw lil-vm] effect
+'dw-interpret [dw lil-vm] [dw lil-vm]
   (([] list ('viewed set) in-course 'course of =c0
    c0 .overshot c0 .running not and c0 .waiting len 0 eq and c0 .view-now not and c0 .next-view not and
    ((false 'overshot set true 'fresh set) 'course edit) when (count) 'plays ask =heard 'course of =c
@@ -2871,7 +2877,7 @@ pile (254 itob push) build =DW-MARK
          (c1 .sleeps 0 gt (c1 .sleeps dec ('sleeps set) in-course) when) dip left n inc false)
         (c1 .running) (left n inc true) (dw-next-event =more left n inc more)} if) while drop drop
      ('course of .next-view
-      ((true 'view-now set false 'next-view set true 'fresh set) 'course edit) when) dip) when) =dw-interpret
+      ((true 'view-now set false 'next-view set true 'fresh set) 'course edit) when) dip) when) effect def
 
 -- ===== sound =====
 -- NOTE: Each turn makes the samples of a sixtieth of a second, so a deck sounds the same each time. Alternative: as
@@ -2883,22 +2889,22 @@ pile (254 itob push) build =DW-MARK
    (t .at from add dup n t .n from sub min 0 max add copy-out) 'heap ask) effect def
 -- what follows a loop is for the function `loop` of the card to say. This asks it, at the start of a card and at the
 -- end of a loop
-'dw-loop-again [dw lil-vm bool] [dw lil-vm] effect
+'dw-loop-again [dw lil-vm bool] [dw lil-vm]
   (=ended ((false 'loop-now set) 'course edit 'course of .looping (.from "sound" dw-val) map 0 arg-at =now
    dw-this-card =card card false dw-targets =ts {'now now 'card card 'ts ts}) dip swap =l
    l .now =now l .card =card l .ts =ts
    'count of =steps dw-park =p NIL m-push ts card false "loop" [now ended l-flag] list dw-begin p
    steps DW-LOOP-QUOTA dw-finish =r
-   (ended ([] list ('looping set) in-course) when [r "loop" #str] list dw-play) dip) =dw-loop-again
+   (ended ([] list ('looping set) in-course) when [r "loop" #str] list dw-play) dip) effect def
 -- the samples of the loop for this turn
 -- NOTE: A card whose loops have no length would ask without end, so a turn asks at most once for each sample.
-'dw-hear-loop [dw lil-vm int] [dw lil-vm str] effect
+'dw-hear-loop [dw lil-vm int] [dw lil-vm str]
   (=n ('course of .loop-now) dip swap (false dw-loop-again) when "" n
    (drop =sofar n sofar len sub =need ('course of .looping) dip swap =l
     need 0 gt l len 0 gt and (l 0 nth =v (v .id v .at need dw-samples =s
       [v v .at s len add 'at set] list ('looping set) in-course s) dip swap =s
-      s len need lt (true dw-loop-again) when sofar s cat) (sofar) if) for) =dw-hear-loop
-'dw-hear [dw lil-vm] [dw lil-vm str] effect
+      s len need lt (true dw-loop-again) when sofar s cat) (sofar) if) for) effect def
+'dw-hear [dw lil-vm] [dw lil-vm str]
   (('sheet of .frame 3 mod 2 eq (134) (133) if) dip swap =n n dw-hear-loop =loop
    ((dw-copied) 'plays ask) dip swap =voices
    (voices len 0 gt ('sounding set) in-course) dip voices len 0 eq loop len 0 eq and ("") (
@@ -2907,7 +2913,7 @@ pile (254 itob push) build =DW-MARK
      (empty on append) 'plays edit parts) dip swap =parts
     pile (n (=i 0 parts (=s i s len lt (s i l-byte dw-signed) (0) if add) each itof 128.0 div 5.0 div dk-f32
      32767.0 mul dk-f32 l-int =x x 255 band itob =lo x 8 shr 255 band itob =hi lo push hi push lo push
-     hi push) for) build) if) =dw-hear
+     hi push) for) build) if) effect def
 
 -- whether it is time to pack
 -- NOTE: After half a minute, or so many steps of Lil or bytes of pictures. Alternative: the turns alone. Some scripts
@@ -2926,28 +2932,28 @@ pile (254 itob push) build =DW-MARK
    b .bytes sub DW-BYTES-MOST gt or) dip swap) effect def
 
 -- ===== the start =====
-'dw-start-module [dw lil-vm int] [dw lil-vm] effect
+'dw-start-module [dw lil-vm int] [dw lil-vm]
   (=m (m "data" dw-attr l-dict dw-new-store =v m v "data" dw-put v) dip swap =kept-store
    (m "script" dw-text) dip swap =s s lil-load {'no (=w (m w .why #str "error" dw-put) dip) 'ok (drop
     s dw-block-of =block 'count of =steps dw-park =p -1 m-open (inc) 'fns edit 'globals of =gs
     gs m-bind-all [{'k "data" #str 'v kept-store}] list m-bind-all block lil-start
     p steps DW-MODULE-QUOTA dw-finish =r
     (m r l-dict #dict "value" dw-put
-     'course of .overran (m "initialization took too long." #str "error" dw-put) when) dip)} case) =dw-start-module
+     'course of .overran (m "initialization took too long." #str "error" dw-put) when) dip)} case) effect def
 'DW-GLOBALS
   ["show" "print" "panic" "play" "go" "transition" "brush" "sleep" "array" "image" "sound" "keystore" "newdeck" "alert"
    "read" "write" "writexml"] list def
 -- a machine for this deck: the names that each script has, the transitions, and the modules
-'dw-start [dw lil-vm] [dw lil-vm] effect
+'dw-start [dw lil-vm] [dw lil-vm]
   (DW-GLOBALS (=name name 0 "any" name dw-fn lil-let) each ["rtext" "app" "pointer" "gamepad"] list (=name
    name 0 name dw-val lil-let) each "sys" 0 "system" dw-val lil-let
    dw-park =p DW-MOVES dw-block-of =block 'count of =steps block lil-start p steps DW-MODULE-QUOTA dw-finish drop
    (DW-MODULES dw-kids-of) dip swap =ms ms (dw-start-module) each
    (ms (=m m "error" dw-own-text =why m "name" dw-own-text =name 'course of .dialog len 0 eq why len 0 gt and
     (6 ["The module \"" name "\" failed to initialize: " why] "" join #str dw-tell
-     (-1 'active set) 'pen edit) when) each) dip 0 dw-is-born) =dw-start
+     (-1 'active set) 'pen edit) when) each) dip 0 dw-is-born) effect def
 -- draws, runs the scripts, and forgets what the user did
-'dw-turn [dw lil-vm] [dw lil-vm] effect
+'dw-turn [dw lil-vm] [dw lil-vm]
   (('sheet of .frame inc ('frame set) in-sheet) dip
    ('hand of =h h .md ('went-down set) in-hand h .mu ('came-up set) in-hand
     h .mu h .md or h .drag or h .tab or h .action or h .exit or =hears
@@ -2967,23 +2973,23 @@ pile (254 itob push) build =DW-MARK
     'pen of =p 'course of .change len 0 eq (p .blink inc 40 mod ('blink set) in-pen) when
     p .change-in 0 gt (p .change-in dec ('change-in set)
      in-pen p .change-in 1 eq (dw-field-changed dw-redraw) when) when
-    ((false 'pressed set false 'released set) update) 'keys edit) dip) =dw-turn
+    ((false 'pressed set false 'released set) update) 'keys edit) dip) effect def
 
 -- ===== a deck that runs =====
 -- NOTE: A deck becomes lists first, and a world is filled from these. Alternative: read it into the world that runs.
 -- Then the stacks of the deck, of the world and of the machine are open at once, and slap has not so many.
 -- the text of a deck becomes what `dw-take` puts in a world. 'no says that its images are too large
 'dw-held [{'heap str 'things dw-thing list 'nodes dw-node list 'fonts dk-font list 'sheet dw-sheet}] type
-'dw-open [str] [{'ok dw-held 'no str} either] effect
+'dw-open [str] [{'ok dw-held 'no str} either]
   (=text deck-new (text deck-read {'ok (drop "") 'no ()} case =why
     dw-new (dw-first-nodes why len 0 eq (swap dw-load swap) when) build swap (why) dip) build drop =said =w
    said len 0 eq ({'heap w .heap 'things w .things 'nodes w .nodes 'fonts w .fonts 'sheet w .sheet} ok)
-   (said no) if) =dw-open
-'dw-take [dw dw-held] [dw] effect
+   (said no) if) effect def
+'dw-take [dw dw-held] [dw]
   (=w (w .heap append) 'heap edit (w .things append) 'things edit (w .nodes append) 'nodes edit
    (w .fonts append) 'fonts edit w .sheet 'sheet set
    DW-DECK "size" dw-point =size size .x size .y dw-new-image ('screen set) in-sheet DW-DECK "card" dw-int =card
-   [card] list ('history set) in-course) =dw-take
+   [card] list ('history set) in-course) effect def
 
 -- ===== a deck that runs for hours =====
 -- NOTE: A world and its machine become one text, and a new world and a new machine are filled from that. Alternative:
@@ -3039,16 +3045,16 @@ pile (254 itob push) build =DW-MARK
   (=id =name {(name ["image" "sound" "array"] list dw-among) (id dw-mark-thing)
    (name ["widget" "keystore"] list dw-among name DW-WIDGETS dw-among or name DW-NODES dw-among or) (id dw-mark-at)
    ()} if) effect def
-'dw-mark [dw-marks val] [dw-marks] effect
+'dw-mark [dw-marks val] [dw-marks]
   (=v v {'str (len 16 add) 'table (drop 24) 'fn (drop 128) '_ (16)} case dw-weigh 'deep of DW-PACK-DEEP gt
    (-1 'left set) when 'left of 0 ge ((inc) 'deep edit v
     {'list ((dw-mark) each) 'dict ((=p p .k dw-mark p .v dw-mark) each)
      'table (.cols (=p p .k dw-mark p .v dw-mark) each)
    'fn (0 nth =f f .params (dw-mark) each f .ids (dw-mark-name) each f .block dw-mark-block f .scope dw-mark-scope)
    'nat (=f f .id 0 ge (DW-FNS f .id nth "." split 0 nth f .self dw-mark-part) when)
-   'iface (=f f .name f .id dw-mark-part) '_ ()} case (dec) 'deep edit) when) =dw-mark
+   'iface (=f f .name f .id dw-mark-part) '_ ()} case (dec) 'deep edit) when) effect def
 -- goes on from what is marked to all that it leads to
-'dw-mark-on [dw-marks dw-node list dw-thing list scope list var list] [dw-marks] effect
+'dw-mark-on [dw-marks dw-node list dw-thing list scope list var list] [dw-marks]
   (=vars =scopes =things =nodes ('left of 0 ge ((count 0 gt) 'todo ask) (false) if)
    ((pop (fail) else) 'todo ask =i 'things of =at-things 'scopes of =at-scopes 'vars of =at-vars 'texts of =at-texts
     64 dw-weigh
@@ -3057,7 +3063,7 @@ pile (254 itob push) build =DW-MARK
      t .root 0 lt ((t .n add) 'bytes edit) (t .root dw-mark-thing) if)
     (i at-scopes ge i at-vars lt and) (scopes i at-scopes sub nth =e e .up dw-mark-scope e .newest dw-mark-var)
     (i at-vars ge i at-texts lt and) (vars i at-vars sub nth =e e .is dw-mark e .name dw-mark-name e .older dw-mark-var)
-    ()} if) while) =dw-mark-on
+    ()} if) while) effect def
 
 'dw-pack-int [byte stack int] [byte stack]
   (=n 8 (=i n i 8 mul shr 255 band itob push) for) effect def
@@ -3067,18 +3073,19 @@ pile (254 itob push) build =DW-MARK
 'dw-pack-list (=by-one =l l len dw-pack-int l (by-one apply) each) def      -- how many, and each as the body writes it
 'dw-pack-ints [byte stack int list] [byte stack]
   ((dw-pack-int) dw-pack-list) effect def
-'dw-pack-val [byte stack val] [byte stack] effect   'dw-pack-pairs [byte stack pair list] [byte stack] effect
-  ((=p p .k dw-pack-val p .v dw-pack-val) dw-pack-list) =dw-pack-pairs
+'dw-pack-val [byte stack val] [byte stack] effect   'dw-pack-pairs [byte stack pair list] [byte stack]
+  ((=p p .k dw-pack-val p .v dw-pack-val) dw-pack-list) effect def
 'dw-bit ((1) (0) if) def
-(=v v {'nil (drop 0 dw-pack-int) 'num (=x 1 dw-pack-int x float-bits dw-pack-int)
-  'str (=s 2 dw-pack-int s dw-pack-str)
- 'list (=l 3 dw-pack-int l len dw-pack-int l (dw-pack-val) each)
- 'dict (=ps 4 dw-pack-int ps dw-pack-pairs) 'table (=t 5 dw-pack-int t .n dw-pack-int t .cols dw-pack-pairs)
- 'fn (0 nth =f 6 dw-pack-int f .name dw-pack-str f .params #list dw-pack-val f .ids dw-pack-ints [f .rest dw-bit
-  f .block f .scope f .id] dw-pack-row)
- 'nat (=f 7 dw-pack-int f .id dw-pack-int f .self dw-pack-int)
- 'iface (=f 8 dw-pack-int f .name dw-pack-str f .id dw-pack-int)
- 'block (=i 9 dw-pack-int i dw-pack-int)} case) =dw-pack-val
+'dw-pack-val
+  (=v v {'nil (drop 0 dw-pack-int) 'num (=x 1 dw-pack-int x float-bits dw-pack-int)
+    'str (=s 2 dw-pack-int s dw-pack-str)
+   'list (=l 3 dw-pack-int l len dw-pack-int l (dw-pack-val) each)
+   'dict (=ps 4 dw-pack-int ps dw-pack-pairs) 'table (=t 5 dw-pack-int t .n dw-pack-int t .cols dw-pack-pairs)
+   'fn (0 nth =f 6 dw-pack-int f .name dw-pack-str f .params #list dw-pack-val f .ids dw-pack-ints [f .rest dw-bit
+    f .block f .scope f .id] dw-pack-row)
+   'nat (=f 7 dw-pack-int f .id dw-pack-int f .self dw-pack-int)
+   'iface (=f 8 dw-pack-int f .name dw-pack-str f .id dw-pack-int)
+   'block (=i 9 dw-pack-int i dw-pack-int)} case) def
 'dw-pack-sources [byte stack source list] [byte stack]
   ((=e e .text dw-pack-str
    [e .from e .to e .temps] dw-pack-row) dw-pack-list) effect def
@@ -3089,9 +3096,9 @@ pile (254 itob push) build =DW-MARK
 -- numbers, since the new machine gets them in the same order
 'dw-reader [{'text str 'at int 'got vals 'blocks int list 'scopes int list 'names int list}] type
 'dw-read-val [dw-reader] [dw-reader val] effect
-'dw-read-int [dw-reader] [dw-reader int] effect
+'dw-read-int [dw-reader] [dw-reader int]
   ('text of =s 'at of =a a 8 add 'at set 0 8
-   (=i s a i add nth btoi i 8 mul shl bor) for) =dw-read-int
+   (=i s a i add nth btoi i 8 mul shl bor) for) effect def
 'dw-read-str [dw-reader] [dw-reader str]
   (dw-read-int =n 'text of =s 'at of =a
    a n add 'at set s a dup n add slice) effect def
@@ -3101,26 +3108,29 @@ pile (254 itob push) build =DW-MARK
 -- as many as were written, each as the body reads it. What a value holds goes over 'got, since a word that calls
 -- itself can't do so inside an open pile
 'dw-read-list (=by-one dw-read-int =n pile (n (drop (by-one apply) dip swap push) for) build) def
-'dw-read-vals [dw-reader] [dw-reader val list] effect   'dw-read-pairs [dw-reader] [dw-reader pair list] effect
-(dw-read-int =n (count) 'got ask =from n (drop dw-read-val =v (v push) 'got edit) for
- (from l-gather) 'got ask) =dw-read-vals
-(dw-read-int =n (count) 'got ask =from n (drop dw-read-val =k dw-read-val =v (k push v push) 'got edit) for
- (from l-gather-pairs) 'got ask) =dw-read-pairs
+ 
+'dw-read-vals [dw-reader] [dw-reader val list]
+  (dw-read-int =n (count) 'got ask =from n (drop dw-read-val =v (v push) 'got edit) for
+   (from l-gather) 'got ask) effect def
+'dw-read-pairs [dw-reader] [dw-reader pair list]
+  (dw-read-int =n (count) 'got ask =from n (drop dw-read-val =k dw-read-val =v (k push v push) 'got edit) for
+   (from l-gather-pairs) 'got ask) effect def
 'dw-now-at (=i =l i 0 lt (i) (l i nth) if) def
 -- the new place of each old one, from the old ones that are left, in order
 'dw-new-ones [int list] [int list]
   (=olds pile (olds len 0 gt (olds olds len dec nth inc (drop -1 push) for) when
    olds (=i =o i o put (fail) else drop) each-at) build) effect def
-(dw-read-int {0 (NIL) 1 (dw-read-int bits-float #num) 2 (dw-read-str #str)
- 3 (dw-read-vals #list) 4 (dw-read-pairs #dict)
- 5 (dw-read-int =n dw-read-pairs =ps {'n n 'cols ps} #table)
- 6 (dw-read-str =name dw-read-val l-list =params dw-read-ints =ids dw-read-int =rest dw-read-int =block
-  dw-read-int =at-scope dw-read-int =id
-  'blocks of =bs 'scopes of =ss 'names of =ns
-  [{'name name 'params params 'ids ids (=i ns i nth) map 'rest rest 1 eq 'block bs block dw-now-at
-   'scope ss at-scope dw-now-at 'id id}] list #fn)
- 7 (dw-read-int =id dw-read-int =self {'id id 'self self} #nat)
- 8 (dw-read-str =name dw-read-int =id {'name name 'id id} #iface) '_ (dw-read-int #block)} case) =dw-read-val
+'dw-read-val
+  (dw-read-int {0 (NIL) 1 (dw-read-int bits-float #num) 2 (dw-read-str #str)
+   3 (dw-read-vals #list) 4 (dw-read-pairs #dict)
+   5 (dw-read-int =n dw-read-pairs =ps {'n n 'cols ps} #table)
+   6 (dw-read-str =name dw-read-val l-list =params dw-read-ints =ids dw-read-int =rest dw-read-int =block
+    dw-read-int =at-scope dw-read-int =id
+    'blocks of =bs 'scopes of =ss 'names of =ns
+    [{'name name 'params params 'ids ids (=i ns i nth) map 'rest rest 1 eq 'block bs block dw-now-at
+     'scope ss at-scope dw-now-at 'id id}] list #fn)
+   7 (dw-read-int =id dw-read-int =self {'id id 'self self} #nat)
+   8 (dw-read-str =name dw-read-int =id {'name name 'id id} #iface) '_ (dw-read-int #block)} case) def
 
 -- the pieces of the heap that are kept, and where each goes. A slice has no bytes of its own
 'dw-piece [{'id int 'at int 'from int 'n int}] type
@@ -3203,7 +3213,7 @@ pile (254 itob push) build =DW-MARK
 'dw-read-pen [dw-reader] [dw-reader dw-pen]
   (DW-PEN (dw-in-int) (dw-in-val) dw-pen-fields) effect def
 -- the whole as a text
-'dw-pack [dw lil-vm] [dw lil-vm {'ok str 'no {}} either] effect
+'dw-pack [dw lil-vm] [dw lil-vm {'ok str 'no {}} either]
   (((dw-copied) 'things ask) dip swap =things ((dw-copied) 'nodes ask) dip swap =nodes
    ((dw-copied) 'fonts ask) dip swap =fonts
    ((dw-copied) 'keys ask) dip swap =keys ((dw-copied) 'scripts ask) dip swap =scripts
@@ -3287,7 +3297,7 @@ pile (254 itob push) build =DW-MARK
      c .waiting (=w [w .block w .pc w .env new-scope w .outer w .height w .events] dw-pack-row
       pile (w .callers (=e e .block push e .pc push) each) build dw-pack-ints) dw-pack-list
      s (dw-out-int) dw-sheet-fields drop
-     s .pats dw-pack-str s .colors dw-pack-ints s .anims (dw-pack-ints) dw-pack-list) build ok) if) =dw-pack
+     s .pats dw-pack-str s .colors dw-pack-ints s .anims (dw-pack-ints) dw-pack-list) build ok) if) effect def
 -- fills a new world and a new machine from such a text
 'dw-read-tones [dw-reader] [dw-reader dw-tone list]
   ((dw-read-int =id dw-read-int =at-sample dw-read-int =from
@@ -3299,10 +3309,10 @@ pile (254 itob push) build =DW-MARK
 -- what a list of the instructions that wait was, and where it had come to
 'dw-ops-of [lil-vm int] [lil-vm op list]
   (=b b 0 lt ([] list) (((b peek (fail) else) 'blocks ask) 'comp ask) if) effect def
-'dw-callers-of [lil-vm int list int list] [lil-vm caller list] effect
+'dw-callers-of [lil-vm int list int list] [lil-vm caller list]
   (=blocks =l stack (l len 2 div (2 mul =j blocks l j nth dw-now-at =b (b dw-ops-of) dip swap =ops
-     {'now ops 'pc l j inc nth 'block b} push) for) build) =dw-callers-of
-'dw-unpack [dw lil-vm str] [dw lil-vm] effect
+     {'now ops 'pc l j inc nth 'block b} push) for) build) effect def
+'dw-unpack [dw lil-vm str] [dw lil-vm]
   (=text {'text text 'at 0 'got stack 'blocks [] list 'scopes [] list 'names [] list} (
    (=f ((f apply) dip) dip) =in-world   (dw-read-int 1 eq) =read-flag
    dw-read-ints =name-ids (dw-read-str) dw-read-list =names dw-read-sources =old1 dw-read-sources =old2
@@ -3372,4 +3382,4 @@ pile (254 itob push) build =DW-MARK
       ('waiting set) in-course) dip) dip) for
    DW-SHEET (dw-in-int) dw-sheet-fields =sheet dw-read-str =pats dw-read-ints =colors (dw-read-ints) dw-read-list =anims
    (sheet pats 'pats set colors 'colors set anims 'anims set 'sheet set) in-world
-   ) build drop 0 dw-is-born) =dw-unpack
+   ) build drop 0 dw-is-born) effect def

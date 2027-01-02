@@ -34,14 +34,14 @@
   (=mark count swap mark find {'ok (swap drop) 'no (drop)} case) effect def
 
 -- the lines of a head after its first
-'headers-of [str] [{'ok header list 'no str} either] effect
+'headers-of [str] [{'ok header list 'no str} either]
   (=head pile (0 head CRLF find-or-end 2 add (dup head len lt)
      (=from =bad head from skip CRLF find-or-end =size head from skip size take =line
      size 0 eq (bad) (line ":" find {'no (drop 1) 'ok (=colon {'key line colon take 'value line colon inc skip
     (ows?) trim-by} push
          bad)} case) if from size add 2 add) while drop swap) build =headers
-   1 eq ("header line has no colon" no) (headers ok) if) =headers-of
-'parse-http [str] [{'ok response 'no str} either] effect
+   1 eq ("header line has no colon" no) (headers ok) if) effect def
+'parse-http [str] [{'ok response 'no str} either]
   (=raw raw "\r\n\r\n" find {'no (drop "no header/body separator" no) 'ok (=cut
    raw cut take =head head CRLF find-or-end =first-end
    -- the status is 3 digits after the first space, with a space or the line's end behind them
@@ -49,7 +49,7 @@
    rest 3 take len 3 eq rest 3 skip =more more "" eq more " " starts-with or and (rest 3 take digits) (-1) if =status
    {(status 0 lt) ("status line has no 3-digit code" no)
     (head headers-of (=headers {'status status 'headers headers 'body raw cut 4 add skip} ok) then)} if)} case)
-     =parse-http
+     effect def
 
 -- the values of a header, by its name in lower case
 'values-of [header list str] [str list]
@@ -60,13 +60,13 @@
   (=r r .body len int-str =length
     r .headers "content-length" values-of (length neq) filter) effect def
 -- HTTP/1.0 asked for no chunked body, so Transfer-Encoding is refused rather than handed over as framing
-'framed [response] [{'ok response 'no str} either] effect
+'framed [response] [{'ok response 'no str} either]
   (=r r .headers =headers
    {(headers (.key (btoi ows?) any) any) ("a header name contains a space or a tab, so its meaning is unclear" no)
     (headers "transfer-encoding" values-of len 0 gt)
      ("the server sent Transfer-Encoding, which a reply to HTTP/1.0 may not use" no)
     (r wrong-lengths 0 peek {'ok (=wrong ["Content-Length is \"" wrong "\", which does not name the body's "
-         r .body len int-str " bytes"] "" join no) 'no (drop r ok)} case swap drop)} if) =framed
+         r .body len int-str " bytes"] "" join no) 'no (drop r ok)} case swap drop)} if) effect def
 -- a reply outside 2xx passes as it is, so https-get's caller reports its status rather than its framing
 'framed-if-good (=r r .status 200 299 within not (r ok) (r framed) if) def
 
@@ -77,7 +77,7 @@
 'refuse (=text "https-get: " text cat no) def
 -- a GET over connect-tls, as HTTP/1.0 with Connection: close, so the server sends no
 -- chunked body and closes when it is done. One that closes without close_notify may have cut the body
-'fetch-once [str int str] [{'ok fetched 'no str} either] effect
+'fetch-once [str int str] [{'ok fetched 'no str} either]
   (=path =port =host
    host path cat breaks-word ("the host or the path has a space or a control byte" refuse) (
    millis =start host port connect-tls ("GET " path cat " HTTP/1.0\r\nHost: " cat host in-brackets cat port 443 eq ("")
@@ -98,11 +98,11 @@
         end 0 lt (got size skip refuse) (
         got parse-http (framed-if-good) then {'no (refuse) 'ok (=r
           r .headers "content-length" values-of len 0 gt r wrong-lengths len 0 eq and end 0 eq or =whole
-          r whole 'whole with ok)} case) if)} case) then) if) =fetch-once
+          r whole 'whole with ok)} case) if)} case) then) if) effect def
 
 -- where a Location leads from a host and a port: an https URL,
 -- or an absolute path on the same host. A fragment never goes to the server, and the scheme may be any case
-'redirect [str str int] [{'ok {'host str 'port int 'path str} 'no str} either] effect
+'redirect [str str int] [{'ok {'host str 'port int 'path str} 'no str} either]
   (=port =host =text
    text text "#" find-or-end take =to (=start to start len take lower start eq) =starts
    (=why "the redirect to " to cat why cat refuse) =refuse-to
@@ -122,7 +122,7 @@
     ("/" starts "//" starts not and) (to breaks-word (" has a space or a control byte in its path" refuse-to)
       ({'host host 'port port 'path to} ok) if)
     ("http://" starts) (host " redirects to " cat to cat ", which drops TLS" cat refuse)
-    (host " redirects to " cat to cat ", which is not an https URL or an absolute path" cat refuse)} if) =redirect
+    (host " redirects to " cat to cat ", which is not an https URL or an absolute path" cat refuse)} if) effect def
 
 'follow [str int str int] [{'ok fetched 'no str} either]
   (=hops =path =port =host
@@ -153,11 +153,11 @@
      {(got len 0 eq) (false) (count most ge) (false) (view whole? apply) (false) (millis start sub 30000 lt) (true)
        (name "recv failed: no whole request within 30 s" log-line false)} if) () while) build) effect def
 -- a request's first line, with what follows the ? apart
-'parse-request [str] [{'ok {'method str 'path str 'query str} 'no str} either] effect
+'parse-request [str] [{'ok {'method str 'path str 'query str} 'no str} either]
   (=text text CRLF find {'no (drop "bad request: no request line" no) 'ok (=end
    text end take " " split =parts parts len 2 lt ("bad request: malformed request line" no) (
    parts 1 nth 0 (btoi QUESTION eq) seek =cut
-   {'method parts 0 nth 'path parts 1 nth cut take 'query parts 1 nth cut inc skip} ok) if)} case) =parse-request
+   {'method parts 0 nth 'path parts 1 nth cut take 'query parts 1 nth cut inc skip} ok) if)} case) effect def
 -- 'headers holds whole lines, all but Content-Length and Connection
 'reply [{'code int 'headers str 'body str}] type
 -- the first line of a reply. A code without a text of its own here gets none, which HTTP allows
@@ -195,13 +195,13 @@
    ["Set-Cookie: " name "=" value "; Path=/; Max-Age=" seconds int-str "; HttpOnly; Secure; SameSite=Lax" CRLF] "" join)
    effect def
 -- HEAD names the length that the body would have had, so only the body itself is left out
-'respond [socket str reply bool] [socket] effect
+'respond [socket str reply bool] [socket]
   (=bare =r =name
    r .code status-line r .headers cat
    "Content-Length: " cat r .body len int-str cat "\r\nConnection: close\r\n\r\n" cat
    -- the body goes on its own: a copy of a large file behind its header would not fit
    send (drop bare ({} ok) (r .body send) if) then
-    {'ok (drop) 'no (=why name "send failed: " why cat log-line)} case) =respond
+    {'ok (drop) 'no (=why name "send failed: " why cat log-line)} case) effect def
 -- hands each client to the body. A failure to accept is a fault of the host, such as no free file
 -- descriptor. On Linux it repeats without end, so 100 in a row stop the server
 'accept-loop [listener str ([listener socket] [listener])] [listener]

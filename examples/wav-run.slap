@@ -21,7 +21,7 @@
 'next-chunk ((dup) dip swap swap wav-next (fail) else) def
 
 'seek-to (=k (dup) dip swap swap k wav-seek) def
-'self-test [] [] effect
+'self-test [] []
   (
   -- 16-bit stereo passes through; mono plays on both sides
   1 2 16 [1 2 3 4 5 6 7 8] bytes wave wav-decode (fail) else =whole
@@ -88,5 +88,5 @@
      0 itob push) for) made cat "data" cat [2 0 0 0 7 8] bytes cat why
     "wav: a WAVE_FORMAT_EXTENSIBLE fmt chunk holds 40 bytes, 22 of them its extension, but this one holds 18, 0 of them its extension"
      expect
-  "wav-selftest-ok" print) =self-test
+  "wav-selftest-ok" print) effect def
 args 0 get {'ok (read (wav-decode) then (fail) else .pcm out) 'no (drop self-test)} case

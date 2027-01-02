@@ -30,7 +30,7 @@
     (value 0 eq value 1114111 gt or value 55296 57343 within or)
      ("xml: numeric entity is not a character") (value utf8-push "")} if) effect def
 -- a text with each entity as its character. One without any is given back as it is
-'xml-expand [str] [{'ok str 'no {'why str 'at int}} either] effect
+'xml-expand [str] [{'ok str 'no {'why str 'at int}} either]
   (=text text "&" has not (text ok) (
    pile (0 "" (=why =i i why  why "" eq i text len lt and) (drop =i i text i rd-byte =c drop
      c AMPERSAND neq (c itob push i inc "") (text i inc skip 33 take =rest
@@ -41,7 +41,7 @@
          (name 2 skip 16 xml-number) (name "#" starts-with) (name 1 skip 10 xml-number)
         ("xml: unknown entity &" name cat ";" cat)} if =why
        why "" eq (i n add 2 add) (i) if why)} case) if) while (swap) dip swap) build =made =why =i
-   why "" eq (made ok) ({'why why 'at i} no) if) if) =xml-expand
+   why "" eq (made ok) ({'why why 'at i} no) if) if) effect def
 'xml-unescape (xml-expand {'ok (ok) 'no (.why no)} case) def
 
 -- ===== the reader =====
@@ -132,12 +132,12 @@
   (true () (rd-spaces 'pos of =i
    {("<!--" rd-at?) (4 "-->" xml-past drop true) (xml-declared?) ("xml: the <?xml declaration must come first"
       i rd-stop false) ("<?" rd-at?) (2 "?>" xml-past drop true) (false)} if) while) effect def
-'xml-parse [str] [{'ok xml 'no str} either] effect
+'xml-parse [str] [{'ok xml 'no str} either]
   (xml-recode "xml: duplicate attribute" (
    BYTE-ORDER rd-at? (3 rd-ahead) when rd-spaces xml-declared? (xml-declaration) when xml-misc
    "<!DOCTYPE" rd-at? (9 ">" xml-past drop xml-misc) when
    0 xml-value xml-misc rd-here 0 lt () ('pos of =i
-     "xml: trailing input after the root element" i rd-found) if) rd-whole) =xml-parse
+     "xml: trailing input after the root element" i rd-found) if) rd-whole) effect def
 
 -- ===== the writer =====
 -- a text, or a value in quotes. A reader turns a tab or line end in a value into a blank, so
@@ -154,14 +154,14 @@
     false v (=part =inside part node-is {'attr (drop false) '_ (true)} case =child
       child inside not and (">" append) when part xml-write child) each-part
     ("</" append name append ">" append) ("/>" append) if)} case) effect def
-'xml-render [xml] [str] effect
-  (=v pile (v xml-write) build) =xml-render
+'xml-render [xml] [str]
+  (=v pile (v xml-write) build) effect def
 'xml-name? [str] [bool]
   (=s s len 0 gt s 0 rd-byte name-start? and s (btoi name-more?) every and) effect def
 'xe-text [str] [xml]
   (#text node-one) effect def
 -- a name, attributes and children
-'xe-elem [str {'name str 'value str} list xml list] [xml] effect
+'xe-elem [str {'name str 'value str} list xml list] [xml]
   (=kids =attrs =name
    name xml-name? () ("xml: element name \""
      name cat "\" is not an XML name; expected a letter, _ or : then letters, digits, - . _ or :" cat fail) if
@@ -169,7 +169,7 @@
        name "> is not an XML name; expected a letter, _ or : then letters, digits, - . _ or :"] "" join fail) if) each
    attrs (=a {'in 0 'pos 0 'key a .name}) map node-twice {'ok (=k
       ["xml: duplicate attribute \"" k .key "\" in <" name ">; the parser refuses it"] "" join fail) 'no (drop)} case
-   attrs (#attr node-one) map kids cat name #elem node-over) =xe-elem
+   attrs (#attr node-one) map kids cat name #elem node-over) effect def
 
 -- ===== decoders =====
 'xml-tag [xml] [str]

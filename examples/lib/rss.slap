@@ -58,13 +58,13 @@
     atom-link-in ('link with) d-and
     "subtitle" xd-markup rss-field ('description with) d-and
     "entry" atom-entry-in xd-children ('items with) d-and) def
-'rss-parse [str] [{'ok feed 'no str} either] effect
+'rss-parse [str] [{'ok feed 'no str} either]
   ((=v v xml-tag =root
    root {"rss" (v "channel" "item" rss-item-in xd-children rss-channel-in xd-child apply) "feed" (v atom-feed-in apply)
     -- its items lie beside the channel
     "rdf:RDF" (v "item" rss-item-in xd-children apply
       (=items v "channel" items d-succeed rss-channel-in xd-child apply) then)
-    '_ (": unknown feed format: " root cat d-no)} case) xd-run) =rss-parse
+    '_ (": unknown feed format: " root cat d-no)} case) xd-run) effect def
 
 -- ===== writing =====
 -- a text as markup
@@ -76,13 +76,13 @@
      swap) build =made {'ok (no) 'no (drop made ok)} case) effect def
 -- an element for each field that is there. The markup is read
 -- back, so a field that is none is refused, not written
-'rss-kids [{'name str 'markup {'ok str 'no {}} either} list] [{'ok xml list 'no str} either] effect
+'rss-kids [{'name str 'markup {'ok str 'no {}} either} list] [{'ok xml list 'no str} either]
   ((=f f .markup {'ok (drop true) 'no (drop false)} case) filter (=f f .name =name f .markup (drop "") else =markup
    ["<" name ">" markup "</" name ">"] "" join xml-parse {'ok (ok) 'no (=why ["rss-render: <"
        name "> must hold XML markup, as rss-parse gives it; make a text into markup with xe-text xml-render. In <"
     name ">...</" name ">, where the markup starts at byte " name len 2 add int-str ": " why] "" join no)} case)
     rss-all)
-     =rss-kids
+     effect def
 'rss-item-out
   ((=item [{'name "title" 'markup item .title} {'name "link" 'markup item .link rss-escaped}
       {'name "description" 'markup item .summary}
@@ -97,7 +97,7 @@
     {'name "id" 'markup item .id rss-escaped}] list rss-kids
    (=kids "entry" [] list item .link atom-link-out kids cat xe-elem ok) then)) def
 -- RSS needs a channel link, so one that is not there is written empty, which reads back as none
-'rss-render [feed] [{'ok str 'no str} either] effect
+'rss-render [feed] [{'ok str 'no str} either]
   (=f f .kind {
    'rss (drop [{'name "title" 'markup f .title ok} {'name "link" 'markup f .link rss-escaped (drop "") else ok}
       {'name "description" 'markup f .description}] list rss-kids (=kids
@@ -105,4 +105,4 @@
        [] list kids items cat xe-elem] list xe-elem xml-render ok) then) then)
    'atom (drop [{'name "title" 'markup f .title ok} {'name "subtitle" 'markup f .description}] list rss-kids (=kids
     f .items atom-entry-out rss-all (=items "feed" [{'name "xmlns" 'value "http://www.w3.org/2005/Atom"}] list
-      f .link atom-link-out kids cat items cat xe-elem xml-render ok) then) then)} case) =rss-render
+      f .link atom-link-out kids cat items cat xe-elem xml-render ok) then) then)} case) effect def

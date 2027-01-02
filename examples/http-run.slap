@@ -2,11 +2,11 @@
 'terminal platform
 "./lib/http.slap" import
 
-'why [str] [str] effect
-  (parse-http {'ok (drop "") 'no ()} case) =why
-'parsed [str] [response] effect
-  (parse-http (fail) else) =parsed
-'self-test [] [] effect
+'why [str] [str]
+  (parse-http {'ok (drop "") 'no ()} case) effect def
+'parsed [str] [response]
+  (parse-http (fail) else) effect def
+'self-test [] []
   (
   "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\nhello body" parsed =one
   one .status 200 expect  one .headers [{'key "Content-Type" 'value "text/html"}] list expect
@@ -75,5 +75,5 @@
   [{'key "cookie" 'value "a=1;b=2;  c=3 ;"}] list =tight
   tight "a" cookie "1" ok expect  tight "b" cookie "2" ok expect  tight "c" cookie "3" ok expect
   "id" "x=y" 60 set-cookie "Set-Cookie: id=x=y; Path=/; Max-Age=60; HttpOnly; Secure; SameSite=Lax\r\n" expect
-  "http-selftest-ok" print) =self-test
+  "http-selftest-ok" print) effect def
 self-test

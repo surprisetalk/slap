@@ -60,7 +60,7 @@
   (=n =op =table true table len 4 div
    (4 mul =i table i sy-u16 op neq (true) (table i 2 add sy-u16 n 1 sub lt) if and) for) effect def
 
-'sy-load [str int] [{'ok sy-font 'no str} either] effect
+'sy-load [str int] [{'ok sy-font 'no str} either]
   (=first =path (path ": " cat swap cat no) =refuse-font
    path 0 12 read-at (=head
     {(head len 12 lt) ("not a SoundFont" refuse-font)
@@ -87,7 +87,7 @@
        (false shdr len 46 div (46 mul 44 add shdr swap sy-u16 48 band 0 neq or) for)
        ("its samples are compressed, as in an .sf3 file, and only .sf2 is read" refuse-font)
        ({'path path 'phdr phdr 'pbag pbag 'pgen pgen 'inst inst 'ibag ibag 'igen igen 'shdr shdr 'sound sound .from
-         'samples n 'first first} ok)} if)} if) then) =sy-load
+         'samples n 'first first} ok)} if)} if) then) effect def
 
 -- ===== presets =====
 -- What a zone sets, by the number of its operator in the standard. Times are in timecents and levels in tenths of a
@@ -653,7 +653,7 @@ SY-LOOK 1 add =SY-WIDE
 
 -- ===== the whole =====
 'render-midi [{'division int 'events {'tick int 'status int 'channel int 'a int 'b int} list} str list]
- [{'ok str 'no str} either] effect
+ [{'ok str 'no str} either]
   (=paths =song song .division =division song .events =cues cues len =n
    division 1 32767 within not (["render-midi: expected a division of 1 to 32767 ticks a quarter note, got "
     division int-str] "" join fail) when
@@ -725,4 +725,4 @@ SY-LOOK 1 add =SY-WIDE
         no)
       -- the last block is the silent one that ended it
       ({'early made .early 'late made .late 'blocks made .blocks dup len dec take 'peaks made .peaks} =r
-       r SY-LEVEL r sy-loudness sub sy-gain sy-limited ok)} if)} if) =render-midi
+       r SY-LEVEL r sy-loudness sub sy-gain sy-limited ok)} if)} if) effect def

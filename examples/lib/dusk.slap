@@ -107,21 +107,21 @@ VARS 40 add =IN-PTR  VARS 72 add =PS-TOP  VARS 76 add =PS-SIZE  VARS 80 add =RS-
     n) effect def
 -- an entry: its name, its length with two flags in the high bits, and the place of the entry before. Then comes its
 -- code
-'add-entry [dusk int str] [dusk] effect
+'add-entry [dusk int str] [dusk]
   (=name =dict name len name-size =n align-here 0 comma 0 4 sub allot 3 n sub 3 band allot
    name (btoi =b here =h b h save1 1 allot) each
    here =h n h save1 1 allot
-   dict load4 =before before comma here =end end 4 sub dict save4) =add-entry
+   dict load4 =before before comma here =end end 4 sub dict save4) effect def
 -- The last three letters and the length are one word of memory, and the search compares that first. It gives 0 for no
 -- entry
-'find-entry [dusk int str] [dusk int] effect
+'find-entry [dusk int str] [dusk int]
   (=name =from name len =n
    n 0 eq ("dusk: expected a name of at least one byte to look for, got none" fail) when
    n 24 shl 3 n min (=i name n dec i sub nth btoi 16 i 3 shl sub shl bor) for =key
    from
    (=e {(e 0 eq) (false) (e DEAD lt) (e bad-address)
      (e 4 sub load4 1073741823 band key eq) (e dec n sub n text-at name neq) (true)} if =more e more)
-   (load4) while) =find-entry
+   (load4) while) effect def
 
 -- bx lr, and push and pop of a register on the return stack
 3778019102 =RETURN   3844931588 =PUSH-R   3835494404 =POP-R
@@ -140,8 +140,8 @@ VARS 40 add =IN-PTR  VARS 72 add =PS-TOP  VARS 76 add =PS-SIZE  VARS 80 add =RS-
 'comma-set (=n =to n 3818913792 to comma-bits) def
 'comma-add (=n =to n SIGN band 0 eq (n 3801088000) (0 n sub MASK band 3796893696) if to 16 shl bor to comma-bits) def
 'comma-dup (3844734980 9 12 shl bor comma) def                    -- pushes W on Forth's stack
-'comma-number [dusk int] [dusk] effect
-  (=n comma-dup 9 n comma-set) =comma-number
+'comma-number [dusk int] [dusk]
+  (=n comma-dup 9 n comma-set) effect def
 'comma-call (=code here =h code h sub =hop hop 2 shr 2 sub 16777215 band 3942645760 bor comma) def
 
 -- ===== the kernel's words =====
@@ -206,26 +206,26 @@ VARS 40 add =IN-PTR  VARS 72 add =PS-TOP  VARS 76 add =PS-SIZE  VARS 80 add =RS-
 'out-stack
   (=top =from top from sub MASK band STACK-SIZE gt ("Broken stack!" say)
    (from (dup top lt) (=a a load4 out-hex a 4 add) while drop "\n" out) if) def
-'out-state [dusk] [dusk] effect
+'out-state [dusk] [dusk]
   (16 (=i "R" out i 10 div int-str out i 10 mod int-str out " " out i cell out-hex i 7 eq ("\n" out) when) for
    Z-OF cell =z N-OF cell =n C-OF cell =c V-OF cell =v
    "CPSR " out n SIGN band z 0 eq (1073741824) (0) if bor c 29 shl bor v SIGN band 3 shr bor hex8 say
    "PS " out RPS cell =from PS-TOP load4 =top from top eq ("\n" out) (from top 4 sub out-stack) if
-   "RS " out RRS cell =sp RS-TOP load4 =base sp base out-stack) =out-state
+   "RS " out RRS cell =sp RS-TOP load4 =base sp base out-stack) effect def
 
 -- the next word of the text that 'IN-PTR names. Its length goes into the byte before it
-'next-word [dusk] [dusk] effect
+'next-word [dusk] [dusk]
   (IN-PTR load4 (=a a load1 32 gt =in a in not) (inc) while =from
    from (=a a load1 32 gt =in a in) (inc) while =to
-   to from sub name-size from dec save1 to inc IN-PTR save4 from dec push-w) =next-word
+   to from sub name-size from dec save1 to inc IN-PTR save4 from dec push-w) effect def
 -- ( place length -- number 1 ), or 0 alone. As in C, a digit may also be a control byte, such as 16 for 0
-'parse-hex [dusk] [dusk] effect
+'parse-hex [dusk] [dusk]
   (pop-w =n pop-w =a n 0 eq (0 push-w)
    (a n text-at =digits
     0 true digits (btoi 32 bor =d =good =so-far
      {(d 48 ge d 58 lt and) (so-far 4 shl d 48 sub add good) (d 97 ge d 103 lt and) (so-far 4 shl d 87 sub add good)
       (so-far false)} if) each =all =number
-    all (number MASK band push-w 1 push-w) (0 push-w) if) if) =parse-hex
+    all (number MASK band push-w 1 push-w) (0 push-w) if) if) effect def
 'new-entry (DICT push-w {} #entry later DO-WORD cell call) def
 
 'bad-instruction

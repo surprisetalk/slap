@@ -51,7 +51,7 @@ python3 tests/run_slap.py 1000 1500     # random programs with those seeds, afte
 `parse` → `walk` twice → `write_fn` → `vm`.
 
 - **Types** are terms in one array, `ty`. `find` follows bindings and `unify` binds. A `T_SEQ` is a container, and its `b`, a `T_KIND`, says the kinds it may be.
-- **The first walk** infers each word's general type and resolves each name. **The second** (`elab`) writes a word out at each call and `emit`s `IR`, and a word with an effect becomes one `Fn` for each set of types.
+- **The first walk** infers each word's general type and resolves each name. **The second** (`elab`) writes a word out at each call and `emit`s `IR`, but one with an effect becomes one `Fn` for each set of types, if `frame` allows it. `weigh` picks those that are written at their calls.
 - **Regions** (`rg`), in the second walk, say which pile a ref belongs to, and whether it was viewed, changed or finished. Two become one only in `meet`.
 - **`settle_ir` and `carry`** then find each call's instance and what it does to the piles it takes, and `facts` what may be released. `ir` turns each `IR` into code. A value waits in `lz` until an op reads it, so an op that writes on a place calls `writes_on` first.
 - **The prelude** is `PRELUDE`, slap text. A word that can be written in slap goes there.
@@ -74,14 +74,14 @@ A word that reaches outside of a program belongs to a platform: its name goes in
 ## Writing slap
 
 - A file asks for the platforms that it uses, and no more: `'terminal platform  'files platform` before its imports. `harness.given` adds them to a test's snippet.
-- A top-level word starts with its name: `'name [takes] [gives]`, and under it, 2 columns in, `(body) effect def`, or `(body) =name` after an effect of its own. A constant stays `640 =W`.
+- A top-level word starts with its name: `'name [takes] [gives]`, and under it, 2 columns in, `(body) effect def`. A constant stays `640 =W`.
 - Finish a list and give it a name, then read it by name: that copies two words. State that changes stays on the stack in one record, and `edit` works on a field in place.
 - A value above the state hides it. Name what you read before you read more.
 - A loop whose state holds a list, a ref or a body keeps what every turn makes. `--show` names such loops. Keep numbers in the state instead, such as a place in a pile.
-- A word that calls itself sees only the names bound before its effect.
+- An effect has its word compiled once, so a long word with many calls gets one.
 - A program that runs for months keeps what changes in a `stack`, since a pile never shrinks.
 - A line of a program or a library has 120 columns at most, but for a text that is longer, and a check and its body stay on one line. `slap.c` keeps its long lines.
-- A text of many parts is a row: `["track " k int-str ": " why] "" join`. A chain of `cat` is for two or three parts, or for a loop that runs often.
+- A text of many parts is a row: `["track " k int-str ": " why] "" join`. `cat` is for two or three parts, or a busy loop.
 - A format is read with `reader.slap`: each check is a line that ends in `rd-refuse`, and nothing nests inside it. After a failure a number is 0 or -1, so test one before you divide by it.
 - A record that is only read has a decoder: `{} d-succeed`, then `"x" jd-int jd-field ('x with) d-and` for each field. One that is read and written has a codec of codec.slap.
-- A byte or a key has a name: `QUOTE` and the like in reader.slap, `KEY-LEFT` and the like in keys.slap. 
+- A byte or a key has a name, as `QUOTE` in reader.slap and `KEY-LEFT` in keys.slap. 

@@ -27,14 +27,14 @@ path read (=why ["decker-sdl: cannot read " path ": " why] "" join fail) else dw
 'fit [int int dk-point] [int int int]
   (=d =h =w w d .x div h d .y div min 1 max =s
     w d .x s mul sub 2 quot h d .y s mul sub 2 quot s) effect def
-'paint [shell str dk-point] [shell] effect
+'paint [shell str dk-point] [shell]
   (=d =px 'w of =w 'h of =h w h d fit =s =top =left
    (count 0 eq (d .x d .y mul (drop NOTHING push) for) when
     -- each run of one new grey in a row is a rectangle
     d .y (=y y d .x mul =row (=x GREYS px row x add nth btoi nth) =grey-at
      0 (dup d .x lt) (=x x grey-at =grey row x add peek (fail) else grey eq (x inc) (
       x (dup d .x lt (dup grey-at grey eq) (false) if) (=x1 grey row x1 add put (fail) else drop x1 inc) while =to
-      left x s mul add top y s mul add to x sub s mul s grey rect to) if) while drop) for) 'shown edit) =paint
+      left x s mul add top y s mul add to x sub s mul s grey rect to) if) while drop) for) 'shown edit) effect def
 'deck-size [dw] [dw dk-point]
   (DW-DECK "size" dw-point) effect def
 'spot [{'x int 'y int 's int}] type
@@ -52,9 +52,9 @@ path read (=why ["decker-sdl: cannot read " path ": " why] "" join fail) else dw
     'mousedown (=p (p in-deck dw-point-at dw-press) dip true)
      'mouseup (=p (p in-deck dw-point-at dw-let-go) dip true) '_ (true)} case) def
 -- one turn of the deck: shows it, plays it, and says whether the deck goes on
-'step [shell dw lil-vm] [shell dw lil-vm bool] effect
+'step [shell dw lil-vm] [shell dw lil-vm bool]
   (dw-turn dw-hear =pcm pcm len 0 gt (8000 pcm play) when
-   ('course of =c c .drew (dw-shown-screen =px deck-size =d (px d paint) dip) when c .quits not) dip swap) =step
+   ('course of =c c .drew (dw-shown-screen =px deck-size =d (px d paint) dip) when c .quits not) dip swap) effect def
 
 {'w 0 'h 0 'shown stack} (stack (true () (
  count =n 0 n copy-out =was empty

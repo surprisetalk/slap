@@ -85,7 +85,7 @@
 
 -- Screen/pixel: colour in the low 2 bits, 0x40 layer, 0x80 fill, 0x10 and 0x20 flips. A flipped fill stops before x and
 -- y.
-'screen-pixel [mach int] [mach] effect
+'screen-pixel [mach int] [mach]
   (=w w 3 band =c w 64 band 0 gt (SCR-N) (0) if =lay
    40 dev-at2 =x 42 dev-at2 =y
    w 128 band 0 gt
@@ -97,11 +97,11 @@
    (x SCR-W lt y SCR-H lt and (lay x y c dot x y mark) when
     38 dev-at =au
     au 1 band 0 gt (40 x 1 add dev2!) when
-    au 2 band 0 gt (42 y 1 add dev2!) when) if) =screen-pixel
+    au 2 band 0 gt (42 y 1 add dev2!) when) if) effect def
 
 -- one 8x8 sprite from an address at (x, y). A place past 65535 wraps, so x = 0xfffc shows the right half at the left
 -- edge.
-'blit [mach {'addr int 'x int 'y int 'lay int 'blend int 'fx bool 'fy bool 'two bool}] [mach] effect
+'blit [mach {'addr int 'x int 'y int 'lay int 'blend int 'fx bool 'fy bool 'two bool}] [mach]
   (=s s .addr =addr s .x =x s .y =y s .lay =lay s .blend =blend
    s .fx =fx s .fy =fy s .two =two
    blend 5 mod 0 neq =opaque
@@ -115,12 +115,12 @@
         fx (h) (7 h sub) if =bit
         p1 bit shr 1 band 1 shl p0 bit shr 1 band bor =ch
         px SCR-W lt opaque ch 0 neq or and
-        (lay px py BLEND ch 4 shl blend bor nth dot px py mark) when) for) when) for) =blit
+        (lay px py BLEND ch 4 shl blend bor nth dot px py mark) when) for) when) for) effect def
 
 -- Screen/sprite: blend in the low nibble, 0x10 and 0x20 flips, 0x40 layer, 0x80 two bits a pixel.
 -- The length nibble draws more sprites, each a step along the other axis from its auto bit, as the C reference does.
 -- The ports then move by a single 8.
-'screen-sprite [mach int] [mach] effect
+'screen-sprite [mach int] [mach]
   (=w w 16 band 0 gt =fx w 32 band 0 gt =fy w 128 band 0 gt =two
    38 dev-at =au
    fx (-8) (8) if =dx fy (-8) (8) if =dy
@@ -132,14 +132,14 @@
       'lay w 64 band 0 gt (SCR-N) (0) if 'blend w 15 band 'fx fx 'fy fy 'two two} blit k 1 add) while =n
    44 a n step-a mul add dev2!
    40 x au 1 band 0 gt (dx) (0) if add dev2!
-   42 y au 2 band 0 gt (dy) (0) if add dev2!) =screen-sprite
+   42 y au 2 band 0 gt (dy) (0) if add dev2!) effect def
 
 -- The four palette entries become four greys by rank, so that no two entries of one hue look the same.
-'shades! [mach] [mach] effect
+'shades! [mach] [mach]
   (8 dev-at2 =r 10 dev-at2 =g 12 dev-at2 =b
    (=i 12 i 4 mul sub =sh r sh shr 15 band 77 mul g sh shr 15 band 150 mul add b sh shr 15 band 29 mul add) =lum
    [0 1 2 3] (lum) update =L  L (=l 0 L (l lt (inc) when) each) update =R  0 R (max) each 1 max =top
-   (drop R (3 mul top div) update) 'shade edit) =shades!
+   (drop R (3 mul top div) update) 'shade edit) effect def
 
 -- ===== device ports =====
 -- The clock (0xc0 to 0xca) is read at each access. The year and the day of the year are shorts.
@@ -149,20 +149,20 @@
     196 (dt .hour) 197 (dt .minute) 198 (dt .second) 199 (dt .weekday)
     200 (dt .yearday 8 shr) 201 (dt .yearday 255 band) '_ (dt .dst (1) (0) if)} case) def
 
-'dei [mach int] [mach int] effect
+'dei [mach int] [mach int]
   (255 band =q
    {(q 4 eq) (0 ptr-at) (q 5 eq) (1 ptr-at)
     (q 34 eq) (SCR-W 8 shr) (q 35 eq) (SCR-W 255 band) (q 36 eq) (SCR-H 8 shr) (q 37 eq) (SCR-H 255 band)
-    (q 191 gt q 203 lt and) (q clock) (q dev-at)} if) =dei
+    (q 191 gt q 203 lt and) (q clock) (q dev-at)} if) effect def
 
-'deo [mach int int] [mach] effect
+'deo [mach int int] [mach]
   (255 band =w 255 band =q q w dev!
    {(q 47 eq) (w screen-sprite) (q 46 eq) (w screen-pixel)
     (q 15 eq) (w 0 neq (false 'run set w 'halt set) when)
     (q 4 eq) (0 w ptr!) (q 5 eq) (1 w ptr!)
     (q 7 gt q 14 lt and) (shades! 0 0 mark SCR-W 1 sub SCR-H 1 sub mark)
     (q 24 eq) (pile (w itob push) build out w 10 neq 'con-open set)
-    (q 25 eq) ("/dev/stderr" pile (w itob push) build write (fail) else drop) ()} if) =deo
+    (q 25 eq) ("/dev/stderr" pile (w itob push) build write (fail) else drop) ()} if) effect def
 
 -- ===== the opcodes =====
 -- One body for each base opcode. Its short, keep and return forms come from popx, pushx and the pointers they use.
@@ -222,12 +222,12 @@
     'sft (drop pop1 =q popx q 15 band shr q 4 shr shl pushx)} case) def
 
 -- goes on from where the machine is, for at most lim steps, until BRK
-'run-more [mach int] [mach] effect
+'run-more [mach int] [mach]
   (=lim (dup) 'steps edit swap lim add =end
-   ((dup) 'run edit swap =r (dup) 'steps edit swap end lt r and) ((inc) 'steps edit step) while) =run-more
+   ((dup) 'run edit swap =r (dup) 'steps edit swap end lt r and) ((inc) 'steps edit step) while) effect def
 -- runs the vector at a
-'run-at [mach int int] [mach] effect
-  (=lim =a (dup) 'halt edit swap 0 neq a 0 eq or () (a jump true 'run set lim run-more) if) =run-at
+'run-at [mach int int] [mach]
+  (=lim =a (dup) 'halt edit swap 0 neq a 0 eq or () (a jump true 'run set lim run-more) if) effect def
 
 -- ===== the demo ROM: a blob that the arrow keys move =====
 --   |0100 @reset                                              -- 0100

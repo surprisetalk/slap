@@ -75,16 +75,16 @@
      meta data 0)} if =next-run =data =meta-of
    {'tick now 'status status 'type meta-of 'data data} next-run) effect def
 -- a track, from one byte up to another
-'track-at [str int int int] [{'ok midi-event list 'no str} either] effect
+'track-at [str int int int] [{'ok midi-event list 'no str} either]
   (=track =end =start =file
    {'src file end take 'pos start 'why "" 'events pile} (
     0 0 true () (=run =tick tick run track rd-event =next =e (e push) 'events edit
      'why of "" eq e .type 47 neq and =more e .tick next more) while drop drop) build =done
-   done (done .events) rd-end) =track-at
+   done (done .events) rd-end) effect def
 
 -- what the chunk at the reader's place holds: a track, or bytes to keep as they are
 'rd-chunk [{'pos int 'src str 'why str 'tracks midi-event list pile 'other byte pile}]
- [{'pos int 'src str 'why str 'tracks midi-event list pile 'other byte pile}] effect
+ [{'pos int 'src str 'why str 'tracks midi-event list pile 'other byte pile}]
   ('src of =file 'pos of =i rd-left =left
    (["midi: the " left int-str " bytes at byte " i int-str " are too few for a chunk header"]) =too-few
    4 (too-few) rd-take =name 4 (too-few) rd-be =long 'pos of =from rd-left =rest
@@ -93,8 +93,8 @@
     'pos of =next
    {('why of "" neq) () (name "MTrk" neq) ((file i next slice append) 'other edit)
     ((count) 'tracks ask =k file from next k track-at {'ok (=track (track push) 'tracks edit)
-       'no (rd-fail)} case)} if) =rd-chunk
-'midi-tracks [str] [{'ok midi-song 'no str} either] effect
+       'no (rd-fail)} case)} if) effect def
+'midi-tracks [str] [{'ok midi-song 'no str} either]
   (=file file len =size
    {'src file 'pos 0 'why "" 'tracks pile 'other pile} (
     (["midi: shorter than the 14-byte header"]) =too-short  size 14 lt (too-short) rd-refuse
@@ -113,13 +113,13 @@
     held n-tracks neq (["midi: the header says " n-tracks int-str " tracks, but the file holds " held int-str])
     rd-refuse
     format swap division swap) build =done =division =format
-   done ({'format format 'division division 'tracks done .tracks 'other done .other}) rd-end) =midi-tracks
+   done ({'format format 'division division 'tracks done .tracks 'other done .other}) rd-end) effect def
 
 -- NOTE: midi-decode walks what midi-tracks read. Alternative: a reader of its own that keeps cues only. It is all of
 -- the checks above a second time, to save the 40 bytes that an event takes.
 -- NOTE: It leaves out a note on key 0 or 1 at velocity 1. Scans of piano rolls mark their start and end so.
 -- Alternative: play it. No piano has the key, so render-midi refuses the whole roll.
-'midi-decode [str] [{'ok {'division int 'events cue list} 'no str} either] effect
+'midi-decode [str] [{'ok {'division int 'events cue list} 'no str} either]
   (midi-tracks (=song
    pile (song .tracks (=track track (=e e .tick =tick e .status =status e .data =data
     status 240 band =kind {'tick tick 'status kind 'channel status 15 band 'a 0 'b 0} =plain (data swap nth btoi) =byte
@@ -128,7 +128,7 @@
      (kind 128 eq kind 144 eq or kind 176 eq or) (plain (drop 0 byte) 'a edit (drop 1 byte) 'b edit push)
      (kind 192 eq) (plain (drop 0 byte) 'a edit push)
      (kind 224 eq) (plain (drop 1 byte 7 shl 0 byte bor) 'a edit push) ()} if) each) each) build =all
-      {'division song .division 'events all} ok) then) =midi-decode
+      {'division song .division 'events all} ok) then) effect def
 
 -- ===== writing =====
 'be32 [byte pile int] [byte pile]
@@ -137,7 +137,7 @@
 'add-var [byte pile int] [byte pile]
   (=n [21 14 7] (=by n by shr 0 gt (n by shr 127 band 128 bor itob push) when) each n 127 band itob push) effect def
 -- a track's chunk, without its header. An event that no file can hold stops the program
-'track-bytes [midi-event list int] [str] effect
+'track-bytes [midi-event list int] [str]
   (=k =all pile (0 0 false all (=e =done =n =last
     e .tick =tick e .status =status e .type =meta e .data =data data len =size
     (["midi-encode: track " k int-str ", event " n int-str ": "] "" join swap cat fail) =bad
@@ -159,8 +159,8 @@
       bad) when
     tick last sub add-var status itob push is-meta (meta itob push) when status 240 ge (size add-var) when data append
     tick n inc meta 47 eq) each =done drop drop
-     done () (0 itob push 255 itob push 47 itob push 0 itob push) if) build) =track-bytes
-'midi-encode [midi-song] [str] effect
+     done () (0 itob push 255 itob push 47 itob push 0 itob push) if) build) effect def
+'midi-encode [midi-song] [str]
   (=song song .format =format song .division =division song .tracks =tracks tracks len =n-tracks
    format 0 1 within not (["midi-encode: 'format " format int-str " is not 0 or 1"] "" join fail) when
    division 1 32767 within not (["midi-encode: 'division " division int-str " is outside 1-32767 ticks a quarter note"]
@@ -171,13 +171,13 @@
      "" join fail) when
    pile ("MThd" append 6 be32 0 itob push format itob push n-tracks 16 shl division bor be32
     0 tracks (=track =k track k track-bytes =body "MTrk" append body len be32 body append k inc) each drop
-     song .other append) build) =midi-encode
+     song .other append) build) effect def
 
 -- ===== tempo =====
 -- NOTE: It scales the tempos and leaves each tick alone. Alternative: scale the ticks. Each note's time is then
 -- rounded, where a tempo rounds once, and the division may leave its range. A file without a tempo at tick 0 plays at
 -- 500000 there, so track 0 gets that, scaled.
-'midi-stretch [midi-song int int] [midi-song] effect
+'midi-stretch [midi-song int int] [midi-song]
   (=den =num =song song .tracks =tracks
    -- twice the largest tempo times num must fit 64 bits
    num 1 lt den 1 lt or num 1000000 gt or den 1000000 gt or
@@ -196,7 +196,7 @@
       e .data len 3 neq (["midi-stretch: track " k int-str ", tick "
          e .tick int-str ": a tempo holds " e .data len int-str " bytes, not 3"] "" join fail) when
       e .data big-endian k e .tick scaled) (e) if push) each) build push k inc) each drop) build =new
-   song new 'tracks set) =midi-stretch
+   song new 'tracks set) effect def
 
 -- ===== parts =====
 -- 'font is the name of a file beside the default font, or "". 'gain, 'pan and 'reverb are controllers 7, 10 and 91
@@ -213,11 +213,11 @@
 'names-font [midi-event] [bool]
   (=e e .type 9 eq e .data ".sf2" ends-with and) effect def
 
-'midi-split [midi-song] [midi-song] effect
+'midi-split [midi-song] [midi-song]
   (=song pile (song .tracks (=track track midi-channels =channels channels len 2 lt (track push) (
     track (=e e midi-channel -1 eq e names-font not and) filter push
     channels (=c track (=e e midi-channel c eq e names-font or) filter push) each) if) each) build =tracks
-   song tracks 'tracks set 1 'format set) =midi-split
+   song tracks 'tracks set 1 'format set) effect def
 
 -- what sets a part up: the events of these kinds before its first note
 'sets-part [midi-event] [bool]
@@ -247,7 +247,7 @@
       (e .status 240 band 192 eq) (a 'program set) (a 0 eq) (b 'bank set) (a 32 eq) ((7 shl b bor) 'bank edit)
      (a 7 eq) (b 'gain set) (a 10 eq) (b 'pan set) (a 91 eq)
       (b 'reverb set) (0 'bank set 127 'gain set 64 'pan set)} if) each) effect def
-'midi-set-part [midi-song int midi-part] [midi-song] effect
+'midi-set-part [midi-song int midi-part] [midi-song]
   (=part =k =song song .tracks k get (["midi-set-part: 'tracks holds no track " k int-str]
      "" join fail) else midi-channels =channels channels len 1 neq (["midi-set-part: track " k int-str " plays on "
       channels len int-str " channels, and a part is one. midi-split makes parts of a file"] "" join fail) when
@@ -269,16 +269,16 @@
     track place get (.tick ok) then (drop from) else from min settings =mine
     pile (track (=i =e i place eq (mine append) when e .tick first le e sets-part and () (e push) if) each-at
       place track len eq (mine append) when) build) =set-up
-   song song .tracks (=track track midi-channels [c] list eq (track set-up) (track) if) map 'tracks set) =midi-set-part
+   song song .tracks (=track track midi-channels [c] list eq (track set-up) (track) if) map 'tracks set) effect def
 
 -- NOTE: Channels sit from pan 32 to pan 96, as a score lists them from top to bottom, and one alone in the middle.
 -- Alternative: a plan for each kind of group, such as an orchestra's. It needs to know what each part is, and a track's
 -- name says so in many languages. Second alternative: delays and filters for headphones. They sound wrong on speakers.
-'midi-seat [midi-song] [midi-song] effect
+'midi-seat [midi-song] [midi-song]
   (=song pile (song .tracks (midi-channels append) each) build =all
     all unique =seats seats len =n
    song seats (=i =c (=s s .tracks (midi-channels [c] list eq) map [true] list find (fail) else =k
-    s k s k midi-part-of n 1 eq (64) (32 i 64 mul n dec div add) if 'pan set midi-set-part) apply) each-at) =midi-seat
+    s k s k midi-part-of n 1 eq (64) (32 i 64 mul n dec div add) if 'pan set midi-set-part) apply) each-at) effect def
 
 -- the seed that a file asks for, in a text event (meta event 1) at the start of its first track, or 0 for notes as
 -- written
@@ -288,10 +288,10 @@
 'midi-seed [midi-song] [int]
   (=song 0 song .tracks ((names-seed) filter (.data SEED-MARK len skip to-int {'ok (swap drop)
        'no (drop)} case) each) each 0 max) effect def
-'midi-set-seed [midi-song int] [midi-song] effect
+'midi-set-seed [midi-song int] [midi-song]
   (=seed =song song pile (song .tracks (=i =track
    pile (i 0 eq seed 0 neq and ({'tick 0 'status 255 'type 1 'data SEED-MARK seed int-str cat} push) when
-     track (names-seed not) filter append) build push) each-at) build 'tracks set) =midi-set-seed
+     track (names-seed not) filter append) build push) each-at) build 'tracks set) effect def
 
 -- NOTE: A note starts up to 20 ms late and ends as much later, and is up to 6 steps of velocity louder or softer.
 -- Alternative: early as well. A note could then come before the program change at its tick. Second alternative: slower
@@ -313,11 +313,11 @@
        now ((drop end) key edit-at) 'ends edit ((dec 0 max) key edit-at) 'open edit)
      (e .type 47 eq) (e (most add) 'tick edit push now) (e push now)} if) each .seed swap) build =all =next
    all (.tick) sort-by next) effect def
-'midi-human [midi-song int] [midi-song] effect
+'midi-human [midi-song int] [midi-song]
   (=seed =song
    500000 song .tracks ((.type 81 eq) filter 0 get {'ok (.data big-endian swap drop) 'no (drop)} case) each =tempo
    song .division 20000 mul tempo div =most
-   song pile (seed song .tracks (swap most swap human-track =next push next) each drop) build 'tracks set) =midi-human
+   song pile (seed song .tracks (swap most swap human-track =next push next) each drop) build 'tracks set) effect def
 -- a track as a message names it: by its place, and by its name (meta event 3) when it has one
 'track-title [midi-event list int] [str]
   (=k =track track (.type 3 eq) filter 0 get (.data =name " \"" name cat "\"" cat ok) then
@@ -326,7 +326,7 @@
 'note-place [midi-event list] [int]
   (=track track (=e e .status 240 band 144 eq) map [true] list find (drop
      track len) else) effect def
-'midi-fonts [midi-song str] [{'ok str list 'no str} either] effect
+'midi-fonts [midi-song str] [{'ok str list 'no str} either]
   (=default =song default "/" split =parts parts parts len dec nth =own  default 0 default len own len sub slice =dir
    pile ("" 16 (=c =why
      pile (song .tracks (=k =track
@@ -339,4 +339,4 @@
        .title cat " on " cat other .font cat ", but both use channel " cat c int-str cat ", which has one font" cat)}
        case
      font "/" has (drop "midi: a part's font is a file name beside the default font, not a path: " font cat) when =now
-     dir font cat push now) for swap) build =fonts =why why "" eq (fonts ok) (why no) if) =midi-fonts
+     dir font cat push now) for swap) build =fonts =why why "" eq (fonts ok) (why no) if) effect def

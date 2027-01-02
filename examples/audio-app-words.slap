@@ -23,7 +23,7 @@
 'audio-file [{'file str 'dec decoder 'rate int 'total int}] type
 -- a track's bytes, its decoder, and its length in frames, or 0
 -- when the file does not say. A rate that play refuses is refused here, so the player shows it and goes on
-'open-track [str] [{'ok audio-file 'no str} either] effect
+'open-track [str] [{'ok audio-file 'no str} either]
   (=path path track-ext =ext path read (=file
    ext {"mp3" (file mp3-open (=d {'file file 'dec d #mp3 'rate d .rate 'total 0} ok) then)
     "flac" (file flac-open (=d {'file file 'dec d #flac 'rate d .rate 'total d .total} ok) then)
@@ -31,15 +31,15 @@
    {'ok (=track track .rate =rate
       rate 8000 384000 within not (path ": " cat rate int-str cat " Hz; play takes 8000 to 384000" cat no) (track ok)
       if)
-    'no (=why path ": " cat why cat no)} case) then) =open-track
-'seek-dec [str decoder int] [decoder] effect
+    'no (=why path ": " cat why cat no)} case) then) effect def
+'seek-dec [str decoder int] [decoder]
   (=to =was =file was {'wav (file swap to wav-seek #wav)
-     'flac (file swap to flac-seek #flac) 'mp3 (file swap to mp3-seek #mp3) 'none (#none)} case) =seek-dec
+     'flac (file swap to flac-seek #flac) 'mp3 (file swap to mp3-seek #mp3) 'none (#none)} case) effect def
 -- the next audio, and "" after the last
-'next-dec [str decoder] [decoder {'ok str 'no str} either] effect
+'next-dec [str decoder] [decoder {'ok str 'no str} either]
   (=was =file was {'wav (file swap wav-next swap #wav swap)
      'flac (file swap flac-next swap #flac swap) 'mp3 (file swap mp3-next swap #mp3 swap)
-   'none (#none "" ok)} case) =next-dec
+   'none (#none "" ok)} case) effect def
 -- the frame at a place in ms. A place past 10^12 ms lies past any file, and its product with the rate could wrap
 'seek-frame [int int] [int]
   (=ms =rate ms 1000000000000 min rate mul 1000 div) effect def
@@ -129,7 +129,7 @@ START-MS 0 lt (["audio: " STATE " places " STATE0 .track " at "
 -- NOTE: A session runs from one start or pause to the next, and gives back the track's file and decoder at its end.
 -- Alternative: the file's bytes in the player. A loop that carries a list releases nothing, so it would keep each track
 -- that it has played.
-'session [player] [player] effect
+'session [player] [player]
   (0 "" play false 'again set 'playing of (
     'at of =here DIR "/" cat TRACKS here nth cat open-track {
      'ok (=track track .rate =rate track .total =total 'ms of =ms
@@ -137,4 +137,4 @@ START-MS 0 lt (["audio: " STATE " places " STATE0 .track " at "
       (drop total 0 gt (total 1000 mul rate div) (-1) if) 'total edit "" tell track .file)
      'no (tell false 'playing set -1 'total set "")} case) ("") if =file
    ('changed of (draw) when
-    event {'ok (file react 'again of not) 'no (drop false)} case) () while) =session
+    event {'ok (file react 'again of not) 'no (drop false)} case) () while) effect def

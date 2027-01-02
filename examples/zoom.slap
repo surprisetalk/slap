@@ -71,13 +71,13 @@ W H add =P P W H mul add =SIZE
 -- kept.
 -- Each old line, in order, takes the nearest place right of the last one taken. In the first list, place i has the old
 -- line that it keeps, or -1, and in the second its coordinate
-'lines [float list float float] [int list float list] effect
+'lines [float list float float] [int list float list]
   (=s =t =old old len =n n dec itof 0.5 mul =mid
    pile (n (drop -1 push) for 0 -1 ((dup) dip swap n lt)
      (=taken =k old k nth t sub s div mid add =p p round ftoi taken inc max =place
      place n lt p place itof sub abs 1.0 lt and ((drop k) place edit-at place) (taken) if
       k inc swap) while drop drop) build =kept
-   kept pile (kept (=i =k k 0 lt (i itof mid sub s mul t add) (old k nth) if push) each-at) build) =lines
+   kept pile (kept (=i =k k 0 lt (i itof mid sub s mul t add) (old k nth) if push) each-at) build) effect def
 
 -- whether a new pixel takes the mean of two neighbours. Both were computed and lie within half
 -- a level. One pixel in 8 is computed anyway, so that a detail that both neighbours missed comes up. A guess from

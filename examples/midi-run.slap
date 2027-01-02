@@ -5,14 +5,14 @@
 
 'bytes [int list] [str]
   ((itob) map) effect def
-'chunk [str str] [str] effect
-  (=body =name pile (name append body len be32 body append) build) =chunk
+'chunk [str str] [str]
+  (=body =name pile (name append body len be32 body append) build) effect def
 'END ([0 255 47 0] list bytes) def
 -- a file of format 0 with one track, 480 ticks a quarter note
 'header [int list-or-slots] [str]
   (=head "MThd" head list bytes chunk) effect def
-'smf [int list] [str] effect
-  (=all [0 0 0 1 1 224] header "MTrk" all bytes END cat chunk cat) =smf
+'smf [int list] [str]
+  (=all [0 0 0 1 1 224] header "MTrk" all bytes END cat chunk cat) effect def
 'cue-of (=tick =channel =status =b =a {'tick tick 'status status 'channel channel 'a a 'b b}) def
 'why-not (midi-decode {'ok (drop "") 'no ()} case) def
 
@@ -124,9 +124,9 @@ kept midi-encode midi-tracks kept ok expect
  [dry 8192 0 224 0 0 cue-of program on off] played dry-note expect
 -- no sample passes 1 dB below full scale: 8 keys at full velocity sum past it. The loudest comes in the first third of
 -- a second
-'loudest [str] [int] effect
+'loudest [str] [int]
   (=pcm 0 0 30000 range (=i pcm i 2 mul nth btoi pcm i 2 mul inc nth btoi 8 shl bor dup 32767 gt (65536 sub) when
-     abs max) each) =loudest
+     abs max) each) effect def
 note loudest 29204 expect
 pile (program push dry push [48 52 55 60 64 67 72 76] (=key key 127 144 0 0 cue-of push
    key 64 128 0 480 cue-of push) each) build =chord {'division 480 'events chord} on-pz (fail) else loudest 29204 expect

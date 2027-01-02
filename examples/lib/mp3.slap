@@ -156,34 +156,34 @@
     x y bxor 12 band 0 eq and x 240 band 0 eq y 240 band 0 eq eq and) (false) if) effect def
 'padding-at (=i =f f i 2 add mp3-byte 2 band 0 neq (f i layer-at 3 eq (4) (1) if) (0) if) def
 -- a frame's bytes without its padding; the last argument is what a free bitrate gives
-'size-at [str int int] [int] effect
+'size-at [str int int] [int]
   (=free =i =f f i inc mp3-byte =b f i 2 add mp3-byte =c b 1 shr 3 band =layer
    {(layer 3 eq) (384) (b 14 band 2 eq) (576) (1152)} if
    HALF-RATES b 8 band 0 neq (45) (0) if layer dec 15 mul add c 4 shr add nth 2 mul mul 125 mul f i rate-at div
-   layer 3 eq (dup 3 band sub) when =n n 0 eq (free) (n) if) =size-at
+   layer 3 eq (dup 3 band sub) when =n n 0 eq (free) (n) if) effect def
 'whole-at [str int int] [int]
   (=i =free =f f i free size-at f i padding-at add) effect def
 
 -- whether up to 10 more headers follow the one at p, a frame apart. room is the bytes from p on
-'followed [str int int int] [bool] effect
+'followed [str int int int] [bool]
   (=free =room =p =f
    0 0 -1 (dup -1 eq) (drop =n =i
      i f free p i add whole-at add =j j n inc
      {(j 4 add room gt) (n sign) (f p p j add same? not) (0) (n 9 ge) (1) (-1)} if) while
-   swap drop swap drop 1 eq) =followed
+   swap drop swap drop 1 eq) effect def
 -- the next header a frame away, for a header with a free bitrate: the bytes of a frame without
 -- padding (0 when there is none), with it, and the free size
-'free-size [str int int] [int int int] effect
+'free-size [str int int] [int int int]
   (=room =p =f f p padding-at =pad
    0 4 0 (dup 0 eq) (drop =k =free
      k 2304 lt 2 k mul room 4 sub lt and not (free k -1) (
        k pad sub =n f p k add padding-at n add =m
        f p p k add same? (f p p k add m add same? k m add 4 add room gt not and n 0 neq and) (false) if
         (n k n) (free k inc 0) if) if) while
-   =n =k =free n -1 eq (0 pad free) (n k free) if) =free-size
+   =n =k =free n -1 eq (0 pad free) (n k free) if) effect def
 -- the first frame from p on that the headers after it confirm: how far off, its bytes (0 when
 -- there is none) and the free size
-'mp3-find [str int int] [int int int] effect
+'mp3-find [str int int] [int int int]
   (=room =p =f
    0 0 0 (dup 0 eq) (drop =free =i
      i room 4 sub ge (i free -1) (
@@ -193,16 +193,16 @@
          n 0 eq (f q room i sub free-size) (n f q padding-at n add free) if =free2 =all =n2
          n2 0 neq i all add room le and (f q room i sub n2 followed) (false) if i 0 eq all room eq and or
            (i free2 all) (i inc 0 0) if) (i inc free 0) if) if) while
-   =all =free =i all -1 eq (room 0 0) (i all free) if) =mp3-find
+   =all =free =i all -1 eq (room 0 0) (i all free) if) effect def
 -- the next frame at or after p. A frame right after the last one needs only a header
 -- that fits the last and one that follows it. Anything else starts the decoder again.
-'mp3-sync [str int int int int] [int int int bool] effect
+'mp3-sync [str int int int int] [int int int bool]
   (=free =last =p =end =f end p sub =room
    room 4 gt last 0 ge and (f last p same?) (false) if
      (f free p whole-at =n {(n room eq) (n) (n 4 add room gt) (0) (f p p n add same?) (n) (0)} if) (0) if =n
    n 0 neq (0 n free false) (
      f p room mp3-find =free2 =all =i
-     all 0 eq i all add room gt or (room 0 0 true) (i all free2 true) if) if) =mp3-sync
+     all 0 eq i all add room gt or (room 0 0 true) (i all free2 true) if) if) effect def
 
 -- ===== the side information =====
 -- n bits at bit p, 17 at most. The list holds, for each byte, that byte and the two after it
@@ -212,7 +212,7 @@
 'rate-row-at (=i =f f i 2 add mp3-byte 2 shr 3 band f i inc mp3-byte =b b 3 shr 1 band b 4 shr 1 band add 3 mul add) def
 -- of the frame at p: how far back its main data starts (-1 when the frame is refused),
 -- its granules, a channel at a time, and the bits from the header to the end of the side information
-'mp3-side [str int] [{'back int 'granules granule list 'length int}] effect
+'mp3-side [str int] [{'back int 'granules granule list 'length int}]
 -- info also reads the bytes before a first frame, whose rate can be anything
 (=p =f f p v1-at =v1 f p channels-at =channels f p rate-row-at (dup 0 neq (dec) when) apply 7 min =row
  pile (44 (=j f p j add 3 mp3-number push) for) build =w
@@ -238,12 +238,12 @@
       'shared mine 12 shr 15 band 'widths all row wide mul dup wide add slice} push
      here mine 4 shl bad big 288 gt or own block 0 eq and or) for =bad drop =here
       bad here (swap) dip swap) build =granules =stop =bad
- {'back bad (-1) (back) if 'granules granules 'length stop 32 sub}) =mp3-side
+ {'back bad (-1) (back) if 'granules granules 'length stop 32 sub}) effect def
 
 -- ===== scale factors =====
 -- one channel's scale factors, as the gain of each band, and
 -- its 39 intensity positions
-'scales [int list int int granule mp3-head int int 39 slots] [int float list int 39 slots] effect
+'scales [int list int int granule mp3-head int int 39 slots] [int float list int 39 slots]
   (=spots =channel =h =g =here =limit =w
    g .long =long g .short =short g .sub =lifts g .comp =comp
    (=n =p p n add limit gt (0) (w p n bits-of) if) =field
@@ -274,11 +274,11 @@
        {(short 0 neq j long ge and) (lifts j long sub 3 mod nth 3 step sub shl add 255 band)
         (short 0 eq g .pre and j 11 ge and j 21 lt and) (PREAMP j 11 sub nth add 255 band) ()} if =v
        one GAIN v step shl nth mul) if push) for) build
-   39 slots 39 (=j fields .new j get (drop spots j nth) else push) for) =scales
+   39 slots 39 (=j fields .new j get (drop spots j nth) else push) for) effect def
 
 -- ===== the Huffman codes =====
 -- one channel's 576 values from one bit to another
-'values [int list int granule float list int] [float list] effect
+'values [int list int granule float list int] [float list]
   (=limit =gains =g =here =w
    g .widths =widths g .tables =tables g .runs =runs g .quads 28 mul =quads
    runs 0 nth inc =run0 run0 runs 1 nth inc add =run1
@@ -323,7 +323,7 @@
              n1 b1 one1 step =stop2 =one2 =b2 =n2
              stop2 (p2 n2 b2 one2 false) (p2 leaf 32 one2 quad leaf 16 one2 quad n2 b2 one2 true) if) if) if) if) while
      drop drop drop drop
-     (count 576 lt) (0.0 push) while) build 0 576 slice) =values
+     (count 576 lt) (0.0 push) while) build 0 576 slice) effect def
 
 -- ===== stereo =====
 -- one body over a run of both channels
@@ -334,7 +334,7 @@
 'mid-side (=y =x x y add x y sub) def
 -- intensity stereo in the bands above the last one with a value on the
 -- right, and mid/side, when the header sets it, in the others
-'intensity [float list float list int 39 slots granule mp3-head int] [{'l float list 'r float list} int 39 slots] effect
+'intensity [float list float list int 39 slots granule mp3-head int] [{'l float list 'r float list} int 39 slots]
   (=shift =h =g =spots0 =r =l
    g .widths =widths g .long g .short add =n-of g .short 0 eq (1) (3) if =windows
    -- the highest such band of each window
@@ -356,7 +356,7 @@
            GAIN pos inc 1 shr shift shl nth =k pos 1 band 0 neq (k s mul 1.0 s mul) (1.0 s mul k s mul) if) if =b1 =a1
          l r o end (drop =x x a1 mul x b1 mul) mix)
        (h .ms-bit (l r o end (mid-side) mix) (l r o end () mix) if) if
-       b inc end) while =o drop l r o 576 () mix) build spots) =intensity
+       b inc end) while =o drop l r o 576 () mix) build spots) effect def
 
 -- ===== from the spectrum to subbands =====
 -- short blocks hold their 3 windows in runs. From x[off] on, put the 3 values of a frequency side by side
@@ -400,7 +400,7 @@
    [0 lead 1 lead 2 lead 2 tail 1 tail 0 tail 0 save 1 save 2 save]) effect def
 
 -- one channel of a granule: 32 bands of 18 samples
-'subbands [float list float 288 slots granule int] [float list float 288 slots] effect
+'subbands [float list float 288 slots granule int] [float list float 288 slots]
   (=row =g =lap =spectrum
    g .mixed (2) (0) if row 2 eq (1 shl) when =plain
    g .short 0 neq (spectrum plain 18 mul g reorder plain dec) (spectrum 31) if antialias =x
@@ -428,7 +428,7 @@
          8 (dup 0 ge) (=i i old win i 9 add nth mul i turn win i nth mul add 17 i sub give i dec) while drop
          9 (=i c i nth WIN0 8 i sub nth mul i s WIN0 17 i sub nth mul sub =v (v push) 'over edit) for) if) for) build
           =made
-   made .x 288 slots made .over append) =subbands
+   made .x 288 slots made .over append) effect def
 
 -- ===== the filter bank =====
 -- minimp3's 8-point butterfly inside its 32-point DCT-II
@@ -471,7 +471,7 @@
 -- the polyphase filter for one channel of a granule.
 -- NOTE: Each lane is a sample, so a sample's terms are added one after the other, as in minimp3. Alternative: a lane
 -- for each term. The sums then round in another way, and the output changes
-'filter-bank [float list float 480 slots] [int list float 480 slots] effect
+'filter-bank [float list float 480 slots] [int list float 480 slots]
   (=rows =x
    pile (18 (=t x t dct32) for 32 (drop 0.0 push) for) build =y
    -- 33 rows of 32: 14 from the granule before, one half from it, and one for each slot. A row has its even columns
@@ -491,12 +491,12 @@
      15 (=m sums here 14 add m sub nth to-pcm push) for
      0.0 8 (=k h here 479 add k 64 mul sub nth MIDDLE k nth mul add) for to-pcm-alone push
      sums here 16 add here 31 add slice (to-pcm push) each) for) build
-   480 slots h 576 1056 slice append) =filter-bank
+   480 slots h 576 1056 slice append) effect def
 
 -- ===== a frame =====
 0.0 576 repeat =SILENCE
 -- one granule of both channels, as audio
-'granule-audio [byte pile int list int granule list mp3-head int int sound] [byte pile int sound] effect
+'granule-audio [byte pile int list int granule list mp3-head int int sound] [byte pile int sound]
   (=s =here =number =h =granules =limit =w
    h .channels =channels number channels mul =base
    [int int 39 slots int] [int float list int 39 slots]
@@ -517,10 +517,10 @@
      swap 8 shr 255 band itob push) effect =low-high
    576 (=i pcm0 i nth low-high pcm1 i nth low-high) for
    at2 {'left {'over over0 'rows rows0 'spots spots0}
-     'right {'over over1 'rows rows1 'spots spots2} 'held s .held}) =granule-audio
+     'right {'over over1 'rows rows1 'spots spots2} 'held s .held}) effect def
 -- the frame at p, as whole frames of audio. 'no when it is refused, or when the
 -- reservoir does not reach back to where its main data starts
-'mp3-frame [str mp3 int int] [mp3 {'ok str 'no {}} either] effect
+'mp3-frame [str mp3 int int] [mp3 {'ok str 'no {}} either]
   (=size =p =d =f
    f p mp3-side =s s .back =back s .length =length s .granules =granules
    size 4 sub 8 mul =room
@@ -540,13 +540,13 @@
      -- the next frame's reservoir: what the last granule left unread, 511 bytes at most
      here 7 add 8 div main-len 511 sub max =from
      {'left after .left 'right after .right 'held 511 slots main from skip append} =kept
-     d kept 'sound set p 'last set whole (audio ok) (none) if) if) =mp3-frame
+     d kept 'sound set p 'last set whole (audio ok) (none) if) if) effect def
 
 -- ===== opening a file =====
 -- whether the first frame, which the last int says ends so many bytes on, is an Info frame:
 -- a tag names the frames, and the encoder's delay and padding. A tag that is cut short is none, but its frame count
 -- stays
-'mp3-info [str mp3 int int] [mp3 bool] effect
+'mp3-info [str mp3 int int] [mp3 bool]
   (=size =p =d =f
    f p mp3-side .length 8 div 4 add =id-at
    (=i f p i add mp3-byte) =u8
@@ -564,7 +564,7 @@
        {(b 1 past-field 0 lt) (d2 false) (b u8 0 eq) (d2 true) (b 36 add size gt) (d2 false)
         (b 21 add u8 =x b 22 add u8 =y b 23 add u8 =z
          d2 x 4 shl y 4 shr bor 529 add 'delay set y 15 band 8 shl z bor 529 sub 0 max 'pad set true)} if) if) if)
-          =mp3-info
+          effect def
 
 'QUIET
   {'over 288 slots 288 (drop 0.0 push) for 'rows 480 slots 480 (drop 0.0 push) for
@@ -586,7 +586,7 @@
    d .delay int-str ", padding " d .pad int-str "); the stream holds only an Info frame or its LAME tag cuts all of it"]
     "" join) if) def
 
-'mp3-open [str] [{'ok mp3 'no str} either] effect
+'mp3-open [str] [{'ok mp3 'no str} either]
   (=f f len =size
    (=text =i i 0 lt i text len add size gt or (false) (f i i text len add slice text eq) if) =at?
    -- the stream ends before an ID3v1 tag, and before an APE tag in front of that. An APE footer's size counts the items
@@ -606,18 +606,18 @@
     (f new (drop f p channels-at) 'channels edit (drop f p rate-at) 'rate edit
       (drop f p per-at) 'per edit start i n add mp3-info
      (p n add =from2 from2 'next set free 'free set true 'played set) when
-     (dup) 'next edit swap =first first 'start set ok)} if) =mp3-open
+     (dup) 'next edit swap =first first 'start set ok)} if) effect def
 
 -- ===== chunks =====
 -- adds a frame's audio to out, but for what lies in the delay, in the padding or before 'from
-'give [byte pile mp3 str] [byte pile mp3] effect
+'give [byte pile mp3 str] [byte pile mp3]
   (=pcm =d d .at =a a pcm len 4 div add =b
    a d .delay max d .from max =lo
    d .frames d .per mul =all d .frames 0 ge all d .pad gt and (all d .pad sub b min) (b) if =hi
-   lo hi lt (pcm lo a sub 4 mul hi a sub 4 mul slice append) when d b 'at set) =give
+   lo hi lt (pcm lo a sub 4 mul hi a sub 4 mul slice append) when d b 'at set) effect def
 -- the next frame, and whether the call goes on: while out holds fewer bytes than want and
 -- the next frame starts before sample upto (-1: anywhere)
-'one-frame [byte pile str mp3 int int] [byte pile mp3 bool] effect
+'one-frame [byte pile str mp3 int int] [byte pile mp3 bool]
   (=upto =want =d =f
    d .next =p
    f d .end p d .last d .free mp3-sync =again =free =n =i p i add =q
@@ -634,9 +634,9 @@
        (-1 'last set) (pcm give) if true)} if)} if =go =d3
    count =held
    held MP3-MAX gt (d3 (drop {} #long) 'fault edit false)
-     (d3 go held want lt and upto 0 lt d3 .at upto lt or and) if) =one-frame
-'read-on [str mp3 int int] [mp3 str] effect
-  (=upto =want =d =f pile (d true () (f swap want upto one-frame) while swap) build) =read-on
+     (d3 go held want lt and upto 0 lt d3 .at upto lt or and) if) effect def
+'read-on [str mp3 int int] [mp3 str]
+  (=upto =want =d =f pile (d true () (f swap want upto one-frame) while swap) build) effect def
 -- the audio of a call, or why the stream fails
 'verdict [str mp3 str] [{'ok str 'no str} either]
   (=pcm =d =f
@@ -652,11 +652,11 @@
     'long (drop ["mp3: decodes to more than " MP3-MAX int-str " bytes of audio, the most that mp3-decode gives"]
       "" join no)} case) effect def
 
-'mp3-next [str mp3] [mp3 {'ok str 'no str} either] effect
-  (=d =f f d 8192 4 mul -1 read-on =pcm =d2 d2 f d2 pcm verdict) =mp3-next
-'mp3-decode [str] [{'ok {'rate int 'pcm str} 'no str} either] effect
+'mp3-next [str mp3] [mp3 {'ok str 'no str} either]
+  (=d =f f d 8192 4 mul -1 read-on =pcm =d2 d2 f d2 pcm verdict) effect def
+'mp3-decode [str] [{'ok {'rate int 'pcm str} 'no str} either]
   (=f f mp3-open (f swap NEVER -1 read-on =pcm =d
-     f d pcm verdict (len 0 eq (d no-audio no) ({'rate d .rate 'pcm pcm} ok) if) then) then) =mp3-decode
+     f d pcm verdict (len 0 eq (d no-audio no) ({'rate d .rate 'pcm pcm} ok) if) then) then) effect def
 
 -- ===== seeking =====
 -- NOTE: A seek walks the frame headers from the first frame. Alternative: an index that mp3-open makes. It costs the
@@ -666,7 +666,7 @@
 -- which costs a decode of each. In a damaged stream a seek lands one frame early for each frame that mp3-decode drops.
 -- The decoder starts again two frames before the one that holds the sample: a granule needs the overlap that the
 -- granule before it saved, and the filter's rows need that of the granule before that. Their audio is dropped
-'mp3-seek [str mp3 int] [mp3] effect
+'mp3-seek [str mp3 int] [mp3]
 -- 2^60 is past the end of any file, and the delay on top of a larger number would wrap
 (=to =d =f d .delay to 0 max 1 60 shl min add =sample d .per =per sample per div =target
  -- walks the headers up to the target: 3 numbers a frame, and the last frame that starts the decoder again
@@ -691,4 +691,4 @@
        ((drop from dec byte-of from dec size-of add) 'next edit
          (drop from dec byte-of) 'last edit (drop frames from dec 3 mul 2 add nth) 'free edit) if =d2
    from target lt (f d2 NEVER target per mul read-on drop) (d2) if
-   true 'played set) if (drop sample) 'from edit) =mp3-seek
+   true 'played set) if (drop sample) 'from edit) effect def

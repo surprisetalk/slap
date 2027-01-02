@@ -184,8 +184,8 @@ ann 50 'age set print                      --> {'age 50 'name "Ann"}
 
 ```slap
 'shape [{'circle float 'rect {'w float 'h float}} either] type
-[shape] [float]
-({'circle ('r let r r mul 3.14159 mul) 'rect ('s let s 'w at s 'h at mul)} case) effect 'area let
+'area [shape] [float]
+  ({'circle ('r let r r mul 3.14159 mul) 'rect ('s let s 'w at s 'h at mul)} case) effect def
 2.0 'circle tag area print                 --> 12.56636
 {'w 2.0 'h 3.0} 'rect tag area print       --> 6.0
 "stop" {"go" (1) "stop" (0) '_ (-1)} case print      --> 0
@@ -204,7 +204,8 @@ A tag with one kind tells two values of one type apart. A `user` can't go where 
 
 ```slap
 'user [{'user int} either] type
-[user] [str] ({'user (int-str "user " swap cat)} case) effect 'user-name let
+'user-name [user] [str]
+  ({'user (int-str "user " swap cat)} case) effect def
 7 #user user-name print                    --> user 7
 ```
 
@@ -279,7 +280,8 @@ A `pack` is a pile whose elements take only the room that each needs. In a pile,
 
 ```slap
 'shape [{'dot {} 'circle float 'rect {'w float 'h float}} either] type
-[shape] [float] ({'dot (drop 0.0) 'circle (=r r r mul 3.0 mul) 'rect (=s s .w s .h mul)} case) effect =area
+'area [shape] [float]
+  ({'dot (drop 0.0) 'circle (=r r r mul 3.0 mul) 'rect (=s s .w s .h mul)} case) effect def
 pack ({} #dot push 2.0 #circle push {'w 2.0 'h 3.0} #rect push) build =shapes
 shapes print                               --> [{} 'dot 2.0 'circle {'h 3.0 'w 2.0} 'rect]
 0.0 shapes (area add) each print           --> 18.0
@@ -305,10 +307,12 @@ A ref from an element to one before it takes as few bytes as the way back needs:
 
 ```slap
 'expr [{'num float 'add {'l expr ref 'r expr ref}} either] type
-[expr ref] [float] (load {'num () 'add (=n n .l eval n .r eval add)} case) effect =eval
-[expr pack float] [expr pack expr ref] (#num push-ref) effect =leaf
-'doubled [expr pack expr ref int] [expr pack expr ref] effect
-(=n =r n 0 eq (r) ({'l r 'r r} #add push-ref n dec doubled) if) =doubled
+'eval [expr ref] [float]
+  (load {'num () 'add (=n n .l eval n .r eval add)} case) effect def
+'leaf [expr pack float] [expr pack expr ref]
+  (#num push-ref) effect def
+'doubled [expr pack expr ref int] [expr pack expr ref]
+  (=n =r n 0 eq (r) ({'l r 'r r} #add push-ref n dec doubled) if) effect def
 pack (1.0 leaf 10 doubled eval print) build drop               --> 1024.0
 ```
 
@@ -337,8 +341,10 @@ A ref's type holds the pile it points into, so a ref can't outlive its pile, rea
 
 ```slap
 'tree [{'leaf int 'node tree list} either] type
-[tree] [int] ({'leaf () 'node (0 swap (total add) each)} case) effect 'total let
-[tree] [tree] () effect 'wrap let
+'total [tree] [int]
+  ({'leaf () 'node (0 swap (total add) each)} case) effect def
+'wrap [tree] [tree]
+  () effect def
 [1 'leaf tag wrap [2 'leaf tag wrap 3 'leaf tag wrap] list 'node tag wrap] list 'node tag total print       --> 6
 ```
 
@@ -346,16 +352,20 @@ A ref's type holds the pile it points into, so a ref can't outlive its pile, rea
 
 ### effects
 
-`[takes] [gives] (body) effect` says what a body takes and gives, the last of each at the top. The checker proves it, and that it holds for every type that a caller may pick. A `'a` may be a pile, a stack or a body only where the body can take one. No word needs one, but it says what the word is for, and an error then stands where the mistake is.
+`[takes] [gives] (body) effect` says what a body takes and gives, the last of each at the top. The checker proves it, and that it holds for every type that a caller may pick. A `'a` may be a pile, a stack or a body only where the body can take one. It says what the word is for, and an error then stands where the mistake is.
 
 ```slap
-[int int] [int] (mul) effect 'area let
+'area [int int] [int]
+  (mul) effect def
 3 4 area print                              --> 12
-[number] [number] (dup mul) effect 'square let
+'square [number] [number]
+  (dup mul) effect def
 1.5 square print                            --> 2.25
-[{'age int 'r}] [{'age int 'r}] ((inc) 'age edit) effect 'older let
+'older [{'age int 'r}] [{'age int 'r}]
+  ((inc) 'age edit) effect def
 {'name "Ann" 'age 41} older print           --> {'age 42 'name "Ann"}
-['a list 'b (['b 'a] ['b])] ['b] ('f let swap (f apply) each) effect 'fold let
+'fold ['a list 'b (['b 'a] ['b])] ['b]
+  ('f let swap (f apply) each) effect def
 [1 2 3] list 0 (add) fold print             --> 6
 ```
 
@@ -374,19 +384,24 @@ The types are:
 
 `'point [{'x int 'y int}] type` gives a type a name. `slap --show` prints the effect of each word that does not call itself, to paste around its body. A word that always stops the program has none, and one that applies a body may show an `'a` first that stands for all that lies below: leave it out. It also names each file that the program imports, and who is given which platform.
 
-A word that calls itself needs an effect, since its type can't be found otherwise. It is compiled once for each set of types, and not written out at each call. So it can't take a body, make a pile and hand it back, or call itself inside an open `build`.
+A word that says its effect outside of all brackets is compiled once for each set of types, and not written out at each call. So a long word with many calls wants one, and a word that calls itself needs one, since its type can't be found otherwise:
 
 ```slap
-[int] [int] ('n let n 1 le (1) (n 1 sub fact n mul) if) effect 'fact let
+'fact [int] [int]
+  (=n n 1 le (1) (n 1 sub fact n mul) if) effect def
 20 fact print                              --> 2432902008176640000
 ```
 
-For two words that call each other, `'name [takes] [gives] effect` stands before both and says it for the one that comes later. It also has its word compiled once, which makes less code of a long word with many calls:
+Some words are written out all the same: one that takes or gives a body, one that gives a pile that it made, and one that takes `T list-or-slots` or the like. Such a word can't call itself, and no word can call itself inside an open `build`.
+
+For two words that call each other, `'name [takes] [gives] effect` stands before both and says it for the one that comes later:
 
 ```slap
 'odd? [int] [bool] effect
-[int] [bool] ('n let n 0 eq (true) (n 1 sub odd?) if) effect 'even? let
-('n let n 0 eq (false) (n 1 sub even?) if) 'odd? let
+'even? [int] [bool]
+  (=n n 0 eq (true) (n 1 sub odd?) if) effect def
+'odd?
+  (=n n 0 eq (false) (n 1 sub even?) if) def
 10 even? print                             --> true
 ```
 
@@ -958,12 +973,12 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - A ref is one word, an address. In an effect, `node ref` points into the pile there whose elements are nodes. When the effect has no such pile, or the word reads the ref by a name from outside it, the word can load from the ref and not store. After `build` a ref only loads. Two refs of one type in an effect point into one pile. A word with an effect may hand back a ref into a list that it made, and then its caller can only load from it.
 - `NOTE:` A ref into a list and a ref into an open pile may meet in one value, as in `test (r) (old) if`. Then nothing may `store` through a ref into that pile. Alternative: refuse the meeting. A loop could then not collect a ref while its pile is open.
 - `NOTE:` The checker walks a loop's body twice, the second time with new piles and new names. So what one turn keeps is checked as what the next turn finds: `none [1 2 3] ('i let drop (i print) ok) each` keeps a body whose names have new values, and is refused. Alternative: one walk, and a rule for each kind of thing that a turn can keep. A rule that is forgotten is a hole.
-- `NOTE:` Which pile a ref, a view or a pile belongs to is checked where a word is called, with the piles that it gets there. A word that nothing calls is checked for its types alone, and one with an effect also against the piles that the effect names. Alternative: piles in the general type of each word. Each type then needs a rule for how its piles are copied, made general and finished.
+- `NOTE:` Which pile a ref, a view or a pile belongs to is checked where a word is called, with the piles that it gets there. A word that nothing calls is checked once, against the piles that its effect names, or with nothing known of them. Only one that takes a body and has no effect is then checked for its types alone. Alternative: piles in the general type of each word. Each type then needs a rule for how its piles are copied, made general and finished.
 - The refs in a type that contains itself all point into one pile, and such a type can't have a type variable.
 
 ### words and bodies
 
-- `NOTE:` Words are written out at each call with concrete types, and a word that calls itself is compiled once for each set of types. Alternative: tags at run time. They cost a header on each value. The cost here: which body runs must be known before the start, so an `if` cannot choose between two bodies. A program that grows past a million words, or eight million types, is refused.
+- `NOTE:` Words are written out at each call with concrete types, or compiled once for each set of types when they say their effect. Alternative: tags at run time. They cost a header on each value. The cost here: which body runs must be known before the start, so an `if` cannot choose between two bodies. A program that grows past a million words, or eight million types, is refused.
 - `NOTE:` A body runs on the stack of the word that takes it, so under its arguments it finds what that word keeps there. `pile (9 push [3 1 2] list ('b let 'a let a push a b lt) sort print) build print` prints `[1 2 3]`, then `[9]`: the pushes went to a pile of `sort`, which drops them. Alternative: hide what lies under a body's arguments, unless the word says otherwise. A fold is an `each` whose body takes the value under the list, so most words that take a body would need to say it.
 - A word with an effect can read only names that are bound before the effect line, so its constants stand above it.
 - A decoder or a codec that is built and then named works in one place only, since its types are settled there: write `("a" jd-int jd-field) 'a-of let`, a body that builds it at each use.
@@ -975,7 +990,7 @@ The language follows [Goose](https://aardappel.github.io/goose/)'s memory: many 
 - `NOTE:` A `bool` is a type of its own, one word that is 0 or 1 inside. Alternative: 0 is false and every other int is true. It saves a `0 neq` at each test of a bit, but `n 2 band 1 eq m lt` then means something, and a record's `'open` says nothing of what it holds.
 - `NOTE:` No word runs different code for a pile and for a container of your own. Alternative: clauses by the kind of a value, as `generic` had. A word that used one was checked only where it was called, and no program wanted it. Pass the word that differs as a body.
 
-- `NOTE:` An effect on a body is a claim that the checker proves, and only a word that calls itself is compiled apart for it. Alternative: every word with an effect is. A word could then not say what it does and take a body, or hand back a pile.
+- `NOTE:` An effect is a claim that the checker proves, and it also has its word compiled once, if that can be. Alternative: a mark for that, as an effect before the body. Who writes the word then has to know that it is long and called often, and a program of many words without the mark passes the limit of a million. Second alternative: every effect does so. A word could then not say what it does and take a body, or hand back a pile.
 - `NOTE:` The name of a field is known before the run. Alternative: look it up during it. A record is then a table, and each `at` costs a search. Second alternative: a type for each symbol, so that a word could take one. Each error about a symbol would then show such a type.
 - `NOTE:` An effect names no arguments. Alternative: `['x int 'y int]`, which would bind them too. The body then depends on its type, and a record looks the same.
 - `NOTE:` A claim says of piles and refs which kind they are, and the body says which pile. Alternative: names for piles. No word here needed one to be read.
