@@ -772,6 +772,15 @@ MADE .ops =OPS MADE .places =PLACES
   (=day =month =year year month 12 div add =y month 12 mod 1 add =m   m 2 gt (y) (y 1 sub) if =from-march
    from-march 400 div =era from-march era 400 mul sub =of-era   153 m m 2 gt (-3) (9) if add mul 2 add 5 div =of-year
    era 146097 mul of-era 365 mul add of-era 4 div add of-era 100 div sub of-year add day add 719469 sub) effect def
+-- the milliseconds from 1970 on to a year, a month from 0 on, a day, an hour, a minute and a second. slap takes none of
+-- them past 10,000,000, so a row with one gets a time that is in no year
+'m-moment [int list] [int]
+  (=d d (-10000000 10000000 within) every (
+     d 0 nth d 1 nth d 2 nth days-to 24 mul d 3 nth add 60 mul d 4 nth add 60 mul d 5 nth add 1000 mul) (4611686018427387904) if) effect def
+-- a time by the clock of this place, as far from UTC as it is two days inside of the years that the language knows
+'m-local [int] [int]
+  (=t t -2208816000000 max 253402128000000 min =near   near posix-local =d
+   d 'year at d 'month at d 'day at d 'hour at d 'minute at d 'second at utc-posix near 1000 div 1000 mul sub t add) effect def
 -- stops when a time, in milliseconds since 1970, is not in the years that the language knows
 'm-in-time [machine int str] [machine]
   (=why =at-time at-time -2208988800000 253402300799999 within () (why m-stop) if) effect def
@@ -875,15 +884,15 @@ MADE .ops =OPS MADE .places =PLACES
     'str-utf8 (drop "str-utf8" m-text str-utf8 {'ok (#text m-push OK m-tag) 'no (#int m-push NO m-tag)} case)
     'millis (drop millis #int m-push) 'datetime (drop datetime m-date)
      'calendar (drop "calendar" m-int =day "calendar" m-int =month "calendar" m-int =year
-      year month day days-to 86400000 mul ["calendar: expected a day in the years 1900 to 9999, got year " year int-str ", month "
+      [year month day 0 0 0] list m-moment ["calendar: expected a day in the years 1900 to 9999, got year " year int-str ", month "
          month int-str " (0 is January), day " day int-str] "" join m-in-time year month day calendar m-date)
     'posix (drop posix #int m-push) 'posix-utc (drop "posix-utc" m-int =t
       t ["posix-utc: " IN-YEARS ", as milliseconds since 1970, got " t int-str] "" join m-in-time t posix-utc m-date)
      'posix-local (drop "posix-local" m-int =t
-      t ["posix-local: " IN-YEARS ", as milliseconds since 1970, got " t int-str] "" join m-in-time t posix-local m-date)
+      t m-local ["posix-local: " IN-YEARS ", as milliseconds since 1970, got " t int-str] "" join m-in-time t posix-local m-date)
     'utc-posix (drop "utc-posix" m-int =second "utc-posix" m-int =minute "utc-posix" m-int =hour "utc-posix" m-int =day
       "utc-posix" m-int =month "utc-posix" m-int =year
-      year month day days-to 24 mul hour add 60 mul minute add 60 mul second add 1000 mul
+      [year month day hour minute second] list m-moment
        ["utc-posix: " IN-YEARS ", got year " year int-str ", month " month int-str " (0 is January), day " day int-str ", "
          hour int-str ":" minute int-str ":" second int-str] "" join m-in-time year month day hour minute second utc-posix #int m-push)
     'entropy (drop "entropy" m-int =n
